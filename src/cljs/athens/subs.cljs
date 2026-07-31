@@ -102,12 +102,6 @@
 
 
 (rf/reg-sub
-  :modal
-  (fn [db _]
-    (:modal db)))
-
-
-(rf/reg-sub
   :settings
   (fn [db _]
     (-> db :athens/persist :settings)))

@@ -39,8 +39,6 @@
     [athens.common-events.graph.ops            :as graph-ops]
     [athens.common.logging                     :as log]
     [athens.db                                 :as db]
-    [athens.electron.images                    :as images]
-    [athens.electron.utils                     :as electron.utils]
     [athens.events.dragging                    :as drag.events]
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
@@ -182,7 +180,6 @@
         items                   (array-seq (.. e -dataTransfer -items))
         item                    (first items)
         datatype                (.. item -type)
-        img-regex               #"(?i)^image/(p?jpeg|gif|png)$"
         valid-text-drop         (and (not (nil? drag-target))
                                      (not= source-uid target-uid)
                                      (or (= effect-allowed "link")
@@ -190,8 +187,6 @@
         selected-items          @(rf/subscribe [::select-subs/items])]
 
     (cond
-      (re-find img-regex datatype)     (when electron.utils/electron?
-                                         (images/dnd-image target-uid drag-target item (second (re-find img-regex datatype))))
       (re-find #"text/plain" datatype) (when valid-text-drop
                                          (if (empty? selected-items)
                                            (drop-bullet source-uid target-uid drag-target effect-allowed)

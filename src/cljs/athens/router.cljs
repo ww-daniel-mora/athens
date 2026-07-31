@@ -5,12 +5,10 @@
     [athens.common.sentry        :refer-macros [wrap-span-no-new-tx]]
     [athens.dates                :as dates]
     [athens.db                   :as db]
-    [athens.electron.db-picker   :as db-picker]
-    [athens.electron.utils       :as electron.utils]
     [athens.interceptors         :as interceptors]
     [athens.utils.sentry         :as sentry]
     [day8.re-frame.tracing       :refer-macros [fn-traced]]
-    [re-frame.core               :as rf :refer [reg-sub reg-event-fx]]
+    [re-frame.core               :as rf :refer [reg-sub]]
     [reitit.coercion.spec        :as rss]
     [reitit.frontend             :as rfe]
     [reitit.frontend.controllers :as rfc]
@@ -58,21 +56,8 @@
   [(interceptors/sentry-span-no-new-tx "navigate")]
   (fn [{:keys [db]} [_ & route]]
     (log/debug ":navigate route:" (pr-str route))
-    (let [db-id       (-> db db-picker/selected-db :id)
-          nav-type    (first route)
-          route-id    (-> route second :id)
-          route-title (-> route second :title)
-          new-db      (if db-id
-                        (assoc-in db
-                                  [:athens/persist :db-picker/all-dbs db-id (if (= :page-by-title nav-type)
-                                                                              :current-route/title
-                                                                              :current-route/uid)]
-                                  (if (= :page-by-title nav-type)
-                                    route-title
-                                    route-id))
-                        db)]
-      {:navigate! route
-       :db        new-db})))
+    {:navigate! route
+     :db        db}))
 
 
 (rf/reg-event-fx
@@ -127,19 +112,6 @@
                           [:editing/first-child parent-uid])
                         (when (= "router/navigate" sentry-tx-name)
                           [:sentry/end-tx sentry-tx])]})))))
-
-
-;; doesn't reliably work. notably, Daily Notes are often not remembered as last open page, leading to incorrect restore
-(reg-event-fx
-  :restore-navigation
-  [(interceptors/sentry-span-no-new-tx "restore-navigation")]
-  (fn [{:keys [db]} _]
-    (let [prev-title (-> db db-picker/selected-db :current-route/title)
-          prev-uid   (-> db db-picker/selected-db :current-route/uid)]
-      (cond
-        prev-title {:dispatch [:navigate :page-by-title {:title prev-title}]}
-        prev-uid   {:dispatch [:navigate :page {:id prev-uid}]}
-        :else      {:dispatch [:navigate :home]}))))
 
 
 ;; effects
@@ -279,11 +251,7 @@
 (defn create-url-with-graph-params
   "Create a URL containing graph-id."
   [name url password]
-  (let [created-url (js/URL. (if electron.utils/electron?
-                               ;; Use live web client + page route on electron.
-                               (str "https://web.athensresearch.org/"
-                                    js/window.location.hash)
-                               js/window.location))]
+  (let [created-url (js/URL. js/window.location)]
     (.. created-url -searchParams (set graph-name-param-key name))
     (.. created-url -searchParams (set graph-url-param-key url))
     (.. created-url -searchParams (set graph-password-param-key (js/btoa password)))

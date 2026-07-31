@@ -3,14 +3,13 @@
     ["@sentry/integrations" :as integrations]
     ["@sentry/react" :as Sentry]
     ["@sentry/tracing" :as tracing]
+    [athens.boot]
     [athens.coeffects]
     [athens.common.logging :as log]
     [athens.components]
     [athens.config :as config]
     [athens.db :refer [dsdb]]
     [athens.effects]
-    [athens.electron.core]
-    [athens.electron.utils :as electron.utils]
     [athens.events]
     [athens.interceptors]
     [athens.listeners :as listeners]
@@ -73,26 +72,15 @@
                             (js/alert (str "message=" message "\nsource=" source "\nlineno=" lineno "\ncolno=" colno "\nerror=" error)))))
 
 
-(defn init-ipcRenderer
-  []
-  (when electron.utils/electron?
-    (let [update-available? (.sendSync (electron.utils/ipcRenderer) "check-update" "renderer")]
-      (when update-available?
-        (when (js/window.confirm "Update available. Would you like to update and restart to the latest version?")
-          (.sendSync (electron.utils/ipcRenderer) "confirm-update"))))))
-
-
 (defn init-styles
   []
-  (util/add-body-classes (util/app-classes {:os        (util/get-os)
-                                            :electron? electron.utils/electron?})))
+  (util/add-body-classes (util/app-classes {:os (util/get-os)})))
 
 
 (defn init
   []
   (set-global-alert!)
   (init-sentry)
-  (init-ipcRenderer)
   (style/init)
   (init-styles)
   (listeners/init)

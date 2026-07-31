@@ -1,6 +1,6 @@
 (ns athens.events
   (:require
-    [athens.athens-datoms                 :as athens-datoms]
+    [athens.boot                          :as boot]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
@@ -15,13 +15,10 @@
     [athens.common.utils                  :as common.utils]
     [athens.dates                         :as dates]
     [athens.db                            :as db]
-    [athens.electron.db-picker            :as db-picker]
-    [athens.electron.images               :as images]
-    [athens.electron.monitoring.core      :as monitoring]
-    [athens.electron.utils                :as electron.utils]
     [athens.events.remote                 :as events-remote]
     [athens.events.sentry]
     [athens.interceptors                  :as interceptors]
+    [athens.monitoring                    :as monitoring]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.sentry                  :as sentry]
@@ -39,21 +36,6 @@
 
 
 ;; -- re-frame app-db events ---------------------------------------------
-
-(reg-event-fx
-  :create-in-memory-conn
-  (fn [_ _]
-    (let [conn (common-db/create-conn)]
-      (doseq [[_id data] athens-datoms/welcome-events]
-        (atomic-resolver/resolve-transact! conn data))
-      {:async-flow {:id             :db-in-mem-load
-                    :db-path        [:async-flow :db/in-mem-load]
-                    :first-dispatch [:reset-conn @conn]
-                    :rules          [{:when     :seen?
-                                      :events   :success-reset-conn
-                                      :dispatch [:stage/success-db-load]
-                                      :halt?    true}]}})))
-
 
 (rf/reg-event-db
   :stage/success-db-load
@@ -139,7 +121,7 @@
   :editing/uid
   [(interceptors/sentry-span-no-new-tx "editing/uid")]
   (fn [{:keys [db]} [_ uid index]]
-    (let [remote? (db-picker/remote-db? db)]
+    (let [remote? (boot/remote-db? db)]
       {:db            (assoc db :editing/uid uid)
        :editing/focus [uid index]
        :dispatch-n    [(when (and uid remote?)
@@ -241,15 +223,6 @@
   :confirm/js
   (fn [_ [_ message true-cb false-cb]]
     {:confirm/js! [message true-cb false-cb]}))
-
-
-;; Modal
-
-
-(reg-event-db
-  :modal/toggle
-  (fn [db _]
-    (update db :modal not)))
 
 
 ;; Loading
@@ -457,22 +430,10 @@
 
 
 (reg-event-fx
-  :electron-sync
-  [(interceptors/sentry-span-no-new-tx "electron-sync")]
-  (fn [_ _]
-    (let [synced?   @(subscribe [:db/synced])
-          electron? electron.utils/electron?]
-      (merge {}
-             (when (and synced? electron?)
-               {:fx [[:dispatch [:db/not-synced]]
-                     [:dispatch [:save]]]})))))
-
-
-(reg-event-fx
   :resolve-transact-forward
   [(interceptors/sentry-span "resolve-transact-forward")]
   (fn [{:keys [db]} [_ event]]
-    (let [remote?     (db-picker/remote-db? db)
+    (let [remote?     (boot/remote-db? db)
           valid?      (schema/valid-event? event)
           dsdb        @db/dsdb
           undo?       (undo-resolver/undo? event)
@@ -517,9 +478,7 @@
             ;; Wrap it up.
             (merge
               {:db db''
-               :fx [;; Local dbs will need to be synced via electron.
-                    (when-not remote? [:dispatch [:electron-sync]])
-                    ;; Remote dbs just wait for the event to be confirmed by the server.
+               :fx [;; Remote dbs just wait for the event to be confirmed by the server.
                     (when remote?     [:dispatch [:db/not-synced]])
                     ;; Processing has finished successfully at this point, signal the async flows.
                     [:dispatch [:success-resolve-forward-transact event]]]}
@@ -841,7 +800,7 @@
   :block/save
   (fn [{:keys [db]} [_ {:keys [uid string source] :as args}]]
     (log/debug ":block/save args" (pr-str args))
-    (let [local?      (not (db-picker/remote-db? db))
+    (let [local?      (not (boot/remote-db? db))
           block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
           old-string  (->> block-eid
                            (d/entity @db/dsdb)
@@ -1472,24 +1431,10 @@
 (reg-event-fx
   :paste-image
   [(interceptors/sentry-span-no-new-tx "paste-image")]
-  (fn [{:keys [db]} [_ items head tail callback]]
-    (let [local?     (not (db-picker/remote-db? db))
-          img-regex  #"(?i)^image/(p?jpeg|gif|png)$"]
-      (log/debug ":paste-image : local?" local?)
-      (if local?
-        (do
-          (mapv (fn [item]
-                  (let [datatype (.. item -type)]
-                    (cond
-                      (re-find img-regex datatype)    (when electron.utils/electron?
-                                                        (let [new-str (images/save-image head tail item "png")]
-                                                          (callback new-str)))
-                      (re-find #"text/html" datatype) (.getAsString item (fn [_] #_(prn "getAsString" _))))))
-                items)
-          {})
-        {:fx (util/toast (clj->js {:status "error"
-                                   :title "Couldn't paste"
-                                   :description "Image paste is not supported in Lan-Party, yet."}))}))))
+  (fn [_ [_ _items _head _tail _callback]]
+    {:fx (util/toast (clj->js {:status "error"
+                               :title "Couldn't paste"
+                               :description "Image paste is not supported in Lan-Party, yet."}))}))
 
 
 (reg-event-fx

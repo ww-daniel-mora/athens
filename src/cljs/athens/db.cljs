@@ -4,9 +4,9 @@
     [athens.common-events.resolver.order :as order]
     [athens.common.logging               :as log]
     [athens.common.sentry                :refer-macros [defntrace]]
-    [athens.electron.utils               :as electron.utils]
     [athens.patterns                     :as patterns]
     [athens.types.tasks.db               :as tasks-db]
+    [athens.web-utils                    :as web-utils]
     [clojure.edn                         :as edn]
     [clojure.string                      :as string]
     [datascript.core                     :as d]
@@ -110,8 +110,8 @@
 (defn- recreate-self-hosted-dbs
   [dbs]
   (into {} (map (fn [[k {:keys [name url password] :as db}]]
-                  [k (if (electron.utils/remote-db? db)
-                       (electron.utils/self-hosted-db name url password)
+                  [k (if (web-utils/remote-db? db)
+                       (web-utils/self-hosted-db name url password)
                        db)])
                 dbs)))
 
@@ -146,11 +146,7 @@
                :db/mtime            nil
                :current-route       nil
                :loading?            true
-               :modal               false
                :alert               nil
-               :win-maximized?      false
-               :win-fullscreen?     false
-               :win-focused?        true
                :athena/open         false
                :athena/recent-items '()
                ;; todo: some value initialization like athens/persist

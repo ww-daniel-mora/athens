@@ -4,7 +4,7 @@
     ["@chakra-ui/react" :refer [createStandaloneToast]]
     ["textarea-caret" :as getCaretCoordinates]
     [athens.config :as config]
-    [athens.electron.utils :as electron.utils]
+    [athens.web-utils :as web-utils]
     [clojure.string :as string]
     [cognitect.transit :as tr]
     [com.rpl.specter :as s]
@@ -211,17 +211,14 @@
 
 
 (defn app-classes
-  ([{:keys [os electron? theme-dark? win-focused? win-fullscreen? win-maximized?]}]
+  ([{:keys [os theme-dark?]}]
    [(case os
       :windows "os-windows"
       :mac "os-mac"
       :linux "os-linux"
       "os-linux")
-    (if electron? "is-electron" "is-web")
-    (if theme-dark? "is-theme-dark" "is-theme-light")
-    (when win-focused? "is-focused")
-    (when win-fullscreen? "is-fullscreen")
-    (when win-maximized? "is-maximized")]))
+    "is-web"
+    (if theme-dark? "is-theme-dark" "is-theme-light")]))
 
 
 (defn add-body-classes
@@ -293,13 +290,9 @@
         (open-10x)))))
 
 
-;; (goog-define COMMIT_URL "")
-
-
 (defn athens-version
   []
-  (cond
-    electron.utils/electron? (electron.utils/version)))
+  (web-utils/version))
 
 
 ;; (not (string/blank? COMMIT_URL)) COMMIT_URL

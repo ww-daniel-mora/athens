@@ -6,7 +6,6 @@
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
-    [athens.electron.db-modal :as db-modal]
     [athens.style :refer [zoom]]
     [athens.subs]
     [athens.util :refer [ToastContainer]]
@@ -33,7 +32,6 @@
 (defn main
   []
   (let [loading        (rf/subscribe [:loading?])
-        modal          (rf/subscribe [:modal])
         right-sidebar-open? (rf/subscribe [:right-sidebar/open])
         right-sidebar-width (rf/subscribe [:right-sidebar/width])
         settings-open? (rf/subscribe [:settings/open?])]
@@ -52,8 +50,6 @@
           [alert]
           [athena-component]
           (cond
-            (and @loading @modal) [db-modal/window]
-
             @loading
             [:> Center {:height "var(--app-height)"}
              [:> Flex {:width 28
@@ -67,8 +63,6 @@
               [:> Spinner {:size "xl"}]]]
 
             :else [:<>
-                   (when @modal
-                     [db-modal/window])
                    (when @settings-open?
                      [settings/page])
                    [:> VStack {:overscrollBehavior "contain"

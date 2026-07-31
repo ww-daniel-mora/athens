@@ -24,12 +24,53 @@ case "$ACTION" in
       echo "already running on port $PORT (pid $(cat "$PID_FILE"))"
       exit 0
     fi
-    CONFIG_EDN="{:http {:port $PORT} :in-memory? true}" \
+    # If something else already owns this port, don't just poll it (that
+    # reports a false PASS for a process we didn't start). If it's another
+    # Athens backend process, it's fair game for this script to reclaim -
+    # stop it gracefully first, then take the port. Anything else, leave
+    # alone and fail.
+    EXISTING_PID=$(lsof -ti ":$PORT" 2>/dev/null || true)
+    if [ -n "$EXISTING_PID" ]; then
+      EXISTING_CMD=$(ps -p "$EXISTING_PID" -o cmd= 2>/dev/null || true)
+      case "$EXISTING_CMD" in
+        *athens.self-hosted.core*)
+          echo "port $PORT is held by another Athens process (pid $EXISTING_PID) - stopping it gracefully"
+          kill "$EXISTING_PID" 2>/dev/null || true
+          for i in $(seq 1 10); do
+            kill -0 "$EXISTING_PID" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$EXISTING_PID" 2>/dev/null; then
+            echo "pid $EXISTING_PID did not exit after SIGTERM, sending SIGKILL"
+            kill -9 "$EXISTING_PID" 2>/dev/null || true
+            sleep 1
+          fi
+          ;;
+        *)
+          echo "FAIL: port $PORT is already in use by pid $EXISTING_PID, which is not an Athens process ($EXISTING_CMD) - pick a different port" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    # Derive a private nrepl port from PORT so this never collides with
+    # dev/clj/config.edn's default (8877), which any other concurrently
+    # running `:athens`-alias process (e.g. a developer's own instance) is
+    # very likely already bound to.
+    NREPL_PORT=$((PORT + 5000))
+    ATHENS_DEBUG=true \
+      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :in-memory? true}" \
       nohup clojure -M:athens >"$LOG_FILE" 2>&1 &
-    echo $! >"$PID_FILE"
+    PID=$!
+    echo "$PID" >"$PID_FILE"
     disown
-    echo "starting on port $PORT (pid $(cat "$PID_FILE"), log: $LOG_FILE)"
+    echo "starting on port $PORT (pid $PID, nrepl $NREPL_PORT, log: $LOG_FILE)"
     for i in $(seq 1 30); do
+      if ! kill -0 "$PID" 2>/dev/null; then
+        echo "FAIL: process died before becoming healthy - see $LOG_FILE" >&2
+        tail -20 "$LOG_FILE" >&2
+        rm -f "$PID_FILE"
+        exit 1
+      fi
       CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/health-check" 2>/dev/null || echo 000)
       if [ "$CODE" = "200" ]; then
         echo "PASS: healthy after ~$((i * 2))s"

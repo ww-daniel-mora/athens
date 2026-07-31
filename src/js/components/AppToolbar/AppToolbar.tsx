@@ -5,8 +5,6 @@ import {
   MenuIcon,
   HelpIcon,
   ChatBubbleFillIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EllipsisHorizontalCircleIcon,
   ChatBubbleIcon,
 } from '@/Icons/Icons';
@@ -31,8 +29,6 @@ import {
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "@/Layout/useLayoutState";
-import { FakeTrafficLights } from './components/FakeTrafficLights';
-import { WindowButtons } from './components/WindowButtons';
 import { LocationIndicator } from './components/LocationIndicator';
 import { reusableToast } from '@/utils/reusableToast';
 
@@ -49,26 +45,6 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   */
   currentLocationName: string;
   /**
-  * If the app is in Electron, whether or not it has user focus
-  */
-  isWinFocused: boolean;
-  /**
-  * If the app is in Electron, whether or not it is fullscreen
-  */
-  isWinFullscreen: boolean;
-  /**
-  * If the app is in Electron, whether or not it is maximized
-  */
-  isWinMaximized: boolean;
-  /**
-  * The name of the host OS
-  */
-  os: OS;
-  /**
-  * Whether the renderer is in Electron or a browser
-  */
-  isElectron: boolean;
-  /**
   * Whether the shortcuts sidebar is open
   */
   isLeftSidebarOpen: boolean;
@@ -80,10 +56,6 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   * Whether the search/create command bar is open
   */
   isCommandBarOpen: boolean;
-  /**
-  * Whether the choose workspaces dialog is open
-  */
-  isWorkspacesDialogOpen: boolean;
   /**
   * Whether the help dialog is open
   */
@@ -97,13 +69,6 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   */
   isShowComments: boolean;
   currentPageTitle?: string;
-  // Electron only
-  onPressMinimize?(): void;
-  onPressClose?(): void;
-  onPressMaximizeRestore?(): void;
-  onPressFullscreen?(): void;
-  onPressHistoryBack(): void;
-  onPressHistoryForward(): void;
   onClickComments(): void;
   // Main toolbar
   onPressCommandBar(): void;
@@ -113,12 +78,9 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   onPressHelp(): void;
   onPressThemeToggle(): void;
   onPressSettings(): void;
-  onPressHistoryBack(): void;
-  onPressHistoryForward(): void;
   onPressLeftSidebarToggle(): void;
   onPressRightSidebarToggle(): void;
   onPressNotification(): void;
-  workspacesMenu?: React.FC;
   notificationPopover?: React.FC;
   presenceDetails?: React.FC;
 }
@@ -154,12 +116,7 @@ const secondaryToolbarOverflowMenu = (items) => {
 
 export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const {
-    os,
     currentLocationName,
-    isElectron,
-    isWinFullscreen,
-    isWinFocused,
-    isWinMaximized,
     isThemeDark,
     isLeftSidebarOpen,
     isRightSidebarOpen,
@@ -168,14 +125,8 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     onPressHelp: handlePressHelp,
     onPressThemeToggle: handlePressThemeToggle,
     onPressSettings: handlePressSettings,
-    onPressHistoryBack: handlePressHistoryBack,
-    onPressHistoryForward: handlePressHistoryForward,
     onPressLeftSidebarToggle: handlePressLeftSidebarToggle,
     onPressRightSidebarToggle: handlePressRightSidebarToggle,
-    onPressMinimize: handlePressMinimize,
-    onPressMaximizeRestore: handlePressMaximizeRestore,
-    onPressClose: handlePressClose,
-    workspacesMenu,
     notificationPopover,
     presenceDetails,
   } = props;
@@ -258,42 +209,13 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
           alignItems="center"
           justifyContent="flex-start"
         >
-          {isElectron && os === "mac" && (
-            <FakeTrafficLights opacity={isWinFocused ? 1 : 0} />
-          )}
-
           <IconButton
             aria-label="Show navigation"
             onClick={handlePressLeftSidebarToggle}
           >
             <MenuIcon />
           </IconButton>
-          {workspacesMenu}
         </ToolbarButtonGroup>
-        {/* Right side */}
-        {isElectron && (
-          <ToolbarButtonGroup
-            isAttached
-            key="left-sidebar-right-controls"
-            alignItems="center"
-            justifyContent="flex-end"
-            pr={3}>
-            <Tooltip label="Go back">
-              <IconButton
-                aria-label="Go back"
-                onClick={handlePressHistoryBack}
-                icon={<ChevronLeftIcon />}
-              />
-            </Tooltip>
-            <Tooltip label="Go forward">
-              <IconButton
-                aria-label="Go forward"
-                onClick={handlePressHistoryForward}
-                icon={<ChevronRightIcon />}
-              />
-            </Tooltip>
-          </ToolbarButtonGroup>)
-        }
       </Flex>
     </>
   );
@@ -411,15 +333,5 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
           />
         ))}
       </AnimatePresence>
-
-      {isElectron && (os === 'windows' || os === 'linux') && (
-        <WindowButtons
-          isWinMaximized={isWinMaximized}
-          isWinFullscreen={isWinFullscreen}
-          isWinFocused={isWinFocused}
-          handlePressMinimize={handlePressMinimize}
-          handlePressMaximizeRestore={handlePressMaximizeRestore}
-          handlePressClose={handlePressClose}
-        />)}
     </Flex>);
 };
