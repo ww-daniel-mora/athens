@@ -291,6 +291,59 @@
     tx-data))
 
 
+(defmethod resolve-atomic-op-to-tx :user/invite
+  [db {:op/keys [args]} event-ref]
+  (let [{:user/keys [email role invited-by]} args
+        existing                             (common-db/e-by-av db :user/email email)]
+    (when existing
+      (throw (ex-info "A user with this email already exists." args)))
+    ;; invited-by is nil for the very first (bootstrap) admin account, which
+    ;; has no inviter - every other invite is created by an existing user.
+    [(cond-> {:user/uid          (utils/gen-block-uid)
+              :user/email        email
+              :user/role         role
+              :user/status       :invited
+              :user/invite-token (utils/gen-invite-token)
+              :user/created      event-ref}
+       invited-by (assoc :user/invited-by [:user/uid invited-by]))]))
+
+
+(defmethod resolve-atomic-op-to-tx :user/complete-invite
+  [db {:op/keys [args]} event-ref]
+  (let [{:user/keys [invite-token auth-method display-name
+                      password-hash oidc-issuer oidc-subject]} args
+        eid                                                    (common-db/e-by-av db :user/invite-token invite-token)]
+    (when-not eid
+      (throw (ex-info "Invalid or already-used invite token." {})))
+    [(cond-> {:db/id              eid
+              :user/status        :active
+              :user/auth-method   auth-method
+              :user/display-name  display-name
+              :user/edits         event-ref}
+       (= auth-method :password) (assoc :user/password-hash password-hash)
+       (= auth-method :oidc)     (assoc :user/oidc-issuer oidc-issuer
+                                        :user/oidc-subject oidc-subject))
+     [:db/retract eid :user/invite-token invite-token]]))
+
+
+(defmethod resolve-atomic-op-to-tx :user/update-role
+  [db {:op/keys [args]} event-ref]
+  (let [{:user/keys [uid role]} args
+        eid                     (common-db/e-by-av db :user/uid uid)]
+    (when-not eid
+      (throw (ex-info "User not found." args)))
+    [{:db/id eid :user/role role :user/edits event-ref}]))
+
+
+(defmethod resolve-atomic-op-to-tx :user/revoke
+  [db {:op/keys [args]} event-ref]
+  (let [{:user/keys [uid]} args
+        eid                (common-db/e-by-av db :user/uid uid)]
+    (when-not eid
+      (throw (ex-info "User not found." args)))
+    [{:db/id eid :user/status :revoked :user/edits event-ref}]))
+
+
 (defmethod resolve-atomic-op-to-tx :composite/consequence
   [_db composite _event-ref]
   (throw (ex-info "Can't resolve Composite Graph Operation, only Atomic Graph Ops are allowed."

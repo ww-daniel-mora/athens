@@ -1,10 +1,11 @@
 (ns athens.common-events.graph.atomic
   "⚛️ Atomic Graph Ops.
 
-  3 groups of Graph Ops:
+  4 groups of Graph Ops:
   * block
   * page
-  * shortcut")
+  * shortcut
+  * user")
 
 
 ;; Block Ops
@@ -139,3 +140,71 @@
    :op/atomic? true
    :op/args    {:page/title        title
                 :shortcut/position position}})
+
+
+;; User Ops
+
+(defn make-user-invite-op
+  "Creates `:user/invite` atomic op.
+   - `email` - email of the person being invited
+   - `role` - `:admin` or `:member`
+   - `invited-by` - `:user/uid` of the user creating the invite, or `nil`
+     for the very first (bootstrap) admin account, which has no inviter"
+  [email role invited-by]
+  {:op/type    :user/invite
+   :op/atomic? true
+   :op/args    {:user/email      email
+                :user/role       role
+                :user/invited-by invited-by}})
+
+
+(defn make-user-complete-invite-password-op
+  "Creates `:user/complete-invite` atomic op for the password auth method,
+   consuming an invite token to activate the invited account.
+   - `invite-token` - the token from the invite link
+   - `display-name` - the name to show for this user
+   - `password-hash` - the already-hashed password (never the raw password)"
+  [invite-token display-name password-hash]
+  {:op/type    :user/complete-invite
+   :op/atomic? true
+   :op/args    {:user/invite-token  invite-token
+                :user/auth-method   :password
+                :user/display-name  display-name
+                :user/password-hash password-hash}})
+
+
+(defn make-user-complete-invite-oidc-op
+  "Creates `:user/complete-invite` atomic op for the OIDC auth method,
+   consuming an invite token to activate the invited account.
+   - `invite-token` - the token from the invite link
+   - `display-name` - the name to show for this user
+   - `oidc-issuer` - the IdP's issuer URL
+   - `oidc-subject` - the IdP's `sub` claim for this user"
+  [invite-token display-name oidc-issuer oidc-subject]
+  {:op/type    :user/complete-invite
+   :op/atomic? true
+   :op/args    {:user/invite-token invite-token
+                :user/auth-method  :oidc
+                :user/display-name display-name
+                :user/oidc-issuer  oidc-issuer
+                :user/oidc-subject oidc-subject}})
+
+
+(defn make-user-update-role-op
+  "Creates `:user/update-role` atomic op.
+   - `uid` - `:user/uid` of the user to update
+   - `role` - new `:admin` or `:member` role"
+  [uid role]
+  {:op/type    :user/update-role
+   :op/atomic? true
+   :op/args    {:user/uid  uid
+                :user/role role}})
+
+
+(defn make-user-revoke-op
+  "Creates `:user/revoke` atomic op.
+   - `uid` - `:user/uid` of the user to revoke"
+  [uid]
+  {:op/type    :user/revoke
+   :op/atomic? true
+   :op/args    {:user/uid uid}})

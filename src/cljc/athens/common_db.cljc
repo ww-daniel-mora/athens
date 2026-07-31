@@ -65,6 +65,35 @@
                   :db/valueType   :db.type/ref}})
 
 
+(def v4-schema
+  {;; Users are uniquely identified by uid, same shape as :block/uid.
+   :user/uid           {:db/unique :db.unique/identity}
+   ;; Email is the invite/login identifier, also unique.
+   :user/email         {:db/unique :db.unique/identity}
+   :user/display-name  {}
+   ;; :admin or :member.
+   :user/role          {}
+   ;; :invited, :active, or :revoked.
+   :user/status        {}
+   ;; :password or :oidc.
+   :user/auth-method   {}
+   :user/password-hash {}
+   :user/oidc-issuer   {}
+   :user/oidc-subject  {}
+   ;; Present only while :user/status is :invited - single-use, retracted
+   ;; on :user/complete-invite.
+   :user/invite-token  {:db/unique :db.unique/identity}
+   ;; nil for the bootstrap admin (no inviter); a ref so it resolves to the
+   ;; inviting user's entity, not a literal lookup-ref tuple.
+   :user/invited-by    {:db/cardinality :db.cardinality/one
+                        :db/valueType   :db.type/ref}
+   ;; Users reference events for creation and edits, same pattern as blocks.
+   :user/created       {:db/cardinality :db.cardinality/one
+                        :db/valueType   :db.type/ref}
+   :user/edits         {:db/cardinality :db.cardinality/many
+                        :db/valueType   :db.type/ref}})
+
+
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
@@ -122,7 +151,8 @@
    [2 #(transact-schema! % v2-schema)]
    [3 (fn [conn]
         (transact-schema! conn v3-schema)
-        (migrate-v2-time-to-v3-time conn))]])
+        (migrate-v2-time-to-v3-time conn))]
+   [4 #(transact-schema! % v4-schema)]])
 
 
 (defn migrate-conn!

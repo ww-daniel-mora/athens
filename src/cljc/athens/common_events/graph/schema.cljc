@@ -18,7 +18,11 @@
    :page/remove  ; ✓
    :shortcut/new
    :shortcut/remove
-   :shortcut/move])
+   :shortcut/move
+   :user/invite
+   :user/complete-invite
+   :user/update-role
+   :user/revoke])
 
 
 ;; Identity
@@ -176,6 +180,45 @@
      [:shortcut/position shortcut-position]]]])
 
 
+;; User
+
+(def user-id [:user/uid string?])
+
+(def op-user-invite
+  [:map
+   [:op/args
+    [:map
+     [:user/email string?]
+     [:user/role [:enum :admin :member]]
+     ;; nil for the very first (bootstrap) admin account, which has no
+     ;; inviter - every other invite is created by an existing user.
+     [:user/invited-by {:optional true} [:maybe string?]]]]])
+
+(def op-user-complete-invite
+  [:map
+   [:op/args
+    [:map
+     [:user/invite-token string?]
+     [:user/auth-method [:enum :password :oidc]]
+     [:user/display-name string?]
+     [:user/password-hash {:optional true} string?]
+     [:user/oidc-issuer {:optional true} string?]
+     [:user/oidc-subject {:optional true} string?]]]])
+
+(def op-user-update-role
+  [:map
+   [:op/args
+    [:map
+     user-id
+     [:user/role [:enum :admin :member]]]]])
+
+(def op-user-revoke
+  [:map
+   [:op/args
+    [:map
+     user-id]]])
+
+
 ;; Registry
 
 (def op-type-atomic-common
@@ -204,6 +247,10 @@
                      [:shortcut/new    (with-common op-shortcut-new)]
                      [:shortcut/remove (with-common op-shortcut-remove)]
                      [:shortcut/move   (with-common op-shortcut-move)]
+                     [:user/invite          (with-common op-user-invite)]
+                     [:user/complete-invite (with-common op-user-complete-invite)]
+                     [:user/update-role     (with-common op-user-update-role)]
+                     [:user/revoke          (with-common op-user-revoke)]
                      [:composite/consequence [:ref ::composite-op]]]
      ::composite-op [:map
                      [:op/type [:enum :composite/consequence]]
