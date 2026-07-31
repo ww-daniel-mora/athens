@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 import { waitForBoot, menuButtonLocator } from './utils';
 
 // :left-sidebar/toggle and :left-sidebar/open (src/cljs/athens/views/left_sidebar/)

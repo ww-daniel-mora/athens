@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 import { waitForBoot, pageTitleLocator, todaysDate } from './utils';
 
 test('boot test', async ({ page }) => {

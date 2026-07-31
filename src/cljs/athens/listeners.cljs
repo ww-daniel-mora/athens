@@ -271,7 +271,7 @@
     EventType.BEFOREUNLOAD
     (fn [e]
       (let [synced? @(subscribe [:db/synced])
-            ;; See test/e2e/electron-test.ts for details about this flag.
+            ;; See test/e2e/web-test.ts for details about this flag.
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")
             remote? (web-utils/remote-db? @(subscribe [:db-picker/selected-db]))]
         (cond

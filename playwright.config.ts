@@ -19,8 +19,7 @@ const config: PlaywrightTestConfig = {
   // file server - running many workers in parallel is real resource
   // contention (multiple headless Chromium instances + one shared JVM
   // backend under memory pressure), which was observed to cause spurious
-  // waitForBoot timeouts that don't reproduce serially. Matches
-  // playwright.electron.config.ts's existing workers: 1.
+  // waitForBoot timeouts that don't reproduce serially.
   workers: 1,
   // A lone local flake was observed to always be starvation (isolated re-runs
   // pass reliably) on this resource-shared dev machine, never a real

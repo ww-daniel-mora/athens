@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, isMac} from "./utils";
 
 const modifier = isMac ? 'Meta' : 'Control';

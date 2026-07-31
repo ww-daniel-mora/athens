@@ -1,5 +1,5 @@
 import { expect, Page } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 import {
     indentLastBlock, saveLastBlock, saveLastBlockAndEnter, unindentLastBlock,
     waitForBoot, createPage, deleteCurrentPage

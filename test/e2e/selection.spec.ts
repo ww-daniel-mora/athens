@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 import { indentLastBlock, saveLastBlockAndEnter, unindentLastBlock, waitForBoot, createPage } from "./utils";
 
 const testSetup = async (page:Page) => {

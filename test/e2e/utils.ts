@@ -1,35 +1,6 @@
 import { Page } from '@playwright/test';
 
-// Set in playwright.electron.config.ts
-export const isElectron = process.env.ELECTRON_PLAYWRIGHT_CONFIG == "true";
 export const isMac = process.platform === "darwin";
-
-
-// NOTE: this is not supported by Playwright right now.
-export const createLocalAthensDB = async (page: Page, dbName: string) => {
-    // click db picker
-    await page.click('button:nth-child(1)');
-    // click "Add Workspace"
-    await page.click('button:has-text("Add Workspace")');
-
-    // click "New"
-    await page.click('button:has-text("New")');
-
-    // Click [placeholder="Workspace name"]
-    await page.click('[placeholder="Workspace name"]');
-
-    // Fill [placeholder="Workspace name"]
-    await page.fill('[placeholder="Workspace name"]', dbName);
-
-    const [fileChooser] = await Promise.all([
-        // TODO this is broken in Playwright for electron, no fix in sight
-        page.waitForEvent('filechooser'),
-        page.click('text=Browse')
-    ]);
-    await fileChooser.setFiles('~/my-e2e-dbs');
-
-    await page.pause()
-};
 
 export const lastBlockSelector = '.block-input-textarea >> nth=-1';
 
@@ -68,12 +39,8 @@ export const unindentLastBlock = async (page: Page) => {
 };
 
 export const waitForBoot = async (page: Page) => {
-    if (!isElectron) {
-        await page.goto('/');
-    }
+    await page.goto('/');
     // Wait for an element that signals the app has finished loading.
-    // Normally on e2e tests we'd load a page, but on a electron app we should rely
-    // only on visible behaviour.
     // TODO: This isn't necessary on production builds, but is necessary for dev
     // builds, not sure why. Maybe because the app runs slower?
     await page.waitForSelector("[aria-label='Show navigation']");

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './electron-test';
+import { test } from './web-test';
 
 test('new-test-template', async ({ page }) => {
   // Start the inspector to record steps manually.
