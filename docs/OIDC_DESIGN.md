@@ -1,8 +1,12 @@
 # OIDC support (scoping only — not implemented this pass)
 
-> Written 2026-07-31. Design/scoping document, same status as
-> `docs/MCP_SERVER_DESIGN.md` was before it — nothing here is coded. MCP is
-> deferred; this replaces it as the next thing to scope.
+> Written 2026-07-31. **Superseded by
+> [`docs/AUTH_DESIGN.md`](./AUTH_DESIGN.md)** (same day) — OIDC turned out
+> to be one of two auth methods feeding a bigger, necessary piece (real user
+> accounts, admin roles, an invite flow), not a standalone feature. Kept for
+> the OIDC-specific research (library choice, flow details), which the
+> newer doc carries forward rather than repeats. Read `AUTH_DESIGN.md`
+> first.
 
 ## Current state (confirmed by reading the code, not assumed)
 
