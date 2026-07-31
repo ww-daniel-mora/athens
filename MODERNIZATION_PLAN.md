@@ -20,6 +20,16 @@ which is explicitly marked broken WIP (circular dep, does not build) — not use
 
 ## Goals
 
+> **Update (2026-07-31)**: Goal 1 is now fully realized, not just the
+> auto-connect fallback described in Phase 0.1 below — the Electron desktop
+> build, the workspace picker/connection wizard, and the underlying
+> multi-graph model have all been removed entirely. See
+> [ADR 27](doc/adr/0027-self-hosted-web-only.md). References to
+> `src/cljs/athens/electron/*` below (Phase 0.1's implementation location,
+> the `client:e2e:electron` script, `playwright.electron.config.ts`) describe
+> that file/path as it existed at the time and are kept as history — they no
+> longer exist in the tree.
+
 1. **Self-hosting first-class** — single `docker compose up`, no connection wizard, no workspace selector
 2. **Dependency modernization** — one-by-one upgrades with migration guides, incremental working commits
 3. **Fluree upgrade** — `1.0.0-beta17`/`rc33` → current, with data migration for 2991-event prod database

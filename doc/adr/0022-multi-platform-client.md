@@ -2,10 +2,15 @@
 
 Date: 2021-08-20
 
+**Superseded by [27. Self-hosted web only](./0027-self-hosted-web-only.md)
+(2026-07-31)** — the Electron desktop build described here has been removed
+entirely; Athens is self-hosted-web-only going forward. Kept for
+architectural history.
+
 
 ## Status
 
-Pending
+Superseded
 
 
 ## Context
