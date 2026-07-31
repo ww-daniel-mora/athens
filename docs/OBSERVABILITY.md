@@ -1,0 +1,134 @@
+# Observability: Prometheus metrics design
+
+> Written 2026-07-31. Design doc for Part 2 of the code-quality/observability/MCP
+> initiative — implementation follows in subsequent commits, instrumented and
+> verified in stages rather than all at once.
+
+## Current state (confirmed by reading the code, not assumed)
+
+- Web server: **http-kit** + **compojure**
+  (`src/clj/athens/self_hosted/components/web.clj`). Routes: `GET /` (static
+  client), `GET /health-check` (line 128 — returns a static 200 `"ok"`
+  unconditionally, no actual Fluree/DataScript check — see "Bug fixed in this
+  pass" below), `GET /ws` (the single WebSocket endpoint carrying all
+  `:presence/*` and `:op/atomic` traffic), and a feature-flagged `/api/*`
+  (`web/api.clj`, off by default via `config.default.edn`).
+- **No cross-cutting middleware** wraps the handler today — no request
+  logging, no timing, nothing metrics-shaped exists anywhere in the codebase.
+- **No observability library present** in `deps.edn` (confirmed via grep — no
+  metrics/prometheus/dropwizard/statsd/micrometer dependency).
+- Connected clients: `src/clj/athens/self_hosted/clients.clj` — a single
+  `defonce clients (atom {})` (channel → session), with `add-client!`/
+  `remove-client!`/`get-client-sessions`. `(count @clients)` is a ready-made
+  active-connections gauge source.
+- Write/event throughput funnels through one choke point:
+  `src/clj/athens/self_hosted/web/datascript.clj`'s `exec!` — Fluree
+  event-log write, then DataScript apply, then optional disk persist, all
+  under a single global lock (`single-writer-guard`). Reached from both the
+  WebSocket path (`atomic-op-handler`) and the (currently-disabled) REST path
+  (`api.clj`'s write handler). One call to `exec!` = one logical "event
+  processed" unit, and it already distinguishes accepted vs. rejected via its
+  return value.
+- Fluree calls are thin, currently-uninstrumented wrappers in
+  `self_hosted/fluree/utils.clj` (`transact!`, `query`).
+  `event_log.clj`'s `add-event!` has its own retry/backoff loop already (see
+  [`docs/CODE_QUALITY_FINDINGS.md`](./CODE_QUALITY_FINDINGS.md) — flagged
+  there as clean, well-named code) — a natural place to add a retry counter,
+  since the retry path is already a distinct branch, not new logic.
+- Component wiring (`self_hosted/core.clj`): `:config → :fluree → :datascript
+  → :webserver → :nrepl`. A new `:metrics` component slots in right after
+  `:config`, gets `component/using`'d into `:webserver` (to wrap the handler
+  and expose `/metrics`) and optionally into `:fluree`/`:datascript` for
+  direct instrumentation at the source.
+- Logging (`athens.common.logging`) is plain unstructured string
+  concatenation today — no MDC/structured fields to correlate with metric
+  labels. Not blocking for this pass, but worth knowing metrics and logs
+  won't be joinable by request/event id yet.
+
+## Library choice: `clj-commons/iapetos`
+
+[iapetos](https://github.com/clj-commons/iapetos) is the standard idiomatic
+Clojure wrapper around the official Prometheus Java client, actively
+maintained under clj-commons. Confirmed API surface (from the actual
+README): `prometheus/collector-registry`, `prometheus/counter`/`gauge`/
+`histogram`/`summary`, `prometheus/register`/`register-lazy`,
+`prometheus/inc`/`observe`/`set`, the `prometheus/with-duration` macro for
+wrapping a body with a histogram observation,
+`iapetos.collector.ring/wrap-metrics` for automatic HTTP request/latency/
+exception metrics on a Ring-shaped handler, `iapetos.export/text-format` for
+the `/metrics` text response, `prometheus/subsystem` for scoped registries
+(e.g. a `fluree` subsystem), and `iapetos.collector.jvm`/`iapetos.collector.ranger`
+for standard JVM/process collectors.
+
+**Caveat found in research, not assumed away**: iapetos' Ring collector
+targets Ring-handler shape. That covers `/health-check` and `/` cleanly, but
+Athens' `/ws` (raw http-kit `as-channel`, not Ring-shaped) and the
+event-processing pipeline need hand-instrumentation at the `exec!`/
+`add-event!` call sites directly — not auto-derived from middleware. This is
+expected, not a blocker.
+
+## Metrics design
+
+Naming follows [Prometheus's own conventions](https://prometheus.io/docs/practices/naming/):
+`athens_` prefix, base units (`_seconds` not `_ms`, `_bytes` not `_kb`),
+`_total` suffix on counters, and **bounded label cardinality only** — no user
+identifiers as labels. This is a real, specific risk here: `clients.clj`
+sessions carry a `username`, and it would be easy to accidentally label a
+metric by it. Every label set below is drawn from a small fixed enum
+(event types, route names, op names, HTTP status codes) — never a username,
+page title, or block uid.
+
+Standard **RED** (Rate/Errors/Duration) metrics cover the request-shaped
+surface; Athens-specific **USE** (Utilization/Saturation/Errors) metrics cover
+its actual backing resources (the WebSocket connection pool, the Fluree
+ledger, the DataScript in-memory graph).
+
+### Standard / RED
+
+| Metric | Type | Labels | Source |
+|---|---|---|---|
+| `athens_http_requests_total` | counter | `route`, `method`, `status` | `iapetos.collector.ring/wrap-metrics` |
+| `athens_http_request_duration_seconds` | histogram | `route`, `method` | `iapetos.collector.ring/wrap-metrics` |
+| `athens_process_*` (CPU seconds, RSS, open FDs, GC) | various | — | iapetos' standard JVM/process collectors |
+
+### Athens-specific / USE
+
+| Metric | Type | Labels | Source |
+|---|---|---|---|
+| `athens_websocket_connections_active` | gauge | — | `(count @clients)`, updated in `add-client!`/`remove-client!` |
+| `athens_websocket_messages_total` | counter | `type`, `direction` (`in`/`out`) | existing `:event/type` enum in `web.clj`'s receive handler and `clients.clj`'s `send!`/`broadcast!` |
+| `athens_event_processed_total` | counter | `status` (`accepted`/`rejected`) | wraps `web/datascript.clj`'s `exec!` — status is already `exec!`'s own return distinction |
+| `athens_event_processing_duration_seconds` | histogram | — | wraps `exec!` |
+| `athens_fluree_operation_duration_seconds` | histogram | `op` (`transact`/`query`) | wraps `fluree/utils.clj`'s `transact!`/`query` |
+| `athens_fluree_write_retries_total` | counter | — | `event_log.clj`'s existing retry/backoff branch in `add-event!` |
+| `athens_datascript_conn_datoms` | gauge, sampled periodically | — | graph size over time; cheap "is this instance healthy/growing" signal |
+
+## Bug fixed in this pass: `/health-check`
+
+`web.clj:128-132` returns a static `200 "ok"` regardless of whether Fluree or
+DataScript are actually reachable. Already flagged independently in
+[`docs/CODE_QUALITY_FINDINGS.md`](./CODE_QUALITY_FINDINGS.md) (finding #4) as
+a naming/correctness issue as much as an operational one — a health check
+that doesn't check health. Fixed as part of the metrics implementation since
+the `:metrics` component wiring touches the same route table anyway: the
+handler will do a cheap live check against both components (e.g. a
+`d/q` no-op against the DataScript conn, and a lightweight Fluree ping) and
+return 503 with a body indicating which dependency failed if either is down.
+
+## Implementation plan (separate, verified commits)
+
+1. Add `clj-commons/iapetos` to `deps.edn` (version confirmed via the
+   `clojars-deps` MCP at implementation time, not guessed), add a `:metrics`
+   Stuart Sierra component exposing the registry, wire it into `:webserver`,
+   expose `GET /metrics` alongside the existing routes in `web.clj`. No
+   metrics recorded yet — just the skeleton, registry, and route.
+2. Instrument the standard/RED metrics: `iapetos.collector.ring/wrap-metrics`
+   on the Ring-shaped parts of the handler, plus the standard JVM/process
+   collectors.
+3. Instrument the Athens-specific/USE metrics at the call sites identified
+   above, and fix `/health-check` to perform the real dependency check.
+
+Each commit verified via the backend test suite (`npm run server:test`) plus
+a real scrape check against an isolated backend instance (`curl
+localhost:<port>/metrics`), matching the verification discipline already
+established for the dependency-modernization work.
