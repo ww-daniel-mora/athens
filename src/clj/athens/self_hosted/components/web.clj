@@ -1,18 +1,20 @@
 (ns athens.self-hosted.components.web
   (:require
-    [athens.common-events              :as common-events]
-    [athens.common-events.schema       :as schema]
-    [athens.common.logging             :as log]
-    [athens.self-hosted.clients        :as clients]
-    [athens.self-hosted.web.api        :as api]
-    [athens.self-hosted.web.datascript :as datascript]
-    [athens.self-hosted.web.presence   :as presence]
-    [com.stuartsierra.component        :as component]
-    [compojure.core                    :as compojure]
-    [iapetos.collector.ring            :as iapetos.ring]
-    [org.httpkit.server                :as http]
-    [ring.middleware.resource          :as ring.resource]
-    [ring.util.response                :as ring.response]))
+    [athens.common-events                  :as common-events]
+    [athens.common-events.schema           :as schema]
+    [athens.common.logging                 :as log]
+    [athens.self-hosted.clients            :as clients]
+    [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.web.api            :as api]
+    [athens.self-hosted.web.datascript     :as datascript]
+    [athens.self-hosted.web.presence       :as presence]
+    [com.stuartsierra.component            :as component]
+    [compojure.core                        :as compojure]
+    [datascript.core                       :as d]
+    [iapetos.collector.ring                :as iapetos.ring]
+    [org.httpkit.server                    :as http]
+    [ring.middleware.resource              :as ring.resource]
+    [ring.util.response                    :as ring.response]))
 
 
 ;; WebSocket handlers
@@ -98,6 +100,7 @@
         :else
         (let [{:event/keys [id type]} data]
           (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
+          (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
           (let [{:event/keys [status]
                  :as         result} (valid-event-handler datascript fluree config channel username data)]
             (log/debug "username:" username ", event-id:" id ", processed with status:" status)
@@ -126,11 +129,38 @@
                    (make-websocket-handler datascript fluree config))))
 
 
-(compojure/defroutes health-check-route
-                     (compojure/GET "/health-check" [] {:status 200
-                                                        :headers {"Content-Type" "text/html; charset=utf-8"
-                                                                  "Access-Control-Allow-Origin" "*"}
-                                                        :body "ok"}))
+(defn- healthy?
+  "Cheap, read-only liveness check: DataScript is checked via a trivial
+  query (proves the conn is actually queryable, not just non-nil); Fluree is
+  checked by confirming its connection was established at startup - skipped
+  entirely in :in-memory? mode, where there's no Fluree connection at all by
+  design."
+  [datascript fluree config]
+  (let [in-memory?  (-> config :config :in-memory?)
+        ds-ok? (try
+                (some? (d/q '[:find ?e :where [?e :block/uid _]] @(:conn datascript)))
+                (catch Exception ex
+                  (log/error ex "health-check: DataScript query failed")
+                  false))
+        fl-ok? (or in-memory? (some? @(:conn-atom fluree)))]
+    {:datascript ds-ok?
+     :fluree     fl-ok?}))
+
+
+(defn- make-health-check-route
+  [datascript fluree config]
+  (compojure/routes
+    (compojure/GET "/health-check" []
+                   (let [status (healthy? datascript fluree config)]
+                     (if (every? true? (vals status))
+                       {:status  200
+                        :headers {"Content-Type" "text/html; charset=utf-8"
+                                  "Access-Control-Allow-Origin" "*"}
+                        :body    "ok"}
+                       {:status  503
+                        :headers {"Content-Type" "text/html; charset=utf-8"
+                                  "Access-Control-Allow-Origin" "*"}
+                        :body    (str "unhealthy: " (pr-str status))})))))
 
 
 (compojure/defroutes web-client
@@ -140,12 +170,12 @@
 
 (defn make-handler
   "Wrapped with iapetos' Ring metrics middleware, which both instruments
-  every request (athens_http_requests_total/athens_http_request_latency_seconds
-  RED metrics) and serves the registry itself in Prometheus text format at
+  every request (http_requests_total/http_request_latency_seconds RED
+  metrics) and serves the registry itself in Prometheus text format at
   GET /metrics - see docs/OBSERVABILITY.md."
   [datascript fluree config metrics]
   (-> (compojure/routes web-client
-                        health-check-route
+                        (make-health-check-route datascript fluree config)
                         (make-ws-route datascript fluree config)
                         (api/make-routes datascript fluree config))
       (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})))

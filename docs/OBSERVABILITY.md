@@ -110,24 +110,43 @@ ledger, the DataScript in-memory graph).
 | Metric | Type | Labels | Source |
 |---|---|---|---|
 | `athens_websocket_connections_active` | gauge | — | `(count @clients)`, updated in `add-client!`/`remove-client!` |
-| `athens_websocket_messages_total` | counter | `type`, `direction` (`in`/`out`) | existing `:event/type` enum in `web.clj`'s receive handler and `clients.clj`'s `send!`/`broadcast!` |
+| `athens_websocket_messages_total` | counter | `type`, `direction` (`in`/`out`) | existing `:event/type` enum in `web.clj`'s receive handler and `clients.clj`'s `send!` |
 | `athens_event_processed_total` | counter | `status` (`accepted`/`rejected`) | wraps `web/datascript.clj`'s `exec!` — status is already `exec!`'s own return distinction |
 | `athens_event_processing_duration_seconds` | histogram | — | wraps `exec!` |
-| `athens_fluree_operation_duration_seconds` | histogram | `op` (`transact`/`query`) | wraps `fluree/utils.clj`'s `transact!`/`query` |
-| `athens_fluree_write_retries_total` | counter | — | `event_log.clj`'s existing retry/backoff branch in `add-event!` |
-| `athens_datascript_conn_datoms` | gauge, sampled periodically | — | graph size over time; cheap "is this instance healthy/growing" signal |
+| `athens_datascript_conn_datoms` | gauge | — | `(count (:eavt @conn))` — confirmed O(1) (persistent-sorted-set implements `Counted`), sampled on every `exec!` call rather than a fixed timer, which is actually more useful for this gauge (updates exactly when the graph changes) |
+| `athens_fluree_operation_duration_seconds` | histogram | `op` (`transact`/`query`) | **declared, not yet wired up** — see "Deferred" below |
+| `athens_fluree_write_retries_total` | counter | — | **declared, not yet wired up** — see "Deferred" below |
+
+### Deferred: Fluree-specific instrumentation
+
+`athens_fluree_operation_duration_seconds`/`athens_fluree_write_retries_total`
+are registered (so they exist as a documented contract) but not yet
+incremented anywhere. Instrumenting them properly means touching
+`fluree/utils.clj`'s `transact!`/`query` — but those are *generic*,
+widely-shared utilities called from many places across the backend (reads in
+`common_db.cljc`, `event_log.clj`, etc.), not just the single-writer write
+path. Threading a metrics call through there either means instrumenting
+every caller's concern indiscriminately (reads and writes alike, most of
+which aren't part of the USE story this metric is meant to tell) or
+restructuring `event_log.clj`'s already-isolated `add-event!` retry loop in
+a way that breaks its existing arity conventions and touches its handful of
+callers (`web/datascript.clj`, `save_load.clj`, a test) for a signature
+change unrelated to what those callers actually care about. Both are real
+costs worth a separate, focused pass rather than folding into this one —
+noted here explicitly rather than silently shipping less than designed.
 
 ## Bug fixed in this pass: `/health-check`
 
-`web.clj:128-132` returns a static `200 "ok"` regardless of whether Fluree or
-DataScript are actually reachable. Already flagged independently in
-[`docs/CODE_QUALITY_FINDINGS.md`](./CODE_QUALITY_FINDINGS.md) (finding #4) as
-a naming/correctness issue as much as an operational one — a health check
-that doesn't check health. Fixed as part of the metrics implementation since
-the `:metrics` component wiring touches the same route table anyway: the
-handler will do a cheap live check against both components (e.g. a
-`d/q` no-op against the DataScript conn, and a lightweight Fluree ping) and
-return 503 with a body indicating which dependency failed if either is down.
+`web.clj`'s old `health-check-route` returned a static `200 "ok"` regardless
+of whether Fluree or DataScript were actually reachable. Already flagged
+independently in [`docs/CODE_QUALITY_FINDINGS.md`](./CODE_QUALITY_FINDINGS.md)
+(finding #4) as a naming/correctness issue as much as an operational one — a
+health check that doesn't check health. **Fixed**: `make-health-check-route`
+now runs a cheap, read-only DataScript query (`d/q` against `:conn`, proving
+the conn is actually queryable) and confirms Fluree's connection was
+established at startup (`:conn-atom`, skipped entirely in `:in-memory?`
+mode, where there's no Fluree connection at all by design) — returns `503`
+with a body naming which dependency failed if either check fails.
 
 ## Implementation plan (separate, verified commits)
 
@@ -139,10 +158,22 @@ return 503 with a body indicating which dependency failed if either is down.
    now wraps the whole Ring handler (replacing the manual `/metrics` route —
    `wrap-metrics` serves it itself), plus the standard JVM/process
    collectors via `iapetos.collector.jvm/initialize`.
-3. Instrument the Athens-specific/USE metrics at the call sites identified
-   above, and fix `/health-check` to perform the real dependency check.
+3. **Done** (except the deferred Fluree metrics above). Athens-specific/USE
+   metrics instrumented at the call sites in the table; `/health-check` fixed
+   to perform the real dependency check. The metrics registry is read via a
+   `defonce` atom in `athens.self-hosted.components.metrics` set by the
+   component's start/stop, rather than threaded as a function argument
+   through every call site — matches the existing precedent of shared
+   cross-cutting state in this codebase (e.g. `clients.clj`'s own bare
+   `defonce` atom for connected-client tracking), and avoids a signature
+   change cascading through several files just to pass a registry reference
+   around. Every recording call site is nil-safe (`metrics/inc!` etc. no-op
+   when the registry isn't set, e.g. in unit tests that never boot the full
+   component system).
 
 Each commit verified via the backend test suite (`npm run server:test`) plus
-a real scrape check against an isolated backend instance (`curl
-localhost:<port>/metrics`), matching the verification discipline already
-established for the dependency-modernization work.
+a real scrape check against an isolated backend instance, including a real
+Playwright-driven WebSocket session (`scripts/playwright-boot-check.mjs`) to
+confirm the WebSocket/event-processing metrics actually record real activity,
+not just that the code compiles — matching the verification discipline
+already established for the dependency-modernization work.

@@ -1,10 +1,11 @@
 (ns athens.self-hosted.clients
   "Client comms"
   (:require
-    [athens.common-events        :as common-events]
-    [athens.common-events.schema :as schema]
-    [athens.common.logging       :as log]
-    [org.httpkit.server          :as http]))
+    [athens.common-events                  :as common-events]
+    [athens.common-events.schema           :as schema]
+    [athens.common.logging                 :as log]
+    [athens.self-hosted.components.metrics :as metrics]
+    [org.httpkit.server                    :as http]))
 
 
 ;; Internal state
@@ -33,13 +34,15 @@
 (defn add-client!
   [channel session]
   (log/debug "add-client! username:" (:username session))
-  (swap! clients assoc channel session))
+  (swap! clients assoc channel session)
+  (metrics/gauge-set! :athens/websocket-connections-active (count @clients)))
 
 
 (defn remove-client!
   [channel]
   (log/debug "remove-client! username:" (get-client-username channel))
-  (swap! clients dissoc channel))
+  (swap! clients dissoc channel)
+  (metrics/gauge-set! :athens/websocket-connections-active (count @clients)))
 
 
 ;; Public send API
@@ -68,6 +71,7 @@
                        (if type
                          (str ", type: " type)
                          (str ", status: " status)))
+            (metrics/inc! :athens/websocket-messages-total {:type (str (or type "response")) :direction "out"})
             (http/send! channel serialized-event))))
       ;; TODO internal failure mode, collect in reporting
       (log/error "Not sending invalid event to username:" username

@@ -9,6 +9,20 @@
     [iapetos.core               :as prometheus]))
 
 
+(defonce
+  ^{:doc "The current metrics registry, set by the :metrics component's
+  start/stop. Read directly (rather than threaded as a function argument)
+  from call sites across the backend that need to record a metric but aren't
+  otherwise wired into the component graph (e.g. clients.clj's bare atom-
+  based client tracking) - mirrors the existing precedent of shared
+  cross-cutting state in this codebase rather than introducing dependency
+  injection purely for metrics. nil when the component isn't started
+  (e.g. in unit tests that never boot the full system), so every call site
+  using this must be nil-safe."}
+  *registry*
+  (atom nil))
+
+
 (defn- build-registry
   []
   (-> (prometheus/collector-registry)
@@ -42,15 +56,44 @@
   (start
     [component]
     (log/info "Starting metrics component")
-    (assoc component :registry (build-registry)))
+    (let [r (build-registry)]
+      (reset! *registry* r)
+      (assoc component :registry r)))
 
 
   (stop
     [component]
     (log/info "Stopping metrics component")
+    (reset! *registry* nil)
     (assoc component :registry nil)))
 
 
 (defn new-metrics
   []
   (map->Metrics {}))
+
+
+;; Nil-safe recording helpers - the registry is nil whenever the :metrics
+;; component isn't running (e.g. most unit tests never boot the full
+;; component system), so every call site needs this check; centralizing it
+;; here means call sites just call e.g. (metrics/inc! :athens/foo-total).
+
+(defn inc!
+  ([metric-key] (inc! metric-key nil))
+  ([metric-key labels]
+   (when-let [r @*registry*]
+     (prometheus/inc (if labels (r metric-key labels) (r metric-key))))))
+
+
+(defn observe!
+  ([metric-key value] (observe! metric-key nil value))
+  ([metric-key labels value]
+   (when-let [r @*registry*]
+     (prometheus/observe (if labels (r metric-key labels) (r metric-key)) value))))
+
+
+(defn gauge-set!
+  ([metric-key value] (gauge-set! metric-key nil value))
+  ([metric-key labels value]
+   (when-let [r @*registry*]
+     (prometheus/set (if labels (r metric-key labels) (r metric-key)) value))))
