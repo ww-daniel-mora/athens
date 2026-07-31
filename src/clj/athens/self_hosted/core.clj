@@ -6,6 +6,7 @@
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.fluree     :as fluree]
+    [athens.self-hosted.components.metrics    :as metrics]
     [athens.self-hosted.components.nrepl      :as nrepl]
     [athens.self-hosted.components.web        :as web]
     [com.stuartsierra.component               :as component]))
@@ -17,12 +18,13 @@
   (log/debug "Building new system map")
   (component/system-map
     :config     (cfg/new-config)
+    :metrics    (metrics/new-metrics)
     :fluree     (component/using (fluree/new-fluree)
                                  [:config])
     :datascript (component/using (datascript/new-datascript)
                                  [:config :fluree])
     :webserver  (component/using (web/new-web-server)
-                                 [:config :datascript :fluree])
+                                 [:config :datascript :fluree :metrics])
     :nrepl      (component/using (nrepl/new-nrepl-server)
                                  [:config])))
 

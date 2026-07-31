@@ -9,6 +9,7 @@
     [athens.self-hosted.web.presence   :as presence]
     [com.stuartsierra.component        :as component]
     [compojure.core                    :as compojure]
+    [iapetos.export                    :as iapetos.export]
     [org.httpkit.server                :as http]
     [ring.middleware.resource          :as ring.resource]
     [ring.util.response                :as ring.response]))
@@ -137,16 +138,29 @@
                          (ring.resource/wrap-resource "public")))
 
 
+(defn- make-metrics-route
+  "Exposes the metrics registry in Prometheus text format.
+  Manual for now (see docs/OBSERVABILITY.md) - a later pass replaces this
+  with `iapetos.collector.ring/wrap-metrics` for automatic HTTP RED metrics."
+  [metrics]
+  (compojure/routes
+    (compojure/GET "/metrics" []
+                   {:status  200
+                    :headers {"Content-Type" "text/plain; version=0.0.4"}
+                    :body    (iapetos.export/text-format (:registry metrics))})))
+
+
 (defn make-handler
-  [datascript fluree config]
+  [datascript fluree config metrics]
   (compojure/routes web-client
                     health-check-route
+                    (make-metrics-route metrics)
                     (make-ws-route datascript fluree config)
                     (api/make-routes datascript fluree config)))
 
 
 (defrecord WebServer
-  [config httpkit datascript fluree]
+  [config httpkit datascript fluree metrics]
 
   component/Lifecycle
 
@@ -161,7 +175,7 @@
             printable-config' (update printable-config :password #(if (string? %) "<redacted>" %))]
         (log/info "Starting WebServer with config:" (pr-str printable-config'))
         (assoc component :httpkit
-               (http/run-server (make-handler datascript fluree config)
+               (http/run-server (make-handler datascript fluree config metrics)
                                 (-> config :config :http))))))
 
 
