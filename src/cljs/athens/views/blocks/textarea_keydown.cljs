@@ -171,9 +171,8 @@
 ;; https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
 ;; textarea setval will lose ability to undo/redo
 
-;; execCommand is obsolete:
-;; be wary before updating electron - as chromium might drop support for execCommand
-;; electron 11 - uses chromium < 90(latest) which supports execCommand
+;; execCommand is obsolete: be wary that a future browser could drop support
+;; for it, since there's no bundled/pinned Chromium version to rely on anymore.
 (defn replace-selection-with
   "replace the current selection with `new-text`"
   [new-text]

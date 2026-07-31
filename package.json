@@ -24,26 +24,22 @@
     "vercel:build": "yarn notebooks:static && yarn client:web:static",
     "// client scripts": "",
     "dev": "yarn components && concurrently \"yarn components:watch\" \"yarn client:watch\"",
-    "client:watch": "shadow-cljs watch main renderer app",
-    "client:dev-build": "yarn components && shadow-cljs compile main renderer app",
+    "client:watch": "shadow-cljs watch app",
+    "client:dev-build": "yarn components && shadow-cljs compile app",
     "client:test": "yarn components && shadow-cljs compile karma-test && karma start --single-run",
-    "client:electron": "electron .",
     "client:web:server": "serve -l 3000 vercel-static/athens/",
     "client:web:static": "yarn components && shadow-cljs release app && cp -R resources/public/. vercel-static/athens/",
     "client:debug":"clojure -X:flowstorm",
     "components": "babel ./src/js/components/ --extensions \".ts,.tsx\" --out-dir ./src/gen/components/",
     "components:watch": "yarn components --watch",
-    "prod": "yarn components && shadow-cljs release main renderer app",
-    "dist": "electron-builder -p always",
+    "prod": "yarn components && shadow-cljs release app",
     "// client e2e scripts": "",
-    "//   add --config=playwright.electron.config.ts to any e2e script to use electron instead of web build": "",
     "client:e2e": "xvfb-maybe playwright test",
-    "client:e2e:electron": "yarn client:e2e --config=playwright.electron.config.ts",
     "client:e2e:only": "yarn client:e2e --grep",
     "client:e2e:only:debug": "yarn client:e2e --debug --grep",
     "client:e2e:only:verbose": "DEBUG=pw:api yarn client:e2e --grep",
     "client:e2e:new": "cp test/e2e/new-test.template.ts test/e2e/new-test.spec.ts && yarn client:e2e:only:debug new-test-template",
-    "client:e2e:server": "CONFIG_EDN='{:http {:port 3000} :in-memory? true}' clojure -M:athens",
+    "client:e2e:server": "ATHENS_DEBUG=true CONFIG_EDN='{:http {:port 3000} :in-memory? true}' clojure -M:athens",
     "// server scripts": "",
     "server": "clojure -M:athens",
     "server:fluree": "docker-compose up --detach fluree",
@@ -63,42 +59,6 @@
     "cli:compile": "clojure -M -e \"(compile 'athens.self-hosted.save-load)\"",
     "cli:uberjar": "clojure -M:uberdeps --aliases compiled-classes --main-class athens.self-hosted.save-load --target target/athens-cli.jar"
   },
-  "main": "resources/main.js",
-  "build": {
-    "appId": "com.athensresearch.athens",
-    "generateUpdatesFilesForAllChannels": true,
-    "afterSign": "electron-builder-notarize",
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "hardenedRuntime": true,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Office"
-    },
-    "publish": {
-      "provider": "github"
-    }
-  },
   "dependencies": {
     "@babel/runtime": "^7.15.4",
     "@chakra-ui/react": "^2.10.10",
@@ -112,15 +72,11 @@
     "@sentry/integrations": "^6.17.3",
     "@sentry/react": "^6.17.3",
     "@sentry/tracing": "^6.17.3",
-    "electron-log": "^4.2.4",
-    "electron-updater": "^4.3.4",
-    "electron-window-state": "^5.0.3",
     "emoji-picker-element": "^1.8.2",
     "framer-motion": "^6",
     "highlight.js": "^11.5.1",
     "katex": "^0.12.0",
     "luxon": "^2.0.2",
-    "nedb": "^1.8.0",
     "polished": "^4.1.3",
     "react": "18.3.1",
     "react-colorful": "^5.4.0",
@@ -150,9 +106,6 @@
     "babel-plugin-styled-components": "^1.13.2",
     "babel-plugin-transform-imports": "^2.0.0",
     "concurrently": "^6.2.1",
-    "electron": "^12.2.3",
-    "electron-builder": "22.14",
-    "electron-builder-notarize": "^1.2.0",
     "gh-pages": "^2.2.0",
     "karma": "^6.3.16",
     "karma-chrome-launcher": "^3.1.0",
