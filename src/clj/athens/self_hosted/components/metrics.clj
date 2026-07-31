@@ -19,7 +19,7 @@
   injection purely for metrics. nil when the component isn't started
   (e.g. in unit tests that never boot the full system), so every call site
   using this must be nil-safe."}
-  *registry*
+  registry-atom
   (atom nil))
 
 
@@ -57,14 +57,14 @@
     [component]
     (log/info "Starting metrics component")
     (let [r (build-registry)]
-      (reset! *registry* r)
+      (reset! registry-atom r)
       (assoc component :registry r)))
 
 
   (stop
     [component]
     (log/info "Stopping metrics component")
-    (reset! *registry* nil)
+    (reset! registry-atom nil)
     (assoc component :registry nil)))
 
 
@@ -81,19 +81,19 @@
 (defn inc!
   ([metric-key] (inc! metric-key nil))
   ([metric-key labels]
-   (when-let [r @*registry*]
+   (when-let [r @registry-atom]
      (prometheus/inc (if labels (r metric-key labels) (r metric-key))))))
 
 
 (defn observe!
   ([metric-key value] (observe! metric-key nil value))
   ([metric-key labels value]
-   (when-let [r @*registry*]
+   (when-let [r @registry-atom]
      (prometheus/observe (if labels (r metric-key labels) (r metric-key)) value))))
 
 
 (defn gauge-set!
   ([metric-key value] (gauge-set! metric-key nil value))
   ([metric-key labels value]
-   (when-let [r @*registry*]
+   (when-let [r @registry-atom]
      (prometheus/set (if labels (r metric-key labels) (r metric-key)) value))))
