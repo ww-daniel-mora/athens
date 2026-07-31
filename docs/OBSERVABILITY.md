@@ -70,13 +70,26 @@ expected, not a blocker.
 ## Metrics design
 
 Naming follows [Prometheus's own conventions](https://prometheus.io/docs/practices/naming/):
-`athens_` prefix, base units (`_seconds` not `_ms`, `_bytes` not `_kb`),
-`_total` suffix on counters, and **bounded label cardinality only** — no user
-identifiers as labels. This is a real, specific risk here: `clients.clj`
-sessions carry a `username`, and it would be easy to accidentally label a
-metric by it. Every label set below is drawn from a small fixed enum
-(event types, route names, op names, HTTP status codes) — never a username,
-page title, or block uid.
+base units (`_seconds` not `_ms`, `_bytes` not `_kb`), `_total` suffix on
+counters, and **bounded label cardinality only** — no user identifiers as
+labels. This is a real, specific risk here: `clients.clj` sessions carry a
+`username`, and it would be easy to accidentally label a metric by it. Every
+label set below is drawn from a small fixed enum (event types, route names,
+op names, HTTP status codes) — never a username, page title, or block uid.
+
+**`athens_` prefix on Athens-specific metrics, no prefix on the generic
+HTTP/RED metrics** (implementation-time correction from this doc's original
+"every metric gets `athens_`" — confirmed against the real
+`iapetos.collector.ring` source): `wrap-metrics`'s `http_requests_total`/
+`http_request_latency_seconds`/`http_exceptions_total` names are hardcoded by
+the library, not configurable via a prefix/subsystem option short of writing
+custom collectors to replace the library's own convenience function — and
+un-prefixed `http_*` names are themselves a standard, widely-recognized
+Prometheus convention (Prometheus's own `job`/`instance` labels already
+disambiguate which service a metric came from). Not worth fighting the
+library for a cross-app dashboard's sake. The Athens-domain-specific metrics
+(WebSocket, event-processing, Fluree, DataScript) keep the `athens_` prefix
+since there's no pre-existing convention for them to follow instead.
 
 Standard **RED** (Rate/Errors/Duration) metrics cover the request-shaped
 surface; Athens-specific **USE** (Utilization/Saturation/Errors) metrics cover
@@ -87,9 +100,10 @@ ledger, the DataScript in-memory graph).
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `athens_http_requests_total` | counter | `route`, `method`, `status` | `iapetos.collector.ring/wrap-metrics` |
-| `athens_http_request_duration_seconds` | histogram | `route`, `method` | `iapetos.collector.ring/wrap-metrics` |
-| `athens_process_*` (CPU seconds, RSS, open FDs, GC) | various | — | iapetos' standard JVM/process collectors |
+| `http_requests_total` | counter | `path`, `method`, `status`, `statusClass` | `iapetos.collector.ring/wrap-metrics` |
+| `http_request_latency_seconds` | histogram | `path`, `method`, `status`, `statusClass` | `iapetos.collector.ring/wrap-metrics` |
+| `http_exceptions_total` | counter | `path`, `method` | `iapetos.collector.ring/wrap-metrics` |
+| `jvm_*`/`process_*` (threads, GC, memory pools, CPU) | various | — | `iapetos.collector.jvm/initialize` |
 
 ### Athens-specific / USE
 
@@ -117,14 +131,14 @@ return 503 with a body indicating which dependency failed if either is down.
 
 ## Implementation plan (separate, verified commits)
 
-1. Add `clj-commons/iapetos` to `deps.edn` (version confirmed via the
-   `clojars-deps` MCP at implementation time, not guessed), add a `:metrics`
-   Stuart Sierra component exposing the registry, wire it into `:webserver`,
-   expose `GET /metrics` alongside the existing routes in `web.clj`. No
-   metrics recorded yet — just the skeleton, registry, and route.
-2. Instrument the standard/RED metrics: `iapetos.collector.ring/wrap-metrics`
-   on the Ring-shaped parts of the handler, plus the standard JVM/process
-   collectors.
+1. **Done.** Added `clj-commons/iapetos` to `deps.edn`, a `:metrics` Stuart
+   Sierra component exposing the registry, wired into `:webserver`, a manual
+   `GET /metrics` route. No metrics recorded yet — just the skeleton,
+   registry, and route.
+2. **Done.** Standard/RED metrics: `iapetos.collector.ring/wrap-metrics`
+   now wraps the whole Ring handler (replacing the manual `/metrics` route —
+   `wrap-metrics` serves it itself), plus the standard JVM/process
+   collectors via `iapetos.collector.jvm/initialize`.
 3. Instrument the Athens-specific/USE metrics at the call sites identified
    above, and fix `/health-check` to perform the real dependency check.
 

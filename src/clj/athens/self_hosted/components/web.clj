@@ -9,7 +9,7 @@
     [athens.self-hosted.web.presence   :as presence]
     [com.stuartsierra.component        :as component]
     [compojure.core                    :as compojure]
-    [iapetos.export                    :as iapetos.export]
+    [iapetos.collector.ring            :as iapetos.ring]
     [org.httpkit.server                :as http]
     [ring.middleware.resource          :as ring.resource]
     [ring.util.response                :as ring.response]))
@@ -138,25 +138,17 @@
                          (ring.resource/wrap-resource "public")))
 
 
-(defn- make-metrics-route
-  "Exposes the metrics registry in Prometheus text format.
-  Manual for now (see docs/OBSERVABILITY.md) - a later pass replaces this
-  with `iapetos.collector.ring/wrap-metrics` for automatic HTTP RED metrics."
-  [metrics]
-  (compojure/routes
-    (compojure/GET "/metrics" []
-                   {:status  200
-                    :headers {"Content-Type" "text/plain; version=0.0.4"}
-                    :body    (iapetos.export/text-format (:registry metrics))})))
-
-
 (defn make-handler
+  "Wrapped with iapetos' Ring metrics middleware, which both instruments
+  every request (athens_http_requests_total/athens_http_request_latency_seconds
+  RED metrics) and serves the registry itself in Prometheus text format at
+  GET /metrics - see docs/OBSERVABILITY.md."
   [datascript fluree config metrics]
-  (compojure/routes web-client
-                    health-check-route
-                    (make-metrics-route metrics)
-                    (make-ws-route datascript fluree config)
-                    (api/make-routes datascript fluree config)))
+  (-> (compojure/routes web-client
+                        health-check-route
+                        (make-ws-route datascript fluree config)
+                        (api/make-routes datascript fluree config))
+      (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})))
 
 
 (defrecord WebServer

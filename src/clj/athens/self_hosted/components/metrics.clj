@@ -5,6 +5,7 @@
     [athens.common.logging      :as log]
     [com.stuartsierra.component :as component]
     [iapetos.collector.jvm      :as jvm]
+    [iapetos.collector.ring     :as ring]
     [iapetos.core               :as prometheus]))
 
 
@@ -12,6 +13,7 @@
   []
   (-> (prometheus/collector-registry)
       jvm/initialize
+      ring/initialize
       (prometheus/register
         (prometheus/gauge :athens/websocket-connections-active
                           {:description "Number of currently connected WebSocket clients"})
