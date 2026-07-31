@@ -1,0 +1,4 @@
+{:allowed-directories ["." "src" "test" "resources" "dev"]
+ :write-file-guard    :partial-read
+ :cljfmt              true
+ :bash-over-nrepl     false}
