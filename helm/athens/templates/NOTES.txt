@@ -1,0 +1,18 @@
+Athens has been deployed.
+
+Access it via:
+{{- if .Values.ingress.enabled }}
+  http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}/
+{{- else }}
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "athens.athens.fullname" . }} {{ .Values.athens.service.port }}:{{ .Values.athens.service.port }}
+  then open http://localhost:{{ .Values.athens.service.port }}/
+{{- end }}
+
+Check both pods are healthy:
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+
+Note: fluree/ledger:{{ .Values.fluree.image.tag }} is pinned to match
+docker-compose.yml's current version. See MODERNIZATION_PLAN.md's Phase 3 for
+the verified 1.0.5 upgrade path (real production data migrated and confirmed
+working) if you want to bump it - do so here and in docker-compose.yml
+together, not independently.

@@ -81,7 +81,13 @@ export const waitForBoot = async (page: Page) => {
 
 export const menuButtonLocator = '[aria-label="Show navigation"]';
 export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
-export const pageTitleLocator = ".page-header > h1.page-title .block";
+// NOTE: the `.page-header` ancestor class was removed from the page-title
+// component's markup back in 2022 (rfct: new page components, 22ac1e48) -
+// this locator was left stale since, silently breaking every e2e test that
+// depends on page-title assertions (everything except boot.spec.ts). Verified
+// against the current DOM: the title is now rendered as a plain
+// `h1.page-title` with no `.page-header` ancestor.
+export const pageTitleLocator = "h1.page-title .block";
 
 export const inputInAthena = async (page: Page, query: string) => {
     await page.locator(menuButtonLocator).click();
@@ -108,7 +114,7 @@ export const createPage = async (page: Page, title: string) => {
 
 export const deleteCurrentPage = async (page: Page) => {
     // Open page elipsis menu
-    await page.click(".page-header > h1.page-title button");
+    await page.click("h1.page-title button");
     await page.click('button:has-text("Delete Page")');
 }
 

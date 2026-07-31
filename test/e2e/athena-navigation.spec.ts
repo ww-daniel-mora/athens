@@ -9,7 +9,7 @@ test('athena create new page then enter', async ({ page }) => {
   await inputInAthena(page, title);
 
   // Press Enter
-  page.press(athenaInputFieldLocator, 'Enter'),
+  await page.press(athenaInputFieldLocator, 'Enter');
   await waitForPageNavigation(page, title);
 
   await deleteCurrentPage(page);
@@ -20,7 +20,7 @@ test('athena create new page then click create page', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, title);
 
-  page.click('text=Create page' + title),
+  await page.click('text=Create page' + title);
   await waitForPageNavigation(page, title);
 
   await deleteCurrentPage(page);

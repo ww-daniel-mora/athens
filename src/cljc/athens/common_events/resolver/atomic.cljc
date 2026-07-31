@@ -302,8 +302,11 @@
   Call location should break up composites into atomic ops and call this multiple times,
   once per atomic operation."
   ([db event]
-   ;; If there's no event-ref, use just use empty entity. This should only happen in tests though.
-   (resolve-to-tx db event {}))
+   ;; If there's no event-ref, use a stable stub entity instead of {}. This should only
+   ;; happen in tests, but an empty map has no identifying attribute of its own, so
+   ;; DataScript (1.4+) rejects it as a tempid used only as a value elsewhere in the tx.
+   ;; Reusing the same :event/uid value keeps it a real, upsert-able entity across calls.
+   (resolve-to-tx db event {:event/uid "test-only-event-ref"}))
   ([db {:event/keys [type op] :as event} event-ref]
    (if (or (contains? #{:op/atomic} type)
            (:op/atomic? event))

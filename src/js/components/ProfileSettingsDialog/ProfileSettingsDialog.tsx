@@ -1,8 +1,8 @@
 import React from 'react';
 import { withErrorBoundary } from 'react-error-boundary';
+import { keyframes } from '@emotion/react';
 
 import {
-  keyframes,
   Modal,
   ModalOverlay,
   ModalFooter,

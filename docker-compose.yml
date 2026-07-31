@@ -19,6 +19,11 @@ services:
         condition: service_healthy
     ports:
       - 3010:3010 # Change this according to CONFIG_EDN.
+      # Also expose on 3022, the port the (now removed) nginx container used to
+      # front. nginx only did WS-upgrade proxying and port remapping here -
+      # http-kit already serves /ws natively, so it added no functionality.
+      # Remove this second mapping once nothing depends on :3022 anymore.
+      - 3022:3010
     volumes:
       - ./athens-data/logs:/srv/athens/logs
       - ./athens-data/datascript:/srv/athens/datascript
@@ -32,19 +37,6 @@ services:
       timeout: 60s
       retries: 10
       start_period: 15s
-
-
-  nginx:
-    image: ghcr.io/athensresearch/nginx:latest
-    # build:
-    #  context: .
-    #  dockerfile: nginx.dockerfile
-    restart: always
-    depends_on:
-      athens:
-        condition: service_healthy
-    ports:
-      - 80:80
 
   fluree:
     # Under default settings maximum recommended event size is 2mb.

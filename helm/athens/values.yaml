@@ -1,0 +1,128 @@
+# Mirrors docker-compose.yml's current (post-Phase-0.3) 2-service topology:
+# athens (backend + serves the built web client, see MODERNIZATION_PLAN.md
+# Phase 0.2) + fluree (the ledger). No nginx - http-kit serves /ws natively.
+
+athens:
+  image:
+    # docker-compose.yml's own comment: always use immutable tags in real
+    # deployments, not :latest. Left as :latest here to match compose's
+    # current default; pin to a real release tag before applying for real.
+    repository: ghcr.io/athensresearch/athens
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  # CONFIG_EDN is deep-merged over the image's default config (see
+  # src/clj/athens/self_hosted/components/config.clj) - same env var,
+  # same raw-EDN-string format docker-compose.yml already uses
+  # (`CONFIG_EDN=${CONFIG_EDN:-{}}`). Leave blank to use the chart's computed
+  # default (http port + the in-cluster fluree Service address, see
+  # templates/_helpers.tpl's athens.configEdn) - set explicitly here only to
+  # override it, e.g. to add a password inline (prefer existingSecret below
+  # instead) or other CONFIG_EDN keys not covered by chart defaults.
+  configEdn: ""
+
+  # If set, read the self-hosted password from an existing Secret instead of
+  # inlining it into values.yaml/configEdn. Key must contain a bare password
+  # string (not an EDN map) - interpolated into CONFIG_EDN via $(ATHENS_PASSWORD)
+  # shell-style env var expansion, same mechanism Kubernetes already supports
+  # for container command/args.
+  existingSecret: ""
+  existingSecretPasswordKey: password
+
+  service:
+    type: ClusterIP
+    port: 3010
+
+  resources: {}
+
+  persistence:
+    logs:
+      enabled: true
+      existingClaim: ""
+      mountPath: /srv/athens/logs
+      size: 1Gi
+    datascript:
+      enabled: true
+      existingClaim: ""
+      mountPath: /srv/athens/datascript
+      size: 5Gi
+
+  livenessProbe:
+    httpGet:
+      path: /health-check
+      port: http
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 10
+
+  readinessProbe:
+    httpGet:
+      path: /health-check
+      port: http
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 10
+
+fluree:
+  image:
+    repository: fluree/ledger
+    # Matches docker-compose.yml's current pin (1.0.0-beta17) for
+    # consistency - MODERNIZATION_PLAN.md Phase 3 verified 1.0.5 as a safe,
+    # tested upgrade (real production data migrated and confirmed working via
+    # application-level event replay), but the live deployment hasn't cut
+    # over yet. Bump this alongside docker-compose.yml's fluree.image when it
+    # does, not independently.
+    tag: 1.0.0-beta17
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8090
+
+  resources: {}
+
+  persistence:
+    enabled: true
+    existingClaim: ""
+    mountPath: /var/lib/fluree
+    size: 20Gi
+
+  # fluree/ledger:1.0.0-beta17's image no longer bundles curl (see
+  # docker-compose.yml's own TODO comment) - httpGet probes avoid that
+  # entirely since kubelet makes the request itself, not a container-side curl.
+  livenessProbe:
+    httpGet:
+      path: /fdb/health
+      port: http
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 5
+
+  readinessProbe:
+    httpGet:
+      path: /fdb/health
+      port: http
+    initialDelaySeconds: 15
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 5
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls: []
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+commonLabels: {}
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

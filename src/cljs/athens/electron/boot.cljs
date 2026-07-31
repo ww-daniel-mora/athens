@@ -9,6 +9,22 @@
     [re-frame.core             :as rf]))
 
 
+(defn derive-server-url
+  "The origin the page was served from."
+  []
+  (let [loc js/window.location]
+    (str (.-protocol loc) "//" (.-host loc))))
+
+
+(defn- self-hosted-web-default-db
+  "On a fresh web session (no persisted workspace, no graph-param link), the
+  client is always served by its own self-hosted backend (Phase 0.2's
+  wrap-resource approach colocates them at the same origin) - so default
+  straight to connecting to it instead of falling back to a local/in-memory db."
+  []
+  (utils/self-hosted-db "Self-hosted" (derive-server-url) ""))
+
+
 (rf/reg-event-fx
   :boot
   [(rf/inject-cofx :local-storage :athens/persist)]
@@ -16,11 +32,18 @@
     (let [boot-tx             (sentry/transaction-start "boot-sequence")
           param-db            (when-let [graph-params (router/consume-graph-params)]
                                 (apply utils/self-hosted-db graph-params))
-          init-app-db         (cond->
+          pre-app-db          (cond->
                                 ;; Init it from local storage.
                                 (wrap-span-no-new-tx "db/init-app-db" (db/init-app-db local-storage))
                                 ;; Select the db in id-param if there.
                                 param-db (db-picker/add-and-select param-db))
+          ;; Fresh web session: no persisted workspace, no graph-param link.
+          fresh-web-session?  (and (not utils/electron?)
+                                   (not (db-picker/selected-db pre-app-db))
+                                   (empty? (db-picker/all-dbs pre-app-db)))
+          init-app-db         (cond->
+                                pre-app-db
+                                fresh-web-session? (db-picker/add-and-select (self-hosted-web-default-db)))
           all-dbs             (db-picker/all-dbs init-app-db)
           selected-db         (db-picker/selected-db init-app-db)
           default-db          (utils/get-default-db)
@@ -121,5 +144,3 @@
                                      #_{:when     :seen-any-of?
                                         :events   [:fs/create-and-watch :reset-conn]
                                         :dispatch [:bind-win-listeners]}]}})))
-
-

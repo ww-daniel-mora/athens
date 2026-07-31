@@ -7,7 +7,10 @@
     [clojure.edn :as edn]
     [clojure.string :as string]
     [clojure.tools.cli :refer [parse-opts]]
-    [fluree.db.api :as fdb]))
+    [fluree.db.api :as fdb])
+  (:import
+    (java.util
+      UUID)))
 
 
 (defn save-log
@@ -34,13 +37,23 @@
     (-> comp :conn-atom deref fdb/close)))
 
 
+(defn- ->uuid
+  "Backups saved by older Athens versions stored the event id half of each
+  [id data] pair as a plain string rather than a #uuid literal (deserialize
+  itself has always returned a proper UUID; only the pr-str'd id at the pair's
+  top level was affected). event-log/add-event! asserts (uuid? id), so coerce
+  here rather than loosening that assertion for normal (in-process) callers."
+  [id]
+  (if (uuid? id) id (UUID/fromString id)))
+
+
 (defn- load-events
   [comp previous-events progress total]
   (event-log/init! comp [])
   (doseq [[id data] previous-events]
     (swap! progress inc)
     (log/info "Processing" id (str "#" @progress "/" total))
-    (event-log/add-event! comp id data)))
+    (event-log/add-event! comp (->uuid id) data)))
 
 
 (defn load-log
@@ -60,7 +73,7 @@
                                  (event-log/last-event-id comp))
         previous-events-since-last-added-event
         (when last-added-event-id
-          (drop-while (fn [[id]] (not= id last-added-event-id))
+          (drop-while (fn [[id]] (not= (->uuid id) last-added-event-id))
                       previous-events))]
 
     (cond

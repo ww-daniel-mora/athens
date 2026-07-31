@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "athens.athens.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "athens") .) | nindent 4 }}
+spec:
+  # Single replica only - athens' event-log/datascript persistence is a local
+  # volume, not a shared/clustered store (matches docker-compose.yml, which
+  # only ever ran one instance too). Don't scale this without first solving
+  # that, it's a real architectural change, not a values.yaml knob.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "athens.selectorLabels" (merge (dict "component" "athens") .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.selectorLabels" (merge (dict "component" "athens") .) | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: athens
+          image: {{ include "athens.athens.image" . }}
+          imagePullPolicy: {{ .Values.athens.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.athens.service.port }}
+              protocol: TCP
+          env:
+            {{- if .Values.athens.existingSecret }}
+            - name: ATHENS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.athens.existingSecret }}
+                  key: {{ .Values.athens.existingSecretPasswordKey }}
+            {{- end }}
+            - name: CONFIG_EDN
+              value: {{ include "athens.configEdn" . | quote }}
+          {{- with .Values.athens.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.athens.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.athens.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled }}
+          volumeMounts:
+            {{- if .Values.athens.persistence.logs.enabled }}
+            - name: logs
+              mountPath: {{ .Values.athens.persistence.logs.mountPath }}
+            {{- end }}
+            {{- if .Values.athens.persistence.datascript.enabled }}
+            - name: datascript
+              mountPath: {{ .Values.athens.persistence.datascript.mountPath }}
+            {{- end }}
+          {{- end }}
+      {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled }}
+      volumes:
+        {{- if .Values.athens.persistence.logs.enabled }}
+        - name: logs
+          persistentVolumeClaim:
+            claimName: {{ .Values.athens.persistence.logs.existingClaim | default (printf "%s-logs" (include "athens.athens.fullname" .)) }}
+        {{- end }}
+        {{- if .Values.athens.persistence.datascript.enabled }}
+        - name: datascript
+          persistentVolumeClaim:
+            claimName: {{ .Values.athens.persistence.datascript.existingClaim | default (printf "%s-datascript" (include "athens.athens.fullname" .)) }}
+        {{- end }}
+      {{- end }}

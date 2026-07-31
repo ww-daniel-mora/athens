@@ -24,15 +24,21 @@
 
 
 (defn remove-child
+  "Removes uid from parent-uid's children, reordering siblings and marking the
+  parent edited. If parent-uid is nil (block is already an orphan, e.g. being
+  removed without ever having had a parent) there's no parent to update - just
+  clear the block's own :block/order."
   [db uid parent-uid event-ref]
-  (let [parent-children  (common-db/get-children-uids db [:block/uid parent-uid])
-        parent-children' (order/remove parent-children uid)
-        reorder          (order/reorder parent-children parent-children' order/block-map-fn)
-        update-parent    [[:db/retract [:block/uid parent-uid] :block/children [:block/uid uid]]]
-        remove-order     [[:db/retract [:block/uid uid] :block/order]]
-        edit             [{:block/uid parent-uid
-                           :block/edits event-ref}]]
-    (concat reorder update-parent remove-order edit)))
+  (let [remove-order [[:db/retract [:block/uid uid] :block/order]]]
+    (if (nil? parent-uid)
+      remove-order
+      (let [parent-children  (common-db/get-children-uids db [:block/uid parent-uid])
+            parent-children' (order/remove parent-children uid)
+            reorder          (order/reorder parent-children parent-children' order/block-map-fn)
+            update-parent    [[:db/retract [:block/uid parent-uid] :block/children [:block/uid uid]]]
+            edit             [{:block/uid parent-uid
+                               :block/edits event-ref}]]
+        (concat reorder update-parent remove-order edit)))))
 
 
 (defn move-child-within

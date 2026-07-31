@@ -2,7 +2,19 @@ module.exports = function (config) {
   var junitOutputDir = process.env.CIRCLE_TEST_REPORTS || "target/junit"
 
   config.set({
-    browsers: ['ChromeHeadless'],
+    browsers: ['ChromeHeadlessNoSandbox'],
+    // Default ChromeHeadless launches without --no-sandbox/--disable-gpu, which
+    // silently fails to capture (times out, no error) in sandboxed/containerized
+    // environments without full kernel namespace permissions for Chrome's own
+    // sandboxing - the same class of issue as Electron's e2e GPU failures. Both
+    // flags are a standard, widely-used CI workaround (this is testing our own
+    // known code, not untrusted web content, so the security tradeoff is fine).
+    customLaunchers: {
+      ChromeHeadlessNoSandbox: {
+        base: 'ChromeHeadless',
+        flags: ['--no-sandbox', '--disable-gpu']
+      }
+    },
     basePath: 'target',
     files: ['karma-test.js'],
     frameworks: ['cljs-test'],

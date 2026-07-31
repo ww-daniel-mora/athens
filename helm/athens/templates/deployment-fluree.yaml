@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "athens.fluree.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "fluree") .) | nindent 4 }}
+spec:
+  # Single replica - fluree's Raft consensus data is a local volume here, and
+  # docker-compose.yml only ever ran one instance too. A real multi-node Raft
+  # quorum is a separate, much bigger change than this chart attempts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "athens.selectorLabels" (merge (dict "component" "fluree") .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.selectorLabels" (merge (dict "component" "fluree") .) | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: fluree
+          image: {{ include "athens.fluree.image" . }}
+          imagePullPolicy: {{ .Values.fluree.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.fluree.service.port }}
+              protocol: TCP
+          {{- with .Values.fluree.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.fluree.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.fluree.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.fluree.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.fluree.persistence.mountPath }}
+          {{- end }}
+      {{- if .Values.fluree.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.fluree.persistence.existingClaim | default (printf "%s-data" (include "athens.fluree.fullname" .)) }}
+      {{- end }}

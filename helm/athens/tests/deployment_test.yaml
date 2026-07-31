@@ -1,0 +1,137 @@
+suite: test athens + fluree deployments
+templates:
+  - deployment.yaml
+  - deployment-fluree.yaml
+  - service.yaml
+  - pvc.yaml
+  - ingress.yaml
+tests:
+  - it: creates the athens deployment with default values
+    template: deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-athens-athens
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^ghcr.io/athensresearch/athens:"
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3010
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIG_EDN
+          any: true
+
+  - it: computes CONFIG_EDN pointing at the in-cluster fluree service by default
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[0].value
+          pattern: 'fluree \{:servers \["http://RELEASE-NAME-athens-fluree:8090"\]\}'
+
+  - it: adds ATHENS_PASSWORD from an existingSecret when set, before CONFIG_EDN
+    template: deployment.yaml
+    set:
+      athens.existingSecret: my-athens-secret
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].name
+          value: ATHENS_PASSWORD
+      - equal:
+          path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
+          value: my-athens-secret
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: ':password "\$\(ATHENS_PASSWORD\)"'
+
+  - it: creates the fluree deployment with default values
+    template: deployment-fluree.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-athens-fluree
+      - equal:
+          path: spec.replicas
+          value: 1
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^fluree/ledger:"
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /fdb/health
+
+  - it: creates both services
+    template: service.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - hasDocuments:
+          count: 2
+
+  - it: auto-creates PVCs when no existingClaim is set
+    template: pvc.yaml
+    asserts:
+      - isKind:
+          of: PersistentVolumeClaim
+      - hasDocuments:
+          count: 3
+
+  - it: does not create a PVC when existingClaim is set
+    template: pvc.yaml
+    set:
+      athens.persistence.logs.existingClaim: my-logs
+      athens.persistence.datascript.existingClaim: my-datascript
+      fluree.persistence.existingClaim: my-fluree-data
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: mounts existingClaim volumes by name when set
+    template: deployment.yaml
+    set:
+      athens.persistence.logs.existingClaim: my-logs
+      athens.persistence.datascript.existingClaim: my-datascript
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: my-logs
+      - equal:
+          path: spec.template.spec.volumes[1].persistentVolumeClaim.claimName
+          value: my-datascript
+
+  - it: renders no Ingress by default
+    template: ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders an Ingress pointed at the athens service when enabled
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.host: athens.example.com
+      ingress.className: nginx
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].host
+          value: athens.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: RELEASE-NAME-athens-athens

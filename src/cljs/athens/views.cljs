@@ -9,6 +9,7 @@
     [athens.electron.db-modal :as db-modal]
     [athens.style :refer [zoom]]
     [athens.subs]
+    [athens.util :refer [ToastContainer]]
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
     [athens.views.help :refer [help-popup]]
@@ -39,6 +40,10 @@
     (fn []
       [:div (merge {:style {:display "contents"}}
                    (zoom))
+       ;; Standalone (createStandaloneToast) - rendered independently of
+       ;; ChakraProvider by design, so toasts still work if dispatched before
+       ;; the provider tree is mounted or from outside it.
+       [:> ToastContainer]
        [:> ChakraProvider {:theme theme,
                            :bg "background.basement"}
         [:> ContextMenuProvider

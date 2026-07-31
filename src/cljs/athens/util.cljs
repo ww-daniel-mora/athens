@@ -16,7 +16,9 @@
       KeyCodes)))
 
 
-(def toast (createStandaloneToast (clj->js {:theme theme})))
+(def toast-container+fn (createStandaloneToast (clj->js {:theme theme})))
+(def ToastContainer (.-ToastContainer toast-container+fn))
+(def toast (.-toast toast-container+fn))
 
 
 ;; embed block
