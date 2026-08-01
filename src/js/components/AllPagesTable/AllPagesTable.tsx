@@ -1,7 +1,12 @@
 import React from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
 import { FixedSizeList as List } from 'react-window';
-import { Button, Box, Table, Thead, Tbody, Th, Td, Tr } from '@chakra-ui/react';
+import { Button, Box, Table } from '@chakra-ui/react';
+
+// v3 restructured Table into a compound API: Table/Thead/Tbody/Tr/Th/Td (all flat, all removed)
+// -> Table.Root/.Header/.Body/.Row/.ColumnHeader/.Cell (still real <table>/<thead>/<tr>/<th>/
+// <td> elements under the hood, just a different component API).
+const { Root: TableRoot, Header: Thead, Body: Tbody, Row: Tr, ColumnHeader: Th, Cell: Td } = Table;
 
 const DISPLAY_TITLES = {
   'title': 'Title',
@@ -126,7 +131,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
       "--max-child-width": "max(100vw - 4rem)",
     }}
   >
-    <Table variant="striped"
+    <TableRoot striped
       height="var(--app-height)"
       css={{
         "tr > *:nth-of-type(1)": {
@@ -169,15 +174,13 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
                 marginTop="calc(var(--thead-height) - 3em)"
                 justifyContent="flex-start"
                 display="flex"
-                rightIcon={
-                  sortedBy === column ?
-                    sortDirection === 'asc' ?
-                      <ChevronUpIcon /> :
-                      <ChevronDownIcon /> :
-                    null
-                }
               >
                 {DISPLAY_TITLES[column] || column}
+                {sortedBy === column ?
+                  sortDirection === 'asc' ?
+                    <ChevronUpIcon /> :
+                    <ChevronDownIcon /> :
+                  null}
               </Button>
             </Th>
           })}
@@ -214,6 +217,6 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
           {Row}
         </List>
       </Tbody>
-    </Table>
+    </TableRoot>
   </Box >
 }

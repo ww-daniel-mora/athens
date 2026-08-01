@@ -1,7 +1,10 @@
 import React from 'react';
-import { Button, Box, Table, Thead, Tbody, Th, Td, Tr, Tfoot, textDecoration, Text, Link } from '@chakra-ui/react';
+import { Button, Box, Table, Text, Link } from '@chakra-ui/react';
 import { AddCardButton } from '../KanbanBoard/KanbanBoard'
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
+
+// See AllPagesTable.tsx for why - v3 restructured Table into a compound API.
+const { Root: TableRoot, Header: Thead, Body: Tbody, Row: Tr, ColumnHeader: Th, Cell: Td, Footer: Tfoot } = Table;
 
 
 const isDateFn = (value) => {
@@ -33,7 +36,7 @@ const cellValue = (column, record, hideProperties, dateFormatFn, onUidClick, onP
 export const QueryTable = (props) => {
     const { data, columns, dateFormatFn, onClickSort, sortBy, sortDirection, hideProperties, rowCount, onUidClick, onPageClick} = props;
     return (columns && columns.length > 0 && <Box>
-        <Table>
+        <TableRoot>
             <Thead>
                 {/* Column headers control sorting */}
                 {/* <Tr>{columns.map((column) =>
@@ -69,7 +72,7 @@ export const QueryTable = (props) => {
                     </Th>
                 </Tr>
             </Tfoot>
-        </Table>
+        </TableRoot>
         <Button display="flex" width="100%" onClick={()=>console.log("TODO: onAddNewCardClick on table view.")}>
             + New
         </Button>
