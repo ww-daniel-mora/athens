@@ -21,7 +21,7 @@
     [datalog-console.integrations.datascript :as datalog-console]
     [goog.dom :refer [getElement]]
     [re-frame.core :as rf]
-    [reagent.dom :as r-dom]))
+    [reagent.dom.client :as r-dom]))
 
 
 (goog-define SENTRY_DSN "")
@@ -33,13 +33,19 @@
     (log/info "dev mode")))
 
 
+;; reagent.dom.client/create-root must only be called once per DOM node -
+;; defonce so shadow-cljs hot-reload (which re-evaluates the whole ns,
+;; re-triggering mount-root via :dev/after-load) reuses the same root
+;; rather than creating a new one on every reload.
+(defonce react-root (r-dom/create-root (getElement "app")))
+
+
 (defn ^:dev/after-load mount-root
   [first-boot?]
   (rf/clear-subscription-cache!)
   (when-not first-boot?
     (router/init-routes!))
-  (r-dom/render [views/main]
-                (getElement "app")))
+  (r-dom/render react-root [views/main]))
 
 
 (defn sentry-on?
