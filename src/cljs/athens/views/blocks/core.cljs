@@ -291,7 +291,7 @@
 
              ;; Otherwise display children of the parent directly.
              (for [child (:block/children block)]
-               [:<> {:key (:db/id child)}
+               [:<> {:key (:block/uid child)}
                 [:f> block-el
                  (util/recursively-modify-block-for-embed child @inline-ref-embed-id)
                  linked-ref-data
@@ -523,6 +523,7 @@
           (when (= @drag-target :before) [drop-area-indicator/drop-area-indicator {:placement "above"}])
 
           [:<>
+           ^{:key (str "block-body-" uid)}
            [:div.block-body {:ref ref}
             (when (and children?
                        (or (seq children)
@@ -621,6 +622,7 @@
 
 
            ;; Inline refs
+           ^{:key (str "inline-refs-" uid)}
            (when (and in-view?
                       (> (count _refs) 0)
                       (not= :block-embed? opts)
@@ -628,22 +630,25 @@
              [inline-linked-refs-el block-el uid])
 
            ;; Properties
+           ^{:key (str "properties-" uid)}
            (when (and @enable-properties?
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
-             (for [prop (common-db/sort-block-properties properties)]
-               ^{:key (:db/id prop)}
+             (for [prop (common-db/sort-block-properties properties)
+                   :let  [prop-uid (:block/uid prop)]]
+               ^{:key prop-uid}
                [:f> block-el prop
-                (assoc linked-ref-data :initial-open (contains? parent-uids (:block/uid prop)))
+                (assoc linked-ref-data :initial-open (contains? parent-uids prop-uid))
                 opts]))
 
            ;; Children
+           ^{:key (str "children-" uid)}
            (when (and (seq children)
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
              (for [child children
                    :let  [child-uid (:block/uid child)]]
-               ^{:key (:db/id child)}
+               ^{:key child-uid}
                [:f> block-el child
                 (assoc linked-ref-data :initial-open (contains? parent-uids child-uid))
                 opts]))]
@@ -769,15 +774,16 @@
           ;; Properties
           (when (and @properties-enabled?
                      (seq properties))
-            (for [prop (common-db/sort-block-properties properties)]
-              ^{:key (:db/id prop)}
+            (for [prop (common-db/sort-block-properties properties)
+                  :let  [prop-uid (:block/uid prop)]]
+              ^{:key prop-uid}
               [:f> block-el prop]))
 
 
           ;; Children
           (for [child children]
-            (let [{:keys [db/id]} child]
-              ^{:key id} [:f> block-el child]))]
+            (let [{:block/keys [uid]} child]
+              ^{:key uid} [:f> block-el child]))]
 
          ;; Refs
          [:> PageFooter
