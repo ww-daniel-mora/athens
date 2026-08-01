@@ -6,7 +6,9 @@
       and customizations are based on that where as global doesn't have an explicit root"}
  athens.views.pages.graph
   (:require
-   ["@chakra-ui/react" :refer [Box Switch VStack FormControl FormLabel Input Accordion AccordionButton AccordionItem AccordionPanel]]
+   ["/components/Icons/Icons" :refer [ChevronDownIcon]]
+   ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
+   ["@chakra-ui/react" :refer [Box VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
    ["react-force-graph-2d" :as ForceGraph2D]
    [athens.dates :as dates]
    [athens.db :as db]
@@ -156,88 +158,104 @@
 ;; --- comps ---
 
 
+(defn graph-control-section
+  "A single collapsible section of graph-controls. Built on Collapsible.Root/Trigger/Content
+  rather than Chakra v3's Accordion - not because Accordion itself was at fault (isolated via
+  Playwright interaction testing: this page throws a continuous React 'Maximum update depth
+  exceeded' loop from graph-root/ForceGraph2D alone, with graph-controls removed entirely from
+  the tree - a pre-existing bug unrelated to this migration, see MODERNIZATION_LEARNINGS.md's
+  Phase G entry), but because Collapsible (already proven stable elsewhere, e.g. Widget.tsx's
+  sidebar widgets) gives the same independently-togglable-sections UX with a smaller, already-
+  verified API surface."
+  [_title & _children]
+  (let [open? (r/atom false)]
+    (fn [title & children]
+      [:> Box {:borderTop "1px solid" :borderColor "separator.divider"}
+       [:> CollapsibleRoot {:open @open?
+                            :onOpenChange (fn [details] (reset! open? (.-open details)))}
+        [:> CollapsibleTrigger {:width "full"
+                                :borderRadius "sm"
+                                :px 3
+                                :py 2
+                                :cursor "pointer"
+                                :fontWeight "medium"}
+         [:> HStack {:justify "space-between" :width "full"}
+          [:span title]
+          [:> ChevronDownIcon {:style {:transform (if @open? "rotate(180deg)" "rotate(0deg)")
+                                       :transition "transform 0.2s"}}]]]
+        [:> CollapsibleContent
+         (into [:> VStack {:align "stretch" :p 3}] children)]]])))
+
+
 (defn graph-controls
   [local-node-eid]
   (fn []
     (let [graph-conf     @(subscribe [:graph/conf])
           graph-ref      (get @graph-ref-map (or local-node-eid :global))]
-      [:> Accordion {:width "14em"
-                     :position "absolute"
-                     :bg "background.basement"
-                     :overflow "hidden"
-                     :p 0
-                     :borderRadius "md"
-                     :allowToggle true
-                     :allowMultiple true
-                     :bottom 2
-                     :right 2}
+      [:> VStack {:width "14em"
+                  :position "absolute"
+                  :bg "background.basement"
+                  :overflow "hidden"
+                  :borderRadius "md"
+                  :align "stretch"
+                  :gap 0
+                  :bottom 2
+                  :right 2}
        (when-not local-node-eid
-         [:> AccordionItem {:borderTop 0}
-          [:> AccordionButton {:borderRadius "sm"}
-           "Nodes"]
-          [:> AccordionPanel
-           [:> VStack {:align "stretch"}
-            [:> FormControl
-             [:> FormLabel "Highlighted link levels"]
-             [:> Input {:type "number"
-                        :value (or (:hlt-link-levels graph-conf) 1)
-                        :min 1
-                        :max 5
-                        :step 1
-                        :onChange (fn [e] (rf/dispatch [:graph/set-conf :hlt-link-levels (.. e -target -value)]))}]]
-            [:> Switch {:isChecked (:orphans? graph-conf)
-                        :onChange (fn [e]
-                                    (rf/dispatch [:graph/set-conf :orphans? (.. e -target -checked)])
-                                    (.d3ReheatSimulation graph-ref))}
-             "Orphan nodes"]
-            [:> Switch {:isChecked (:daily-notes? graph-conf)
-                        :onChange (fn [e]
-                                    (rf/dispatch [:graph/set-conf :daily-notes? (.. e -target -checked)])
-                                    (.d3ReheatSimulation graph-ref))}
-             "Daily notes"]]]])
-       [:> AccordionItem
-        [:> AccordionButton {:borderRadius "sm"}
-         "Forces"]
-        [:> AccordionPanel
-         [:> VStack {:align "stretch"}
-          [:> FormControl
-           [:> FormLabel "Link distance"]
+         [graph-control-section "Nodes"
+          [:> (.-Root Field)
+           [:> (.-Label Field) "Highlighted link levels"]
            [:> Input {:type "number"
-                      :value (:link-distance graph-conf)
-                      :min 5
-                      :max 95
-                      :step 10
-                      :onChange (fn [e]
-                                  ((and graph-ref (.. graph-ref (d3Force "link") (distance (.. e -target -value)))))
-                                  (.d3ReheatSimulation graph-ref))}]]
-          [:> FormControl
-           [:> FormLabel "Attraction force"]
-           [:> Input {:type "number"
-                      :value (:charge-strength graph-conf)
-                      :min -30
-                      :max 0
-                      :step 5
-                      :onChange (fn [e]
-                                  ((and graph-ref (.. graph-ref (d3Force "charge") (distance (.. e -target -value)))))
-                                  (.d3ReheatSimulation graph-ref))}]]]]]
+                      :value (or (:hlt-link-levels graph-conf) 1)
+                      :min 1
+                      :max 5
+                      :step 1
+                      :onChange (fn [e] (rf/dispatch [:graph/set-conf :hlt-link-levels (.. e -target -value)]))}]]
+          [:> SimpleSwitch {:isChecked (:orphans? graph-conf)
+                            :onChange (fn [checked?]
+                                        (rf/dispatch [:graph/set-conf :orphans? checked?])
+                                        (.d3ReheatSimulation graph-ref))}
+           "Orphan nodes"]
+          [:> SimpleSwitch {:isChecked (:daily-notes? graph-conf)
+                            :onChange (fn [checked?]
+                                        (rf/dispatch [:graph/set-conf :daily-notes? checked?])
+                                        (.d3ReheatSimulation graph-ref))}
+           "Daily notes"]])
+       [graph-control-section "Forces"
+        [:> (.-Root Field)
+         [:> (.-Label Field) "Link distance"]
+         [:> Input {:type "number"
+                    :value (:link-distance graph-conf)
+                    :min 5
+                    :max 95
+                    :step 10
+                    :onChange (fn [e]
+                                ((and graph-ref (.. graph-ref (d3Force "link") (distance (.. e -target -value)))))
+                                (.d3ReheatSimulation graph-ref))}]]
+        [:> (.-Root Field)
+         [:> (.-Label Field) "Attraction force"]
+         [:> Input {:type "number"
+                    :value (:charge-strength graph-conf)
+                    :min -30
+                    :max 0
+                    :step 5
+                    :onChange (fn [e]
+                                ((and graph-ref (.. graph-ref (d3Force "charge") (distance (.. e -target -value)))))
+                                (.d3ReheatSimulation graph-ref))}]]]
        (when local-node-eid
-         [:> AccordionItem
-          [:> AccordionButton {:borderRadius "sm"}
-           "Local options"]
-          [:> AccordionPanel
-           [:> VStack {:align "stretch"}
-            [:> FormControl
-             [:> FormLabel "Local depth"]
-             [:> Input {:type "number"
-                        :value (:local-depth graph-conf)
-                        :min 1
-                        :max 5
-                        :step 1
-                        :onChange (fn [e] (rf/dispatch [:graph/set-conf :local-depth (.. e -target -value)]))}]]
-            [:> Switch {:isChecked (:root-links-only? graph-conf)
-                        :onChange (fn [e]
-                                    (rf/dispatch [:graph/set-conf :root-links-only? (.. e -target -checked)]))}
-             "Only root links?"]]]])])))
+         [graph-control-section "Local options"
+          [:> (.-Root Field)
+           [:> (.-Label Field) "Local depth"]
+           [:> Input {:type "number"
+                      :value (:local-depth graph-conf)
+                      :min 1
+                      :max 5
+                      :step 1
+                      :onChange (fn [e] (rf/dispatch [:graph/set-conf :local-depth (.. e -target -value)]))}]]
+          [:> SimpleSwitch {:isChecked (:root-links-only? graph-conf)
+                            :onChange (fn [checked?]
+                                        (rf/dispatch [:graph/set-conf :root-links-only? checked?]))}
+           "Only root links?"]])])))
 
 
 (defn graph-root
@@ -254,7 +272,17 @@
          ;; removed in Reagent 2.0/React 19 along with findDOMNode itself - a
          ;; :ref callback on our own wrapping div is the React 19-native
          ;; replacement for "give me the rendered DOM node of this component."
-         wrapper-node    (atom nil)]
+         wrapper-node    (atom nil)
+         ;; Defined once per component instance (not inline in :reagent-render, which would
+         ;; create a brand new closure - and therefore a new :ref identity - on every render).
+         ;; React re-invokes a :ref callback whenever its identity changes even if the
+         ;; underlying instance hasn't, so an inline lambda here swaps graph-ref-map (a reactive
+         ;; r/atom graph-controls derefs) on every single render - a real, independent
+         ;; correctness fix kept regardless, though isolated testing found it does NOT explain
+         ;; this page's separate, pre-existing 'Maximum update depth exceeded' loop (that one
+         ;; reproduces from graph-root/ForceGraph2D alone - see MODERNIZATION_LEARNINGS.md's
+         ;; Phase G entry, not fixed here as out of this migration's scope).
+         force-graph-ref (fn [el] (swap! graph-ref-map assoc (or local-node-eid :global) el))]
      (r/create-class
        {:component-did-mount
         (fn [_this]
@@ -365,7 +393,7 @@
                 :links [{"source" "foo", "target" "bar"}]}
               :width            (:width  @dimensions)
               :height           (:height @dimensions)
-              :ref              #(swap! graph-ref-map assoc (or local-node-eid :global) %)
+              :ref              force-graph-ref
               ;; link
               :linkColor        (fn [] (:graph-link-normal theme))
               ;; node

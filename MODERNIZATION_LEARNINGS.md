@@ -846,3 +846,64 @@ Two React dev-only warnings surfaced during the Settings modal test
 (`<p>` nested inside `<p>`, `value=null` on an `<input>`) were confirmed
 **pre-existing** by diffing against the pre-Phase-G committed source —
 not a regression, out of scope for this pass.
+
+### `graph.cljs` (the graph view — a core, always-available page, not
+feature-flagged): `Accordion`/`FormControl`/`FormLabel`/`Switch` fixed,
+plus a real pre-existing bug found (and left) along the way
+
+`FormControl`/`FormLabel`→`Field.Root`/`Field.Label`,
+`Switch`→`SimpleSwitch` as everywhere else. `Accordion` initially ported
+1:1 to v3's `AccordionRoot`/`AccordionItem`(needs a `value`)/
+`AccordionItemTrigger`/`AccordionItemContent`/`AccordionItemBody`
+(`allowToggle`→`collapsible`, `allowMultiple`→`multiple`) — compiled
+clean, passed `get_diagnostics_for_file`, but **expanding any section
+threw a continuous React "Maximum update depth exceeded" loop**, caught
+only by live Playwright interaction (a boot-check alone never opens
+this panel). Isolated the cause methodically rather than guessing:
+swapping `Accordion`→`Collapsible` (already proven stable elsewhere,
+e.g. `Widget.tsx`) reproduced the *identical* loop, and — the
+conclusive test — removing the whole controls panel from the page
+`(page)` function entirely, leaving only `graph-root`/`ForceGraph2D`,
+reproduced the loop with *more* errors, not fewer. **The loop is
+entirely pre-existing in `graph-root`, unrelated to this migration or
+to either disclosure component** — most likely `react-force-graph-2d`'s
+continuous d3-simulation re-renders interacting with something under
+React 19 (a real, independent bug worth its own investigation, flagged
+to the user rather than silently absorbed into this phase's scope).
+Kept the `Collapsible` rewrite anyway (equally correct, smaller API
+surface than `Accordion`), and independently fixed one real, if
+unrelated, correctness issue noticed along the way: `graph-root`'s
+`ForceGraph2D` `:ref` callback was an inline lambda recreated on every
+`:reagent-render` call — React re-invokes a `:ref` callback whenever its
+*identity* changes even if the underlying instance hasn't, so this was
+swapping `graph-ref-map` (a reactive `r/atom` `graph-controls` derefs)
+on every single render; moved to a stable `force-graph-ref` binding
+defined once per component instance. Confirmed via testing this does
+**not** explain the loop by itself.
+
+A real implementation bug also surfaced only through interaction
+testing, not a clean compile: the first `Collapsible` attempt wrapped
+`Collapsible.Trigger asChild` around an `HStack` given `:as "button"` —
+two different polymorphic-child mechanisms (Ark's `asChild` cloning and
+Chakra's own `as` prop) stacked on each other, and the click silently
+never toggled `data-state` (stayed `"closed"` after every click,
+confirmed via direct DOM inspection, not just visual guessing). Fixed
+by letting `CollapsibleTrigger` render its own default `<button>`
+directly (dropping `asChild` and the inner `:as "button"` entirely,
+keeping only a plain `HStack` as its child for layout) and switching to
+the explicit controlled pattern (`:open`/`:onOpenChange`) used
+everywhere else in this migration, rather than a manual `:onClick`
+toggling local state independently of the component's own controlled
+prop — the same "controlled state needs `onOpenChange`, not a
+side-channel `onClick`" mistake is worth checking for in any other
+disclosure component built this pass.
+
+**Debugging note for future `force: true` Playwright clicks**: an
+earlier attempt to verify the fix showed `data-state` never changing
+even after the trigger fix landed — a false negative caused by
+Playwright's `.click({force: true})`, which skips the auto-scroll-into-
+view step that a normal `.click()` performs, and can land on stale
+coordinates. Switched to `element.click()` via `page.evaluate` (a real
+DOM click, still fires React's synthetic event system correctly) and
+got a true reading. Worth remembering before trusting a `force: true`
+click result as ground truth.
