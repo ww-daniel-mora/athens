@@ -1,20 +1,18 @@
 import {
-  Tooltip,
+  Menu,
   MenuItem,
-  MenuDivider,
-  MenuGroup,
   MenuItemProps,
   MenuGroupProps,
-  TooltipProps,
 } from "@chakra-ui/react";
 import React from "react";
+import { SimpleTooltip } from "./SimpleTooltip";
 
 
 type ActionsListMenuItem = MenuItemProps & {
   type: "action";
   title: React.ReactNode;
   tooltip?: React.ReactNode;
-  tooltipProps?: TooltipProps;
+  tooltipProps?: any;
   fn: (any) => void;
 }
 
@@ -38,8 +36,8 @@ interface mapActionsToMenuListProps {
 /**
  * mapActionsToMenuList
  * @param target The target object to pass into the functions
- * @param actions The actions to map to menu items 
- * @returns an array of items which can be rendered in a MenuList
+ * @param actions The actions to map to menu items
+ * @returns an array of items which can be rendered inside a Menu.Content
  */
 export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuListProps): React.ReactChild[] => {
   if (!target) console.error("mapActionsToMenuList: target is undefined");
@@ -49,14 +47,15 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
     const { type, ...itemProps } = menuItem;
 
     if (type === "divider") {
-      return <MenuDivider key={"divider-" + index} />;
+      return <Menu.Separator key={"divider-" + index} />;
 
     } else if (type === "group") {
-      const { items, ...groupProps } = itemProps;
+      const { items, title, ...groupProps } = itemProps;
       return (
-        <MenuGroup {...groupProps}>
+        <Menu.ItemGroup {...groupProps} key={"group-" + index}>
+          {title && <Menu.ItemGroupLabel>{title}</Menu.ItemGroupLabel>}
           {mapActionsToMenuList({ target, menuItems: items })}
-        </MenuGroup>
+        </Menu.ItemGroup>
       );
 
     } else if (type === "action") {
@@ -65,17 +64,18 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
 
       if (tooltip) {
         return (
-          <Tooltip
+          <SimpleTooltip
+            key={"item-" + index}
             {...tooltipProps}
             label={tooltip}
             hasArrow
             placement="right"
           >
-            <MenuItem {...niceProps}>{title}</MenuItem>
-          </Tooltip >
+            <MenuItem value={String(index)} {...niceProps}>{title}</MenuItem>
+          </SimpleTooltip>
         );
       } else {
-        return <MenuItem {...niceProps}>{title}</MenuItem>
+        return <MenuItem key={"item-" + index} value={String(index)} {...niceProps}>{title}</MenuItem>
       }
     } else {
       return null;

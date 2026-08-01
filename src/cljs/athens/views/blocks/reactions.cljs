@@ -1,11 +1,12 @@
 (ns athens.views.blocks.reactions
   (:require
+    ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [Box
-                                Tooltip
                                 VStack
                                 HStack
                                 MenuItem
-                                MenuGroup
+                                MenuItemGroup
+                                MenuItemGroupLabel
                                 Text]]
     [athens.common-db                          :as common-db]
     [athens.common-events.graph.ops            :as graph-ops]
@@ -73,17 +74,17 @@
   [props]
   (let [{:keys [icon fn command]} props]
     [:> Box {:display "inline-flex" :flex 1}
-     [:> Tooltip {:closeOnMouseDown true
-                  :label (r/as-element [:> VStack {:align "center"}
-                                        [:> Text "React with '" icon "'"]
-                                        (when command [:> Text command])])}
-      [:> MenuItem {:justifyContent "center" :on-click #(fn)} icon]]]))
+     [:> SimpleTooltip {:label (r/as-element [:> VStack {:align "center"}
+                                              [:> Text "React with '" icon "'"]
+                                              (when command [:> Text command])])}
+      [:> MenuItem {:value icon :justifyContent "center" :on-click #(fn)} icon]]]))
 
 
 (defn reactions-menu-list
   [uid user-id]
-  [:> MenuGroup {:title "Add reaction"}
-   [:> HStack {:spacing 0 :justifyContent "stretch"}
+  [:> MenuItemGroup
+   [:> MenuItemGroupLabel "Add reaction"]
+   [:> HStack {:gap 0 :justifyContent "stretch"}
     (for [reaction-icon common-reactions]
       ^{:key reaction-icon}
       [reactions-menu-list-item {:icon reaction-icon :fn #(toggle-reaction uid reaction-icon user-id)}])]])

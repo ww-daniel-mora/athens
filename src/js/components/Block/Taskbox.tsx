@@ -1,6 +1,6 @@
 import React from 'react';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
-import { Button, Flex, FlexProps, IconButton, Menu, MenuButton, MenuGroup, MenuItemOption, MenuList, MenuOptionGroup, Portal } from '@chakra-ui/react';
+import { Button, Flex, FlexProps, IconButton, Menu, MenuItemGroup, MenuRadioItem, MenuRadioItemGroup, Portal } from '@chakra-ui/react';
 import { ArrowRightVariableIcon, CheckmarkVariableIcon, ChevronDownVariableIcon, PauseVariableIcon, SquareIcon, XmarkVariableIcon } from '@/Icons/Icons';
 import { AnimatePresence, HTMLMotionProps, motion } from 'framer-motion';
 
@@ -14,7 +14,7 @@ const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
   as: motion.div,
   position: 'absolute',
   inset: 0,
-  sx: {
+  css: {
     svg: {
       height: "100%",
       width: "100%",
@@ -93,17 +93,15 @@ export const Taskbox = (props: TaskboxProps) => {
     }
 
     return (
-      <MenuGroup>
-        <MenuOptionGroup
-          defaultValue={status}
-          type="radio"
-          onChange={(value) => {
-            onChange(value as string)
-            setStatus(value as string);
+      <MenuItemGroup>
+        <MenuRadioItemGroup
+          value={status}
+          onValueChange={(details) => {
+            onChange(details.value)
+            setStatus(details.value);
           }}>
           {options.map((option) => {
-            return (<MenuItemOption
-              icon={STATUS[option].icon}
+            return (<MenuRadioItem
               key={option}
               value={option}
               css={{
@@ -114,11 +112,12 @@ export const Taskbox = (props: TaskboxProps) => {
                 }
               }}
             >
+              {STATUS[option].icon}
               {option}
-            </MenuItemOption>)
+            </MenuRadioItem>)
           })}
-        </MenuOptionGroup>
-      </MenuGroup>
+        </MenuRadioItemGroup>
+      </MenuItemGroup>
     );
   }
 
@@ -140,7 +139,7 @@ export const Taskbox = (props: TaskboxProps) => {
   >
     <Button
       size="sm"
-      isDisabled={!isEditable}
+      disabled={!isEditable}
       opacity={1}
       borderRadius="sm"
       variant="outline"
@@ -191,16 +190,16 @@ export const Taskbox = (props: TaskboxProps) => {
       </AnimatePresence>
     </Button>
     {isEditable && (
-      <Menu>
-        <IconButton
-          size="sm"
-          minWidth={4}
-          height={4}
-          bg="transparent"
-          borderRadius="sm"
-          aria-label="Edit status"
-          as={MenuButton}
-          icon={
+      <Menu.Root>
+        <Menu.Trigger asChild>
+          <IconButton
+            size="sm"
+            minWidth={4}
+            height={4}
+            bg="transparent"
+            borderRadius="sm"
+            aria-label="Edit status"
+          >
             <ChevronDownVariableIcon
               boxSize={3}
               color="foreground.secondary"
@@ -211,12 +210,14 @@ export const Taskbox = (props: TaskboxProps) => {
                   strokeWidth: 1.5
                 }
               }} />
-          }>
-        </IconButton>
+          </IconButton>
+        </Menu.Trigger>
         <Portal>
-          <MenuList><StatusMenu /></MenuList>
+          <Menu.Positioner>
+            <Menu.Content><StatusMenu /></Menu.Content>
+          </Menu.Positioner>
         </Portal>
-      </Menu>
+      </Menu.Root>
     )}
   </Flex >
 }

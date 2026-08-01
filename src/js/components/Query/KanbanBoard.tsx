@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { VStack, HStack, Box, Heading, MenuGroup, MenuItem, mergeRefs } from '@chakra-ui/react';
+import { VStack, HStack, Box, Heading, MenuItemGroup, MenuItemGroupLabel, MenuItem, mergeRefs } from '@chakra-ui/react';
 import { PlusIcon } from '@/Icons/Icons';
 import { useOverflowBox } from '@/hooks/useOverflowShadow';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
@@ -12,14 +12,11 @@ export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
   const boxRef = mergeRefs(innerRef, ref);
   const isMenuOpen = getIsMenuOpen(innerRef);
 
-  // TODO(Phase G follow-up): MenuGroup/MenuItem/the icon prop are v2 Menu API, only rendered
-  // lazily on right-click (not caught by an automated boot-check) - needs the same Menu.Root/
-  // Menu.ItemGroup/Menu.Item compound-API rewrite as ContextMenuContext.tsx, which owns the
-  // actual Menu.Root this gets composed into.
   const Menu = React.memo(() => {
-    return <MenuGroup title="Card">
-      <MenuItem icon={<PlusIcon />}>Open in right sidebar</MenuItem>
-    </MenuGroup>
+    return <MenuItemGroup>
+      <MenuItemGroupLabel>Card</MenuItemGroupLabel>
+      <MenuItem value="open-in-right-sidebar"><PlusIcon />Open in right sidebar</MenuItem>
+    </MenuItemGroup>
   })
 
   return <Box

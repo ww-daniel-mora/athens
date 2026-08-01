@@ -7,7 +7,7 @@
                                             EmptyMessage]]
     ["/components/Icons/Icons"      :refer [FilterCircleIcon FilterCircleFillIcon CheckboxIcon]]
     ["/components/Widget/Widget"    :refer [Widget WidgetHeader WidgetBody WidgetTitle WidgetToggle]]
-    ["@chakra-ui/react"             :refer [FormControl Select FormLabel Heading Popover PopoverTrigger PopoverAnchor PopoverContent PopoverBody Portal IconButton Link Text VStack Flex Link Flex]]
+    ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack Flex Link Flex]]
     ["framer-motion"                :refer [motion AnimatePresence]]
     [athens.parse-renderer          :as parse-renderer]
     [athens.reactive                :as reactive]
@@ -86,7 +86,7 @@
     [:> Widget {:defaultIsOpen widget-open?}
 
      ;; Widget header, including settings popover
-     [:> Popover {:placement "right-start" :size "sm"}
+     [:> PopoverRoot {:positioning {:placement "right-start"} :size "sm"}
 
       ;; Widget header
       [:> PopoverAnchor
@@ -94,14 +94,13 @@
                          :pl 6
                          :pb 2
                          :pr 4}
-        [:> PopoverTrigger
-         [:> IconButton {:icon
-                         (r/as-element (if is-filtered?
-                                         [:> FilterCircleFillIcon]
-                                         [:> FilterCircleIcon]))
-                         :size "xs"
-                         :colorScheme "subtle"
-                         :variant "ghost"}]]
+        [:> PopoverTrigger {:asChild true}
+         [:> IconButton {:size "xs"
+                         :colorPalette "subtle"
+                         :variant "ghost"}
+          (if is-filtered?
+            [:> FilterCircleFillIcon]
+            [:> FilterCircleIcon])]]
 
         ;; Count of shown tasks
         [:> Text {:fontSize "xs"
@@ -112,26 +111,27 @@
 
       ;; Widget settings popover
       [:> Portal
-       [:> PopoverContent {:width "16em"}
-        [:> PopoverBody
-         [:> Heading {:size "xs"}
-          "Display Settings"]
-         [:> VStack {:py 2}
-          [:> FormControl {:display "flex" :flexDirection "row"}
-           [:> FormLabel {:flex "1 1 100%" :py 1} "Tasks per page"]
-           [:> Select {:value max-tasks-shown
-                       :size "xs"
-                       :onChange #(set-num-shown (-> % .-target .-value js/parseInt))}
-            [:option {:value 3} "3"]
-            [:option {:value 5} "5"]
-            [:option {:value 10} "7"]
-            [:option {:value 20} "20"]]]]]]]]
+       [:> PopoverPositioner
+        [:> PopoverContent {:width "16em"}
+         [:> PopoverBody
+          [:> Heading {:size "xs"}
+           "Display Settings"]
+          [:> VStack {:py 2}
+           [:> (.-Root Field) {:display "flex" :flexDirection "row"}
+            [:> (.-Label Field) {:flex "1 1 100%" :py 1} "Tasks per page"]
+            [:> NativeSelectRoot {:size "xs"}
+             [:> NativeSelectField {:value max-tasks-shown
+                                    :onChange #(set-num-shown (-> % .-target .-value js/parseInt))}
+              [:option {:value 3} "3"]
+              [:option {:value 5} "5"]
+              [:option {:value 10} "7"]
+              [:option {:value 20} "20"]]]]]]]]]]
 
      ;; Body of the main widget
      [:> WidgetBody {:as VStack
                      :pl 6
                      :pr 4
-                     :spacing 2
+                     :gap 2
                      :align "stretch"}
 
       (if (seq tasks-assigned-to-me)
@@ -151,7 +151,7 @@
                             :borderTop "1px solid"
                             :borderColor "separator.divider"
                             :pt 2}
-                 [:> WidgetHeader {:spacing 0}
+                 [:> WidgetHeader {:gap 0}
                   [:> WidgetTitle [:> Link {:onClick #(router/navigate-page page %)} page]]
                   [:> Text {:className "shown-on-hover" :fontSize "xs" :color "foreground.secondary"} (count tasks)]
                   [:> WidgetToggle {:className "shown-on-hover" :onClick #(rf/dispatch [:left-sidebar.tasks.section/toggle page])}]]

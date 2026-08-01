@@ -9,6 +9,8 @@ import {
   MenuItemOption,
   MenuList,
   MenuOptionGroup,
+  MenuRadioItemGroup,
+  MenuRadioItem,
   VStack,
   Text
 } from "@chakra-ui/react";
@@ -39,41 +41,44 @@ export const Controls = (props) => {
 export const QueryRadioMenu = (props) => {
   const { heading, options, onChange, value } = props
   return (
-    <Menu closeOnSelect={false} size="sm">
-      <Button
-        as={MenuButton}
-        height="auto"
-        rightIcon={<ChevronDownIcon gridArea="icon" />}
-        display="grid"
-        gridTemplateAreas="'main icon'"
-        py={1}
-        gap={2}
-        css={{
-          "> span, chakra-button__icon": {
-            display: "contents"
-          }
-        }}
-      >
-        <VStack
-          align="stretch"
-          spacing={0}
-          textAlign="start"
-          gridArea="main"
+    <Menu.Root closeOnSelect={false} size="sm">
+      <Menu.Trigger asChild>
+        <Button
+          height="auto"
+          display="grid"
+          gridTemplateAreas="'main icon'"
+          py={1}
+          gap={2}
+          css={{
+            "> span, chakra-button__icon": {
+              display: "contents"
+            }
+          }}
         >
-          <Text>{heading}</Text>
-          <Text fontWeight="normal" color="foreground.secondary">{value}</Text>
-        </VStack>
-      </Button>
-      <MenuList>
-        <MenuOptionGroup type="radio" onChange={onChange} value={value}>
-          {options.map(x =>
-            <MenuItemOption value={x}>
-              {x}
-            </MenuItemOption>
-          )}
-        </MenuOptionGroup>
-      </MenuList>
-    </Menu>
+          <VStack
+            align="stretch"
+            gap={0}
+            textAlign="start"
+            gridArea="main"
+          >
+            <Text>{heading}</Text>
+            <Text fontWeight="normal" color="foreground.secondary">{value}</Text>
+          </VStack>
+          <ChevronDownIcon gridArea="icon" />
+        </Button>
+      </Menu.Trigger>
+      <Menu.Positioner>
+        <Menu.Content>
+          <MenuRadioItemGroup value={value} onValueChange={(details) => onChange(details.value)}>
+            {options.map(x =>
+              <MenuRadioItem key={x} value={x}>
+                {x}
+              </MenuRadioItem>
+            )}
+          </MenuRadioItemGroup>
+        </Menu.Content>
+      </Menu.Positioner>
+    </Menu.Root>
   );
 }
 

@@ -1,7 +1,6 @@
 import {
   Menu,
   IconButton,
-  MenuButton,
   Button,
   Portal
 } from "@chakra-ui/react";
@@ -13,9 +12,7 @@ const mapItemToButton = (action) => {
   return <Button
     key={label}
     onClick={fn}
-    leftIcon={leftIcon || icon}
-    rightIcon={rightIcon}
-  >{action.label}</Button>
+  >{leftIcon || icon}{action.label}{rightIcon}</Button>
 }
 
 export const mapActionsToButtons = (actions, limitShown: number) => {
@@ -26,11 +23,19 @@ export const mapActionsToButtons = (actions, limitShown: number) => {
     {showableActions.map(action => mapItemToButton(action))}
 
     {!!overflowActions.length &&
-      <Menu size="sm" isLazy>
-        <IconButton variant="ghost" aria-label="Menu" as={MenuButton} icon={<EllipsisHorizontalIcon />} />
+      <Menu.Root size="sm">
+        <Menu.Trigger asChild>
+          <IconButton variant="ghost" aria-label="Menu">
+            <EllipsisHorizontalIcon />
+          </IconButton>
+        </Menu.Trigger>
         <Portal>
-          {mapActionsToMenuList(overflowActions)}
+          <Menu.Positioner>
+            <Menu.Content>
+              {mapActionsToMenuList({ target: null, menuItems: overflowActions })}
+            </Menu.Content>
+          </Menu.Positioner>
         </Portal>
-      </Menu>}
+      </Menu.Root>}
   </>;
 };

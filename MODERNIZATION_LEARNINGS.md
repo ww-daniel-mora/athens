@@ -775,3 +775,74 @@ Documented rather than silently dropped — real, known gaps:
    exhaustively across the whole codebase — some may remain in files
    never touched this pass (silently ignored as unknown props, not a
    crash, so not caught by the boot-check).
+
+### Follow-up pass: the reachable-but-interaction-gated Menu instances
+
+Went back through the "deferred" list above and fixed each one *after
+first confirming it has a real caller* — a genuine dead-code trap bit
+this pass: the first attempt fixed `mapActionsToMenuList.tsx` and
+`mapActionsToButtons.tsx` before checking that literally nothing calls
+either with real data (`mapActionsToButtons` has zero callers anywhere;
+`mapActionsToMenuList`'s only two consumers are `mapActionsToButtons`
+itself and `LocationIndicator.tsx`'s `actions` branch, which no caller
+ever populates) — pure wasted effort, left in place since undoing it
+would waste more. Confirmed-real and fixed: `blocks/core.cljs`'s block
+right-click menu (`block-menu`) and `blocks/reactions.cljs`'s reaction
+picker (both composed into `ContextMenuContext.tsx`'s already-fixed
+`Menu.Root`), `KanbanBoard.tsx`'s card menu, `Query.tsx`'s
+`QueryRadioMenu` (`MenuOptionGroup`/`MenuItemOption` → v3's
+`MenuRadioItemGroup`/`MenuRadioItem`, which need externally-controlled
+`value`/`onValueChange` — v2's uncontrolled `defaultValue` convenience
+has no v3 equivalent), `Taskbox.tsx` (same + a `Switch`→compound
+mapping), `left_sidebar/tasks.cljs`'s widget-settings popover, and
+`notifications/popover.cljs` (real given `:notifications` is
+user-togglable via Settings, same as `:tasks` — not actually dead).
+Confirmed-dead and left alone: `Block/Actions.tsx` (zero callers,
+verified via grep before touching anything).
+
+**A second `Switch` compound rewrite, and a real reusable-value lesson**:
+`Switch`→`Switch.Root/.HiddenInput/.Control/.Label` (`SwitchControl`
+already renders `SwitchThumb` internally by default — don't add it
+again). `checked`/`onCheckedChange` (details `{checked}`), not
+`isChecked`/`onChange` with a raw event. Built
+`src/js/components/utils/SimpleSwitch.tsx` keeping the old
+`<Switch isChecked={} onChange={fn}>{label}</Switch>` call shape (9 call
+sites in `settings.cljs` alone) — `onChange` here receives a plain
+boolean now, not a DOM event, which required updating the one place
+(`settings.cljs`'s `page` function) that used to read
+`(.. e -target -checked)` off that event.
+
+**Also found while fixing `settings.cljs` (the actual Settings modal,
+reachable from the toolbar, not previously covered by the boot-check at
+all since it needs a real click to open)**: `FormControl`/`FormLabel`
+→`Field.Root`/`Field.Label` (9 uses), `Select`→`NativeSelectRoot`/
+`NativeSelectField` (native-select behavior preserved exactly, v3's
+other `Select` export is a fully custom Ark listbox needing a collection
+API — wrong tool for a plain `<option>`-children native select),
+`isTruncated`→`truncate` (confirmed via `defaultConfig.utilities`, not
+docs), `Modal`→`Dialog` (same pattern as everywhere else). Verified live
+via Playwright: opened Settings, read "Experimental Feature Flags"/
+"Tasks" text back from the real DOM, clicked the Tasks switch, closed
+the dialog, and confirmed the Tasks widget then actually appeared in the
+left sidebar with its own working popover — an interaction chain the
+plain boot-check can't exercise, deliberately tested end-to-end instead
+of trusting "the build compiles."
+
+**A real bug this interaction test caught, not just an API-availability
+check**: `left_sidebar/tasks.cljs`'s `PopoverTrigger` was still wrapping
+a raw `<IconButton>` without `asChild` — Chrome logged "`<button>`
+cannot be a descendant of `<button>`" (`PopoverTrigger` renders its own
+`<button>` by default; v2's trigger implicitly cloned onto its child,
+v3's doesn't unless told to). Every *other* `Trigger` usage from this
+whole phase already had `asChild` set — this one was missed purely by
+hand, and only a live DOM inspection surfaced it; static
+component-existence checks (the `$$typeof` technique from earlier) are
+blind to this whole class of bug since `PopoverTrigger` itself is a
+perfectly valid component either way. Swept every remaining
+`*Trigger`/`.Trigger` usage in the codebase afterward to confirm this
+was the only occurrence.
+
+Two React dev-only warnings surfaced during the Settings modal test
+(`<p>` nested inside `<p>`, `value=null` on an `<input>`) were confirmed
+**pre-existing** by diffing against the pre-Phase-G committed source —
+not a regression, out of scope for this pass.

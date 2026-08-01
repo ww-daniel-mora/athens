@@ -1,6 +1,7 @@
 (ns athens.views.pages.settings
   (:require
-    ["@chakra-ui/react" :refer [Text Heading Box Flex FormControl FormLabel ButtonGroup Grid Input Select Button Switch Modal ModalOverlay ModalContent ModalHeader ModalBody ModalCloseButton]]
+    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
+    ["@chakra-ui/react" :refer [Text Heading Box Flex Field ButtonGroup Grid Input NativeSelectRoot NativeSelectField Button CloseButton Dialog]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
     [athens.util :refer [toast]]
@@ -175,15 +176,15 @@
                    "Not set"
                    email)]]
         [form
-         [:<> [:> FormControl
-               [:> FormLabel "Email address"]
+         [:<> [:> (.-Root Field)
+               [:> (.-Label Field) "Email address"]
                [:> Input {:type        " email "
                           :width        "25em"
                           :placeholder " Open Collective Email "
                           :onChange   #(reset! value (.. % -target -value))
                           :value       @value}]]
           [:> ButtonGroup {:pt 2}
-           [:> Button {:isDisabled (not (clojure.string/blank? email))
+           [:> Button {:disabled (not (clojure.string/blank? email))
                        :onClick #(handle-submit-email value update-fn)}
             "Submit"]
            [:> Button {:onClick #(handle-reset-email value update-fn)}
@@ -201,8 +202,8 @@
     [header
      [title "Usage and Diagnostics"]]
     [form
-     [:> Switch {:defaultChecked monitoring
-                 :onChange #(handle-monitoring-click monitoring update-fn)}
+     [:> SimpleSwitch {:defaultChecked monitoring
+                       :onChange #(handle-monitoring-click monitoring update-fn)}
       "Send usage data and diagnostics to Athens"]]
     [help
      [:<> [:p "Athens has never and will never look at the contents of your workspace."]
@@ -216,8 +217,8 @@
     [header
      [title "On-disk Backups"]]
     [form
-     [:> FormControl
-      [:> FormLabel "Idle time before saving new backup"]
+     [:> (.-Root Field)
+      [:> (.-Label Field) "Idle time before saving new backup"]
       [:> Input {:type         "number"
                  :defaultValue backup-time
                  :width "6em"
@@ -240,37 +241,37 @@
      [title "Experimental Feature Flags"]]
     [form
      [:<>
-      [:> FormControl
-       [:> Switch {:isChecked comments
-                   :onChange #(update-fn :comments %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked comments
+                         :onChange #(update-fn :comments %)}
         "Comments"]]
-      [:> FormControl
-       [:> Switch {:isChecked tasks
-                   :onChange #(update-fn :tasks %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked tasks
+                         :onChange #(update-fn :tasks %)}
         "Tasks"]]
-      [:> FormControl
-       [:> Switch {:isChecked queries
-                   :onChange #(update-fn :queries %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked queries
+                         :onChange #(update-fn :queries %)}
         "Queries"]]
-      [:> FormControl
-       [:> Switch {:isChecked reactions
-                   :onChange #(update-fn :reactions %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked reactions
+                         :onChange #(update-fn :reactions %)}
         "Reactions"]]
-      [:> FormControl
-       [:> Switch {:isChecked notifications
-                   :onChange #(update-fn :notifications %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked notifications
+                         :onChange #(update-fn :notifications %)}
         "Notifications"]]
-      [:> FormControl
-       [:> Switch {:isChecked properties
-                   :onChange #(update-fn :properties %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked properties
+                         :onChange #(update-fn :properties %)}
         "Properties"]]
-      [:> FormControl
-       [:> Switch {:isChecked cover-photo
-                   :onChange #(update-fn :cover-photo %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked cover-photo
+                         :onChange #(update-fn :cover-photo %)}
         "Cover Photo"]]
-      [:> FormControl
-       [:> Switch {:isChecked time-controls
-                   :onChange #(update-fn :time-controls %)}
+      [:> (.-Root Field)
+       [:> SimpleSwitch {:isChecked time-controls
+                         :onChange #(update-fn :time-controls %)}
         "Time Controls"]]]]
 
     [help
@@ -292,7 +293,7 @@
            :rel    "noreferrer"}
        " paid users and sponsors"]]]
     [form
-     [:> Button {:isDisabled true} "Backup my DB to the cloud"]]]])
+     [:> Button {:disabled true} "Backup my DB to the cloud"]]]])
 
 
 (defn account-comp
@@ -320,11 +321,11 @@
                   :width       "16rem"
                   :value       @email
                   :onChange    #(reset! email (.. % -target -value))}]
-       [:> Select {:width "8rem"
-                   :value @role
-                   :onChange #(reset! role (.. % -target -value))}
-        [:option {:value "member"} "member"]
-        [:option {:value "admin"} "admin"]]
+       [:> NativeSelectRoot {:width "8rem"}
+        [:> NativeSelectField {:value @role
+                               :onChange #(reset! role (.. % -target -value))}
+         [:option {:value "member"} "member"]
+         [:option {:value "admin"} "admin"]]]
        [:> Button {:onClick #(dispatch [:auth/invite! @email @role])} "Invite"]])))
 
 
@@ -332,14 +333,14 @@
   [{:user/keys [uid email display-name role status invite-token]}]
   [:> Box {:key uid}
    [:> Flex {:gap 2 :align "center" :py 1}
-    [:> Text {:width "14rem" :isTruncated true} (or display-name email)]
+    [:> Text {:width "14rem" :truncate true} (or display-name email)]
     [:> Text {:width "6rem" :color "foreground.secondary"} (name status)]
-    [:> Select {:width "8rem"
-                :value (name role)
-                :isDisabled (not= status :active)
-                :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
-     [:option {:value "member"} "member"]
-     [:option {:value "admin"} "admin"]]
+    [:> NativeSelectRoot {:width "8rem"}
+     [:> NativeSelectField {:value (name role)
+                            :disabled (not= status :active)
+                            :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
+      [:option {:value "member"} "member"]
+      [:option {:value "admin"} "admin"]]]
     (when-not (= status :revoked)
      [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]
    (when (and (= status :invited) invite-token)
@@ -386,27 +387,29 @@
   []
   (let [{:keys [email monitoring backup-time feature-flags]} @(subscribe [:settings])
         admin? @(subscribe [:auth/admin?])]
-    [:> Modal {:isOpen true
-               :scrollBehavior "inside"
-               :onClose #(rf/dispatch [:settings/toggle-open])
-               :size "xl"}
-     [:> ModalOverlay]
-     [:> ModalContent {:maxWidth "calc(100% - 8rem)"
-                       :width "50rem"
-                       :my "4rem"}
-      [:> ModalHeader
-       {:borderBottom "1px solid" :borderColor "separator.divider"}
-       "Settings"
-       [:> ModalCloseButton]]
-      [:> ModalBody {:flexDirection "column"}
-       [:<>
-        [account-comp]
-        (when admin? [admin-comp])
-        [email-comp email #(dispatch [:settings/update :email %])]
-        [monitoring-comp monitoring #(dispatch [:settings/update :monitoring %])]
-        [backup-comp backup-time (fn [x]
-                                   (dispatch [:settings/update :backup-time x])
-                                   (dispatch [:fs/update-write-db]))]
-        [feature-flags-comp feature-flags (fn [k e] (dispatch [:settings/update-in [:feature-flags k] (.. e -target -checked)]))]
-        [remote-backups-comp]
-        [reset-settings-comp #(dispatch [:settings/reset])]]]]]))
+    [:> (.-Root Dialog) {:open true
+                         :scrollBehavior "inside"
+                         :onOpenChange (fn [details] (when-not (.-open details) (rf/dispatch [:settings/toggle-open])))
+                         :size "xl"}
+     [:> (.-Backdrop Dialog)]
+     [:> (.-Positioner Dialog)
+      [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
+                              :width "50rem"
+                              :my "4rem"}
+       [:> (.-Header Dialog)
+        {:borderBottom "1px solid" :borderColor "separator.divider"}
+        "Settings"
+        [:> (.-CloseTrigger Dialog) {:asChild true}
+         [:> CloseButton]]]
+       [:> (.-Body Dialog) {:flexDirection "column"}
+        [:<>
+         [account-comp]
+         (when admin? [admin-comp])
+         [email-comp email #(dispatch [:settings/update :email %])]
+         [monitoring-comp monitoring #(dispatch [:settings/update :monitoring %])]
+         [backup-comp backup-time (fn [x]
+                                    (dispatch [:settings/update :backup-time x])
+                                    (dispatch [:fs/update-write-db]))]
+         [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
+         [remote-backups-comp]
+         [reset-settings-comp #(dispatch [:settings/reset])]]]]]]))

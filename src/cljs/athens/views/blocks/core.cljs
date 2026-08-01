@@ -29,8 +29,9 @@
                                                        ListItem
                                                        Button
                                                        HStack
-                                                       MenuDivider
-                                                       MenuGroup
+                                                       MenuSeparator
+                                                       MenuItemGroup
+                                                       MenuItemGroupLabel
                                                        MenuItem
                                                        VStack]]
     ["react"                                   :as react]
@@ -362,10 +363,10 @@
 
 (defn block-menu
   [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id properties notifications-enabled? show-debug-details?]
-  [:> MenuGroup {:title "Block"}
+  [:> MenuItemGroup
+   [:> MenuItemGroupLabel "Block"]
    (when (< (count @selected-items) 2)
-     [:> MenuItem {:children "Open block"
-                   :icon     (r/as-element [:> ExpandIcon])
+     [:> MenuItem {:value    "open-block"
                    :onClick  (fn [e]
                                (let [shift? (.-shiftKey e)]
                                  (rf/dispatch [:reporting/navigation {:source :block-bullet
@@ -373,38 +374,46 @@
                                                                       :pane   (if shift?
                                                                                 :right-pane
                                                                                 :main-pane)}])
-                                 (router/navigate-uid uid e)))}])
-   [:> MenuItem {:children "Open in right sidebar"
-                 :icon     (r/as-element [:> ArrowRightOnBoxIcon])
+                                 (router/navigate-uid uid e)))}
+      [:> ExpandIcon]
+      "Open block"])
+   [:> MenuItem {:value    "open-in-right-sidebar"
                  :onClick  (fn [_]
                              (rf/dispatch [:reporting/navigation {:source :block-bullet
                                                                   :target :block
                                                                   :pane   :right-pane}])
-                             (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}]
+                             (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}
+    [:> ArrowRightOnBoxIcon]
+    "Open in right sidebar"]
    (when-not (= block-type "[[athens/task]]")
-     [:> MenuItem {:children "Convert to Task"
-                   :icon     (r/as-element [:> CheckmarkIcon])
-                   :onClick  #(convert-anon-block-to-task block-o)}])
-   [:> MenuItem {:children (if (> (count @selected-items) 1)
-                             "Copy selected block refs"
-                             "Copy block ref")
-                 :icon     (r/as-element [:> BlockEmbedIcon])
-                 :onClick  #(ctx-menu/handle-copy-refs nil uid)}]
-   [:> MenuItem {:children "Copy unformatted text"
-                 :icon     (r/as-element [:> TextIcon])
-                 :onClick  #(ctx-menu/handle-copy-unformatted uid)}]
+     [:> MenuItem {:value    "convert-to-task"
+                   :onClick  #(convert-anon-block-to-task block-o)}
+      [:> CheckmarkIcon]
+      "Convert to Task"])
+   [:> MenuItem {:value    "copy-block-ref"
+                 :onClick  #(ctx-menu/handle-copy-refs nil uid)}
+    [:> BlockEmbedIcon]
+    (if (> (count @selected-items) 1)
+      "Copy selected block refs"
+      "Copy block ref")]
+   [:> MenuItem {:value    "copy-unformatted-text"
+                 :onClick  #(ctx-menu/handle-copy-unformatted uid)}
+    [:> TextIcon]
+    "Copy unformatted text"]
    (when comments-enabled?
-     [:> MenuItem {:children "Add comment"
-                   :onClick  #(ctx-menu/handle-click-comment % uid)
-                   :icon     (r/as-element [:> ChatBubbleIcon])}])
+     [:> MenuItem {:value    "add-comment"
+                   :onClick  #(ctx-menu/handle-click-comment % uid)}
+      [:> ChatBubbleIcon]
+      "Add comment"])
    (when reactions-enabled?
      [:<>
-      [:> MenuDivider]
+      [:> MenuSeparator]
       [block-reaction/reactions-menu-list uid user-id]])
    (when (and notifications-enabled? (actions/is-block-notification? properties))
-     [:> MenuItem {:children "Archive"
-                   :icon     (r/as-element [:> ArchiveIcon])
-                   :onClick  #(rf/dispatch (actions/update-state-prop uid "athens/notification/is-archived" "true"))}])
+     [:> MenuItem {:value    "archive"
+                   :onClick  #(rf/dispatch (actions/update-state-prop uid "athens/notification/is-archived" "true"))}
+      [:> ArchiveIcon]
+      "Archive"])
    (when show-debug-details?
      [block-debug-properties uid-sanitized-block])])
 

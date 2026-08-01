@@ -4,7 +4,7 @@
     ["/components/Icons/Icons" :refer [BellIcon ArrowRightIcon]]
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/timeAgo.js" :refer [timeAgo]]
-    ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger Popover PopoverContent PopoverCloseButton PopoverHeader Button]]
+    ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button]]
     [athens.common-db :as common-db]
     [athens.db :as db]
     [athens.parse-renderer :as parse-renderer]
@@ -12,8 +12,7 @@
     [athens.router :as router]
     [athens.views.notifications.actions :as actions]
     [athens.views.notifications.core :as notifications :refer [get-inbox-uid-for-user]]
-    [re-frame.core :as rf]
-    [reagent.core :as r]))
+    [re-frame.core :as rf]))
 
 
 (rf/reg-sub
@@ -132,17 +131,16 @@
             notifications-grouped-by-object (group-by #(get % "object") notification-list)
             num-notifications  (count notification-list)]
 
-        [:> Popover {:closeOnBlur false
-                     :isLazy true
-                     :size "lg"}
-         [:> PopoverTrigger
+        [:> PopoverRoot {:closeOnInteractOutside false
+                         :size "lg"}
+         [:> PopoverTrigger {:asChild true}
           [:> Box {:position "relative"}
            [:> IconButton {"aria-label"   "Notifications"
                            :onDoubleClick navigate-user-page
                            :onClick       (fn [e]
                                             (when (.. e -shiftKey)
-                                              (rf/dispatch [:right-sidebar/open-item [:node/title user-page-title]])))
-                           :icon          (r/as-element [:> BellIcon])}]
+                                              (rf/dispatch [:right-sidebar/open-item [:node/title user-page-title]])))}
+            [:> BellIcon]]
            (when (> num-notifications 0)
              [:> Badge {:position "absolute"
                         :bg "gold"
@@ -152,18 +150,21 @@
                         :bottom "-1px"
                         :zIndex 1} num-notifications])]]
 
-         [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
-          [:> PopoverCloseButton]
+         [:> PopoverPositioner
+          [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
+          [:> PopoverCloseTrigger {:asChild true}
+           [:> CloseButton]]
           [:> PopoverHeader
-           [:> Button {:onClick navigate-user-page :rightIcon (r/as-element [:> ArrowRightIcon])}
-            "Notifications"]]
-          [:> VStack {:as PopoverBody
-                      :flexDirection "column"
-                      :align "stretch"
-                      :overflowY "auto"
-                      :overscrollBehavior "contain"
-                      :spacing 6
-                      :p 2}
+           [:> Button {:onClick navigate-user-page}
+            "Notifications"
+            [:> ArrowRightIcon]]]
+          [:> PopoverBody
+           [:> VStack {:flexDirection "column"
+                       :align "stretch"
+                       :overflowY "auto"
+                       :overscrollBehavior "contain"
+                       :gap 6
+                       :p 2}
 
            (doall
              (if (seq notifications-grouped-by-object)
@@ -202,4 +203,4 @@
                [:> Empty {:size "sm" :py 8}
                 [:> EmptyIcon]
                 [:> EmptyTitle "All clear"]
-                [:> EmptyMessage "Unread notifications will appear here."]]))]]]))))
+                [:> EmptyMessage "Unread notifications will appear here."]]))]]]]]))))
