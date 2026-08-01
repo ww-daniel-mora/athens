@@ -13,7 +13,6 @@
     [clojure.string :as str]
     [compojure.core :as c]
     [datascript.core :as d]
-    [muuntaja.middleware :as muuntaja.mw]
     [ring.middleware.basic-authentication :as basic-auth]))
 
 
@@ -192,6 +191,10 @@
 
 
 (defn make-routes
+  "wrap-format (JSON/EDN :body-params decoding) is applied once, globally,
+  in web.clj's make-handler - see web.admin/make-routes's docstring for
+  why a locally-wrapped route group here would break it for every other
+  route group compojure/routes falls through to first."
   [datascript fluree config]
   (let [conn (:conn datascript)
         config-pw (-> config :config :password)]
@@ -217,8 +220,7 @@
                    (ret-first path)
                    (read-path conn)
                    ok))))
-        (basic-auth/wrap-basic-authentication (partial authenticated? config-pw))
-        muuntaja.mw/wrap-format))))
+        (basic-auth/wrap-basic-authentication (partial authenticated? config-pw))))))
 
 
 ;; Examples with curl

@@ -5,6 +5,7 @@
     [athens.common.logging                 :as log]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.web.admin          :as web.admin]
     [athens.self-hosted.web.api            :as api]
     [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
@@ -14,6 +15,7 @@
     [compojure.core                        :as compojure]
     [datascript.core                       :as d]
     [iapetos.collector.ring                :as iapetos.ring]
+    [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
@@ -34,8 +36,11 @@
 
 
 (defn- valid-event-handler
-  "Processes valid event received from the client."
-  [datascript fluree config channel username {:event/keys [id type presence-id] :as data}]
+  "Processes valid event received from the client. http-session is the
+  Ring session established at WS upgrade time (see make-websocket-handler)
+  - only :presence/hello needs it, to resolve a trusted identity instead
+  of the client-supplied one, see web.presence/hello-handler."
+  [datascript fluree config channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
     (and (false? username)
          (not= :presence/hello type))
@@ -56,7 +61,7 @@
     :else
     (if-let [result (cond
                       (contains? presence/supported-event-types type)
-                      (presence/presence-handler (:conn datascript) (-> config :config :password) channel data)
+                      (presence/presence-handler (:conn datascript) (-> config :config :password) channel http-session data)
 
                       (= :op/atomic type)
                       (datascript/atomic-op-handler datascript fluree config channel data)
@@ -77,7 +82,7 @@
 
 
 (defn- make-receive-handler
-  [datascript fluree config]
+  [datascript fluree config http-session]
   (fn receive-handler
     [channel msg]
     (let [username (clients/get-client-username channel)
@@ -107,7 +112,7 @@
           (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
           (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
           (let [{:event/keys [status]
-                 :as         result} (valid-event-handler datascript fluree config channel username data)]
+                 :as         result} (valid-event-handler datascript fluree config channel username http-session data)]
             (log/debug "username:" username ", event-id:" id ", processed with status:" status)
             ;; forward to everyone if accepted
             (when (and (= :accepted status)
@@ -119,12 +124,16 @@
 
 
 (defn- make-websocket-handler
+  "The Ring request is available here, before the upgrade to a channel -
+  its :session (populated by wrap-session, see make-handler) is captured
+  once per connection and closed over by the receive-handler, so
+  :presence/hello can trust it instead of the client-supplied identity."
   [datascript fluree config]
   (fn websocket-handler
     [request]
     (http/as-channel request
                      {:on-close   close-handler
-                      :on-receive (make-receive-handler datascript fluree config)})))
+                      :on-receive (make-receive-handler datascript fluree config (:session request))})))
 
 
 (defn- make-ws-route
@@ -181,20 +190,29 @@
   ring.middleware.session (in-memory store - sessions don't survive a
   restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
   /auth/login and /auth/complete-invite can establish an identity later
-  requests (and, in a following stage, the WS handshake) can read via
-  (:session request), and (when :oidc is configured) with wrap-oidc,
+  requests, and the WS handshake (see make-websocket-handler), can read
+  via (:session request), and (when :oidc is configured) with wrap-oidc,
   which needs both wrap-params (parses the ?code=/?state= callback query
   string) and wrap-session (persists OAuth2/PKCE state across the
-  redirect) to have already run - both are applied outside/after it here."
+  redirect) to have already run - both are applied outside/after it here.
+  Also wrapped with muuntaja's wrap-format (JSON/EDN :body-params
+  decoding), applied exactly once, here, rather than locally by each
+  route group: muuntaja's decoder reads the request :body stream eagerly,
+  and compojure/routes tries every route group in sequence via `some`
+  regardless of whether it ends up matching, so a route group wrapping
+  itself locally would silently exhaust the body before it ever reached
+  a later group's own decode attempt."
   [datascript fluree config metrics oidc]
   (-> (compojure/routes web-client
                         (make-health-check-route datascript fluree config)
                         (web.auth/make-routes datascript fluree config)
+                        (web.admin/make-routes datascript fluree config)
                         (web.oidc/make-routes datascript fluree config oidc)
                         (make-ws-route datascript fluree config)
                         (api/make-routes datascript fluree config))
       (web.oidc/wrap-oidc oidc)
       (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})
+      muuntaja.mw/wrap-format
       ring.params/wrap-params
       (ring.session/wrap-session {:store (ring.session.memory/memory-store)})))
 
