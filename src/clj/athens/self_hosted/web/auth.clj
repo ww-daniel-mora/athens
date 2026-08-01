@@ -69,6 +69,60 @@
            :body   {:error "Could not complete invite."}})))))
 
 
+(defn- any-users?
+  [db]
+  (boolean (seq (d/datoms db :aevt :user/email))))
+
+
+(defn- session-handler
+  "Used by the frontend before deciding whether to render the app or
+  redirect to /login - see AUTH_DESIGN.md and athens.boot. The failure
+  body also tells the login page whether to show a plain login form or
+  the one-time bootstrap form (see bootstrap-handler)."
+  [conn {:keys [session]}]
+  (let [user (some->> (:user/uid session) (user-by @conn :user/uid))]
+    (if (and user (= :active (:user/status user)))
+      {:status 200
+       :body   {:user/display-name (:user/display-name user)
+                :user/role         (:user/role user)}}
+      {:status 401
+       :body   {:error                 "Not logged in."
+                :bootstrap-available? (not (any-users? @conn))}})))
+
+
+(defn- logout-handler
+  [_request]
+  {:status 200 :session nil :body {:ok true}})
+
+
+(defn- bootstrap-handler
+  "Creates the very first account on a fresh instance, as :admin, with no
+  invite step - there's nobody yet to send one. Composes the existing
+  :user/invite (invited-by nil, exactly the bootstrap-admin case it
+  already supports) and :user/complete-invite ops rather than a new op
+  type, since the data model already anticipated this. Rejects outright
+  once any account exists. Not hardened against two concurrent bootstrap
+  requests racing on an empty instance (both could win with different
+  emails) - an accepted v1 tradeoff given how unlikely and low-stakes
+  that is for a first-run setup step."
+  [datascript fluree config {{:keys [email password display-name]} :body-params}]
+  (let [conn (:conn datascript)]
+    (if (any-users? @conn)
+      {:status 403
+       :body   {:error "An account already exists - bootstrap is only available on a fresh instance."}}
+      (let [invite-evt (common-events/build-atomic-event
+                          (atomic-graph-ops/make-user-invite-op email :admin nil))]
+        (if-not (api/process-event! datascript fluree config invite-evt)
+          {:status 400 :body {:error "Could not create the first account."}}
+          (let [token        (:user/invite-token (user-by @conn :user/email email))
+                complete-evt (common-events/build-atomic-event
+                               (atomic-graph-ops/make-user-complete-invite-password-op
+                                 token display-name (auth/hash-password password)))]
+            (if (api/process-event! datascript fluree config complete-evt)
+              (login-response (user-by @conn :user/email email))
+              {:status 400 :body {:error "Could not complete the first account."}})))))))
+
+
 (defn make-routes
   "wrap-format (JSON/EDN :body-params decoding) is applied once, globally,
   in web.clj's make-handler - see web.admin/make-routes's docstring for
@@ -77,6 +131,9 @@
   [datascript fluree config]
   (let [conn (:conn datascript)]
     (c/routes
+      (c/GET  "/auth/session" request (session-handler conn request))
       (c/POST "/auth/login" request (login-handler conn request))
+      (c/POST "/auth/logout" request (logout-handler request))
+      (c/POST "/auth/bootstrap" request (bootstrap-handler datascript fluree config request))
       (c/POST "/auth/complete-invite" request
               (complete-invite-handler datascript fluree config request)))))

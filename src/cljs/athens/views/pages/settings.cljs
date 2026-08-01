@@ -1,7 +1,8 @@
 (ns athens.views.pages.settings
   (:require
-    ["@chakra-ui/react" :refer [Text Heading Box FormControl FormLabel ButtonGroup Grid Input Button Switch Modal ModalOverlay ModalContent ModalHeader ModalBody ModalCloseButton]]
+    ["@chakra-ui/react" :refer [Text Heading Box Flex FormControl FormLabel ButtonGroup Grid Input Select Button Switch Modal ModalOverlay ModalContent ModalHeader ModalBody ModalCloseButton]]
     [athens.db :refer [default-athens-persist]]
+    [athens.events.auth]
     [athens.util :refer [toast]]
     [cljs-http.client :as http]
     [cljs.core.async :refer [<!]]
@@ -294,6 +295,78 @@
      [:> Button {:isDisabled true} "Backup my DB to the cloud"]]]])
 
 
+(defn account-comp
+  []
+  (let [user (subscribe [:auth/current-user])]
+    (fn []
+      [setting-wrapper
+       [:<>
+        [header
+         [title "Account"]
+         [glance (:user/display-name @user)]]
+        [form
+         [:<>
+          [:> Text (str "Role: " (name (or (:user/role @user) :member)))]
+          [:> Button {:mt 2 :onClick #(dispatch [:auth/logout!])} "Log out"]]]]])))
+
+
+(defn- invite-form
+  []
+  (let [email (r/atom "")
+        role  (r/atom "member")]
+    (fn []
+      [:> Flex {:gap 2 :align "center" :mb 4}
+       [:> Input {:placeholder "Email to invite"
+                  :width       "16rem"
+                  :value       @email
+                  :onChange    #(reset! email (.. % -target -value))}]
+       [:> Select {:width "8rem"
+                   :value @role
+                   :onChange #(reset! role (.. % -target -value))}
+        [:option {:value "member"} "member"]
+        [:option {:value "admin"} "admin"]]
+       [:> Button {:onClick #(dispatch [:auth/invite! @email @role])} "Invite"]])))
+
+
+(defn- user-row
+  [{:user/keys [uid email display-name role status invite-token]}]
+  [:> Box {:key uid}
+   [:> Flex {:gap 2 :align "center" :py 1}
+    [:> Text {:width "14rem" :isTruncated true} (or display-name email)]
+    [:> Text {:width "6rem" :color "foreground.secondary"} (name status)]
+    [:> Select {:width "8rem"
+                :value (name role)
+                :isDisabled (not= status :active)
+                :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
+     [:option {:value "member"} "member"]
+     [:option {:value "admin"} "admin"]]
+    (when-not (= status :revoked)
+     [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]
+   (when (and (= status :invited) invite-token)
+     [:> Text {:fontSize "sm" :color "foreground.secondary" :mb 2 :userSelect "all"}
+      (str (.. js/window -location -origin) "/#/invite/" invite-token)])])
+
+
+(defn admin-comp
+  []
+  (dispatch [:auth/fetch-users!])
+  (fn []
+    (let [users (subscribe [:auth/users])
+          error (subscribe [:auth/error])]
+      [setting-wrapper
+       [:<>
+        [header
+         [title "Users"]
+         [glance (str (count @users) " accounts")]]
+        [form
+         [:<>
+          [invite-form]
+          (when @error [:> Text {:color "text.error" :mb 2} @error])
+          (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))]]
+        [help
+         [:p "Invite-only: anyone you invite still needs to accept it before they can log in."]]]])))
+
+
 (defn reset-settings-comp
   [reset-fn]
   [setting-wrapper
@@ -311,7 +384,8 @@
 
 (defn page
   []
-  (let [{:keys [email monitoring backup-time feature-flags]} @(subscribe [:settings])]
+  (let [{:keys [email monitoring backup-time feature-flags]} @(subscribe [:settings])
+        admin? @(subscribe [:auth/admin?])]
     [:> Modal {:isOpen true
                :scrollBehavior "inside"
                :onClose #(rf/dispatch [:settings/toggle-open])
@@ -326,6 +400,8 @@
        [:> ModalCloseButton]]
       [:> ModalBody {:flexDirection "column"}
        [:<>
+        [account-comp]
+        (when admin? [admin-comp])
         [email-comp email #(dispatch [:settings/update :email %])]
         [monitoring-comp monitoring #(dispatch [:settings/update :monitoring %])]
         [backup-comp backup-time (fn [x]

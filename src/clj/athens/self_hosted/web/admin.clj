@@ -31,9 +31,13 @@
 
 
 (defn- public-user
+  "Includes :user/invite-token for :invited users - there's no email
+  delivery, so this is how the admin UI gets a link to hand the invitee.
+  It's a single-use, unguessable token, not a secret credential - fine to
+  expose to the admin who just created it."
   [user]
   (select-keys user [:user/uid :user/email :user/display-name :user/role
-                      :user/status :user/auth-method]))
+                      :user/status :user/auth-method :user/invite-token]))
 
 
 (defn- list-users-handler

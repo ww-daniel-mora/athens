@@ -6,6 +6,7 @@
   (:require
     [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
     [athens.db            :as db]
+    [athens.events.auth]
     [athens.router        :as router]
     [athens.utils.sentry  :as sentry]
     [athens.web-utils     :as web-utils]
@@ -65,7 +66,7 @@
                     [:loading/set]]
        :async-flow {:id             :boot-async-flow
                     :db-path        [:async-flow :boot/desktop]
-                    :first-dispatch [:remote/connect! selected-db]
+                    :first-dispatch [:auth/check-session-then-boot selected-db]
                     :rules          [;; if nth time, remember dark/light theme
                                      {:when       :seen?
                                       :events     :stage/success-db-load
