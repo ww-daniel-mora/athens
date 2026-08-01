@@ -12,7 +12,7 @@
   invite-completion re-dispatches :boot (see :auth/authenticated!),
   which reactively swaps this back out for the normal app - no reload."
   (:require
-    ["@chakra-ui/react" :refer [Box Button Container FormControl FormLabel
+    ["@chakra-ui/react" :refer [Box Button Container Field
                                 Heading Input Stack Text]]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r]))
@@ -36,9 +36,9 @@
 (defn- auth-shell
   [heading & children]
   [:> Container {:maxW "sm" :py 24}
-   [:> Stack {:spacing 6}
+   [:> Stack {:gap 6}
     [:> Heading {:size "lg"} heading]
-    (into [:> Stack {:spacing 4}] children)]])
+    (into [:> Stack {:gap 4}] children)]])
 
 
 (defn- error-message
@@ -54,17 +54,17 @@
   (let [email    (r/atom "")
         password (r/atom "")]
     (fn []
-      [:> FormControl
-       [:> FormLabel "Email"]
+      [:> (.-Root Field)
+       [:> (.-Label Field) "Email"]
        [:> Input {:type      "email"
                   :value     @email
                   :on-change #(reset! email (.. % -target -value))}]
-       [:> FormLabel {:mt 4} "Password"]
+       [:> (.-Label Field) {:mt 4} "Password"]
        [:> Input {:type      "password"
                   :value     @password
                   :on-change #(reset! password (.. % -target -value))}]
        [error-message]
-       [:> Button {:mt 4 :colorScheme "blue"
+       [:> Button {:mt 4 :colorPalette "blue"
                    :on-click #(dispatch [:auth/login! @email @password])}
         "Log in"]])))
 
@@ -78,15 +78,15 @@
       [:<>
        [:> Text {:color "text.secondary"}
         "No account exists on this instance yet - the first account you create becomes an admin."]
-       [:> FormControl
-        [:> FormLabel "Name"]
+       [:> (.-Root Field)
+        [:> (.-Label Field) "Name"]
         [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
-        [:> FormLabel {:mt 4} "Email"]
+        [:> (.-Label Field) {:mt 4} "Email"]
         [:> Input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
-        [:> FormLabel {:mt 4} "Password"]
+        [:> (.-Label Field) {:mt 4} "Password"]
         [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
         [error-message]
-        [:> Button {:mt 4 :colorScheme "blue"
+        [:> Button {:mt 4 :colorPalette "blue"
                     :on-click #(dispatch [:auth/bootstrap! @email @password @display-name])}
          "Create admin account"]]])))
 
@@ -107,13 +107,13 @@
     (fn []
       [auth-shell "Accept your invite"
        [:> Box
-        [:> FormControl
-         [:> FormLabel "Name"]
+        [:> (.-Root Field)
+         [:> (.-Label Field) "Name"]
          [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
-         [:> FormLabel {:mt 4} "Password"]
+         [:> (.-Label Field) {:mt 4} "Password"]
          [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
          [error-message]
-         [:> Button {:mt 4 :colorScheme "blue"
+         [:> Button {:mt 4 :colorPalette "blue"
                      :on-click #(dispatch [:auth/complete-invite! token @password @display-name])}
           "Set password and continue"]]]])))
 

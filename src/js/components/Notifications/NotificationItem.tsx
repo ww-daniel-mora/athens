@@ -1,6 +1,6 @@
 import React from 'react';
 import { BulletIcon, ArchiveIcon, ArrowLeftOnBoxIcon, CheckboxIcon, UnreadIcon } from "@/Icons/Icons";
-import { useTheme, Button, Flex, Box, ButtonGroup, HStack, MenuGroup, MenuItem, Text, VStack } from "@chakra-ui/react";
+import { useToken, Button, Flex, Box, ButtonGroup, HStack, MenuItemGroup, MenuItem, Text, VStack } from "@chakra-ui/react";
 import { ContextMenuContext } from "@/App/ContextMenuContext";
 
 export const NotificationItem = (props) => {
@@ -10,17 +10,21 @@ export const NotificationItem = (props) => {
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
   const ref = React.useRef(null);
   const isMenuOpen = getIsMenuOpen(ref);
-  const theme = useTheme();
-  const indicatorHeight = `calc(${theme.lineHeights.base} * ${theme.fontSizes.md})`;
+  // v3 has no useTheme() (see Block/Container.tsx for the same pattern) - lineHeights.moderate
+  // (1.5) is v3's default-theme equivalent of v2's lineHeights.base (also 1.5, name not carried
+  // over - see theme.js's Phase G comments).
+  const [fontSizeMd] = useToken("fontSizes", ["md"]);
+  const [lineHeightModerate] = useToken("lineHeights", ["moderate"]);
+  const indicatorHeight = `calc(${lineHeightModerate} * ${fontSizeMd})`;
 
   const ContextMenuItems = () => {
-    return <MenuGroup>
-      <MenuItem onClick={() => onOpenItem(object.parentUid, id)} icon={<ArrowLeftOnBoxIcon />}>Open {object.name ? "page" : "block"}</MenuItem>
+    return <MenuItemGroup>
+      <MenuItem value="open" onClick={() => onOpenItem(object.parentUid, id)}><ArrowLeftOnBoxIcon />Open {object.name ? "page" : "block"}</MenuItem>
       {isRead
-        ? <MenuItem onClick={() => onMarkAsUnread(id)} icon={<UnreadIcon />}>Mark as unread</MenuItem>
-        : <MenuItem onClick={() => onMarkAsRead(id)} icon={<CheckboxIcon />}>Mark as read</MenuItem>}
-      <MenuItem onClick={() => onArchive(id)} icon={<ArchiveIcon />}>Archive</MenuItem>
-    </MenuGroup>
+        ? <MenuItem value="mark-unread" onClick={() => onMarkAsUnread(id)}><UnreadIcon />Mark as unread</MenuItem>
+        : <MenuItem value="mark-read" onClick={() => onMarkAsRead(id)}><CheckboxIcon />Mark as read</MenuItem>}
+      <MenuItem value="archive" onClick={() => onArchive(id)}><ArchiveIcon />Archive</MenuItem>
+    </MenuItemGroup>
   }
 
   return (<VStack
@@ -30,7 +34,7 @@ export const NotificationItem = (props) => {
     key={id + notificationTime}
     ref={ref}
     p={2}
-    spacing={1}
+    gap={1}
     align="stretch"
     userSelect="none"
     transitionProperty="common"
@@ -55,7 +59,7 @@ export const NotificationItem = (props) => {
     <HStack
       alignItems="flex-start"
       textAlign="left"
-      spacing={1.5}
+      gap={1.5}
     >
       <Flex
         width={2}
@@ -71,7 +75,7 @@ export const NotificationItem = (props) => {
           />
         )}
       </Flex>
-      <VStack flexShrink={1} spacing={0} align="stretch">
+      <VStack flexShrink={1} gap={0} align="stretch">
         {children}
       </VStack>
     </HStack>
@@ -95,7 +99,7 @@ export const NotificationItem = (props) => {
         size="xs"
         alignSelf="flex-end"
       >
-        <Button onClick={() => onArchive(id)} leftIcon={<ArchiveIcon />}>Archive</Button>
+        <Button onClick={() => onArchive(id)}><ArchiveIcon />Archive</Button>
       </ButtonGroup>
     </HStack>
   </VStack>)

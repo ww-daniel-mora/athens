@@ -2,9 +2,7 @@
   (:require
     ["/components/Block/BlockFormInput" :refer [BlockFormInput]]
     ["@chakra-ui/react"                 :refer [Box
-                                                FormControl
-                                                FormErrorMessage
-                                                FormLabel]]
+                                                Field]]
     [athens.common-events.graph.ops     :as graph-ops]
     [athens.common.logging              :as log]
     [athens.common.utils                :as common.utils]
@@ -75,10 +73,10 @@
                                         :keyboard-navigation?    false}
                                        custom-key-handlers)]
         (reset! local-value prop-str)
-        [:> FormControl {:is-required required?
-                         :display     "contents"
-                         :is-invalid  invalid-prop-str?}
-         [:> FormLabel {:html-for prop-id}
+        [:> (.-Root Field) {:required required?
+                            :display  "contents"
+                            :invalid  invalid-prop-str?}
+         [:> (.-Label Field) {:html-for prop-id}
           prop-title]
          [:> Box [:> BlockFormInput
                   {:isMultiline multiline?
@@ -93,7 +91,7 @@
                   [presence/inline-presence-el prop-block-uid]]
 
           (when invalid-prop-str?
-            [:> FormErrorMessage {:gridColumn 2}
+            [:> (.-ErrorText Field) {:gridColumn 2}
              (str prop-title " is " (if required?
                                       "required"
                                       "empty"))]

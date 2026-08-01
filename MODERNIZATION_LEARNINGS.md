@@ -907,3 +907,36 @@ coordinates. Switched to `element.click()` via `page.evaluate` (a real
 DOM click, still fires React's synthetic event system correctly) and
 got a true reading. Worth remembering before trusting a `force: true`
 click result as ground truth.
+
+### Remaining real-usage sweep: comments menu, notifications, login page
+
+`comments/inline.cljs`'s comment right-click menu (`MenuGroup`/
+`MenuDivider`→`MenuItemGroup`/`MenuSeparator`, composed into
+`ContextMenuContext.tsx`'s already-fixed `Menu.Root`, same pattern as
+the block context menu) and `NotificationItem.tsx` (same Menu fix, plus
+the `useTheme`→`useToken` pattern from `Block/Container.tsx` again for
+`lineHeights.base`→`moderate`). `pages/auth.cljs` — the actual login/
+bootstrap page, reachable for any genuinely unauthenticated visitor —
+had never been rendered by any test in this pass (the boot-check
+credential setup always logs in via the API first); fixed
+`FormControl`/`FormLabel`→`Field`, `Stack`'s `spacing`→`gap`,
+`colorScheme`→`colorPalette`, then verified for real by visiting fresh
+(no bootstrap/login API call first) against a brand-new backend with no
+account yet — confirmed the actual bootstrap form renders correctly
+with zero errors (the one console entry, a 401 on the initial session
+check, is the expected behavior for an anonymous visitor, not a bug).
+
+Two more grep hits investigated and confirmed **not** real, reinforcing
+the "verify reachability before fixing" lesson from the previous
+entry — this time by checking *dead code* more carefully than a plain
+grep can: `generic_textarea.cljs`'s `FormHelperText` reference is inside
+a `#_` reader-discarded form (never evaluated). More subtly,
+`inline_task_title.cljs`'s real (non-discarded) `inline-task-title`
+function *itself* has its entire `FormControl`/`FormLabel`/
+`FormErrorMessage`/`FormHelperText` block behind a `#_` on just that one
+inner form — confirmed by reading the actual compiled JS output
+(`resources/public/js/compiled/cljs-runtime/...inline_task_title.js`),
+which contains no trace of those symbols at all, exactly as a discarded
+form would produce. `grep` alone can't tell a live form from a
+discarded one; when a hit's status is ambiguous, checking the compiled
+output is a fast, definitive tiebreaker.

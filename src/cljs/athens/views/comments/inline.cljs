@@ -5,7 +5,7 @@
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
-    ["@chakra-ui/react"              :refer [MenuGroup MenuItem AvatarGroup Button Box MenuDivider Text VStack HStack Badge]]
+    ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem AvatarGroup Button Box MenuSeparator Text VStack HStack Badge]]
     [athens.common-events            :as common-events]
     [athens.common-events.graph.ops  :as graph-ops]
     [athens.common.logging           :as log]
@@ -58,20 +58,20 @@
 
 (defn create-menu
   [{:keys [block/uid]} current-user-is-author? user-id]
-  [:> MenuGroup
-   [:> MenuItem {:icon     (r/as-element [:> BlockEmbedIcon])
-                 :onClick  #(copy-comment-uid uid)}
+  [:> MenuItemGroup
+   [:> MenuItem {:value "copy-comment-ref" :onClick #(copy-comment-uid uid)}
+    [:> BlockEmbedIcon]
     "Copy comment ref"]
    (when current-user-is-author?
-     [:> MenuItem {:icon     (r/as-element [:> PencilIcon])
-                   :onClick  #(rf/dispatch [:comment/edit-comment uid])}
+     [:> MenuItem {:value "edit" :onClick #(rf/dispatch [:comment/edit-comment uid])}
+      [:> PencilIcon]
       "Edit"])
    (when current-user-is-author?
-     [:> MenuItem {:icon     (r/as-element [:> TrashIcon])
-                   :onClick  #(rf/dispatch [:comment/remove-comment uid])}
+     [:> MenuItem {:value "delete" :onClick #(rf/dispatch [:comment/remove-comment uid])}
+      [:> TrashIcon]
       "Delete"])
-   [:> MenuGroup
-    [:> MenuDivider]
+   [:> MenuItemGroup
+    [:> MenuSeparator]
     [block-reaction/reactions-menu-list uid user-id]]])
 
 
