@@ -318,3 +318,76 @@ components/nrepl.clj`) both confirmed reachable with the new versions.
 One commit. Phase C is done — the two phases the old pass never actually
 resolved (shadow-cljs staying stale, nrepl/cider-nrepl reverted after one
 failed attempt) are both genuinely fixed now, in the right order.
+
+---
+
+## Phase E — replace posh, bump datascript (DONE, 2026-08-01)
+
+The other hard item the old plan flagged and never actually did (unlike
+Fluree's documented-with-reasons deferral, posh had no such write-up —
+it was just quietly never touched). `denistakeda/posh`: 3 versions ever
+published, last release 2020, antq can't resolve a version tag —
+confirmed dead. Exactly one file used it, `src/cljs/athens/reactive.cljs`
+(its own docstring already said no other namespace should import it
+directly) — a 4-function surface (`p/posh!`, `p/get-posh-atom`, `p/pull`,
+`p/q`).
+
+**Replacement**: `datascript.core/listen!` (one global tx-report-count
+ratom, bumped on every transaction) + `reagent.core/track` (a real
+Reagent public API — args-keyed caching via a stable function reference,
+reactive when deref'd inside a render context, auto-disposed when
+unreferenced) instead of hand-rolling a cache. Full design and rationale
+in the file's own docstring and Serena memory
+`modernization/posh-replacement-design`. `pull`/`q` kept the exact same
+call signatures posh's `p/pull`/`p/q` had, so every one of the file's own
+~13 call sites only needed a namespace-local rename, no logic changes.
+
+**Verification, in increasing order of rigor**: backend suite + clean
+shadow-cljs rebuild first (cheap, fast signal). Then the full `test/e2e`
+suite — real coverage here since it already exercises page/block
+creation, indent/outdent, undo/redo, context menu, and left sidebar, all
+of which render through `reactive.cljs`. Hit real flakiness across
+several full-suite runs (`delete-doesnt-merge`, `left-sidebar`,
+`undo-input`, `block-context-menu`, `athena-navigation` each failed at
+least once, never the same set twice) — every single one passed cleanly
+on isolated re-run (3-5x each), and the *set* of failing tests changing
+randomly between runs is itself diagnostic of this shared, heavily-loaded
+machine's resource contention (confirmed via `free -h`: swap
+chronically near-exhausted, k3s/prometheus/gnome-shell/a separate Fluree
+JVM all competing for the same 31GB), not a logic regression — exactly
+the caveat `playwright.config.ts`'s own comments already document.
+
+**Went one step further for undo specifically**, since guardrail 6's
+"re-run in isolation" bar felt too easy to satisfy for something this
+timing-sensitive (add-then-remove is exactly the class of bug the old
+pass's datascript/posh incident was). Wrote a standalone Playwright
+script driving the exact undo interaction against a fresh, uniquely-titled
+page each run (an early version reused one page title across runs and
+produced a false "multiple elements matched" failure that was a bug in
+*that script*, not the app — worth remembering), polling up to 30s
+instead of trusting the test's default timeout. 5/5 clean runs, removal
+reflected in 600-800ms every time. This is a materially stronger claim
+than "passed in isolation" — it confirms the rewrite's reactivity is
+genuinely correct under real load, not just usually-fast-enough.
+
+**A rejected verification approach, worth recording so it isn't retried**:
+tried to A/B this rewrite against real posh as a control (restored the
+pre-rewrite `reactive.cljs` and `denistakeda/posh`/`datascript-transit`
+in `deps.edn`, kept shadow-cljs 3.4.11/clojurescript 1.12.145 as-is).
+Invalid control — posh doesn't build/run against today's toolchain at
+all (the backend never even came up, `/auth/bootstrap` 404'd
+immediately, never reaching the undo code path). Confirms posh was
+already fully dead weight independent of this rewrite; there's no valid
+way to A/B against it on the current toolchain.
+
+Bumped `datascript/datascript` 1.3.10 → 1.7.8 last, once the rewrite was
+independently verified on the old version (isolates which change is
+responsible for what, per this session's established practice). The two
+prior tx-validation fixes the old plan's notes mention
+(`atomic.cljc`/`position.cljc`'s nil-parent-uid guard) are still present
+in the code and remain valid — nothing about the bump required touching
+them.
+
+Three commits, matching the plan's own suggested split: the rewrite
+alone (`7f898ae3`), the `posh`/`datascript-transit` removal
+(`5354584a`), the `datascript` bump (`e9f5989c`).
