@@ -6,6 +6,7 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.web.api            :as api]
+    [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.presence       :as presence]
     [com.stuartsierra.component            :as component]
@@ -14,6 +15,8 @@
     [iapetos.collector.ring                :as iapetos.ring]
     [org.httpkit.server                    :as http]
     [ring.middleware.resource              :as ring.resource]
+    [ring.middleware.session               :as ring.session]
+    [ring.middleware.session.memory        :as ring.session.memory]
     [ring.util.response                    :as ring.response]))
 
 
@@ -172,13 +175,20 @@
   "Wrapped with iapetos' Ring metrics middleware, which both instruments
   every request (http_requests_total/http_request_latency_seconds RED
   metrics) and serves the registry itself in Prometheus text format at
-  GET /metrics - see docs/OBSERVABILITY.md."
+  GET /metrics - see docs/OBSERVABILITY.md. Also wrapped with
+  ring.middleware.session (in-memory store - sessions don't survive a
+  restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
+  /auth/login and /auth/complete-invite can establish an identity later
+  requests (and, in a following stage, the WS handshake) can read via
+  (:session request)."
   [datascript fluree config metrics]
   (-> (compojure/routes web-client
                         (make-health-check-route datascript fluree config)
+                        (web.auth/make-routes datascript fluree config)
                         (make-ws-route datascript fluree config)
                         (api/make-routes datascript fluree config))
-      (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})))
+      (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})
+      (ring.session/wrap-session {:store (ring.session.memory/memory-store)})))
 
 
 (defrecord WebServer
