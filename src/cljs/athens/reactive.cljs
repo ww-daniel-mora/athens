@@ -1,59 +1,60 @@
 (ns athens.reactive
   "Functions that will reactively update Reagent components when their DataScript data changes.
-  Also contains functions to start, stop, and inspect the reactive watchers.
+  Also contains functions to start and stop the reactive watcher.
   Functions in this namespace should be used very deliberately to avoid performance overheads.
-  No other namespace should import posh.reagent."
+  No other namespace should use datascript.core/listen! directly for this purpose - use
+  pull/q below instead.
+
+  Replaces the previous posh.reagent-based implementation (denistakeda/posh, last released
+  2020, effectively unmaintained - see DEPENDENCY_MODERNIZATION_PLAN.md Phase E) with a small,
+  direct implementation on top of datascript.core/listen! and reagent.core/track:
+
+  - A single global tx-report-count ratom is bumped by one datascript listener on every
+    transaction against db/dsdb.
+  - pull/q wrap their computation in reagent.core/track, which derefs tx-report-count as
+    part of that computation - so any component deref'ing @(pull ...)/@(q ...) is
+    automatically re-rendered on every db change, and reagent's own track cache means
+    repeated calls with the same arguments (from re-renders of the same component) reuse the
+    same underlying reaction instead of recomputing/re-registering on every render.
+
+  This intentionally recomputes every active reactive pull/query on every transaction, rather
+  than posh's datom-level diffing to only recompute the ones a given tx could plausibly affect.
+  At this app's single-conn scale that tradeoff is fine: Reagent's own rendering only actually
+  touches the DOM for components whose rendered output changed, so an unnecessary recompute
+  that happens to return an unchanged result is cheap, not a redraw."
   (:require
     [athens.common-db :as common-db]
     [athens.common.sentry :refer-macros [defntrace]]
-    [athens.common.utils :as utils]
     [athens.dates :as dates]
     [athens.db :as db]
     [datascript.core :as d]
-    [posh.reagent :as p]))
+    [reagent.core :as r]))
 
+
+(def ^:private listener-key ::reactive)
+
+(defonce ^:private tx-report-count (r/atom 0))
 
 (defn watch!
   "Watch the global datascript database."
   []
-  (p/posh! db/dsdb))
+  (d/listen! db/dsdb listener-key (fn [_tx-report] (swap! tx-report-count inc))))
 
 
 (defn unwatch!
   "Unwatch the global datascript database.
-  While unwatched, all get-reactive-* fns will return non-reactive pulls and queries."
+  While unwatched, pull/q keep returning whatever they last computed - they don't throw, they
+  just stop updating."
   []
-  ;; Watching a new conn will remove all old watchers.
-  ;; You can verify this by printing watch-state.
-  (p/posh! (d/create-conn)))
+  (d/unlisten! db/dsdb listener-key))
 
 
 (defn init!
-  "Initialize the reactive watchers.
-  Must be called before watch-state or any of the get-reactive-* fns, or these will throw."
+  "Initialize the reactive watcher.
+  Must be called before pull/q are used reactively, or they'll return static, non-reactive
+  results (see unwatch!)."
   []
-  ;; Add a remove the watcher to the global datascript db once.
-  ;; This will leave the posh datom connected to it, even after unwatch.
-  (watch!)
-  (unwatch!))
-
-
-(defn watch-state
-  []
-  (-> (p/get-posh-atom db/dsdb)
-      deref
-      ;; all keys
-      ;; (:schema :filters :return :retrieve :txs :cache :dbs
-      ;; :schemas :ratoms :changed :graph :dcfg :reactions :conns)
-
-      ;; These keys don't matter much.
-      (dissoc :schema :filters :dbs :conns :schemas :dcfg)))
-
-
-(defn ratoms
-  "Returns current reactive atoms."
-  []
-  (-> (watch-state) :ratoms))
+  (watch!))
 
 
 ;; Initialization
@@ -61,15 +62,41 @@
 (init!)
 
 
-;; Ratoms
-;; NB: p/pull will not throw on missing ident, and will update the ratom when it exists.
+;; Reactive pull/q
+;; NB: like the previous posh-based pull, this will not throw on missing ident, and will
+;; start returning a value once the entity exists.
 
+(defn- pull*
+  [pull-pattern eid]
+  @tx-report-count
+  (d/pull @db/dsdb pull-pattern eid))
+
+
+(defn pull
+  "Reactive version of datascript.core/pull. conn is accepted for call-site compatibility
+  with the previous posh-based signature but is always db/dsdb in this codebase - the actual
+  conn watched is fixed at watch!/unwatch! time, not per-call."
+  [_conn pull-pattern eid]
+  (r/track pull* pull-pattern eid))
+
+
+(defn- q*
+  [query args]
+  @tx-report-count
+  (apply d/q query @db/dsdb args))
+
+
+(defn q
+  "Reactive version of datascript.core/q. conn is accepted for call-site compatibility with
+  the previous posh-based signature but is always db/dsdb in this codebase, same as pull above."
+  [query _conn & args]
+  (r/track q* query args))
 
 
 (defn get-reactive-linked-references
   "For node and block page references UI."
   [eid]
-  (->> @(p/pull db/dsdb '[:block/_refs] eid)
+  (->> @(pull db/dsdb '[:block/_refs] eid)
        :block/_refs
        (mapv :db/id)
        db/eids->groups))
@@ -78,7 +105,7 @@
 (defn get-reactive-linked-properties
   "For node page properties references UI."
   [eid]
-  (->> @(p/pull db/dsdb '[:block/_key] eid)
+  (->> @(pull db/dsdb '[:block/_key] eid)
        :block/_key
        (mapv :db/id)
        db/eids->groups))
@@ -92,16 +119,16 @@
         next-day (dates/get-day date -1)
         start    (-> day :inst inst-ms)
         end      (-> next-day :inst inst-ms)]
-    (->> @(p/q '[:find ?b
-                 :in $ ?start ?end
-                 :where
-                 [?t :time/ts ?ts]
-                 [(>= ?ts ?start)]
-                 [(< ?ts ?end)]
-                 [?e :event/time ?t]
-                 [?b :block/edits ?e]
-                 [?b :block/string _]]
-               db/dsdb start end)
+    (->> @(q '[:find ?b
+               :in $ ?start ?end
+               :where
+               [?t :time/ts ?ts]
+               [(>= ?ts ?start)]
+               [(< ?ts ?end)]
+               [?e :event/time ?t]
+               [?b :block/edits ?e]
+               [?b :block/string _]]
+             db/dsdb start end)
          (mapv first)
          db/eids->groups)))
 
@@ -123,7 +150,7 @@
 
 (defntrace get-reactive-node-document
   [id]
-  (->> @(p/pull db/dsdb node-document-pull-vector id)
+  (->> @(pull db/dsdb node-document-pull-vector id)
        common-db/sort-block-children
        common-db/add-property-map))
 
@@ -140,45 +167,45 @@
 
 (defntrace get-reactive-block-document
   [id]
-  (->> @(p/pull db/dsdb block-document-pull-vector id)
+  (->> @(pull db/dsdb block-document-pull-vector id)
        common-db/sort-block-children
        common-db/add-property-map))
 
 
 (defntrace get-reactive-right-sidebar-item
   [id]
-  (->> @(p/pull db/dsdb '[:db/id :block/uid :block/string :node/title] id)))
+  (->> @(pull db/dsdb '[:db/id :block/uid :block/string :node/title] id)))
 
 
 (defntrace get-reactive-parents-recursively
   [id]
-  (->> @(p/pull db/dsdb '[:db/id :node/title :block/uid :block/string
-                          {:block/edits [{:event/time [:time/ts]}]}
-                          {:block/property-of ...}
-                          {:block/_children ...}]
-                id)
+  (->> @(pull db/dsdb '[:db/id :node/title :block/uid :block/string
+                        {:block/edits [{:event/time [:time/ts]}]}
+                        {:block/property-of ...}
+                        {:block/_children ...}]
+              id)
        db/shape-parent-query))
 
 
 (defntrace get-reactive-shortcuts
   []
-  (->> @(p/q '[:find ?order ?title
-               :where
-               [?e :page/sidebar ?order]
-               [?e :node/title ?title]] db/dsdb)
+  (->> @(q '[:find ?order ?title
+             :where
+             [?e :page/sidebar ?order]
+             [?e :node/title ?title]] db/dsdb)
        seq
        (sort-by first)))
 
 
 (defntrace get-reactive-block-or-page-by-uid
   [uid]
-  @(p/pull db/dsdb '[:node/title :block/string :db/id] [:block/uid uid]))
+  @(pull db/dsdb '[:node/title :block/string :db/id] [:block/uid uid]))
 
 
 (defntrace reactive-get-entity-type
   "Reactive version of athens.common-db/get-entity-type."
   [eid]
-  (->> @(p/pull db/dsdb '[{:block/_property-of [:block/string {:block/key [:node/title]}]}] eid)
+  (->> @(pull db/dsdb '[{:block/_property-of [:block/string {:block/key [:node/title]}]}] eid)
        :block/_property-of
        (some (fn [e]
                (when (-> e :block/key :node/title (= ":entity/type"))
@@ -189,21 +216,12 @@
   "Find all blocks that have key-value matching where
   key is a string and value is a string, then find that property block's parent."
   [k v]
-  (->> @(p/q '[:find [?parent ...]
-               :in $ ?key ?value
-               :where
-               [?eid :block/key ?k]
-               [?k :node/title ?key]
-               [?eid :block/string ?value]
-               [?eid :block/property-of ?parent]]
-             athens.db/dsdb k v)
+  (->> @(q '[:find [?parent ...]
+             :in $ ?key ?value
+             :where
+             [?eid :block/key ?k]
+             [?k :node/title ?key]
+             [?eid :block/string ?value]
+             [?eid :block/property-of ?parent]]
+           db/dsdb k v)
        (mapv get-reactive-block-document)))
-
-
-(comment
-  ;; Print what ratoms are active.
-  (-> (ratoms) utils/spy))
-
-
-;;
-
