@@ -1,4 +1,4 @@
-import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react'
+import { createSystem, defaultConfig, defineConfig, defineRecipe, defineSlotRecipe } from '@chakra-ui/react'
 import { spacing } from './spacing'
 import { semanticTokensV2Shape } from '../components/theme/rawSemanticTokens'
 
@@ -98,6 +98,413 @@ const toTokenGroup = (group) =>
     ])
   )
 
+// v2's component recipes, ported to v3's static defineRecipe/defineSlotRecipe shape (see the
+// header comment above). createSystem deep-merges these into Chakra's own default recipes by
+// key (verified directly - a custom `recipes.button.base` only adds/overrides the keys it sets,
+// it doesn't replace the default recipe wholesale), so only the deltas from Chakra's defaults
+// need to be listed here, same as v2's baseStyle/variants overrides did against Chakra v2's
+// defaults. Two things v2 could do that v3's static recipes can't: theme-aware style *functions*
+// (e.g. old Button's per-colorMode branch, old Avatar/Spinner's prop-driven baseStyle) and modal
+// dark-mode branching via `theme.semanticTokens` at render time - both are handled below by
+// leaning on the semantic tokens' own automatic light/dark CSS-condition resolution instead, or
+// (for Avatar's makeAvatarColor contrast fn) moved directly into SimpleAvatar.tsx. Tabs is
+// skipped entirely - confirmed zero usages anywhere in the codebase (dead, see
+// MODERNIZATION_LEARNINGS.md's "verify real callers before fixing" discipline). Page and Empty
+// are already fully ported as static style objects directly in their own TSX files, not through
+// the recipe system - no entry needed here.
+
+const recipes = {
+  button: defineRecipe({
+    base: {
+      transitionTimingFunction: 'ease-in-out',
+      color: 'inherit',
+      _active: {
+        transitionDuration: '0s',
+      },
+      _focus: {
+        outline: 'none',
+        boxShadow: 'none',
+      },
+      _focusVisible: {
+        outline: 'none',
+        boxShadow: 'focus',
+      },
+    },
+    variants: {
+      variant: {
+        link: {
+          color: 'link',
+          borderRadius: '1px',
+          _active: {
+            color: 'link',
+            opacity: 0.8,
+          },
+        },
+        solid: {
+          bg: 'interaction.surface',
+          color: 'inherit',
+          _hover: {
+            bg: 'interaction.surface.hover',
+          },
+          _expanded: {
+            bg: 'interaction.surface.hover',
+          },
+          _active: {
+            color: 'foreground.primary',
+            bg: 'interaction.surface.active',
+          },
+        },
+        ghost: {
+          bg: 'transparent',
+          color: 'foreground.primary',
+          _hover: {
+            bg: 'interaction.surface.hover',
+          },
+          _active: {
+            color: 'foreground.primary',
+            bg: 'interaction.surface.active',
+          },
+        },
+        outline: {
+          bg: 'transparent',
+          borderWidth: '1px',
+          borderStyle: 'solid',
+          borderColor: 'interaction.surface.hover',
+          _hover: {
+            borderColor: 'transparent',
+            bg: 'interaction.surface.hover',
+          },
+          _active: {
+            color: 'foreground.primary',
+            bg: 'interaction.surface.active',
+            borderColor: 'transparent',
+          },
+        },
+      },
+      // colorPalette isn't a variant axis by default - declaring it (even with an empty style)
+      // is what makes it matchable from compoundVariants below.
+      colorPalette: {
+        subtle: {},
+      },
+    },
+    // v2's ghost variant read colorScheme==='subtle' at render time to switch text color; v3's
+    // recipes are static, so the same effect needs a compoundVariant instead of a dynamic fn.
+    compoundVariants: [
+      {
+        variant: 'ghost',
+        colorPalette: 'subtle',
+        css: {
+          color: 'foreground.secondary',
+        },
+      },
+    ],
+  }),
+  separator: defineRecipe({
+    base: {
+      borderColor: 'separator.divider',
+    },
+  }),
+  spinner: defineRecipe({
+    base: {
+      color: 'separator.border',
+    },
+  }),
+}
+
+const slotRecipes = {
+  field: defineSlotRecipe({
+    slots: ['label'],
+    base: {
+      label: {
+        fontSize: 'sm',
+        color: 'foreground.secondary',
+      },
+    },
+  }),
+  accordion: defineSlotRecipe({
+    slots: ['itemTrigger'],
+    base: {
+      itemTrigger: {
+        borderRadius: 'sm',
+        borderColor: 'separator.border',
+        _hover: {
+          bg: 'interaction.surface.hover',
+        },
+        _active: {
+          bg: 'interaction.surface.active',
+        },
+        _focus: {
+          outline: 'none',
+          boxShadow: 'none',
+        },
+        _focusVisible: {
+          outline: 'none',
+          boxShadow: 'focusInset',
+        },
+      },
+    },
+  }),
+  breadcrumb: defineSlotRecipe({
+    slots: ['list', 'separator', 'item', 'link'],
+    base: {
+      list: {
+        lineHeight: 1.5,
+      },
+      separator: {
+        color: 'separator.border',
+      },
+      item: {
+        overflow: 'hidden',
+        '.fmt': {
+          display: 'none',
+        },
+      },
+    },
+    variants: {
+      variant: {
+        strict: {
+          link: {
+            overflow: 'hidden !important',
+            textOverflow: 'ellipsis !important',
+            // Applies to everything except descendants of TODO checkboxes.
+            "*:not([data-checked] *):not([data-unchecked] *):not([class*='checkbox'])": {
+              fontSize: 'inherit !important',
+              fontWeight: 'inherit !important',
+              lineHeight: 'inherit !important',
+              fontFamily: 'inherit !important',
+              color: 'inherit !important',
+              background: 'none !important',
+              textDecoration: 'none !important',
+              display: 'inline !important',
+            },
+          },
+        },
+      },
+    },
+  }),
+  menu: defineSlotRecipe({
+    slots: ['content', 'itemGroupLabel', 'item'],
+    base: {
+      content: {
+        zIndex: 3,
+        overflow: 'hidden',
+        p: 0,
+        bg: 'background.vibrancy',
+        borderColor: 'separator.border',
+        backdropFilter: 'blur(20px)',
+        minWidth: '0',
+        width: 'max-content',
+        shadow: 'menu',
+      },
+      itemGroupLabel: {
+        color: 'foreground.secondary',
+        fontSize: '0.75em',
+        fontWeight: '700',
+      },
+      item: {
+        '&[data-highlighted]': {
+          background: 'interaction.surface.hover',
+        },
+        // set on an item that's itself a submenu trigger, while its submenu is open.
+        '&[data-state=open]': {
+          background: 'interaction.surface.active',
+        },
+        svg: {
+          flexShrink: 0,
+          fontSize: '1.5em',
+        },
+      },
+    },
+    defaultVariants: {
+      size: 'sm',
+    },
+  }),
+  dialog: defineSlotRecipe({
+    slots: ['positioner', 'content'],
+    base: {
+      positioner: {
+        _focus: {
+          outline: 'none',
+        },
+      },
+      content: {
+        shadow: 'dialog',
+        border: '1px solid',
+        borderColor: 'separator.divider',
+        bg: 'background.upper',
+      },
+    },
+  }),
+  popover: defineSlotRecipe({
+    slots: ['content'],
+    base: {
+      content: {
+        bg: 'background.upper',
+        shadow: 'popover',
+        _focus: {
+          outline: 'none',
+          shadow: 'popover',
+        },
+        _focusVisible: {
+          shadow: 'popover',
+        },
+      },
+    },
+    variants: {
+      size: {
+        sm: {
+          content: {
+            borderRadius: 'sm',
+            width: '10rem',
+          },
+        },
+        md: {
+          content: {
+            borderRadius: 'md',
+            width: '20rem',
+          },
+        },
+        lg: {
+          content: {
+            borderRadius: 'md',
+            width: '30rem',
+          },
+        },
+      },
+    },
+  }),
+  switch: defineSlotRecipe({
+    slots: ['control'],
+    variants: {
+      variant: {
+        solid: {
+          control: {
+            bg: 'foreground.tertiary',
+            _checked: {
+              bg: 'link',
+            },
+          },
+        },
+      },
+    },
+  }),
+  table: defineSlotRecipe({
+    slots: ['cell', 'columnHeader', 'row'],
+    base: {
+      cell: {
+        borderColor: 'separator.divider',
+      },
+      columnHeader: {
+        borderColor: 'separator.divider',
+      },
+    },
+    variants: {
+      striped: {
+        true: {
+          cell: {
+            border: 'none',
+          },
+          columnHeader: {
+            border: 'none',
+          },
+          row: {
+            // nth-of-type covers plain (non-virtualized) tables; the .index-odd/-even classes
+            // (set by AllPagesTable.tsx/Query/Table.tsx's Row renderer) cover react-window's
+            // virtualized rows, where every row is a fresh sibling-1-of-1 and nth-of-type can't
+            // tell odd from even on its own.
+            '&:nth-of-type(odd):not(.index-even) td, &.index-odd td': {
+              background: 'background.upper',
+            },
+            '&:nth-of-type(odd):not(.index-even) td:first-of-type, &.index-odd td:first-of-type': {
+              borderLeftRadius: 'lg',
+            },
+            '&:nth-of-type(odd):not(.index-even) td:last-of-type, &.index-odd td:last-of-type': {
+              borderRightRadius: 'lg',
+            },
+          },
+        },
+      },
+    },
+  }),
+  tooltip: defineSlotRecipe({
+    slots: ['content'],
+    base: {
+      content: {
+        bg: 'background.attic',
+        color: 'foreground.primary',
+        shadow: 'tooltip',
+        px: '8px',
+        py: '2px',
+        borderRadius: 'sm',
+        fontWeight: 'medium',
+        fontSize: 'sm',
+        boxShadow: 'md',
+        maxW: '320px',
+        zIndex: 'tooltip',
+      },
+    },
+  }),
+  alert: defineSlotRecipe({
+    slots: ['root', 'title'],
+    variants: {
+      variant: {
+        subtle: {
+          root: {
+            borderRadius: 'md',
+          },
+          title: {
+            fontWeight: 'normal',
+          },
+        },
+      },
+    },
+  }),
+  // v3's toast recipe already has built-in [data-type=warning/success/error] styling (unlike
+  // Alert, which is a separate slotRecipe from Toast in v3) - v2's dynamic Alert "solid" variant
+  // (used only by toasts, reading theme.semanticTokens.colors[status] at render time to pick a
+  // status color) is replaced here with the same translucent-vibrancy-plus-accent-bar look, but
+  // driven by a CSS var per data-type instead of a render-time branch - Athens's semantic color
+  // tokens already resolve light/dark automatically, so no colorMode branching is needed. Also
+  // adds "info" (Athens's 4th status, not one of v3's built-in 3).
+  toast: defineSlotRecipe({
+    slots: ['root', 'title', 'indicator'],
+    base: {
+      root: {
+        bg: 'background.vibrancy',
+        backdropFilter: 'blur(20px)',
+        color: 'foreground.primary',
+        '&[data-type=info]': {
+          '--toast-accent': 'colors.info',
+        },
+        '&[data-type=success]': {
+          '--toast-accent': 'colors.success',
+        },
+        '&[data-type=warning]': {
+          '--toast-accent': 'colors.warning',
+        },
+        '&[data-type=error]': {
+          '--toast-accent': 'colors.error',
+        },
+        _after: {
+          content: "''",
+          position: 'absolute',
+          inset: 0,
+          borderRadius: 'inherit',
+          background: 'var(--toast-accent)',
+          opacity: 0.1,
+          zIndex: -1,
+        },
+      },
+      title: {
+        fontWeight: 'normal',
+      },
+      indicator: {
+        color: 'var(--toast-accent)',
+      },
+    },
+  }),
+}
+
 const config = defineConfig({
   theme: {
     tokens: {
@@ -108,6 +515,8 @@ const config = defineConfig({
     },
     semanticTokens,
     layerStyles,
+    recipes,
+    slotRecipes,
   },
 })
 

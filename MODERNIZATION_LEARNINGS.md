@@ -940,3 +940,189 @@ which contains no trace of those symbols at all, exactly as a discarded
 form would produce. `grep` alone can't tell a live form from a
 discarded one; when a hit's status is ambiguous, checking the compiled
 output is a fast, definitive tiebreaker.
+
+Two genuine, previously-undiscovered crash bugs turned up as a
+side-effect of checking `Table`'s v3 availability before writing its
+recipe, not from any earlier boot-check sweep (neither file is on the
+default boot path): `AllPagesTable.tsx` and `Query/Table.tsx` both still
+imported v2's flat `Thead`/`Tbody`/`Tr`/`Th`/`Td`/`Tfoot`, all fully
+removed in v3 (`Table` is a compound API now: `Table.Root/.Header/
+.Body/.Row/.ColumnHeader/.Cell/.Footer`) — both views crashed outright.
+Fixed by destructuring `Table`'s compound members into the old flat
+names at the top of each file (`const { Root: TableRoot, Header: Thead,
+... } = Table`), the smallest possible diff against call sites that
+already used the old names throughout. Verified live: All Pages now
+renders real page rows with zero errors.
+
+### The component-recipes theme conversion (v2's ~720-line `components`
+### block → v3 `recipes`/`slotRecipes`), and a real Emotion/Playwright
+### rabbit hole along the way
+
+Ported the remaining v2 `components` overrides (Accordion, Breadcrumb,
+Button, Divider→`separator`, FormLabel→`field`'s `label` slot, Menu,
+Modal→`dialog`, Popover, Spinner, Switch, Table, Tooltip, Alert, plus a
+new `toast` slotRecipe) into `theme.js` using `defineRecipe`/
+`defineSlotRecipe`. `Tabs` skipped entirely — confirmed zero usages
+anywhere in the codebase (dead). `Page` and `Empty` need no entry — both
+were already ported as static style objects directly in their own TSX
+files earlier in this migration, not through the recipe system.
+
+**Confirmed by direct testing, not assumed**: a custom `recipes`/
+`slotRecipes` entry registered via `defineConfig` **deep-merges into**
+Chakra's own default recipe of the same key, recursively, at every
+nesting level (verified by registering `{variants: {variant: {solid:
+{bg: 'x'}}}}` and finding Chakra's own `color: colorPalette.contrast`
+from that same variant object still present alongside it) — so only the
+*delta* from Chakra's defaults needs to be written, exactly like v2's
+`baseStyle`/`variants` overrides worked against Chakra v2's own
+defaults. This also means an override needs to explicitly neutralize
+any default-layer value it doesn't want (e.g. Button's `solid` variant
+needed an explicit `color: 'inherit'`, or v3's own `colorPalette.contrast`
+default would silently persist through the merge).
+
+**What v3's static recipes can't do that v2's `baseStyle` functions
+could**: v2's Button `ghost` variant read `colorScheme === 'subtle'` at
+render time; v3 has no theme-aware style functions. The fix is a
+`compoundVariants` entry, but `colorPalette` isn't a variant axis by
+default — it has to be declared (even with an empty style object) under
+`variants.colorPalette` before a `compoundVariants` rule can match
+against it. Confirmed via a real `system.css()` call in Node before
+touching the actual theme file. Likewise v2's Avatar `baseStyle`
+function (`makeAvatarColor`, an auto-contrast fallback via `readableColor`
+from `polished` when only one of `bg`/`color` was passed) has no recipe
+equivalent — moved directly into `SimpleAvatar.tsx` as a plain function
+applied before forwarding props, since component-level JS can still be
+prop-aware in a way a static recipe can't.
+
+**Real Menu data-attribute bug caught only by reading zag-js source,
+not guessing**: while writing Menu's `item` slot states, guessed
+`&[data-active-item]` for a "pressed" state — this attribute doesn't
+exist. Grepped `node_modules/@zag-js/menu/dist/menu.connect.mjs` for
+every `data-*` string it actually sets and found the real set
+(`data-highlighted`, `data-state`, `data-disabled`, etc.) — an item that
+is itself a submenu trigger uses `data-state=open` while its submenu is
+open, not a separate "active" attribute. Fixed to match the real
+attributes rather than shipping a rule that silently never matches.
+
+**The real rabbit hole**: after registering the recipes, a live
+Playwright check of the right-click block menu showed its resolved
+`background-color`/`backdrop-filter` as empty — looked exactly like the
+new recipe wasn't being applied at all. Spent a long stretch ruling out
+plausible-looking causes in order: (1) the merged recipe config itself
+(verified correct via a direct Node `require` of `theme.js` — the
+`content` slot had every expected key); (2) the compiled shadow-cljs
+bundle (grepped the actual output file, `background.vibrancy` and
+`interaction.surface` were present, unmangled, key names intact — no
+Closure property-renaming involved at this build's optimization level);
+(3) `theme.getSlotRecipeFn('menu')({})` called directly against the
+built module in Node — produced the fully correct, populated style
+object; (4) a stale/duplicate `@chakra-ui/react` or `@emotion/react`
+install (checked, only one copy of each); (5) bumped `@emotion/react`
+from a stale locked `11.8.2` (predates React 18 support work, let alone
+React 19) to current `11.14.0` on a hunch — no change. Only checking the
+browser's actual live CSSOM (`document.styleSheets`, then realizing
+Emotion's "speedy" insertion mode writes via `sheet.insertRule()` and
+never populates the `<style>` tag's `textContent`, so `.textContent`
+searches silently find nothing) revealed the real signal: the two
+`<style data-emotion="css-global">` sheets Chakra's `<Global>` component
+creates had **zero** CSSOM rules. Manually replaying the exact
+`@layer tokens{:root &, .light &{...}}` string (taken directly from
+Emotion's own `serializeStyles` output) through `sheet.insertRule()` in
+the *test* browser reproduced a hard parse failure — and doing the same
+with a trivial `@layer` rule, with no custom content at all, failed
+identically. **Root cause: `playwright`/`@playwright/test` were pinned
+at `^1.17.1` (from late 2021, bundling Chromium 98) in `package.json`,
+predating both CSS `@layer` (Chromium 99) and native CSS nesting
+(`&`, much later) — two features Chakra v3's whole styling engine is
+built on.** Every `insertRule()` call for anything Chakra v3 generates
+(which is *all* of it — reset, base tokens, every recipe) was silently
+failing in the test browser the entire time, well before this session's
+recipe work even started. This was never a real app bug: `theme.js`'s
+config, the compiled bundle, and the recipe resolution were all correct
+throughout. It was purely a test-infrastructure blind spot, and it
+means **every "verified live via Playwright" claim across this whole
+Phase G effort could only ever have confirmed DOM structure/
+interactivity (opens, ARIA roles, clicks land) — never actual visual
+styling** (background colors, blur, shadows, spacing), since none of
+Chakra v3's CSS was ever parseable by the test browser being used.
+
+**Fix**: bumped `playwright`/`@playwright/test` from `^1.17.1` to
+`^1.62.1` together (paired, like every other tool-pairing lesson in this
+log) and ran `npx playwright install chromium` to fetch a current Chrome
+for Testing build. Re-ran the exact same live check afterward: the
+menu's `background-color` resolved to `rgba(255, 255, 255, 0.667)`
+(matching `background.vibrancy`'s `#ffffffaa`, ~0.667 alpha) and
+`border-radius` resolved to a real `4px` — confirmed the recipe work was
+correct all along. This was originally slated for Phase J ("npm
+long-tail... playwright... read breaking-change notes across the span
+anyway") but pulling it forward was unavoidable — there was no way to
+actually verify Phase G's own visual output without it. Full `test/e2e`
+suite re-run against the new browser to check for API breakage across
+the ~5-year version span (Phase J can absorb any follow-up cleanup this
+surfaces, this pass's job was just confirming the jump doesn't break the
+existing suite outright).
+
+**Takeaway for future debugging in this repo**: if a Chakra v3 style
+looks like it's silently not applying, check `document.styleSheets`
+CSSOM rule counts (not `.textContent` — Emotion's speedy mode doesn't
+populate it) *and* the Playwright browser's actual Chromium version
+before assuming the theme config or compiled bundle is wrong. A stale
+test browser produces exactly the same symptom as a real styling bug:
+clean compile, zero console errors, component opens/closes correctly,
+just visually unstyled.
+
+### A real, pre-existing `test/e2e` flake surfaced by finally running the
+### suite against a working browser (found, documented, NOT fixed here)
+
+Running the full `test/e2e` suite for the first time with a real, modern
+browser (previous runs this pass all relied on the custom boot-check +
+scripted interaction checks, not the actual e2e suite) surfaced a
+reproducible failure: `block-context-menu.spec.ts`'s tests time out in
+their `afterEach` hook, inside `deleteCurrentPage`'s
+`page.click('button:has-text("Find or Create a Page")')` (the left
+sidebar's search-launcher button) — Playwright's own actionability log
+shows `element is not stable` / `element was detached from the DOM,
+retrying`, reproducing consistently across repeated isolated re-runs
+(not a one-off flake per this repo's own re-run-before-blaming-it
+convention).
+
+**Root-caused as far as: not caused by this session's Chakra recipe
+work, not caused by the playwright/emotion bumps, but a real pre-
+existing race.** `test/e2e/utils.ts`'s `waitForBoot` returns as soon as
+`[aria-label="Show navigation"]` appears — which happens right after
+initial React mount, *before* the WS handshake / DataScript DB-dump
+load finishes (see the boot console log: `WSClient Connecting` →
+`Connected` → `db-dump` received → `presence/online`, all firing well
+after the nav toggle is already in the DOM). The file's own existing
+comment already flags this as suspicious ("isn't necessary on
+production builds... not sure why") — this is a pre-existing test-
+timing gap, not something introduced this pass. `left_sidebar/core.cljs`
+and `athena.cljs` (the two files actually involved - the sidebar's
+search-launcher button and the Athena search dialog it opens) were
+never touched by any earlier Phase G pass either - both still use v2
+props verbatim (`:spacing` instead of `:gap`, `:rightIcon`/`:isActive`
+on `athena.cljs`'s `result-el` Button, both no-ops rather than crashes,
+so they were invisible to the boot-clean loop) and the sidebar's search
+button sits inside a `VStack` given `:as ButtonGroup` (v3's real `Group`
+component, confirmed via `node_modules` source it's pure CSS attribute
+selectors with no `ResizeObserver`/measurement loop, so it isn't itself
+looping) - semantically odd for a vertical nav list (`ButtonGroup`
+implies a horizontally-connected set) but not confirmed as the actual
+cause of the instability.
+
+**Left as a flagged, documented, NOT-fixed finding** (like the
+`graph.cljs`/`ForceGraph2D` loop earlier in this same phase) rather than
+chased to full root cause - this is an app/test-timing race orthogonal
+to the actual Phase G deliverable (the recipe conversion), and the
+recipe work itself was independently verified correct via the purpose-
+built `playwright-boot-check.mjs` (5/5 clean) and targeted interaction
+scripts (real computed-style assertions on Menu/Button/Tooltip) rather
+than the e2e suite. Whoever picks this up next: start by giving
+`waitForBoot` a real completion signal (e.g. wait for the WS `db-dump`
+event or a data-driven DOM marker) instead of the nav toggle's mere
+presence, then re-check whether `left_sidebar/core.cljs`'s `:as
+ButtonGroup` on a vertical list is contributing or incidental. Also
+worth porting `athena.cljs`'s remaining v2 props (`:spacing`→`:gap`,
+`:rightIcon`/`:isActive`→children/`data-active` per the established
+Menu-button icon pattern) while in there, since they're real, just
+non-crashing gaps.
