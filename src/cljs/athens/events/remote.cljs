@@ -38,8 +38,7 @@
   (fn [_ _]
     (log/warn ":remote/connection-failed")
     {:fx [[:dispatch-n [[:alert/js "Couldn't connect to remote workspace."]
-                        [:conn-status :disconnected]
-                        [:db-picker/select-default-db]]]]}))
+                        [:conn-status :disconnected]]]]}))
 
 
 (rf/reg-event-fx

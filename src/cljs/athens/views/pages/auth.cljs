@@ -1,20 +1,19 @@
 (ns athens.views.pages.auth
-  "Standalone #/login and #/invite/:token pages. These are NOT part of the
-  normal reitit router/boot flow (see athens.boot, athens.events.auth) -
-  they're rendered by their own mount path in athens.core, before any
-  attempt to check a session or connect to the graph, so a logged-out
-  visitor never sees the main app shell (or its loading spinner) at all.
-  Hash-fragment paths, like every other route in this app (router.cljs's
-  `rfee/start!` uses `{:use-fragment true}`) - the backend only ever
-  serves index.html at `/`, so anything else would 404 on a fresh load
-  or a refresh, since the fragment portion of a URL is never sent to the
-  server. A successful login/bootstrap/invite-completion does a plain
-  full-page redirect to `/`, which re-enters athens.core's normal boot
-  path with a now-valid session cookie."
+  "Standalone #/login and #/invite/:token pages. Not part of the reitit
+  router (see athens.boot, athens.events.auth) - reachable only through
+  athens.views/main reactively rendering standalone-page in place of the
+  normal app shell whenever :auth/status is :unauthenticated, the same
+  way that component already switches to a loading spinner on :loading?.
+  A logged-out visitor never sees the main app shell underneath. Hash-
+  fragment paths, like every other route in this app (router.cljs's
+  `rfee/start!` uses `{:use-fragment true}`), purely for a legible/
+  bookmarkable URL - nothing here actually depends on routing through
+  them, unlike the reitit-driven pages. A successful login/bootstrap/
+  invite-completion re-dispatches :boot (see :auth/authenticated!),
+  which reactively swaps this back out for the normal app - no reload."
   (:require
-    ["/theme/theme" :refer [theme]]
-    ["@chakra-ui/react" :refer [Box Button ChakraProvider Container FormControl
-                                FormLabel Heading Input Stack Text]]
+    ["@chakra-ui/react" :refer [Box Button Container FormControl FormLabel
+                                Heading Input Stack Text]]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r]))
 
@@ -29,11 +28,6 @@
   (re-find #"^#/invite/" (.. js/window -location -hash)))
 
 
-(defn standalone-auth-path?
-  []
-  (or (login-path?) (invite-path?)))
-
-
 (defn- invite-token
   []
   (second (re-find #"^#/invite/(.+)$" (.. js/window -location -hash))))
@@ -41,11 +35,10 @@
 
 (defn- auth-shell
   [heading & children]
-  [:> ChakraProvider {:theme theme}
-   [:> Container {:maxW "sm" :py 24}
-    [:> Stack {:spacing 6}
-     [:> Heading {:size "lg"} heading]
-     (into [:> Stack {:spacing 4}] children)]]])
+  [:> Container {:maxW "sm" :py 24}
+   [:> Stack {:spacing 6}
+    [:> Heading {:size "lg"} heading]
+    (into [:> Stack {:spacing 4}] children)]])
 
 
 (defn- error-message
@@ -100,9 +93,8 @@
 
 (defn login-page
   []
-  (dispatch [:auth/check-session!])
-  (fn []
-    (let [bootstrap? (subscribe [:auth/bootstrap-available?])]
+  (let [bootstrap? (subscribe [:auth/bootstrap-available?])]
+    (fn []
       [auth-shell "Log in to Athens"
        (if @bootstrap? [bootstrap-form] [login-form])])))
 
@@ -127,7 +119,12 @@
 
 
 (defn standalone-page
+  "Defaults to the login page for anything that isn't an invite link -
+  including a bare `/` with no hash at all, e.g. a bookmark, since
+  :auth/status only ever becomes :unauthenticated (the one thing that
+  gets this rendered at all - see athens.views/main) after a real,
+  failed session check, regardless of which URL triggered it."
   []
-  (cond
-    (login-path?)  [login-page]
-    (invite-path?) [invite-page]))
+  (if (invite-path?)
+    [invite-page]
+    [login-page]))

@@ -6,6 +6,7 @@
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
+    [athens.events.auth]
     [athens.style :refer [zoom]]
     [athens.subs]
     [athens.util :refer [ToastContainer]]
@@ -13,6 +14,7 @@
     [athens.views.athena :refer [athena-component]]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
+    [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
     [athens.views.pages.settings :as settings]
     [athens.views.right-sidebar.core :as right-sidebar]
@@ -32,6 +34,7 @@
 (defn main
   []
   (let [loading        (rf/subscribe [:loading?])
+        auth-status    (rf/subscribe [:auth/status])
         right-sidebar-open? (rf/subscribe [:right-sidebar/open])
         right-sidebar-width (rf/subscribe [:right-sidebar/width])
         settings-open? (rf/subscribe [:settings/open?])]
@@ -50,6 +53,12 @@
           [alert]
           [athena-component]
           (cond
+            ;; Checked before @loading: a logged-out visitor should see
+            ;; the login/invite page, not an indefinite boot spinner - see
+            ;; athens.events.auth's :auth/status docstring.
+            (= @auth-status :unauthenticated)
+            [auth-pages/standalone-page]
+
             @loading
             [:> Center {:height "var(--app-height)"}
              [:> Flex {:width 28

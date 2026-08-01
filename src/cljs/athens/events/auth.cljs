@@ -8,35 +8,6 @@
     [re-frame.core          :as rf]))
 
 
-;; A plain native browser navigation, not an SPA re-frame route change -
-;; the target pages (#/login, #/invite/:token) are rendered by a completely
-;; separate mount path in athens.core, before any graph/WS connection is
-;; attempted, so a full reload is both simpler and correct here (see
-;; athens.views.pages.auth). Deferred to the next tick via setTimeout:
-;; setting window.location synchronously fires `beforeunload` synchronously
-;; too, and athens.listeners' beforeunload handler calls dispatch-sync,
-;; which re-frame disallows reentrantly from within the fx handling that
-;; got us here - deferring gets us outside that call stack first.
-;; A plain href assignment is NOT enough on its own when only the hash
-;; differs (e.g. "/" -> "/#/login", or vice versa - every path in this
-;; app has the same "/" pathname, only the hash after it varies):
-;; browsers treat that as a same-document navigation (just a hashchange,
-;; no reload), so athens.core's init - which only ever runs once, at
-;; initial script load - would never re-run and pick the standalone auth
-;; page mount path. reload() forces an actual full reload, but needs its
-;; own tick after the href assignment - calling it in the same tick races
-;; the same-document navigation, which hasn't necessarily committed yet,
-;; and reload() ends up reloading the OLD address instead.
-(rf/reg-fx
-  :auth/redirect!
-  (fn [path]
-    (js/setTimeout
-      (fn []
-        (set! (.-href js/window.location) path)
-        (js/setTimeout #(.reload js/window.location) 0))
-      0)))
-
-
 ;; cljs-http decodes JSON bodies with keywordized keys, but the *values*
 ;; of enum-ish attributes like :user/role/:user/status still arrive as
 ;; plain strings (e.g. "admin", not :admin) - keywordized once here, at
@@ -51,6 +22,22 @@
 
 
 ;; Subs
+
+;; :auth/status drives which top-level UI athens.views/main renders -
+;; :checking (the default, spinner still up) | :unauthenticated (show
+;; athens.views.pages.auth/standalone-page) | :authenticated (proceed to
+;; the normal app, same as :loading? already does for the boot spinner).
+;; A real state machine, on purpose: the previous version of this feature
+;; decided which page to mount exactly once, imperatively, at initial
+;; script load in athens.core, and used a forced window.location.reload()
+;; to "transition" by re-running that decision from scratch - reactive
+;; state avoids needing that at all, the same way :loading? already lets
+;; views/main switch between the spinner and the app without a reload.
+(rf/reg-sub
+  :auth/status
+  (fn [db _]
+    (:auth/status db :checking)))
+
 
 (rf/reg-sub
   :auth/current-user
@@ -99,44 +86,47 @@
 (rf/reg-event-fx
   :auth/session-checked
   (fn [{:keys [db]} [_ selected-db user]]
-    {:db       (assoc db :auth/current-user (keywordize-user user))
+    {:db       (-> db
+                  (assoc :auth/current-user (keywordize-user user))
+                  (assoc :auth/status :authenticated))
      :dispatch [:remote/connect! selected-db]}))
 
 
 (rf/reg-event-fx
   :auth/session-check-failed
   (fn [{:keys [db]} [_ _selected-db {:keys [body]}]]
-    (log/info "No active session, redirecting to /login")
-    {:db             (assoc db :auth/bootstrap-available? (:bootstrap-available? body))
-     :auth/redirect! "/#/login"}))
+    (log/info "No active session, showing the login page")
+    ;; No redirect: athens.views/main reactively swaps to
+    ;; athens.views.pages.auth/standalone-page as soon as :auth/status
+    ;; is :unauthenticated. loading/unset is needed here specifically
+    ;; because we're no longer navigating away - :boot already set
+    ;; loading/set, and the only other place that ever unset it is the
+    ;; boot async-flow's own success/fail rules, neither of which will
+    ;; fire on this path (we never reach :remote/connect! at all).
+    {:db       (-> db
+                  (assoc :auth/status :unauthenticated)
+                  (assoc :auth/bootstrap-available? (:bootstrap-available? body)))
+     :dispatch [:loading/unset]}))
 
 
-;; Standalone check for the /login page itself (see athens.views.pages.auth)
-;; - unlike the one above, a failed check here means "show the login form",
-;; not "redirect to /login" (we're already there); a successful one means
-;; the user is already logged in and landed on /login by hand, so bounce
-;; them to the app instead of showing the form again.
-
+;; Shared success handler for login/bootstrap/complete-invite: all three
+;; establish a session cookie and return the same {:user/display-name
+;; :user/role} body (see web/auth.clj's login-response). Re-dispatching
+;; :boot - rather than setting :auth/current-user + :auth/status here
+;; and manually threading into :remote/connect! - reuses the exact same,
+;; already-correct pipeline a normal successful boot goes through
+;; (:loading/set, a fresh :db-picker/selected-db, the async-flow's
+;; :init-routes!/:navigate :home rules, ...), instead of re-implementing
+;; a second, parallel path for "authenticated but not yet connected."
+;; This is an established pattern already, not a new one: settings.cljs's
+;; :settings/reset does the same {:dispatch [:boot]} restart.
+;; :db gets fully replaced by :boot's fresh init-app-db, which is fine -
+;; there's nothing meaningful to preserve from the login/invite form's
+;; app-db state once we're navigating away from it.
 (rf/reg-event-fx
-  :auth/check-session!
+  :auth/authenticated!
   (fn [_ _]
-    {:http {:url        "/auth/session"
-            :method     :get
-            :opts       {:with-credentials? true}
-            :on-success [:auth/already-logged-in]
-            :on-failure [:auth/standalone-session-check-failed]}}))
-
-
-(rf/reg-event-fx
-  :auth/already-logged-in
-  (fn [_ _]
-    {:auth/redirect! "/"}))
-
-
-(rf/reg-event-db
-  :auth/standalone-session-check-failed
-  (fn [db [_ {:keys [body]}]]
-    (assoc db :auth/bootstrap-available? (:bootstrap-available? body))))
+    {:dispatch [:boot]}))
 
 
 ;; Login
@@ -148,14 +138,8 @@
      :http {:url        "/auth/login"
             :method     :post
             :opts       {:with-credentials? true :json-params {:email email :password password}}
-            :on-success [:auth/login-success]
+            :on-success [:auth/authenticated!]
             :on-failure [:auth/request-failed]}}))
-
-
-(rf/reg-event-fx
-  :auth/login-success
-  (fn [_ _]
-    {:auth/redirect! "/"}))
 
 
 ;; Bootstrap (first-run only, see backend's any-users? guard)
@@ -168,7 +152,7 @@
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       {:email email :password password :display-name display-name}}
-            :on-success [:auth/login-success]
+            :on-success [:auth/authenticated!]
             :on-failure [:auth/request-failed]}}))
 
 
@@ -182,7 +166,7 @@
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       {:invite-token token :password password :display-name display-name}}
-            :on-success [:auth/login-success]
+            :on-success [:auth/authenticated!]
             :on-failure [:auth/request-failed]}}))
 
 
@@ -198,10 +182,15 @@
             :on-failure [:auth/logout-success]}}))
 
 
+;; No redirect: tear down the connection and flip :auth/status back to
+;; :unauthenticated, same reactive swap as the failed-session-check path.
 (rf/reg-event-fx
   :auth/logout-success
-  (fn [_ _]
-    {:auth/redirect! "/#/login"}))
+  (fn [{:keys [db]} _]
+    {:db       (-> db
+                  (dissoc :auth/current-user)
+                  (assoc :auth/status :unauthenticated))
+     :dispatch [:remote/disconnect!]}))
 
 
 ;; Shared failure handler for the forms above - the backend's error

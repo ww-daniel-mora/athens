@@ -253,8 +253,18 @@
     (let [from-status (:connection-status db)]
       {:db (assoc db :connection-status to-status)
        :dispatch-n [(condp = [from-status to-status]
-                      [:reconnecting :connected] [:loading/unset]
-                      [:connected :reconnecting] [:loading/set]
+                      [:reconnecting :connected]    [:loading/unset]
+                      [:connected :reconnecting]    [:loading/set]
+                      ;; A dropped connection that never recovers (see
+                      ;; events/remote.cljs's :remote/connection-failed,
+                      ;; reached after self-hosted/client.cljs exhausts
+                      ;; its reconnect attempts) leaves :loading? stuck
+                      ;; true forever without this - it was set true on
+                      ;; the [:connected :reconnecting] transition above,
+                      ;; and nothing else ever unsets it for this exit
+                      ;; path, since the app is already past the initial
+                      ;; boot's own :stage/fail-db-load handling by then.
+                      [:reconnecting :disconnected] [:loading/unset]
                       nil)]})))
 
 

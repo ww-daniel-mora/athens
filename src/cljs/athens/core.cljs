@@ -18,7 +18,6 @@
     [athens.subs]
     [athens.util :as util]
     [athens.views :as views]
-    [athens.views.pages.auth :as auth-views]
     [datalog-console.integrations.datascript :as datalog-console]
     [goog.dom :refer [getElement]]
     [re-frame.core :as rf]
@@ -37,13 +36,10 @@
 (defn ^:dev/after-load mount-root
   [first-boot?]
   (rf/clear-subscription-cache!)
-  (if (auth-views/standalone-auth-path?)
-    (r-dom/render [auth-views/standalone-page] (getElement "app"))
-    (do
-      (when-not first-boot?
-        (router/init-routes!))
-      (r-dom/render [views/main]
-                    (getElement "app")))))
+  (when-not first-boot?
+    (router/init-routes!))
+  (r-dom/render [views/main]
+                (getElement "app")))
 
 
 (defn sentry-on?
@@ -90,7 +86,6 @@
   (listeners/init)
   (when config/debug?
     (datalog-console/enable! {:conn dsdb}))
-  (when-not (auth-views/standalone-auth-path?)
-    (rf/dispatch-sync [:boot true]))
+  (rf/dispatch-sync [:boot true])
   (dev-setup)
   (mount-root true))
