@@ -106,7 +106,7 @@ export const Taskbox = (props: TaskboxProps) => {
               icon={STATUS[option].icon}
               key={option}
               value={option}
-              sx={{
+              css={{
                 "&:hover:not([aria-checked='true'])": {
                   ".chakra-menu__icon-wrapper": {
                     opacity: 0.5
@@ -206,7 +206,7 @@ export const Taskbox = (props: TaskboxProps) => {
               color="foreground.secondary"
               position="relative"
               top="-1px"
-              sx={{
+              css={{
                 "path": {
                   strokeWidth: 1.5
                 }

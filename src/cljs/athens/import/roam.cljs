@@ -1,6 +1,6 @@
 (ns athens.import.roam
   (:require
-    ["@chakra-ui/react" :refer [VStack Button Box Text Modal ModalOverlay Divider VStack Heading ModalContent ModalHeader ModalFooter ModalBody ModalCloseButton ButtonGroup]]
+    ["@chakra-ui/react" :refer [VStack Button Box Text Dialog Separator Heading ButtonGroup CloseButton]]
     [athens.common-db :as common-db]
     [athens.common-events :as common-events]
     [athens.common-events.bfs :as bfs]
@@ -180,18 +180,20 @@
         progress            (r/atom 0) ; TODO
         ]
     (fn []
-      [:> Modal {:isOpen @open?
-                 :onClose close-modal
-                 :closeOnOverlayClick false
-                 :size "lg"}
-       [:> ModalOverlay]
-       [:> ModalContent
-        [:> ModalHeader
+      [:> (.-Root Dialog) {:open                   @open?
+                           :onOpenChange           (fn [details] (when-not (.-open details) (close-modal)))
+                           :closeOnInteractOutside false
+                           :size                   "lg"}
+       [:> (.-Backdrop Dialog)]
+       [:> (.-Positioner Dialog)
+       [:> (.-Content Dialog)
+        [:> (.-Header Dialog)
          "Merge from Roam"]
-        [:> ModalCloseButton]
+        [:> (.-CloseTrigger Dialog) {:asChild true}
+         [:> CloseButton]]
         (if (nil? @transformed-roam-db)
           (let [inputRef (atom nil)]
-            [:> ModalBody
+            [:> (.-Body Dialog)
              [:input {:ref #(reset! inputRef %)
                       :style {:display "none"}
                       :type "file"
@@ -215,7 +217,7 @@
                                                 :left     0
                                                 :width    "100%"
                                                 :height   "100%"}}]]
-             [:> ModalFooter
+             [:> (.-Footer Dialog)
               [:> ButtonGroup
                [:> Button
                 {:onClick #(.click @inputRef)}
@@ -223,9 +225,9 @@
           (let [athens-db @athens.db/dsdb
                 roam-db @transformed-roam-db
                 [shared-pages roam-pages] (shared-and-non-shared-pages athens-db roam-db)]
-            [:> ModalBody
+            [:> (.-Body Dialog)
              [:> Text {:size "md"} (str "Your Roam DB had " (count roam-pages)) " pages. " (count shared-pages) " of these pages were also found in your Athens DB. Press Merge to continue merging your DB."]
-             [:> Divider {:my 4}]
+             [:> Separator {:my 4}]
              [:> Heading {:size "md" :as "h3"} "Shared Pages"]
              [:> VStack {:as "ol"
                          :align "stretch"
@@ -234,11 +236,11 @@
               (for [x shared-pages]
                 ^{:key x}
                 [:li [:> Text (str "[[" x "]]")]])]
-             [:> ModalFooter
+             [:> (.-Footer Dialog)
               [:> ButtonGroup
                [:> Button {:onClick (fn []
                                       (process-import athens-db roam-db @roam-db-filename progress)
                                       (close-modal))}
 
-                "Merge"]]]]))]])))
+                "Merge"]]]]))]]])))
 

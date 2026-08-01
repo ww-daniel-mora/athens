@@ -1,5 +1,5 @@
 import React from 'react'
-import { IconButton, useTheme } from '@chakra-ui/react';
+import { IconButton } from '@chakra-ui/react';
 
 interface ToggleProps extends React.HTMLAttributes<HTMLButtonElement> {
   isOpen: boolean;
@@ -17,9 +17,9 @@ export const Toggle = (props: ToggleProps) => {
       className="toggle block-toggle"
       variant="ghost"
       aria-label="Block toggle"
-      colorScheme="subtle"
+      colorPalette="subtle"
       size="sm"
-      sx={{
+      css={{
         gridArea: "toggle",
         flexShrink: 0,
         position: 'relative',

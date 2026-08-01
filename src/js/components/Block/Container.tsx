@@ -1,21 +1,26 @@
-import React from 'react';
-import { useTheme, chakra, VStack, Alert, AlertIcon, AlertTitle, forwardRef, AlertDescription } from "@chakra-ui/react";
+import React, { forwardRef } from 'react';
+import { chakra, VStack, Alert, useToken } from "@chakra-ui/react";
 import { ErrorBoundary } from "react-error-boundary";
 
 const ErrorMessage = ({ error }) => {
-  return (<Alert ml="4rem" alignItems="flex-start" mr="var(--page-right-gutter-width)" status='error' w="auto" px={2} py={1} my={1}>
-    <AlertIcon />
-    <VStack align="stretch" spacing={0}>
-      <AlertTitle>An error occurred while rendering this block.</AlertTitle>
-      <AlertDescription opacity={0.85} fontSize="sm">{error.toString()}</AlertDescription>
+  return (<Alert.Root ml="4rem" alignItems="flex-start" mr="var(--page-right-gutter-width)" status='error' w="auto" px={2} py={1} my={1}>
+    <Alert.Indicator />
+    <VStack align="stretch" gap={0}>
+      <Alert.Title>An error occurred while rendering this block.</Alert.Title>
+      <Alert.Description opacity={0.85} fontSize="sm">{error.toString()}</Alert.Description>
     </VStack>
-  </Alert>)
+  </Alert.Root>)
 };
 
 export const Container = forwardRef((props, ref) => {
   const { children, isActive, isEditing, isHoveredNotChild, isDragging, isSelected, isOpen, hasChildren, uid, childrenUids, ...rest } = props;
-  const theme = useTheme();
-  const controlHeight = `calc(${theme.fontSizes.md} * ${theme.lineHeights.base})`;
+  // v3 has no useTheme() hook exposing resolved token values the way v2 did - useToken(scale, token)
+  // resolves specific tokens instead. lineHeights.moderate (1.5) is v3's default-theme equivalent of
+  // v2's lineHeights.base (also 1.5) - v2's name doesn't exist in v3's default token set.
+  const [fontSizeMd] = useToken("fontSizes", ["md"]);
+  const [lineHeightModerate] = useToken("lineHeights", ["moderate"]);
+  const [size1] = useToken("sizes", ["1"]);
+  const controlHeight = `calc(${fontSizeMd} * ${lineHeightModerate})`;
 
   return <ErrorBoundary FallbackComponent={ErrorMessage}>
     <chakra.div
@@ -66,8 +71,8 @@ export const Container = forwardRef((props, ref) => {
           transitionTimingFunction: 'ease-in-out',
           left: 0,
           right: 0,
-          top: `calc(-${theme.sizes["1"]} + 1px)`,
-          bottom: `calc(-${theme.sizes["1"]} + 1px)`,
+          top: `calc(-${size1} + 1px)`,
+          bottom: `calc(-${size1} + 1px)`,
           opacity: 0,
           border: "1px solid transparent",
           pointerEvents: "none",

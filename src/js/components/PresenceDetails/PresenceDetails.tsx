@@ -1,8 +1,10 @@
 import React from "react";
 
 import { withErrorBoundary } from 'react-error-boundary';
-import { VStack, Text, HStack, Tooltip, Avatar, AvatarGroup, Menu, MenuDivider, MenuButton, MenuList, MenuGroup, MenuItem, Button, Portal } from '@chakra-ui/react';
+import { VStack, Text, HStack, AvatarGroup, Menu, MenuItem, Button, Portal } from '@chakra-ui/react';
 import { ProfileSettingsDialog } from "@/ProfileSettingsDialog";
+import { SimpleTooltip } from '@/utils/SimpleTooltip';
+import { SimpleAvatar as Avatar } from '@/utils/SimpleAvatar';
 
 type PersonWithPresence = Person & {
   pageTitle?: string,
@@ -29,12 +31,15 @@ interface ConnectionButtonProps {
 }
 
 const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) => {
-  const { showablePersons, currentUser } = props;
+  // v3's Menu.Trigger (wrapped around this component with asChild, see below) clones its own
+  // props (onClick/aria-*/data-state) onto its child - ...rest here is what carries those
+  // through to the real <button>, since v2's <Button as={MenuButton}> composition (which needed
+  // no such forwarding) has no v3 equivalent.
+  const { showablePersons, currentUser, ...rest } = props;
   return (
-    <Tooltip label={`${showablePersons.length} member${showablePersons.length === 1 ? '' : 's'} online`}>
+    <SimpleTooltip label={`${showablePersons.length} member${showablePersons.length === 1 ? '' : 's'} online`}>
       <Button
         ref={ref as any}
-        as={MenuButton}
         size="sm"
         bg="transparent"
         borderRadius="full"
@@ -42,6 +47,7 @@ const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) =>
         _hover={{
           bg: "background.upper",
         }}
+        {...rest}
       >
         {currentUser && (
           <HStack>
@@ -61,7 +67,7 @@ const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) =>
           </HStack>
         )}
       </Button>
-    </Tooltip>
+    </SimpleTooltip>
   )
 });
 
@@ -86,91 +92,101 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
     <></>
   ) : (
     <>
-      <Menu placement="bottom-end" size="sm">
-        <ConnectionButton
-          connectionStatus={connectionStatus}
-          showablePersons={showablePersons}
-          currentUser={currentUser}
-        />
+      <Menu.Root positioning={{ placement: "bottom-end" }} size="sm">
+        <Menu.Trigger asChild>
+          <ConnectionButton
+            connectionStatus={connectionStatus}
+            showablePersons={showablePersons}
+            currentUser={currentUser}
+          />
+        </Menu.Trigger>
         <Portal>
-          <MenuList>
-            <>
-              {hostAddress && (
-                <>
-                  <MenuItem onClick={() => handleCopyHostAddress(hostAddress)}>
-                    Copy link to workspace
-                  </MenuItem>
-                  {handleCopyPermalink && <MenuItem onClick={() => handleCopyPermalink()}>
-                    Copy link to page
-                  </MenuItem>}
-                </>
-              )}
+          <Menu.Positioner>
+            <Menu.Content>
+              <>
+                {hostAddress && (
+                  <>
+                    <Menu.Item value="copy-workspace-link" onClick={() => handleCopyHostAddress(hostAddress)}>
+                      Copy link to workspace
+                    </Menu.Item>
+                    {handleCopyPermalink && <Menu.Item value="copy-page-link" onClick={() => handleCopyPermalink()}>
+                      Copy link to page
+                    </Menu.Item>}
+                  </>
+                )}
 
-              {currentUser && (
-                <>
-                  <MenuDivider />
-                  <MenuItem onClick={() => setShouldShowProfileSettings(true)} icon={<Avatar
-                    size="xs"
-                    marginBlock={-1}
-                    name={currentUser.username}
-                    bg={currentUser.color}
-                  />}>Edit appearance</MenuItem>
-                </>
-              )}
+                {currentUser && (
+                  <>
+                    <Menu.Separator />
+                    <Menu.Item value="edit-appearance" onClick={() => setShouldShowProfileSettings(true)}>
+                      <Avatar
+                        size="xs"
+                        marginBlock={-1}
+                        name={currentUser.username}
+                        bg={currentUser.color}
+                      />
+                      Edit appearance
+                    </Menu.Item>
+                  </>
+                )}
 
-              {currentPageMembers.length > 0 && (
-                <>
-                  <MenuDivider />
-                  <MenuGroup title="On this page">
-                    {currentPageMembers.map((member) => {
-                      return (
-                        <MenuItem
+                {currentPageMembers.length > 0 && (
+                  <>
+                    <Menu.Separator />
+                    <Menu.ItemGroup>
+                      <Menu.ItemGroupLabel>On this page</Menu.ItemGroupLabel>
+                      {currentPageMembers.map((member) => {
+                        return (
+                          <Menu.Item
+                            onClick={() => handlePressMember(member)}
+                            key={member.personId}
+                            value={member.personId}
+                          >
+                            <Avatar
+                              size="xs"
+                              marginBlock={-1}
+                              name={member.username}
+                              bg={member.color}
+                            />
+                            <Text maxWidth="10em">{member.username}</Text>
+                          </Menu.Item>
+                        )
+                      })}
+                    </Menu.ItemGroup>
+                  </>
+                )}
+
+                {differentPageMembers.length > 0 && (
+                  <>
+                    <Menu.Separator />
+                    <Menu.ItemGroup>
+                      {differentPageMembers.map((member) => (
+                        <Menu.Item
                           onClick={() => handlePressMember(member)}
+                          disabled={!member.pageTitle}
                           key={member.personId}
-                          icon={<Avatar
-                            size="xs"
+                          value={member.personId}
+                        >
+                          <Avatar
                             marginBlock={-1}
+                            size="xs"
                             name={member.username}
                             bg={member.color}
-                          />}
-                        >
-                          <Text maxWidth="10em">{member.username}</Text>
-                        </MenuItem>
-                      )
-                    })}
-                  </MenuGroup>
-                </>
-              )}
-
-              {differentPageMembers.length > 0 && (
-                <>
-                  <MenuDivider />
-                  <MenuGroup>
-                    {differentPageMembers.map((member) => (
-                      <MenuItem
-                        onClick={() => handlePressMember(member)}
-                        isDisabled={!member.pageTitle}
-                        key={member.personId}
-                        icon={<Avatar
-                          marginBlock={-1}
-                          size="xs"
-                          name={member.username}
-                          bg={member.color}
-                        />}
-                      >
-                        <VStack align="stretch" spacing={0}>
-                          <Text maxWidth="10em">{member.username}</Text>
-                          <Text maxWidth="10em" color="foreground.secondary">{member.pageTitle}</Text>
-                        </VStack>
-                      </MenuItem>
-                    ))}
-                  </MenuGroup>
-                </>
-              )}
-            </>
-          </MenuList>
+                          />
+                          <VStack align="stretch" gap={0}>
+                            <Text maxWidth="10em">{member.username}</Text>
+                            <Text maxWidth="10em" color="foreground.secondary">{member.pageTitle}</Text>
+                          </VStack>
+                        </Menu.Item>
+                      ))}
+                    </Menu.ItemGroup>
+                  </>
+                )}
+              </>
+            </Menu.Content>
+          </Menu.Positioner>
         </Portal>
-      </Menu>
+      </Menu.Root>
 
       <ProfileSettingsDialog
         person={{ ...currentUser }}

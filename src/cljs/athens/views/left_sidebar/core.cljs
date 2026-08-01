@@ -2,7 +2,7 @@
   (:require
     ["/components/Icons/Icons" :refer [CalendarEditFillIcon AllPagesIcon ContrastIcon SearchIcon GraphIcon SettingsIcon]]
     ["/components/Layout/MainSidebar" :refer [MainSidebar]]
-    ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Divider Link IconButton]]
+    ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Separator Link IconButton]]
     [athens.router   :as router]
     [athens.util     :as util]
     [athens.views.left-sidebar.events]
@@ -18,12 +18,12 @@
 (defn route-button
   []
   (fn [is-active? label icon on-click]
-    [:> Button {:isActive is-active?
-                :textAlign "start"
-                :justifyContent "flex-start"
-                :variant "ghost"
-                :leftIcon icon
-                :onClick on-click}
+    [:> Button {:data-active     (when is-active? true)
+                :textAlign       "start"
+                :justifyContent  "flex-start"
+                :variant         "ghost"
+                :onClick         on-click}
+     [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} icon]
      label]))
 
 
@@ -41,7 +41,7 @@
 
      [:> Flex {:flexDirection "column" :gap 6 :alignItems "stretch" :height "100%"}
 
-      [:> VStack {:spacing 0.5
+      [:> VStack {:gap 0.5
                   :role "nav"
                   :alignSelf "stretch"
                   :as ButtonGroup
@@ -50,8 +50,9 @@
                   :px 2.5}
        [:> Button {:onClick on-athena
                    :variant "outline"
-                   :justifyContent "start"
-                   :leftIcon (r/as-element [:> SearchIcon])}
+                   :justifyContent "start"}
+        [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}}
+         [:> SearchIcon]]
         "Find or Create a Page"]
        [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarEditFillIcon]) (fn [_]
                                                                                                    (rf/dispatch [:reporting/navigation {:source :main-sidebar
@@ -88,7 +89,7 @@
                 :mt "auto"
                 :color "foreground.secondary"
                 :px 6}
-       [:> Divider]
+       [:> Separator]
        [:> Flex {:alignItems "center" :py 4}
         [:> Flex {:flex 1 :gap 2}
          [:> Link {:fontWeight "bold"
@@ -103,9 +104,9 @@
           (util/athens-version)]]
         [:> ButtonGroup {:size "xs"
                          :variant "ghost"
-                         :colorScheme "subtle"}
-         [:> IconButton {:onClick on-theme
-                         :icon (r/as-element [:> ContrastIcon])}]
+                         :colorPalette "subtle"}
+         [:> IconButton {:onClick on-theme}
+          [:> ContrastIcon]]
 
-         [:> IconButton {:onClick on-settings
-                         :icon (r/as-element [:> SettingsIcon])}]]]]]]))
+         [:> IconButton {:onClick on-settings}
+          [:> SettingsIcon]]]]]]]))

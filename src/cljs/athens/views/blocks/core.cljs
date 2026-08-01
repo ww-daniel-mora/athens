@@ -22,10 +22,10 @@
                                                        ReferenceBlock
                                                        ReferenceGroup]]
     ["@chakra-ui/react"                        :refer [Box
-                                                       Breadcrumb
+                                                       BreadcrumbRoot
                                                        BreadcrumbItem
                                                        BreadcrumbLink
-                                                       UnorderedList
+                                                       ListRoot
                                                        ListItem
                                                        Button
                                                        HStack
@@ -208,11 +208,11 @@
               :size "xs"
               :height "var(--control-height)"
               :variant "ghost"
-              :colorScheme "subtle"
+              :colorPalette "subtle"
               :alignSelf "flex-start"
               :zIndex 10
               :visibility (if (pos? count) "visible" "hidden")
-              :isActive active?
+              :data-active (when active? true)
               :onClick (fn [e]
                          (.. e stopPropagation)
                          (click-fn e))}
@@ -252,7 +252,7 @@
                                   (.. e stopPropagation)
                                   (rf/dispatch [::inline-refs.events/toggle-state-open! orig-uid]))}]
 
-          [:> Breadcrumb {:fontSize "xs" :color "foreground.secondary"}
+          [:> BreadcrumbRoot {:fontSize "xs" :color "foreground.secondary"}
            (doall
              (for [{:keys [block/uid] :as breadcrumb-block}
                    (if (or @inline-ref-open?
@@ -313,7 +313,7 @@
     (when (not-empty refs)
       [:> VStack {:as "aside"
                   :align "stretch"
-                  :spacing 3
+                  :gap 3
                   :key "Inline Linked References"
                   :zIndex 2
                   :ml 8
@@ -352,7 +352,7 @@
 (defn block-debug-properties
   [sanitized-block]
   (let [{:block/keys [uid refs id order open?]} sanitized-block]
-    [:> UnorderedList
+    [:> ListRoot
      [:> ListItem "uid: " uid]
      [:> ListItem "db/id " id]
      [:> ListItem "order " order]
@@ -519,7 +519,7 @@
                                                                    :event e
                                                                    :component menu-component
                                                                    :key "block"})))
-                        :sx        (merge {} (time-controls/block-styles block-o))}
+                        :css        (merge {} (time-controls/block-styles block-o))}
           (when (= @drag-target :before) [drop-area-indicator/drop-area-indicator {:placement "above"}])
 
           [:<>
@@ -705,7 +705,7 @@
 (defn parents-el
   [uid id]
   (let [parents (reactive/get-reactive-parents-recursively id)]
-    [:> Breadcrumb {:gridArea "breadcrumb" :opacity 0.75}
+    [:> BreadcrumbRoot {:gridArea "breadcrumb" :opacity 0.75}
      (doall
        (for [{breadcrumb-uid :block/uid breadcrumb-node-title :node/title} parents]
          ^{:key breadcrumb-uid}

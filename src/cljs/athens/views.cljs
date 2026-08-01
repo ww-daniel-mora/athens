@@ -4,7 +4,7 @@
     ["/components/Layout/MainContent" :refer [MainContent]]
     ["/components/Layout/useLayoutState" :refer [LayoutProvider]]
     ["/theme/theme" :refer [theme]]
-    ["@chakra-ui/react" :refer [ChakraProvider Flex VStack HStack Spinner Center]]
+    ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
     [athens.events.auth]
     [athens.style :refer [zoom]]
@@ -41,57 +41,59 @@
     (fn []
       [:div (merge {:style {:display "contents"}}
                    (zoom))
-       ;; Standalone (createStandaloneToast) - rendered independently of
-       ;; ChakraProvider by design, so toasts still work if dispatched before
-       ;; the provider tree is mounted or from outside it.
-       [:> ToastContainer]
-       [:> ChakraProvider {:theme theme,
-                           :bg "background.basement"}
-        [:> ContextMenuProvider
-         [:> LayoutProvider {:rightSidebarWidth @right-sidebar-width}
-          [help-popup]
-          [alert]
-          [athena-component]
-          (cond
-            ;; Checked before @loading: a logged-out visitor should see
-            ;; the login/invite page, not an indefinite boot spinner - see
-            ;; athens.events.auth's :auth/status docstring.
-            (= @auth-status :unauthenticated)
-            [auth-pages/standalone-page]
+       [:> ChakraProvider {:value theme}
+        [:> Box {:bg "background.basement"}
+         ;; v3's <Toaster> reads Chakra's system context (recipes/tokens) internally, so unlike
+         ;; v2's createStandaloneToast() it can't render outside ChakraProvider - but the
+         ;; toaster store itself (athens.util/toaster, used by (toast ...)) is a plain object
+         ;; independent of React, so dispatching a toast before this mounts still queues fine;
+         ;; only the visual rendering needs the provider now.
+         [ToastContainer]
+         [:> ContextMenuProvider
+          [:> LayoutProvider {:rightSidebarWidth @right-sidebar-width}
+           [help-popup]
+           [alert]
+           [athena-component]
+           (cond
+             ;; Checked before @loading: a logged-out visitor should see
+             ;; the login/invite page, not an indefinite boot spinner - see
+             ;; athens.events.auth's :auth/status docstring.
+             (= @auth-status :unauthenticated)
+             [auth-pages/standalone-page]
 
-            @loading
-            [:> Center {:height "var(--app-height)"}
-             [:> Flex {:width 28
-                       :flexDirection "column"
-                       :gap 2
-                       :color "foreground.secondary"
-                       :borderRadius "lg"
-                       :placeItems "center"
-                       :placeContent "center"
-                       :height 28}
-              [:> Spinner {:size "xl"}]]]
+             @loading
+             [:> Center {:height "var(--app-height)"}
+              [:> Flex {:width 28
+                        :flexDirection "column"
+                        :gap 2
+                        :color "foreground.secondary"
+                        :borderRadius "lg"
+                        :placeItems "center"
+                        :placeContent "center"
+                        :height 28}
+               [:> Spinner {:size "xl"}]]]
 
-            :else [:<>
-                   (when @settings-open?
-                     [settings/page])
-                   [:> VStack {:overscrollBehavior "contain"
-                               :id "main-layout"
-                               :spacing 0
-                               :overflowY "auto"
-                               :height "var(--app-height)"
-                               :bg "background.floor"
-                               :transitionDuration "fast"
-                               :transitionProperty "background"
-                               :transitionTimingFunction "ease-in-out"
-                               :align "stretch"
-                               :position "relative"}
-                    [app-toolbar/app-toolbar]
-                    [:> HStack {:overscrollBehavior "contain"
+             :else [:<>
+                    (when @settings-open?
+                      [settings/page])
+                    [:> VStack {:overscrollBehavior "contain"
+                                :id "main-layout"
+                                :gap 0
+                                :overflowY "auto"
+                                :height "var(--app-height)"
+                                :bg "background.floor"
+                                :transitionDuration "fast"
+                                :transitionProperty "background"
+                                :transitionTimingFunction "ease-in-out"
                                 :align "stretch"
-                                :spacing 0
-                                :flex 1}
-                     [left-sidebar/left-sidebar]
-                     [:> MainContent {:rightSidebarWidth @right-sidebar-width
-                                      :isRightSidebarOpen @right-sidebar-open?}
-                      [pages/view]]
-                     [right-sidebar/right-sidebar]]]])]]]])))
+                                :position "relative"}
+                     [app-toolbar/app-toolbar]
+                     [:> HStack {:overscrollBehavior "contain"
+                                 :align "stretch"
+                                 :gap 0
+                                 :flex 1}
+                      [left-sidebar/left-sidebar]
+                      [:> MainContent {:rightSidebarWidth @right-sidebar-width
+                                       :isRightSidebarOpen @right-sidebar-open?}
+                       [pages/view]]
+                      [right-sidebar/right-sidebar]]]])]]]]])))

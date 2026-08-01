@@ -6,7 +6,7 @@
     ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon ArrowRightOnBoxIcon TimeNowIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [ButtonGroup Input FormLabel FormControl Button Box HStack Button Portal IconButton MenuDivider MenuButton Menu MenuList MenuItem Breadcrumb BreadcrumbItem BreadcrumbLink VStack]]
+    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Button Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbItem BreadcrumbLink VStack]]
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
@@ -220,67 +220,72 @@
       (let [{:block/keys [uid]
              sidebar :page/sidebar
              title :node/title} node]
-        [:> Menu {:isLazy true :size "sm"}
-         [:> MenuButton {:as           IconButton
-                         "aria-label"  "Page menu"
-                         :gridArea     "menu"
-                         :justifySelf  "flex-end"
-                         :size         "sm"
-                         :alignSelf    "center"
-                         :fontSize     "70%"
-                         :color        "foreground.secondary"
-                         :bg           "transparent"
-                         :borderRadius "full"
-                         :sx           {"span" {:display "contents"}}}
-          [:> EllipsisHorizontalIcon]]
+        [:> (.-Root Menu) {:size "sm"}
+         [:> (.-Trigger Menu) {:asChild true}
+          [:> IconButton {"aria-label"  "Page menu"
+                          :gridArea     "menu"
+                          :justifySelf  "flex-end"
+                          :size         "sm"
+                          :alignSelf    "center"
+                          :fontSize     "70%"
+                          :color        "foreground.secondary"
+                          :bg           "transparent"
+                          :borderRadius "full"
+                          :css           {"span" {:display "contents"}}}
+           [:> EllipsisHorizontalIcon]]]
          [:> Portal
-          [:> MenuList
-           [:<>
-            (if sidebar
-              [:> MenuItem {:onClick #(dispatch [:left-sidebar/remove-shortcut title])
-                            :icon    (r/as-element [:> BookmarkFillIcon])}
-               "Remove Shortcut"]
-              [:> MenuItem {:onClick #(dispatch [:left-sidebar/add-shortcut title])
-                            :icon    (r/as-element [:> BookmarkIcon])}
-               [:span "Add Shortcut"]])
-            [:> MenuItem {:onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])
-                          :icon    (r/as-element [:> GraphIcon])}
-             "Show Local Graph"]
-            [:> MenuItem {:onClick    #(dispatch [:right-sidebar/open-item [:node/title title]])
-                          :isDisabled @contains-item?
-                          :icon       (r/as-element [:> ArrowRightOnBoxIcon])}
-             "Open in Sidebar"]]
-           (when (and (not on-daily-notes?)
-                      (time-controls/enabled?))
-             [:<>
-              [:> MenuItem {:onClick (fn []
-                                       (dispatch [:time/set-page-range title])
-                                       (dispatch [:time/toggle-slider]))
-                            :icon    (r/as-element [:> TimeNowIcon])}
-               "Toggle Time Slider"]
-              [:> MenuItem {:onClick (fn []
-                                       (dispatch [:time/set-page-range title])
-                                       (dispatch [:time/toggle-heatmap]))
-                            :icon    (r/as-element [:> TimeNowIcon])}
-               "Toggle Time Heatmap"]])
-           [:> MenuDivider]
-           [:> MenuItem {:icon    (r/as-element [:> TrashIcon])
-                         :onClick (fn []
-                                    ;; if page being deleted is in right sidebar, remove from right sidebar
-                                    (when @contains-item?
-                                      (dispatch [:right-sidebar/close-item [:node/title title]]))
-                                    ;; if page being deleted is open, navigate to back
-                                    (when (or (= @(subscribe [:current-route/page-title]) title)
-                                              (= @(subscribe [:current-route/uid]) uid))
-                                      (rf/dispatch [:reporting/navigation {:source :page-title-delete
-                                                                           :target :back
-                                                                           :pane   :main-pane}])
-                                      (.back js/window.history))
-                                    ;; if daily note, delete page and remove from daily notes, otherwise just delete page
-                                    (if daily-note?
-                                      (dispatch [:daily-note/delete uid title])
-                                      (dispatch [:page/delete title])))}
-            "Delete Page"]]]]))))
+          [:> (.-Positioner Menu)
+           [:> (.-Content Menu)
+            [:<>
+             (if sidebar
+               [:> MenuItem {:value "remove-shortcut" :onClick #(dispatch [:left-sidebar/remove-shortcut title])}
+                [:> BookmarkFillIcon]
+                "Remove Shortcut"]
+               [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
+                [:> BookmarkIcon]
+                [:span "Add Shortcut"]])
+             [:> MenuItem {:value "show-local-graph" :onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])}
+              [:> GraphIcon]
+              "Show Local Graph"]
+             [:> MenuItem {:value    "open-in-sidebar"
+                           :onClick  #(dispatch [:right-sidebar/open-item [:node/title title]])
+                           :disabled @contains-item?}
+              [:> ArrowRightOnBoxIcon]
+              "Open in Sidebar"]]
+            (when (and (not on-daily-notes?)
+                       (time-controls/enabled?))
+              [:<>
+               [:> MenuItem {:value "toggle-time-slider"
+                             :onClick (fn []
+                                        (dispatch [:time/set-page-range title])
+                                        (dispatch [:time/toggle-slider]))}
+                [:> TimeNowIcon]
+                "Toggle Time Slider"]
+               [:> MenuItem {:value "toggle-time-heatmap"
+                             :onClick (fn []
+                                        (dispatch [:time/set-page-range title])
+                                        (dispatch [:time/toggle-heatmap]))}
+                [:> TimeNowIcon]
+                "Toggle Time Heatmap"]])
+            [:> (.-Separator Menu)]
+            [:> MenuItem {:value "delete-page"
+                          :onClick (fn []
+                                     ;; if page being deleted is in right sidebar, remove from right sidebar
+                                     (when @contains-item?
+                                       (dispatch [:right-sidebar/close-item [:node/title title]]))
+                                     ;; if page being deleted is open, navigate to back
+                                     (when (or (= @(subscribe [:current-route/page-title]) title)
+                                               (= @(subscribe [:current-route/uid]) uid))
+                                       (rf/dispatch [:reporting/navigation {:source :page-title-delete
+                                                                            :target :back
+                                                                            :pane   :main-pane}])
+                                       (.back js/window.history))
+                                     ;; if daily note, delete page and remove from daily notes, otherwise just delete page
+                                     (if daily-note?
+                                       (dispatch [:daily-note/delete uid title])
+                                       (dispatch [:page/delete title])))}
+             [:> TrashIcon]
+             "Delete Page"]]]]]))))
 
 
 (defn ref-comp
@@ -295,11 +300,11 @@
     (fn [_]
       (let [{:keys [block parents embed-id]} @state
             block (reactive/get-reactive-block-document (:db/id block))]
-        [:> VStack {:spacing 0
+        [:> VStack {:gap 0
                     :align "stretch"}
-         [:> Breadcrumb {:fontSize "sm"
-                         :variant "strict"
-                         :color "foreground.secondary"}
+         [:> BreadcrumbRoot {:fontSize "sm"
+                             :variant "strict"
+                             :color "foreground.secondary"}
           (doall
             (for [{:keys [block/uid]} parents]
               [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
@@ -493,23 +498,23 @@
              [menu-dropdown node daily-note? on-daily-notes?]]]
 
            [:> ButtonGroup {:size "sm"
-                            :colorScheme "subtle"
+                            :colorPalette "subtle"
                             :variant "ghost"}
             (when @cover-photo-enabled?
               [:> Button {:onClick #(swap! properties-open? not)} "Properties"])
             (when on-daily-notes?
-              [:> IconButton {:icon (r/as-element [:> ArrowLeftOnBoxIcon])
-                              :aria-label "Open in Main View"
-                              :onClick (fn [e] (router/navigate-page title e))}])
+              [:> IconButton {:aria-label "Open in Main View"
+                              :onClick (fn [e] (router/navigate-page title e))}
+               [:> ArrowLeftOnBoxIcon]])
             (when-not @(subscribe [:right-sidebar/contains-item? [:node/title title]])
-              [:> IconButton {:icon (r/as-element [:> ArrowRightOnBoxIcon])
-                              :aria-label "Open in Right sidebar"
-                              :onClick #(dispatch [:right-sidebar/open-item [:node/title title]])}])]]
+              [:> IconButton {:aria-label "Open in Right sidebar"
+                              :onClick #(dispatch [:right-sidebar/open-item [:node/title title]])}
+               [:> ArrowRightOnBoxIcon]])]]
 
           (when @properties-open?
             [:> VStack {:align "stretch"}
-             [:> FormControl
-              [:> FormLabel "Header Image URL"]
+             [:> (.-Root Field)
+              [:> (.-Label Field) "Header Image URL"]
               [:> Input {:defaultValue (-> properties (get ":header/url") :block/string)
                          :onBlur (fn [e]
                                    (dispatch [:graph/update-in [:node/title title] [":header/url"]
@@ -545,7 +550,7 @@
 
          ;; References
          [:> PageFooter
-          [:> VStack {:spacing 2 :py 4 :align "stretch"}
+          [:> VStack {:gap 2 :py 4 :align "stretch"}
            [perf-mon/hoc-perfmon-no-new-tx {:span-name "linked-ref-el"}
             [linked-ref-el title]]
            [perf-mon/hoc-perfmon-no-new-tx {:span-name "linked-prop-el"}

@@ -512,3 +512,266 @@ matching (`wait-for-rft-any-event`) — their `:first-dispatch`
 nothing to key on without threading the atomic-op through from the
 caller. Narrower, less-hot path (multi-select drag), not part of the
 confirmed repro.
+
+---
+
+## Phase G: Chakra UI v2 → v3 (in progress)
+
+Scoping (an earlier pass in this same phase) found the codemod useless
+for Athens's real usage (60 transforms, only `menu` matched anything,
+and that threw), confirmed v3 needs no Panda-CSS build step for basic
+runtime operation (`createSystem`/`defineConfig` are pure JS, no
+codegen required), and estimated the component-recipe conversion alone
+at ~720 lines. User chose to proceed in-session anyway rather than
+deferring to a dedicated session. This entry covers everything from
+that decision through to a clean boot.
+
+**Sequencing that actually worked**: theme.js rewrite first (token
+shape change, `createSystem`/`defineConfig` replacing `extendTheme`,
+component recipes explicitly deferred — see the comment block at the
+top of `theme.js`), then `views.cljs`/`util.cljs` for the app shell
+(`ChakraProvider`'s `theme`→`value` prop, the toast API), then a build
+→ boot-check → fix-next-crash loop repeated roughly twenty times until
+`scripts/playwright-boot-check.mjs <url> 5` came back clean. Each crash
+surfaced exactly one more component tree that was previously reachable
+without visiting a v3-incompatible code path — the loop only terminates
+when nothing left in the *default, unauthenticated-free, feature-flags-off*
+boot path is broken; anything gated behind a feature flag that defaults
+off (`:tasks`, `:properties`, `:cover-photo`) or behind user interaction
+(right-click menus, popovers) is **not** exercised by this and is called
+out explicitly below as still using v2 APIs.
+
+### Real, non-obvious build blockers (not just API renames)
+
+1. **Closure Compiler can't transpile private class fields** — a
+   transitive dep of Chakra v3 itself: `@ark-ui/react` (pulled in for
+   every Chakra v3 install, whether or not date/calendar components are
+   used) depends on `@internationalized/date`, whose
+   `dist/private/CalendarDate.cjs` declares `#type;` — a bare, never-read
+   private class field used purely as a TypeScript nominal-typing brand
+   (see the class's own comment: "prevents TypeScript from allowing other
+   types with the same fields to match"). Google Closure Compiler
+   (bundled with shadow-cljs 3.4.11) has a known, long-standing gap in
+   private-class-field down-leveling support and fails with
+   "Transpilation of 'private class properties' is not yet implemented."
+   Confirmed the field is functionally inert (never referenced via
+   `this.#type` anywhere in the file) and patched it out — same fix in
+   both `.cjs` and `.mjs` — via `patch-package` (`patches/@internationalized+date+3.12.2.patch`,
+   `postinstall: patch-package` added to `package.json`), so the fix
+   survives `yarn install`. Not an Athens-code problem at all; purely a
+   toolchain gap hit by one specific upstream file.
+
+2. **`babel-plugin-styled-components`'s `cssProp` feature collides with
+   Chakra v3's own `css` prop.** Renaming every `sx=` prop to `css=`
+   across `src/js/components` (v3 dropped `sx` entirely, `css` is its
+   replacement — Panda-CSS's escape hatch) triggered a *new* build
+   failure: `required JS dependency "styled-components" is not
+   available`. Root cause: `babel-plugin-styled-components` ships a
+   `cssProp` transform (on by default) that intercepts *any* `css={...}`
+   JSX prop on *any* element — not just its own `styled(...)` components
+   — and rewrites it into a `styled-components` import. `styled-components`
+   was never a real dependency here (the plugin is kept only for its
+   `displayName`/`componentId` debug output); fixed by passing
+   `{cssProp: false}` in `babel.config.js`. This would have been
+   invisible before the `sx`→`css` rename since `sx` isn't a name the
+   plugin recognizes.
+
+3. **A pure re-export of an imported binding crashes Closure Compiler
+   outright** (not a warning, a hard `IllegalStateException` inside
+   `Es6RewriteModules.createExportsObject`, unrelated to Athens's own
+   code path). Triggered by `export { rawSemanticColors } from
+   '...'`-shaped code (a local `const` assigned to an imported name, then
+   `export`ed) in `theme.js`. Worked around by not doing that — moved
+   the actual raw-token data to a new shared file
+   (`src/js/components/theme/rawSemanticTokens.ts`) that both `theme.js`
+   and any TSX consumer import directly, rather than round-tripping
+   through a re-export. Also incidentally the fix for the next item.
+
+4. **A TSX file cannot `import` anything outside `src/js/components/`,
+   even via a correct relative path.** `EmojiPicker.tsx` needed the raw
+   `{default, _dark}` color/shadow data from `theme.js`
+   (`src/js/theme/theme.js`), which sits *outside* the directory Babel's
+   `yarn components` step compiles (`babel ./src/js/components/
+   --out-dir ./src/gen/components/`). Babel does not rewrite relative
+   import paths for the directory shift between source and output tree,
+   so a source-tree-correct `../../theme/theme` import resolves to the
+   wrong location once compiled (`shadow-cljs` then reports `Module not
+   provided: module$theme$theme`). No existing TSX file had ever needed
+   to reach outside `src/js/components/` before Phase G, so this had no
+   precedent in the codebase. Fixed structurally, not with a path hack:
+   moved the shared raw-token data into
+   `src/js/components/theme/rawSemanticTokens.ts` (inside the tree Babel
+   actually compiles), and had `theme.js` import *from* there instead of
+   defining it inline — reversing which file is the "owner" of the data.
+   Any future TSX component that needs theme data reaches into the same
+   file; `theme.js` re-derives its `{value: ...}`-wrapped v3 tokens from
+   it as before.
+
+### The systematic v2→v3 API surface (what actually broke, file by file)
+
+Confirmed via runtime introspection each time, not docs (`node -e
+"const c = require('@chakra-ui/react'); console.log(typeof c.X,
+c.X?.$$typeof)"` — a plain object with no `$$typeof` is a compound
+*namespace*, not a renderable component; `Symbol(react.forward_ref)` or
+`typeof === 'function'` is real and usable directly):
+
+- **Flat multi-part components became `Namespace.Part` compound APIs**:
+  `Modal`→`Dialog.Root/.Backdrop/.Positioner/.Content/.Header/.Body/.Footer/.CloseTrigger`;
+  `AlertDialog`→`Dialog` with `role="alertdialog"` (folded into the same
+  component, `leastDestructiveRef` (a ref object) →`initialFocusEl` (a
+  `() => element` getter, see `@zag-js/dialog`'s `DialogProps`));
+  `Menu`→`Menu.Root/.Trigger/.Positioner/.Content/.Item/.ItemGroup/.ItemGroupLabel/.Separator`
+  (v2's render-prop `<Menu>{({isOpen}) => ...}</Menu>` form for reading
+  open state has no replacement — dropped, trigger just uses its default
+  appearance); `Popover`→`PopoverRoot/PopoverPositioner` (but
+  `PopoverTrigger`/`PopoverContent`/`PopoverBody`/etc. are *still* real
+  standalone exports, only the root+positioner moved);
+  `Tooltip`→`Tooltip.Root/.Trigger/.Positioner/.Content/.Arrow`;
+  `Avatar`→`Avatar.Root/.Fallback/.Image/.Icon` (`AvatarGroup` alone is
+  unchanged); `FormControl`/`FormLabel`/`FormHelperText`/`FormErrorMessage`→`Field.Root/.Label/.HelperText/.ErrorText`;
+  `Collapse`→`Collapsible.Root/.Content`.
+- **Some flat names are namespace-broken but their *sibling* legacy
+  exports still work standalone** — a real trap, not a consistent rule:
+  `Breadcrumb` (root) is a broken namespace but `BreadcrumbItem`/`BreadcrumbLink`
+  are still real components (only `Breadcrumb`→`BreadcrumbRoot` needed);
+  same for `Alert`→`Alert.Root` while `AlertTitle`/`AlertDescription`
+  work standalone (v3 actually made these compound too, see
+  `Container.tsx`); `MenuItem` is still a real standalone export even
+  though `Menu`/`MenuButton`/`MenuList`/`MenuGroup`/`MenuDivider` are not.
+- **Renamed, not restructured**: `Divider`→`Separator`;
+  `useMergeRefs`→`mergeRefs` (no longer a hook, a plain function —
+  harmless to call every render since ref identities are stable);
+  `colorScheme`→`colorPalette`; `isActive`/`isDisabled`/`isRequired`/`isOpen`
+  boolean props →`data-active` (styling only — the `active` CSS
+  condition is defined as `&:is(:active, [data-active])`, so
+  `data-active` is a real, not just cosmetic, substitute) /`disabled`/`required`/`open`;
+  `spacing`→`gap` on `Stack`/`VStack`/`HStack`; `leftIcon`/`rightIcon`/`icon`
+  props → pass the icon as a JSX child instead; `sx`→`css`.
+- **Removed outright, no direct replacement**: `useColorMode` (see
+  below), `useToast`/`createStandaloneToast` (see below),
+  `useOutsideClick` (replaced inline in `Autocomplete.tsx` with a plain
+  `document.addEventListener('mousedown', ...)` effect — same logic the
+  old hook ran internally), `useTheme` (no more render-time hook access
+  to the full resolved theme object — use `useToken(scale, [token])`
+  for specific values instead, or the raw-shape data files above for
+  values needed entirely outside Chakra's render/style-prop system).
+
+### `useColorMode` removal: how dark/light actually resolves now
+
+v3 has no Chakra-internal color-mode React state or context at all.
+`_dark`/`_light` semantic-token conditions resolve from a **plain CSS
+class**, not JS: `defaultConfig.conditions.dark` is literally `".dark
+&, .dark .chakra-theme:not(.light) &"` and `.light` is `":root &, .light
+&"` (confirmed by reading the resolved `defaultConfig` object directly,
+not docs). Athens already had its own independent dark/light source of
+truth (`athens.util/app-classes` and `switch-body-classes`, toggling
+`is-theme-dark`/`is-theme-light` on `document.body`) — fixed by having
+those same two functions *also* toggle Chakra's expected `.dark`/`.light`
+classes on the same element, via a small
+`theme-class->color-mode-class` lookup, rather than replacing Athens's
+own class system. `AppToolbar.tsx`'s old `useEffect` that called
+`toggleColorMode()` to keep Chakra's internal state in sync with
+Athens's is now dead code (there's no Chakra state left to sync) and was
+deleted outright, not ported. `EmojiPicker.tsx`'s color-mode read (for
+manually setting `<emoji-picker>` CSS custom properties — a real DOM
+custom element outside Chakra's styling system entirely) now reads
+`document.body.classList.contains('dark')` directly at render time —
+not reactive to a live theme toggle without some other re-render
+triggering it, an accepted minor gap given the picker is never open
+during a toggle in practice.
+
+### Toast: `createStandaloneToast()` → `createToaster()` + `<Toaster>`
+
+v3 splits what was one call (`createStandaloneToast()`, returning a
+`{ToastContainer, toast}` pair) into a persistent store
+(`createToaster(options)`, holding `placement` etc.) plus a separate
+`<Toaster toaster={store}/>` component that actually renders it — and
+critically, **the `<Toaster>` component needs a `ChakraProvider`
+ancestor** (it reads Chakra's system context internally for its
+recipe), unlike v2 where `ToastContainer` was deliberately rendered
+*outside* `ChakraProvider` in `views.cljs` so toasts worked even before
+the provider tree mounted. Moved `[ToastContainer]` inside
+`ChakraProvider` in `views.cljs`; the "works before mount" property is
+preserved anyway because the *store* (`athens.util/toaster`, now
+sourced from the new shared `src/js/components/utils/toaster.ts` so
+both the CLJS layer and any TSX component — `AppToolbar.tsx`'s "Comments
+hidden/shown" message — can dispatch to the exact same instance) is a
+plain JS object independent of React; only the *rendering* needs the
+provider. Field rename `status`→`type` on individual toast options
+(kept as a compatibility shim in `athens.util/toast` so none of the ~10
+existing call sites needed touching) plus a real semantic loss: v3's
+toast `Options` has no per-toast `position` override (`placement` is
+fixed once, at `createToaster` construction) — `AppToolbar.tsx`'s
+"Comments hidden/shown" toast used to appear top-right specifically and
+now appears wherever the shared toaster is configured (bottom); a real,
+accepted, minor visual regression, not a bug.
+
+### Two new shared wrapper components (not deferred, needed for boot)
+
+Both follow the same shape as the toast shim above — preserve the old
+v2 call site so existing/future call sites don't need their own
+compound-API rewrite:
+
+- **`src/js/components/utils/SimpleTooltip.tsx`**: `<SimpleTooltip
+  label={...} isOpen? hasArrow? placement?>{child}</SimpleTooltip>`,
+  built on `Tooltip.Root/.Trigger(asChild)/.Positioner/.Content/.Arrow`.
+  Used everywhere the old flat `<Tooltip label=...>` was (7 files).
+- **`src/js/components/utils/SimpleAvatar.tsx`**: `<SimpleAvatar
+  name={...} bg={...} .../>`, built on `Avatar.Root >
+  Avatar.Fallback name={name}`. Every real usage in this codebase only
+  ever passed `name`/`bg`/`size` (initials-only, no image `src`
+  anywhere), so this is a safe universal substitute — imported directly
+  in CLJS call sites, or aliased `import { SimpleAvatar as Avatar }`
+  in TSX files that already had many `<Avatar>` call sites, to keep
+  the diff minimal.
+
+### Verification
+
+`scripts/shadow-rebuild.sh app 240` clean (3211 files compiled, 3
+pre-existing unrelated nREPL middleware warnings only), then
+`scripts/playwright-boot-check.mjs <url> 5` against a real (non-mocked)
+`scripts/isolated-backend.sh` instance, fresh-bootstrapped account, 5/5
+clean runs (a `net::ERR_NETWORK_CHANGED` on one earlier run reproduced
+as a one-off and did not recur across 5 fresh attempts — an environment
+flake, not a regression, per guardrail 6). Debugging technique worth
+keeping: Playwright's `msg.text()` on a React error `console.error`
+returns literal `%o`/`%s` format-string placeholders, not the
+substituted values — the actual component name is genuinely not
+recoverable that way for these specific error calls. What did work:
+reading `document.body.innerText`/a full-page screenshot after boot to
+see *which* `ErrorBoundary` fallback rendered (Chakra's own recipe
+default styling made e.g. `Page.tsx`'s literal `"I broke"` fallback text
+directly greppable in the page content, pinpointing the fallback
+boundary — and from there, which page-level component was still
+unconditionally instantiating a v2 API) — more reliable than trying to
+resolve React's internal fiber-reconciler stack traces, which never
+name the actual failing component past a generic `ForwardRef`/`<div>`.
+
+### Explicitly deferred, not part of this boot-clean pass
+
+Documented rather than silently dropped — real, known gaps:
+
+1. **The ~720-line `components` (recipes/slotRecipes) theme config was
+   never ported.** `theme.js`'s header comment covers this in full.
+   Components render with Chakra v3's own default recipe styling, not
+   Athens's old custom look. A visual, not functional, regression.
+2. **Every Menu instance reachable only via user interaction, not the
+   default boot path, still uses v2's flat `Menu`/`MenuButton`/`MenuList`/`MenuGroup`/`MenuDivider`
+   API** and will crash on first open: `ContextMenuContext.tsx`'s
+   composed-in menu *content* builders (`KanbanBoard.tsx`'s `KanbanCard`
+   context menu, `athens.views.blocks.core`'s block context menu, all of
+   `mapActionsToMenuList.tsx`/`mapActionsToButtons.tsx`), plus
+   `LocationIndicator.tsx`'s breadcrumb-actions menu (currently
+   unreachable — no caller passes `actions`),
+   `athens.views.left-sidebar.tasks`'s widget-settings popover+`FormControl`
+   (feature-flagged off by default), `Query.tsx`, `Taskbox.tsx`,
+   `Block/Actions.tsx`. `ContextMenuContext.tsx` itself (the actual
+   `Menu.Root`/anchor-positioning wrapper all of these render *into*) is
+   already fixed — only the leaf `Menu.Item`/`MenuGroup`-shaped content
+   built by each of these call sites is not. Each has a `TODO(Phase G
+   follow-up)` comment at its site.
+3. **The ~38 real Chakra boolean-prop renames were fixed only where
+   actually hit during the boot-clean loop above**, not swept
+   exhaustively across the whole codebase — some may remain in files
+   never touched this pass (silently ignored as unknown props, not a
+   crash, so not caught by the boot-check).

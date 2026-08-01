@@ -1,6 +1,6 @@
 (ns athens.views.help
   (:require
-    ["@chakra-ui/react" :refer [Text Heading Box Modal ModalOverlay ModalContent ModalHeader ModalBody ModalCloseButton]]
+    ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
     [athens.util :as util]
     [clojure.string :as str]
     [re-frame.core :refer [dispatch subscribe]]
@@ -301,7 +301,7 @@
            :gap "1rem"
            :gridTemplateColumns "12rem 1fr"
            :padding "0.25rem 0.5rem"
-           :sx {"&:nth-of-type(odd)"
+           :css {"&:nth-of-type(odd)"
                 {:bg "background.floor"}}}
    [:> Text {:display "flex"
              :justify-content "space-between"}
@@ -319,28 +319,37 @@
   []
   (r/with-let [open? (subscribe [:help/open?])
                close #(dispatch [:help/toggle])]
-              [:> Modal {:isOpen             @open?
-                         :onClose          close
-                         :scrollBehavior "outside"
-                         :size "full"}
-               [:> ModalOverlay]
-               [:> ModalContent {:maxWidth "calc(100% - 8rem)"
-                                 :width "max-content"
-                                 :my "4rem"}
-                [:> ModalHeader "Help"
-                 [:> ModalCloseButton]]
-                [:> ModalBody {:flexDirection "column"}
-                 (doall
-                   (for [section content]
-                     ^{:key section}
-                     [help-section (:name section)
-                      (doall
-                        (for [group (:groups section)]
-                          ^{:key group}
-                          [help-section-group (:name group)
-                           (doall
-                             (for [item (:items group)]
-                               ^{:key item}
-                               [help-item item]))]))]))]]]))
+              ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange (fires on both
+              ;; open and close transitions, unlike v2's close-only onClose - guard on :open false
+              ;; to match the old semantics), and the flat Modal* subcomponents are now a
+              ;; Dialog.* compound namespace (Root/Backdrop/Positioner/Content/Header/Body/
+              ;; CloseTrigger).
+              [:> (.-Root Dialog) {:open           @open?
+                                   :onOpenChange   (fn [details]
+                                                     (when-not (.-open details)
+                                                       (close)))
+                                   :scrollBehavior "outside"
+                                   :size           "full"}
+               [:> (.-Backdrop Dialog)]
+               [:> (.-Positioner Dialog)
+                [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
+                                        :width "max-content"
+                                        :my "4rem"}
+                 [:> (.-Header Dialog) "Help"
+                  [:> (.-CloseTrigger Dialog) {:asChild true}
+                   [:> CloseButton]]]
+                 [:> (.-Body Dialog) {:flexDirection "column"}
+                  (doall
+                    (for [section content]
+                      ^{:key section}
+                      [help-section (:name section)
+                       (doall
+                         (for [group (:groups section)]
+                           ^{:key group}
+                           [help-section-group (:name group)
+                            (doall
+                              (for [item (:items group)]
+                                ^{:key item}
+                                [help-item item]))]))]))]]]]))
 
 

@@ -83,7 +83,7 @@ export const NotificationItem = (props) => {
         transitionProperty="common"
         transitionDuration="fast"
         transitionTimingFunction="ease-in-out"
-        sx={{
+        css={{
           opacity: 0,
           ".notification:hover &": {
             opacity: 1

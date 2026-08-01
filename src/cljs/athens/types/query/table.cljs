@@ -110,7 +110,7 @@
                            :colorScheme "subtle"
                            :onClick #(js/alert "TODO: implement toggle")}
 
-            [:> ChevronDownVariableIcon {:sx {:path {:strokeWidth "1.5px"}}
+            [:> ChevronDownVariableIcon {:css {:path {:strokeWidth "1.5px"}}
                                          :boxSize 3
                                          :transform (if is-collapsed? "rotate(-90deg)" "")}]]
          [:> ModalInput {:placement "right-start"

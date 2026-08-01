@@ -22,11 +22,15 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
     opacity={isVisible ? 1 : 0}
     transform={isVisible ? 'translateY(0)' : 'translateY(25%)'}
     transition="transform 0.2s ease-in-out, opacity 0.2s ease-in-out"
-    spacing={-0.25} align="flex-start" flex={1}
+    gap={-0.25} align="flex-start" flex={1}
     maxWidth="50%"
     tabIndex={isVisible ? 0 : -1}
     pointerEvents={isVisible ? 'all' : 'none'}
   >
+    {/* TODO(Phase G follow-up): Menu/MenuButton/MenuList are v2's flat Menu API - this branch
+        is currently unreachable (no caller passes `actions`), same deferred v3 Menu.Root/
+        Positioner/Content compound-API rewrite as ContextMenuContext.tsx applies here if/when
+        it's wired up. */}
     {(actions) ? (
       <Menu placement="bottom" isLazy>
         <MenuButton
@@ -36,7 +40,7 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
           size="sm"
           overflow="hidden"
           textAlign="start"
-          sx={{
+          css={{
             "> span": {
               whiteSpace: "nowrap",
               overflow: "hidden",

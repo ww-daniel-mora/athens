@@ -30,7 +30,7 @@ export const PropertyName = (props: PropertyNameProps) => {
       h="auto"
       size="sm"
       p={0}
-      sx={{
+      css={{
         "svg": {
           pointerEvents: "none",
           transform: "scale(1.1001)", // Prevents the bullet being squished

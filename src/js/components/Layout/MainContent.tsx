@@ -45,7 +45,7 @@ export const MainContent = ({ children, isRightSidebarOpen }) => {
         justifyContent="stretch"
         display="flex"
         overflowY="auto"
-        sx={{
+        css={{
           "--app-header-height": toolbarHeight,
         }}
         animate={{

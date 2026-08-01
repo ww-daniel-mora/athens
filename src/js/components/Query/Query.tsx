@@ -48,7 +48,7 @@ export const QueryRadioMenu = (props) => {
         gridTemplateAreas="'main icon'"
         py={1}
         gap={2}
-        sx={{
+        css={{
           "> span, chakra-button__icon": {
             display: "contents"
           }

@@ -1,7 +1,7 @@
 (ns athens.views.athena
   (:require
     ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
-    ["@chakra-ui/react" :refer [Modal ModalContent ModalOverlay VStack Button IconButton Input HStack Heading Text]]
+    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text]]
     [athens.common.utils :as utils]
     [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
     [athens.patterns     :as patterns]
@@ -148,7 +148,7 @@
               :py 3
               :isActive active?
               :onClick on-click
-              :sx {"span[class*='icon']:last-child" {:ml "auto"
+              :css {"span[class*='icon']:last-child" {:ml "auto"
                                                      :mr "1rem"
                                                      :marginBlock "-0.2rem"
                                                      :alignItems "center"
@@ -198,7 +198,7 @@
                    :borderColor "separator.divider"
                    :p 4
                    :overflowY "auto"
-                   :sx {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
+                   :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
                    :_empty {:display "none"}}
         (doall
           (for [[i x] (map-indexed list recent-items)]
@@ -224,7 +224,7 @@
               :spacing 1
               :p 4
               :overflowY "auto"
-              :sx {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
+              :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
               :_empty {:display "none"}}
    (doall
      (for [[i x] (map-indexed list results)
@@ -294,21 +294,28 @@
                                       :results []})
         search-handler       (create-search-handler state)]
     (fn []
-      [:> Modal {:maxHeight "60vh"
-                 :display "flex"
-                 :scrollBehavior "inside"
-                 :outline "none"
-                 :motionPreset "none"
-                 :closeOnEsc true
-                 :isOpen @athena-open?
-                 :onClose #(dispatch [:athena/toggle])}
-       [:> ModalOverlay]
-       [:> ModalContent {:width "45rem"
-                         :class "athena-modal"
-                         :overflow "hidden"
-                         :backdropFilter "blur(20px)"
-                         :bg "background.vibrancy"
-                         :maxWidth "calc(100vw - 4rem)"}
+      ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange, closeOnEsc ->
+      ;; closeOnEscape. Dialog.Root renders no DOM itself, so the style props Modal used to take
+      ;; directly (maxHeight/display/outline) move onto Dialog.Content, the actual visible
+      ;; surface.
+      [:> (.-Root Dialog) {:scrollBehavior "inside"
+                           :motionPreset   "none"
+                           :closeOnEscape  true
+                           :open           @athena-open?
+                           :onOpenChange   (fn [details]
+                                             (when-not (.-open details)
+                                               (dispatch [:athena/toggle])))}
+       [:> (.-Backdrop Dialog)]
+       [:> (.-Positioner Dialog)
+        [:> (.-Content Dialog) {:maxHeight "60vh"
+                                :display "flex"
+                                :outline "none"
+                                :width "45rem"
+                                :class "athena-modal"
+                                :overflow "hidden"
+                                :backdropFilter "blur(20px)"
+                                :bg "background.vibrancy"
+                                :maxWidth "calc(100vw - 4rem)"}
         [:> Input
          {:type "search"
           :autoComplete "off"
@@ -328,7 +335,7 @@
           :auto-focus true
           :required true
           :_focus {:outline "none"}
-          :sx {"::placeholder" {:color "foreground.secondary"}
+          :css {"::placeholder" {:color "foreground.secondary"}
                "::-webkit-search-cancel-button" {:display "none"}}
           :placeholder "Find or Create Page"
           :on-change   (fn [e] (search-handler (.. e -target -value)))
@@ -351,4 +358,4 @@
                           :onClick #(set! (.-value (getElement "athena-input")) nil)}
            [:> XmarkIcon {:boxSize 6}]])
         [results-el state]
-        [search-results-el @state]]])))
+        [search-results-el @state]]]])))

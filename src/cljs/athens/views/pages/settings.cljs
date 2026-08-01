@@ -157,7 +157,7 @@
                :_first {:borderTop "none"}
                :_notFirst {:borderTop "1px solid"
                            :borderColor "separator.divider"}
-               :sx {"*" {:opacity (if disabled 0.5 1)}}}
+               :css {"*" {:opacity (if disabled 0.5 1)}}}
       children])))
 
 

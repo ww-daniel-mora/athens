@@ -101,7 +101,7 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
     _first={{
       borderTopWidth: 0
     }}
-    sx={{
+    css={{
       "> button.anchor:not([data-active])": {
         color: "foreground.tertiary"
       },

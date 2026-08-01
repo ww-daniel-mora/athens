@@ -6,15 +6,14 @@
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
     ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
     ["/components/ModalInput/ModalInputTrigger" :refer [ModalInputTrigger]]
+    ["/components/utils/SimpleAvatar"            :refer [SimpleAvatar]]
     ["@chakra-ui/react"                         :refer [AvatarGroup
-                                                        Avatar
                                                         Box
-                                                        Divider
+                                                        Separator
                                                         Button
                                                         Badge
                                                         Flex
-                                                        FormControl
-                                                        FormLabel
+                                                        Field
                                                         HStack
                                                         Select
                                                         Text]]
@@ -48,8 +47,8 @@
         allowed-priorities (shared/find-allowed-priorities)
         priority-string    (:block/string priority-block "(())")
         priority-uid       (subs priority-string 2 (- (count priority-string) 2))]
-    [:> FormControl {:display "contents"}
-     [:> FormLabel {:html-for priority-id}
+    [:> (.-Root Field) {:display "contents"}
+     [:> (.-Label Field) {:html-for priority-id}
       "Priority"]
      [:> Box [:> Select {:id          priority-id
                          :value       priority-uid
@@ -130,7 +129,7 @@
             show-created-date? false
             _show-status?      true
             show-due-date?     true]
-        [:> HStack {:spacing                  1
+        [:> HStack {:gap                      1
                     :gridArea                 "content"
                     :borderRadius             "md"
                     :alignItems               "baseline"
@@ -177,7 +176,7 @@
               [:> Flex {:gap 1 :align "center"}
                (when (and show-assignee? assignee)
                  [:> AvatarGroup
-                  [:> Avatar {:size "xs" :name assignee}]])
+                  [:> SimpleAvatar {:size "xs" :name assignee}]])
                (when (and show-due-date? due-date)
                  [:> Text {:fontSize "xs"} due-date])])
 
@@ -185,7 +184,7 @@
             [:> Flex {:gap 1 :align "center"}
              (when (and show-creator? creator)
                [:> AvatarGroup
-                [:> Avatar {:size "xs" :name creator}]])
+                [:> SimpleAvatar {:size "xs" :name creator}]])
              (when (and show-created-date? created-date)
                [:> Text {:fontSize "xs"} created-date])]
             [:> PencilIcon {:color "foreground.secondary"}]]]
@@ -202,14 +201,14 @@
                       :noOfLines 2
                       :color     "foreground.secondary"}
              title]]
-           [:> Divider {:gridColumn "1 / -1"}]
+           [:> Separator {:gridColumn "1 / -1"}]
            [task-priority-view block-uid priority-uid]
            [generic-textarea/generic-textarea-view-for-task-props block-uid assignee-uid ":task/assignee" "Assignee" false false]
            ;; Making assumption that for now we can add due date manually without date-picker.
            [generic-textarea/generic-textarea-view-for-task-props block-uid due-date-uid ":task/due-date" "Due Date" false false]
-           [:> Divider {:gridColumn "1 / -1"}]
+           [:> Separator {:gridColumn "1 / -1"}]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created by"]
-           [:> Flex {:align "center"} [:> Avatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
+           [:> Flex {:align "center"} [:> SimpleAvatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created"]
            [:> Text {:fontSize "sm"} created-date]]]]))))
 
@@ -231,7 +230,7 @@
               :transitionDuration "fast"
               :borderRadius "2px"
               :transitionTimingFunction "ease-in-out"
-              :sx        {"WebkitBoxDecorationBreak" "clone"
+              :css        {"WebkitBoxDecorationBreak" "clone"
                           "&:has(.task-title:hover)"
                           {:textDecoration    "none"
                            :borderBottomColor "transparent"
@@ -245,7 +244,7 @@
                  :whiteSpace "normal"
                  :minWidth "0"
                  :display "inline"
-                 :sx {"WebkitBoxDecorationBreak" "clone"
+                 :css {"WebkitBoxDecorationBreak" "clone"
                       ".block" {"WebkitBoxDecorationBreak" "clone",
                                 :borderBottomWidth "1px"
                                 :borderBottomStyle "solid"

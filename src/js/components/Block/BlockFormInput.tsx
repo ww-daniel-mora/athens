@@ -13,7 +13,7 @@ export const BlockFormInput = ({ children, isMultiline, ...inputProps }) => {
       _focusWithin={{
         shadow: "focus"
       }}
-      sx={{
+      css={{
         ".block-content": {
           gridArea: "unset",
           minHeight: "unset"

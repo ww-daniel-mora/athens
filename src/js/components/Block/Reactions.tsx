@@ -1,8 +1,9 @@
 import {
-  Button, ButtonGroup, Text, Box, Tooltip,
+  Button, ButtonGroup, Text, Box,
 } from "@chakra-ui/react";
 import { formatList } from '@/utils/formatList';
 import { EmojiPickerPopover } from '@/EmojiPicker/EmojiPicker';
+import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 type ReactionId = string;
 type UserId = string;
@@ -27,7 +28,7 @@ const ReactionItem = ({ reaction, onToggleReaction, currentUser }: ReactionItemP
   const isFromCurrentUser: boolean = users.includes(currentUser);
   const tooltipText: string = `${formatList(users) || "Someone"} reacted with ${reactionItem}`
 
-  return <Tooltip label={tooltipText}>
+  return <SimpleTooltip label={tooltipText}>
     <Button
       key={reactionItem}
       display="flex"
@@ -41,7 +42,7 @@ const ReactionItem = ({ reaction, onToggleReaction, currentUser }: ReactionItemP
       <Text transform="scale(1.125)" fontSize="md">{reactionItem}</Text>
       <Text fontSize="xs" color="foreground.secondary">{usersCount < 10 ? usersCount : "9+"}</Text>
     </Button>
-  </Tooltip>
+  </SimpleTooltip>
 }
 
 export const Reactions = ({ reactions, onToggleReaction, currentUser }: ReactionsProps): JSX.Element | null => {
@@ -53,7 +54,7 @@ export const Reactions = ({ reactions, onToggleReaction, currentUser }: Reaction
       gridArea="reactions"
       size="xs"
       mb={1}
-      spacing="-1px"
+      gap="-1px"
       // isAttached={true}
       borderRadius="md"
     >

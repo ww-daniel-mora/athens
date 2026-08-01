@@ -1,15 +1,17 @@
 import * as React from 'react';
-import { Flex, Heading, VStack, IconButton, Box, Collapse, useDisclosure, forwardRef } from '@chakra-ui/react';
+import { Flex, Heading, VStack, IconButton, Box, Collapsible, useDisclosure } from '@chakra-ui/react';
+import { forwardRef } from 'react';
 import { ChevronDownVariableIcon } from '@/Icons/Icons';
 
 const WidgetContext = React.createContext(null)
 
 const useWidget = (props) => {
   const { defaultIsOpen } = props;
-  const { isOpen, onToggle, onClose } = useDisclosure({ defaultIsOpen });
+  // v3's useDisclosure: isOpen -> open, defaultIsOpen -> defaultOpen.
+  const { open, onToggle, onClose } = useDisclosure({ defaultOpen: defaultIsOpen });
 
   return {
-    isOpen, onToggle, onClose
+    isOpen: open, onToggle, onClose
   }
 }
 
@@ -17,7 +19,7 @@ export const Widget = forwardRef((props, ref) => {
   const { children, defaultIsOpen, ...rest } = props;
 
   return (<WidgetContext.Provider value={useWidget({ defaultIsOpen })}>
-    <VStack align="stretch" spacing={0} {...rest} ref={ref}>
+    <VStack align="stretch" gap={0} {...rest} ref={ref}>
       {children}
     </VStack>
   </WidgetContext.Provider>)
@@ -46,11 +48,13 @@ export const WidgetBody = forwardRef(({ children, ...rest }, ref) => {
   const { isOpen } = React.useContext(WidgetContext);
 
   return (
-    <Collapse in={isOpen}>
-      <Box {...rest} ref={ref}>
-        {children}
-      </Box>
-    </Collapse>
+    <Collapsible.Root open={isOpen}>
+      <Collapsible.Content>
+        <Box {...rest} ref={ref}>
+          {children}
+        </Box>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 })
 
@@ -63,15 +67,14 @@ export const WidgetToggle = forwardRef((props, ref) => {
       ref={ref}
       aria-label="Toggle Widget"
       variant="ghost"
-      colorScheme="subtle"
+      colorPalette="subtle"
       size="xs"
-      sx={{
+      css={{
         "svg": {
           transition: "transform 0.2s",
           transform: isOpen ? "rotate(0deg)" : "rotate(180deg)",
         },
       }}
-      icon={<ChevronDownVariableIcon />}
       onClick={() => {
         onToggle();
         if (onClick) {
@@ -81,7 +84,9 @@ export const WidgetToggle = forwardRef((props, ref) => {
         }
       }}
       {...rest}
-    />
+    >
+      <ChevronDownVariableIcon />
+    </IconButton>
   )
 })
 

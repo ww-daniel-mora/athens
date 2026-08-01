@@ -1,6 +1,11 @@
 import React from 'react';
-import { Portal, useDisclosure, AlertDialog, AlertDialogOverlay, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogBody, Button, ButtonGroup } from "@chakra-ui/react"
+import { Portal, Dialog, Button, ButtonGroup } from "@chakra-ui/react"
 
+// v3 has no separate AlertDialog family - it's folded into Dialog with role="alertdialog", and
+// v2's leastDestructiveRef (a ref object) becomes initialFocusEl (a () => element getter, see
+// @zag-js/dialog's DialogProps) - useDisclosure's defaultIsOpen sync dance is also gone, since
+// v3's Dialog.Root just takes open/onOpenChange directly (isOpen here is already externally
+// controlled by the caller, same as before).
 export const Confirmation = ({
   isOpen,
   title,
@@ -12,29 +17,25 @@ export const Confirmation = ({
 }) => {
   const cancelRef = React.useRef();
 
-  const {
-    onClose: onConfirmClose } = useDisclosure({
-      defaultIsOpen: isOpen,
-      onClose: onClose
-    })
-
-  return (<AlertDialog
-    isOpen={isOpen}
-    leastDestructiveRef={cancelRef}
-    onClose={onConfirmClose}
+  return (<Dialog.Root
+    role="alertdialog"
+    open={isOpen}
+    initialFocusEl={() => cancelRef.current}
+    onOpenChange={(details) => { if (!details.open) onClose(); }}
   >
     <Portal>
-      <AlertDialogOverlay>
-        <AlertDialogContent>
+      <Dialog.Backdrop />
+      <Dialog.Positioner>
+        <Dialog.Content>
           {title &&
-            <AlertDialogHeader fontSize='lg' fontWeight='bold'>
+            <Dialog.Header fontSize='lg' fontWeight='bold'>
               {title}
-            </AlertDialogHeader>
+            </Dialog.Header>
           }
-          {message && <AlertDialogBody>
+          {message && <Dialog.Body>
             {message}
-          </AlertDialogBody>}
-          <AlertDialogFooter>
+          </Dialog.Body>}
+          <Dialog.Footer>
             <ButtonGroup>
               <Button
                 ref={cancelRef}
@@ -42,7 +43,7 @@ export const Confirmation = ({
                 {cancelText || 'Cancel'}
               </Button>
               <Button
-                colorScheme="highlight"
+                colorPalette="highlight"
                 onClick={() => {
                   onConfirm();
                   onClose()
@@ -50,9 +51,9 @@ export const Confirmation = ({
                 {confirmText || 'Confirm'}
               </Button>
             </ButtonGroup>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialogOverlay>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog.Positioner>
     </Portal>
-  </AlertDialog>);
+  </Dialog.Root>);
 }

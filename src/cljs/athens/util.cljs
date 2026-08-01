@@ -1,7 +1,7 @@
 (ns athens.util
   (:require
-    ["/theme/theme" :refer [theme]]
-    ["@chakra-ui/react" :refer [createStandaloneToast]]
+    ["@chakra-ui/react" :refer [Toaster]]
+    ["/components/utils/toaster" :refer [toaster]]
     ["textarea-caret" :as getCaretCoordinates]
     [athens.config :as config]
     [athens.web-utils :as web-utils]
@@ -16,9 +16,31 @@
       KeyCodes)))
 
 
-(def toast-container+fn (createStandaloneToast (clj->js {:theme theme})))
-(def ToastContainer (.-ToastContainer toast-container+fn))
-(def toast (.-toast toast-container+fn))
+;; Chakra v3 replaced createStandaloneToast() (a bundled {ToastContainer, toast} pair) with
+;; createToaster (a standalone store, same "works outside/before the ChakraProvider tree"
+;; property) + a separate <Toaster> component that renders it. ToastContainer here is that
+;; renderable component, pre-bound to our toaster instance via a thin wrapper so call sites
+;; (views.cljs's [:> ToastContainer]) don't need to change. toast/create-toast below is the
+;; direct replacement for the old toast fn - same call shape (clj->js {:title ... :status ...}
+;; -> {:title ... :type ...}, see below), just renamed at every call site since "status" isn't
+;; a valid key in v3's toast Options (see @zag-js/toast's Options type - it's "type"). The
+;; toaster store itself lives in components/utils/toaster.ts (not created here) so TSX
+;; components (e.g. AppToolbar's own toasts) can share the same instance/renderer.
+(defn ToastContainer
+  []
+  [:> Toaster {:toaster toaster}])
+
+
+(defn toast
+  "Same call shape as Chakra v2's toast fn: pass a clj->js map with :title/:description/etc.
+  :status is renamed to :type here (v3's field name), so every existing call site (which all
+  use :status, matching the old Chakra v2 API) keeps working unchanged."
+  [opts]
+  (let [status (.-status opts)]
+    (when (some? status)
+      (set! (.-type opts) status)
+      (js-delete opts "status")))
+  (.create toaster opts))
 
 
 ;; embed block
@@ -210,15 +232,27 @@
   (= (get-os) :mac))
 
 
+;; Chakra v3 has no color-mode JS state to sync (useColorMode is gone) - its _dark/_light theme
+;; conditions resolve from a plain .dark/.light CSS class on an ancestor instead (see
+;; @chakra-ui/react's own default conditions: ".dark &" / ":root &, .light &"). Kept alongside
+;; Athens's own pre-existing is-theme-dark/is-theme-light classes (used by Athens's own CSS)
+;; rather than replacing them, so both class systems stay in sync.
+(def ^:private theme-class->color-mode-class
+  {"is-theme-dark"  "dark"
+   "is-theme-light" "light"})
+
+
 (defn app-classes
   ([{:keys [os theme-dark?]}]
-   [(case os
-      :windows "os-windows"
-      :mac "os-mac"
-      :linux "os-linux"
-      "os-linux")
-    "is-web"
-    (if theme-dark? "is-theme-dark" "is-theme-light")]))
+   (let [theme-class (if theme-dark? "is-theme-dark" "is-theme-light")]
+     [(case os
+        :windows "os-windows"
+        :mac "os-mac"
+        :linux "os-linux"
+        "os-linux")
+      "is-web"
+      theme-class
+      (theme-class->color-mode-class theme-class)])))
 
 
 (defn add-body-classes
@@ -232,7 +266,11 @@
   [[from to]]
   (let [cl js/document.body.classList]
     (.add cl to)
-    (.remove cl from)))
+    (.remove cl from)
+    (when-let [color-mode-to (theme-class->color-mode-class to)]
+      (.add cl color-mode-to))
+    (when-let [color-mode-from (theme-class->color-mode-class from)]
+      (.remove cl color-mode-from))))
 
 
 (defn shortcut-key?

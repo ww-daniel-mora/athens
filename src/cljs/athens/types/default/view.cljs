@@ -88,7 +88,7 @@
                   :borderBottomStyle "solid"
                   :borderBottomColor "ref.foreground"
                   :cursor            "alias"
-                  :sx                {"WebkitBoxDecorationBreak" "clone"
+                  :css                {"WebkitBoxDecorationBreak" "clone"
                                       :h1 {:marginBlock 0
                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
                                            :fontSize "inherit"
@@ -193,7 +193,7 @@
                  :pr       1
                  :position "relative"
                  :display  "flex"
-                 :sx       {"> .block-container" {:ml        0
+                 :css       {"> .block-container" {:ml        0
                                                   :flex      1
                                                   :pr        "1.3rem"
                                                   "textarea" {:background "transparent"}}}}

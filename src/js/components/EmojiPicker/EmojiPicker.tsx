@@ -2,17 +2,17 @@ import React from 'react'
 import 'emoji-picker-element';
 import {
   Box,
-  useTheme,
-  useColorMode,
   Button,
-  Popover,
+  PopoverRoot,
   PopoverTrigger,
+  PopoverPositioner,
   Portal,
   PopoverBody,
   PopoverContent,
   useDisclosure,
 } from "@chakra-ui/react";
 import { PlusIcon } from '@/Icons/Icons'
+import { rawSemanticColors, rawSemanticShadows } from '../theme/rawSemanticTokens';
 
 // Workaround for https://github.com/nolanlawson/emoji-picker-element/issues/220
 // Without this, the console gets spammed with uncaught errors when editing blocks.
@@ -34,9 +34,15 @@ interface EmojiPickerProps {
 const colorForMode = (mode, token) => mode === 'light' ? token.default : token._dark;
 
 export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
-  const theme = useTheme()
   const ref = React.useRef(null)
-  const { colorMode } = useColorMode()
+  // v3 has no useColorMode()/useTheme() (see AppToolbar.tsx and theme.js for the same removal) -
+  // colors/shadows read straight from the raw {default, _dark} theme data (unaffected by the
+  // v3 token-shape rewrite, see theme.js's rawSemanticColors/rawSemanticShadows) since this
+  // <emoji-picker> web component sets its own CSS custom properties and never goes through
+  // Chakra's style-prop system. Not reactive to a live theme toggle without a remount, unlike
+  // the old useColorMode()-based version - an accepted minor gap given how rarely that matters
+  // in practice (the picker is closed, not visible, during a theme toggle).
+  const colorMode = (typeof document !== 'undefined' && document.body.classList.contains('dark')) ? 'dark' : 'light';
 
   React.useEffect(() => {
     ref.current.addEventListener('emoji-click', event => {
@@ -45,14 +51,14 @@ export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
     ref.current.skinToneEmoji = '👍'
   }, [])
 
-  const colors = theme.semanticTokens.colors;
-  const shadows = theme.semanticTokens.shadows;
+  const colors = rawSemanticColors;
+  const shadows = rawSemanticShadows;
 
   return <Box
     borderRadius="md"
     overflow="hidden"
     width="max-content"
-    sx={{
+    css={{
       "emoji-picker": {
         "--background": colorForMode(colorMode, colors["background.attic"]), // Background of the entire <emoji-picker>
 
@@ -99,29 +105,31 @@ interface EmojiPickerPopoverProps extends EmojiPickerProps {
 
 export const EmojiPickerPopoverContent = ({ onEmojiSelected, onClose }) => {
   return <Portal>
-    <PopoverContent minWidth="max-content">
-      <PopoverBody p={0} >
-        <EmojiPicker onEmojiSelected={(event) => {
-          onEmojiSelected(event);
-          onClose && onClose();
-        }} />
-      </PopoverBody>
-    </PopoverContent>
+    <PopoverPositioner>
+      <PopoverContent minWidth="max-content">
+        <PopoverBody p={0} >
+          <EmojiPicker onEmojiSelected={(event) => {
+            onEmojiSelected(event);
+            onClose && onClose();
+          }} />
+        </PopoverBody>
+      </PopoverContent>
+    </PopoverPositioner>
   </Portal>
 }
 
 export const EmojiPickerPopover = ({ onEmojiSelected, buttonLabel = <PlusIcon /> }: EmojiPickerPopoverProps) => {
-  const { isOpen, onToggle, onClose } = useDisclosure()
+  const { open, onToggle, onClose } = useDisclosure()
 
-  return <Popover
-    returnFocusOnClose={false}
-    closeOnBlur={false}
-    isOpen={isOpen}
-    onClose={onClose}
+  return <PopoverRoot
+    restoreFocus={false}
+    closeOnInteractOutside={false}
+    open={open}
+    onOpenChange={(details) => { if (!details.open) onClose(); }}
   >
-    <PopoverTrigger>
+    <PopoverTrigger asChild>
       <Button onClick={onToggle}>{buttonLabel}</Button>
     </PopoverTrigger>
     <EmojiPickerPopoverContent onEmojiSelected={onEmojiSelected} onClose={onClose} />
-  </Popover>
+  </PopoverRoot>
 }

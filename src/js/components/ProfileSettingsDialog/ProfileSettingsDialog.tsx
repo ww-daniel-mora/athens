@@ -3,26 +3,20 @@ import { withErrorBoundary } from 'react-error-boundary';
 import { keyframes } from '@emotion/react';
 
 import {
-  Modal,
-  ModalOverlay,
-  ModalFooter,
+  Dialog,
+  CloseButton,
   Center,
   Flex,
   Box,
   ButtonGroup,
-  ModalHeader,
-  ModalCloseButton,
-  ModalContent,
-  ModalBody,
   Text,
-  FormControl,
-  FormHelperText,
+  Field,
   Input,
-  Avatar,
   Button
 } from '@chakra-ui/react';
 
 import { HexColorPicker } from "react-colorful";
+import { SimpleAvatar as Avatar } from '@/utils/SimpleAvatar';
 
 const pulse = keyframes`
   from {
@@ -34,7 +28,7 @@ const pulse = keyframes`
 
 const ColorPickerWrap = ({ children }) => {
   return (<Box
-    sx={{
+    css={{
       ".react-colorful": {
         width: "8.5rem",
         height: "3rem",
@@ -92,58 +86,62 @@ export const _ProfileSettingsDialog = ({
   }
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleClose}
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(details) => { if (!details.open) handleClose(); }}
     >
-      <ModalOverlay />
-      <ModalContent>
-        <ModalHeader>
-          Change how you appear to others
-        </ModalHeader>
-        <ModalCloseButton />
-        <ModalBody>
-          <Center
-            padding="2rem"
-            display="flex"
-            flexDirection="column"
-          >
-            <Avatar
-              name={isValidUsername ? editingUsername : person.username}
-              bg={editingColor}
-            />
-            <Text>{isValidUsername ? editingUsername : person.username}</Text>
-          </Center>
-          <Inputs>
-            <ColorPickerWrap>
-              <HexColorPicker color={editingColor} onChange={setEditingColor} />
-            </ColorPickerWrap>
-            <FormControl>
-              <Input
-                isRequired
-                className={!isValidUsername ? 'is-invalid' : ''}
-                type="name"
-                defaultValue={editingUsername}
-                onChange={handleChangeUsername}
+      <Dialog.Backdrop />
+      <Dialog.Positioner>
+        <Dialog.Content>
+          <Dialog.Header>
+            Change how you appear to others
+          </Dialog.Header>
+          <Dialog.CloseTrigger asChild>
+            <CloseButton />
+          </Dialog.CloseTrigger>
+          <Dialog.Body>
+            <Center
+              padding="2rem"
+              display="flex"
+              flexDirection="column"
+            >
+              <Avatar
+                name={isValidUsername ? editingUsername : person.username}
+                bg={editingColor}
               />
-              <FormHelperText
-                style={{ opacity: isValidUsername ? 0 : 1 }}
-              >At least 2 characters
-              </FormHelperText>
-            </FormControl>
-          </Inputs>
-        </ModalBody>
-        <ModalFooter
-          borderTop="1px solid"
-          borderColor="separator.divider"
-        >
-          <ButtonGroup>
-            <Button onClick={handleClose}>Cancel</Button>
-            <Button isDisabled={!isValidUsername} onClick={() => handleUpdatePerson({ ...person, username: editingUsername, color: editingColor })}>Apply changes</Button>
-          </ButtonGroup>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+              <Text>{isValidUsername ? editingUsername : person.username}</Text>
+            </Center>
+            <Inputs>
+              <ColorPickerWrap>
+                <HexColorPicker color={editingColor} onChange={setEditingColor} />
+              </ColorPickerWrap>
+              <Field.Root>
+                <Input
+                  required
+                  className={!isValidUsername ? 'is-invalid' : ''}
+                  type="name"
+                  defaultValue={editingUsername}
+                  onChange={handleChangeUsername}
+                />
+                <Field.HelperText
+                  style={{ opacity: isValidUsername ? 0 : 1 }}
+                >At least 2 characters
+                </Field.HelperText>
+              </Field.Root>
+            </Inputs>
+          </Dialog.Body>
+          <Dialog.Footer
+            borderTop="1px solid"
+            borderColor="separator.divider"
+          >
+            <ButtonGroup>
+              <Button onClick={handleClose}>Cancel</Button>
+              <Button disabled={!isValidUsername} onClick={() => handleUpdatePerson({ ...person, username: editingUsername, color: editingColor })}>Apply changes</Button>
+            </ButtonGroup>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog.Positioner>
+    </Dialog.Root>
   )
 }
 

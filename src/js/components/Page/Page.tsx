@@ -1,31 +1,96 @@
+import { forwardRef } from 'react';
 import {
   chakra,
-  forwardRef,
-  useMultiStyleConfig,
-  StylesProvider,
-  useStyles,
   Button,
-  Divider,
+  Separator,
   Center,
   Heading,
   Text,
 } from '@chakra-ui/react';
 import { ErrorBoundary } from "react-error-boundary";
 
+// Chakra v3 migration: v2's multi-part component config (useMultiStyleConfig/StylesProvider/
+// useStyles, driven by theme.js's old "Page" component recipe) has no direct v3 equivalent for
+// a custom (non-Chakra-builtin) component - v3's replacement (defineSlotRecipe) is part of the
+// still-deferred theme "components" conversion (see theme.js). Page is always rendered with
+// default size/variant at every real call site (see athens.views.blocks.core/node_page/
+// daily_notes) - not a themeable multi-size/variant component in practice - so the old
+// baseStyle+sizes.lg-merged values (its only ever-active combination) are inlined here as a
+// static style object instead of going through Chakra's recipe system.
+const pageStyles = {
+  container: {
+    display: "flex",
+    flexDirection: "column",
+    alignSelf: "stretch",
+    transitionProperty: "background",
+    transitionTimingFunction: "ease-in-out",
+    transitionDuration: "fast",
+    "--page-left-gutter-width": "1em",
+    "--page-right-gutter-width": "3.5em",
+  },
+  header: {
+    pt: 8,
+    px: 8,
+    position: 'relative',
+    pb: 4,
+    alignItems: "center",
+    fontSize: "md",
+  },
+  headerImage: {
+    marginTop: 4,
+    borderRadius: "md",
+    width: "100%",
+    height: "auto",
+    objectFit: "cover",
+    objectPosition: "center",
+  },
+  overline: {
+    color: "foreground.secondary",
+    fontSize: "sm",
+    fontWeight: "bold",
+    svg: {
+      mr: 1,
+      verticalAlign: "-0.125em",
+    },
+  },
+  title: {
+    gridArea: "title",
+    position: 'relative',
+    overflow: 'visible',
+    whiteSpace: 'pre-line',
+    wordBreak: 'break-word',
+    fontWeight: "bold",
+    flexGrow: 1,
+    margin: 0,
+    fontSize: "3xl",
+  },
+  body: {
+    px: "calc(var(--page-padding) - 1em)",
+    pr: "calc(var(--page-padding) - var(--page-right-gutter-width) + 1.5em)",
+    p: 8,
+    py: 4,
+    fontSize: "md",
+  },
+  footer: {
+    p: "var(--page-padding)",
+    pt: 4,
+    px: 8,
+    pb: 8,
+    fontSize: "md",
+  },
+};
+
 export const Page = forwardRef((props, ref) => {
   const { children, size, variant, colorScheme, ...rest } = props;
-  const styles = useMultiStyleConfig('Page', { size, variant, colorScheme });
 
   return (
     <ErrorBoundary FallbackComponent={() => <Text>I broke</Text>}>
       <chakra.article
         ref={ref}
-        __css={styles.container}
+        __css={pageStyles.container}
         {...rest}
       >
-        <StylesProvider value={styles}>
-          {children}
-        </StylesProvider>
+        {children}
       </chakra.article>
     </ErrorBoundary>
   );
@@ -33,12 +98,11 @@ export const Page = forwardRef((props, ref) => {
 
 export const PageHeader = forwardRef((props, ref) => {
   const { children, ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.header
       ref={ref}
-      __css={styles.header}
+      __css={pageStyles.header}
       {...rest}
     >
       {children}
@@ -48,12 +112,11 @@ export const PageHeader = forwardRef((props, ref) => {
 
 export const PageTitle = forwardRef((props, ref) => {
   const { children, ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.h1
       ref={ref}
-      __css={styles.title}
+      __css={pageStyles.title}
       {...rest}
     >
       {children}
@@ -63,12 +126,11 @@ export const PageTitle = forwardRef((props, ref) => {
 
 export const PageOverline = forwardRef((props, ref) => {
   const { children, ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.span
       ref={ref}
-      __css={styles.overline}
+      __css={pageStyles.overline}
       {...rest}
     >
       {children}
@@ -78,13 +140,12 @@ export const PageOverline = forwardRef((props, ref) => {
 
 export const PageHeaderImage = forwardRef((props, ref) => {
   const { ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.div ref={ref} display="grid">
       <chakra.img
         __css={{
-          ...styles.headerImage,
+          ...pageStyles.headerImage,
           gridArea: '1 / 1',
           filter: 'blur(2vmin)',
           opacity: 0.5,
@@ -95,7 +156,7 @@ export const PageHeaderImage = forwardRef((props, ref) => {
       <chakra.img
         ref={ref}
         __css={{
-          ...styles.headerImage,
+          ...pageStyles.headerImage,
           gridArea: '1 / 1',
         }}
         shadow="page"
@@ -107,12 +168,11 @@ export const PageHeaderImage = forwardRef((props, ref) => {
 
 export const PageBody = forwardRef((props, ref) => {
   const { children, ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.main
       ref={ref}
-      __css={styles.body}
+      __css={pageStyles.body}
       {...rest}
     >
       {children}
@@ -122,12 +182,11 @@ export const PageBody = forwardRef((props, ref) => {
 
 export const PageFooter = forwardRef((props, ref) => {
   const { children, ...rest } = props;
-  const styles = useStyles();
 
   return (
     <chakra.footer
       ref={ref}
-      __css={styles.footer}
+      __css={pageStyles.footer}
       {...rest}
     >
       {children}
@@ -142,13 +201,11 @@ export const PageNotFound = ({ title, onClickHome, children }) => {
     {onClickHome
       ? <Button onClick={onClickHome}>Return home</Button>
       : <Button as="a" href="/">Return home</Button>}
-    {children && (<><Divider /> children</>)}
+    {children && (<><Separator /> children</>)}
   </Center>
 }
 
 export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref) => {
-  const style = useStyles();
-
   return (<chakra.h1
     ref={ref}
     className={[
@@ -156,7 +213,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
       isEditing && 'is-editing',
     ].filter(Boolean).join(' ')}
     __css={{
-      ...style.title,
+      ...pageStyles.title,
       background: "var(--block-surface-color)",
       display: "grid",
       gridTemplateAreas: "'main'",

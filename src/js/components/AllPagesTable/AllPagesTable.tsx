@@ -119,7 +119,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     alignSelf="stretch"
     height="var(--app-height)"
     px={4}
-    sx={{
+    css={{
       "--margin-top": "2rem",
       "--thead-height": "8rem",
       "--child-width": "75rem",
@@ -128,7 +128,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
   >
     <Table variant="striped"
       height="var(--app-height)"
-      sx={{
+      css={{
         "tr > *:nth-of-type(1)": {
           flex: "0 0 calc(100% - 39rem)"
         },
@@ -189,7 +189,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         width="100%"
         height="calc(var(--app-height) - var(--thead-height))"
         ref={containerRef}
-        sx={{
+        css={{
           // target the container that renders the row items
           "> div > div": {
             display: "flex",

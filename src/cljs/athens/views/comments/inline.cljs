@@ -3,8 +3,9 @@
     ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
+    ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
-    ["@chakra-ui/react"              :refer [MenuGroup MenuItem AvatarGroup Button Box MenuDivider Text VStack Avatar HStack Badge]]
+    ["@chakra-ui/react"              :refer [MenuGroup MenuItem AvatarGroup Button Box MenuDivider Text VStack HStack Badge]]
     [athens.common-events            :as common-events]
     [athens.common-events.graph.ops  :as graph-ops]
     [athens.common.logging           :as log]
@@ -104,10 +105,10 @@
          (when-not is-followup?
            [:> HStack {:gridArea   "byline"
                        :alignItems "center"
-                       :spacing 2
+                       :gap 2
                        :lineHeight 1.25}
             [:<>
-             [:> Avatar {:name author :color "#fff" :size "xs"}]
+             [:> SimpleAvatar {:name author :color "#fff" :size "xs"}]
              [:> Text {:fontWeight "bold"
                        :fontSize   "sm"
                        :noOfLines  0}
@@ -130,7 +131,7 @@
                   :fontSize "sm"
                   ;; :py 1
                   ;; :ml 1
-                  :sx {"> *" {:lineHeight 1.5}}}
+                  :css {"> *" {:lineHeight 1.5}}}
           ;; In future this should be rendered differently for reply type and ref-type
           (if-not @is-editing
             [:<>
@@ -201,7 +202,7 @@
                 :leftIcon      (if @hide?
                                  (r/as-element [:> ChevronRightIcon {:ml 1}])
                                  (r/as-element [:> ChevronDownIcon {:ml 1}]))
-                :sx {":after" {:content "''"
+                :css {":after" {:content "''"
                                :opacity (if @hide? 0 0)
                                :position "absolute"
                                :bottom 0
@@ -216,7 +217,7 @@
                  {:bg "transparent"
                   :borderColor        "transparent"}))
    [:> HStack
-    [:> AvatarGroup [:> Avatar {:size "xs" :name (:author last-comment)}]]
+    [:> AvatarGroup [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]]
     [:> Text (str num-comments " comments")]
     [:> Text {:color "foreground.tertiary"}
      (timeAgo (:time last-comment))]]])
@@ -248,7 +249,7 @@
                         :borderStyle "solid"
                         :borderColor "separator.border"
                         :overflow "hidden"
-                        :spacing 0
+                        :gap 0
                         :borderRadius "md"
                         :align "stretch"}
                        (when @hide?
@@ -307,7 +308,7 @@
                          :transitionTimingFunction "ease-in-out"
                          :transitionProperty       "common"
                          :transitionDuration       "fast"
-                         :sx                       {".block-content" {:p 1}}
+                         :css                       {".block-content" {:p 1}}
                          :shadow                   "focusPlaceholder"
                          :_focusWithin             {:shadow "focus"}}
                  [editor/block-editor block-o state-hooks]])])])))))

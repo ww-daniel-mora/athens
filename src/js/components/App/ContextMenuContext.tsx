@@ -1,4 +1,4 @@
-import { Box, Menu, MenuButton, MenuList, Portal, useOutsideClick } from "@chakra-ui/react";
+import { Menu, Portal } from "@chakra-ui/react";
 import * as React from "react";
 
 export const ContextMenuContext = React.createContext(null);
@@ -132,18 +132,6 @@ const useContextMenuState = () => {
   };
 }
 
-const MenuSource = ({ position }) => {
-  return <Box
-    as={MenuButton}
-    position="fixed"
-    visibility="hidden"
-    top={position.top + 'px'}
-    left={position.left + 'px'}
-    width={position.width + 'px'}
-    height={position.height + 'px'}
-  />;
-}
-
 export const ContextMenuProvider = ({ children }) => {
   const contextMenuState = useContextMenuState();
 
@@ -171,24 +159,30 @@ export const ContextMenuProvider = ({ children }) => {
   return (
     <ContextMenuContext.Provider value={contextMenuState}>
       {children}
-      <Menu
-        isOpen={isContextMenuOpen}
-        onClose={onCloseMenu}
-        offset={[0, 0]}
+      {/* v3's Menu is a compound API (Root/Positioner/Content) built on Ark's menu machine,
+          which has native anchorPoint positioning - this replaces v2's MenuSource hack (an
+          invisible MenuButton-styled Box placed at the click position purely to give the old
+          floating-ui anchor something DOM-shaped to measure). */}
+      <Menu.Root
+        open={isContextMenuOpen}
+        onOpenChange={(details) => { if (!details.open) onCloseMenu(); }}
+        anchorPoint={{ x: contextMenuPosition.left, y: contextMenuPosition.top }}
+        positioning={{ offset: { mainAxis: 0, crossAxis: 0 } }}
       >
         <Portal>
-          <MenuSource position={contextMenuPosition} />
-          <MenuList className="app-context-menu" ref={menuRef}>
-            {contextMenuComponents.map((Child, index) => {
-              if (typeof Child === "function") {
-                return <Child key={index} />
-              } else {
-                return <React.Fragment key={index}>{Child}</React.Fragment>;
-              }
-            })}
-          </MenuList>
+          <Menu.Positioner>
+            <Menu.Content className="app-context-menu" ref={menuRef}>
+              {contextMenuComponents.map((Child, index) => {
+                if (typeof Child === "function") {
+                  return <Child key={index} />
+                } else {
+                  return <React.Fragment key={index}>{Child}</React.Fragment>;
+                }
+              })}
+            </Menu.Content>
+          </Menu.Positioner>
         </Portal>
-      </Menu>
+      </Menu.Root>
     </ContextMenuContext.Provider>
   );
 }

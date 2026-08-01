@@ -12,32 +12,28 @@ import {
 import {
   Portal,
   Menu,
-  MenuButton,
-  MenuItem,
-  MenuList,
-  Tooltip,
   Box,
   Flex,
   Spacer,
   IconButton,
   ButtonGroup,
-  useColorMode,
   useMediaQuery,
   ButtonGroupProps,
-  useToast,
 } from '@chakra-ui/react';
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "@/Layout/useLayoutState";
 import { LocationIndicator } from './components/LocationIndicator';
 import { reusableToast } from '@/utils/reusableToast';
+import { toaster } from '@/utils/toaster';
+import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 interface ToolbarButtonGroupProps extends ButtonGroupProps {
   key: string
 }
 
 const ToolbarButtonGroup = (props: ToolbarButtonGroupProps) => <ButtonGroup
-  as={motion.div} variant="ghost" colorScheme="subtle" size="sm" {...props} />
+  as={motion.div} variant="ghost" colorPalette="subtle" size="sm" {...props} />
 
 export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   /**
@@ -87,31 +83,42 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const secondaryToolbarItems = (items) => {
   return <ToolbarButtonGroup key="secondary-items">
-    {items.filter(x => !!x).map((item) => <Tooltip closeOnMouseDown label={item.label} key={item.label}>
-      <IconButton key={item.label} aria-label={item.label} isActive={item.isActive} onClick={item.onClick} icon={item.icon} />
-    </Tooltip>)}
+    {items.filter(x => !!x).map((item) => <SimpleTooltip label={item.label} key={item.label}>
+      <IconButton key={item.label} aria-label={item.label} data-active={item.isActive || undefined} onClick={item.onClick}>
+        {item.icon}
+      </IconButton>
+    </SimpleTooltip>)}
   </ToolbarButtonGroup>
 }
 
+// v3's Menu is a compound API (Root/Trigger/Positioner/Content/Item) - the old render-prop
+// `{({isOpen}) => ...}` form (used only to reflect open state onto the trigger icon) has no
+// direct replacement, since Menu.Root's open state isn't otherwise readable without a
+// controlled `open`/`onOpenChange` pair, which this call site never needed before - dropped in
+// favor of just letting the trigger use its default (unstyled-for-open) appearance.
 const secondaryToolbarOverflowMenu = (items) => {
-  return <Menu>
-    {({ isOpen }) => <>
-      <IconButton as={MenuButton} aria-label="Menu" isActive={isOpen} icon={<EllipsisHorizontalCircleIcon />} />
-      <Portal>
-        <MenuList>
-          {items.filter(x => !!x).map((item) => (<MenuItem
+  return <Menu.Root>
+    <Menu.Trigger asChild>
+      <IconButton aria-label="Menu">
+        <EllipsisHorizontalCircleIcon />
+      </IconButton>
+    </Menu.Trigger>
+    <Portal>
+      <Menu.Positioner>
+        <Menu.Content>
+          {items.filter(x => !!x).map((item) => (<Menu.Item
             key={item.label}
+            value={item.label}
             onClick={item.onClick}
-            icon={item.icon}
           >
+            {item.icon}
             {item.label}
-          </MenuItem>
+          </Menu.Item>
           ))}
-        </MenuList>
-      </Portal>
-    </>
-    }
-  </Menu>
+        </Menu.Content>
+      </Menu.Positioner>
+    </Portal>
+  </Menu.Root>
 }
 
 export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
@@ -131,7 +138,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     presenceDetails,
   } = props;
 
-  const { colorMode, toggleColorMode } = useColorMode();
   const [canShowFullSecondaryMenu] = useMediaQuery('(min-width: 900px)');
   const {
     toolbarRef,
@@ -139,19 +145,13 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     mainSidebarWidth,
     isScrolledPastTitle,
   } = React.useContext(LayoutContext);
-  const toast = useToast();
   const commentsToggleToastRef = React.useRef(null);
   const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
 
-  // If the workspace color mode doesn't match
-  // the chakra color mode, update the chakra color mode
-  React.useEffect(() => {
-    if (isThemeDark && colorMode !== 'dark') {
-      toggleColorMode()
-    } else if (!isThemeDark && colorMode !== 'light') {
-      toggleColorMode()
-    }
-  }, [isThemeDark, toggleColorMode]);
+  // v3 has no Chakra-internal color mode to sync (useColorMode is gone) - _dark/_light theme
+  // conditions now resolve from a plain .dark/.light CSS class instead, which
+  // athens.util/app-classes already applies based on the same isThemeDark source of truth (see
+  // MODERNIZATION_LEARNINGS.md's Phase G entry), so this sync effect has nothing left to do.
 
   const secondaryTools = [
     handleClickComments && {
@@ -159,19 +159,20 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       onClick: () => {
         if (isShowComments) {
           handleClickComments();
-          reusableToast(toast, commentsToggleToastRef, {
+          // v3's toaster has no per-toast position override (position is fixed per-toaster at
+          // creation, see components/utils/toaster.ts) - this toast now appears at the shared
+          // toaster's placement instead of top-right, a known, accepted visual gap.
+          reusableToast(toaster, commentsToggleToastRef, {
             title: "Comments hidden",
-            status: "info",
+            type: "info",
             duration: 5000,
-            position: "top-right"
           });
 
         } else {
           handleClickComments();
-          reusableToast(toast, commentsToggleToastRef, {
+          reusableToast(toaster, commentsToggleToastRef, {
             title: "Comments shown",
             duration: 5000,
-            position: "top-right"
           });
 
         }
@@ -288,7 +289,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       zIndex={2}
       bottom="auto"
       className="toolbar"
-      sx={{
+      css={{
         WebkitAppRegion: "drag",
         "button, a": {
           WebkitAppRegion: "no-drag"

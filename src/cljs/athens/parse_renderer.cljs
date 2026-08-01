@@ -47,7 +47,7 @@
   []
   (let [this (r/current-component)]
     (into [:> Box {:as "span"
-                   :sx {".link" {:color "link"
+                   :css {".link" {:color "link"
                                  :borderRadius "1px"
                                  :cursor "pointer"
                                  :minWidth "0"

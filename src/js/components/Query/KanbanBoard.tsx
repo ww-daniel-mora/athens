@@ -1,5 +1,5 @@
-import React from 'react';
-import { forwardRef, VStack, HStack, Box, Heading, MenuGroup, MenuItem, useMergeRefs } from '@chakra-ui/react';
+import React, { forwardRef } from 'react';
+import { VStack, HStack, Box, Heading, MenuGroup, MenuItem, mergeRefs } from '@chakra-ui/react';
 import { PlusIcon } from '@/Icons/Icons';
 import { useOverflowBox } from '@/hooks/useOverflowShadow';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
@@ -9,9 +9,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
   const innerRef = React.useRef();
-  const boxRef = useMergeRefs(innerRef, ref);
+  const boxRef = mergeRefs(innerRef, ref);
   const isMenuOpen = getIsMenuOpen(innerRef);
 
+  // TODO(Phase G follow-up): MenuGroup/MenuItem/the icon prop are v2 Menu API, only rendered
+  // lazily on right-click (not caught by an automated boot-check) - needs the same Menu.Root/
+  // Menu.ItemGroup/Menu.Item compound-API rewrite as ContextMenuContext.tsx, which owns the
+  // actual Menu.Root this gets composed into.
   const Menu = React.memo(() => {
     return <MenuGroup title="Card">
       <MenuItem icon={<PlusIcon />}>Open in right sidebar</MenuItem>
@@ -102,7 +106,7 @@ export const KanbanColumn = forwardRef((props, ref) => {
       }}
     >
       <VStack
-        spacing="2px"
+        gap="2px"
         minHeight="calc(3em + 3.375em)" // height of a card plus height of the col header
         overflowY="auto"
         align="stretch"
@@ -173,7 +177,7 @@ export const KanbanSwimlane = forwardRef((props, ref) => {
       ref={ref}
       align="stretch"
       borderRadius="lg"
-      spacing={3}
+      gap={3}
       maxHeight="700px"
       flex="1 1 100%"
       position="relative"
@@ -185,7 +189,7 @@ export const KanbanSwimlane = forwardRef((props, ref) => {
         borderRadius: "inherit",
         boxShadow: shadow
       }}
-      sx={{
+      css={{
         "WebkitOverflowScrolling": "touch",
       }}
       {...laneProps}
@@ -200,7 +204,7 @@ export const KanbanSwimlane = forwardRef((props, ref) => {
       </Heading>
       <HStack
         flex="1 1 100%"
-        spacing={2}
+        gap={2}
         alignItems="stretch"
         justify="stretch"
         px={innerHPadding}
@@ -222,7 +226,7 @@ export const KanbanBoard = forwardRef((props, ref) => {
     <VStack
       ref={ref}
       align="stretch"
-      spacing={2}
+      gap={2}
       py={2}
     >
       {children}

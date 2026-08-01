@@ -108,7 +108,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
       position="relative"
       spacing={0}
       mx={4}
-      sx={{
+      css={{
         "--page-padding": "0rem",
         "--page-left-gutter-width": "1em",
         "--page-right-gutter-width": "3em",
@@ -185,7 +185,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
         unmountOnExit
         zIndex={1}
         px={4}
-        sx={{
+        css={{
           // HACK: Gentle hack to create padding
           // within the collapse container, only
           // when open

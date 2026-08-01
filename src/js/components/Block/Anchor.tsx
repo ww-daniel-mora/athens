@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { IconButton, useMergeRefs } from '@chakra-ui/react';
+import { IconButton, mergeRefs } from '@chakra-ui/react';
 import { ColonIcon, BulletIcon, DashIcon } from '@/Icons/Icons';
 
 const ANCHORS = {
@@ -28,22 +28,22 @@ export interface AnchorProps extends ButtonProps {
 export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
 
   const { isClosedWithChildren,
-    anchorElement,
+    anchorElement = "bullet",
     shouldShowDebugDetails,
     uidSanitizedBlock,
     ...buttonProps
   } = props;
   const innerRef = React.useRef(null);
-  const refs = useMergeRefs(innerRef, ref);
+  const refs = mergeRefs(innerRef, ref);
 
   return <IconButton
     className={['anchor', isClosedWithChildren && 'closed-with-children'].filter(Boolean).join(' ')}
     ref={refs}
     aria-label="Block anchor"
-    colorScheme="subtle"
+    colorPalette="subtle"
     variant="ghost"
     size="sm"
-    sx={{
+    css={{
       gridArea: "anchor",
       flexShrink: 0,
       position: 'relative',
@@ -90,7 +90,3 @@ export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
     {ANCHORS[anchorElement] ? ANCHORS[anchorElement] : anchorElement}
   </IconButton>
 });
-
-Anchor.defaultProps = {
-  anchorElement: "bullet"
-}

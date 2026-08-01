@@ -1,7 +1,9 @@
 (ns athens.self-hosted.presence.views
   (:require
     ["/components/PresenceDetails/PresenceDetails" :refer [PresenceDetails]]
-    ["@chakra-ui/react" :refer [Avatar AvatarGroup Tooltip]]
+    ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
+    ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
+    ["@chakra-ui/react" :refer [AvatarGroup]]
     [athens.router :as router]
     [athens.self-hosted.presence.events]
     [athens.self-hosted.presence.fx]
@@ -100,10 +102,10 @@
   (let [users (rf/subscribe [:presence/has-presence (util/embed-uid->original-uid uid)])]
     (when (seq @users)
       (into
-        [:> Tooltip {:label (->> @users (map user->person)
-                                 (remove nil?)
-                                 (map (fn [person] (:username person)))
-                                 (str/join ", "))}
+        [:> SimpleTooltip {:label (->> @users (map user->person)
+                                       (remove nil?)
+                                       (map (fn [person] (:username person)))
+                                       (str/join ", "))}
          [:> AvatarGroup {:max 1
                           :zIndex 2
                           :className "inline-presence"
@@ -113,7 +115,7 @@
                (map user->person)
                (remove nil?)
                (map (fn [{:keys [personId] :as person}]
-                      [:> Avatar {:key personId
-                                  :bg (:color person)
-                                  :name (:username person)}])))]]))))
+                      [:> SimpleAvatar {:key personId
+                                        :bg (:color person)
+                                        :name (:username person)}])))]]))))
 

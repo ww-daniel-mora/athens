@@ -2,15 +2,28 @@
 import React from 'react';
 import {
   Box,
-  Popover,
+  PopoverRoot,
   Button,
   PopoverTrigger,
-  useOutsideClick,
+  PopoverPositioner,
   PopoverContent,
   Portal,
   ButtonProps
 } from '@chakra-ui/react';
 import getCaretCoordinates from 'textarea-caret';
+
+// v3 removed useOutsideClick - closest equivalent is a manually-attached document listener,
+// checking the ref the same way the old hook did internally.
+const useOutsideClick = ({ ref, handler }) => {
+  React.useEffect(() => {
+    const listener = (event) => {
+      if (!ref.current || ref.current.contains(event.target)) return;
+      handler();
+    };
+    document.addEventListener('mousedown', listener);
+    return () => document.removeEventListener('mousedown', listener);
+  }, [ref, handler]);
+}
 
 const getCaretPositionFromKeyDownEvent = (event) => {
   if (event?.target) {
@@ -60,7 +73,7 @@ export const AutocompleteButton = (props: ButtonProps) => {
       display="inline-block"
       textAlign="left"
       justifyContent="flex-start"
-      isActive={isActive}
+      data-active={isActive || undefined}
       textOverflow="ellipsis"
       whiteSpace="nowrap"
       fontWeight="normal"
@@ -103,17 +116,15 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
   }
 
   return (
-    <Popover
-      isOpen={isOpen}
-      placement="bottom-start"
-      isLazy
-      offset={[0, 0]}
+    <PopoverRoot
+      open={isOpen}
+      positioning={{ placement: "bottom-start", offset: { mainAxis: 0, crossAxis: 0 } }}
       size="sm"
-      returnFocusOnClose={false}
-      closeOnBlur={false}
+      restoreFocus={false}
+      closeOnInteractOutside={false}
       autoFocus={false}
     >
-      <PopoverTrigger>
+      <PopoverTrigger asChild>
         <Box
           bg="red"
           visibility="hidden"
@@ -127,19 +138,21 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
         </Box>
       </PopoverTrigger>
       <Portal>
-        <PopoverContent
-          shadow="menu"
-          bg="background.vibrancy"
-          borderColor="separator.divider"
-          backdropFilter="blur(20px)"
-          maxWidth="max-content"
-          ref={menuRef}
-          p={0}
-          overflow="auto"
-          maxHeight={`calc(var(--app-height) - 2rem - 2rem - ${menuPosition?.top || 0}px)`}
-        >
-          {children}
-        </PopoverContent>
+        <PopoverPositioner>
+          <PopoverContent
+            shadow="menu"
+            bg="background.vibrancy"
+            borderColor="separator.divider"
+            backdropFilter="blur(20px)"
+            maxWidth="max-content"
+            ref={menuRef}
+            p={0}
+            overflow="auto"
+            maxHeight={`calc(var(--app-height) - 2rem - 2rem - ${menuPosition?.top || 0}px)`}
+          >
+            {children}
+          </PopoverContent>
+        </PopoverPositioner>
       </Portal>
-    </Popover>)
+    </PopoverRoot>)
 }

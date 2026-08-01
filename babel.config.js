@@ -63,9 +63,14 @@ module.exports = {
     ["@babel/proposal-object-rest-spread"],
     // Import helpers from @babel/runtime instead of duplicating them everywhere.
     "@babel/plugin-transform-runtime",
-    // Better debug information for styled components.
+    // Better debug information for styled components. cssProp is disabled - it's a
+    // babel-plugin-styled-components feature (on by default) that intercepts any `css={...}`
+    // JSX prop and rewrites it into a styled-components import, which collides with Chakra v3's
+    // own native `css` prop (Panda-CSS's escape hatch, the `sx` prop's v3 replacement - see
+    // MODERNIZATION_LEARNINGS.md's Phase G entry). styled-components itself was never a real
+    // dependency here; this plugin is kept only for its displayName/componentId debug output.
     // https://styled-components.com/docs/tooling#babel-plugin
-    "babel-plugin-styled-components"
+    ["babel-plugin-styled-components", {cssProp: false}]
   ],
   // Do not apply this babel config to node_modules.
   // Shadow-CLJS also runs babel over node_modules and we don't want this
