@@ -204,3 +204,61 @@ Phase B is now **done** — every item planned for it has landed with its
 required verification. Next up: Phase D (shadow-cljs 3.4.11), which also
 picks up the deferred ClojureScript bump and the parked Phase C (nrepl)
 work depends on.
+
+---
+
+## Phase D — shadow-cljs 2.28.23 → 3.4.11, ClojureScript → 1.12.145 (DONE, 2026-08-01)
+
+Fixed the exact half-applied npm/JVM pairing the plan's Context section
+already named as a first-pass failure mode: `deps.edn`'s Maven coordinate
+had reached `2.28.23` but `package.json`'s npm `"shadow-cljs"` was still
+`2.19.5` — 9 minor versions behind, frozen since the original 2022-era
+pass. Bumped together in one commit (e22240f9), along with the
+ClojureScript bump deferred from Phase B (its Closure Compiler classpath
+collision with shadow-cljs 2.28.23 is exactly what Phase D exists to fix —
+`clojure -Stree | grep -i closure` now resolves to a single version,
+`v20250820`, confirming it).
+
+Prerequisites checked before touching anything: Java version (shadow-cljs
+3.x's Closure Compiler bump needs 21+; this machine runs 25, fine) and
+`shadow-cljs.edn`'s config against the full 2.28→3.4 changelog span
+(fetched from the project's own `CHANGELOG.md`, not assumed) — already
+uses `:npm-deps {:install false}` (manual install), so v3.4.1's removal of
+automatic npm-deps installation doesn't apply here; `:http-root`/
+`:http-port` under `:devtools` are stable public API across v3.4.0's
+internal undertow→shadow-http swap.
+
+Verified: backend suite green, full rebuild clean (1892 files; 3 new but
+benign `:undeclared-var` warnings confined to ClojureScript's own
+`cljs/analyzer/api.cljc`, not Athens source), 3x `playwright-boot-check.mjs`
+matching the established baseline exactly, and — critically for unblocking
+Phase C — shadow-cljs's own embedded nREPL confirmed with an actual live
+eval over a raw bencode socket (`(+ 1 2 3)` → `6`), not just "port is
+open."
+
+**Real, separate finding surfaced while attempting the plan's "full
+test/e2e suite" verification step**: the e2e boot test has nothing to do
+with this bump and fails for an unrelated, pre-existing reason. The
+password-login feature (`AUTH_DESIGN.md` Stages 2–5, all landed on this
+branch *before* any modernization-plan work started —
+`e3508bba`..`90b9e020`) changed app boot to require an authenticated user
+session. Neither `test/e2e`'s Playwright fixtures nor this session's own
+`isolated-backend.sh`-based verification flow create or log in a user, so
+the nav selector (`[aria-label="Show navigation"]`) never appears — every
+`playwright-boot-check.mjs` run throughout Phase B and D hit this same
+401-then-no-nav pattern, confirmed unchanged across every dependency
+combination tested (including a fully-reverted baseline). The `e2e` job in
+`.github/workflows/build.yml` is currently enabled, not commented out, so
+this has very likely been silently red on every CI push since Stage 5
+(`0e47e627`) landed. Out of scope to fix as part of dependency
+modernization, but a real, user-facing gap worth separate attention — see
+Serena memory `modernization/e2e-broken-since-auth-feature`.
+
+Given that, **the practical verification bar used for this phase (and
+going forward until the e2e/auth gap is addressed) is "zero new
+console/page errors vs. the established pre-existing baseline,"** not the
+plan's literal "nav appears" bar — the latter is currently unreachable for
+*any* commit on this branch, not just ones touched by this pass.
+
+Phase C (nrepl/cider-nrepl root-cause) is next, now that its prerequisite
+(shadow-cljs 3.4.11, with a confirmed-working embedded nREPL) is in place.
