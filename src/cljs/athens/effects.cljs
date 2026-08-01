@@ -1,6 +1,7 @@
 (ns athens.effects
   (:require
     [athens.async                :as async]
+    [athens.autosize             :as autosize]
     [athens.common-db            :as common-db]
     [athens.common-events.schema :as schema]
     [athens.common.logging       :as log]
@@ -60,19 +61,57 @@
                    (swap! timers dissoc id))))))
 
 
-;; Using DOM, focus the target block.
-;; There can actually be multiple elements with the same #editable-uid-UID HTML id
-;; The same unique datascript block can be rendered multiple times: node-page, right sidebar, linked/unlinked references
-;; In this case, find the all the potential HTML blocks with that uid. The one that shares the same closest ancestor as the
-;; activeElement (where the text caret is before the new focus happens), is the container of the block to focus on.
+;; Focus the target block's textarea.
+;; There can actually be multiple elements with the same #editable-uid-UID HTML id -
+;; the same unique datascript block can be rendered multiple times: node-page, right
+;; sidebar, linked/unlinked references. athens.autosize's node registry (last-mounted
+;; wins per id) resolves this the same way document.querySelector('#id') effectively
+;; did before (both just pick one candidate, neither actually implements "closest
+;; ancestor to the currently active element" despite an earlier version of this
+;; comment describing that as the intent - it was never actually built).
 
 ;; If an index is passed, set cursor to that index.
 
+;; Previously found the target via a raw document.querySelector wrapped in a blind
+;; 100ms setTimeout, to paper over the target's textarea sometimes not existing yet
+;; (e.g. right after Enter creates a new block) - this stopped being reliable under
+;; React 19/Reagent 2.0 (the *previous* editing block's textarea was observed staying
+;; stuck in the DOM instead of reverting - see DEPENDENCY_MODERNIZATION_PLAN.md Phase
+;; F), since a fixed delay is either too short (race) or an arbitrary tax on every
+;; keystroke navigation. Now looks the target up in athens.autosize's registry
+;; (populated synchronously by each textarea's own :ref callback) and, only if it
+;; genuinely isn't mounted yet, retries on the next animation frame instead of
+;; guessing a delay - resolves as soon as React actually commits the target, never
+;; later.
+
 ;; TODO: some issues
 ;; - auto-focus on textarea
-;; - searching for common-ancestor on inside of setTimeout vs outside
-;;   - element sometimes hasn't been created yet (enter), sometimes has been just destroyed (backspace)
 ;; - uid sometimes nil
+
+(defn- editing-target-node
+  [uid]
+  (let [[uid embed-id] (db/uid-and-embed-id uid)
+        html-id        (str "editable-uid-" uid)]
+    (if embed-id
+      (or
+        ;; find exact embed block
+        (autosize/registered-node (str html-id "-embed-" embed-id))
+        ;; find embedded that starts with current html id (embed id changed due to re-render)
+        (autosize/registered-node-with-prefix (str html-id "-embed-")))
+      ;; take default
+      (autosize/registered-node html-id))))
+
+
+(defn- focus-editing-target!
+  [uid index attempts-left]
+  (if-let [el (editing-target-node uid)]
+    (do
+      (.focus el)
+      (when index
+        (setCursorPosition el index)))
+    (when (pos? attempts-left)
+      (js/requestAnimationFrame #(focus-editing-target! uid index (dec attempts-left))))))
+
 
 (rf/reg-fx
   :editing/focus
@@ -87,23 +126,9 @@
       (if (nil? uid)
         (when-let [active-el (.-activeElement js/document)]
           (.blur active-el))
-        (js/setTimeout (fn []
-                         (let [[uid embed-id]  (db/uid-and-embed-id uid)
-                               html-id         (str "editable-uid-" uid)
-                               el              (js/document.querySelector
-                                                 (if embed-id
-                                                   (or
-                                                     ;; find exact embed block
-                                                     (str "textarea[id='" html-id "-embed-" embed-id "']")
-                                                     ;; find embedded that starts with current html id (embed id changed due to re-render)
-                                                     (str "textarea[id^='" html-id "-embed-']"))
-                                                   ;; take default
-                                                   (str "#" html-id)))]
-                           (when el
-                             (.focus el)
-                             (when editing-index
-                               (setCursorPosition el editing-index)))))
-                       100)))))
+        ;; 10 animation frames (~166ms at 60fps) - a similar total budget to the old
+        ;; 100ms setTimeout, but polled and resolved as soon as the target mounts.
+        (focus-editing-target! uid editing-index 10)))))
 
 
 ;; todo(abhinav)
