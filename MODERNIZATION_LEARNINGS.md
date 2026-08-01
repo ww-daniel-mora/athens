@@ -65,3 +65,142 @@ these commits haven't been pushed yet.
 8 commits, each independently revertable: checkout, cache, artifact pair,
 docker family, vercel-action, setup-java+setup-clojure, the set-output
 bugfix.
+
+---
+
+## Phase B — Backend JVM-only low-risk bumps (IN PROGRESS)
+
+Batches landed so far, verified per guardrail 5 (JVM-only → `verify-backend.sh`
+equivalent — `npm run server:test`; browser-reachable → full shadow-rebuild +
+`playwright-boot-check.mjs` cycle):
+
+- **`com.taoensso/sente` removed** (95b44b44) — the only grep hit was
+  "repre**sente**d", a false positive. Athens implements its own WS protocol
+  directly over http-kit; nothing depended on Sente. `clojure -Stree`
+  confirmed no transitive need either.
+- **`component` 1.0.0→1.2.0 + `component.repl` 0.2.0→1.0.0** (8ac28fca) —
+  verified with a real `(go)`/`(reset)` cycle, not just the test suite
+  (component's dev-loop behavior isn't exercised by `cognitect.test-runner`).
+  Found and isolated an unrelated pre-existing bug while doing this: `(go)`
+  crashes with a `NoSuchMethodError` on `sun.misc.Unsafe.ensureClassInitialized`
+  while loading `nextjournal.clerk.hashing` — reproduced identically on both
+  old and new `component`/`component.repl` versions via a controlled
+  revert-and-retest, so it's a GraalVM-Truffle/clerk incompatibility in this
+  sandboxed JVM, unrelated to this bump. See Serena memory
+  `modernization/dev-repl-clerk-truffle-broken`.
+- **`http-kit` 2.5.3→2.8.1 + `ring/ring-core` 1.9.5→1.15.5** (cde51fd7) —
+  verified against a real socket (Java `HttpClient`/`WebSocket`), not a mocked
+  channel: a garbage-input test and a full valid `:presence/hello` handshake.
+  Positive side effect observed: http-kit 2.8.1 runs connection handling on
+  real Java virtual threads (`[virtual-N]` thread names in logs), vs. 2.5.3's
+  traditional thread-pool model.
+- **`logback-classic` 1.5.18→1.6.1** (d12f1d4c) — `clojure -Stree` confirmed
+  `slf4j-api`'s transitive resolution is still sane.
+- **`data.json` 2.5.1→2.5.2, `tools.cli` 1.1.230→1.4.256, `tools.logging`
+  1.3.0→1.3.1, `cljc.java-time` 0.1.9→0.1.22** (7bfc334a) — also completed a
+  rename the old modernization pass's plan claimed was already done but
+  wasn't: `cljc.java-time/cljc.java-time` (Clojars now reports "RENAMED") →
+  `com.widdindustries/cljc.java-time`. **This batch was mis-scoped**: it was
+  bundled with three genuinely backend-only libs and treated as "low risk,"
+  but `cljc.java-time` is actually browser-reachable (`athens.dates.cljc` is
+  `.cljc`, compiled into the `:app` bundle) and was never run through the
+  required full shadow-rebuild+playwright cycle at the time. That gap was
+  caught later, see below — a direct instance of the exact guardrail-5
+  scenario the plan exists to prevent, and a reminder that "one JVM-only
+  bump in a batch" doesn't make the whole batch JVM-only.
+- **`flow-storm-{dbg,inst}` 3.0.231→3.7.5, `simpleclient_hotspot` 0.12.0→0.16.0**
+  (497ebcb4) — flow-storm verified via `clojure -X:flowstorm`; it got past
+  class-loading and JVM startup before failing on "Unable to open DISPLAY",
+  a pre-existing headless-sandbox GUI limitation (JavaFX needs X11), not a
+  bump regression. `iapetos` (which wraps the old `io.prometheus.client`
+  API family, not the new `io.prometheus.metrics.*` rewrite) stays as-is;
+  confirmed `simpleclient_hotspot` 0.16.0 is the final release of that old,
+  compatible line via Maven Central's full version list, so it's genuinely
+  current for this pass without needing a written exception.
+
+**Real finding, caught during the final B.2 batch's required browser
+verification**: bumping `cljc.java-time` to 0.1.22 (above) broke app boot
+entirely — `java.time.js:51` (`OffsetTime.prototype` on `undefined`) and a
+cascade of downstream failures in `tick.core`, `time_literals`, and
+`athens.dates`. Root cause, confirmed by inspecting the compiled shim and
+the installed npm package directly: `cljc.java-time` 0.1.22 expects
+`OffsetDateTime`/`OffsetTime` from `@js-joda/core`, but `package.json` still
+pinned `@js-joda/core` at `1.12.0` — those classes don't exist until much
+later js-joda majors (npm's current latest is `6.1.0`). This is the *same*
+failure mode the plan's Context section already diagnosed for shadow-cljs
+(a Maven-side bump landing without its required npm-side peer bump), just
+hitting a different library pair. Confirmed via a controlled
+revert-and-retest (reverting only `cljc.java-time` to 0.1.9 with everything
+else held constant made the errors disappear) before touching anything,
+per this session's own established practice for isolating root causes.
+
+Fix: bumped `@js-joda/core` 1.12.0→6.1.0 and `@js-joda/timezone` 2.2.0→2.25.2
+(commit c6c5a206). `@js-joda/locale_en-us` was **deliberately left at its
+original `3.1.1`**, after two dead ends worth recording so Phase J doesn't
+re-walk them:
+
+- Tried `5.2.0` first (npm's latest) — that major split `Locale` out into a
+  separate `@js-joda/locale` peer package; `@js-joda/locale_en-us`'s own
+  module becomes side-effect-only (empty exports), so `tick.locale-en-us`'s
+  `(js/goog.exportSymbol "JSJodaLocale" js-joda-locale)` no longer carries a
+  `Locale` property, and `tick.core/formatter`'s default-locale lookup fails
+  with `"Locale is nil"`. `tick/tick` is at `1.0.1` on Clojars — confirmed
+  that *is* current, no upstream tick fix exists for the new shape. Chasing
+  this further would have meant pulling in `@js-joda/locale` +its own peers
+  `cldrjs`/`cldr-data` (neither previously a dependency, ~300MB of CLDR JSON
+  fetched from GitHub, and flaky in this sandbox's network - one attempt hit
+  `ETIMEDOUT` mid-download).
+- Tried `4.15.3` next (the last release before the `Locale`-split, confirmed
+  via `npm view @js-joda/locale_en-us@<version> peerDependencies` across the
+  version range) — avoids the split, `Locale.US` resolves fine in a plain
+  Node `require()` check, but shadow-cljs 2.28.23's npm/JS interop doesn't
+  survive this build's bundled Cldr shim intact: `TypeError: Cldr.load is
+  not a function` at runtime, even though the same code works in Node
+  directly. Real toolchain limitation (shadow-cljs's CommonJS-interop
+  handling of this particular UMD bundle), not a version-picking mistake -
+  worth re-testing once Phase D lands shadow-cljs 3.4.11, since that's a
+  plausible fix for the same class of npm-interop issue ClojureScript hit
+  (see below).
+- `3.1.1` (unchanged) needs neither split package: confirmed compatible with
+  `@js-joda/core` 6.1.0 by a clean 3x `playwright-boot-check.mjs` run
+  matching the pre-existing error baseline exactly. This is the one that
+  shipped.
+
+This turned into pulling forward a small piece of Phase J's `@js-joda/*`
+item (only `core`+`timezone`, not `locale_en-us`) because it was a hard
+prerequisite for the Phase B Maven bump, not a nice-to-have — noted here so
+Phase J's own pass doesn't duplicate this investigation.
+
+Also landed in this batch, each its own commit and each independently
+verified with the same full cycle (backend suite, shadow rebuild, 3x
+playwright boot-check against the established baseline):
+`org.clojure/clojure` 1.11.1→1.12.5 (d4bbe6eb), `instaparse/instaparse`
+1.4.10→1.5.0 (52cef823), `com.rpl/specter` 1.1.3→1.1.6 (e799a363).
+`org.clojure/clojurescript` was **not** bumped alongside `clojure` as
+originally planned — see the `clojurescript`/shadow-cljs finding below.
+No manual interactive UI pass was possible for any of these: the isolated
+backend's login screen never gets past auth in this environment (a
+pre-existing condition, not investigated as part of this batch), so
+`playwright-boot-check.mjs`'s console/page-error comparison against the
+established baseline is the verification that was actually done.
+
+**Second real finding, same batch**: attempting `org.clojure/clojurescript`
+1.11.60→1.12.145 alongside the `clojure` bump broke `shadow-cljs watch`
+immediately, before any app code compiled -
+`NoSuchFieldError: com.google.javascript.rhino.Node$Prop PARSE_RESULTS`.
+`clojure -Stree | grep -i closure` showed why: ClojureScript 1.12.145 pulls
+a newer `google-closure-library` → `com.google.javascript/closure-compiler
+v20250820`, colliding on the classpath with `thheller/shadow-cljs`
+2.28.23's own pinned `closure-compiler-unshaded v20240317` - two Closure
+Compiler builds, ~14 months apart, both defining the same class. This is
+exactly why the plan sequences Phase D (shadow-cljs → 3.4.11) before any
+ClojureScript version change; found here a phase earlier than planned, via
+a real crash instead of foresight, which confirms the ordering was right.
+Reverted `clojurescript` back to `1.11.60`; it now moves to land together
+with Phase D. See Serena memory
+`modernization/clojurescript-needs-shadow-cljs-3x`.
+
+Phase B is now **done** — every item planned for it has landed with its
+required verification. Next up: Phase D (shadow-cljs 3.4.11), which also
+picks up the deferred ClojureScript bump and the parked Phase C (nrepl)
+work depends on.
