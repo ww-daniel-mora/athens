@@ -123,7 +123,7 @@ jobs:
       #    run: yarn client:e2e
 
        - name: Upload built app for release-web
-         uses: actions/upload-artifact@v2
+         uses: actions/upload-artifact@v7
          with:
            name: app
            path: resources
@@ -139,7 +139,7 @@ jobs:
        - uses: ./.github/custom-actions/node-env
 
        - name: Download built app
-         uses: actions/download-artifact@v2
+         uses: actions/download-artifact@v8
          with:
            name: app
            path: resources
@@ -172,7 +172,7 @@ jobs:
        - uses: ./.github/custom-actions/clojure-env
 
        - name: Download built app
-         uses: actions/download-artifact@v2
+         uses: actions/download-artifact@v8
          with:
            name: app
            path: resources
