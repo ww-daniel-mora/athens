@@ -25,6 +25,30 @@ if (!url) {
   process.exit(2);
 }
 
+// A self-hosted backend with the password-login feature (see
+// docs/AUTH_DESIGN.md) shows a login/bootstrap page instead of the app
+// until a session cookie exists, so the nav selector never appears
+// without this - same fix as test/e2e/utils.ts's waitForBoot. Goes
+// through the API (test setup, not what this script checks) rather than
+// the login form's UI.
+const e2eCredentials = {
+  email: 'e2e@athens.test',
+  password: 'e2e-test-password-not-for-real-use',
+  'display-name': 'E2E Test',
+};
+
+async function ensureLoggedIn(page) {
+  const bootstrapRes = await page.request.post(new URL('/auth/bootstrap', url).toString(), { data: e2eCredentials });
+  if (bootstrapRes.ok()) return;
+  // 403 means an account already exists on this backend (e.g. a prior run) - log in instead.
+  const loginRes = await page.request.post(new URL('/auth/login', url).toString(), {
+    data: { email: e2eCredentials.email, password: e2eCredentials.password },
+  });
+  if (!loginRes.ok()) {
+    throw new Error(`login setup failed: bootstrap ${bootstrapRes.status()}, login ${loginRes.status()}`);
+  }
+}
+
 async function runOnce(n) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
@@ -32,6 +56,7 @@ async function runOnce(n) {
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.on('pageerror', (err) => errors.push(err.message));
   try {
+    await ensureLoggedIn(page);
     await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
   } catch (e) {
     errors.push(`goto failed: ${e.message}`);

@@ -38,7 +38,39 @@ export const unindentLastBlock = async (page: Page) => {
     return page.press(lastBlockSelector, 'Shift+Tab');
 };
 
+// The password-login feature (see docs/AUTH_DESIGN.md) means a fresh
+// self-hosted instance shows a login/bootstrap page instead of the app
+// until a session cookie exists - athens.boot dispatches
+// :auth/check-session-then-boot before :remote/connect!, so without this
+// the nav never appears and every spec times out on waitForBoot. This is
+// test setup, not the thing under test, so it goes through the API
+// (POST /auth/bootstrap on a fresh backend, or /auth/login once an
+// earlier spec in the same run has already bootstrapped it - the whole
+// suite shares one backend process, see playwright.config.ts's webServer)
+// rather than driving the login form's UI.
+const e2eCredentials = {
+    email: 'e2e@athens.test',
+    password: 'e2e-test-password-not-for-real-use',
+    'display-name': 'E2E Test',
+};
+
+const ensureLoggedIn = async (page: Page) => {
+    const bootstrapRes = await page.request.post('/auth/bootstrap', { data: e2eCredentials });
+    if (bootstrapRes.ok()) {
+        return;
+    }
+    // 403 here means an earlier spec already bootstrapped this backend
+    // instance - log in with the same credentials instead.
+    const loginRes = await page.request.post('/auth/login', {
+        data: { email: e2eCredentials.email, password: e2eCredentials.password },
+    });
+    if (!loginRes.ok()) {
+        throw new Error(`e2e login setup failed: bootstrap ${bootstrapRes.status()}, login ${loginRes.status()}`);
+    }
+}
+
 export const waitForBoot = async (page: Page) => {
+    await ensureLoggedIn(page);
     await page.goto('/');
     // Wait for an element that signals the app has finished loading.
     // TODO: This isn't necessary on production builds, but is necessary for dev
