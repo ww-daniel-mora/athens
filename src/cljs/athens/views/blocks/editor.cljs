@@ -1,6 +1,7 @@
 (ns athens.views.blocks.editor
   (:require
     ["/components/Block/Content"                 :refer [Content]]
+    [athens.autosize                             :as autosize]
     [athens.config                               :as config]
     [athens.db                                   :as db]
     [athens.events.selection                     :as select-events]
@@ -17,7 +18,6 @@
     [clojure.set                                 :as set]
     [clojure.string                              :as str]
     [goog.events                                 :as goog-events]
-    [komponentit.autosize                        :as autosize]
     [re-frame.core                               :as rf]
     [reagent.core                                :as r])
   (:import
@@ -267,7 +267,7 @@
                          @inline-search-type)]
         [:<>
          [:> Content {:on-click (fn [e] (.. e stopPropagation) (rf/dispatch [:editing/uid uid]))}
-          ;; NOTE: komponentit forces reflow, likely a performance bottle neck
+          ;; NOTE: athens.autosize forces reflow, likely a performance bottle neck
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?
             [autosize/textarea {:value          @read-value

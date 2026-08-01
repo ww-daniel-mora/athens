@@ -7,6 +7,7 @@
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
     ["@chakra-ui/react" :refer [ButtonGroup Input FormLabel FormControl Button Box HStack Button Portal IconButton MenuDivider MenuButton Menu MenuList MenuItem Breadcrumb BreadcrumbItem BreadcrumbLink VStack]]
+    [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
@@ -24,7 +25,6 @@
     [athens.views.hoc.perf-mon :as perf-mon]
     [clojure.string :as str]
     [datascript.core :as d]
-    [komponentit.autosize :as autosize]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r])
   (:import
@@ -531,8 +531,9 @@
           [:<>
            (when (and @properties-enabled?
                       (seq properties))
-             (for [prop (common-db/sort-block-properties properties)]
-               ^{:key (:db/id prop)}
+             (for [prop (common-db/sort-block-properties properties)
+                   :let  [prop-uid (:block/uid prop)]]
+               ^{:key prop-uid}
                [:f> blocks/block-el prop]))]
 
           ;; Children
