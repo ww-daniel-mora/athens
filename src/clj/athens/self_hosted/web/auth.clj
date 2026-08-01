@@ -15,19 +15,23 @@
     [muuntaja.middleware               :as muuntaja.mw]))
 
 
-(defn- user-by
+(defn user-by
+  "Looks up a user entity by any unique :user/* attribute (:user/email,
+  :user/uid, :user/invite-token, ...). Shared with web/oidc.clj, which
+  resolves users the same way, just from userinfo claims instead of a
+  login form."
   [db attr v]
   (when-let [eid (common-db/e-by-av db attr v)]
     (d/entity db eid)))
 
 
-(defn- session-for
+(defn session-for
   [user]
   {:user/uid  (:user/uid user)
    :user/role (:user/role user)})
 
 
-(defn- login-response
+(defn login-response
   [user]
   {:status  200
    :session (session-for user)

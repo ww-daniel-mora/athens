@@ -8,12 +8,14 @@
     [athens.self-hosted.web.api            :as api]
     [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
+    [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [datascript.core                       :as d]
     [iapetos.collector.ring                :as iapetos.ring]
     [org.httpkit.server                    :as http]
+    [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
     [ring.middleware.session               :as ring.session]
     [ring.middleware.session.memory        :as ring.session.memory]
@@ -180,19 +182,25 @@
   restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
   /auth/login and /auth/complete-invite can establish an identity later
   requests (and, in a following stage, the WS handshake) can read via
-  (:session request)."
-  [datascript fluree config metrics]
+  (:session request), and (when :oidc is configured) with wrap-oidc,
+  which needs both wrap-params (parses the ?code=/?state= callback query
+  string) and wrap-session (persists OAuth2/PKCE state across the
+  redirect) to have already run - both are applied outside/after it here."
+  [datascript fluree config metrics oidc]
   (-> (compojure/routes web-client
                         (make-health-check-route datascript fluree config)
                         (web.auth/make-routes datascript fluree config)
+                        (web.oidc/make-routes datascript fluree config oidc)
                         (make-ws-route datascript fluree config)
                         (api/make-routes datascript fluree config))
+      (web.oidc/wrap-oidc oidc)
       (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})
+      ring.params/wrap-params
       (ring.session/wrap-session {:store (ring.session.memory/memory-store)})))
 
 
 (defrecord WebServer
-  [config httpkit datascript fluree metrics]
+  [config httpkit datascript fluree metrics oidc]
 
   component/Lifecycle
 
@@ -207,7 +215,7 @@
             printable-config' (update printable-config :password #(if (string? %) "<redacted>" %))]
         (log/info "Starting WebServer with config:" (pr-str printable-config'))
         (assoc component :httpkit
-               (http/run-server (make-handler datascript fluree config metrics)
+               (http/run-server (make-handler datascript fluree config metrics oidc)
                                 (-> config :config :http))))))
 
 

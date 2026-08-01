@@ -47,6 +47,8 @@
   metosin/muuntaja                      #:mvn{:version "0.6.11"}
   ;; password hashing
   buddy/buddy-hashers                   #:mvn{:version "2.0.167"}
+  ;; OIDC login
+  ring-oauth2/ring-oauth2               #:mvn{:version "0.3.0"}
   ;; data validation
   metosin/malli                         #:mvn{:version "0.5.1"}
   ;; networked repl
