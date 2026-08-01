@@ -14,8 +14,7 @@
    [clojure.set :as set]
    [datascript.core :as d]
    [re-frame.core :as rf :refer [subscribe]]
-   [reagent.core :as r]
-   [reagent.dom :as dom]))
+   [reagent.core :as r]))
 
 
 (def THEME-DARK
@@ -250,11 +249,16 @@
   ([local-node-eid]
    (let [highlight-nodes (r/atom #{})
          highlight-links (r/atom #{})
-         dimensions      (r/atom {})]
+         dimensions      (r/atom {})
+         ;; reagent.dom/dom-node (a wrapper around React's own findDOMNode) is
+         ;; removed in Reagent 2.0/React 19 along with findDOMNode itself - a
+         ;; :ref callback on our own wrapping div is the React 19-native
+         ;; replacement for "give me the rendered DOM node of this component."
+         wrapper-node    (atom nil)]
      (r/create-class
        {:component-did-mount
-        (fn [this]
-          (let [dom-node   (dom/dom-node this)
+        (fn [_this]
+          (let [dom-node   @wrapper-node
                 dom-root (if local-node-eid ".graph-page" "#app")
                 graph-conf @(subscribe [:graph/conf])
                 graph-ref  (get @graph-ref-map (or local-node-eid :global))]
@@ -350,9 +354,11 @@
                 theme                            (if dark?
                                                    THEME-DARK
                                                    THEME-LIGHT)]
-            [:> ForceGraph2D
-             {:graphData        {:nodes nodes
-                                 :links links}
+            [:div {:ref   #(reset! wrapper-node %)
+                   :style {:width "100%" :height "100%"}}
+             [:> ForceGraph2D
+              {:graphData        {:nodes nodes
+                                  :links links}
               ;; example data
               #_{:nodes [{"id" "foo", "name" "name1", "val" 1}
                         {"id" "bar", "name" "name2", "val" 10}]
@@ -412,7 +418,7 @@
                                    _          (reset! highlight-links #{})
                                    graph-conf @(rf/subscribe [:graph/conf])]
                                (when-let [node-id (some-> node (.. -id))]
-                                 (reset! highlight-nodes (n-level-linked all-links node-id (:hlt-link-levels graph-conf))))))}]))}))))
+                                 (reset! highlight-nodes (n-level-linked all-links node-id (:hlt-link-levels graph-conf))))))}]]))}))))
 
 
 (defn page
