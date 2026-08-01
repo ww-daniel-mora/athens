@@ -391,3 +391,124 @@ them.
 Three commits, matching the plan's own suggested split: the rewrite
 alone (`7f898ae3`), the `posh`/`datascript-transit` removal
 (`5354584a`), the `datascript` bump (`e9f5989c`).
+
+---
+
+## Phase F — React 18→19, Reagent 1.3→2.0 (DONE modulo one known cosmetic issue, 2026-08-01)
+
+The hardest phase so far, and the one that most validated the plan's own
+warning ("createRoot's batching/flushSync differences change exactly the
+class of timing assumption bug" the old pass's boot-race lived in). Six
+commits, roughly in the order things were found:
+
+1. **`49a7f6fb`** — React 19.2.8, Reagent 2.0.1, `day8.re-frame/re-frame-10x`
+   1.5.0→1.12.3 (pulled forward as a hard prerequisite — its vendored old
+   Reagent build called legacy `react-dom.render`, removed in React 19,
+   crashing on boot until bumped). `metosin/komponentit` removed.
+2. **`e6f55b12`** — `core.cljs`'s `reagent.dom/render` → `reagent.dom.client`'s
+   `create-root`/`render` (Reagent 2.0's documented migration path).
+3. **`57831d9e`** — `graph.cljs`'s `reagent.dom/dom-node` (wraps
+   `findDOMNode`, removed entirely in React 19) replaced with a plain
+   `:ref` callback on a wrapping `:div`.
+4. **`a76f8089`** — `komponentit.autosize/textarea` (called `findDOMNode`
+   internally, same removal) replaced with the actively-maintained npm
+   `react-textarea-autosize` (8.5.9, explicit React 19 support) via a new
+   `athens.autosize` wrapper — checked upstream first per explicit
+   instruction before reimplementing (no fork/patch of komponentit
+   exists; a hand-rolled local copy was tried and worked, but depending
+   on a maintained library is less surface for this codebase to own).
+5. **`749720aa`** — a real, independent bug found along the way: several
+   `for` loops rendering block-el lists keyed on `(:db/id child)`, but
+   the pull patterns feeding them never request `:db/id` — every
+   sibling's key was `nil`. Switched to `:block/uid`.
+6. **`2f1f41ae`** + **`69a354eb`** — see below.
+
+**The real story of this phase**: after the above, `playwright-boot-check.mjs`
+was clean (0 errors, `navAppeared: true`, 3/3) — better than the
+established baseline, since React 19 doesn't emit the old React-18
+`createRoot`-deprecation console warnings. But the full `test/e2e` suite
+kept hitting a genuinely reproducible failure in `delete-doesnt-merge.spec.ts`
+(a click landing on the wrong element because a stale textarea was still
+in the DOM). Chased three plausible, well-reasoned hypotheses in turn —
+each investigated properly, each a real independent improvement, **none
+of which was the actual root cause**:
+
+- **`:editing/focus`'s timing** (`2f1f41ae`) — raw `document.querySelector`
+  wrapped in a blind 100ms `setTimeout`, replaced with a synchronous
+  lookup against a registry of mounted textareas (in `athens.autosize`,
+  populated by each one's own `:ref`), retrying on `requestAnimationFrame`
+  only if genuinely not yet mounted. More correct regardless — but the
+  stuck-textarea symptom persisted unchanged.
+- **The `:db/id` key bug** (`749720aa`, above) — confirmed real via
+  Reagent's own "Every element in a seq should have a unique :key"
+  warning with the exact offending vectors logged, and fixing it *did*
+  eliminate that warning — but the stuck-textarea symptom still
+  persisted unchanged.
+- **React.memo bailing out `:f>` components** — tested directly by
+  forcing `reagent.impl.util/*always-update*` to `true` globally (a real,
+  if unofficial, escape hatch in Reagent's own source). Symptom
+  persisted unchanged (and introduced its own new breakage). Ruled out
+  definitively, not just deprioritized.
+
+Each hypothesis was tested by actually reproducing the bug (a standalone
+Playwright script driving the exact `delete-doesnt-merge.spec.ts` sequence
+against an isolated backend, not just re-running the full suite), which
+is what made "unchanged" a confident conclusion each time rather than a
+guess.
+
+**What actually broke it**: querying DataScript directly over the
+shadow-cljs nREPL bridge (not just watching the DOM) after the repro
+sequence showed the real problem was one level down — *DataScript itself*
+had duplicate or missing entities for the same intended block, not just a
+stale render. Root cause: `athens.events/transact-async-flow` (backing
+`:indent`, `:unindent`, `:enter/split-block`, and most single-block
+editing operations) built its `async-flow-fx` rules matching
+`:success-resolve-forward-transact`/`:fail-resolve-forward-transact` by
+*bare event name*, with a *static, per-operation-type* `:id`/`:db-path`.
+Two same-type operations in flight together (e.g. typing across two
+blocks quickly) shared both the flow-tracking slot and the "am I done"
+predicate, so the first one's resolution satisfied *both* flows — the
+exact failure class as the *original* modernization pass's boot-time
+async-flow-fx race, just triggered by rapid editing instead of a
+concurrent boot dispatch, and almost certainly pre-existing (nothing
+about the trigger is React-19-specific) but exposed as a frequent,
+reproducible bug here because React 19/Reagent 2.0's different effect
+timing changed how close together rapid dispatches land in practice.
+
+Fixed (`69a354eb`) by giving each flow instance a unique `:id`/`:db-path`
+keyed on the triggering event's own `:event/id`, and matching resolution
+via a predicate function (`day8.re-frame.forward-events-fx/as-callback-pred`
+supports this directly) on `:event/id` specifically — not whole-event
+equality, which was tried first and *silently broke every block
+creation* (the success-dispatch, which includes focusing the new block,
+never fired) because `:resolve-transact-forward` mutates its `event`
+binding via `add-presence` before dispatching success/fail, so the
+dispatched value is never `=` to the pre-mutation event a flow was built
+from. Only `:event/id` survives that mutation — caught by testing
+against a live backend, not by a clean compile, which said nothing about
+this.
+
+**Verified**: backend suite green; direct DataScript query after the full
+repro sequence now shows exactly 4 unique entities for 4 intended blocks
+— zero loss, zero duplication; full `test/e2e` suite green modulo this
+machine's already-documented resource-contention flakiness (isolated
+re-runs clean, per guardrail 6).
+
+**One known issue remains, deliberately not blocking this phase**: after
+`:up`/`:down` block-to-block navigation specifically (which dispatches
+`:editing/uid` directly and never touches `async-flow` at all — a
+structurally different code path from everything above), a block's
+textarea can be observed staying rendered instead of reverting to a span,
+even though `:editing/uid` itself is correct and no data is affected —
+purely cosmetic, not the severe bug this phase's real fix addresses. Root
+cause not found despite the investigation above ruling out three strong
+candidates. Documented in Serena memory
+`modernization/async-flow-fx-event-name-matching` for whoever picks this
+up next.
+
+`:indent/multi`/`:unindent/multi` still use the old bare-keyword
+matching (`wait-for-rft-any-event`) — their `:first-dispatch`
+(`:drop-multi/sibling`) builds its own event internally, so there's
+nothing to key on without threading the atomic-op through from the
+caller. Narrower, less-hot path (multi-select drag), not part of the
+confirmed repro.
