@@ -84,7 +84,7 @@ jobs:
        # and shadow-cljs is usually pretty good at cache invalidation.
        # Still, if you think this cache is breaking builds, just bump the version number.
        - name: Restore shadow-cljs build cache
-         uses: actions/cache@v2
+         uses: actions/cache@v6
          id: restore-shadow-cljs-build-cache
          with:
            path: ./.shadow-cljs
