@@ -260,5 +260,61 @@ console/page errors vs. the established pre-existing baseline,"** not the
 plan's literal "nav appears" bar — the latter is currently unreachable for
 *any* commit on this branch, not just ones touched by this pass.
 
-Phase C (nrepl/cider-nrepl root-cause) is next, now that its prerequisite
-(shadow-cljs 3.4.11, with a confirmed-working embedded nREPL) is in place.
+**Update, same session: fixed, not just documented** (35c58d9c). Asked to
+actually fix the test flow rather than leave it as a written exception.
+Both `test/e2e/utils.ts`'s `waitForBoot` and
+`scripts/playwright-boot-check.mjs` now call `POST /auth/bootstrap` (fresh
+backend) or `POST /auth/login` (a backend already bootstrapped by an
+earlier spec/run) via `page.request` before navigating — sets the session
+cookie ahead of time so the boot-time `/auth/session` check succeeds
+immediately, rather than driving the login form's UI (this is test setup,
+not the thing under test). Full `test/e2e` suite now genuinely green (11
+passed, 1 flaky-but-passed-on-retry — a pre-existing resource-contention
+timing issue already documented in `playwright.config.ts`'s own comments,
+unrelated to auth), and `playwright-boot-check.mjs` reports `navAppeared:
+true` for real across repeated runs. **The plan's literal verification bar
+is reachable again from here on — no more error-count-vs-baseline
+workaround needed for Phase E onward.** See Serena memory
+`modernization/e2e-broken-since-auth-feature` (updated in place to reflect
+the fix).
+
+---
+
+## Phase C — nrepl / cider-nrepl root-cause (DONE, 2026-08-01)
+
+Re-attempted the exact bump the old pass tried and reverted:
+`nrepl/nrepl` 1.3.1→1.7.0, `cider/cider-nrepl` 0.50.2→0.62.2 (both current
+latest, re-verified via Clojars at execution time) — this time against
+shadow-cljs 3.4.11 instead of 2.28.23, per the plan's working hypothesis
+that shadow-cljs's own vendored nREPL-adjacent code was the actual site
+of the old incompatibility.
+
+**The old crash (`ArityException: wrap-describe`) is gone.** Confirmed via
+a full `shadow-rebuild.sh` + a real live eval over a raw bencode socket
+against shadow-cljs's embedded nREPL (port 8777): `(+ 1 2 3)` → `6`,
+clean `status: done`. The hypothesis was right — whatever API shape
+shadow-cljs 2.28.23's vendored nREPL/cider code assumed, 3.4.11 no longer
+conflicts with current nrepl/cider-nrepl.
+
+**New (harmless) finding**: cider-nrepl 0.62.2 logs a block of `WARNING:
+Middleware #'cider.piggieback/wrap-cljs-repl is required by ... but is
+not present in middleware list` lines at nREPL startup — confirmed absent
+at the old 0.50.2/1.3.1 pair via a controlled revert-and-retest, so this
+is genuinely new middleware in 0.62.2 that assumes piggieback might be
+present. shadow-cljs doesn't use piggieback at all (it bridges the CLJS
+REPL its own way, via `(shadow/repl :app)`-style tooling, not
+`cider.piggieback/wrap-cljs-repl`), so this is an informational mismatch
+between cider-nrepl's generic assumptions and shadow-cljs's own approach
+— not a functional regression; the live eval above proves the basic
+protocol still works fully. Left as-is rather than chased further, since
+there's no piggieback dependency to add here (shadow-cljs's whole point is
+not needing it) and no error, just log noise on connect.
+
+Verified: shadow-cljs's own embedded nREPL (above) and the backend's
+separate, optional nREPL component (`isolated-backend.sh`'s
+`CONFIG_EDN`-driven `:nrepl {:port ...}`, `src/clj/athens/self_hosted/
+components/nrepl.clj`) both confirmed reachable with the new versions.
+
+One commit. Phase C is done — the two phases the old pass never actually
+resolved (shadow-cljs staying stale, nrepl/cider-nrepl reverted after one
+failed attempt) are both genuinely fixed now, in the right order.
