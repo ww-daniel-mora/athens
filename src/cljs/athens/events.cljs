@@ -697,7 +697,71 @@
 
 ;; Atomic events start ==========
 
+(defn- matches-event-id?
+  "day8.re-frame.forward-events-fx/as-callback-pred accepts a plain predicate
+  fn, called with the full dispatched event vector (e.g.
+  [:success-resolve-forward-transact resolved-event]). Match on the dispatch
+  keyword (event-name) plus :event/id, not the whole event value -
+  :resolve-transact-forward (below) mutates its local `event` binding via
+  common-events/add-presence (merging in :event/presence-id) *before*
+  dispatching :success/:fail-resolve-forward-transact, so the value actually
+  dispatched is never structurally equal to the pre-presence event this flow
+  was built from. :event/id is untouched by that mutation and is what's
+  actually stable across it."
+  [event-name event-id]
+  (fn [event-v]
+    (and (= event-name (first event-v))
+         (= event-id (:event/id (second event-v))))))
+
+
 (defn- wait-for-rft
+  "event is the specific :op/atomic event this flow instance is waiting on the
+  resolution of. :events here is a predicate fn (see matches-event-id?
+  above), which day8.re-frame.forward-events-fx/as-callback-pred calls
+  directly on each dispatched event vector rather than matching by event
+  name alone (see its docstring's 'match the entire event vector' vs.
+  'match only the event-keyword' distinction - a predicate fn is a third,
+  more precise option it also supports).
+
+  Without this, every transact-async-flow instance shared the *same* bare
+  event-name rules regardless of which underlying operation it belonged to -
+  since :resolve-transact-forward resolves (and dispatches its success event)
+  essentially synchronously with the optimistic local apply (not after a real
+  server round-trip - see that handler's own comment, 'processing has
+  finished successfully at this point'), any two same-type operations
+  in flight close enough together (e.g. two :enter/split-block calls from
+  typing across multiple blocks quickly) raced on the *same* async-flow-fx
+  :id/:db-path (transact-async-flow used a static per-operation-type id, see
+  below) and, independent of that, any flow's success rule could be satisfied
+  by *any* occurrence of the bare event name - not necessarily its own. This
+  was observed causing genuine DataScript entity loss/duplication under
+  React 19's different effect timing (which changed how close together
+  rapid dispatches land), confirmed by querying DataScript directly rather
+  than just watching the DOM - see DEPENDENCY_MODERNIZATION_PLAN.md Phase F."
+  [event sentry-tx success-dispatch-n]
+  (let [event-id (:event/id event)]
+    [{:when       :seen?
+      :events     (matches-event-id? :fail-resolve-forward-transact event-id)
+      :dispatch   [:sentry/end-tx sentry-tx]
+      :halt?      true}
+     {:when       :seen?
+      :events     (matches-event-id? :success-resolve-forward-transact event-id)
+      :dispatch-n (into [[:sentry/end-tx sentry-tx]] success-dispatch-n)
+      :halt?      true}]))
+
+
+(defn- wait-for-rft-any-event
+  "Same as wait-for-rft, but matches *any* :success-resolve-forward-transact/
+  :fail-resolve-forward-transact regardless of payload - kept only for the
+  :indent/multi and :unindent/multi callers below, whose :first-dispatch
+  (:drop-multi/sibling) builds its own :op/atomic event internally, so the
+  caller has no specific event value to exact-match against. Still subject
+  to the cross-triggering risk wait-for-rft's docstring describes, but these
+  two multi-select call sites are a narrower, less-hot path than the
+  single-block editing operations transact-async-flow covers - not part of
+  the confirmed repro this fix addresses. TODO: thread the atomic-op through
+  from the caller (like transact-async-flow's other callers do) so these can
+  use the exact-match version too."
   [sentry-tx success-dispatch-n]
   [{:when       :seen?
     :events     :fail-resolve-forward-transact
@@ -711,10 +775,14 @@
 
 (defn- transact-async-flow
   [id-kw event sentry-tx success-dispatch-n]
-  [:async-flow {:id             (keyword (str (name id-kw) "-async-flow"))
-                :db-path        [:async-flow id-kw]
+  ;; :id/:db-path include the event's own unique :event/id so concurrent
+  ;; same-type operations (e.g. two :enter/split-block calls in a row) get
+  ;; independent async-flow-fx tracking instead of clobbering each other's -
+  ;; see wait-for-rft's docstring for the full story.
+  [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
+                :db-path        [:async-flow id-kw (:event/id event)]
                 :first-dispatch [:resolve-transact-forward event]
-                :rules          (wait-for-rft sentry-tx success-dispatch-n)}])
+                :rules          (wait-for-rft event sentry-tx success-dispatch-n)}])
 
 
 (defn- close-and-get-sentry-tx
@@ -1261,7 +1329,7 @@
                             :first-dispatch [:drop-multi/sibling {:source-uids sanitized-selected-uids
                                                                   :target-uid  prev-block-uid
                                                                   :drag-target target-rel}]
-                            :rules          (wait-for-rft sentry-tx [])}]]}))))
+                            :rules          (wait-for-rft-any-event sentry-tx [])}]]}))))
 
 
 (reg-event-fx
@@ -1342,7 +1410,7 @@
                             :first-dispatch [:drop-multi/sibling {:source-uids  sanitized-selected-uids
                                                                   :target-uid   parent-uid
                                                                   :drag-target  :after}]
-                            :rules          (wait-for-rft sentry-tx [])}]]}))))
+                            :rules          (wait-for-rft-any-event sentry-tx [])}]]}))))
 
 
 (reg-event-fx
