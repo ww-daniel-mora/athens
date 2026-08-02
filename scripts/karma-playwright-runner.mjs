@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const karmaBin = path.join(repoRoot, 'node_modules', '.bin', 'karma');
+const karmaUrl = 'http://127.0.0.1:9876/';
+
+const karma = spawn(karmaBin, ['start', '--single-run'], {
+  cwd: repoRoot,
+  env: process.env,
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+karma.stdout.pipe(process.stdout);
+karma.stderr.pipe(process.stderr);
+
+let karmaExit;
+const karmaDone = new Promise((resolve) => {
+  karma.once('exit', (code, signal) => {
+    karmaExit = { code, signal };
+    resolve(karmaExit);
+  });
+});
+
+async function waitForKarma() {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (karmaExit) {
+      throw new Error(`Karma exited before capture (${JSON.stringify(karmaExit)})`);
+    }
+    try {
+      const response = await fetch(karmaUrl);
+      if (response.ok) return;
+    } catch (_error) {
+      // The server is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('Timed out waiting for Karma to listen on 127.0.0.1:9876');
+}
+
+let browser;
+try {
+  await waitForKarma();
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  await page.goto(`${karmaUrl}?id=playwright`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 30_000,
+  });
+
+  let suiteTimeout;
+  const timedOut = new Promise((_, reject) => {
+    suiteTimeout = setTimeout(
+      () => reject(new Error('Timed out waiting for the Karma suite to finish')),
+      120_000,
+    );
+  });
+  const result = await Promise.race([
+    karmaDone,
+    timedOut,
+  ]);
+  clearTimeout(suiteTimeout);
+
+  if (result.code !== 0) {
+    throw new Error(`Karma failed (${JSON.stringify(result)})`);
+  }
+} catch (error) {
+  if (!karmaExit) karma.kill('SIGTERM');
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+}

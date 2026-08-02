@@ -7,6 +7,5 @@ test('boot test', async ({ page }) => {
   // The search button on the toolbar is visible.
   await expect(page.locator('[aria-label="Show navigation"]').first()).toBeVisible();
   // Todays daily note is visible.
-  // TODO: see comment on todaysDate fn.
-  // await expect(page.locator(pageTitleLocator)).toHaveText(await todaysDate(page));
+  await expect(page.locator(pageTitleLocator).first()).toHaveText(todaysDate());
 });

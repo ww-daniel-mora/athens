@@ -1179,11 +1179,11 @@ and verifies the persisted order. This matters because a synthetic reducer test
 would not cover sensor activation, DOM ordering, remote acknowledgement, or
 reload durability.
 
-`@js-joda/locale_en-us` remains at 3.1.1+36.0.0 intentionally. The current 5.x
-package dynamically loads CLDR data through Node built-ins and is not
-browser-reachable through shadow-cljs without changing the locale-loading
-architecture. This is a documented compatibility exception rather than an
-unexamined stale pin.
+`@js-joda/locale_en-us` initially remained at 3.1.1+36.0.0 because tick's
+global-locale shim could not consume the split 5.x packages and Shadow rejected
+the optional `cldr-data` require. That was a temporary architecture constraint,
+not a permanent exception; the Phase J follow-up below replaces the shim and
+removes the pin.
 
 ## Phase C completion — isolate development middleware from runtime classpaths
 
@@ -1197,14 +1197,14 @@ and the isolated backend nREPL were tested with a raw eval returning `42`; both
 started without missing/ordering middleware warnings. The backend suite also
 runs without loading browser build tooling.
 
-## Remaining Clojure dependency exceptions
+## Clojure dependency exceptions resolved
 
 Fluree is no longer a dependency exception: the client and deployment target
 are now 2.0.3, with the live service cutover kept behind its separate maintenance
-boundary. Clerk cannot currently advance because its newer dependency graph
-collides with Fluree's `com.fluree/alphabase` artifact: both provide the
-`alphabase.bytes` namespace. Fresh `clj:outdated` output contains only that
-known Clerk exception.
+boundary. Clerk's newer dependency graph does collide with Fluree's
+`com.fluree/alphabase` artifact on a shared classpath, but notebooks now use an
+isolated replacement classpath and current Clerk. Fresh `clj:outdated` output
+is clean.
 
 ## Harness truthfulness and hermeticity
 
@@ -1299,3 +1299,45 @@ renderer. The notebook examples were migrated, and the deprecated
 notebook build now succeeds. Verification also included 170 backend tests with
 1,171 assertions, the zero-warning lint baseline, and a fresh
 `npm run clj:outdated` reporting every Clojure dependency current.
+
+## Phase J follow-up — current js-joda locale without full CLDR data
+
+The final npm exception was architectural rather than a real browser
+incompatibility. `@js-joda/locale_en-us` 5.2.0 is a side-effect data package;
+`Locale` now comes from the separate `@js-joda/locale` 5.2.0 package. Athens no
+longer relies on tick's obsolete `tick.locale-en-us` global export. The shared
+date namespace imports the two current packages directly and passes
+`Locale.US` (or `java.util.Locale/US` on the JVM) into all three formatters.
+Serena confirmed that those formatters feed only daily-note generation,
+parsing, and date display.
+
+The prebuilt browser bundle already contains the imported US data, but retains
+guarded CommonJS `require("cldr-data")` calls for users who install the full
+CLDR dataset. Shadow resolves static requires before the bundle's `try/catch`
+can run, so both application and Karma builds map only that module name to a
+small throwing function. The library catches the error and uses its bundled
+data. This avoids the roughly hundreds-of-megabytes full dataset while keeping
+the upstream fallback contract intact. `cldrjs` 0.5.5 is installed explicitly
+to satisfy the current locale package's declared peer.
+
+The verification run caught a separate harness problem instead of waving it
+away as a timeout: `karma-chrome-launcher` opened Chrome but never completed
+Karma capture on this host. A direct Playwright capture ran all tests, proving
+the bundle was healthy. `npm run client:test` now keeps Karma's protocol and
+reporters but uses the already-pinned Playwright Chromium to capture it; the
+obsolete launcher dependency is gone. The resulting suite reports 156/156
+success, including the browser `athens.dates-test` cases.
+
+Runtime verification included the shared JVM date tests (3 tests, 8
+assertions), a genuine cold 4,089-file application build, three clean boots
+against an isolated in-memory backend, and a targeted Playwright assertion
+that today's daily-note title matches an independent `Intl` US date formatter.
+The full backend gate remained at 170 tests and 1,171 assertions with no
+failures and no lint errors/warnings. Fresh `npm run clj:outdated` and
+`npm outdated` runs are both clean, so no modernization dependency exceptions
+remain.
+
+The final `npm run behavior:full` gate passed end to end, including its
+upstream-main differential oracle. After making the boot assertion select the
+first (today) daily-note title deterministically, the complete Playwright suite
+also passed 13/13 without retries or flaky results.

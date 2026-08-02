@@ -1,14 +1,20 @@
 (ns athens.dates
   (:require
+    #?(:cljs ["@js-joda/locale" :refer [Locale]])
+    #?(:cljs ["@js-joda/locale_en-us"])
     [cljc.java-time.local-date :as local-date]
     [clojure.string :as string]
-    [tick.core :as t]
-    [tick.locale-en-us]))
+    [tick.core :as t]))
 
 
-(def date-col-format (t/formatter "LLLL dd, yyyy h':'mma"))
-(def US-format (t/formatter "MM-dd-yyyy"))
-(def title-format (t/formatter "LLLL dd, yyyy"))
+(def US-locale
+  #?(:clj java.util.Locale/US
+     :cljs (.-US Locale)))
+
+
+(def date-col-format (t/formatter "LLLL dd, yyyy h':'mma" US-locale))
+(def US-format (t/formatter "MM-dd-yyyy" US-locale))
+(def title-format (t/formatter "LLLL dd, yyyy" US-locale))
 
 
 (defn get-day
@@ -66,4 +72,3 @@
 (defn is-daily-note
   [uid]
   (boolean (uid-to-date uid)))
-

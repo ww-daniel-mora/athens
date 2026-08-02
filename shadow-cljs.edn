@@ -18,7 +18,13 @@
                 ;; Don't try to polyfill for generators, we don't try to support older browsers
                 ;; and it breaks some libraries we use (ForceGraph2D) when other imports change.
                 ;; https://github.com/thheller/shadow-cljs/issues/854
-                :js-options       {:babel-preset-config {:targets {:chrome 80}}}
+                :js-options       {:babel-preset-config {:targets {:chrome 80}}
+                                   ;; @js-joda/locale's browser bundle includes the locale data
+                                   ;; packages we import, but retains optional guarded requires for
+                                   ;; the much larger full cldr-data package. Resolve those requires
+                                   ;; to a throwing function so its own fallback uses bundled data.
+                                   :resolve {"cldr-data" {:target :file
+                                                         :file   "src/js/cldrDataUnavailable.js"}}}
                 :compiler-options {:closure-warnings   {:global-this :off}
                                    :infer-externs      :auto
                                    :closure-defines    {re-frame.trace.trace-enabled? true}
@@ -35,6 +41,8 @@
                                    :http-root "resources/public"
                                    :http-port 3000}}
 
-          :karma-test {:target    :karma
-                       :ns-regexp "-test$"
-                       :output-to "target/karma-test.js"}}}
+          :karma-test {:target     :karma
+                       :ns-regexp  "-test$"
+                       :output-to  "target/karma-test.js"
+                       :js-options {:resolve {"cldr-data" {:target :file
+                                                          :file   "src/js/cldrDataUnavailable.js"}}}}}}
