@@ -22,7 +22,7 @@
 
 (defn build-static-app!
   [& _args]
-  (clerk/build-static-app!
+  (clerk/build!
     {:out-path "vercel-static/clerk"
      :browse? false
      :paths (->> "dev/notebooks"

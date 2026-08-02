@@ -212,10 +212,10 @@
 ;; But we can do more interesting things, like using a predicate
 ;; function to match numbers and turn them into headings, or
 ;; converting string into paragraphs.
-(clerk/with-viewers [{:pred number?
-                      :render-fn #(v/html [(keyword (str "h" %)) (str "Heading " %)])}
-                     {:pred string?
-                      :render-fn #(v/html [:p %])}]
+(clerk/with-viewers (clerk/add-viewers [{:pred number?
+                                         :render-fn '(fn [n] [(keyword (str "h" n)) (str "Heading " n)])}
+                                        {:pred string?
+                                         :render-fn '(fn [s] [:p s])}])
                     [1 "To begin at the beginning:"
                      2 "It is Spring, moonless night in the small town, starless and bible-black,"
                      3 "the cobblestreets silent and the hunched,"
@@ -225,25 +225,28 @@
 
 ;; Or you could use black and white squares to render numbers:
 ^::clerk/no-cache
-(clerk/with-viewers [{:pred number?
-                      :render-fn #(v/html [:div.inline-block {:style {:width 16 :height 16}
-                                                              :class (if (pos? %) "bg-black" "bg-white border-solid border-2 border-black")}])}]
+(clerk/with-viewers (clerk/add-viewers [{:pred number?
+                                         :render-fn '(fn [n]
+                                                       [:div.inline-block {:style {:width 16 :height 16}
+                                                                           :class (if (pos? n) "bg-black" "bg-white border-solid border-2 border-black")}])}])
                     (take 10 (repeatedly #(rand-int 2))))
 
 
 ;; Or build your own colour parser and then use it to generate swatches:
 (clerk/with-viewers
-  [{:pred #(and (string? %)
-                (re-matches
-                  (re-pattern
-                    (str "(?i)"
-                         "(#(?:[0-9a-f]{2}){2,4}|(#[0-9a-f]{3})|"
-                         "(rgb|hsl)a?\\((-?\\d+%?[,\\s]+){2,3}\\s*[\\d\\.]+%?\\))")) %))
-    :render-fn #(v/html [:div.inline-block.rounded-sm.shadow
-                         {:style {:width 16
-                                  :height 16
-                                  :border "1px solid rgba(0,0,0,.2)"
-                                  :background-color %}}])}]
+  (clerk/add-viewers
+    [{:pred #(and (string? %)
+                  (re-matches
+                    (re-pattern
+                      (str "(?i)"
+                           "(#(?:[0-9a-f]{2}){2,4}|(#[0-9a-f]{3})|"
+                           "(rgb|hsl)a?\\((-?\\d+%?[,\\s]+){2,3}\\s*[\\d\\.]+%?\\))")) %))
+      :render-fn '(fn [color]
+                    [:div.inline-block.rounded-sm.shadow
+                     {:style {:width 16
+                              :height 16
+                              :border "1px solid rgba(0,0,0,.2)"
+                              :background-color color}}])}])
   ["#571845"
    "rgb(144,12,62)"
    "rgba(199,0,57,1.0)"

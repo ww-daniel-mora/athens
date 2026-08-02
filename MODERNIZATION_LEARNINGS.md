@@ -1271,3 +1271,31 @@ against strings that existed only in the textarea, not DataScript. Save helpers
 now wait for the typed value in the canonical graph snapshot before waiting for
 remote acknowledgement. The failing delete/merge contract then passed three
 isolated repetitions and the complete 13-test suite.
+
+## Phase L follow-up — isolate Clerk instead of pinning it behind Fluree
+
+The Clerk exception was real but the pin was not the only safe resolution.
+Putting Clerk's current main SHA on Athens' normal classpath reproduces the
+collision concretely: `multiformats/hash.cljc` fails to compile because
+Fluree's `alphabase.bytes` wins resource resolution and does not provide the
+`from-string` var required by Clerk's `mvxcvi/alphabase` graph. Reordering the
+two incompatible implementations would merely transfer the risk to Fluree.
+
+Serena's call-surface search found that Clerk is used only by
+`dev/notebooks`; the application and backend do not call it. The notebook
+commands now compose a `:notebooks-deps` alias whose `:replace-deps` and
+`:replace-paths` create a minimal classpath containing current Clerk,
+Instaparse, the shared parser source, and notebook source. A classpath probe
+confirmed that it contains `mvxcvi/alphabase` and no Fluree artifacts. This
+keeps the durable event log unchanged while allowing Clerk to advance to
+`83248053c8a55234c64fa1899d4b1b55e65b0893`.
+
+Current Clerk also made two stale notebook assumptions executable failures.
+Custom viewer lists must extend Clerk's defaults with `add-viewers`, and client
+render functions must be quoted forms; otherwise the static build either has
+no viewer for the outer collection or rejects a JVM function as a browser
+renderer. The notebook examples were migrated, and the deprecated
+`build-static-app!` call was replaced with `build!`. The complete static
+notebook build now succeeds. Verification also included 170 backend tests with
+1,171 assertions, the zero-warning lint baseline, and a fresh
+`npm run clj:outdated` reporting every Clojure dependency current.
