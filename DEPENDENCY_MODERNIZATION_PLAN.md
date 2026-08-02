@@ -18,7 +18,7 @@ Research for this plan (fresh Clojars/npm/GitHub checks, not trusted from the ol
 
 1. **One logical change per commit, always** — this is the exact discipline the old pass stated and skipped. `deps.edn`/`package.json` diffs get split with `git add -p` as you go, not squashed at the end.
 2. **Re-verify every target version at execution time** via `clojars-deps` MCP / `npm outdated` / `npm view <pkg> versions` — versions in this doc are a snapshot from today.
-3. **A phase isn't done until its line is gone from `npm run clj:outdated` / `npm outdated`, or has a written exception.** Exceptions already known going in (stated now so they don't drift into silent scope cuts later): `denistakeda/posh` (removed, not upgraded), `com.fluree/db` staying on `1.0.5` (real architectural justification below, not the old plan's imprecise licensing claim), `borkdude/carve`/`mvxcvi/cljstyle`/`io.github.nextjournal/clerk` (git-SHA pinned, human judgement per bump, handled in Phase L).
+3. **A phase isn't done until its line is gone from `npm run clj:outdated` / `npm outdated`, or has a written exception.** Exceptions known going in were hypotheses to verify, not permanent scope cuts. `denistakeda/posh` was removed; the initial Fluree exception was disproved by published-API and runtime testing; `borkdude/carve`/`mvxcvi/cljstyle`/`io.github.nextjournal/clerk` require human judgement per bump in Phase L.
 4. **No unrelated feature work starts until both outdated checks are clean** (modulo the exceptions above). This is the rule the old pass stated and then broke.
 5. **Browser-runtime verification is mandatory for anything reachable from `.cljs`/`.cljc`.** `scripts/dep-usage.sh <term>` classifies JVM-only vs. browser-reachable. JVM-only → `scripts/verify-backend.sh` suffices. Browser-reachable → that **and** `scripts/shadow-rebuild.sh` + `scripts/playwright-boot-check.mjs <url> 3` against `scripts/isolated-backend.sh start`. A clean compile is necessary, not sufficient — the datascript/posh incident (157/157 backend tests + 0-warning compile, browser crashed on every boot) is why.
 6. **Run `scripts/preflight-check.sh` before any Playwright/e2e cycle** (shared, heavily-loaded machine). A lone flake gets re-run in isolation 2-3× before being treated as a regression; one that reproduces consistently in isolation is real.
@@ -194,24 +194,32 @@ Human judgement per tool, not a mechanical bump.
 
 ## Phase M — Fluree (hard item #2)
 
-**Fresh research, not trusted from the old plan**: Clojars history shows `1.0.5` is the last 1.x release; `2.0.0-alpha1` is the very next thing published — the 2.x line is the *same* architectural break as 3.x, just numbered differently, not a continuation of the old product.
+**Status: implementation and rehearsal complete; live maintenance gate pending.**
 
-**Licensing, checked against the actual tagged source**: the `v2.0.3` git tag's own `LICENSE` is EPL-2.0 (genuinely open), not BSL. BSL only applies starting at the (unreleased, Clojars-absent) v4.0.0 line per the `main` branch's current `LICENSE` file. **The old plan's licensing claim was imprecise** — `2.0.3` itself isn't BSL-encumbered. That's not the actual blocker.
+The original architectural exception was based on documentation for a newer
+Fluree product line, not the artifacts Athens actually consumes. Direct JAR
+inspection found the same 74 public `fluree.db.api` names in 1.0.5 and 2.0.3.
+Runtime testing then established the real compatibility boundary: the 2.0.3
+client must run with the matching `fluree/ledger:2.0.3` service.
 
-**Architecture, checked directly**: `fluree/db` v2.x is now "a stateless database as a library" meant to pair with `fluree/server` — a separate repo, multi-node consensus + nameservice deployment model, replacing the single-container Raft-log `fluree/ledger` deployment Athens runs today. Different network protocol, different deployment topology, different query languages (SPARQL/JSON-LD/openCypher vs. the FlureeQL-family `fdb/*` API `event_log.clj`/`fluree/utils.clj`/`components/fluree.clj` are built entirely around, none of which carries over).
+Fluree 2.0.3 has one remote JSON deserialization defect relevant to Athens:
+index-root `ecount` keys arrive as numeric keywords while graph updates read
+integer keys. A narrow `StorageSerializer` adapter normalizes only that map and
+delegates every other operation to Fluree's serializer. Disposable integration
+coverage exercises schema migrations, ordered writes, duplicate idempotency,
+`since` queries, and a real 101-event pagination boundary.
 
-**Recommendation: stay on `com.fluree/db 1.0.5` / `fluree/ledger` for this pass**, with the corrected justification written down (architectural — different topology/protocol/query-language, not licensing) rather than the old plan's imprecise claim repeated. This is a documented exception (guardrail 3), evidence-based, not "more code changes" as an excuse.
+Migration is by application-level ordered event export and replay, never by
+opening beta17's Raft volume with 2.0.3. The live beta17 service was exported
+read-only to normal and recovery EDN artifacts, then replayed into a disposable
+2.0.3 ledger. The complete re-export was byte-identical. Exact commands,
+immutable image digests, rollback, and maintenance sequence are in
+`FLUREE_UPGRADE_PLAN.md`.
 
-**Trigger to revisit**: `fluree/db#163`'s hang bug becomes actually blocking (not just CI-inconvenient), or a genuine security fix ships only on 2.x+, or a dedicated Fluree-replacement project gets chartered — at which point the 2.x-vs-4.x/BSL tradeoff (now precisely understood) is the real decision.
-
-**Live cutover — fold into this pass, don't defer silently again**: the *client library* target isn't changing, but the live deployment is still on ancient `fluree/ledger:1.0.0-beta17` even though `1.0.5` was already isolated-verified as safe last time.
-1. Fresh backup + fresh EDN event export immediately before starting (don't reuse the old session's snapshot — production has kept accumulating events).
-2. Re-verify the event-replay migration path (not raw volume copy — already confirmed to fail with Raft-log corruption between beta17 and 1.0.5) against the fresh export, in isolation.
-3. Written rollback plan before cutover: old image + untouched original volume kept available through a defined bake-in period.
-4. Explicit user go-ahead for the actual cutover window — this is a real, live personal instance.
-5. Post-cutover: confirm via real app content, not just a health-check 200; retain both fresh backups durably.
-
-If the live cutover isn't wanted inside this pass's scope, the explicit fallback is batching it with Phase 0.3's already-pending (written but unapplied) `docker-compose.yml` nginx removal, next time the live stack is touched for that reason anyway — a dated trigger, not an unowned TODO.
+The code/deployment target is now `com.fluree/db 2.0.3` plus the digest-pinned
+2.0.3 ledger image. The real personal stack remains on beta17 until the
+separately required maintenance-window approval; its original volume has not
+been stopped, moved, or opened by the new image.
 
 ---
 
@@ -227,4 +235,4 @@ If the live cutover isn't wanted inside this pass's scope, the explicit fallback
 - Anything reachable from `.cljs`/`.cljc` → that, plus `scripts/shadow-rebuild.sh` + `scripts/playwright-boot-check.mjs <url> 3` against `scripts/isolated-backend.sh start`, plus the full `test/e2e` suite where the phase touches something e2e already covers.
 - Phases F and G specifically: repeated (3×) full e2e runs, not one, given the render-timing/large-rewrite history.
 - `scripts/preflight-check.sh` before any Playwright cycle; a lone flake gets isolated re-runs before being called a regression.
-- Exit condition for the whole pass: `npm run clj:outdated` and `npm outdated` both clean except the written exceptions (`posh` removed, `com.fluree/db` pinned with the corrected justification, SHA-pinned tools handled per-bump in Phase L).
+- Exit condition for the whole pass: `npm run clj:outdated` and `npm outdated` both clean except written, verified compatibility exceptions. At completion those are Clerk's `alphabase.bytes` namespace collision and js-joda locale 5.x's Node-only CLDR loader; Fluree is no longer an exception.

@@ -1,6 +1,7 @@
 (ns athens.self-hosted.components.fluree
   (:require
     [athens.self-hosted.event-log :as event-log]
+    [athens.self-hosted.fluree.serde :as serde]
     [clojure.tools.logging        :as log]
     [com.stuartsierra.component   :as component]
     [fluree.db.api                :as fdb]))
@@ -13,7 +14,9 @@
         reconnect-fn (fn []
                        (when-some [conn @conn-atom]
                          (fdb/close conn))
-                       (reset! conn-atom (fdb/connect address)))
+                       (reset! conn-atom
+                               (fdb/connect address
+                                            {:serializer (serde/json-serde)})))
         comp         {:conn-atom    conn-atom
                       :reconnect-fn reconnect-fn}]
     (reconnect-fn)
@@ -52,5 +55,4 @@
 (defn new-fluree
   []
   (map->Fluree {}))
-
 

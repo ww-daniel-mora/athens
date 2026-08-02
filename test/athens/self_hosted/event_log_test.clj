@@ -17,13 +17,17 @@
 
 (deftest ^:fluree logs-events
   (let [comp   (make-comp)
-        events (map (fn [id] [id {:id id}])
-                    (repeatedly 4 random-uuid))]
+        events (mapv (fn [id] [id {:id id}])
+                     (repeatedly 4 random-uuid))]
     (event-log/init! comp [])
     (doseq [[id data] events]
       (->> (event-log/add-event! comp id data)
            fth/wait-for-block))
-    (is (= events (event-log/events comp)))))
+    (is (= events (event-log/events comp)))
+    (testing "duplicate appends remain idempotent"
+      (let [[id data] (first events)]
+        (event-log/add-event! comp id data)
+        (is (= events (event-log/events comp)))))))
 
 
 (deftest ^:fluree lists-events-since
@@ -37,3 +41,14 @@
       (->> (event-log/add-event! comp id data)
            fth/wait-for-block))
     (is (= events' (event-log/events comp :since-event-id since)))))
+
+
+(deftest ^:fluree paginates-events-without-loss
+  (let [comp   (make-comp)
+        events (mapv (fn [id] [id {:id id}])
+                     (repeatedly 101 random-uuid))]
+    (event-log/init! comp [])
+    (doseq [[id data] events]
+      (->> (event-log/add-event! comp id data)
+           fth/wait-for-block))
+    (is (= events (event-log/events comp)))))

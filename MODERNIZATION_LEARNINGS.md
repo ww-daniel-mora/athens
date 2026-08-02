@@ -1126,3 +1126,148 @@ worth porting `athena.cljs`'s remaining v2 props (`:spacing`→`:gap`,
 `:rightIcon`/`:isActive`→children/`data-active` per the established
 Menu-button icon pattern) while in there, since they're real, just
 non-crashing gaps.
+
+## Phase J — React Intersection Observer 8.32.1 → 11.0.0
+
+The behavioral harness exposed an intermittent React 19
+`Maximum update depth exceeded` error while returning to Daily Notes. Serena's
+symbol/reference pass established the complete call surface: `useInView` is
+used by Daily Notes, block rendering, and the two generated-layout source
+components. The installed 8.32.1 package's published peer range stops at React
+18, while 11.0.0 explicitly supports React 19 and preserves the `useInView`
+API used here. No Athens component behavior needed to change.
+
+Upgrading the package removed the failure in three independent, fresh,
+release-style container runs. Every run covered core editing, undo/redo,
+navigation/settings, the auth/admin lifecycle, two-client propagation, and a
+forced disconnect/reconnect catch-up. A subsequent full run against the pinned
+`b463a97a` oracle passed all semantic/rendered comparisons and the enforced
+visual threshold. This is the important evidence: the dependency metadata
+identified a plausible incompatibility, but repeat browser execution—not that
+metadata or a successful compile—established the fix.
+
+The same verification also caught a harness-ordering pitfall: the generic boot
+check bootstraps an administrator, so a modern auth contract that expects a
+fresh server must use a separate in-memory backend. Reusing that process
+correctly produces a 403 from the second bootstrap and is not an application
+regression.
+
+## Phase H/J/K/L completion — runtime migrations, tooling, and dependency tail
+
+The remaining dependency work reinforced that dependency metadata is only a
+starting point. `re-frame` was upgraded as a version family, while Malli and
+Reitit were upgraded together and verified through the full backend suite and a
+fresh browser build. Current clj-kondo exposed real source issues (not just a
+new warning baseline); those were fixed and the repository configuration was
+updated only for library-provided macros. `cljstyle` and `carve` were upgraded
+as development aliases rather than leaking tooling into production classpaths.
+
+The browser tail required several real API/runtime migrations: Sentry's current
+browser API, KaTeX's export shape, React Intersection Observer's React 19
+support, and `react-force-graph-2d`'s ESM default export. The graph journey then
+found a React 19 maximum-update loop that compile-time checks could not see.
+Hover-only canvas highlight state is now imperative, and dimension reset is a
+single state transition. Repeated modern-only and pinned-oracle journeys reached
+Graph with no runtime, console, or page errors.
+
+The final UI dependency tail moved dnd-kit to core 6.3.1/sortable 10 and
+react-window to 2.3.0. All Pages was migrated from v1's `FixedSizeList` child
+renderer/itemData interface to v2's `List` rowComponent/rowProps interface.
+Sidebar drag cancellation now handles dnd-kit's nullable `over` result. A new
+Playwright contract pointer-drags two shortcuts, verifies the order, reloads,
+and verifies the persisted order. This matters because a synthetic reducer test
+would not cover sensor activation, DOM ordering, remote acknowledgement, or
+reload durability.
+
+`@js-joda/locale_en-us` remains at 3.1.1+36.0.0 intentionally. The current 5.x
+package dynamically loads CLDR data through Node built-ins and is not
+browser-reachable through shadow-cljs without changing the locale-loading
+architecture. This is a documented compatibility exception rather than an
+unexamined stale pin.
+
+## Phase C completion — isolate development middleware from runtime classpaths
+
+Shadow-cljs automatically injects CIDER middleware when it sees CIDER on the
+classpath. The apparently current configuration was still warning because an
+unused `day8.re-frame/test` dependency pulled an old shadow-cljs/Piggieback edge
+into every JVM. Usage/reference checks found no call sites, so it was removed;
+shadow-cljs moved to the `:shadow-cljs` alias, CIDER moved to the REPL aliases,
+and Piggieback ordering is explicit in `shadow-cljs.edn`. Both a shadow nREPL
+and the isolated backend nREPL were tested with a raw eval returning `42`; both
+started without missing/ordering middleware warnings. The backend suite also
+runs without loading browser build tooling.
+
+## Remaining Clojure dependency exceptions
+
+Fluree is no longer a dependency exception: the client and deployment target
+are now 2.0.3, with the live service cutover kept behind its separate maintenance
+boundary. Clerk cannot currently advance because its newer dependency graph
+collides with Fluree's `com.fluree/alphabase` artifact: both provide the
+`alphabase.bytes` namespace. Fresh `clj:outdated` output contains only that
+known Clerk exception.
+
+## Harness truthfulness and hermeticity
+
+The generic boot check and differential harness now install the same no-op
+PostHog seam so external analytics cannot manufacture a behavior failure. The
+manifest was narrowed to scenarios the executable harness actually performs;
+OIDC profile/PKCE and issuer-subject binding are named as backend contracts
+instead of pretending the run contacts a real provider. Helm and the live
+Fluree cutover are explicitly out of scope. Visual comparison is enforced with
+ImageMagick (matching dimensions plus a 2% changed-pixel threshold at 3% fuzz),
+and runtime errors, console errors, and page errors are fatal evidence in the
+generated report.
+
+## Phase J follow-up — make TypeScript diagnostics actionable again
+
+The release browser build uses Babel/shadow-cljs, so its success had hidden an
+independent editor/type-checking failure: `tsconfig.json` still advertised an
+ES2015-only library even though the code and dependencies require modern DOM and
+ES APIs. After moving the type-check surface to DOM + ES2020, the remaining
+errors were valuable—they identified reachable Chakra v2 components that the
+default boot route never mounted. Modal task/query inputs now use
+`Popover.Root/Trigger/Anchor/Positioner/Content`; query controls and block
+actions use compound Menu APIs; time controls use the v3 range-capable
+`Slider.Root`; right-sidebar items use Collapsible and the shared compound
+Tooltip wrapper. React 19's `React.JSX` namespace and current component prop
+types were corrected at the same time. `npx tsc --noEmit` is now clean, followed
+by a fresh 4,088-file browser compile and another full pinned-oracle PASS.
+
+The full Docker context had also been copying hundreds of megabytes of local
+LSP/linter/index state and could have copied the live `athens-data` directory.
+`.dockerignore` now excludes those development caches, reports, generated
+deployment output, and the data volume. This is both a faster behavioral gate
+and a self-hosting safety property.
+
+## Phase M completion — Fluree 2.0.3 and replay-first migration
+
+The earlier assumption that Fluree 2.0.3 required replacing Athens' entire
+FlureeQL integration was wrong for the published artifacts in use here. Both
+1.0.5 and 2.0.3 expose the same 74 public `fluree.db.api` names. Actual runtime
+testing—not API-name parity—then showed that client 2.0.3 is incompatible with
+ledger 1.0.5 and must use the matching 2.0.3 server.
+
+The matching pair exposed a subtler upstream defect. Remote JSON root data
+deserializes `ecount` as `{:0 1000, ...}`, but Fluree's graph update path looks
+up `(get ecount 0)`, producing a null arithmetic failure on the first schema
+transaction. Athens now supplies a narrow `StorageSerializer` wrapper at every
+connection boundary. It delegates all protocol operations and normalizes only
+numeric `ecount` keys. A pure adapter test and real schema/event-log tests guard
+both the representation and the behavior.
+
+The migration contract is the ordered application event stream, not Fluree's
+Raft files. A read-only export from the running beta17 ledger produced normal
+and recovery artifacts with identical hashes. Replaying the normal export into
+a fresh disposable 2.0.3 volume and exporting it again produced a byte-identical
+stream. `scripts/rehearse-fluree-upgrade.sh` makes that proof repeatable without
+using compose or `athens-data`; `scripts/verify-fluree.sh` similarly owns an
+exact disposable integration-test container. The live stack was deliberately
+left untouched pending the required maintenance-window approval.
+
+The final browser gate caught an unrelated but important harness bug. The e2e
+`waitForRemoteIdle` predicate could observe empty event-sync queues before
+re-frame processed the keyboard event, so tests sometimes issued the next edit
+against strings that existed only in the textarea, not DataScript. Save helpers
+now wait for the typed value in the canonical graph snapshot before waiting for
+remote acknowledgement. The failing delete/merge contract then passed three
+isolated repetitions and the complete 13-test suite.

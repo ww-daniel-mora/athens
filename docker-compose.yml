@@ -41,17 +41,16 @@ services:
   fluree:
     # Under default settings maximum recommended event size is 2mb.
     # Can be increased via fdb-memory-reindex-max to up to 10mb.
-    image: fluree/ledger:1.0.0-beta17
+    # Do not point 2.0.3 at a beta17 volume. Follow FLUREE_UPGRADE_PLAN.md:
+    # export the ordered event log and replay it into a fresh 2.0.3 volume.
+    image: fluree/ledger:2.0.3@sha256:c066eecae7200a83bcf960a1705476f10050b8dedd43cd806488e4d518e4d3b3
     restart: always
     ports:
       - 8090:8090
     volumes:
       - ./athens-data/fluree:/var/lib/fluree
     healthcheck:
-      # TODO: this health check won't work after fluree/ledger:1.0.0-beta17 because
-      # the fluree images no longer contain curl because they use smaller docker base images.
-      # We need to find another way of doing it to update. Once we find it, we can also
-      # update our container to a smaller JDK version.
+      # Verified in the immutable 2.0.3 image above.
       test: curl -f localhost:8090/fdb/health
       interval: 15s
       timeout: 30s
