@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
-import { FixedSizeList as List } from 'react-window';
+import { List, RowComponentProps } from 'react-window';
 import { Button, Box, Table } from '@chakra-ui/react';
 
 // v3 restructured Table into a compound API: Table/Thead/Tbody/Tr/Th/Td (all flat, all removed)
@@ -36,9 +36,9 @@ const renderDate = (date) => {
   }
 }
 
-const RowTd = ({ children, ...props }) => {
+const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: string]: any }) => {
   return (
-    <Td {...props}
+    <Td as="div" role="cell" {...props}
       transitionProperty="background"
       transitionTimingFunction="ease-in-out"
       transitionDuration="fast"
@@ -48,12 +48,16 @@ const RowTd = ({ children, ...props }) => {
   )
 }
 
-const Row = ({ index, data, style }) => {
+type VirtualRowProps = { rows: any[] };
 
-  const item = data[index];
+const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
+
+  const item = rows[index];
 
   return (
     <Tr
+      as="div"
+      role="row"
       style={filterStyle(style)}
       width="var(--child-width)"
       maxWidth="var(--max-child-width)"
@@ -66,7 +70,7 @@ const Row = ({ index, data, style }) => {
         overflow="hidden"
       >
         <Button
-          onClick={data[index].onClick}
+          onClick={item.onClick}
           variant="link"
           color="link"
           width="100%"
@@ -97,7 +101,7 @@ const getHeight = (el) => {
 }
 
 export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirection, onClickSort, dateFormatFn }) => {
-  const containerRef = React.useRef();
+  const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerHeight, setContainerHeight] = React.useState(500);
   const columns = ['title', 'links-count', 'modified', 'created'];
   const rows = React.useMemo(() => sortedPages.map((row) => {
@@ -108,6 +112,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
       ":time/created": dateFormatFn(row[":time/created"]),
     }
   }), [sortedPages]);
+  const rowProps = React.useMemo(() => ({ rows }), [rows]);
 
   // Watch the window for resizing
   React.useLayoutEffect(() => {
@@ -117,7 +122,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     window.addEventListener("resize", updateSize);
     updateSize();
     return () => window.removeEventListener("resize", updateSize);
-  })
+  }, [])
 
   return <Box
     flex="1 1 100%"
@@ -131,31 +136,33 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
       "--max-child-width": "max(100vw - 4rem)",
     }}
   >
-    <TableRoot striped
+    <TableRoot as="div" role="table" striped
       height="var(--app-height)"
       css={{
-        "tr > *:nth-of-type(1)": {
+        "[role=row] > *:nth-of-type(1)": {
           flex: "0 0 calc(100% - 39rem)"
         },
-        "tr > *:nth-of-type(2)": {
+        "[role=row] > *:nth-of-type(2)": {
           flex: "0 0 7rem",
           color: "foreground.secondary",
           fontSize: "sm"
         },
-        "tr > *:nth-of-type(3)": {
+        "[role=row] > *:nth-of-type(3)": {
           flex: "0 0 16rem",
           color: "foreground.secondary",
           fontSize: "sm"
         },
-        "tr > *:nth-of-type(4)": {
+        "[role=row] > *:nth-of-type(4)": {
           flex: "0 0 16rem",
           color: "foreground.secondary",
           fontSize: "sm"
         },
       }}
     >
-      <Thead>
+      <Thead as="div" role="rowgroup">
         <Tr
+          as="div"
+          role="row"
           display="flex"
           width="var(--child-width)"
           maxWidth="var(--max-child-width)"
@@ -163,6 +170,8 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         >
           {columns.map((column, index) => {
             return <Th
+              as="div"
+              role="columnheader"
               key={index}
               height="var(--thead-height)"
             >
@@ -187,6 +196,8 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         </Tr>
       </Thead>
       <Tbody
+        as="div"
+        role="rowgroup"
         position="relative"
         display="flex"
         width="100%"
@@ -201,11 +212,12 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         }}
       >
         <List
-          height={containerHeight}
-          itemCount={rows.length}
-          itemSize={52}
-          itemData={rows}
+          rowComponent={Row}
+          rowCount={rows.length}
+          rowHeight={52}
+          rowProps={rowProps}
           style={{
+            height: containerHeight,
             position: "absolute",
             top: 0,
             left: "auto",
@@ -213,9 +225,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
             width: "100%",
             paddingBottom: "2rem",
           }}
-        >
-          {Row}
-        </List>
+        />
       </Tbody>
     </TableRoot>
   </Box >

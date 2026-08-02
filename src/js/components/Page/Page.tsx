@@ -48,7 +48,7 @@ const pageStyles = {
     color: "foreground.secondary",
     fontSize: "sm",
     fontWeight: "bold",
-    svg: {
+    "& svg": {
       mr: 1,
       verticalAlign: "-0.125em",
     },
@@ -87,7 +87,7 @@ export const Page = forwardRef((props, ref) => {
     <ErrorBoundary FallbackComponent={() => <Text>I broke</Text>}>
       <chakra.article
         ref={ref}
-        __css={pageStyles.container}
+        css={pageStyles.container}
         {...rest}
       >
         {children}
@@ -102,7 +102,7 @@ export const PageHeader = forwardRef((props, ref) => {
   return (
     <chakra.header
       ref={ref}
-      __css={pageStyles.header}
+      css={pageStyles.header}
       {...rest}
     >
       {children}
@@ -116,7 +116,7 @@ export const PageTitle = forwardRef((props, ref) => {
   return (
     <chakra.h1
       ref={ref}
-      __css={pageStyles.title}
+      css={pageStyles.title}
       {...rest}
     >
       {children}
@@ -130,7 +130,7 @@ export const PageOverline = forwardRef((props, ref) => {
   return (
     <chakra.span
       ref={ref}
-      __css={pageStyles.overline}
+      css={pageStyles.overline}
       {...rest}
     >
       {children}
@@ -144,7 +144,7 @@ export const PageHeaderImage = forwardRef((props, ref) => {
   return (
     <chakra.div ref={ref} display="grid">
       <chakra.img
-        __css={{
+        css={{
           ...pageStyles.headerImage,
           gridArea: '1 / 1',
           filter: 'blur(2vmin)',
@@ -155,7 +155,7 @@ export const PageHeaderImage = forwardRef((props, ref) => {
       />
       <chakra.img
         ref={ref}
-        __css={{
+        css={{
           ...pageStyles.headerImage,
           gridArea: '1 / 1',
         }}
@@ -172,7 +172,7 @@ export const PageBody = forwardRef((props, ref) => {
   return (
     <chakra.main
       ref={ref}
-      __css={pageStyles.body}
+      css={pageStyles.body}
       {...rest}
     >
       {children}
@@ -186,7 +186,7 @@ export const PageFooter = forwardRef((props, ref) => {
   return (
     <chakra.footer
       ref={ref}
-      __css={pageStyles.footer}
+      css={pageStyles.footer}
       {...rest}
     >
       {children}
@@ -212,7 +212,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
       'page-title',
       isEditing && 'is-editing',
     ].filter(Boolean).join(' ')}
-    __css={{
+    css={{
       ...pageStyles.title,
       background: "var(--block-surface-color)",
       display: "grid",
@@ -226,7 +226,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
       zIndex: 2,
       flexGrow: 1,
       wordBreak: "break-word",
-      "textarea, .textarea": {
+      "& textarea, & .textarea": {
         display: "block",
         lineHeight: "inherit",
         fontWeight: "normal",
@@ -249,18 +249,18 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         opacity: "0",
         fontFamily: "inherit",
       },
-      "textarea:focus, .textarea:focus": {
+      "& textarea:focus, & .textarea:focus": {
         opacity: 1,
       },
-      "textarea:focus + *, .textarea:focus + *": {
+      "& textarea:focus + *, & .textarea:focus + *": {
         opacity: "0",
       },
-      ".is-editing": {
+      "& .is-editing": {
         zIndex: 3,
         lineHeight: "inherit",
         opacity: 1,
       },
-      "span.text-run": {
+      "& span.text-run": {
         pointerEvents: "none",
         "& > a": {
           position: "relative",
@@ -268,16 +268,16 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
           pointerEvents: "all",
         }
       },
-      "span": {
+      "& span": {
         gridArea: "main",
         pointerEvents: "none",
-        "a, button, .link": {
+        "& a, & button, & .link": {
           position: "relative",
           zIndex: 2,
           pointerEvents: "all",
         },
       },
-      "abbr": {
+      "& abbr": {
         gridArea: "main",
         zIndex: 4,
         "& > span": {
@@ -285,11 +285,11 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
           zIndex: 2,
         }
       },
-      "code, pre": {
+      "& code, & pre": {
         fontFamily: "code",
         fontSize: "0.85em",
       },
-      ".media-16-9": {
+      "& .media-16-9": {
         height: 0,
         width: "calc(100% - 0.25rem)",
         zIndex: 1,
@@ -302,7 +302,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         marginInlineEnd: "0.25rem",
         position: "relative",
       },
-      "iframe": {
+      "& iframe": {
         border: 0,
         boxShadow: "inset 0 0 0 0.125rem",
         position: "absolute",
@@ -315,17 +315,17 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         bottom: 0,
         borderRadius: "0.25rem",
       },
-      "img": {
+      "& img": {
         borderRadius: "0.25rem",
         maxWidth: "calc(100% - 0.25rem)",
       },
-      "h1": { fontSize: "xl" },
-      "h2": { fontSize: "lg" },
-      "h3": { fontSize: "md" },
-      "h4": { fontSize: "sm" },
-      "h5": { fontSize: "xs" },
-      "h6": { fontSize: "xs" },
-      "blockquote": {
+      "& h1": { fontSize: "xl" },
+      "& h2": { fontSize: "lg" },
+      "& h3": { fontSize: "md" },
+      "& h4": { fontSize: "sm" },
+      "& h5": { fontSize: "xs" },
+      "& h6": { fontSize: "xs" },
+      "& blockquote": {
         marginInline: "0.5em",
         marginBlock: "0.125rem",
         paddingBlock: "calc(0.5em - 0.125rem - 0.125rem)",
@@ -336,7 +336,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         borderColor: "separator.divider",
         color: "foreground.primary",
       },
-      "mark.contents.highlight": {
+      "& mark.contents.highlight": {
         padding: "0 0.2em",
         borderRadius: "0.125rem",
         background: "gold",

@@ -46,8 +46,17 @@
     (cond
       (and invited
            (= :active (:user/status invited))
-           (= :oidc (:user/auth-method invited)))
+           (= :oidc (:user/auth-method invited))
+           (= issuer (:user/oidc-issuer invited))
+           (= subject (:user/oidc-subject invited)))
       invited
+
+      (and invited
+           (= :active (:user/status invited))
+           (= :oidc (:user/auth-method invited)))
+      (do
+        (log/warn "OIDC identity mismatch for existing account:" (pr-str email))
+        nil)
 
       (and invited (= :invited (:user/status invited)))
       (let [evt (-> (atomic-graph-ops/make-user-complete-invite-oidc-op

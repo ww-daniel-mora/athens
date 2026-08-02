@@ -129,10 +129,10 @@
         retract-uid           (when block-exists?
                                 (common-db/retract-uid-recursively-tx db event-ref uid))
         txs                   (when block-exists?
-                                (cond-> []
-                                  parent-uid  (conj retract-parents-child)
-                                  children-tx (into children-tx)
-                                  true        (into retract-uid)))]
+                                (into (into (cond-> []
+                                              parent-uid (conj retract-parents-child))
+                                            children-tx)
+                                      retract-uid))]
     (log/debug ":block/remove block-uid:" (pr-str uid)
                "\nblock:" (with-out-str
                             (pp/pprint block))
@@ -293,17 +293,17 @@
 
 (defmethod resolve-atomic-op-to-tx :user/invite
   [db {:op/keys [args]} event-ref]
-  (let [{:user/keys [email role invited-by]} args
-        existing                             (common-db/e-by-av db :user/email email)]
+  (let [{:user/keys [uid email role invite-token invited-by]} args
+        existing                                              (common-db/e-by-av db :user/email email)]
     (when existing
       (throw (ex-info "A user with this email already exists." args)))
     ;; invited-by is nil for the very first (bootstrap) admin account, which
     ;; has no inviter - every other invite is created by an existing user.
-    [(cond-> {:user/uid          (utils/gen-block-uid)
+    [(cond-> {:user/uid          (or uid (utils/gen-block-uid))
               :user/email        email
               :user/role         role
               :user/status       :invited
-              :user/invite-token (utils/gen-invite-token)
+              :user/invite-token (or invite-token (utils/gen-invite-token))
               :user/created      event-ref}
        invited-by (assoc :user/invited-by [:user/uid invited-by]))]))
 

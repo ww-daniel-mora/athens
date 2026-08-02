@@ -5,3 +5,11 @@
 /node_modules/
 /.git/
 /resources/public/js/compiled
+/.clj-kondo/
+/.codex/
+/.lsp/
+/.serena/
+/target/
+/test-results/
+/athens-data/
+/vercel-static/

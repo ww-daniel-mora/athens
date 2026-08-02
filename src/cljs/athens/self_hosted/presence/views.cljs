@@ -1,8 +1,8 @@
 (ns athens.self-hosted.presence.views
   (:require
     ["/components/PresenceDetails/PresenceDetails" :refer [PresenceDetails]]
-    ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
+    ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [AvatarGroup]]
     [athens.router :as router]
     [athens.self-hosted.presence.events]
@@ -118,4 +118,3 @@
                       [:> SimpleAvatar {:key personId
                                         :bg (:color person)
                                         :name (:username person)}])))]]))))
-

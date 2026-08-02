@@ -1,3 +1,4 @@
+import React from "react";
 import {
   Button, ButtonGroup, Text, Box,
 } from "@chakra-ui/react";
@@ -16,6 +17,7 @@ export interface ReactionsProps {
 }
 
 interface ReactionItemProps {
+  key?: React.Key,
   reaction: Reaction,
   currentUser: UserId
   onToggleReaction: (reactionItem: ReactionId, userId: UserId) => void,
@@ -45,7 +47,7 @@ const ReactionItem = ({ reaction, onToggleReaction, currentUser }: ReactionItemP
   </SimpleTooltip>
 }
 
-export const Reactions = ({ reactions, onToggleReaction, currentUser }: ReactionsProps): JSX.Element | null => {
+export const Reactions = ({ reactions, onToggleReaction, currentUser }: ReactionsProps): React.JSX.Element | null => {
   if (!reactions.length) return null;
 
   return (

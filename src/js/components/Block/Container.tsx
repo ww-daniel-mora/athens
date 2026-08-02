@@ -13,7 +13,7 @@ const ErrorMessage = ({ error }) => {
 };
 
 export const Container = forwardRef((props, ref) => {
-  const { children, isActive, isEditing, isHoveredNotChild, isDragging, isSelected, isOpen, hasChildren, uid, childrenUids, ...rest } = props;
+  const { children, isActive, isEditing, isHoveredNotChild, isDragging, isSelected, isOpen, hasChildren, uid, childrenUids, css: cssOverrides, ...rest } = props;
   // v3 has no useTheme() hook exposing resolved token values the way v2 did - useToken(scale, token)
   // resolves specific tokens instead. lineHeights.moderate (1.5) is v3's default-theme equivalent of
   // v2's lineHeights.base (also 1.5) - v2's name doesn't exist in v3's default token set.
@@ -38,7 +38,7 @@ export const Container = forwardRef((props, ref) => {
       opacity={isDragging ? 0.5 : 1}
       data-uid={uid}
       data-childrenuids={childrenUids}
-      __css={{
+      css={{
         "--control-height": controlHeight,
         position: 'relative',
         mt: 2,
@@ -91,12 +91,12 @@ export const Container = forwardRef((props, ref) => {
           opacity: 0.4,
           bg: "link",
         },
-        ".user-avatar": {
+        "& .user-avatar": {
           position: "absolute",
           left: "4px",
           top: "4px"
         },
-        ".block-body": {
+        "& .block-body": {
           display: "grid",
           gridTemplateColumns: "1em auto 1em 1fr calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
           gridTemplateRows: "0 1fr auto auto 0",
@@ -109,20 +109,20 @@ export const Container = forwardRef((props, ref) => {
           borderRadius: "0.5rem",
           position: "relative",
         },
-        ".block-body > .inline-presence": {
+        "& .block-body > .inline-presence": {
           gridArea: "presence",
           justifySelf: "flex-end"
         },
-        ".block-body > .block-toggle": {
+        "& .block-body > .block-toggle": {
           opacity: 0
         },
-        ".block-body > .block-toggle:focus": {
+        "& .block-body > .block-toggle:focus": {
           opacity: 1
         },
         "&.is-hovered-not-child > .block-body > .block-toggle, &.is-editing > .block-body > .block-toggle": {
           opacity: "1"
         },
-        "button.block-edit-toggle": {
+        "& button.block-edit-toggle": {
           position: "absolute",
           appearance: "none",
           width: "100%",
@@ -136,24 +136,24 @@ export const Container = forwardRef((props, ref) => {
           bottom: 0,
           left: 0,
         },
-        ".block-embed": {
+        "& .block-embed": {
           borderRadius: "sm",
           "--block-surface-color": "background.basement",
           bg: "background.basement",
           // Blocks nested in an embed get normal indentation...
-          ".block-container": { marginLeft: 8 },
+          "& .block-container": { marginLeft: 8 },
           // ...except for the first one, where that would be excessive
           "& > .block-container": { marginLeft: 0.5 },
         },
-        ".block-content": {
+        "& .block-content": {
           gridArea: "content",
         },
         "&.isMenuOpen": { bg: "background.attic" },
-        ".block-container": {
+        "& .block-container": {
           marginLeft: "2em",
           gridArea: "body"
         },
-        ".block-ref > .block > h2": {
+        "& .block-ref > .block > h2": {
           margin: 0,
         },
         "&:not(:first-of-type):has(> .block-body .block-content .block > h1)": {
@@ -174,6 +174,10 @@ export const Container = forwardRef((props, ref) => {
         "&:not(:first-of-type):has(> .block-body .block-content .block > h6)": {
           mt: 1
         },
+        // The block renderer passes time-control highlighting through `css`. In v2 this
+        // coexisted with the component's `__css` base layer; after moving the base layer to
+        // v3's `css` prop, blindly spreading `rest` replaced the entire layout object.
+        ...cssOverrides,
       }}
       {...rest}
     >

@@ -45,6 +45,12 @@
 
 
 (rf/reg-event-db
+  :boot/ready
+  (fn [db]
+    (assoc db :boot/ready? true)))
+
+
+(rf/reg-event-db
   :stage/fail-db-load
   (fn [db]
     (js/console.debug ":stage/fail-db-load")

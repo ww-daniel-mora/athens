@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from '@/Icons/Icons';
+import type React from 'react';
 import { ActionsListItem, mapActionsToMenuList } from '@/utils/mapActionsToMenuList';
-import { Heading, VStack, Menu, MenuButton, MenuList, Portal, Button } from '@chakra-ui/react';
+import { Heading, VStack, Menu, Portal, Button } from '@chakra-ui/react';
 
 interface LocationIndicatorProps {
   currentLocationName: string;
@@ -32,9 +33,9 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
         Positioner/Content compound-API rewrite as ContextMenuContext.tsx applies here if/when
         it's wired up. */}
     {(actions) ? (
-      <Menu placement="bottom" isLazy>
-        <MenuButton
-          as={Button}
+      <Menu.Root lazyMount positioning={{ placement: "bottom" }}>
+        <Menu.Trigger asChild>
+        <Button
           variant="ghost"
           fontSize="sm"
           size="sm"
@@ -59,18 +60,20 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
             py: 1,
             px: 2
           })}
-          rightIcon={actions ? <ChevronDownIcon color="foreground.secondary" /> : undefined}>
-          {breadcrumbs && <Heading noOfLines={0} maxWidth="100%" display="block" textTransform="uppercase" textAlign="start" color="foreground.secondary" fontSize="50%">{breadcrumbs[0].label}</Heading>}
+          >
+          {breadcrumbs && <Heading lineClamp={1} maxWidth="100%" display="block" textTransform="uppercase" textAlign="start" color="foreground.secondary" fontSize="50%">{(breadcrumbs[0] as {label?: React.ReactNode}).label}</Heading>}
           {currentLocationName}
-        </MenuButton>
+          <ChevronDownIcon color="foreground.secondary" />
+        </Button>
+        </Menu.Trigger>
         <Portal>
-          <MenuList>
+          <Menu.Positioner><Menu.Content>
             {mapActionsToMenuList({ target: uid, menuItems: actions })}
-          </MenuList>
+          </Menu.Content></Menu.Positioner>
         </Portal>
-      </Menu>
+      </Menu.Root>
     ) : (
-      <Heading pl={2} whiteSpace="nowrap" noOfLines={0} color="foreground.secondary" size="xs">{currentLocationName}</Heading>
+      <Heading pl={2} whiteSpace="nowrap" lineClamp={1} color="foreground.secondary" size="xs">{currentLocationName}</Heading>
     )}
   </VStack>
 }

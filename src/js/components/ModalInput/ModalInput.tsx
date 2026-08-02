@@ -1,4 +1,4 @@
-import { Popover, PopoverProps } from "@chakra-ui/react";
+import { Popover } from "@chakra-ui/react";
 import * as React from "react";
 
 
@@ -78,28 +78,19 @@ export const containerIsFlex = {
  * @returns {React.ReactNode}
  */
 export const ModalInput = (props) => {
-  const { children, ...popoverProps } = props;
+  const { children, placement, ...popoverProps } = props;
 
   return (
-    <Popover
-      matchWidth
-      flip={false}
-      modifiers={[
-        inset,
-        matchWidth,
-        containerIsFlex,
-        {
-          name: "preventOverflow",
-          options: {
-            altAxis: true,
-            padding: 8,
-            tetherOffset: 8
-          }
-        }
-      ]}
+    <Popover.Root
+      positioning={{
+        placement,
+        sameWidth: true,
+        flip: false,
+        overflowPadding: 8,
+      }}
       {...popoverProps}
     >
       {children}
-    </Popover>
+    </Popover.Root>
   );
 };

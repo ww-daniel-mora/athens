@@ -82,6 +82,15 @@
            (.-readyState connection)))))
 
 
+(defn close-for-behavior-harness!
+  "Close the live socket without removing its close listener, exercising the
+  same reconnect path as an unexpected network disconnect. Only exposed to
+  the development-build behavior harness."
+  []
+  (when-let [connection @ws-connection]
+    (.close connection)))
+
+
 (defn send!
   "Sends data over open WebSocket.
   1st argument `connection` is optional, default is `ws-connection`.

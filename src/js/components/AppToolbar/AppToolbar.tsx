@@ -138,7 +138,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     presenceDetails,
   } = props;
 
-  const [canShowFullSecondaryMenu] = useMediaQuery('(min-width: 900px)');
+  const [canShowFullSecondaryMenu] = useMediaQuery(['(min-width: 900px)']);
   const {
     toolbarRef,
     toolbarHeight,

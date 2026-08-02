@@ -13,7 +13,6 @@
                                 Grid
                                 Heading
                                 Flex
-                                HStack
                                 Text]]
     ["@dnd-kit/core" :refer []]
     ["@dnd-kit/sortable" :refer []]
@@ -181,4 +180,3 @@
       (for [[uid children] data]
         ^{:key uid}
         [render-entity-row uid children 0 grid-template-cols])]]))
-

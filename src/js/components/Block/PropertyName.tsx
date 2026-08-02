@@ -3,6 +3,9 @@ import { Button } from '@chakra-ui/react';
 
 interface PropertyNameProps extends React.HTMLAttributes<HTMLButtonElement> {
   name: string;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  onDragStart?: React.DragEventHandler<HTMLButtonElement>;
+  onDragEnd?: React.DragEventHandler<HTMLButtonElement>;
 }
 
 export const PropertyName = (props: PropertyNameProps) => {

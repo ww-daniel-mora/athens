@@ -1,7 +1,7 @@
 (ns athens.util
   (:require
-    ["@chakra-ui/react" :refer [Toaster]]
     ["/components/utils/toaster" :refer [toaster]]
+    ["@chakra-ui/react" :refer [Toaster]]
     ["textarea-caret" :as getCaretCoordinates]
     [athens.config :as config]
     [athens.web-utils :as web-utils]
@@ -355,5 +355,4 @@
   k is coerced to string, v is read as json-verbose transit."
   [k]
   (tr/read (tr/reader :json-verbose) (.getItem js/localStorage (str k))))
-
 

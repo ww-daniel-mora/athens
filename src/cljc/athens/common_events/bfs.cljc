@@ -130,7 +130,8 @@
   [db internal-representation default-position]
   (when-not (or (vector? internal-representation)
                 (list? internal-representation))
-    (throw "Internal representation must be a vector"))
+    (throw (ex-info "Internal representation must be a vector"
+                    {:internal-representation internal-representation})))
   (->> internal-representation
        add-missing-block-uids
        enhance-internal-representation

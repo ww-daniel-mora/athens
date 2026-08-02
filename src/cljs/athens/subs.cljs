@@ -54,6 +54,12 @@
 
 
 (rf/reg-sub
+  :boot/ready?
+  (fn [db _]
+    (:boot/ready? db)))
+
+
+(rf/reg-sub
   :athena/open
   (fn-traced [db _]
              (:athena/open db)))
@@ -124,4 +130,3 @@
   :help/open?
   (fn [db _]
     (:help/open? db)))
-

@@ -3,7 +3,7 @@
   (:require
    ["@chakra-ui/react"      :refer [Link Button Text Box]]
    ["katex"                 :as katex]
-   ["katex/dist/contrib/mhchem"]
+   ["katex/contrib/mhchem"]
    [athens.config           :as config]
    [athens.parser.impl      :as parser-impl]
    [athens.reactive         :as reactive]
@@ -47,7 +47,7 @@
   []
   (let [this (r/current-component)]
     (into [:> Box {:as "span"
-                   :css {".link" {:color "link"
+                   :css {"& .link" {:color "link"
                                  :borderRadius "1px"
                                  :cursor "pointer"
                                  :minWidth "0"
@@ -62,7 +62,7 @@
                                  :fontSize "inherit"
                                  :fontWeight "inherit"
                                  :textDecoration "none"}
-                        ".fmt" (merge {:whiteSpace "nowrap"
+                        "& .fmt" (merge {:whiteSpace "nowrap"
                                        :display "inline"
                                        :color "foreground.secondary"
                                        :fontWeight "normal"

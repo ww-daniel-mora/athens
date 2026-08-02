@@ -59,7 +59,8 @@
                         (apply web-utils/self-hosted-db graph-params))
           selected-db (or param-db (self-hosted-web-default-db))
           init-app-db (-> (wrap-span-no-new-tx "db/init-app-db" (db/init-app-db local-storage))
-                          (assoc :selected-db selected-db))]
+                          (assoc :selected-db selected-db
+                                 :boot/ready? false))]
 
       {:db         init-app-db
        :dispatch-n [[:theme/set]
@@ -89,7 +90,8 @@
                                                  [:reset-undo-redo]
                                                  [:posthog/set-super-properties]
                                                  [:loading/unset]]
-                                      :dispatch [:sentry/end-tx boot-tx]
+                                      :dispatch-n [[:boot/ready]
+                                                   [:sentry/end-tx boot-tx]]
                                       :halt?    true}
 
                                      ;; halt when connecting to remote fails

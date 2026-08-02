@@ -1,5 +1,6 @@
+import type React from 'react';
 import { ChevronRightIcon } from '@/Icons/Icons';
-import { Button, Box, useDisclosure, Collapse, Text, VStack, HStack } from '@chakra-ui/react';
+import { Button, Box, useDisclosure, Collapsible, Text, VStack, HStack } from '@chakra-ui/react';
 import { withErrorBoundary } from 'react-error-boundary';
 
 export const PageReference = ({ children }) => {
@@ -40,7 +41,7 @@ export const ReferenceGroup = ({ title, onClickTitle, children }) => {
       borderColor="separator.divider"
       className="reference-group"
       align="stretch"
-      spacing={4}
+      gap={4}
       py={6}
     >
       {title && <ReferenceHeader onClick={onClickTitle} title={title} />}
@@ -69,19 +70,19 @@ const EmptyReferencesNotice = ({ title }: { title: string }) => {
 
 export const PageReferences = withErrorBoundary(({ children, count, title, defaultIsOpen, onOpen, onClose, extras }: PageReferences) => {
 
-  const { isOpen, onToggle } = useDisclosure({
-    defaultIsOpen: defaultIsOpen,
+  const { open, onToggle } = useDisclosure({
+    defaultOpen: defaultIsOpen,
     onClose: onClose,
     onOpen: onOpen
   });
 
-  const isShowingContent = isOpen && !!children;
+  const isShowingContent = open && !!children;
 
   return (
     <VStack
       align="stretch"
       position="relative"
-      spacing={0}
+      gap={0}
     >
       <HStack>
         <Button
@@ -89,23 +90,21 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
           onClick={onToggle}
           flex="1 1 100%"
           borderRadius="sm"
-          isActive={isShowingContent}
+          data-active={isShowingContent || undefined}
           color="foreground.secondary"
           textAlign="left"
           justifyContent="flex-start"
           overflow="hidden"
           whiteSpace="nowrap"
-          leftIcon={
-            <ChevronRightIcon
-              transform={isOpen ? "rotate(90deg)" : null}
+        >
+          <ChevronRightIcon
+              transform={open ? "rotate(90deg)" : undefined}
               transitionProperty="common"
               transitionDuration="0.15s"
               transitionTimingFunction="ease-in-out"
               fontSize="sm"
               justifySelf="center"
-            />
-          }
-        >
+          />
           {title}
           {!!count && <Text
             marginInlineStart={2}
@@ -119,16 +118,18 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
         </Button>
         {isShowingContent && extras}
       </HStack>
-      <Collapse in={isShowingContent} unmountOnExit>
+      <Collapsible.Root open={isShowingContent} unmountOnExit>
+       <Collapsible.Content>
         <VStack
-          spacing={0}
+          gap={0}
           pl={4}
           py={0}
           align="stretch"
         >
           {children}
         </VStack>
-      </Collapse>
+       </Collapsible.Content>
+      </Collapsible.Root>
     </VStack>)
 },
   { fallback: <Text>Error displaying references</Text> })

@@ -5,6 +5,7 @@
 {
   "compilerOptions": {
     "target": "es2015",
+    "lib": ["dom", "es2020"],
     "module": "commonjs",
     "jsx": "react-jsx",
     "importHelpers": true,
@@ -13,10 +14,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "rootDir": "src/js/components/",
-    "baseUrl": "src/js/components",
     "paths": {
       "@/*": [
-        "./*"
+        "./src/js/components/*"
       ],
     }
   },

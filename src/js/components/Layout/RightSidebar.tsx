@@ -3,8 +3,9 @@ import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
 import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon } from '@/Icons/Icons';
-import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapse, VStack, BoxProps, Tooltip } from '@chakra-ui/react';
+import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useInView } from 'react-intersection-observer';
+import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 /** Right Sidebar */
 
@@ -106,7 +107,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
       overflow="hidden"
       align="stretch"
       position="relative"
-      spacing={0}
+      gap={0}
       mx={4}
       css={{
         "--page-padding": "0rem",
@@ -121,7 +122,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
       >
         <Button
           onClick={onToggle}
-          colorScheme="subtle"
+          colorPalette="subtle"
           justifyContent="flex-start"
           variant="ghost"
           size="sm"
@@ -136,15 +137,15 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           textAlign="left"
           overflow="hidden"
           whiteSpace="nowrap"
-          leftIcon={<ChevronDownVariableIcon
+        >
+          <ChevronDownVariableIcon
             boxSize={4}
             mr={-2}
             transform={isOpen ? undefined : "rotate(-90deg)"}
             transitionProperty="common"
             transitionDuration="0.15s"
             transitionTimingFunction="ease-in-out"
-            justifySelf="center" />}
-        >
+            justifySelf="center" />
           <Text
             noOfLines={0}
             overflow="hidden"
@@ -152,7 +153,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           >{title}</Text>
         </Button>
         <ButtonGroup
-          colorScheme="subtle"
+          colorPalette="subtle"
           variant="ghost"
           size="xs"
           position="absolute"
@@ -161,28 +162,23 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           px={2}
           py={1}
         >
-          <Tooltip label="Open">
+          <SimpleTooltip label="Open">
             <IconButton
               onClick={onNavigate}
               aria-label="Close"
-              icon={<ArrowLeftOnBoxIcon />}
-            />
-          </Tooltip>
-          <Tooltip label="Remove from Sidebar">
+            ><ArrowLeftOnBoxIcon /></IconButton>
+          </SimpleTooltip>
+          <SimpleTooltip label="Remove from Sidebar">
             <IconButton
               onClick={onRemove}
               aria-label="Close"
-              icon={<XmarkIcon />}
-            />
-          </Tooltip>
+            ><XmarkIcon /></IconButton>
+          </SimpleTooltip>
         </ButtonGroup>
       </Flex>
-      <Box
-        as={Collapse}
-        in={isOpen}
+      <Collapsible.Root open={isOpen} unmountOnExit>
+      <Collapsible.Content
         className={className}
-        animateOpacity
-        unmountOnExit
         zIndex={1}
         px={4}
         css={{
@@ -196,7 +192,8 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
         onPointerDown={(e) => { e.stopPropagation() }}
       >
         {children}
-      </Box>
+      </Collapsible.Content>
+      </Collapsible.Root>
     </VStack >
   );
 };

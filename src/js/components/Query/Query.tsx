@@ -1,39 +1,35 @@
 import * as React from "react";
 import {
   Button,
-  ChakraProvider,
-  Heading,
-  MenuItem,
   Menu,
-  MenuButton,
-  MenuItemOption,
-  MenuList,
-  MenuOptionGroup,
   MenuRadioItemGroup,
   MenuRadioItem,
   VStack,
   Text
 } from "@chakra-ui/react";
-import { ChevronDownIcon, ViewIcon } from '@/Icons/Icons';
+import { ChevronDownIcon, CheckmarkIcon } from '@/Icons/Icons';
 
 export const Controls = (props) => {
   const { isCheckedFn, properties, hiddenProperties, onChange, menuOptionGroupValue } = props
   return (
-    <Menu closeOnSelect={false} size="sm">
-      <Button as={MenuButton} size="sm" rightIcon={<ChevronDownIcon />}>Hidden Properties</Button>
-      <MenuList>
-        <MenuOptionGroup type="checkbox" onChange={(e) => console.log(e)} value={menuOptionGroupValue}>
+    <Menu.Root closeOnSelect={false} size="sm">
+      <Menu.Trigger asChild><Button size="sm">Hidden Properties <ChevronDownIcon /></Button></Menu.Trigger>
+      <Menu.Positioner><Menu.Content>
+        <>
           {properties.map((property) => {
             const isActive = hiddenProperties[property]
-            return <MenuItemOption
-              icon={<ViewIcon />}
+            return <Menu.CheckboxItem
+              key={property}
               value={property}
-              onClick={(e) => onChange(e.target.innerHTML)}>{property}
-            </MenuItemOption>
+              checked={isActive}
+              onClick={() => onChange(property)}>
+              <Menu.ItemIndicator><CheckmarkIcon /></Menu.ItemIndicator>
+              {property}
+            </Menu.CheckboxItem>
           })}
-        </MenuOptionGroup>
-      </MenuList>
-    </Menu>
+        </>
+      </Menu.Content></Menu.Positioner>
+    </Menu.Root>
   );
 }
 

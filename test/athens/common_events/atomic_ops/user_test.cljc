@@ -1,8 +1,10 @@
 (ns athens.common-events.atomic-ops.user-test
   (:require
     [athens.common-db                  :as common-db]
+    [athens.common-events             :as common-events]
     [athens.common-events.fixture      :as fixture]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                      :as t]
     [datascript.core                   :as d]))
 
@@ -50,6 +52,21 @@
         (-> (atomic-graph-ops/make-user-invite-op member-email :member admin-uid)
             fixture/op-resolve-transact!)
         (t/is (= admin-uid (-> (user-by-email member-email) :user/invited-by :user/uid)))))))
+
+
+(t/deftest user-invite-resolves-identically-on-every-replica
+  (let [conn-a (common-db/create-conn)
+        conn-b (common-db/create-conn)
+        op     (atomic-graph-ops/make-user-invite-op "replica@example.com" :member nil)
+        event  (common-events/build-atomic-event op)]
+    (atomic-resolver/resolve-transact! conn-a event)
+    (atomic-resolver/resolve-transact! conn-b event)
+    (let [user-a (d/entity @conn-a [:user/email "replica@example.com"])
+          user-b (d/entity @conn-b [:user/email "replica@example.com"])]
+      (t/is (= (get-in op [:op/args :user/uid]) (:user/uid user-a) (:user/uid user-b)))
+      (t/is (= (get-in op [:op/args :user/invite-token])
+               (:user/invite-token user-a)
+               (:user/invite-token user-b))))))
 
 
 (t/deftest user-complete-invite-password-atomic-test

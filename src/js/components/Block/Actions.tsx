@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Button, ButtonGroup, ButtonProps, Menu, MenuButton, MenuItem, MenuList } from "@chakra-ui/react";
+import { Box, Button, ButtonGroup, ButtonProps, Menu, Portal } from "@chakra-ui/react";
 import { EllipsisHorizontalIcon } from "@/Icons/Icons";
 
 interface ActionObject extends ButtonProps {
@@ -16,7 +16,8 @@ export interface ActionsProps {
   setIsUsingActions: (isUsingActions: boolean) => void;
 }
 
-export const Actions = ({ actions, setIsUsingActions }: ActionsProps): JSX.Element | null => {
+export const Actions = ({ actions, setIsUsingActions }: ActionsProps): React.JSX.Element | null => {
+  const [isExtraOpen, setIsExtraOpen] = React.useState(false);
   if (!actions) return null;
 
   let componentActions = []; // Components as actions
@@ -64,36 +65,33 @@ export const Actions = ({ actions, setIsUsingActions }: ActionsProps): JSX.Eleme
         key={a.label}
         {...a} />)}
       {extraActions.length > 0 && (
-        <Menu isLazy={true} size="sm" placement="bottom-end">
-          {({ isOpen }) => {
-            setIsUsingActions(isOpen);
-
-            return (
-              <>
-                <MenuButton
-                  as={Button}
+        <Menu.Root lazyMount positioning={{ placement: "bottom-end" }}
+          onOpenChange={({ open }) => {
+            setIsExtraOpen(open);
+            setIsUsingActions(open);
+          }}>
+                <Menu.Trigger asChild>
+                <Button
                   size="xs"
                   zIndex="tooltip"
                 >
                   <EllipsisHorizontalIcon />
-                </MenuButton>
+                </Button>
+                </Menu.Trigger>
                 {/* Create a backdrop to capture
                 mouse events and prevent accidentally
                 closing the menu */}
-                {isOpen && <Box
+                {isExtraOpen && <Box
                   position="fixed"
                   left="-100vw"
                   top="-100vh"
                   width="200vw"
                   height="200vh"
                   zIndex="1" />}
-                <MenuList>
-                  {extraActions.map(a => <MenuItem key={a.label} {...a} />)}
-                </MenuList>
-              </>
-            );
-          }}
-        </Menu>
+                <Portal><Menu.Positioner><Menu.Content>
+                  {extraActions.map(a => <Menu.Item value={a.label} key={a.label} {...a} />)}
+                </Menu.Content></Menu.Positioner></Portal>
+        </Menu.Root>
       )}
     </ButtonGroup>
   );

@@ -7,7 +7,7 @@
                                             EmptyMessage]]
     ["/components/Icons/Icons"      :refer [FilterCircleIcon FilterCircleFillIcon CheckboxIcon]]
     ["/components/Widget/Widget"    :refer [Widget WidgetHeader WidgetBody WidgetTitle WidgetToggle]]
-    ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack Flex Link Flex]]
+    ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack Flex]]
     ["framer-motion"                :refer [motion AnimatePresence]]
     [athens.parse-renderer          :as parse-renderer]
     [athens.reactive                :as reactive]
@@ -16,8 +16,7 @@
     [athens.types.tasks.handlers    :as task-handlers]
     [athens.types.tasks.shared      :as shared]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
-    [re-frame.core                  :as rf]
-    [reagent.core                   :as r]))
+    [re-frame.core                  :as rf]))
 
 
 (defn sidebar-task-el

@@ -1,4 +1,4 @@
-import { PopoverContent, Portal, usePopoverContext } from "@chakra-ui/react";
+import { Popover, Portal, usePopoverContext } from "@chakra-ui/react";
 import { RemoveScroll } from "react-remove-scroll";
 
 /**
@@ -10,11 +10,12 @@ import { RemoveScroll } from "react-remove-scroll";
  */
 export const ModalInputPopover = (props) => {
   const { children, popoverContentProps, preventScroll = true } = props;
-  const { isOpen } = usePopoverContext();
+  const { open } = usePopoverContext();
   return (
     <Portal>
-      <RemoveScroll enabled={isOpen && preventScroll}>
-        <PopoverContent
+      <Popover.Positioner display="flex">
+      <RemoveScroll enabled={open && preventScroll}>
+        <Popover.Content
           flexGrow={1}
           flexShrink={1}
           flexBasis="fit-content"
@@ -25,9 +26,9 @@ export const ModalInputPopover = (props) => {
           {...popoverContentProps}
         >
           {children}
-        </PopoverContent>
+        </Popover.Content>
       </RemoveScroll>
+      </Popover.Positioner>
     </Portal>
   );
 };
-

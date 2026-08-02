@@ -11,7 +11,9 @@
 (defn transaction-start
   "Starts new Sentry Transaction"
   [tx-name]
-  (let [tx (.startTransaction Sentry (clj->js {:name tx-name}))]
+  (let [tx (Sentry/startInactiveSpan (clj->js {:name tx-name
+                                               :op "athens.transaction"
+                                               :forceTransaction true}))]
     (log/debug "Sentry: Starting TX:" tx-name)
     (reset! tx-active tx)
     tx))
@@ -38,7 +40,7 @@
 (defn transaction-get-current-name
   "Tries to find existing Sentry Transaction name"
   []
-  (aget @tx-active "name"))
+  (some-> @tx-active Sentry/spanToJSON (aget "description")))
 
 
 (defn transaction-finish
@@ -48,8 +50,8 @@
      (transaction-finish tx)))
   ([tx]
    (when tx
-     (log/debug "Sentry: Finishing TX:" (aget tx "name"))
-     (.finish tx)
+     (log/debug "Sentry: Finishing TX:" (some-> tx Sentry/spanToJSON (aget "description")))
+     (.end tx)
      (reset! tx-active nil))))
 
 
@@ -76,7 +78,9 @@
    (span-start transaction op-name true))
   ([transaction op-name stack?]
    (when transaction
-     (let [span (.startChild transaction (clj->js {:op op-name}))]
+     (let [span (Sentry/startInactiveSpan (clj->js {:name op-name
+                                                    :op op-name
+                                                    :parentSpan transaction}))]
        (when stack?
          (swap! span-stack conj span))
        span))))
@@ -100,4 +104,4 @@
                 active-span
                 (= active-span span))
        (swap! span-stack pop))
-     (.finish span))))
+     (.end span))))

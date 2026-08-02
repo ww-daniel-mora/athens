@@ -3,10 +3,10 @@
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
     ["/components/Confirmation/Confirmation" :refer [Confirmation]]
-    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon ArrowRightOnBoxIcon TimeNowIcon]]
+    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Button Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbItem BreadcrumbLink VStack]]
+    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbItem BreadcrumbLink VStack]]
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
@@ -410,8 +410,7 @@
             (for [block group]
               [:> ReferenceBlock
                {:key (str "ref-" (:block/uid block))
-                :actions (when unlinked?
-                           (r/as-element [:> Button {:marginTop "1.5em"
+                :actions (r/as-element [:> Button {:marginTop "1.5em"
                                                      :size "xs"
                                                      :flex "0 0"
                                                      :float "right"
@@ -425,7 +424,7 @@
                                                                   ;; ctrl-z doesn't work though, because Unlinked Refs aren't reactive to datascript.
                                                                   (reset! unlinked-refs new-unlinked-refs)
                                                                   (dispatch [:unlinked-references/link block title])))}
-                                          "Link"]))}
+                                          "Link"])}
                [ref-comp block]]))]))]))
 
 

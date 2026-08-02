@@ -9,7 +9,7 @@
    ["/components/Icons/Icons" :refer [ChevronDownIcon]]
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
    ["@chakra-ui/react" :refer [Box VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
-   ["react-force-graph-2d" :as ForceGraph2D]
+   ["react-force-graph-2d" :default ForceGraph2D]
    [athens.dates :as dates]
    [athens.db :as db]
    [athens.router :as router]
@@ -265,8 +265,12 @@
     further filter down links based on nodes(cleaning up)"
   ([] [graph-root nil])
   ([local-node-eid]
-   (let [highlight-nodes (r/atom #{})
-         highlight-links (r/atom #{})
+   (let [;; Hover highlighting belongs to the imperative canvas renderer. A
+         ;; reactive atom made every mouse movement re-render this Reagent
+         ;; component, replacing :graphData while ForceGraph was mutating it
+         ;; and feeding React 19's update-depth loop. The graph's animation
+         ;; loop already repaints the canvas, so a plain atom is sufficient.
+         highlight-nodes (atom #{})
          dimensions      (r/atom {})
          ;; reagent.dom/dom-node (a wrapper around React's own findDOMNode) is
          ;; removed in Reagent 2.0/React 19 along with findDOMNode itself - a
@@ -290,11 +294,14 @@
                 dom-root (if local-node-eid ".graph-page" "#app")
                 graph-conf @(subscribe [:graph/conf])
                 graph-ref  (get @graph-ref-map (or local-node-eid :global))]
-            ;; set canvas dimensions
-            (swap! dimensions assoc :width (-> dom-node (.. (closest dom-root))
-                                               .-parentNode .-clientWidth))
-            (swap! dimensions assoc :height (-> dom-node (.. (closest dom-root))
-                                                .-parentNode .-clientHeight))
+            ;; Publish the measured size in a single reactive update. Two
+            ;; successive swaps sent two distinct graphData objects through
+            ;; the force-graph React wrapper during mount.
+            (reset! dimensions
+                    {:width  (-> dom-node (.. (closest dom-root))
+                                 .-parentNode .-clientWidth)
+                     :height (-> dom-node (.. (closest dom-root))
+                                 .-parentNode .-clientHeight)})
             ;; set init forces for graph
             (when graph-ref
               (.. (.. graph-ref (d3Force "charge"))
@@ -442,11 +449,13 @@
                                                                               :main-pane)}])
                                (router/navigate-page (.. node -label) event)))
               :onNodeHover (fn [^js node]
-                             (let [_          (reset! highlight-nodes #{})
-                                   _          (reset! highlight-links #{})
-                                   graph-conf @(rf/subscribe [:graph/conf])]
-                               (when-let [node-id (some-> node (.. -id))]
-                                 (reset! highlight-nodes (n-level-linked all-links node-id (:hlt-link-levels graph-conf))))))}]]))}))))
+                             (let [graph-conf @(rf/subscribe [:graph/conf])
+                                   next-highlight
+                                   (if-let [node-id (some-> node (.. -id))]
+                                     (n-level-linked all-links node-id (:hlt-link-levels graph-conf))
+                                     #{})]
+                               (when-not (= next-highlight @highlight-nodes)
+                                 (reset! highlight-nodes next-highlight))))}]]))}))))
 
 
 (defn page

@@ -20,7 +20,7 @@
     (let [re #"\[\[(.*)\]\]"]
       (cond
         (re-find re s) (second (re-find re s))
-        (clojure.string/blank? s) (throw "parse-for-title got an empty string")
+        (clojure.string/blank? s) (throw (ex-info "parse-for-title got an empty string" {:value s}))
         :else s))))
 
 
@@ -31,7 +31,7 @@
     (let [re #"\(\((.*)\)\)"]
       (cond
         (re-find re s) (second (re-find re s))
-        (clojure.string/blank? s) (throw "parse-for-title got an empty string")
+        (clojure.string/blank? s) (throw (ex-info "parse-for-uid got an empty string" {:value s}))
         :else s))))
 
 

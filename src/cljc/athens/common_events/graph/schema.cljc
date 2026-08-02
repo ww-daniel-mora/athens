@@ -188,8 +188,13 @@
   [:map
    [:op/args
     [:map
+     ;; Optional only for replay compatibility with events written before
+     ;; user IDs and invite tokens moved into the event payload. New event
+     ;; builders always provide both so every replica resolves identically.
+     [:user/uid {:optional true} string?]
      [:user/email string?]
      [:user/role [:enum :admin :member]]
+     [:user/invite-token {:optional true} string?]
      ;; nil for the very first (bootstrap) admin account, which has no
      ;; inviter - every other invite is created by an existing user.
      [:user/invited-by {:optional true} [:maybe string?]]]]])

@@ -56,6 +56,11 @@ export const List = (props) => {
     const { active, over } = e;
     setActiveId(null);
 
+    // A pointer can be released outside every droppable (especially on touch
+    // and during automated drags). dnd-kit represents that as a null `over`;
+    // cancelling the sort preserves the existing order.
+    if (!over) return;
+
     if (active.id !== over.id) {
       setItems((items) => {
         const oldIndex = items.indexOf(active.id);

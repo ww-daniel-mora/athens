@@ -2,7 +2,7 @@ import {
   Menu,
   MenuItem,
   MenuItemProps,
-  MenuGroupProps,
+  MenuItemGroupProps,
 } from "@chakra-ui/react";
 import React from "react";
 import { SimpleTooltip } from "./SimpleTooltip";
@@ -20,7 +20,7 @@ type ActionsListDivider = {
   type: "divider";
 }
 
-type ActionsListGroup = MenuGroupProps & {
+type ActionsListGroup = MenuItemGroupProps & {
   type: 'group';
   title?: React.ReactNode;
   items: Exclude<ActionsListItem, ActionsListGroup>[];
@@ -44,13 +44,13 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
   if (!menuItems) return null;
 
   return menuItems.map((menuItem, index) => {
-    const { type, ...itemProps } = menuItem;
+    const { type } = menuItem;
 
     if (type === "divider") {
       return <Menu.Separator key={"divider-" + index} />;
 
     } else if (type === "group") {
-      const { items, title, ...groupProps } = itemProps;
+      const { items, title, type: _type, ...groupProps } = menuItem as ActionsListGroup;
       return (
         <Menu.ItemGroup {...groupProps} key={"group-" + index}>
           {title && <Menu.ItemGroupLabel>{title}</Menu.ItemGroupLabel>}
@@ -59,7 +59,7 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
       );
 
     } else if (type === "action") {
-      const { title, tooltip, tooltipProps, ...menuItemProps } = itemProps;
+      const { title, tooltip, tooltipProps, type: _type, ...menuItemProps } = menuItem as ActionsListMenuItem;
       const niceProps = menuItemProps as MenuItemProps;
 
       if (tooltip) {

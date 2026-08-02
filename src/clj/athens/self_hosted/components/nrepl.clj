@@ -5,6 +5,13 @@
     [nrepl.server               :as nrepl]))
 
 
+(defn- cider-handler
+  "Resolve CIDER lazily so loading this component does not require the
+  interactive-only dependency until the configured server actually starts."
+  []
+  @(requiring-resolve 'cider.nrepl/cider-nrepl-handler))
+
+
 (defrecord nReplServer
   [config server]
 
@@ -13,10 +20,8 @@
   (start
     [component]
     (if-let [nrepl-conf (get-in config [:config :nrepl])]
-      (let [port          (:port nrepl-conf)
-            nrepl-handler #(do (require 'cider.nrepl)
-                               (ns-resolve 'cider.nrepl 'cider-nrepl-handler))
-            handler       (nrepl-handler)]
+      (let [port    (:port nrepl-conf)
+            handler (cider-handler)]
         (log/info "Starting NREPL server with config:" (pr-str nrepl-conf))
         (assoc component :server (nrepl/start-server :port port :handler handler)))
       component))

@@ -314,7 +314,8 @@
 
 (defn throw-unknown-k
   [k]
-  (throw (str "Key " k " must be either string or ::first/::last.")))
+  (throw (ex-info (str "Key " k " must be either string or ::first/::last.")
+                  {:key k})))
 
 
 (defn- new-prop

@@ -3,7 +3,12 @@
  ;; If we need them, we install them manually.
  ;; https://github.com/thheller/shadow-cljs/issues/800#issuecomment-725716087
  :npm-deps {:install false}
- :nrepl  {:port 8777}
+ ;; cider-nrepl is on Athens' base classpath because the optional backend
+ ;; nREPL component uses its handler. Shadow therefore discovers CIDER's CLJS
+ ;; middleware too; declare Piggieback explicitly so its dependency ordering
+ ;; is complete instead of starting with a page of missing-middleware warnings.
+ :nrepl  {:port 8777
+          :middleware [cider.piggieback/wrap-cljs-repl]}
  :builds {
           ;; pure browser https://athensresearch.github.io/athens
           :app {:target           :browser

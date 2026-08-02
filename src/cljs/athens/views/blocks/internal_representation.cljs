@@ -139,7 +139,6 @@
                                     :block/open   true
                                     :block/uid    (utils/gen-block-uid)}) ; TODO(BUG): UID generation during resolution
                                  sanitize)
-        top_uids    []
         ;; Count blocks
         n           (count blocks)
         ;; Assign parents
@@ -155,9 +154,7 @@
                                  ;; should be a root block.
                                  ;; Otherwise, block i's parent is the first block with a smaller left-offset
                                  (if (neg? j)
-                                   (do
-                                     (conj top_uids (nth blocks i))
-                                     (conj res (nth blocks i)))
+                                   (conj res (nth blocks i))
                                    (let [curr-count (nth left-counts i)
                                          prev-count (nth left-counts j nil)]
                                      (if (< prev-count curr-count)

@@ -5,7 +5,9 @@
   * block
   * page
   * shortcut
-  * user")
+  * user"
+  (:require
+    [athens.common.utils :as utils]))
 
 
 ;; Block Ops
@@ -153,9 +155,11 @@
   [email role invited-by]
   {:op/type    :user/invite
    :op/atomic? true
-   :op/args    {:user/email      email
-                :user/role       role
-                :user/invited-by invited-by}})
+   :op/args    {:user/uid          (utils/gen-block-uid)
+                :user/email        email
+                :user/role         role
+                :user/invite-token (utils/gen-invite-token)
+                :user/invited-by   invited-by}})
 
 
 (defn make-user-complete-invite-password-op

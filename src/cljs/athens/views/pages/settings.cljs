@@ -140,8 +140,10 @@
 
 (defn help
   [children]
-  [:> Text {:color "foreground.secondary"
-            :gridArea "help"} children])
+  ;; Help content may contain multiple paragraphs. Chakra Text renders a <p>, which made
+  ;; those call sites invalid nested <p> markup (a hard React 19 console error).
+  [:> Box {:color "foreground.secondary"
+           :gridArea "help"} children])
 
 
 (defn setting-wrapper
@@ -182,7 +184,7 @@
                           :width        "25em"
                           :placeholder " Open Collective Email "
                           :onChange   #(reset! value (.. % -target -value))
-                          :value       @value}]]
+                          :value       (or @value "")}]]
           [:> ButtonGroup {:pt 2}
            [:> Button {:disabled (not (clojure.string/blank? email))
                        :onClick #(handle-submit-email value update-fn)}

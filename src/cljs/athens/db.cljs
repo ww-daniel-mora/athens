@@ -145,6 +145,11 @@
 (defonce rfdb {:db/synced           true
                :db/mtime            nil
                :current-route       nil
+               ;; Becomes true only after the initial remote DB dump and all
+               ;; boot follow-up effects have completed. Unlike the mere
+               ;; presence of app chrome, this is a deterministic readiness
+               ;; contract for browser automation and embedders.
+               :boot/ready?          false
                :loading?            true
                :alert               nil
                :athena/open         false

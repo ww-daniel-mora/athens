@@ -239,7 +239,10 @@
   :remote/clear-server-event
   [(interceptors/sentry-span-no-new-tx ":remote/clear-server-event")]
   (fn [{db :db} [_ event]]
-    {:db (update db :remote/event-sync #(event-sync/remove % :server (:event/id event) event))}))
+    {:db (update db :remote/event-sync
+                 #(event-sync/remove % :server
+                                     (utils/uuid->string (:event/id event))
+                                     event))}))
 
 
 (rf/reg-event-fx

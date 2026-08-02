@@ -412,13 +412,13 @@ const slotRecipes = {
             // (set by AllPagesTable.tsx/Query/Table.tsx's Row renderer) cover react-window's
             // virtualized rows, where every row is a fresh sibling-1-of-1 and nth-of-type can't
             // tell odd from even on its own.
-            '&:nth-of-type(odd):not(.index-even) td, &.index-odd td': {
+            '&:nth-of-type(odd):not(.index-even) td, &.index-odd td, &:nth-of-type(odd):not(.index-even) [role=cell], &.index-odd [role=cell]': {
               background: 'background.upper',
             },
-            '&:nth-of-type(odd):not(.index-even) td:first-of-type, &.index-odd td:first-of-type': {
+            '&:nth-of-type(odd):not(.index-even) td:first-of-type, &.index-odd td:first-of-type, &:nth-of-type(odd):not(.index-even) [role=cell]:first-of-type, &.index-odd [role=cell]:first-of-type': {
               borderLeftRadius: 'lg',
             },
-            '&:nth-of-type(odd):not(.index-even) td:last-of-type, &.index-odd td:last-of-type': {
+            '&:nth-of-type(odd):not(.index-even) td:last-of-type, &.index-odd td:last-of-type, &:nth-of-type(odd):not(.index-even) [role=cell]:last-of-type, &.index-odd [role=cell]:last-of-type': {
               borderRightRadius: 'lg',
             },
           },
@@ -506,6 +506,45 @@ const slotRecipes = {
 }
 
 const config = defineConfig({
+  // Preserve Athens's application-wide v2 theme styles. These are configuration-level
+  // `globalCss` in Chakra v3 (not `theme.styles.global`), so omitting this block leaves
+  // --app-height undefined and causes the main layout to collapse to its content height.
+  globalCss: {
+    ':root': {
+      '--app-height': '100vh',
+      '@supports (height: 100dvh)': {
+        '--app-height': '100dvh',
+      },
+    },
+    'html, body': {
+      bg: 'background.floor',
+      color: 'foreground.primary',
+      lineHeight: '1.5',
+      height: 'var(--app-height)',
+      fontFamily: 'default',
+    },
+    '*::-webkit-scrollbar': {
+      background: 'background.basement',
+      width: '0.5rem',
+      height: '0.5rem',
+    },
+    '*::-webkit-scrollbar-corner': {
+      bg: 'background.basement',
+    },
+    '*::-webkit-scrollbar-thumb': {
+      bg: 'background.upper',
+      borderRadius: 'full',
+    },
+    '#chakra-toast-manager-top-right, #chakra-toast-manager-top, #chakra-toast-manager-top-left': {
+      margin: '3rem 1rem',
+    },
+    mark: {
+      background: 'gold',
+      color: 'goldContrast',
+      padding: '0 0.2em',
+      borderRadius: 'sm',
+    },
+  },
   theme: {
     tokens: {
       radii: toTokenGroup(radii),

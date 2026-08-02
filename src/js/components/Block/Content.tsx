@@ -3,7 +3,7 @@ import { Box } from '@chakra-ui/react';
 export const Content = ({ children, ...props }) => {
   return <Box
     className="block-content"
-    __css={{
+    css={{
       // DANGER DANGER DANGER
       //
       // The styles below are essential to the
@@ -26,7 +26,7 @@ export const Content = ({ children, ...props }) => {
       wordBreak: "break-word",
       //
       // make the textarea transparent
-      "textarea": {
+      "& textarea": {
         display: "block",
         appearance: "none",
         cursor: "text",
@@ -51,17 +51,17 @@ export const Content = ({ children, ...props }) => {
         gridArea: "main",
       },
       // activate interactive content (links, buttons, etc.)
-      "a, .url-link, .autolink, link, .hashtag, button, label, video, embed, iframe, img": {
+      "& a, & .url-link, & .autolink, & link, & .hashtag, & button, & label, & video, & embed, & iframe, & img": {
         pointerEvents: "auto",
         zIndex: 2,
       },
       // manage the textarea interactions
-      "textarea.is-editing": {
+      "& textarea.is-editing": {
         zIndex: 3,
         lineHeight: "inherit",
         opacity: 1,
       },
-      "textarea.is-editing ~ *": { opacity: "0" },
+      "& textarea.is-editing ~ *": { opacity: "0" },
       "& > abbr": {
         gridArea: "main",
         zIndex: 4,
@@ -71,11 +71,11 @@ export const Content = ({ children, ...props }) => {
         }
       },
       // style block children
-      "code, pre": {
+      "& code, & pre": {
         fontFamily: "code",
         fontSize: "0.85em",
       },
-      ".media-16-9": {
+      "& .media-16-9": {
         height: 0,
         width: "calc(100% - 0.25rem)",
         zIndex: 1,
@@ -88,7 +88,7 @@ export const Content = ({ children, ...props }) => {
         marginInlineEnd: "0.25rem",
         position: "relative",
       },
-      "iframe": {
+      "& iframe": {
         border: 0,
         boxShadow: "inset 0 0 0 0.125rem",
         position: "absolute",
@@ -101,17 +101,17 @@ export const Content = ({ children, ...props }) => {
         bottom: 0,
         borderRadius: "0.25rem",
       },
-      "img": {
+      "& img": {
         borderRadius: "0.25rem",
         maxWidth: "calc(100% - 0.25rem)",
       },
-      "h1": { fontSize: "xl", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "h2": { fontSize: "lg", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "h3": { fontSize: "md", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "h4": { fontSize: "sm", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "h5": { fontSize: "xs", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "h6": { fontSize: "xs", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
-      "blockquote": {
+      "& h1": { fontSize: "xl", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& h2": { fontSize: "lg", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& h3": { fontSize: "md", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& h4": { fontSize: "sm", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& h5": { fontSize: "xs", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& h6": { fontSize: "xs", fontWeight: "600", letterSpacing: "0.025ch", color: "foreground.secondary" },
+      "& blockquote": {
         marginInline: "0.5em",
         marginBlock: "0.125rem",
         paddingBlock: "calc(0.5em - 0.125rem - 0.125rem)",

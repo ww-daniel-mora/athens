@@ -1,4 +1,14 @@
 {:linters {:unresolved-namespace         {:exclude [clojure.string]}
+           ;; These libraries expose vars through generated/Potemkin-style
+           ;; public namespaces that clj-kondo cannot infer from source.
+           :unresolved-var               {:exclude [org.httpkit.client/get
+                                                    instaparse.core/transform
+                                                    athens.parser.impl/transform
+                                                    athens.parser/transform
+                                                    com.rpl.specter/cond-path
+                                                    com.rpl.specter/multi-path
+                                                    com.rpl.specter/MAP-VALS
+                                                    com.rpl.specter/ALL]}
            :unresolved-symbol            {:exclude [random-uuid
                                                     goog.DEBUG
                                                     (com.rpl.specter/recursive-path)]}

@@ -1,6 +1,5 @@
 import React from 'react';
 import { Button, Box, Table, Text, Link } from '@chakra-ui/react';
-import { AddCardButton } from '../KanbanBoard/KanbanBoard'
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
 
 // See AllPagesTable.tsx for why - v3 restructured Table into a compound API.

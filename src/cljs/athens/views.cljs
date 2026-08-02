@@ -34,12 +34,14 @@
 (defn main
   []
   (let [loading        (rf/subscribe [:loading?])
+        boot-ready?    (rf/subscribe [:boot/ready?])
         auth-status    (rf/subscribe [:auth/status])
         right-sidebar-open? (rf/subscribe [:right-sidebar/open])
         right-sidebar-width (rf/subscribe [:right-sidebar/width])
         settings-open? (rf/subscribe [:settings/open?])]
     (fn []
-      [:div (merge {:style {:display "contents"}}
+      [:div (merge {:style {:display "contents"}
+                    :data-athens-ready (str (boolean @boot-ready?))}
                    (zoom))
        [:> ChakraProvider {:value theme}
         [:> Box {:bg "background.basement"}

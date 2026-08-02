@@ -1,8 +1,7 @@
 (ns athens.core
   (:require
-    ["@sentry/integrations" :as integrations]
     ["@sentry/react" :as Sentry]
-    ["@sentry/tracing" :as tracing]
+    [athens.behavior-harness :as behavior-harness]
     [athens.boot]
     [athens.coeffects]
     [athens.common.logging :as log]
@@ -60,11 +59,11 @@
   (when (sentry-on?)
     (.init Sentry (clj->js {:dsn              SENTRY_DSN
                             :release          (str "athens@" (util/athens-version))
-                            :integrations     [(tracing/Integrations.BrowserTracing.)
-                                               (Sentry/Integrations.Breadcrumbs. (clj->js {:console false}))
+                            :integrations     [(Sentry/browserTracingIntegration)
+                                               (Sentry/breadcrumbsIntegration (clj->js {:console false}))
                                                ;; NOTE This configuration is not working, we're not capturing these levels
-                                               (integrations/CaptureConsole. (clj->js {:levels ["warn" "error" "assert"]}))
-                                               (integrations/ReportingObserver. (clj->js {:types ["crash"]}))]
+                                               (Sentry/captureConsoleIntegration (clj->js {:levels ["warn" "error" "assert"]}))
+                                               (Sentry/reportingObserverIntegration (clj->js {:types ["crash"]}))]
                             :environment      (if config/debug? "development" "production")
                             :beforeSend       #(when (sentry-on?) %)
                             :tracesSampleRate 1.0}))))
@@ -91,7 +90,8 @@
   (init-styles)
   (listeners/init)
   (when config/debug?
-    (datalog-console/enable! {:conn dsdb}))
+    (datalog-console/enable! {:conn dsdb})
+    (behavior-harness/init!))
   (rf/dispatch-sync [:boot true])
   (dev-setup)
   (mount-root true))

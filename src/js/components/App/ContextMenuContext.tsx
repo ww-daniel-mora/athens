@@ -15,7 +15,7 @@ const NULL_STATE = {
 interface addToContextMenuProps {
   event: React.MouseEvent<HTMLDivElement, MouseEvent>,
   ref: React.MutableRefObject<HTMLElement>,
-  component: () => JSX.Element,
+  component: () => React.JSX.Element,
   onClose: () => void,
   anchorEl?: React.MutableRefObject<HTMLElement>,
   isExclusive?: boolean,

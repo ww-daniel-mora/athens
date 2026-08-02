@@ -1,11 +1,6 @@
 import React from 'react'
-import {
-  RangeSlider,
-  RangeSliderTrack,
-  RangeSliderFilledTrack,
-  RangeSliderThumb,
-  Tooltip
-} from '@chakra-ui/react'
+import { Slider } from '@chakra-ui/react'
+import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 
 function format (v) {
@@ -19,35 +14,31 @@ export const TimeSlider = (props) => {
   const [showTooltip, setShowTooltip] = React.useState(false)
 
   return (
-  <RangeSlider
-    aria-label={['min', 'max']}
-    defaultValue={[min, max]}
+  <Slider.Root
+    aria-label="Time range"
+    value={sliderValue}
     min={min}
     max={max}
-    onChange={(v) => {setSliderValue(v); onChange(v);}}
+    onValueChange={({ value }) => {setSliderValue(value); onChange(value);}}
     onMouseEnter={() => setShowTooltip(true)}
     onMouseLeave={() => setShowTooltip(false)} >
-      <RangeSliderTrack>
-      <RangeSliderFilledTrack />
-      </RangeSliderTrack>
-      <Tooltip
+      <Slider.Control>
+      <Slider.Track><Slider.Range /></Slider.Track>
+      <SimpleTooltip
         hasArrow
-        bg='teal.500'
-        color='white'
         placement='top'
         isOpen={showTooltip}
         label={`${format(sliderValue[0])}`} >
-      <RangeSliderThumb index={0} />
-      </Tooltip>
-      <Tooltip
+      <Slider.Thumb index={0}><Slider.HiddenInput /></Slider.Thumb>
+      </SimpleTooltip>
+      <SimpleTooltip
         hasArrow
-        bg='teal.500'
-        color='white'
         placement='top'
         isOpen={showTooltip}
         label={`${format(sliderValue[1])}`} >
-      <RangeSliderThumb index={1} />
-      </Tooltip>
-    </RangeSlider>
+      <Slider.Thumb index={1}><Slider.HiddenInput /></Slider.Thumb>
+      </SimpleTooltip>
+      </Slider.Control>
+    </Slider.Root>
   )
 }

@@ -1,4 +1,4 @@
-import { PopoverTrigger } from "@chakra-ui/react";
+import { Popover } from "@chakra-ui/react";
 import React from "react";
 
 /**
@@ -7,4 +7,4 @@ import React from "react";
  * @param {React.ReactChild}
  * @returns {React.ReactNode}
  */
-export const ModalInputTrigger = ({ children }) => <PopoverTrigger>{children}</PopoverTrigger>;
+export const ModalInputTrigger = ({ children }) => <Popover.Trigger asChild>{children}</Popover.Trigger>;

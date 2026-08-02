@@ -1,4 +1,4 @@
-import { PopoverAnchor } from "@chakra-ui/react";
+import { Popover } from "@chakra-ui/react";
 import React from "react";
 
 /**
@@ -7,4 +7,4 @@ import React from "react";
  * @param {React.ReactChild}
  * @returns {React.ReactNode}
  */
-export const ModalInputAnchor = ({ children }) => <PopoverAnchor>{children}</PopoverAnchor>;
+export const ModalInputAnchor = ({ children }) => <Popover.Anchor asChild>{children}</Popover.Anchor>;

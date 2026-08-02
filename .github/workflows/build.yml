@@ -22,9 +22,9 @@ jobs:
 
        # We don't use yarn lint here in order to have faster CI.
        # Keep version and script up to date!
-       - uses: DeLaGuardo/setup-clj-kondo@master
+       - uses: DeLaGuardo/setup-clj-kondo@v1
          with:
-           version: '2022.03.09'
+           version: '2026.07.24'
 
        - name: Lint
          run: clj-kondo --lint src

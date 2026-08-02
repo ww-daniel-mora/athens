@@ -363,6 +363,10 @@
 
   types/BlockTypeProtocol
 
+  (text-view
+    [_this block-data _attr]
+    (str "Query: " (:block/uid block-data)))
+
   (inline-ref-view
     [_this _block-data _attr _ref-uid _uid _callbacks _with-breadcrumb?])
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Text, HStack, Textarea, Button, MenuItem, MenuGroup } from '@chakra-ui/react'
+import { Box, Text, HStack, Textarea, Button } from '@chakra-ui/react'
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { withErrorBoundary } from "react-error-boundary";
 import { Anchor } from '@/Block/Anchor';

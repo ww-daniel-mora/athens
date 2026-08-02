@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { IconButton, mergeRefs } from '@chakra-ui/react';
+import { IconButton, mergeRefs, ButtonProps } from '@chakra-ui/react';
 import { ColonIcon, BulletIcon, DashIcon } from '@/Icons/Icons';
 
 const ANCHORS = {

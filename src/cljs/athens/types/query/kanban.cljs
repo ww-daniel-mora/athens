@@ -19,7 +19,6 @@
                                 ButtonGroup
                                 Flex
                                 VStack
-                                HStack
                                 Text]]
     ["@dnd-kit/core" :refer [closestCorners,
                              DragOverlay,]]
@@ -306,4 +305,3 @@
 
                       (vec (concat [(graph-ops/build-block-save-op db update-uid new-value)]
                                    update-ops))))]))
-
