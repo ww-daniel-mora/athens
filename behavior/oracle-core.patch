@@ -1,0 +1,20 @@
+diff --git a/src/cljs/athens/core.cljs b/src/cljs/athens/core.cljs
+--- a/src/cljs/athens/core.cljs
++++ b/src/cljs/athens/core.cljs
+@@ -4,6 +4,7 @@
+     ["@sentry/integrations" :as integrations]
+     ["@sentry/react" :as Sentry]
+     ["@sentry/tracing" :as tracing]
++    [athens.behavior-harness :as behavior-harness]
+     [athens.coeffects]
+     [athens.common.logging :as log]
+     [athens.components]
+@@ -94,7 +95,8 @@
+   (listeners/init)
+   (when config/debug?
+-    (datalog-console/enable! {:conn dsdb}))
++    (datalog-console/enable! {:conn dsdb})
++    (behavior-harness/init!))
+   (rf/dispatch-sync [:boot true])
+   (dev-setup)
+   (mount-root true))

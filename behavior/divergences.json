@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "approved": [
+    {
+      "id": "platform-web-only",
+      "category": "removal",
+      "upstream": "Electron packaging, filesystem workspaces, workspace picker, native window controls, updater, and Electron-only image persistence",
+      "modern": "Self-hosted browser client only",
+      "authority": "doc/adr/0027-self-hosted-web-only.md"
+    },
+    {
+      "id": "single-self-hosted-graph",
+      "category": "platform",
+      "upstream": "Browser-local in-memory graph by default",
+      "modern": "Same-origin, single-graph backend connection",
+      "authority": "doc/adr/0027-self-hosted-web-only.md"
+    },
+    {
+      "id": "accounts-and-oidc",
+      "category": "addition",
+      "upstream": "Shared backend password and client-supplied presence identity",
+      "modern": "Password/OIDC accounts, invitations, roles, server sessions, and session-derived WebSocket identity",
+      "authority": "docs/AUTH_DESIGN.md"
+    },
+    {
+      "id": "operations-and-observability",
+      "category": "addition",
+      "upstream": "No supported health or Prometheus contract",
+      "modern": "Health, metrics, Docker, and Helm self-hosting surfaces",
+      "authority": "docs/OBSERVABILITY.md"
+    }
+  ]
+}

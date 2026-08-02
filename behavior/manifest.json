@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "oracle": {
+    "remote": "upstream",
+    "refFile": "behavior/upstream-ref",
+    "expectedCommit": "b463a97a"
+  },
+  "normalization": {
+    "ignored": [
+      "db/id",
+      "block/uid",
+      "event/id",
+      "event/time",
+      "event/auth",
+      "transaction ids",
+      "presence ids",
+      "dynamic graph coordinates"
+    ],
+    "locale": "en-US",
+    "timezone": "UTC",
+    "viewport": { "width": 1440, "height": 1000 }
+  },
+  "sharedScenarios": [
+    "boot",
+    "page-create-and-search",
+    "ordered-block-editing",
+    "page-link-and-hashtag-rendering",
+    "indent-unindent",
+    "undo-redo",
+    "sidebar-navigation",
+    "settings-and-theme",
+    "all-pages-graph-and-daily-notes-navigation"
+  ],
+  "modernOnlyScenarios": [
+    "password-bootstrap-login-logout",
+    "invite-and-role-administration",
+    "session-websocket-identity",
+    "health-and-metrics",
+    "reconnect-and-two-client-sync",
+    "disposable-container-smoke"
+  ],
+  "backendContracts": [
+    "oidc-profile-and-pkce",
+    "oidc-issuer-subject-binding",
+    "distributed-user-event-determinism",
+    "event-resolution-and-undo-redo"
+  ],
+  "explicitlyOutOfScope": [
+    "live-identity-provider-round-trip",
+    "helm-cluster-smoke",
+    "fluree-deployment-cutover"
+  ],
+  "visual": {
+    "enabled": true,
+    "fuzzPercent": 3,
+    "maximumChangedPixelRatio": 0.02,
+    "masked": ["timestamps", "avatars", "presence cursors", "force graph canvas"]
+  }
+}

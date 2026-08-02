@@ -1,0 +1,749 @@
+#!/usr/bin/env node
+
+import { chromium } from 'playwright';
+import { spawnSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import path from 'node:path';
+
+const args = Object.fromEntries(process.argv.slice(2).map((arg, index, all) => {
+  if (!arg.startsWith('--')) return [arg, true];
+  const inline = arg.indexOf('=');
+  if (inline !== -1) return [arg.slice(2, inline), arg.slice(inline + 1)];
+  return [arg.slice(2), all[index + 1]?.startsWith('--') ? true : all[index + 1]];
+}));
+
+const upstreamUrl = args.upstream;
+const currentUrl = args.current;
+const outputDir = path.resolve(args.output || 'target/behavior/differential');
+const mode = args.mode || 'differential';
+
+if (!currentUrl || (mode === 'differential' && !upstreamUrl)) {
+  console.error('usage: run-differential.mjs --current URL [--upstream URL] [--mode differential|modern-only] [--output DIR]');
+  process.exit(2);
+}
+
+const manifest = JSON.parse(await readFile(new URL('./manifest.json', import.meta.url), 'utf8'));
+const viewport = manifest.normalization.viewport;
+const titlePrefix = 'Behavior Oracle';
+// Share the disposable account with the generic boot/e2e probes. This lets
+// the checks run sequentially against one in-memory backend without either
+// probe permanently claiming bootstrap with incompatible credentials.
+const credentials = {
+  email: 'e2e@athens.test',
+  password: 'e2e-test-password-not-for-real-use',
+  'display-name': 'E2E Test',
+};
+
+async function ensureAuthenticated(page, baseUrl) {
+  const bootstrap = await page.request.post(new URL('/auth/bootstrap', baseUrl).toString(), { data: credentials });
+  if (bootstrap.ok()) return;
+  const login = await page.request.post(new URL('/auth/login', baseUrl).toString(), {
+    data: { email: credentials.email, password: credentials.password },
+  });
+  if (!login.ok()) {
+    throw new Error(`authentication setup failed: bootstrap=${bootstrap.status()} login=${login.status()}`);
+  }
+}
+
+async function boot(browser, name, baseUrl, modern) {
+  const context = await browser.newContext({
+    viewport,
+    colorScheme: 'light',
+    locale: manifest.normalization.locale,
+    timezoneId: manifest.normalization.timezone,
+  });
+  await context.addInitScript(() => {
+    // Analytics is outside the behavior contract. Keep differential runs
+    // hermetic so a PostHog outage/redirect cannot turn into a browser error.
+    const noop = () => {};
+    window.posthog = {
+      __SV: true,
+      init: noop,
+      capture: noop,
+      identify: noop,
+      register: noop,
+      reset: noop,
+      opt_in_capturing: noop,
+      opt_out_capturing: noop,
+      has_opted_out_capturing: () => true,
+      isFeatureEnabled: () => false,
+      onFeatureFlags: noop,
+      people: { set: noop, set_once: noop },
+    };
+    window.__ATHENS_RUNTIME_ERRORS__ = [];
+    window.addEventListener('error', event => {
+      const error = event.error;
+      const print = value => {
+        try {
+          return window.cljs?.core?.pr_str?.call(null, value) || String(value);
+        } catch (_ignored) {
+          return String(value);
+        }
+      };
+      window.__ATHENS_RUNTIME_ERRORS__.push({
+        message: error?.message || event.message,
+        printed: print(error),
+        data: print(error?.data),
+        cause: print(error?.cause),
+        filename: event.filename,
+        line: event.lineno,
+        column: event.colno,
+      });
+    });
+  });
+  const page = await context.newPage();
+  const consoleErrors = [];
+  const pageErrors = [];
+  const phase = { value: 'boot' };
+  page.on('console', message => {
+    if (message.type() === 'error') {
+      consoleErrors.push({ text: message.text(), location: message.location(), phase: phase.value });
+    }
+  });
+  page.on('pageerror', error => pageErrors.push({ message: error.message, stack: error.stack, phase: phase.value }));
+
+  if (modern) await ensureAuthenticated(page, baseUrl);
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  if (modern) {
+    await page.locator('[data-athens-ready="true"]').waitFor({ timeout: 30_000 });
+  } else {
+    await page.locator('[aria-label="Show navigation"]').first().waitFor({ timeout: 30_000 });
+  }
+  await page.waitForFunction(() => typeof window.__ATHENS_BEHAVIOR__?.snapshot === 'function');
+  return { name, baseUrl, context, page, consoleErrors, pageErrors, phase };
+}
+
+async function createPage(page, title) {
+  const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
+  if (!await searchButton.isVisible()) {
+    await page.locator('[aria-label="Show navigation"]').first().click();
+    await searchButton.waitFor();
+  }
+  await searchButton.click();
+  const input = page.locator('[placeholder="Find or Create Page"]');
+  await input.fill(title);
+  await input.press('Enter');
+  await page.waitForFunction(expectedTitle => {
+    const graphReady = window.__ATHENS_BEHAVIOR__.snapshot(expectedTitle)
+      .some(node => node.title === expectedTitle);
+    const titleMounted = [...document.querySelectorAll('h1.page-title')]
+      .some(element => element.textContent?.includes(expectedTitle)
+        || element.querySelector('textarea')?.value === expectedTitle);
+    return graphReady && titleMounted;
+  }, title);
+  await waitForSync(page);
+}
+
+async function enterBlock(page, text) {
+  let input = page.locator('.block-input-textarea:focus');
+  if (!await input.count()) {
+    input = page.locator('.block-input-textarea').last();
+    await input.click();
+  }
+  await input.fill('');
+  await input.fill(text);
+  await input.evaluate(element => {
+    element.setSelectionRange(element.value.length, element.value.length);
+  });
+  await page.waitForFunction(expected => {
+    const active = document.activeElement;
+    return active?.classList.contains('block-input-textarea')
+      && active.value === expected
+      && active.selectionStart === expected.length
+      && active.selectionEnd === expected.length;
+  }, text);
+  await input.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('block-input-textarea')
+    && document.activeElement.value === '');
+}
+
+async function snapshot(page, prefix = titlePrefix) {
+  return page.evaluate(value => window.__ATHENS_BEHAVIOR__.snapshot(value), prefix);
+}
+
+async function waitForSync(page) {
+  await page.waitForFunction(() => typeof window.__ATHENS_BEHAVIOR__.synced !== 'function'
+    || window.__ATHENS_BEHAVIOR__.synced(), undefined, { timeout: 15_000 });
+}
+
+async function diagnostics(page) {
+  return page.evaluate(() => window.__ATHENS_BEHAVIOR__.diagnostics?.() || null);
+}
+
+async function waitForUser(page, email, predicate) {
+  let latest;
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    latest = await page.evaluate(() => window.__ATHENS_BEHAVIOR__.users?.() || []);
+    const user = latest.find(candidate => candidate.email === email);
+    if (user && predicate(user)) {
+      await waitForSync(page);
+      const settled = await page.evaluate(() => window.__ATHENS_BEHAVIOR__.users?.() || []);
+      const settledUser = settled.find(candidate => candidate.email === email);
+      if (settledUser && predicate(settledUser)) return settledUser;
+      latest = settled;
+    }
+    await page.waitForTimeout(100);
+  }
+  const errors = await page.evaluate(() => window.__ATHENS_RUNTIME_ERRORS__ || []);
+  throw new Error(`browser graph never reached expected user state for ${email}: ${JSON.stringify(latest)}; runtimeErrors=${JSON.stringify(errors)}`);
+}
+
+async function stableSnapshot(page, prefix = titlePrefix) {
+  let previous;
+  let stableReads = 0;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const current = await snapshot(page, prefix);
+    const serialized = JSON.stringify(current);
+    if (serialized === previous) {
+      stableReads += 1;
+      if (stableReads === 3) return current;
+    } else {
+      previous = serialized;
+      stableReads = 0;
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error('canonical graph snapshot did not become stable');
+}
+
+async function waitForSnapshot(page, label, predicate, prefix = titlePrefix) {
+  let latest;
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    latest = await snapshot(page, prefix);
+    if (predicate(latest)) {
+      await waitForSync(page);
+      const settled = await stableSnapshot(page, prefix);
+      if (predicate(settled)) return settled;
+      latest = settled;
+    }
+    await page.waitForTimeout(100);
+  }
+  const debug = await diagnostics(page);
+  throw new Error(`canonical graph snapshot never reached ${label}: ${JSON.stringify(latest)}; diagnostics=${JSON.stringify(debug)}`);
+}
+
+function pageNode(state, title) {
+  return state.find(node => node.title === title);
+}
+
+function rootBlockWithString(state, title, string) {
+  return pageNode(state, title)?.children?.find(block => block.string === string);
+}
+
+async function renderedContract(page, title) {
+  return page.evaluate(expectedTitle => {
+    const titleElement = [...document.querySelectorAll('h1.page-title')]
+      .find(element => element.textContent?.includes(expectedTitle)
+        || element.querySelector('textarea')?.value === expectedTitle);
+    const article = titleElement?.closest('article');
+    const block = text => [...(article?.querySelectorAll('span.block') || [])]
+      .find(element => element.textContent?.includes(text));
+    const alpha = block('alpha');
+    const beta = block('beta');
+    const alphaContainer = alpha?.closest('.block-container');
+    const alphaContent = alpha?.closest('.block-content');
+    const alphaAnchor = alphaContainer?.querySelector('.anchor');
+    const pageLink = alpha?.querySelector('.link');
+    const pageLinkMarker = alpha?.querySelector('.fmt');
+    const hashtag = beta?.querySelector('.hashtag');
+    const linkColor = pageLink && getComputedStyle(pageLink).color;
+    const contentColor = alphaContent && getComputedStyle(alphaContent).color;
+    const anchorRect = alphaAnchor?.getBoundingClientRect();
+    const contentRect = alphaContent?.getBoundingClientRect();
+    const layout = document.querySelector('#main-layout');
+
+    return {
+      pageLinkText: pageLink?.textContent || null,
+      pageLinkStyled: Boolean(linkColor && contentColor && linkColor !== contentColor),
+      pageLinkMarkersMuted: Boolean(pageLinkMarker
+        && Number.parseFloat(getComputedStyle(pageLinkMarker).opacity) < 1),
+      hashtagText: hashtag?.textContent || null,
+      anchorAndContentShareRow: Boolean(anchorRect && contentRect
+        && Math.abs(anchorRect.top - contentRect.top) <= 2),
+      layoutFillsViewport: Boolean(layout
+        && Math.abs(layout.getBoundingClientRect().height - window.innerHeight) <= 1),
+    };
+  }, title);
+}
+
+async function sharedJourney(target) {
+  const { page } = target;
+  const title = `${titlePrefix} Core Editing`;
+  await createPage(page, title);
+
+  const states = {};
+  states.created = await stableSnapshot(page, title);
+
+  await enterBlock(page, 'alpha [[Behavior Reference]]');
+  await waitForSnapshot(page, 'the alpha block', state =>
+    Boolean(rootBlockWithString(state, title, 'alpha [[Behavior Reference]]')), title);
+  await enterBlock(page, 'beta #behavior-tag');
+  await waitForSnapshot(page, 'the beta block', state =>
+    Boolean(rootBlockWithString(state, title, 'beta #behavior-tag')), title);
+  await enterBlock(page, 'gamma');
+  states.edited = await waitForSnapshot(page, 'the gamma block', state =>
+    Boolean(rootBlockWithString(state, title, 'gamma')), title);
+
+  await page.getByText('gamma', { exact: true }).click();
+  const gamma = page.locator('.block-input-textarea:focus');
+  await gamma.press('Tab');
+  states.indented = await waitForSnapshot(page, 'gamma nested below beta', state => {
+    const beta = rootBlockWithString(state, title, 'beta #behavior-tag');
+    return Boolean(beta?.children?.some(block => block.string === 'gamma'));
+  }, title);
+  await gamma.press('Shift+Tab');
+  states.unindented = await waitForSnapshot(page, 'gamma returned to the page root', state =>
+    Boolean(rootBlockWithString(state, title, 'gamma')), title);
+  states.rendered = await renderedContract(page, title);
+
+  await page.screenshot({ path: path.join(outputDir, `${target.name}-core.png`), fullPage: true });
+  return states;
+}
+
+async function undoRedoJourney(target) {
+  const { page } = target;
+  const title = `${titlePrefix} Undo Redo`;
+  await createPage(page, title);
+  const stackDepths = { created: await diagnostics(page) };
+
+  await enterBlock(page, 'one');
+  await waitForSnapshot(page, 'undo fixture block one', state =>
+    Boolean(rootBlockWithString(state, title, 'one')), title);
+  stackDepths.one = await diagnostics(page);
+  await enterBlock(page, 'two');
+  await waitForSnapshot(page, 'undo fixture block two', state =>
+    Boolean(rootBlockWithString(state, title, 'two')), title);
+  stackDepths.two = await diagnostics(page);
+  await enterBlock(page, 'three');
+
+  const states = {};
+  states.withThree = await waitForSnapshot(page, 'undo fixture block three', state =>
+    Boolean(rootBlockWithString(state, title, 'three')), title);
+  stackDepths.three = await diagnostics(page);
+
+  await page.keyboard.press('Control+Z');
+  states.undoLast = await waitForSnapshot(page, 'the last input undone', state =>
+    !rootBlockWithString(state, title, 'three')
+      && Boolean(rootBlockWithString(state, title, 'two')), title);
+  stackDepths.undoLast = await diagnostics(page);
+  await page.keyboard.press('Control+Z');
+  await waitForSnapshot(page, 'the second input undone', state =>
+    !rootBlockWithString(state, title, 'two')
+      && Boolean(rootBlockWithString(state, title, 'one')), title);
+  stackDepths.undoSecond = await diagnostics(page);
+  await page.keyboard.press('Control+Z');
+  try {
+    states.undoAll = await waitForSnapshot(page, 'all three inputs undone with one empty editor', state => {
+      const children = pageNode(state, title)?.children;
+      return children?.length === 1 && children[0].string === '';
+    }, title);
+  } catch (error) {
+    error.message += `; stackDepths=${JSON.stringify(stackDepths)}`;
+    throw error;
+  }
+  stackDepths.undoAll = await diagnostics(page);
+
+  await page.keyboard.press('Control+Shift+Z');
+  await waitForSnapshot(page, 'the first input redone', state =>
+    Boolean(rootBlockWithString(state, title, 'one')), title);
+  await page.keyboard.press('Control+Shift+Z');
+  await waitForSnapshot(page, 'the second input redone', state =>
+    Boolean(rootBlockWithString(state, title, 'two')), title);
+  await page.keyboard.press('Control+Shift+Z');
+  states.redone = await waitForSnapshot(page, 'all three inputs redone', state =>
+    Boolean(rootBlockWithString(state, title, 'three')), title);
+  stackDepths.redone = await diagnostics(page);
+
+  return states;
+}
+
+async function navigationAndSettingsJourney(target) {
+  const { page } = target;
+  const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
+  const navigationToggle = page.locator('[aria-label="Show navigation"]').first();
+  const initiallyOpen = await searchButton.isVisible();
+
+  target.phase.value = 'navigation/sidebar-close';
+  await navigationToggle.click();
+  await page.waitForFunction(wasOpen => {
+    const button = [...document.querySelectorAll('button')]
+      .find(element => element.textContent?.includes('Find or Create a Page'));
+    return Boolean(button && button.getBoundingClientRect().width > 0) !== wasOpen;
+  }, initiallyOpen);
+  const toggledOpen = await searchButton.isVisible();
+
+  target.phase.value = 'navigation/sidebar-open';
+  await navigationToggle.click();
+  await searchButton.waitFor({ state: initiallyOpen ? 'visible' : 'hidden' });
+  if (!initiallyOpen) {
+    await navigationToggle.click();
+    await searchButton.waitFor({ state: 'visible' });
+  }
+
+  const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
+  const sidebarButtons = sidebarFooter.getByRole('button');
+  const initialDark = await page.locator('body').evaluate(body => body.classList.contains('is-theme-dark'));
+  target.phase.value = 'navigation/theme-toggle';
+  await sidebarButtons.nth(0).click();
+  await page.waitForFunction(wasDark => document.body.classList.contains('is-theme-dark') !== wasDark, initialDark);
+  const themeChanged = await page.locator('body').evaluate((body, wasDark) =>
+    body.classList.contains('is-theme-dark') !== wasDark, initialDark);
+  await sidebarButtons.nth(0).click();
+  await page.waitForFunction(wasDark => document.body.classList.contains('is-theme-dark') === wasDark, initialDark);
+
+  target.phase.value = 'navigation/settings-open';
+  await sidebarButtons.nth(1).click();
+  const settingsDialog = page.getByRole('dialog');
+  await settingsDialog.waitFor();
+  const settingsOpened = await settingsDialog.getByText('Settings', { exact: true }).isVisible();
+  await settingsDialog.getByRole('button', { name: 'Close' }).click();
+  await settingsDialog.waitFor({ state: 'hidden' });
+
+  target.phase.value = 'navigation/all-pages';
+  await page.getByRole('button', { name: 'All Pages' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/pages');
+  const allPagesHash = new URL(page.url()).hash;
+  target.phase.value = 'navigation/graph';
+  await page.getByRole('button', { name: 'Graph' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/graph');
+  const graphHash = new URL(page.url()).hash;
+  target.phase.value = 'navigation/daily-notes';
+  await page.getByRole('button', { name: 'Daily Notes' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/');
+  const homeHash = new URL(page.url()).hash;
+
+  return {
+    initiallyOpen,
+    toggledOpen,
+    restoredOpen: await searchButton.isVisible(),
+    themeChanged,
+    themeRestored: await page.locator('body').evaluate((body, wasDark) =>
+      body.classList.contains('is-theme-dark') === wasDark, initialDark),
+    settingsOpened,
+    settingsClosed: !await settingsDialog.isVisible(),
+    allPagesHash,
+    graphHash,
+    homeHash,
+  };
+}
+
+async function modernContracts(target) {
+  const health = await target.page.request.get(new URL('/health-check', target.baseUrl).toString());
+  const metrics = await target.page.request.get(new URL('/metrics', target.baseUrl).toString());
+  const session = await target.page.request.get(new URL('/auth/session', target.baseUrl).toString());
+  const anonymous = await target.context.browser().newContext();
+  const anonymousPage = await anonymous.newPage();
+  const anonymousSession = await anonymousPage.request.get(new URL('/auth/session', target.baseUrl).toString());
+  await anonymous.close();
+  return {
+    health: { status: health.status(), body: await health.text() },
+    metrics: {
+      status: metrics.status(),
+      hasHttpMetric: (await metrics.text()).includes('http_requests'),
+    },
+    authenticatedSessionStatus: session.status(),
+    anonymousSessionStatus: anonymousSession.status(),
+  };
+}
+
+async function authAdminContracts(target) {
+  const endpoint = pathName => new URL(pathName, target.baseUrl).toString();
+  target.phase.value = 'auth/second-bootstrap';
+  const secondBootstrap = await target.page.request.post(endpoint('/auth/bootstrap'), { data: credentials });
+
+  const loginContext = await target.context.browser().newContext();
+  const loginPage = await loginContext.newPage();
+  const wrongLogin = await loginPage.request.post(endpoint('/auth/login'), {
+    data: { email: credentials.email, password: 'definitely-wrong' },
+  });
+  const login = await loginPage.request.post(endpoint('/auth/login'), {
+    data: { email: credentials.email, password: credentials.password },
+  });
+  const loginSession = await loginPage.request.get(endpoint('/auth/session'));
+  const logout = await loginPage.request.post(endpoint('/auth/logout'));
+  const loggedOutSession = await loginPage.request.get(endpoint('/auth/session'));
+  await loginContext.close();
+
+  const member = {
+    email: 'behavior-member@athens.test',
+    password: 'behavior-member-password-not-for-real-use',
+    displayName: 'Behavior Member',
+  };
+  target.phase.value = 'auth/admin-invite';
+  const invite = await target.page.request.post(endpoint('/api/admin/invite'), {
+    data: { email: member.email, role: 'member' },
+  });
+  await waitForUser(target.page, member.email, user => user.status === 'invited');
+  const usersAfterInviteResponse = await target.page.request.get(endpoint('/api/admin/users'));
+  const usersAfterInvite = await usersAfterInviteResponse.json();
+  const invited = usersAfterInvite.users.find(user => user['user/email'] === member.email);
+
+  const memberContext = await target.context.browser().newContext();
+  const memberPage = await memberContext.newPage();
+  const completeInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
+    data: {
+      'invite-token': invited?.['user/invite-token'],
+      password: member.password,
+      'display-name': member.displayName,
+    },
+  });
+  await waitForUser(target.page, member.email, user => user.status === 'active'
+    && user['auth-method'] === 'password');
+  const reusedInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
+    data: {
+      'invite-token': invited?.['user/invite-token'],
+      password: member.password,
+      'display-name': member.displayName,
+    },
+  });
+  const memberSession = await memberPage.request.get(endpoint('/auth/session'));
+  const memberAdminBefore = await memberPage.request.get(endpoint('/api/admin/users'));
+  target.phase.value = 'auth/admin-promote';
+  const promote = await target.page.request.post(endpoint(`/api/admin/users/${invited?.['user/uid']}/role`), {
+    data: { role: 'admin' },
+  });
+  await waitForUser(target.page, member.email, user => user.role === 'admin');
+  const memberAdminAfter = await memberPage.request.get(endpoint('/api/admin/users'));
+  target.phase.value = 'auth/admin-revoke';
+  const revoke = await target.page.request.post(endpoint(`/api/admin/users/${invited?.['user/uid']}/revoke`));
+  await waitForUser(target.page, member.email, user => user.status === 'revoked');
+  const revokedSession = await memberPage.request.get(endpoint('/auth/session'));
+  await memberContext.close();
+
+  return {
+    secondBootstrapStatus: secondBootstrap.status(),
+    wrongLoginStatus: wrongLogin.status(),
+    loginStatus: login.status(),
+    loginSessionStatus: loginSession.status(),
+    logoutStatus: logout.status(),
+    loggedOutSessionStatus: loggedOutSession.status(),
+    inviteStatus: invite.status(),
+    invitedUserVisible: Boolean(invited?.['user/uid'] && invited?.['user/invite-token']),
+    completeInviteStatus: completeInvite.status(),
+    reusedInviteStatus: reusedInvite.status(),
+    memberSessionStatus: memberSession.status(),
+    memberAdminBeforeStatus: memberAdminBefore.status(),
+    promoteStatus: promote.status(),
+    memberAdminAfterStatus: memberAdminAfter.status(),
+    revokeStatus: revoke.status(),
+    revokedSessionStatus: revokedSession.status(),
+  };
+}
+
+async function twoClientSyncContract(target) {
+  const { page } = target;
+  const peer = await boot(target.context.browser(), 'current-peer', target.baseUrl, true);
+  const title = `${titlePrefix} Two Client Sync`;
+
+  target.phase.value = 'two-client/create-primary';
+  await createPage(page, title);
+  await enterBlock(page, 'from primary');
+  const primaryCreated = await waitForSnapshot(page, 'the primary client block', state =>
+    Boolean(rootBlockWithString(state, title, 'from primary')), title);
+  const peerReceived = await waitForSnapshot(peer.page, 'the primary block on the peer', state =>
+    Boolean(rootBlockWithString(state, title, 'from primary')), title);
+
+  peer.phase.value = 'two-client/open-peer';
+  await createPage(peer.page, title);
+  await enterBlock(peer.page, 'from peer');
+  const primaryReceived = await waitForSnapshot(page, 'the peer block on the primary', state =>
+    Boolean(rootBlockWithString(state, title, 'from peer')), title);
+
+  peer.phase.value = 'two-client/offline';
+  await peer.page.evaluate(() => window.__ATHENS_BEHAVIOR__.dropConnection());
+  await peer.page.waitForFunction(() => window.__ATHENS_BEHAVIOR__.diagnostics()['connection-status'] === 'reconnecting');
+
+  target.phase.value = 'two-client/write-while-peer-offline';
+  await enterBlock(page, 'while peer offline');
+  const primaryOfflineWritten = await waitForSnapshot(page, 'the offline-period block on primary', state =>
+    Boolean(rootBlockWithString(state, title, 'while peer offline')), title);
+
+  peer.phase.value = 'two-client/reconnect';
+  const peerReconnected = await waitForSnapshot(peer.page, 'the offline-period block after reconnect', state =>
+    Boolean(rootBlockWithString(state, title, 'while peer offline')), title);
+
+  const result = {
+    primaryCreated,
+    peerReceived,
+    primaryReceived,
+    primaryOfflineWritten,
+    peerReconnected,
+    peerConsoleErrors: peer.consoleErrors,
+    peerPageErrors: peer.pageErrors,
+  };
+  await peer.context.close();
+  return result;
+}
+
+function visualComparison() {
+  const upstreamImage = path.join(outputDir, 'upstream-core.png');
+  const currentImage = path.join(outputDir, 'current-core.png');
+  const diffImage = path.join(outputDir, 'core-diff.png');
+  const identify = image => spawnSync('identify', ['-format', '%w %h', image], { encoding: 'utf8' });
+  const upstreamSizeResult = identify(upstreamImage);
+  const currentSizeResult = identify(currentImage);
+  if (upstreamSizeResult.error || currentSizeResult.error) {
+    return { equal: false, error: 'ImageMagick identify is required for visual comparison' };
+  }
+  const upstreamSize = upstreamSizeResult.stdout.trim().split(/\s+/).map(Number);
+  const currentSize = currentSizeResult.stdout.trim().split(/\s+/).map(Number);
+  const dimensionsEqual = isDeepStrictEqual(upstreamSize, currentSize);
+  if (!dimensionsEqual) {
+    return { equal: false, dimensionsEqual, upstreamSize, currentSize, changedPixelRatio: 1 };
+  }
+
+  const comparison = spawnSync('compare', [
+    '-metric', 'AE',
+    '-fuzz', `${manifest.visual.fuzzPercent}%`,
+    upstreamImage,
+    currentImage,
+    diffImage,
+  ], { encoding: 'utf8' });
+  if (comparison.error || ![0, 1].includes(comparison.status)) {
+    return {
+      equal: false,
+      error: comparison.error?.message || comparison.stderr.trim() || `compare exited ${comparison.status}`,
+    };
+  }
+  const changedPixels = Number.parseFloat(comparison.stderr.trim() || '0');
+  const totalPixels = upstreamSize[0] * upstreamSize[1];
+  const changedPixelRatio = changedPixels / totalPixels;
+  return {
+    equal: changedPixelRatio <= manifest.visual.maximumChangedPixelRatio,
+    dimensionsEqual,
+    upstreamSize,
+    currentSize,
+    changedPixels,
+    changedPixelRatio,
+    maximumChangedPixelRatio: manifest.visual.maximumChangedPixelRatio,
+    fuzzPercent: manifest.visual.fuzzPercent,
+    diffImage,
+  };
+}
+
+function htmlEscape(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+await mkdir(outputDir, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const report = { mode, generatedAt: new Date().toISOString(), oracle: manifest.oracle.expectedCommit, targets: {}, comparisons: [] };
+let failed = false;
+let upstream;
+let current;
+
+try {
+  if (mode === 'differential') upstream = await boot(browser, 'upstream', upstreamUrl, false);
+  current = await boot(browser, 'current', currentUrl, true);
+
+  if (upstream) {
+    upstream.phase.value = 'core-editing';
+    report.targets.upstream = { states: await sharedJourney(upstream) };
+    upstream.phase.value = 'undo-redo';
+    report.targets.upstream.undoRedo = await undoRedoJourney(upstream);
+    upstream.phase.value = 'navigation-settings';
+    report.targets.upstream.navigationAndSettings = await navigationAndSettingsJourney(upstream);
+    report.targets.upstream.consoleErrors = upstream.consoleErrors;
+    report.targets.upstream.pageErrors = upstream.pageErrors;
+  }
+
+  current.phase.value = 'core-editing';
+  report.targets.current = { states: await sharedJourney(current) };
+  current.phase.value = 'undo-redo';
+  report.targets.current.undoRedo = await undoRedoJourney(current);
+  current.phase.value = 'navigation-settings';
+  report.targets.current.navigationAndSettings = await navigationAndSettingsJourney(current);
+  current.phase.value = 'two-client-sync';
+  report.targets.current.twoClient = await twoClientSyncContract(current);
+  current.phase.value = 'modern-contracts';
+  report.targets.current.contracts = await modernContracts(current);
+  current.phase.value = 'auth-admin-contracts';
+  report.targets.current.authAdmin = await authAdminContracts(current);
+  report.targets.current.runtimeErrors = await current.page.evaluate(() => window.__ATHENS_RUNTIME_ERRORS__);
+  report.targets.current.consoleErrors = current.consoleErrors;
+  report.targets.current.pageErrors = current.pageErrors;
+
+  if (upstream) {
+    for (const stateName of Object.keys(report.targets.upstream.states)) {
+      const equal = isDeepStrictEqual(report.targets.upstream.states[stateName], report.targets.current.states[stateName]);
+      report.comparisons.push({ scenario: `core-editing/${stateName}`, equal });
+      if (!equal) failed = true;
+    }
+    for (const stateName of Object.keys(report.targets.upstream.undoRedo)) {
+      const equal = isDeepStrictEqual(report.targets.upstream.undoRedo[stateName], report.targets.current.undoRedo[stateName]);
+      report.comparisons.push({ scenario: `undo-redo/${stateName}`, equal });
+      if (!equal) failed = true;
+    }
+    const navigationEqual = isDeepStrictEqual(
+      report.targets.upstream.navigationAndSettings,
+      report.targets.current.navigationAndSettings,
+    );
+    report.comparisons.push({ scenario: 'sidebar-navigation-theme-settings', equal: navigationEqual });
+    if (!navigationEqual) failed = true;
+
+    if (manifest.visual.enabled) {
+      const visual = visualComparison();
+      report.comparisons.push({ scenario: 'visual/core-editing', ...visual });
+      if (!visual.equal) failed = true;
+    }
+  }
+
+  const contracts = report.targets.current.contracts;
+  const contractsPass = contracts.health.status === 200
+    && contracts.health.body === 'ok'
+    && contracts.metrics.status === 200
+    && contracts.metrics.hasHttpMetric
+    && contracts.authenticatedSessionStatus === 200
+    && contracts.anonymousSessionStatus === 401;
+  report.comparisons.push({ scenario: 'modern/health-metrics-session', equal: contractsPass });
+  if (!contractsPass || current.consoleErrors.length || current.pageErrors.length) failed = true;
+
+  const authAdmin = report.targets.current.authAdmin;
+  const authAdminPass = authAdmin.secondBootstrapStatus === 403
+    && authAdmin.wrongLoginStatus === 401
+    && authAdmin.loginStatus === 200
+    && authAdmin.loginSessionStatus === 200
+    && authAdmin.logoutStatus === 200
+    && authAdmin.loggedOutSessionStatus === 401
+    && authAdmin.inviteStatus === 200
+    && authAdmin.invitedUserVisible
+    && authAdmin.completeInviteStatus === 200
+    && authAdmin.reusedInviteStatus === 400
+    && authAdmin.memberSessionStatus === 200
+    && authAdmin.memberAdminBeforeStatus === 403
+    && authAdmin.promoteStatus === 200
+    && authAdmin.memberAdminAfterStatus === 200
+    && authAdmin.revokeStatus === 200
+    && authAdmin.revokedSessionStatus === 401;
+  report.comparisons.push({ scenario: 'modern/auth-invite-role-revoke', equal: authAdminPass });
+  if (!authAdminPass) failed = true;
+
+  const twoClient = report.targets.current.twoClient;
+  const twoClientPass = isDeepStrictEqual(twoClient.primaryCreated, twoClient.peerReceived)
+    && isDeepStrictEqual(twoClient.primaryOfflineWritten, twoClient.peerReconnected)
+    && twoClient.peerConsoleErrors.length === 0
+    && twoClient.peerPageErrors.length === 0;
+  report.comparisons.push({ scenario: 'modern/reconnect-and-two-client-sync', equal: twoClientPass });
+  if (!twoClientPass) failed = true;
+
+  if (upstream) await upstream.context.close();
+  await current.context.close();
+} catch (error) {
+  failed = true;
+  if (current) {
+    report.targets.current ||= {};
+    report.targets.current.runtimeErrors = await current.page.evaluate(() => window.__ATHENS_RUNTIME_ERRORS__).catch(() => []);
+    report.targets.current.consoleErrors = current.consoleErrors;
+    report.targets.current.pageErrors = current.pageErrors;
+  }
+  report.fatal = { message: error.message, stack: error.stack };
+} finally {
+  await browser.close();
+}
+
+report.status = failed ? 'FAIL' : 'PASS';
+await writeFile(path.join(outputDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+await writeFile(path.join(outputDir, 'report.html'), `<!doctype html><meta charset="utf-8"><title>Athens behavior report</title><style>body{font:14px ui-monospace,monospace;margin:2rem;white-space:pre-wrap} .PASS{color:#087830}.FAIL{color:#b42318}</style><h1 class="${report.status}">${report.status}: Athens behavior harness</h1><pre>${htmlEscape(JSON.stringify(report, null, 2))}</pre>`);
+console.log(JSON.stringify({ status: report.status, report: path.join(outputDir, 'report.json') }));
+process.exit(failed ? 1 : 0);

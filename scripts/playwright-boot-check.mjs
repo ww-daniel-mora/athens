@@ -18,7 +18,7 @@ import { chromium } from 'playwright';
 
 const url = process.argv[2];
 const runs = parseInt(process.argv[3] || '3', 10);
-const selector = process.argv[4] || "[aria-label='Show navigation']";
+const selector = process.argv[4] || '[data-athens-ready="true"]';
 
 if (!url) {
   console.error('usage: node scripts/playwright-boot-check.mjs <url> [runs=3] [selector]');
@@ -52,6 +52,26 @@ async function ensureLoggedIn(page) {
 async function runOnce(n) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
+  await page.addInitScript(() => {
+    // Analytics is outside this smoke test's contract. A transient failure in
+    // PostHog's remotely loaded script must not masquerade as an Athens boot
+    // regression (the differential harness uses the same hermetic seam).
+    const noop = () => {};
+    window.posthog = {
+      __SV: true,
+      init: noop,
+      capture: noop,
+      identify: noop,
+      register: noop,
+      reset: noop,
+      opt_in_capturing: noop,
+      opt_out_capturing: noop,
+      has_opted_out_capturing: () => true,
+      isFeatureEnabled: () => false,
+      onFeatureFlags: noop,
+      people: { set: noop, set_once: noop },
+    };
+  });
   const errors = [];
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.on('pageerror', (err) => errors.push(err.message));

@@ -4,6 +4,47 @@ export const isMac = process.platform === "darwin";
 
 export const lastBlockSelector = '.block-input-textarea >> nth=-1';
 
+export const waitForRemoteIdle = async (page: Page) => {
+    await page.waitForFunction(() =>
+        typeof window.__ATHENS_BEHAVIOR__?.synced !== 'function'
+        || window.__ATHENS_BEHAVIOR__.synced(), undefined, { timeout: 15_000 });
+};
+
+const waitForPersistedBlock = async (page: Page, text: string) => {
+    await page.waitForFunction(expected => {
+        const snapshot = window.__ATHENS_BEHAVIOR__?.snapshot;
+        if (typeof snapshot !== 'function') {
+            return true;
+        }
+        const contains = (node: { string?: string, children?: unknown[] }): boolean =>
+            node.string === expected
+            || (node.children ?? []).some(child => contains(child as typeof node));
+        return snapshot('').some((pageNode: unknown) => contains(pageNode as Parameters<typeof contains>[0]));
+    }, text, { timeout: 15_000 });
+};
+
+export const exactBlock = (page: Page, text: string) =>
+    page.locator('span.block')
+        .filter({ hasText: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
+        .first();
+
+export const focusBlockEditor = async (page: Page, text: string) => {
+    const editors = page.locator('textarea.block-input-textarea');
+    const existingIndex = await editors.evaluateAll((elements, expected) =>
+        elements.findIndex((element: HTMLTextAreaElement) => element.value === expected), text);
+    if (existingIndex >= 0) {
+        await editors.nth(existingIndex).click();
+    } else {
+        await exactBlock(page, text).click();
+    }
+    const focused = page.locator('.block-input-textarea:focus');
+    await focused.waitFor();
+    if (await focused.inputValue() !== text) {
+        throw new Error(`expected to focus block ${JSON.stringify(text)}, got ${JSON.stringify(await focused.inputValue())}`);
+    }
+    return focused;
+};
+
 export const inputInLastBlock = async (page: Page, text: string) => {
     await page.click(lastBlockSelector);
     await page.fill(lastBlockSelector, text);
@@ -12,7 +53,9 @@ export const inputInLastBlock = async (page: Page, text: string) => {
 export const saveLastBlock = async (page: Page, text: string) => {
     await inputInLastBlock(page, text);
     // Move away from the block to force a save.
-    return page.press(lastBlockSelector, 'ArrowUp');
+    await page.press(lastBlockSelector, 'ArrowUp');
+    await waitForPersistedBlock(page, text);
+    await waitForRemoteIdle(page);
 };
 
 export const saveLastBlockAndEnter = async (page: Page, text: string) => {
@@ -21,11 +64,29 @@ export const saveLastBlockAndEnter = async (page: Page, text: string) => {
         // If someone finds a better way to do this you can remove this restriction.
         throw new Error("Cannot use saveLastBlockAndEnter with empty string.");
     }
-    await inputInLastBlock(page, text);
-    await page.press(lastBlockSelector, 'Enter');
-    // Wait for the new block to be visible.
-    // TODO: we shouldn't need to do this, instead we should have deterministic states from input.
-    await page.locator('.block-input-textarea.is-editing:text-is("")').waitFor();
+    const input = page.locator(lastBlockSelector);
+    await input.click();
+    await input.fill(text);
+    await input.evaluate((element: HTMLTextAreaElement) => {
+        element.setSelectionRange(element.value.length, element.value.length);
+    });
+    const previousId = await input.getAttribute('id');
+    await page.waitForFunction(expected => {
+        const active = document.activeElement as HTMLTextAreaElement | null;
+        return active?.classList.contains('block-input-textarea')
+            && active.value === expected
+            && active.selectionStart === expected.length
+            && active.selectionEnd === expected.length;
+    }, text);
+    await input.press('Enter');
+    await page.waitForFunction(oldId => {
+        const active = document.activeElement as HTMLTextAreaElement | null;
+        return active?.classList.contains('block-input-textarea')
+            && active.id !== oldId
+            && active.value === '';
+    }, previousId);
+    await waitForPersistedBlock(page, text);
+    await waitForRemoteIdle(page);
 };
 
 export const indentLastBlock = async (page: Page) => {
@@ -72,10 +133,9 @@ const ensureLoggedIn = async (page: Page) => {
 export const waitForBoot = async (page: Page) => {
     await ensureLoggedIn(page);
     await page.goto('/');
-    // Wait for an element that signals the app has finished loading.
-    // TODO: This isn't necessary on production builds, but is necessary for dev
-    // builds, not sure why. Maybe because the app runs slower?
-    await page.waitForSelector("[aria-label='Show navigation']");
+    // This marker is set only after the remote DB dump, reset, initial sync,
+    // router initialization, and the rest of the boot async-flow complete.
+    await page.waitForSelector('[data-athens-ready="true"]');
 }
 
 export const menuButtonLocator = '[aria-label="Show navigation"]';
@@ -89,8 +149,16 @@ export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
 export const pageTitleLocator = "h1.page-title .block";
 
 export const inputInAthena = async (page: Page, query: string) => {
-    await page.locator(menuButtonLocator).click();
-    await page.click('button:has-text("Find or Create a Page")');
+    const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
+    // The sidebar's persisted/user-page setting may start either open or
+    // closed. Treat the toggle as a state transition, not an unconditional
+    // setup step, or an already-open sidebar is closed and its exiting button
+    // appears perpetually detached to Playwright.
+    if (!await searchButton.isVisible()) {
+        await page.locator(menuButtonLocator).first().click();
+        await searchButton.waitFor();
+    }
+    await searchButton.click();
     await page.fill(athenaInputFieldLocator, query);
 }
 
@@ -112,9 +180,13 @@ export const createPage = async (page: Page, title: string) => {
 }
 
 export const deleteCurrentPage = async (page: Page) => {
-    // Open page elipsis menu
-    await page.click("h1.page-title button");
-    await page.click('button:has-text("Delete Page")');
+    // A test may arrive here with a block context menu still open. Explicitly
+    // dismiss it before opening the page menu; otherwise the first click is
+    // consumed by Ark UI's outside-interaction handler and teardown waits for
+    // an item in a menu that never opened.
+    await page.keyboard.press('Escape');
+    await page.locator('h1.page-title').getByRole('button', { name: 'Page menu' }).click();
+    await page.getByRole('menuitem', { name: 'Delete Page' }).click();
 }
 
 export const todaysDate = async (page: Page) => {

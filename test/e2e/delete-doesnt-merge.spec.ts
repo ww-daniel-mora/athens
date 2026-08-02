@@ -2,7 +2,7 @@ import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import {
     indentLastBlock, saveLastBlock, saveLastBlockAndEnter, unindentLastBlock,
-    waitForBoot, createPage, deleteCurrentPage
+    waitForBoot, createPage, deleteCurrentPage, exactBlock, focusBlockEditor
 } from "./utils";
 
 const testSetup = async (page:Page) => {
@@ -12,9 +12,6 @@ const testSetup = async (page:Page) => {
     await saveLastBlockAndEnter(page, "test block 3");
     await unindentLastBlock(page);
     await saveLastBlock(page, "test block 4");
-
-    await page.press('text=test block 3', 'ArrowUp');
-    await page.press('text=test block 2', 'ArrowUp');
 };
 
 test('delete-merge-looses-children', async ({ page }) => {
@@ -23,12 +20,12 @@ test('delete-merge-looses-children', async ({ page }) => {
 
     await testSetup(page);
 
-    await page.click('text=test block 1');
-    await page.press('text=test block 1', "End");
-    await page.press('text=test block 1', 'Delete');
-    // await page.pause();
-    // console.log(page.locator('.block:has-text("test block 3")'));
-    await expect(page.locator('.block:has-text("test block 3")')).toBeVisible();
+    // Address the real editor. A rendered span may be covered by an already
+    // mounted textarea and is not a reliable keyboard-input target.
+    const block1Editor = await focusBlockEditor(page, 'test block 1');
+    await block1Editor.press('End');
+    await block1Editor.press('Delete');
+    await expect(exactBlock(page, 'test block 3')).toBeVisible();
 
     await deleteCurrentPage(page);
 });

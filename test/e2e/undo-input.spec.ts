@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, isMac} from "./utils";
+import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, isMac, exactBlock} from "./utils";
 
 const modifier = isMac ? 'Meta' : 'Control';
 const undoShortcut = `${modifier}+Z`;
@@ -18,26 +18,26 @@ test('undo input test', async ({ page }) => {
     await saveLastBlockAndEnter(page, "three");
 
     // All three blocks should be there.
-    await expect(page.locator('.block:has-text("one")')).toBeVisible();
-    await expect(page.locator('.block:has-text("two")')).toBeVisible();
-    await expect(page.locator('.block:has-text("three")')).toBeVisible();
+    await expect(exactBlock(page, 'one')).toBeVisible();
+    await expect(exactBlock(page, 'two')).toBeVisible();
+    await expect(exactBlock(page, 'three')).toBeVisible();
 
     // Undo once, removing the last block input and split.
     await page.keyboard.press(undoShortcut);
 
     // Last block should be gone.
-    await expect(page.locator('.block:has-text("one")')).toBeVisible();
-    await expect(page.locator('.block:has-text("two")')).toBeVisible();
-    await expect(page.locator('.block:has-text("three")')).not.toBeVisible();
+    await expect(exactBlock(page, 'one')).toBeVisible();
+    await expect(exactBlock(page, 'two')).toBeVisible();
+    await expect(exactBlock(page, 'three')).not.toBeVisible();
 
     // Undo two more times to remove the first two blocks.
     await page.keyboard.press(undoShortcut);
     await page.keyboard.press(undoShortcut);
 
     // All blocks should be gone.
-    await expect(page.locator('.block:has-text("one")')).not.toBeVisible();
-    await expect(page.locator('.block:has-text("two")')).not.toBeVisible();
-    await expect(page.locator('.block:has-text("three")')).not.toBeVisible();
+    await expect(exactBlock(page, 'one')).not.toBeVisible();
+    await expect(exactBlock(page, 'two')).not.toBeVisible();
+    await expect(exactBlock(page, 'three')).not.toBeVisible();
 
     // Redo three times to restore blocks.
     await page.keyboard.press(redoShortcut);
@@ -45,11 +45,10 @@ test('undo input test', async ({ page }) => {
     await page.keyboard.press(redoShortcut);
 
     // All three blocks should be back.
-    await expect(page.locator('.block:has-text("one")')).toBeVisible();
-    await expect(page.locator('.block:has-text("two")')).toBeVisible();
-    await expect(page.locator('.block:has-text("three")')).toBeVisible();
+    await expect(exactBlock(page, 'one')).toBeVisible();
+    await expect(exactBlock(page, 'two')).toBeVisible();
+    await expect(exactBlock(page, 'three')).toBeVisible();
 
     // Teardown.
     await deleteCurrentPage(page);
 });
-
