@@ -345,12 +345,14 @@ async function geometrySanity(page, label) {
     // children collectively fall well short of the row's own width usually
     // means a column-sizing rule silently failed to apply (flex-basis fell
     // back to `auto`/size-to-content) rather than an intentional narrow
-    // row - this is exactly the AllPagesTable bug where Panda CSS's static
-    // extraction silently dropped a `[role=row] > *:nth-of-type(n)` css-prop
-    // selector, leaving a large unstyled gap that no overflow/icon-size
-    // check could catch (nothing was overflowing - content was just too
-    // *small*, the opposite problem). Only flagged when the row has more
-    // than one cell (a single-cell/empty row legitimately may not fill its
+    // row - this is exactly the AllPagesTable bug where a `[role=row] >
+    // *:nth-of-type(n)` css-prop selector with no `&` in it wasn't
+    // recognized by Chakra v3's runtime css() engine as a selector at all
+    // (see AllPagesTable.tsx's columnWidthCss for the full mechanism),
+    // leaving a large unstyled gap that no overflow/icon-size check could
+    // catch (nothing was overflowing - content was just too *small*, the
+    // opposite problem). Only flagged when the row has more than one cell
+    // (a single-cell/empty row legitimately may not fill its
     // container) and the gap exceeds a generous tolerance, to avoid flagging
     // intentionally narrow content.
     const rowUnderflowTolerancePx = 40;

@@ -1570,7 +1570,7 @@ up on the very next request instead of needing a hard refresh. Verified
 live: `curl -sI http://localhost:3010/js/compiled/app.js` now shows
 `Cache-Control: no-cache`.
 
-## Panda CSS silently drops unsupported `css` prop selectors - the real All Pages bug
+## Chakra v3's `css` prop silently drops selectors missing `&` - the real All Pages bug
 
 After the cache-control fix, the user reported All Pages was *still*
 "really really obviously visually broken - especially compared to the
@@ -1585,8 +1585,9 @@ width edge-to-edge; on current, it stopped at roughly 60% of the
 container width, leaving a large dead void on the right, with rows
 rendered as disconnected rounded "pills" rather than a continuous table.
 
-Root cause, confirmed empirically (not guessed): `AllPagesTable.tsx`
-sized its columns via a `css` prop on `Table.Root`:
+Root cause, confirmed empirically (not guessed, and corrected once
+already - see below): `AllPagesTable.tsx` sized its columns via a `css`
+prop on `Table.Root`:
 ```
 css={{
   "[role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
@@ -1595,49 +1596,87 @@ css={{
 }}
 ```
 Inspecting `document.styleSheets` in a real browser against a running
-instance found **no rule matching that selector existed anywhere** -
-Panda CSS's build-time static extraction doesn't support arbitrary
-non-`&`-prefixed descendant selectors combining attribute selectors
-(`[role=row]`) with combinators and pseudo-classes, and fails
-*completely silently*: no build warning, no runtime error, just zero
-CSS generated. Every cell fell back to the browser default
-`flex-basis: auto` (size to content), so columns - and the striped
-background painted on them - only ever occupied as much width as their
-text needed, independent of the actual (correctly-computed) container
-width.
+instance found **no rule matching that selector existed anywhere**.
+
+The first fix here shipped with an inaccurate explanation ("Panda CSS's
+static extraction doesn't support this pattern") and, worse, a fix
+(direct `flex`/`color`/`fontSize` props per cell) that abandoned the
+original single-`css`-block design without understanding *why* it
+failed - flagged as feeling like a hack in review, correctly. Reading
+Chakra v3's actual source
+(`node_modules/@chakra-ui/react/dist/esm/styled-system/conditions.js`)
+found the real, precise mechanism: this project has no separate Panda
+CSS build step at all (no `panda.config.*` anywhere) - Chakra v3's `css`
+prop is processed entirely at **runtime** by a small engine
+(`styled-system/css.js`), and that engine only treats an object key as a
+selector/condition - as opposed to a literal CSS property name - if it
+matches:
+```js
+const SPECIAL_KEY_REGEX = /^@|&|&$/;
+function has(key) {
+  return keys().includes(key) || SPECIAL_KEY_REGEX.test(key) || key.startsWith("_");
+}
+```
+i.e. the key must start with `@` (media/container query), start with
+`_` (Chakra's `_hover`/`_focus`/etc. pseudo shorthand), or contain `&`
+*anywhere*. The broken key, `"[role=row] > *:nth-of-type(1)"`, contains
+no `&` at all, so `has()` returns false and the whole entry is silently
+treated as an unrecognized (no-op) style property - no build warning, no
+runtime error. This is exactly the same mechanism Emotion/Panda use for
+`&:hover` and `& > svg` elsewhere in this codebase, just missing its
+anchor.
+
+**The correct fix** (verified two ways - direct computed-style
+inspection showing the rule present in `document.styleSheets` and
+actually applied via `getComputedStyle`, and full visual re-comparison
+against upstream) is to prefix the selector with `&`:
+```
+css={{
+  "& [role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
+  ...
+}}
+```
+This preserves the original single-block design instead of scattering
+per-cell props - `columnWidthCss` in `AllPagesTable.tsx` is now the one
+place column widths are defined, shared by both the header row
+(`[role=columnheader]`) and every body row (`[role=cell]`) via the same
+`*:nth-of-type(n)` selectors, with a second, more specific
+`[role=cell]:nth-of-type(n)` selector layered on for the body-only
+secondary text color/size (upstream keeps every header uniformly
+bold/blue regardless of column, so that part must stay `[role=cell]`-
+scoped, not `*`-scoped).
 
 The same dead-code pattern was found in two more places by grepping for
-`css={{` blocks with selector-like keys:
-- `RightSidebar.tsx`'s `"> *:last-child": { mb: 2 }` (confirmed dead the
-  same way - no matching rule in `document.styleSheets`) - fixed by
-  moving the padding onto the container itself (`pb={2}`) instead of
-  depending on selector extraction.
+`css={{` blocks with selector-like keys, both also missing `&`:
+- `AllPagesTable.tsx`'s own `Tbody`'s `"> div > div": { justifyContent:
+  "center" }` (a third instance in the *same file*, not previously
+  caught) - fixed the same way, `"& > div > div"`.
+- `RightSidebar.tsx`'s `"> *:last-child": { mb: 2 }` - here `pb={2}` on
+  the container itself (not restoring the selector) turned out to
+  actually be the *more* correct fix, not just a workaround: that
+  `Collapsible.Content` only exists in the DOM while open
+  (`Collapsible.Root`'s `unmountOnExit`), so padding on the container
+  already gets the "only when open" behavior the original `:last-child`
+  targeting was trying to achieve, with no selector needed at all.
 - `ProfileSettingsDialog.tsx`'s `.react-colorful` sizing rules (likely
   also dead, not fully confirmed) - left as-is since the fallback (the
   color picker library's own default styling) renders acceptably, just
-  not in the intended compact layout; lower priority than the two
-  confirmed-broken cases.
+  not in the intended compact layout; lower priority than the
+  confirmed-broken cases above.
 
-Fixed `AllPagesTable.tsx` by applying the column widths and secondary
-text styling as direct `flex`/`color`/`fontSize` props on each header
-`Th` and body `RowTd` cell instead of through the dead selector rule.
-Direct props on an element are always part of Panda's statically
-extractable surface - unlike arbitrary nested selectors, they can't be
-silently dropped this way. Verified via computed-style inspection
-(`getBoundingClientRect`/`getComputedStyle` in a live Playwright
-session) that column widths now sum exactly to the row's own width, and
-visually confirmed the redeployed table now matches upstream's
-full-width, edge-to-edge appearance.
-
-**Takeaway for any future Chakra v3/Panda CSS work in this codebase**:
-the `css` prop's static extraction has real, silent limitations beyond
-just icon default sizing (the `Icon` recipe bug found earlier this
-session) - any nested/descendant selector inside a `css={{}}` block
-should be verified against `document.styleSheets` in a real browser
-(or, better, avoided in favor of direct style props) rather than trusted
-to work just because it doesn't error. A grep for `css={{` combined with
-selector-like string keys (containing `>`, `:`, `[`, or a leading `.`)
-is a fast way to find candidates for this bug class.
+**Takeaway for any future Chakra v3 work in this codebase**: this is a
+*runtime* behavior of Chakra v3's `css` prop (`conditions.js`'s
+`SPECIAL_KEY_REGEX`), not a Panda CSS static-extraction limitation -
+there is no Panda build step in this project at all. Any nested/
+descendant selector inside a `css={{}}` block **must** contain a literal
+`&` character somewhere to be recognized; a key like `"[role=row] > *"`
+or `"> *:last-child"` with no `&` is silently treated as an invalid
+style property, not a selector - no error, no warning, zero CSS
+generated. Verify any suspicious key against `document.styleSheets` in a
+real browser rather than trusting it because it doesn't error. A grep
+for `css={{` combined with selector-like string keys (containing `>`,
+`:`, `[`, or a leading `.`) that do *not* also contain `&` is a fast way
+to find candidates for this exact bug class.
 
 ## The harness's "lens" was too narrow - added row-fill geometry + pixel baselines
 

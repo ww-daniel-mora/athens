@@ -15,23 +15,44 @@ const DISPLAY_TITLES = {
   'created': 'Created',
 }
 
-// Column widths as literal flex shorthand, applied as a direct `flex` prop
-// on each header/body cell. Previously expressed as a
-// `[role=row] > *:nth-of-type(n)` selector inside TableRoot's `css` prop -
-// Panda CSS's static extraction doesn't support that dynamic selector
-// pattern, so it silently generated no CSS at all (confirmed by inspecting
-// document.styleSheets: no rule for that selector ever existed). Every cell
-// fell back to flex-basis: auto (size to content), so rows only occupied as
-// much width as their text needed, leaving a large empty gap between the
-// last populated cell and the row's actual (correctly-sized) container
-// width. Direct style props on the element itself are always statically
-// extractable, unlike the dead selector this replaces.
-const COLUMN_FLEX = [
-  '0 0 calc(100% - 39rem)',
-  '0 0 7rem',
-  '0 0 16rem',
-  '0 0 16rem',
-];
+// Column widths, shared by both the header row and every body row via one
+// `css` block on TableRoot (see columnWidthCss below) - each column is
+// addressed by `[role=row] > *:nth-of-type(n)`, matching both a `[role=row]
+// > [role=columnheader]` (header) and `[role=row] > [role=cell]` (body).
+//
+// This previously silently generated NO css at all: Chakra v3's `css` prop
+// (see node_modules/@chakra-ui/react/dist/esm/styled-system/conditions.js)
+// only treats an object key as a selector/condition - as opposed to a
+// literal (and here nonexistent) CSS property name - if it matches
+// `SPECIAL_KEY_REGEX = /^@|&|&$/` (starts with `@`, contains `&` anywhere,
+// or starts with `_`). The original key, `"[role=row] > *:nth-of-type(1)"`,
+// contains no `&` at all, so `has(key)` returned false and the whole rule
+// was silently treated as a no-op style property - no build warning, no
+// runtime error, confirmed directly by inspecting document.styleSheets (no
+// matching rule ever existed) and by evaluating conditions.js's `has()`
+// logic against the literal key. This is a runtime regex check in Chakra
+// v3 itself, not a Panda CSS static-extraction limitation - this project
+// has no separate Panda build step at all (no panda.config.*).
+//
+// Prefixing with `&` (Chakra/Emotion's "this element" anchor - the same
+// mechanism `&:hover` and `& > svg` use elsewhere in this codebase) fixes
+// it: `"& [role=row] > *:nth-of-type(1)"` correctly generates
+// `.css-xxx [role=row] > :nth-of-type(1) { ... }`, verified directly against
+// a live render (computed style + document.styleSheets both confirmed the
+// rule applies).
+// Widths apply to both the header row's [role=columnheader] cells and
+// body rows' [role=cell] cells (matched by `*`, either part); the
+// secondary text color/size is body-only (`[role=cell]` specifically) -
+// upstream keeps every header uniformly bold/blue regardless of column.
+const columnWidthCss = {
+  "& [role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
+  "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
+  "& [role=row] > *:nth-of-type(3)": { flex: "0 0 16rem" },
+  "& [role=row] > *:nth-of-type(4)": { flex: "0 0 16rem" },
+  "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
+  "& [role=row] > [role=cell]:nth-of-type(3)": { color: "foreground.secondary", fontSize: "sm" },
+  "& [role=row] > [role=cell]:nth-of-type(4)": { color: "foreground.secondary", fontSize: "sm" },
+};
 
 
 // react-window adds style props to the children, but
@@ -95,7 +116,6 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
     >
       <RowTd
         overflow="hidden"
-        flex={COLUMN_FLEX[0]}
       >
         <Button
           onClick={item.onClick}
@@ -113,9 +133,9 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
           {DISPLAY_TITLES[item[":node/title"]] || item[":node/title"]}
         </Button>
       </RowTd>
-      <RowTd flex={COLUMN_FLEX[1]} color="foreground.secondary" fontSize="sm">{item[":block/_refs"]?.length || 0}</RowTd>
-      <RowTd flex={COLUMN_FLEX[2]} color="foreground.secondary" fontSize="sm">{renderDate(item[":time/modified"])}</RowTd>
-      <RowTd flex={COLUMN_FLEX[3]} color="foreground.secondary" fontSize="sm">{renderDate(item[":time/created"])}</RowTd>
+      <RowTd>{item[":block/_refs"]?.length || 0}</RowTd>
+      <RowTd>{renderDate(item[":time/modified"])}</RowTd>
+      <RowTd>{renderDate(item[":time/created"])}</RowTd>
     </Tr>
   )
 };
@@ -164,6 +184,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
   >
     <TableRoot as="div" role="table" striped
       height="var(--app-height)"
+      css={columnWidthCss}
     >
       <Thead as="div" role="rowgroup">
         <Tr
@@ -178,7 +199,6 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
               role="columnheader"
               key={index}
               height="var(--thead-height)"
-              flex={COLUMN_FLEX[index]}
             >
               <Button
                 onClick={() => onClickSort(column)}
@@ -209,8 +229,11 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         height="calc(var(--app-height) - var(--thead-height))"
         ref={containerRef}
         css={{
-          // target the container that renders the row items
-          "> div > div": {
+          // target the container that renders the row items - `&` anchors
+          // this to Tbody itself (see columnWidthCss above for why the `&`
+          // matters: without it this key isn't recognized as a selector at
+          // all and silently generates no CSS)
+          "& > div > div": {
             display: "flex",
             justifyContent: "center",
           }
