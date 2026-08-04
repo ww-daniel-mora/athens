@@ -49,7 +49,7 @@
     "server:fluree:down": "docker-compose down",
     "server:fluree:wipe": "rm -rf athens-data/fluree",
     "server:compile": "clojure -M -e \"(compile 'athens.self-hosted.core)\"",
-    "server:uberjar": "clojure -M:uberdeps --aliases compiled-classes --main-class athens.self-hosted.core --target target/athens-lan-party-standalone.jar",
+    "server:uberjar": "scripts/verify-release-build.sh && clojure -M:uberdeps --aliases compiled-classes --main-class athens.self-hosted.core --target target/athens-lan-party-standalone.jar",
     "server:test": "clojure -X:test :excludes [:fluree]",
     "server:test:fluree": "scripts/verify-fluree.sh",
     "server:test:only": "clojure -M:test --var",

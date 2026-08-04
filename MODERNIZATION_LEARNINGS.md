@@ -1488,3 +1488,51 @@ harness's own isolated fixture data is small enough that the All Pages
 width bug in particular needed the live instance's real page list to
 even manifest, a reminder that the harness's synthetic fixtures don't
 substitute for a live spot-check on content-shape-dependent bugs.
+
+## A dev build got deployed to production - the real cause of "still messed up"
+
+After the fixes above, the user reported All Pages was *still* messed up
+and the live page showed a persistent "shadow-cljs - Reconnecting..."
+banner. Both were the same root cause, and it wasn't a code bug: the
+deployed `resources/public/js/compiled/app.js` was **37MB** - a dev
+watch build, not the `yarn prod` release build it was supposed to be.
+
+What happened: `yarn prod` was run correctly and produced a genuine
+release build. Immediately afterward, `scripts/behavior-harness.sh full`
+was run for final verification - but its own `quick()` phase internally
+calls `scripts/shadow-rebuild.sh`, a **dev watch build**, as a side
+effect, which silently overwrote the clean release output in
+`resources/public/js/compiled` with a dev build. The subsequent uberjar
+build packaged that stale dev build without anyone checking - `yarn
+prod`'s own success several steps earlier gave false confidence that the
+final artifact was still a release build.
+
+Confirmed via shadow-cljs's own source
+(`shadow/build/targets/browser.clj`, `rewrite-modules`): the devtools
+client (the code that establishes the `/api/remote-relay` WebSocket and
+shows "Reconnecting...") is injected only when `(and enabled? (= :dev
+mode) worker-info)` - structurally impossible in a real `:release`
+build. Its presence was a reliable, unambiguous signal the wrong
+artifact had been deployed, independent of anything about the app's own
+code. (The All Pages/Graph geometry fixes themselves were *not* wrong -
+CLJS/TSX source is the same regardless of build mode - but this was
+hard to distinguish from "the fix didn't work" without checking bundle
+provenance directly.)
+
+Fixed by rebuilding clean (`rm -rf resources/public/js/compiled &&
+yarn prod`, verified 7.5MB with zero `remote-relay` references) and
+redeploying, with no shadow-cljs-touching step run afterward this time.
+Added `scripts/verify-release-build.sh` - checks bundle size (<15MB)
+and absence of `remote-relay` - wired into `npm run server:uberjar` so
+this specific mistake fails loudly and immediately at build time instead
+of silently shipping, verified against both a genuine release build
+(pass) and a synthetic oversized fake (fail) before trusting it.
+
+The general lesson: **verify the actual deployed artifact's provenance
+directly** (bundle size, content fingerprint) rather than trusting that
+an earlier successful build step's output is still what later steps
+package - anything that runs shadow-cljs again in between (a harness
+run, a boot-check, an unrelated rebuild) can silently invalidate that
+assumption, and the failure mode (still looks broken, in a way that
+resembles the original bug) is easy to misdiagnose as "the code fix
+didn't work" rather than "the wrong build got shipped."
