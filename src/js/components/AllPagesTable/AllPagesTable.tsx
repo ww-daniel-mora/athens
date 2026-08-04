@@ -15,6 +15,24 @@ const DISPLAY_TITLES = {
   'created': 'Created',
 }
 
+// Column widths as literal flex shorthand, applied as a direct `flex` prop
+// on each header/body cell. Previously expressed as a
+// `[role=row] > *:nth-of-type(n)` selector inside TableRoot's `css` prop -
+// Panda CSS's static extraction doesn't support that dynamic selector
+// pattern, so it silently generated no CSS at all (confirmed by inspecting
+// document.styleSheets: no rule for that selector ever existed). Every cell
+// fell back to flex-basis: auto (size to content), so rows only occupied as
+// much width as their text needed, leaving a large empty gap between the
+// last populated cell and the row's actual (correctly-sized) container
+// width. Direct style props on the element itself are always statically
+// extractable, unlike the dead selector this replaces.
+const COLUMN_FLEX = [
+  '0 0 calc(100% - 39rem)',
+  '0 0 7rem',
+  '0 0 16rem',
+  '0 0 16rem',
+];
+
 
 // react-window adds style props to the children, but
 // we don't want all of them, and we'd rather not
@@ -77,6 +95,7 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
     >
       <RowTd
         overflow="hidden"
+        flex={COLUMN_FLEX[0]}
       >
         <Button
           onClick={item.onClick}
@@ -94,9 +113,9 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
           {DISPLAY_TITLES[item[":node/title"]] || item[":node/title"]}
         </Button>
       </RowTd>
-      <RowTd>{item[":block/_refs"]?.length || 0}</RowTd>
-      <RowTd>{renderDate(item[":time/modified"])}</RowTd>
-      <RowTd>{renderDate(item[":time/created"])}</RowTd>
+      <RowTd flex={COLUMN_FLEX[1]} color="foreground.secondary" fontSize="sm">{item[":block/_refs"]?.length || 0}</RowTd>
+      <RowTd flex={COLUMN_FLEX[2]} color="foreground.secondary" fontSize="sm">{renderDate(item[":time/modified"])}</RowTd>
+      <RowTd flex={COLUMN_FLEX[3]} color="foreground.secondary" fontSize="sm">{renderDate(item[":time/created"])}</RowTd>
     </Tr>
   )
 };
@@ -145,26 +164,6 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
   >
     <TableRoot as="div" role="table" striped
       height="var(--app-height)"
-      css={{
-        "[role=row] > *:nth-of-type(1)": {
-          flex: "0 0 calc(100% - 39rem)"
-        },
-        "[role=row] > *:nth-of-type(2)": {
-          flex: "0 0 7rem",
-          color: "foreground.secondary",
-          fontSize: "sm"
-        },
-        "[role=row] > *:nth-of-type(3)": {
-          flex: "0 0 16rem",
-          color: "foreground.secondary",
-          fontSize: "sm"
-        },
-        "[role=row] > *:nth-of-type(4)": {
-          flex: "0 0 16rem",
-          color: "foreground.secondary",
-          fontSize: "sm"
-        },
-      }}
     >
       <Thead as="div" role="rowgroup">
         <Tr
@@ -179,6 +178,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
               role="columnheader"
               key={index}
               height="var(--thead-height)"
+              flex={COLUMN_FLEX[index]}
             >
               <Button
                 onClick={() => onClickSort(column)}

@@ -1569,3 +1569,72 @@ the server (a cheap conditional-GET, answered from the existing
 up on the very next request instead of needing a hard refresh. Verified
 live: `curl -sI http://localhost:3010/js/compiled/app.js` now shows
 `Cache-Control: no-cache`.
+
+## Panda CSS silently drops unsupported `css` prop selectors - the real All Pages bug
+
+After the cache-control fix, the user reported All Pages was *still*
+"really really obviously visually broken - especially compared to the
+upstream main version." All prior automated checks (geometrySanity's
+icon-size/overflow gate, light mode, dark mode) had come back clean -
+correctly, because none of them check for *unused empty space*, only
+elements sticking out. The actual defect only became obvious by
+rendering the real upstream `ghcr.io/athensresearch/athens:latest`
+image side by side with current and comparing screenshots directly: on
+upstream, the All Pages table's row stripe fills the entire content
+width edge-to-edge; on current, it stopped at roughly 60% of the
+container width, leaving a large dead void on the right, with rows
+rendered as disconnected rounded "pills" rather than a continuous table.
+
+Root cause, confirmed empirically (not guessed): `AllPagesTable.tsx`
+sized its columns via a `css` prop on `Table.Root`:
+```
+css={{
+  "[role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
+  "[role=row] > *:nth-of-type(2)": { flex: "0 0 7rem", color: "...", fontSize: "sm" },
+  ...
+}}
+```
+Inspecting `document.styleSheets` in a real browser against a running
+instance found **no rule matching that selector existed anywhere** -
+Panda CSS's build-time static extraction doesn't support arbitrary
+non-`&`-prefixed descendant selectors combining attribute selectors
+(`[role=row]`) with combinators and pseudo-classes, and fails
+*completely silently*: no build warning, no runtime error, just zero
+CSS generated. Every cell fell back to the browser default
+`flex-basis: auto` (size to content), so columns - and the striped
+background painted on them - only ever occupied as much width as their
+text needed, independent of the actual (correctly-computed) container
+width.
+
+The same dead-code pattern was found in two more places by grepping for
+`css={{` blocks with selector-like keys:
+- `RightSidebar.tsx`'s `"> *:last-child": { mb: 2 }` (confirmed dead the
+  same way - no matching rule in `document.styleSheets`) - fixed by
+  moving the padding onto the container itself (`pb={2}`) instead of
+  depending on selector extraction.
+- `ProfileSettingsDialog.tsx`'s `.react-colorful` sizing rules (likely
+  also dead, not fully confirmed) - left as-is since the fallback (the
+  color picker library's own default styling) renders acceptably, just
+  not in the intended compact layout; lower priority than the two
+  confirmed-broken cases.
+
+Fixed `AllPagesTable.tsx` by applying the column widths and secondary
+text styling as direct `flex`/`color`/`fontSize` props on each header
+`Th` and body `RowTd` cell instead of through the dead selector rule.
+Direct props on an element are always part of Panda's statically
+extractable surface - unlike arbitrary nested selectors, they can't be
+silently dropped this way. Verified via computed-style inspection
+(`getBoundingClientRect`/`getComputedStyle` in a live Playwright
+session) that column widths now sum exactly to the row's own width, and
+visually confirmed the redeployed table now matches upstream's
+full-width, edge-to-edge appearance.
+
+**Takeaway for any future Chakra v3/Panda CSS work in this codebase**:
+the `css` prop's static extraction has real, silent limitations beyond
+just icon default sizing (the `Icon` recipe bug found earlier this
+session) - any nested/descendant selector inside a `css={{}}` block
+should be verified against `document.styleSheets` in a real browser
+(or, better, avoided in favor of direct style props) rather than trusted
+to work just because it doesn't error. A grep for `css={{` combined with
+selector-like string keys (containing `>`, `:`, `[`, or a leading `.`)
+is a fast way to find candidates for this bug class.

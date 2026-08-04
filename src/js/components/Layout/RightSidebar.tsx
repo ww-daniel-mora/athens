@@ -181,14 +181,14 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
         className={className}
         zIndex={1}
         px={4}
-        css={{
-          // HACK: Gentle hack to create padding
-          // within the collapse container, only
-          // when open
-          "> *:last-child": {
-            mb: 2,
-          }
-        }}
+        pb={2}
+        // Previously a `"> *:last-child": { mb: 2 }` rule via the `css` prop -
+        // Panda CSS's static extraction doesn't support that selector
+        // pattern as a top-level (non-`&`-prefixed) key, so it silently
+        // generated no CSS at all (confirmed against document.styleSheets:
+        // no matching rule ever existed). `pb` on the container itself
+        // achieves the same "padding at the bottom of the collapse content"
+        // effect without depending on selector extraction.
         onPointerDown={(e) => { e.stopPropagation() }}
       >
         {children}
