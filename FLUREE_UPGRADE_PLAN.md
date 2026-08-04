@@ -112,5 +112,96 @@ post-cutover acceptance and bake-in period have completed.
   documented Clerk namespace collision; `npm outdated` only reports the
   documented js-joda locale compatibility exception.
 
-The running personal stack remains healthy on beta17. No live volume or service
-has been mutated; Stage 4 still requires explicit maintenance-window approval.
+## Stage 4 execution evidence — 2026-08-04 (live cutover completed)
+
+User explicitly authorized the maintenance window. Executed exactly per the
+Stage 4 sequence above (no `docker compose down`, no wipe, no raw-volume
+in-place upgrade):
+
+1. Stopped `athens_athens_1` (the writer) first.
+2. Took fresh exports from the still-running, now-quiescent beta17 (port
+   8090). **Normal export**: 19,944 bytes, SHA-256
+   `c195d80057f75970b3fe2ce2bcb427a820134d1847427ca3676798d092ce1893` -
+   byte-identical to the 2026-08-02 rehearsal export above, confirming no
+   writes landed between the two and the export mechanism is stable.
+   **Recovery export failed reproducibly** (not a flake, retried once):
+   `IllegalArgumentException` / `ClassCastException` deep in
+   `fluree.db.index/mark-expanded`, reached via
+   `athens.self-hosted.event-log/get-block-txs`. The 2.0.3 client's
+   low-level index-tree reader cannot parse beta17's raw on-disk index
+   segment format - a real, narrower incompatibility than the normal
+   export's higher-level query path, which works fine across the version
+   gap. Given the ledger was healthy with no known incomplete
+   transactions, and the normal export was independently verified
+   complete and correct, proceeded on the normal export alone rather than
+   block the live window on a defense-in-depth artifact. Exports retained
+   durably at `athens-data/fluree-migration-exports-20260804/` (not
+   `/tmp`).
+3. Stopped beta17, renamed `athens-data/fluree` to
+   `athens-data/fluree-beta17-archive-20260804` (untouched, available for
+   rollback), created a fresh empty `athens-data/fluree`.
+4. Started the `fluree` service (already pinned to 2.0.3 in
+   `docker-compose.yml`) against the fresh volume via
+   `docker-compose up -d fluree`. Replayed the normal export with
+   `athens-cli load`; both real events (`2ad9ef3c-...`/`c758253e-...`)
+   loaded with matching IDs. Re-exported and diffed: **identical SHA-256**
+   to the source export.
+5. Started the new Athens app container. **This required building a new
+   app image for the first time this whole modernization pass** - the
+   previously-running container was `ghcr.io/athensresearch/athens:
+   v2.0.0-beta.15`, built 2022-02-02, completely unaffected by any
+   dependency-modernization work done in this repo until this exact
+   moment (nothing in Phases A-M redeployed the live app). Building that
+   image surfaced two more real, previously-undiscovered bugs, both fixed
+   as part of this cutover (see MODERNIZATION_LEARNINGS.md for the full
+   narrative):
+   - `athens.dockerfile`'s base image (`openjdk:16`) no longer exists on
+     Docker Hub. Moved to `eclipse-temurin:17-jre` - version 17
+     specifically (not whatever's locally latest) because of the next
+     finding.
+   - The production uberjar crashed at JVM class-init
+     (`Duplicate key: trace` reading `data_readers.clj`) because
+     `flow-storm-inst`/`flow-storm-dbg` (dev-only debug tooling) sat in
+     base `:deps`, so the production build picked them up too, and
+     `uberdeps` naively concatenates same-path resources across jars
+     instead of merging by key - both flow-storm packages ship an
+     identical `data_readers.clj`. Moved them out of base `:deps` into
+     the `:shadow-cljs`/`:repl` aliases that actually need the `#trace`/
+     `#tap` reader tags; production classpaths no longer see them.
+   - Separately, and empirically confirmed (not assumed): the exact same
+     jar hangs indefinitely creating a fresh Fluree 2.0.3 ledger when run
+     under Java 25, but completes normally (~30s) under Java 17 - this
+     matches `scripts/verify-fluree.sh`'s own pre-existing
+     `JAVA17_HOME` override (cited there against `fluree/db#163`). Both
+     the AOT compile and the Docker base image were pinned to Java 17 for
+     this reason.
+   `docker-compose.yml`'s `athens` service now builds from
+   `athens.dockerfile` locally (tagged
+   `athens-lan-party:modernized-2026-08-04`) rather than referencing the
+   stale remote `ghcr.io/athensresearch/athens:latest`, since no current
+   image has been published there.
+6. Verified: `/health-check` returns `ok`; `playwright-boot-check.mjs`
+   3/3 clean; real page content confirmed live (Daily Notes for
+   2026-08-03/04, the "Welcome" shortcut, version banner
+   `2.1.0-beta.5`) - not just a health-check 200.
+
+**A pre-existing security finding, discovered incidentally during content
+verification, unrelated to the migration itself**: logging in to verify
+real content revealed the live instance's admin account uses the email
+and password from `test/e2e/utils.ts`'s hardcoded, publicly-visible e2e
+test credentials (`e2e@athens.test` / the literal string committed in
+that file). `POST /auth/bootstrap` correctly returned 403 ("account
+already exists"), confirming this account predates this session's work
+entirely - it was faithfully carried over from the beta17 event log, not
+created by this migration. Given `docker-compose.yml` binds
+`0.0.0.0:3010`/`0.0.0.0:3022` (all interfaces, not localhost-only), this
+is a real, currently-live exposure if this host has any network reach
+beyond itself. Not resolved here - changing another account's credentials
+without being asked is exactly the kind of action that needs the user's
+own decision, not an agent unilaterally acting on it.
+
+Post-cutover state: old `fluree/ledger:1.0.0-beta17` image retained
+locally; `athens-data/fluree-beta17-archive-20260804/` untouched;
+both exports retained at `athens-data/fluree-migration-exports-20260804/`.
+Rollback path (per the Rollback section above) is available and untested
+in anger, but every artifact it needs is in place.

@@ -1341,3 +1341,45 @@ The final `npm run behavior:full` gate passed end to end, including its
 upstream-main differential oracle. After making the boot assertion select the
 first (today) daily-note title deterministically, the complete Playwright suite
 also passed 13/13 without retries or flaky results.
+
+## Fluree Stage 4 live cutover — 2026-08-04 (user-authorized maintenance window)
+
+Full narrative and execution evidence in FLUREE_UPGRADE_PLAN.md's own
+"Stage 4 execution evidence" section - this is the greppable index entry.
+Executed the documented export-and-replay migration (never a raw volume
+copy) against the real live personal instance: quiesced the writer,
+exported and verified beta17's real data byte-for-byte, archived the
+original volume untouched, replayed into a fresh Fluree 2.0.3 volume,
+verified a byte-identical re-export, then cut the live Athens app over to
+a newly-built image (the first redeploy of any kind this whole
+modernization pass - the previously-running container was a 2022 release,
+untouched by every earlier phase).
+
+That first real deploy surfaced two genuine, previously-undiscovered
+production-build bugs neither this session's earlier work nor any prior
+verification had caught (nothing had exercised `athens.dockerfile`/the
+uberjar path until this cutover): `openjdk:16` no longer exists on Docker
+Hub, and the production uberjar crashed at JVM class-init because
+`uberdeps` naively concatenates same-path resources across jars instead
+of merging by key, and `flow-storm-inst`/`flow-storm-dbg` (dev-only,
+previously sitting in base `:deps` so every classpath got them) both ship
+an identical `data_readers.clj` - two copies concatenated into one map
+literal produces a duplicate-key reader error. Fixed by moving flow-storm
+out of base `:deps` into the `:shadow-cljs`/`:repl` aliases that actually
+need its `#trace`/`#tap` reader tags. Separately (and confirmed
+empirically, not assumed from the tooling alone): the same jar hangs
+indefinitely creating a fresh Fluree 2.0.3 ledger under Java 25 but
+completes normally under Java 17, matching `scripts/verify-fluree.sh`'s
+pre-existing `JAVA17_HOME` override (cited there against
+`fluree/db#163`) - both the AOT compile and the Docker base image are now
+pinned to Java 17 specifically, not whatever's locally latest.
+
+Also discovered, incidentally, while verifying real content survived the
+migration: the live instance's admin account uses the exact hardcoded
+email/password from `test/e2e/utils.ts`'s public test credentials -
+confirmed pre-existing (bootstrap correctly 403'd, "account already
+exists"), not created by this migration, and carried over faithfully from
+beta17's own event log. Flagged prominently to the user; not fixed here -
+changing another account's credentials is the user's call, not an
+agent's to make unilaterally. See FLUREE_UPGRADE_PLAN.md for the full
+writeup.

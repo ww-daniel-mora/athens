@@ -9,7 +9,10 @@
 /.codex/
 /.lsp/
 /.serena/
-/target/
+/target/*
+# athens.dockerfile copies a pre-built uberjar from target/ - excluding all
+# of /target/ (as this file previously did) breaks that COPY step outright.
+!/target/athens-lan-party-standalone.jar
 /test-results/
 /athens-data/
 /vercel-static/

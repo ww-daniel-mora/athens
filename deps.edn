@@ -20,8 +20,6 @@
   org.flatland/ordered                  #:mvn{:version "1.15.12"}
   io.homebase/datalog-console           #:mvn{:version "0.3.2"}
   org.clojure/data.json                 #:mvn{:version "2.5.2"}
-  com.github.jpmonettas/flow-storm-inst #:mvn{:version "3.7.5"}
-  com.github.jpmonettas/flow-storm-dbg  #:mvn{:version "3.7.5"}
   ;; backend
   ;;   logging hell
   org.clojure/tools.logging             #:mvn{:version "1.3.1"}
@@ -56,7 +54,18 @@
   ;; Increase max JVM stack size.
   ;; Without this, the node_modules/highlight.js/lib/languages/isbl.js file will randomly break the e2e CI job
   ;; because the Google Closure Compiler can't parse it without busting the stack size.
-  {:extra-deps {thheller/shadow-cljs #:mvn{:version "3.4.11"}}
+  ;;
+  ;; flow-storm-inst/flow-storm-dbg (moved here from base :deps, see :flowstorm below for usage)
+  ;; give shadow-cljs's CLJS compiler the #trace/#tap reader tags. They used to sit in base :deps
+  ;; so every classpath got them, including the production uberjar (:compiled-classes) - uberdeps
+  ;; has no merge logic for same-path resources across jars, and flow-storm-inst/flow-storm-dbg
+  ;; each ship an identical data_readers.clj, so uberdeps naively concatenated the two into one
+  ;; map literal with duplicate keys, which crashes the JVM at class-init time reading it. Scoping
+  ;; them to just the aliases that actually need the reader tags (this one, and :repl below) fixes
+  ;; that without changing dev-facing behavior - shadow-cljs and the backend REPL still see #trace.
+  {:extra-deps {thheller/shadow-cljs #:mvn{:version "3.4.11"}
+                com.github.jpmonettas/flow-storm-inst #:mvn{:version "3.7.5"}
+                com.github.jpmonettas/flow-storm-dbg  #:mvn{:version "3.7.5"}}
    :jvm-opts ["-Xss4m"]}
   :carve
   {:extra-deps {borkdude/carve
@@ -127,7 +136,11 @@
    ;; base classpath. Shadow auto-injects any CIDER it sees, and current
    ;; cider-nrepl's Piggieback descriptors are not order-compatible with
    ;; shadow-cljs 3.4.11 (the REPL starts but emits missing-middleware warnings).
-   :extra-deps {cider/cider-nrepl #:mvn{:version "0.62.2"}}}
+   ;; flow-storm-inst/flow-storm-dbg here too (see :shadow-cljs above for why they're not in
+   ;; base :deps anymore) - #trace/#tap in backend .clj/.cljc source need them on this classpath.
+   :extra-deps {cider/cider-nrepl #:mvn{:version "0.62.2"}
+                com.github.jpmonettas/flow-storm-inst #:mvn{:version "3.7.5"}
+                com.github.jpmonettas/flow-storm-dbg  #:mvn{:version "3.7.5"}}}
 
   :athens
   {:extra-paths ["dev/clj"]

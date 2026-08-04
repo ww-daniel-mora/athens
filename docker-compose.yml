@@ -4,15 +4,18 @@
 version: "3.4"
 services:
   athens:
-    image: ghcr.io/athensresearch/athens:latest
-    # Uncomment the build sections if you want docker compose to build them locally.
-    # Note: when building locally on a M1 mac, the athens image seems to hang on connecting
-    # to fluree for no clear reason, but if you remove all memory flags on the
-    # script/docker-run-lan-party.sh script it doesn't hang anymore. Maybe an issue with
-    # docker on M1, unclear.
-    # build:
-    #   context: .
-    #   dockerfile: athens.dockerfile
+    # No published ghcr.io image exists yet for the current (post-modernization,
+    # Fluree 2.0.3 client) repo state - built locally from athens.dockerfile
+    # instead. That Dockerfile now pins eclipse-temurin:17-jre specifically:
+    # verified directly that the same jar under a newer JVM (25) hangs
+    # indefinitely creating a fresh Fluree 2.0.3 ledger (gets stuck at the
+    # ledger-existence check and never proceeds), while Java 17 completes
+    # normally in ~30s - matches scripts/verify-fluree.sh's own explicit
+    # JAVA17_HOME override, cited there against fluree/db#163.
+    image: athens-lan-party:modernized-2026-08-04
+    build:
+      context: .
+      dockerfile: athens.dockerfile
     restart: always
     depends_on:
       fluree:
