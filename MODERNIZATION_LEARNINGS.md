@@ -1944,3 +1944,81 @@ reports something "looks off" on a page that already passed visual
 review, don't re-trust the same review method; crop and zoom into the
 specific area instead, and compare directly against upstream at the
 same zoom rather than reasoning about it in the abstract.
+
+## A second inline-button-height bug, and making this class of bug mechanical
+
+User feedback, spotted directly on the live redeployed page: too much
+vertical space between the bold "How to Use Athens > Markup Features" /
+"FAQ" group headings and the bulleted content below them. User's own
+framing of the ask: find it, but more importantly, make the harness
+catch this *mechanically* going forward - not by an AI (or a human)
+looking at a screenshot and reasoning about whether the spacing "looks
+right."
+
+Measured every row's `getBoundingClientRect()` in the Linked References
+block on both current and upstream. The row-to-row gaps were nearly
+identical - the real difference was one element's own height: the bold
+"Welcome" group heading measured 40px tall on current against 19px on
+upstream, and that difference cascaded downward through every row
+after it. Root cause: `References.tsx`'s `ReferenceHeader` is a plain
+`Button variant="link"` with no padding/height override - the *exact
+same bug* as the hashtag fix two entries above (Chakra's default button
+*size* token, 0 16px padding + ~40px min-height, leaking through
+regardless of `variant="link"`), just on a second, independently-broken
+component. Fixed the same way: explicit `padding={0} height="auto"
+minHeight="auto"`.
+
+**Making it mechanical.** The naive version of "flag buttons that are
+too tall" - any transparent, text-bearing `.chakra-button` with a
+height/font-size ratio above some threshold - was tested directly
+against the live page's real button inventory and rejected: sidebar nav
+items ("Daily Notes", "All Pages"...), the profile/shortcut list
+buttons, and the Linked/Unlinked References disclosure toggles are
+*all* transparent, text-bearing, and sit at the same ~2.5-2.9
+height/font-size ratio as the two real bugs - they're just correctly
+sized that way, since they're real standalone clickable rows, not text
+pretending to be plain. A global ratio check on that signal alone would
+have been mostly false positives.
+
+The actual discriminating signal, tested and confirmed empirically: a
+button that renders *inline, embedded in running prose* - a page-link,
+hashtag, or url-link sitting inside a sentence - always has a genuine
+plain-text DOM sibling (a text node, or a sibling leaf element with
+text content) in its parent. No legitimate standalone button anywhere
+in the app has one; sidebar/toolbar buttons are always alone in their
+own container. Filtering `geometrySanity()`'s check on
+`hasPlainTextSibling()` before applying the height-ratio ceiling
+(1.8x font-size, generous headroom over normal line-height's ~1.2-1.6x)
+eliminates the false positives entirely while still catching the
+hashtag bug's exact shape.
+
+That signal doesn't reach `ReferenceHeader`, though - it's a
+standalone heading-styled button, not literally inline in a sentence,
+so it has no text-node sibling to key off. For this shape (a button
+*intentionally* styled to look like plain text/a heading, structurally
+alone in its row), added a second, narrower mechanism instead: a fixed
+selector allowlist (`compactTextButtonSelectors` in manifest.json,
+currently `.hashtag` and `.reference-header`) checked against the same
+height-ratio ceiling. Both fixed components already had (or, for
+`reference-header`, now have) a stable className for exactly this kind
+of targeting - the same convention the hashtag fix already established.
+Extend the allowlist the same way `maxIconPx`/`rowUnderflowTolerancePx`
+grew from single bugs: when a new instance of "button styled as
+text/heading, structurally isolated" is found, add its selector here.
+
+Also added a `geometrySweep()` stop for the Welcome page itself
+(clicking the sidebar shortcut, expanding Linked References) - this is
+the only page in the whole sweep that renders breadcrumbs, hashtags,
+page-links, and a reference-group heading together, and neither of
+these two bugs (nor the earlier three in the same investigation) would
+ever have been exercised by any other stop.
+
+**Verified the check has real discriminating power, not just "runs
+without erroring"**: confirmed zero violations on the current, fixed
+DOM, and confirmed - from data already captured while diagnosing both
+bugs directly - that the pre-fix measurements (ratio 2.86 for
+`ReferenceHeader`, 2.5 for the hashtag) both clear the 1.8 ceiling by a
+wide margin, and that the full inventory of real buttons on the page
+(sidebar nav, disclosure toggles, shortcuts) all fall outside the
+`hasPlainTextSibling()` filter and are never evaluated against the
+ratio at all.

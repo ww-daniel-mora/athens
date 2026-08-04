@@ -379,6 +379,89 @@ async function geometrySanity(page, label) {
       }
     }
 
+    // Inline-text button height inflation: a Chakra Button rendered inline
+    // within running prose (it has a plain, non-empty text-node sibling in
+    // the same parent - a page-link, hashtag, or url-link sitting in a
+    // sentence, never true of a real standalone button like a sidebar nav
+    // item or toolbar action) but whose own height dramatically exceeds a
+    // normal text line's height for its font-size. Chakra's default Button
+    // *size* (md) - 0 16px padding, ~40px min-height - is meant for a real
+    // clickable control with a comfortable touch target, not a word inside
+    // a sentence; that mismatch is what visually reads as text "floating"
+    // above or below its line (confirmed directly against a real bug: the
+    // hashtag Button in parse_renderer.cljs measured 40px tall against a
+    // ~24px surrounding line-height before being fixed with explicit
+    // padding/height resets). A ratio ceiling of 1.8 comfortably covers
+    // normal line-height (~1.2-1.6x font-size) with headroom, while sidebar
+    // nav/toolbar buttons are excluded entirely by the text-sibling
+    // requirement - verified directly (see MODERNIZATION_LEARNINGS.md) that
+    // no legitimate button in this app has an actual text-node sibling,
+    // only inline "reads as plain text" elements ever do.
+    const inlineButtonRatioCeiling = 1.8;
+    const hasPlainTextSibling = element => {
+      const parent = element.parentElement;
+      if (!parent) return false;
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0) return true;
+      }
+      for (const sibling of parent.children) {
+        if (sibling === element) continue;
+        if (sibling.children.length === 0 && sibling.tagName !== 'BUTTON' && sibling.textContent.trim().length > 0) return true;
+      }
+      return false;
+    };
+    for (const button of document.querySelectorAll('button.chakra-button')) {
+      const text = button.innerText.trim();
+      if (!text) continue;
+      if (!hasPlainTextSibling(button)) continue;
+      const rect = button.getBoundingClientRect();
+      if (rect.height === 0) continue;
+      const fontSize = Number.parseFloat(getComputedStyle(button).fontSize);
+      const ratio = rect.height / fontSize;
+      if (ratio > inlineButtonRatioCeiling) {
+        violations.push({
+          type: 'inline-button-height-inflation',
+          page: label,
+          selector: describe(button),
+          text: text.slice(0, 30),
+          height: Math.round(rect.height),
+          fontSize: Math.round(fontSize),
+          ratio: Number(ratio.toFixed(2)),
+          ceiling: inlineButtonRatioCeiling,
+        });
+      }
+    }
+
+    // Known compact-text-styled buttons: a fixed allowlist of selectors for
+    // Buttons that are deliberately styled to read as plain text/headings
+    // rather than boxed controls (identified by their own explicit
+    // className, the same convention as css class markers elsewhere in
+    // this codebase) but aren't literally inline-in-a-sentence, so the
+    // text-sibling check above can't reach them structurally. Add a
+    // selector here whenever a new one is found and fixed, the same way
+    // maxIconPx/overflowTolerancePx grew from one bug each.
+    const compactTextButtonSelectors = ['.hashtag', '.reference-header'];
+    for (const selector of compactTextButtonSelectors) {
+      for (const button of document.querySelectorAll(selector)) {
+        const rect = button.getBoundingClientRect();
+        if (rect.height === 0) continue;
+        const fontSize = Number.parseFloat(getComputedStyle(button).fontSize);
+        const ratio = rect.height / fontSize;
+        if (ratio > inlineButtonRatioCeiling) {
+          violations.push({
+            type: 'inline-button-height-inflation',
+            page: label,
+            selector: `${selector} (${describe(button)})`,
+            text: button.innerText.trim().slice(0, 30),
+            height: Math.round(rect.height),
+            fontSize: Math.round(fontSize),
+            ratio: Number(ratio.toFixed(2)),
+            ceiling: inlineButtonRatioCeiling,
+          });
+        }
+      }
+    }
+
     return violations;
   }, { label, maxIconPx, overflowTolerancePx });
 }
@@ -413,6 +496,26 @@ async function geometrySweep(target) {
   });
   await page.waitForTimeout(1500);
   await collect('daily-notes-scrolled');
+
+  target.phase.value = 'geometry/welcome-page';
+  // The only sidebar-reachable page that exercises breadcrumbs, hashtags,
+  // and inline page-links together with an expanded Linked References
+  // block - the surface where the inline-button-height-inflation check
+  // above (and the bugs it exists to catch) actually live. Neither the
+  // synthetic core-editing page nor any other geometrySweep stop renders
+  // this combination.
+  const welcomeShortcut = page.getByRole('button', { name: 'Welcome', exact: true });
+  if (await welcomeShortcut.isVisible().catch(() => false)) {
+    await welcomeShortcut.click();
+    await page.waitForTimeout(500);
+    const linkedRefsToggle = page.getByText(/^Linked References/);
+    if (await linkedRefsToggle.isVisible().catch(() => false)) {
+      await linkedRefsToggle.waitFor();
+      await page.waitForTimeout(500);
+    }
+    await collect('welcome-page');
+    await page.screenshot({ path: path.join(outputDir, `${target.name}-welcome-page.png`), fullPage: true });
+  }
 
   target.phase.value = 'geometry/all-pages';
   await page.getByRole('button', { name: 'All Pages' }).click();

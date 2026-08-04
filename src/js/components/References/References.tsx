@@ -31,6 +31,23 @@ export const ReferenceHeader = ({ onClick, title }) => {
     justifyContent="flex-start"
     color="foreground.secondary"
     display="flex"
+    // Stable selector for behavior/run-differential.mjs's
+    // inline-text-button geometry check (same convention as the
+    // hashtag's className="hashtag" in parse_renderer.cljs) - lets the
+    // harness assert this renders text-sized, not button-sized, without
+    // needing a screenshot and visual judgment.
+    className="reference-header"
+    // Chakra's default Button *size* (md) applies regardless of
+    // variant="link" - 0 16px padding, 40px height, meant for a real
+    // clickable control, not a heading-sized piece of text. That
+    // inflated box (40px vs the natural ~19px text height) cascaded
+    // into extra vertical space below every group heading in Linked
+    // References (confirmed directly: getBoundingClientRect measured
+    // 40px here against upstream's 19px for the same "Welcome" heading).
+    // Same root cause and fix as parse_renderer.cljs's hashtag Button.
+    padding={0}
+    height="auto"
+    minHeight="auto"
   >{title}</Button>
 }
 
