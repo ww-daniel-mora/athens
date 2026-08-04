@@ -201,6 +201,26 @@
                                                 ;; puts a visible, unwanted space between
                                                 ;; "#" and the tag text.
                                                 :gap        0
+                                                ;; Unlike page-links ([[Title]], rendered by
+                                                ;; render-page-link as a plain <span> - naturally
+                                                ;; inline, no box model of its own), a hashtag
+                                                ;; is a real Chakra Button, which - regardless of
+                                                ;; the "link" variant - still gets Chakra's
+                                                ;; default button *size* (md): 0 16px padding,
+                                                ;; 40px height, meant for a real clickable
+                                                ;; control, not an inline word inside a sentence.
+                                                ;; That inflated box (40px vs the surrounding
+                                                ;; text's ~24px line-height) is what visually
+                                                ;; reads as the tag "floating" above the rest of
+                                                ;; the line - confirmed directly via
+                                                ;; getBoundingClientRect: the hashtag Button
+                                                ;; measured 40px tall with 16px horizontal
+                                                ;; padding, against the plain-text line's normal
+                                                ;; height. Resetting padding/height to fit the
+                                                ;; inline content removes the mismatch.
+                                                :padding    0
+                                                :height     "auto"
+                                                :minHeight  "auto"
                                                 :_hover     {:textDecoration "none"}
                                                 :onClick    (fn [e]
                                                               (let [parsed-title (parse-title title-coll)

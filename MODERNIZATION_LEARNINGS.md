@@ -1897,3 +1897,50 @@ Did **not** touch: `Content.tsx`, `Container.tsx`, `Page.tsx`, and
 throughout - useful confirmation that this bug came from individual
 authors missing the convention on specific occasions, not from a
 systemic misunderstanding of how the `css` prop works everywhere.
+
+## The hashtag fix didn't fix the hashtag - a fourth bug on the same page
+
+User feedback after redeploying the three fixes above, looking directly
+at the live page: the bullet on "Links with..." sat at the top of the
+"L" instead of centered, and "#Welcome" appeared to float above the
+rest of the line. Asked directly: "does the diff cover these types of
+differences" - a fair challenge, since neither the geometry checks nor
+a whole-page screenshot review (eyeballed at normal zoom) had caught
+either. They're baseline/line-height problems, not layout-fill or
+overflow problems - a different failure shape than anything this
+session's checks were built for.
+
+Spun up the upstream oracle on a side port so the user could compare
+directly themselves, and did the same: cropped, zoomed
+(deviceScaleFactor 3) screenshots of the exact same line from both,
+side by side. Immediately obvious once zoomed in far enough - not
+subtle at all at the right zoom level, just invisible at normal
+full-page screenshot review.
+
+Root cause, confirmed via computed style before touching anything:
+the `:hashtag` Button measured **40px tall with 16px horizontal
+padding**, against a surrounding line-height of ~24px. `[[Welcome]]`
+page-links, right next to it in the same sentence, render fine because
+`render-page-link` uses a plain `<span>` (naturally inline, no box
+model) - hashtags use a real Chakra `Button` for click handling, which
+gets Chakra's default button *size* (md) regardless of `variant:
+"link"` - padding and min-height meant for a real standalone clickable
+control, not a word inside a sentence. That oversized, `vertical-align:
+middle`-centered box is what visually "floats" above the line; the
+bullet on the same row wasn't a separate bug at all, it was reacting to
+the same inflated row height and appeared to move relative to it.
+
+Fixed with `:padding 0 :height "auto" :minHeight "auto"` on the
+hashtag Button (alongside the `:gap 0` from the earlier fix). Verified
+directly: row height dropped from 40px to 26px (matching the
+surrounding text), hashtag `padding` computed to `0px`, and a zoomed
+screenshot comparison against upstream now matches almost exactly -
+bullet centered, hashtag on-baseline, no gap.
+
+**Takeaway**: a whole-page screenshot at normal zoom is not the same
+verification as looking at one line closely. Line-height/baseline
+mismatches are real, common, and easy to miss at a glance - if a user
+reports something "looks off" on a page that already passed visual
+review, don't re-trust the same review method; crop and zoom into the
+specific area instead, and compare directly against upstream at the
+same zoom rather than reasoning about it in the abstract.
