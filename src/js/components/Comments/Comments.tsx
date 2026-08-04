@@ -102,12 +102,16 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
       borderTopWidth: 0
     }}
     css={{
-      "> button.anchor:not([data-active])": {
+      // Both keys were missing `&` (the first needed it as a prefix for
+      // the child combinator, the second needed it to anchor :hover to
+      // this element rather than being an invalid bare pseudo-class key)
+      // - see AllPagesTable.tsx's columnWidthCss for the mechanism.
+      "& > button.anchor:not([data-active])": {
         color: "foreground.tertiary"
       },
-      ":hover > button.anchor": {
+      "&:hover > button.anchor": {
         color: "foreground.secondary"
-      }
+      },
     }}
   >
     {children}

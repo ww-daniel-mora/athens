@@ -6,7 +6,7 @@
     ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbItem BreadcrumbLink VStack]]
+    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator VStack]]
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
@@ -305,14 +305,32 @@
          [:> BreadcrumbRoot {:fontSize "sm"
                              :variant "strict"
                              :color "foreground.secondary"}
-          (doall
-            (for [{:keys [block/uid]} parents]
-              [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
-               [:> BreadcrumbLink
-                {:onClick #(let [new-B (db/get-block [:block/uid uid])
-                                 new-P (drop-last parents)]
-                             (swap! state assoc :block new-B :parents new-P))}
-                [parse-and-render (common-db/breadcrumb-string @db/dsdb uid) uid]]]))]
+          [:> BreadcrumbList
+           ;; v3's Breadcrumb has no automatic CSS-inserted separator
+           ;; between items (unlike some other breadcrumb libraries) -
+           ;; BreadcrumbSeparator must be rendered explicitly between each
+           ;; BreadcrumbItem, confirmed against
+           ;; node_modules/@chakra-ui/react's breadcrumb.js source (the
+           ;; theme already styles a 'separator' slot in theme.js, it was
+           ;; just never rendered here) - without it, consecutive
+           ;; breadcrumb segments run together with no visible boundary at
+           ;; all (e.g. "How to Use AthensMarkup Features"). Built with
+           ;; map-indexed (not interpose) so each separator gets a stable,
+           ;; index-derived key rather than needing a fresh one generated
+           ;; on every render.
+           (doall
+             (mapcat
+               (fn [index {:keys [block/uid]}]
+                 (cond-> []
+                   (pos? index) (conj [:> BreadcrumbSeparator {:key (str "breadcrumb-sep-" uid)}])
+                   true (conj [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
+                               [:> BreadcrumbLink
+                                {:onClick #(let [new-B (db/get-block [:block/uid uid])
+                                                 new-P (drop-last parents)]
+                                             (swap! state assoc :block new-B :parents new-P))}
+                                [parse-and-render (common-db/breadcrumb-string @db/dsdb uid) uid]]])))
+               (range)
+               parents))]]
          [:> Box {:class "block-embed"}
           [:f> blocks/block-el
            (recursively-modify-block-for-embed block embed-id)

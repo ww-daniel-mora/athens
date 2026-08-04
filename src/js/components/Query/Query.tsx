@@ -46,9 +46,14 @@ export const QueryRadioMenu = (props) => {
           py={1}
           gap={2}
           css={{
-            "> span, chakra-button__icon": {
+            // Two bugs compounded here: missing `&` (see
+            // AllPagesTable.tsx's columnWidthCss for the mechanism) *and*
+            // a missing `.` before chakra-button__icon, which without it
+            // was parsed as a (nonexistent) tag-name selector rather than
+            // a class selector.
+            "& > span, & .chakra-button__icon": {
               display: "contents"
-            }
+            },
           }}
         >
           <VStack

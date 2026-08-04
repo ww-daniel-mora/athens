@@ -14,15 +14,17 @@ export const BlockFormInput = ({ children, isMultiline, ...inputProps }) => {
         shadow: "focus"
       }}
       css={{
-        ".block-content": {
+        // Both keys were missing `&` (see AllPagesTable.tsx's
+        // columnWidthCss for the mechanism).
+        "& .block-content": {
           gridArea: "unset",
           minHeight: "unset"
         },
-        ".chakra-avatar__group": {
+        "& .chakra-avatar__group": {
           position: "absolute",
           right: 0.5,
           top: 0.5
-        }
+        },
       }}
     >
       {children}

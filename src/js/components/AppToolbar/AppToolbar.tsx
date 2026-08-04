@@ -291,9 +291,13 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       className="toolbar"
       css={{
         WebkitAppRegion: "drag",
-        "button, a": {
+        // Missing `&` on each branch meant this generated no CSS at all
+        // (see AllPagesTable.tsx's columnWidthCss for the mechanism) -
+        // Electron-only impact: buttons/links inside the toolbar drag
+        // region weren't actually excluded from it.
+        "& button, & a": {
           WebkitAppRegion: "no-drag"
-        }
+        },
       }}
     >
       <AnimatePresence initial={false}>

@@ -15,11 +15,13 @@ const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
   position: 'absolute',
   inset: 0,
   css: {
-    svg: {
+    // Missing `&` meant this generated no CSS at all (see
+    // AllPagesTable.tsx's columnWidthCss for the mechanism).
+    "& svg": {
       height: "100%",
       width: "100%",
     },
-    "path": {
+    "& path": {
       strokeWidth: 1.5
     }
   },
@@ -105,11 +107,15 @@ export const Taskbox = (props: TaskboxProps) => {
               key={option}
               value={option}
               css={{
-                "&:hover:not([aria-checked='true'])": {
-                  ".chakra-menu__icon-wrapper": {
-                    opacity: 0.5
-                  }
-                }
+                // The inner ".chakra-menu__icon-wrapper" key needs its own
+                // `&` too, not just the outer &:hover - a nested key
+                // without one isn't recognized as a selector at any
+                // level, not just the top one (see Anchor.tsx's
+                // three-level-nesting bug for the worst-case version of
+                // this same mistake).
+                "&:hover:not([aria-checked='true']) .chakra-menu__icon-wrapper": {
+                  opacity: 0.5
+                },
               }}
             >
               {STATUS[option].icon}
@@ -206,7 +212,7 @@ export const Taskbox = (props: TaskboxProps) => {
               position="relative"
               top="-1px"
               css={{
-                "path": {
+                "& path": {
                   strokeWidth: 1.5
                 }
               }} />

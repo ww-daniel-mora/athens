@@ -36,16 +36,24 @@ export const Toggle = (props: ToggleProps) => {
         w: "auto",
         fontSize: "inherit",
         p: 0,
-        "svg": {
+        // Missing `&` meant this generated no CSS at all (see
+        // AllPagesTable.tsx's columnWidthCss for the mechanism) - the
+        // arrow icon itself stayed correctly sized only because
+        // IconButton's own recipe provides implicit icon sizing (the
+        // width/height: 1em here were redundant, not load-bearing), but
+        // the open/closed rotation indicator was completely dead: this
+        // triangle never rotated regardless of isOpen, confirmed via
+        // getComputedStyle(svg).transform reading "none" both before and
+        // after toggling a block open.
+        "& svg": {
           pointerEvents: "none",
           overflow: "visible",
           width: "1em",
           height: "1em",
           transform: `rotate(${isOpen ? 90 : 0}deg)`,
-
-          "*": {
-            vectorEffect: "non-scaling-stroke"
-          }
+        },
+        "& svg *": {
+          vectorEffect: "non-scaling-stroke"
         },
       }}
       {...rest}

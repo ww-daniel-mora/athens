@@ -1741,3 +1741,159 @@ Two additions to close this gap, at different levels:
    Regenerate baselines after an intentional visual change with
    `yarn client:visual:update` and review the diffs like any other code
    change before committing them.
+
+## "Did you diff the welcome page?" - three more missing-`&` regressions
+
+Direct user question, after the All Pages fix above, about a page this
+whole modernization pass had never specifically compared against
+upstream. Doing exactly that (rendering upstream's Welcome page side by
+side with current's) found three more real regressions, all the same
+root cause as the All Pages bug (a `css` prop selector key missing a
+literal `&`, see the entry above) - confirming this bug class was never
+actually contained to one file, and that a page-by-page diff against
+upstream is worth doing systematically, not just when something looks
+obviously wrong:
+
+1. **Linked References breadcrumbs ran together with no separator**
+   ("How to Use AthensMarkup Features" instead of "How to Use Athens >
+   Markup Features"). Root cause: `node_page.cljs` rendered
+   `BreadcrumbItem`s with no `BreadcrumbSeparator` between them at all -
+   unlike the missing-`&` bug class, this one wasn't about a dead CSS
+   rule, it was a structurally incomplete v2→v3 migration.
+   Chakra v3's Breadcrumb has no automatic CSS-inserted separator
+   (confirmed by reading `node_modules/@chakra-ui/react`'s
+   `breadcrumb.js`: `BreadcrumbSeparator` is a real, separate compound
+   part that must be rendered explicitly) - v2 may have handled this
+   differently, or it was simply never carried over. Fixed by wrapping
+   items in `BreadcrumbList` and interposing `BreadcrumbSeparator`
+   between them (built with `mapcat`/index-checked `cond->`, not
+   `interpose`, so separator keys are stable across renders rather than
+   regenerated every time).
+
+2. **Hashtag rendering had a large, wrong gap** (`#  Welcome` instead of
+   `#Welcome`). Root cause: `parse_renderer.cljs`'s `:hashtag` renders a
+   `Button` with two children (a "#" `Text` and the tag title `span`) -
+   Chakra v3's *default* Button recipe (not this codebase's theme
+   override, Chakra's own built-in one, see
+   `node_modules/@chakra-ui/react/dist/esm/theme/recipes/button.js`)
+   applies `display: inline-flex` plus a sized `gap` meant for
+   icon+label spacing. With two children instead of an icon+label pair,
+   that default gap became a large unwanted space. Fixed with an
+   explicit `:gap 0` on this specific Button usage.
+
+3. **Collapsed blocks with children lost their hollow-ring bullet** -
+   rendered as a small plain filled dot indistinguishable from a
+   leaf block, instead of a larger hollow ring (upstream's actual
+   visual language for "closed, has children"). Root cause, the worst
+   instance of the missing-`&` bug class found so far: `Anchor.tsx` had
+   THREE levels of object nesting -
+   `"&.closed-with-children": { "svg path": { transform, stroke, fill } }`
+   - and the inner `"svg path"` key had no `&`. This didn't just fail to
+   generate CSS silently (the All Pages/RightSidebar pattern) - it
+   generated three genuinely malformed, empty rules:
+   `.css-xxx transform.closed-with-children { }`,
+   `.css-xxx stroke.closed-with-children { }`,
+   `.css-xxx fill.closed-with-children { }` (confirmed via
+   `document.styleSheets`) - the leaf property names (`transform`,
+   `stroke`, `fill`) ended up spliced into the *selector text itself*.
+   Fixed by flattening to one level (`"&.closed-with-children svg
+   path": { transform, stroke, fill }`) and adding `&` to the two
+   sibling `"svg"`/`"svg path"` keys at the same level, which had the
+   same underlying problem (silently dead, just not malformed-looking).
+   Verified via computed style: `pathTransform` now reads
+   `matrix(1.25, 0, 0, 1.25, 0, 0)` and `pathFill: "none"` on a real
+   closed-with-children bullet, `"none"` transform and solid fill on a
+   plain leaf bullet.
+
+Added a `test/visual` Welcome page case covering all three (breadcrumbs,
+hashtags, and nested-block bullets together) - the only one of this
+suite's pages that exercises all three at once, which is exactly why it
+had been the gap. Getting its baseline right took one more determinism
+fix: the seed fixture actually ships *multiple* daily notes (e.g.
+"August 03, 2026" alongside "August 04, 2026", not just "today"), and
+the All Pages test's fixed-timeout wait could screenshot before the
+reactive list had finished loading all of them, silently baking an
+incomplete row set into the baseline and then flagging every later,
+more-patient run as broken. Replaced the fixed wait with
+`waitForAllPagesRowCountStable` - polling until the row count stops
+changing across consecutive checks - and confirmed determinism across
+multiple genuinely fresh-server runs (`CI=true`, which forces
+`reuseExistingServer: false`) rather than trusting local runs that can
+silently reuse a long-lived, state-accumulating dev server between
+invocations.
+
+**Broader takeaway**: found across two separate investigation sessions
+now (All Pages, then Welcome), in five different files
+(`AllPagesTable.tsx`, `RightSidebar.tsx`, `node_page.cljs`,
+`parse_renderer.cljs`, `Anchor.tsx`) - this bug class is not rare. A
+repo-wide grep for `css={{` combined with any nested key that doesn't
+contain `&` (excluding intentional literal CSS custom properties like
+`"--foo"`) would be worth running once, deliberately, rather than
+finding the remaining instances one page at a time.
+
+## Ran that repo-wide sweep - eleven more instances, same missing-`&` bug
+
+Did exactly what the takeaway above suggested: `grep -rn '"[^"]+"\s*:\s*\{'`
+across every `.tsx` file with a `css={{` prop, then manually classified
+each match as a genuine selector (needs `&`) vs. a legitimate literal
+key (CSS custom properties like `"--foo"`, or plain style-object maps
+unrelated to any `css` prop, like Taskbox.tsx's `STATUS` lookup table).
+Found and fixed eleven more instances of the same bug across ten files:
+
+- **`Widget.tsx`** - the sidebar widget collapse chevron never animated
+  its rotation between open/closed states (icon size itself was fine -
+  `IconButton`'s own recipe already provides implicit icon sizing, same
+  reason `Toggle.tsx` below wasn't a sizing bug either).
+- **`Toggle.tsx`** - the same "never rotates" bug for the block
+  expand/collapse triangle shown on every block with children in the
+  whole outliner. Verified directly: `getComputedStyle(svg).transform`
+  read `"none"` both before *and* after clicking to toggle a block open.
+- **`PropertyName.tsx`** - the block-property marker icon (two-dot
+  bullet), identical three-part structure to Anchor.tsx's bullet (icon
+  sizing + circle fill/stroke styling), same missing-`&` bug.
+- **`Taskbox.tsx`** - three separate instances: the animated
+  status-icon's sizing (`svg`/`path` inside `STATUS_ICON_PROPS`), the
+  status-menu's hover-dims-icon effect (compounded with the
+  double-nesting mistake also found in Anchor.tsx - a nested key under
+  an already-`&`-anchored parent still needs `&`, or must be flattened
+  to one level), and the dropdown chevron's stroke width.
+- **`Comments.tsx`** - the comment thread's anchor-icon hover/active
+  color transitions never applied (both keys missing `&`, one also
+  missing it as a bare `:hover` with no element to anchor to at all).
+- **`AppToolbar.tsx`** - Electron-only: buttons/links inside the
+  draggable title-bar region weren't actually excluded from the drag
+  region (`WebkitAppRegion: "no-drag"` never applied). Verified fixed:
+  `document.styleSheets` now shows
+  `.css-xxx button, .css-xxx a { app-region: no-drag; }`.
+- **`Query.tsx`** - two compounded bugs in one rule: missing `&`, *and*
+  a missing `.` before `chakra-button__icon` (parsed as a nonexistent
+  tag-name selector instead of a class selector).
+- **`LocationIndicator.tsx`** - two more missing-`&` instances (text
+  truncation and icon alignment in the toolbar's breadcrumb/location
+  display).
+- **`BlockFormInput.tsx`** - block-editing-mode layout overrides and
+  presence-avatar positioning within an editing input, both dead.
+- **`EmojiPicker.tsx`** - the largest single instance found: an entire
+  ~35-property block theming the third-party `emoji-picker-element` web
+  component (background, borders, button states, category headers, all
+  keyed off Athens' actual light/dark semantic tokens) generated zero
+  CSS. The emoji picker fell back to the library's own default styling,
+  completely disconnected from Athens' theme - would have looked
+  visually broken/inconsistent especially in dark mode.
+- **`ProfileSettingsDialog.tsx`** - the profile color picker, already
+  suspected but not confirmed in the entry above. Now confirmed and
+  fixed: verified `.react-colorful`'s bounding box went from the
+  library's default 200×200px square to the intended compact 136×48px
+  horizontal strip.
+
+Verified a representative sample directly (not just "no lint errors"):
+Toggle's rotation transform actually changes on click now, AppToolbar's
+rule appears correctly in `document.styleSheets`, and the color picker's
+actual rendered dimensions match the intended compact layout. The rest
+follow the identical, by-now-well-established mechanism and pattern.
+
+Did **not** touch: `Content.tsx`, `Container.tsx`, `Page.tsx`, and
+`NotificationItem.tsx`, all of which were already correctly `&`-anchored
+throughout - useful confirmation that this bug came from individual
+authors missing the convention on specific occasions, not from a
+systemic misunderstanding of how the `css` prop works everywhere.

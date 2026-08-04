@@ -34,24 +34,27 @@ export const PropertyName = (props: PropertyNameProps) => {
       size="sm"
       p={0}
       css={{
-        "svg": {
+        // Missing `&` meant this generated no CSS at all (see
+        // AllPagesTable.tsx's columnWidthCss for the mechanism and
+        // Anchor.tsx for the identical bug in the block-bullet icon this
+        // marker mirrors).
+        "& svg": {
           pointerEvents: "none",
           transform: "scale(1.1001)", // Prevents the bullet being squished
           overflow: "visible", // Prevents the bullet being cropped
           width: "1em",
           height: "1em",
-          "*": {
-            vectorEffect: "non-scaling-stroke"
-          }
         },
-        "circle": {
+        "& svg *": {
+          vectorEffect: "non-scaling-stroke"
+        },
+        "& circle": {
           transformOrigin: 'center',
           transition: 'all 0.15s ease-in-out',
           stroke: "transparent",
           strokeWidth: "0.125em",
           fill: "currentColor",
-        }
-
+        },
       }}
       draggable={onDragStart ? true : undefined}
       onDragStart={onDragStart}

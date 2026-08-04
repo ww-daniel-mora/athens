@@ -188,6 +188,19 @@
                                                 :class      "hashtag"
                                                 :color      "inherit"
                                                 :fontWeight "inherit"
+                                                ;; Chakra v3's default Button recipe (see
+                                                ;; node_modules/@chakra-ui/react's
+                                                ;; theme/recipes/button.js) applies a
+                                                ;; `display: inline-flex` + sized `gap`
+                                                ;; between children - meant for
+                                                ;; icon+label spacing, but this Button
+                                                ;; has two children ("#" and the tag
+                                                ;; title) that are meant to render as one
+                                                ;; compact unit, not an icon+label pair.
+                                                ;; Without this override the default gap
+                                                ;; puts a visible, unwanted space between
+                                                ;; "#" and the tag text.
+                                                :gap        0
                                                 :_hover     {:textDecoration "none"}
                                                 :onClick    (fn [e]
                                                               (let [parsed-title (parse-title title-coll)

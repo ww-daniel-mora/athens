@@ -64,6 +64,25 @@ const dynamicContentMask = page => [
   page.getByTestId('presence-avatars'),
 ];
 
+// The All Pages list is a reactive query over synced state, populated
+// incrementally as the initial event-log replay completes - screenshotting
+// on a fixed short timeout can catch it mid-load (observed directly: a
+// baseline captured this way was silently missing a row - the seed fixture
+// actually ships multiple daily notes, e.g. "August 03, 2026" alongside
+// "August 04, 2026", not just "today" - and every later, more-patient run
+// correctly showed the extra row and was flagged as a false diff against
+// the incomplete baseline). Poll until the row count stops changing across
+// consecutive checks instead of trusting a fixed wait.
+const waitForAllPagesRowCountStable = async page => {
+  let previousCount = -1;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const currentCount = await page.locator('[role="row"]').count();
+    if (currentCount === previousCount && currentCount > 1) return;
+    previousCount = currentCount;
+    await page.waitForTimeout(250);
+  }
+};
+
 // Ascending alphabetical Title sort - see testPageTitles above for why this
 // (not Created/Modified) is the only fully deterministic sort available.
 const sortByTitleAscending = async page => {
@@ -102,6 +121,7 @@ test.describe('All Pages', () => {
     await page.waitForFunction(() => window.location.hash === '#/pages');
     await page.locator('[role="table"]').waitFor();
     await page.getByRole('button', { name: testPageTitles[1], exact: true }).waitFor();
+    await waitForAllPagesRowCountStable(page);
     await sortByTitleAscending(page);
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('all-pages-light.png', {
@@ -116,6 +136,7 @@ test.describe('All Pages', () => {
     await page.waitForFunction(() => window.location.hash === '#/pages');
     await page.locator('[role="table"]').waitFor();
     await page.getByRole('button', { name: testPageTitles[1], exact: true }).waitFor();
+    await waitForAllPagesRowCountStable(page);
     await sortByTitleAscending(page);
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('all-pages-dark.png', {
@@ -155,6 +176,41 @@ test.describe('Daily Notes', () => {
     await expect(page).toHaveScreenshot('daily-notes-light.png', {
       fullPage: true,
       mask: dynamicContentMask(page),
+    });
+  });
+});
+
+test.describe('Welcome page', () => {
+  // Added after a direct user request ("did you diff the welcome page?")
+  // surfaced three real regressions the rest of this suite's pages
+  // couldn't have caught: BreadcrumbSeparator missing between Linked
+  // References breadcrumb segments (node_page.cljs), a hashtag Button's
+  // default icon+label gap leaking into "#" + title spacing
+  // (parse_renderer.cljs), and the collapsed-block-with-children hollow
+  // bullet ring rendering as a plain filled dot (Anchor.tsx) - all three
+  // the same root cause (a css prop selector missing `&`, see
+  // AllPagesTable.tsx's columnWidthCss), all three only visible on a page
+  // with nested blocks, tags, and Linked References, none of which the
+  // other pages in this suite exercise.
+  test('renders breadcrumbs, hashtags, and nested-block bullets correctly (light)', async ({ page }) => {
+    await waitForBoot(page);
+    await page.click('text=Welcome');
+    await page.waitForTimeout(500);
+    // getByText('Linked References') would ambiguously match both this
+    // and "Unlinked References" below it (the latter contains the former
+    // as a substring) - anchor with a regex instead.
+    await page.getByText(/^Linked References/).waitFor();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveScreenshot('welcome-page-light.png', {
+      fullPage: true,
+      mask: [
+        ...dynamicContentMask(page),
+        // inline-presence-el (self_hosted/presence/views.cljs) can render
+        // an avatar next to whichever block last had focus - not this
+        // suite's concern, and its exact position isn't deterministic
+        // across runs.
+        page.locator('.inline-presence'),
+      ],
     });
   });
 });

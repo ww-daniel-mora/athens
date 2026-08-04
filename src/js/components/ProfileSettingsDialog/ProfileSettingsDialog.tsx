@@ -29,25 +29,29 @@ const pulse = keyframes`
 const ColorPickerWrap = ({ children }) => {
   return (<Box
     css={{
-      ".react-colorful": {
+      // All three keys were missing `&` (see AllPagesTable.tsx's
+      // columnWidthCss for the mechanism) - the color picker fell back
+      // to react-colorful's own default vertical layout (a large square
+      // saturation panel + full-width hue bar) instead of the intended
+      // compact horizontal strip.
+      "& .react-colorful": {
         width: "8.5rem",
         height: "3rem",
         gap: "1rem",
         margin: "-0.25rem 0 1rem",
         flexDirection: "row",
-
-        "> *": {
-          borderRadius: "0.5rem",
-          height: "100%",
-          flex: "0 0 4rem",
-        }
       },
-      ".react-colorful__saturation": {
+      "& .react-colorful > *": {
+        borderRadius: "0.5rem",
+        height: "100%",
+        flex: "0 0 4rem",
+      },
+      "& .react-colorful__saturation": {
         borderBottom: 0
       },
-      ".react-colorful__interactive:focus .react-colorful__pointer": {
+      "& .react-colorful__interactive:focus .react-colorful__pointer": {
         animation: `${pulse} 0.5s infinite alternate ease-in-out`
-      }
+      },
     }}
   >
     {children}

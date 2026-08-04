@@ -42,7 +42,9 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
           overflow="hidden"
           textAlign="start"
           css={{
-            "> span": {
+            // Both keys were missing `&` (see AllPagesTable.tsx's
+            // columnWidthCss for the mechanism).
+            "& > span": {
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -50,7 +52,7 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
               justifyContent: "flex-start"
             },
             ...(breadcrumbs && {
-              ".chakra-button__icon": {
+              "& .chakra-button__icon": {
                 alignSelf: "flex-end"
               }
             })

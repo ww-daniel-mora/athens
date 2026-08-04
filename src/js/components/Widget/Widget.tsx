@@ -70,7 +70,11 @@ export const WidgetToggle = forwardRef((props, ref) => {
       colorPalette="subtle"
       size="xs"
       css={{
-        "svg": {
+        // Missing `&` meant this generated no CSS at all (see
+        // AllPagesTable.tsx's columnWidthCss for the mechanism) - the
+        // chevron never rotated to reflect open/closed state, always
+        // rendering in its default orientation regardless of isOpen.
+        "& svg": {
           transition: "transform 0.2s",
           transform: isOpen ? "rotate(0deg)" : "rotate(180deg)",
         },
