@@ -1536,3 +1536,36 @@ run, a boot-check, an unrelated rebuild) can silently invalidate that
 assumption, and the failure mode (still looks broken, in a way that
 resembles the original bug) is easy to misdiagnose as "the code fix
 didn't work" rather than "the wrong build got shipped."
+
+## No cache-control on the JS bundle - a second reason "still broken" can lie
+
+After the dev-build fix above, the user reported All Pages was *still*
+messed up. Direct re-verification (multiple viewport sizes, fresh
+Playwright contexts, full-page screenshots) found the live, redeployed
+instance rendering correctly every time - no geometry violations, no
+visual issues. The rendered app was fine; what the user's actual browser
+was showing wasn't necessarily the same thing.
+
+`resources/public/js/compiled/app.js` has no content hash or version
+query string in its URL - it's always `/js/compiled/app.js`, every
+deploy. Checking its response headers (`curl -sI`) found only
+`Last-Modified`, no `Cache-Control`, `ETag`, or `Expires` at all - Ring's
+`wrap-resource` middleware doesn't set any by default. With no explicit
+directive, browsers apply their own heuristic caching, which can mean a
+tab open (or even freshly loaded) since before a deploy keeps serving
+the old bundle indefinitely, completely independent of what's actually
+running server-side. This is a second, distinct way "the fix didn't
+work" can be reported after a genuinely successful deploy - not a
+build/packaging mistake this time, but a client-side staleness problem
+the server was never telling browsers to avoid.
+
+Fixed with a small `wrap-no-cache` middleware in
+`components/web.clj` around `web-client` (the `wrap-resource`-served
+static routes and `index.html`), setting `Cache-Control: no-cache` on
+every response from that route group. `no-cache` (not `no-store`) still
+lets the browser keep a local copy - it just requires revalidating with
+the server (a cheap conditional-GET, answered from the existing
+`Last-Modified` support) before ever using it, so a new deploy is picked
+up on the very next request instead of needing a hard refresh. Verified
+live: `curl -sI http://localhost:3010/js/compiled/app.js` now shows
+`Cache-Control: no-cache`.

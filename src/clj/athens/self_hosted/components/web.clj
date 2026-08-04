@@ -177,9 +177,27 @@
                         :body    (str "unhealthy: " (pr-str status))})))))
 
 
+(defn wrap-no-cache
+  "Static build assets (index.html, js/compiled/app.js, css) never change
+  filename between deploys - no content hash, no version query string -
+  so with no explicit cache directive, a browser's own heuristic caching
+  can silently keep serving a stale build indefinitely after a deploy.
+  This happened for real (see MODERNIZATION_LEARNINGS.md): a fixed bug
+  looked unfixed because the browser never re-fetched app.js. `no-cache`
+  (not `no-store`) still lets the browser keep a local copy, but forces
+  it to revalidate with the server (a cheap conditional GET, answered
+  from the existing Last-Modified support) before ever using it, so a
+  new deploy is picked up on the very next request."
+  [handler]
+  (fn [request]
+    (when-let [response (handler request)]
+      (assoc-in response [:headers "Cache-Control"] "no-cache"))))
+
+
 (compojure/defroutes web-client
                      (-> (compojure/GET "/" [] (ring.response/resource-response "public/index.html"))
-                         (ring.resource/wrap-resource "public")))
+                         (ring.resource/wrap-resource "public")
+                         wrap-no-cache))
 
 
 (defn make-handler
