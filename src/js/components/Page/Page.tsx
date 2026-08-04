@@ -49,6 +49,12 @@ const pageStyles = {
     fontSize: "sm",
     fontWeight: "bold",
     "& svg": {
+      // v3's Icon recipe defaults to size "inherit" (no width/height at all,
+      // unlike v2's implicit 1em) - a bare icon with nothing else constraining
+      // it (no Button/IconButton ancestor providing its own icon sizing) can
+      // render at an arbitrary, unbounded size. Restore the 1em v2 had.
+      width: "1em",
+      height: "1em",
       mr: 1,
       verticalAlign: "-0.125em",
     },

@@ -55,7 +55,11 @@
          [:> Page {:minHeight "calc(var(--app-height) - 6rem)"
                    :alignSelf "stretch"
                    :variant "elevated"}
-          [:> Box {:ref ref}]
+          ;; An empty Box with no children/intrinsic size collapses to a
+          ;; zero-height, zero-area element - useInView's IntersectionObserver
+          ;; has no bounding-box area to ever report as "intersecting", so
+          ;; scrolling this into view never fires the load-more effect below.
+          [:> Box {:ref ref :height "1px"}]
           [:> PageHeader
            [:> PageOverline "Daily Notes"]
            [:> TitleContainer "Loading..."]]]]))))
