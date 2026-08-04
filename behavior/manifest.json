@@ -60,6 +60,11 @@
     "enabled": true,
     "maxIconPx": 64,
     "overflowTolerancePx": 4,
-    "note": "Regression gate for the Chakra v3 'bare Icon has no default size' bug class - an icon with nothing else constraining it (no Button/IconButton ancestor providing implicit sizing) falls back to unconstrained/arbitrary rendering. Checked only against the current target, not diffed against the (pre-migration, differently-styled) upstream oracle - see run-differential.mjs's geometrySanity()."
+    "rowUnderflowTolerancePx": 40,
+    "note": "Regression gate for two Chakra v3/Panda CSS bug classes, both silent (no build warning, no runtime error): (1) the 'bare Icon has no default size' bug - an icon with nothing else constraining it (no Button/IconButton ancestor providing implicit sizing) falls back to unconstrained/arbitrary rendering; (2) 'row-content-underflow' - a `css` prop selector Panda's static extraction doesn't support (e.g. `[role=row] > *:nth-of-type(n)`) silently generates no CSS at all, so flex-basis falls back to auto/size-to-content and a row's cells collectively fall short of the row's own width, leaving unexplained dead space. Neither is caught by the overflow check, which only looks for elements sticking OUT of their container, not content failing to fill it. Checked only against the current target, not diffed against the (pre-migration, differently-styled) upstream oracle - see run-differential.mjs's geometrySanity(). Any `css={{}}` prop with a selector-like string key (containing `>`, `:`, `[`, or a leading `.`) should be treated as suspect and verified against document.styleSheets in a real browser, not trusted to work just because it doesn't error."
+  },
+  "visualBaselines": {
+    "enabled": true,
+    "note": "Pixel-level baseline snapshot testing (Playwright's native toHaveScreenshot, see test/e2e/visual.spec.ts) - a second, complementary layer to the geometry checks above. Geometry checks are semantic/targeted (icon size, overflow, row-fill) and only catch bug classes someone thought to write a rule for; baseline snapshots catch anything that changes pixels versus the last-known-good committed image (color, contrast, typography, spacing) without needing a bespoke rule per bug class. Baselines live in test/e2e/visual.spec.ts-snapshots/ and must be regenerated (`yarn playwright test visual.spec.ts --update-snapshots`) and reviewed whenever a real, intentional visual change is made."
   }
 }

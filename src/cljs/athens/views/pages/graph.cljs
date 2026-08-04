@@ -207,7 +207,8 @@
                   :align "stretch"
                   :gap 0
                   :bottom 2
-                  :right 2}
+                  :right 2
+                  :data-testid "graph-controls"}
        (when-not local-node-eid
          [graph-control-section "Nodes"
           [:> (.-Root Field)

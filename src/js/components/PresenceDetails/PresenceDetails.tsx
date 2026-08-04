@@ -48,6 +48,7 @@ const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) =>
           bg: "background.upper",
         }}
         {...rest}
+        data-testid="presence-avatars"
       >
         {currentUser && (
           <HStack>

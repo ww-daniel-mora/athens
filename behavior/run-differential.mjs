@@ -340,6 +340,43 @@ async function geometrySanity(page, label) {
       });
     }
 
+    // Row content underflow: a flex row (e.g. a virtualized table row built
+    // from `[role=row]` > `[role=cell]` divs, as in AllPagesTable.tsx) whose
+    // children collectively fall well short of the row's own width usually
+    // means a column-sizing rule silently failed to apply (flex-basis fell
+    // back to `auto`/size-to-content) rather than an intentional narrow
+    // row - this is exactly the AllPagesTable bug where Panda CSS's static
+    // extraction silently dropped a `[role=row] > *:nth-of-type(n)` css-prop
+    // selector, leaving a large unstyled gap that no overflow/icon-size
+    // check could catch (nothing was overflowing - content was just too
+    // *small*, the opposite problem). Only flagged when the row has more
+    // than one cell (a single-cell/empty row legitimately may not fill its
+    // container) and the gap exceeds a generous tolerance, to avoid flagging
+    // intentionally narrow content.
+    const rowUnderflowTolerancePx = 40;
+    for (const row of document.querySelectorAll('[role="row"]')) {
+      const cells = row.querySelectorAll(':scope > [role="cell"], :scope > [role="columnheader"]');
+      if (cells.length < 2) continue;
+      const rowRect = row.getBoundingClientRect();
+      if (rowRect.width === 0) continue;
+      let lastCellRight = 0;
+      for (const cell of cells) {
+        const cellRect = cell.getBoundingClientRect();
+        lastCellRight = Math.max(lastCellRight, cellRect.right);
+      }
+      const gap = rowRect.right - lastCellRight;
+      if (gap > rowUnderflowTolerancePx) {
+        violations.push({
+          type: 'row-content-underflow',
+          page: label,
+          selector: describe(row),
+          rowWidth: Math.round(rowRect.width),
+          lastCellRight: Math.round(lastCellRight),
+          gapPx: Math.round(gap),
+        });
+      }
+    }
+
     return violations;
   }, { label, maxIconPx, overflowTolerancePx });
 }

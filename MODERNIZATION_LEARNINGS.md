@@ -1638,3 +1638,67 @@ should be verified against `document.styleSheets` in a real browser
 to work just because it doesn't error. A grep for `css={{` combined with
 selector-like string keys (containing `>`, `:`, `[`, or a leading `.`)
 is a fast way to find candidates for this bug class.
+
+## The harness's "lens" was too narrow - added row-fill geometry + pixel baselines
+
+Direct user feedback after the fix above: "still broken - visually - for
+a human... especially compared to the upstream main version... build a
+better harness your lens sucks." Fair: every automated check run this
+session (icon-size ceiling, viewport-overflow, light/dark mode) was
+structurally incapable of catching the All Pages bug, because nothing was
+oversized and nothing overflowed - content was simply too *small*,
+leaving unstyled empty space. The bug was only found by rendering the
+real upstream `ghcr.io/athensresearch/athens:latest` image side by side
+and comparing screenshots by eye, which isn't a repeatable regression
+gate.
+
+Two additions to close this gap, at different levels:
+
+1. **`geometrySanity()`'s new `row-content-underflow` check**
+   (`behavior/run-differential.mjs`) - a targeted, low-false-positive rule
+   for the exact shape of this bug: any `[role=row]` with 2+ `[role=cell]`/
+   `[role=columnheader]` children whose last cell's right edge falls more
+   than 40px short of the row's own right edge. Cheap, semantic, and would
+   have failed loudly on the exact bug just fixed.
+
+2. **`test/visual/visual.spec.ts`** - real pixel-diff baseline snapshot
+   testing via Playwright's native `toHaveScreenshot()` (confirmed via
+   research as the standard 2026 approach: committed baseline images,
+   masked dynamic content, per-suite thresholds), covering All Pages
+   (light+dark), the Graph control panel, Daily Notes, and Settings.
+   Unlike geometry checks, this catches *anything* that changes pixels
+   versus the last-known-good image - color, contrast, typography,
+   spacing - with no bespoke rule needed per bug class. Runs against its
+   own dedicated in-memory backend (`playwright.visual.config.ts`, port
+   3001) rather than the shared one `test/e2e`'s specs use, so accumulated
+   pages from other tests can't make a full-page screenshot
+   non-deterministic.
+
+   Getting this suite actually deterministic took real iteration, each
+   round exposing a genuine (if minor) source of nondeterminism, worth
+   recording since they'll recur in any similar suite against this app:
+   - The All Pages list is a reactive query over synced state; screenshotting
+     immediately after creating a page can race ahead of it appearing in
+     the list. Fixed with `waitForRemoteIdle` after each page is touched.
+   - Presence avatars (`PresenceDetails.tsx`) get a random color per
+     session/connection, not a fixed one per user - masked unconditionally
+     via a new `data-testid="presence-avatars"`.
+   - The default sort (Modified-desc) is unstable by construction: this
+     suite's own test pages get their Modified time bumped every run,
+     which can flip their sort position and, transitively, shift every
+     *other* row's rendered position too even though nothing about those
+     rows changed.
+   - Sorting by Created instead didn't fix it - the seed-fixture rows'
+     Created/Modified timestamps turned out to be reset to "now" on every
+     fresh backend boot rather than being fixed historical values, so
+     sorting by either produced an effectively random row order per run.
+   - The fix: sort by **Title** ascending. Plain string comparison has no
+     timing dependency at all - this suite's pages are titled with a
+     lowercase `zzz-` prefix so they sort last regardless of what the
+     seed fixture's titles are, and their own row (whose Links/Modified/
+     Created are still mutable within a run) is masked wholesale rather
+     than cell-by-cell.
+
+   Regenerate baselines after an intentional visual change with
+   `yarn client:visual:update` and review the diffs like any other code
+   change before committing them.
