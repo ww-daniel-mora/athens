@@ -55,5 +55,11 @@
     "fuzzPercent": 3,
     "maximumChangedPixelRatio": 0.02,
     "masked": ["timestamps", "avatars", "presence cursors", "force graph canvas"]
+  },
+  "geometry": {
+    "enabled": true,
+    "maxIconPx": 64,
+    "overflowTolerancePx": 4,
+    "note": "Regression gate for the Chakra v3 'bare Icon has no default size' bug class - an icon with nothing else constraining it (no Button/IconButton ancestor providing implicit sizing) falls back to unconstrained/arbitrary rendering. Checked only against the current target, not diffed against the (pre-migration, differently-styled) upstream oracle - see run-differential.mjs's geometrySanity()."
   }
 }

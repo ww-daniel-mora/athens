@@ -59,10 +59,19 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
       as="div"
       role="row"
       style={filterStyle(style)}
-      width="var(--child-width)"
-      maxWidth="var(--max-child-width)"
-      marginLeft="auto"
-      marginRight="auto"
+      // react-window's own inline `left`/`width` are stripped by filterStyle
+      // above, and this row is still `position: absolute` (that part of the
+      // style survives) - `margin: auto` does not center an absolutely
+      // positioned element unless `left`/`right` are both explicitly set,
+      // so a fixed 75rem width combined with marginLeft/marginRight "auto"
+      // silently fell back to the row's static position (flush with the
+      // container's own left edge) rather than centering, and 75rem could
+      // be wider than the actual content area once the left sidebar takes
+      // its share of the viewport - 100vw has no way to know about that.
+      // width: min(75rem, 100%) fills the real container (correctly
+      // sidebar-aware, from the DOM, not a vw guess) up to a 75rem cap, and
+      // needs no explicit centering since it already matches the container.
+      width="min(75rem, 100%)"
       display="flex"
       className={index % 2 ? 'index-even' : 'index-odd'}
     >
@@ -132,8 +141,6 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     css={{
       "--margin-top": "2rem",
       "--thead-height": "8rem",
-      "--child-width": "75rem",
-      "--max-child-width": "max(100vw - 4rem)",
     }}
   >
     <TableRoot as="div" role="table" striped
@@ -164,9 +171,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
           as="div"
           role="row"
           display="flex"
-          width="var(--child-width)"
-          maxWidth="var(--max-child-width)"
-          margin="auto"
+          width="min(75rem, 100%)"
         >
           {columns.map((column, index) => {
             return <Th

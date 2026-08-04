@@ -181,7 +181,14 @@
                                 :fontWeight "medium"}
          [:> HStack {:justify "space-between" :width "full"}
           [:span title]
-          [:> ChevronDownIcon {:style {:transform (if @open? "rotate(180deg)" "rotate(0deg)")
+          ;; v3's Icon recipe has no default size (unlike v2's implicit 1em) - a bare icon with
+          ;; nothing else constraining it can render at an arbitrary size, forcing this whole
+          ;; panel wider than its nominal 14em and off the right edge of the viewport. Same root
+          ;; cause as the Daily Note overline icon and Widget toggle chevrons - see
+          ;; MODERNIZATION_LEARNINGS.md's "bare icon sizing" entry.
+          [:> ChevronDownIcon {:width "1em"
+                               :height "1em"
+                               :style {:transform (if @open? "rotate(180deg)" "rotate(0deg)")
                                        :transition "transform 0.2s"}}]]]
         [:> CollapsibleContent
          (into [:> VStack {:align "stretch" :p 3}] children)]]])))
@@ -291,17 +298,25 @@
        {:component-did-mount
         (fn [_this]
           (let [dom-node   @wrapper-node
-                dom-root (if local-node-eid ".graph-page" "#app")
+                ;; The global graph (no local-node-eid) needs the actual
+                ;; sidebar-aware content area's own size - #app's parent is
+                ;; the full window (sidebar included), which sized the
+                ;; canvas ~150px wider than the space actually available
+                ;; next to the sidebar, overflowing the viewport. .graph-page
+                ;; (a local, embedded graph within a page) already sits
+                ;; inside a correctly-sized card, so its parent is still the
+                ;; right measurement there - only the global case changes.
+                measured   (if local-node-eid
+                             (.. dom-node (closest ".graph-page") -parentNode)
+                             (.. dom-node (closest ".main-content")))
                 graph-conf @(subscribe [:graph/conf])
                 graph-ref  (get @graph-ref-map (or local-node-eid :global))]
             ;; Publish the measured size in a single reactive update. Two
             ;; successive swaps sent two distinct graphData objects through
             ;; the force-graph React wrapper during mount.
             (reset! dimensions
-                    {:width  (-> dom-node (.. (closest dom-root))
-                                 .-parentNode .-clientWidth)
-                     :height (-> dom-node (.. (closest dom-root))
-                                 .-parentNode .-clientHeight)})
+                    {:width  (.-clientWidth measured)
+                     :height (.-clientHeight measured)})
             ;; set init forces for graph
             (when graph-ref
               (.. (.. graph-ref (d3Force "charge"))

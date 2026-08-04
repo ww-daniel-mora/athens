@@ -1383,3 +1383,108 @@ beta17's own event log. Flagged prominently to the user; not fixed here -
 changing another account's credentials is the user's call, not an
 agent's to make unilaterally. See FLUREE_UPGRADE_PLAN.md for the full
 writeup.
+
+## Comprehensive UI regression sweep against the behavior harness — 2026-08-04
+
+The user reported Graph and All Pages "still messed up" after the earlier
+icon-sizing fixes, and asked why the existing `behavior/` test harness
+hadn't already caught this. It hadn't, for a real, structural reason:
+`run-differential.mjs`'s only screenshot was of a synthetic "Behavior
+Oracle Core Editing" page, and Graph/All Pages navigation was checked as
+"does `window.location.hash` change" only - the Graph control panel was
+never opened, the All Pages table was never inspected, and no check
+anywhere measured an element's bounding box. A stray icon rendering at
+1000px+ or a panel overflowing the viewport edge was structurally
+invisible to every check the harness ran.
+
+Extended `run-differential.mjs` with `geometrySanity()` - two generic
+checks applied at every navigated-to page/state (Daily Notes, All Pages
+sorted, Graph collapsed and expanded, Settings, Notifications): every
+`<svg>` must be `<= 64px` (new `manifest.json` `geometry.maxIconPx`,
+tunable), and no element's bounding box may extend past the viewport
+edge unless it's inside a recognized scrollable container. Both report
+concrete violations (selector, page, measured size), not just a
+boolean, and are gated only against the current target (not diffed
+against the pre-migration upstream oracle, which has a structurally
+different v2 UI - see the manifest's own `geometry.note`).
+
+Running the deepened sweep found three real, previously-undiscovered
+bugs, all now fixed and verified both in isolation and against the live
+production instance:
+
+1. **Graph control panel cutoff** (`graph.cljs`'s `graph-control-section`)
+   - the collapse/expand `ChevronDownIcon` had no explicit size (v3's
+   `Icon` recipe defaults to `size: "inherit"` - literally no styling at
+   all, unlike v2's implicit `1em`), forcing the whole 14em-wide panel
+   wider than intended and off the right edge of the viewport. Same root
+   cause, same fix (`:width "1em" :height "1em"`), as the earlier Daily
+   Notes overline icon - this is a general Chakra v3 migration hazard:
+   any bare icon with no Button/IconButton ancestor providing its own
+   implicit icon sizing is exposed to this, and grepping for icons alone
+   doesn't distinguish safe (inside a real Button, confirmed via the
+   RightSidebar/InlineReferences/Widget chevrons, all fine) from unsafe
+   (bare, inside a plain span/HStack) - the geometry check now cheaply
+   answers this for every page it visits going forward.
+
+2. **All Pages table rows overflowing 76px past the viewport**
+   (`AllPagesTable.tsx`) - a subtler CSS bug, not icon-related. The row
+   used a fixed `width: 75rem` plus `marginLeft/marginRight: "auto"` for
+   centering, but the row is `position: absolute` (react-window's own
+   virtualization; only `left`/`width` were stripped from its inline
+   style, not `position`) - `margin: auto` does not center an absolutely
+   positioned element unless `left`/`right` are *both* explicitly set,
+   so centering silently fell back to the row's static position (flush
+   with the container's left edge) rather than actually centering. Not
+   visible in earlier isolated testing because that instance had too few
+   rows/short titles to push the fixed 75rem width past the real content
+   area; production's real page list did. Separately, the `max-width`
+   companion (`max(100vw - 4rem)`) measured the *whole window*, with no
+   way to account for the left sidebar's width. Fixed by replacing both
+   the width/max-width pair and the broken centering with a single
+   `width: min(75rem, 100%)` - `100%` resolves against the actual DOM
+   parent (correctly sidebar-aware), needs no explicit centering since it
+   already matches the container, and the 75rem cap is preserved for wide
+   screens.
+
+3. **Graph canvas sizing to the wrong container** (`graph.cljs`'s
+   `graph-root`) - found live, after the panel fix, by the same geometry
+   check: the canvas itself (not just the control panel) extended ~150px
+   past the viewport edge. Root cause: the global graph view (not a
+   per-page local graph) measured `(.. dom-node (closest "#app")
+   .-parentNode .-clientWidth)` - `#app` is the app's full-window React
+   mount point, so its parent is essentially `<body>`, giving the canvas
+   the *entire window's* width, sidebar included, rather than the actual
+   space available next to it. `Layout/MainContent.tsx`'s `Flex` (the
+   real sidebar-aware content container, `flex="1 1"` beside
+   `left-sidebar`) had no stable selector to target directly - gave it
+   one (`className="main-content"`) and pointed the global-graph
+   measurement at that element's own `clientWidth`/`clientHeight`
+   directly, dropping the extra (and here, wrong) `.parentNode` hop. The
+   local-node-eid (embedded per-page graph) case was left exactly as it
+   was - `.graph-page`'s parent already correctly reflects that
+   embedded card's own available space, untested-but-unbroken, not worth
+   touching without evidence.
+
+**A real toolchain gotcha hit while redeploying**: running `yarn prod`
+(the shadow-cljs release build) under `JAVA_HOME` pinned to Java 17 (the
+version this whole session established as required for the *runtime*
+Fluree 2.0.3 client, see the Stage 4 entry above) crashed with
+`UnsupportedClassVersionError` - shadow-cljs 3.4.11's bundled Closure
+Compiler needs Java 21+ to run at all, a completely different constraint
+than what the *deployed jar* needs at runtime. These are two separate
+JVM invocations (the build tool vs. the packaged app) with no reason to
+share a JVM version - `yarn prod` now runs under the default (unpinned)
+JVM, and only the AOT-compile/uberjar/Docker-image steps that produce
+and run the final jar are pinned to Java 17.
+
+Verified via two full `scripts/behavior-harness.sh full` runs (both
+Docker images built fresh from source each time, so genuinely exercising
+current code, not a cached artifact) - the first surfaced the Graph
+panel and All Pages bugs (fixed after), the second (after also fixing
+the graph canvas sizing found via live spot-check) passed clean across
+all 15 comparisons including the new geometry check, zero violations.
+Redeployed to the live instance and re-verified there directly - the
+harness's own isolated fixture data is small enough that the All Pages
+width bug in particular needed the live instance's real page list to
+even manifest, a reminder that the harness's synthetic fixtures don't
+substitute for a live spot-check on content-shape-dependent bugs.

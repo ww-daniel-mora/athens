@@ -38,6 +38,11 @@ export const MainContent = ({ children, isRightSidebarOpen }) => {
         ref={mainContentRef}
         as={motion.div}
         key="main content"
+        // Stable selector for anything that needs this component's own
+        // sidebar-aware width/height (e.g. graph.cljs's canvas sizing,
+        // which previously measured #app's parent - the full window,
+        // sidebar included - instead of the actual available content area).
+        className="main-content"
         flex="1 1"
         position="relative"
         flexDir="column"

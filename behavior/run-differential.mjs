@@ -267,6 +267,164 @@ async function renderedContract(page, title) {
   }, title);
 }
 
+async function geometrySanity(page, label) {
+  if (!manifest.geometry?.enabled) return [];
+  const { maxIconPx, overflowTolerancePx } = manifest.geometry;
+  return page.evaluate(({ label, maxIconPx, overflowTolerancePx }) => {
+    const violations = [];
+    const describe = element => {
+      const id = element.id ? `#${element.id}` : '';
+      const classes = typeof element.className === 'string' && element.className
+        ? `.${element.className.trim().split(/\s+/).slice(0, 3).join('.')}`
+        : '';
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+
+    // Icon-size ceiling: Chakra v3's Icon recipe has no default size at all
+    // (v2 implicitly sized bare icons to 1em) - an icon with nothing else
+    // constraining it (no Button/IconButton ancestor providing its own
+    // implicit icon sizing) can render at an arbitrary, unbounded size.
+    for (const svg of document.querySelectorAll('svg')) {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width > maxIconPx || rect.height > maxIconPx) {
+        violations.push({
+          type: 'oversized-icon',
+          page: label,
+          selector: describe(svg),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        });
+      }
+    }
+
+    // Viewport-overflow: nothing should extend past the viewport edge unless
+    // it's inside a recognized scrollable container. Only the element whose
+    // own size (not merely inherited from an already-overflowing parent)
+    // introduces the overflow is reported, so one bad container doesn't
+    // flood the report with every descendant.
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
+    const isInsideScrollable = element => {
+      let node = element.parentElement;
+      while (node) {
+        const style = getComputedStyle(node);
+        const scrollable = style.overflowX === 'auto' || style.overflowX === 'scroll'
+          || style.overflowY === 'auto' || style.overflowY === 'scroll';
+        if (scrollable && (node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight)) {
+          return true;
+        }
+        node = node.parentElement;
+      }
+      return false;
+    };
+    for (const element of document.querySelectorAll('body *')) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const overflowsRight = rect.right > viewportWidth + overflowTolerancePx;
+      const overflowsBottom = rect.bottom > viewportHeight + overflowTolerancePx;
+      if (!overflowsRight && !overflowsBottom) continue;
+      const parentRect = element.parentElement?.getBoundingClientRect();
+      const parentAlreadyOverflows = parentRect && (
+        (overflowsRight && parentRect.right >= rect.right - 1)
+        || (overflowsBottom && parentRect.bottom >= rect.bottom - 1)
+      );
+      if (parentAlreadyOverflows || isInsideScrollable(element)) continue;
+      violations.push({
+        type: 'viewport-overflow',
+        page: label,
+        selector: describe(element),
+        right: Math.round(rect.right),
+        bottom: Math.round(rect.bottom),
+        viewportWidth,
+        viewportHeight,
+      });
+    }
+
+    return violations;
+  }, { label, maxIconPx, overflowTolerancePx });
+}
+
+async function geometrySweep(target) {
+  const { page } = target;
+  const violations = [];
+  const collect = async label => { violations.push(...await geometrySanity(page, label)); };
+
+  const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
+  if (!await searchButton.isVisible()) {
+    await page.locator('[aria-label="Show navigation"]').first().click();
+    await searchButton.waitFor();
+  }
+
+  target.phase.value = 'geometry/daily-notes';
+  await page.getByRole('button', { name: 'Daily Notes' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/');
+  await page.waitForTimeout(500);
+  await collect('daily-notes');
+  // Scroll the actual content scroll region (not document.body - Athens uses
+  // an inner Chakra scroll container) to exercise the infinite-scroll-back
+  // sentinel that previously collapsed to zero height and never triggered.
+  await page.evaluate(() => {
+    const scrollable = [...document.querySelectorAll('*')].find(element => {
+      const style = getComputedStyle(element);
+      return (style.overflowY === 'auto' || style.overflowY === 'scroll')
+        && element.scrollHeight > element.clientHeight
+        && element.clientHeight > 200;
+    });
+    scrollable?.scrollTo(0, scrollable.scrollHeight);
+  });
+  await page.waitForTimeout(1500);
+  await collect('daily-notes-scrolled');
+
+  target.phase.value = 'geometry/all-pages';
+  await page.getByRole('button', { name: 'All Pages' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/pages');
+  await page.locator('table').first().waitFor({ timeout: 10_000 }).catch(() => {});
+  await collect('all-pages');
+  const sortableHeader = page.getByRole('button', { name: /Links|Modified|Created/ }).first();
+  if (await sortableHeader.isVisible().catch(() => false)) {
+    await sortableHeader.click();
+    await page.waitForTimeout(300);
+    await collect('all-pages-sorted');
+  }
+  await page.screenshot({ path: path.join(outputDir, `${target.name}-all-pages.png`), fullPage: true });
+
+  target.phase.value = 'geometry/graph';
+  await page.getByRole('button', { name: 'Graph' }).click();
+  await page.waitForFunction(() => window.location.hash === '#/graph');
+  await page.waitForTimeout(1000);
+  await collect('graph-collapsed');
+  const nodesSection = page.getByText('Nodes', { exact: true });
+  if (await nodesSection.isVisible().catch(() => false)) {
+    await nodesSection.click();
+    await page.waitForTimeout(500);
+    await collect('graph-nodes-expanded');
+  }
+  await page.screenshot({ path: path.join(outputDir, `${target.name}-graph.png`), fullPage: true });
+
+  target.phase.value = 'geometry/notifications';
+  const notificationsButton = page.getByRole('button', { name: 'Notifications' });
+  if (await notificationsButton.isVisible().catch(() => false)) {
+    await notificationsButton.click();
+    await page.waitForTimeout(500);
+    await collect('notifications-popover');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  }
+
+  target.phase.value = 'geometry/settings';
+  const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
+  await sidebarFooter.getByRole('button').nth(1).click();
+  const settingsDialog = page.getByRole('dialog');
+  await settingsDialog.waitFor();
+  await page.waitForTimeout(500);
+  await collect('settings');
+  await page.screenshot({ path: path.join(outputDir, `${target.name}-settings.png`), fullPage: true });
+  await settingsDialog.getByRole('button', { name: 'Close' }).click();
+  await settingsDialog.waitFor({ state: 'hidden' });
+
+  return violations;
+}
+
 async function sharedJourney(target) {
   const { page } = target;
   const title = `${titlePrefix} Core Editing`;
@@ -654,6 +812,10 @@ try {
   report.targets.current.undoRedo = await undoRedoJourney(current);
   current.phase.value = 'navigation-settings';
   report.targets.current.navigationAndSettings = await navigationAndSettingsJourney(current);
+  if (manifest.geometry?.enabled) {
+    current.phase.value = 'geometry-sweep';
+    report.targets.current.geometryViolations = await geometrySweep(current);
+  }
   current.phase.value = 'two-client-sync';
   report.targets.current.twoClient = await twoClientSyncContract(current);
   current.phase.value = 'modern-contracts';
@@ -687,6 +849,16 @@ try {
       report.comparisons.push({ scenario: 'visual/core-editing', ...visual });
       if (!visual.equal) failed = true;
     }
+  }
+
+  if (manifest.geometry?.enabled) {
+    const geometryViolations = report.targets.current.geometryViolations || [];
+    report.comparisons.push({
+      scenario: 'geometry/icon-size-and-overflow',
+      equal: geometryViolations.length === 0,
+      violations: geometryViolations,
+    });
+    if (geometryViolations.length > 0) failed = true;
   }
 
   const contracts = report.targets.current.contracts;
