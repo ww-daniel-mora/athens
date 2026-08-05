@@ -37,20 +37,20 @@
 
 ;; -- re-frame app-db events ---------------------------------------------
 
-(rf/reg-event-db
+(reg-event-db
   :stage/success-db-load
   (fn [db]
     (js/console.debug ":stage/success-db-load")
     db))
 
 
-(rf/reg-event-db
+(reg-event-db
   :boot/ready
   (fn [db]
     (assoc db :boot/ready? true)))
 
 
-(rf/reg-event-db
+(reg-event-db
   :stage/fail-db-load
   (fn [db]
     (js/console.debug ":stage/fail-db-load")
@@ -380,13 +380,13 @@
 ;; datascript db.
 ;; If you need to know which event was resolved, check the arg as
 ;; shown in https://github.com/day8/re-frame-async-flow-fx#advanced-use.
-(rf/reg-event-fx
+(reg-event-fx
   :success-resolve-forward-transact
   (fn [_ [_ _event]]
     {}))
 
 
-(rf/reg-event-fx
+(reg-event-fx
   :fail-resolve-transact-forward
   (fn [_ [_ _event]]
     {}))
@@ -399,7 +399,7 @@
              {:reset-conn! [db skip-health-check?]}))
 
 
-(rf/reg-event-fx
+(reg-event-fx
   :success-reset-conn
   (fn [_ _]
     (js/console.debug ":success-reset-conn")
@@ -414,7 +414,7 @@
     [:db/add e a v]))
 
 
-(rf/reg-event-fx
+(reg-event-fx
   :db-dump-handler
   (fn-traced [{:keys [db]} [_ datoms]]
              (let [existing-tx     (sentry/transaction-get-current)
@@ -839,7 +839,7 @@
 (reg-event-fx
   :check-for-mentions
   (fn [_ [_ uid string]]
-    (let [username          (rf/subscribe [:username])
+    (let [username          (subscribe [:username])
           mentions          (comments/get-all-mentions string @username)
           mention-op        (when (not-empty mentions)
                               (comments/create-notification-op-for-users {:db                     @db/dsdb
@@ -1589,7 +1589,7 @@
                            (concat (monitoring/build-reporting-link-creation add :unlinked-refs-link-all)))]]})))
 
 
-(rf/reg-event-fx
+(reg-event-fx
   :block/open
   (fn [_ [_ {:keys [block-uid open?] :as args}]]
     (log/debug ":block/open args" args)

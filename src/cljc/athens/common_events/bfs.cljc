@@ -1,5 +1,4 @@
 (ns athens.common-events.bfs
-  (:refer-clojure :exclude [descendants])
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]

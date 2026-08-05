@@ -209,7 +209,7 @@
                             :query query
                             :preview string
                             :on-click (fn [e]
-                                        (rf/dispatch [:reporting/navigation {:source :athena
+                                        (dispatch [:reporting/navigation {:source :athena
                                                                              :target :page
                                                                              :pane   :main-pane}])
                                         (router/navigate-page title e))}]))))])]))
@@ -288,7 +288,7 @@
 
 (defn athena-component
   []
-  (let [athena-open?         (rf/subscribe [:athena/open])
+  (let [athena-open?         (subscribe [:athena/open])
         state                (r/atom {:index   0
                                       :query   nil
                                       :results []})

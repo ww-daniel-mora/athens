@@ -97,7 +97,7 @@
         (do
           (log/warn "username:" username "Invalid serialized event received, errors:" errors)
           (clients/send! channel (common-events/build-event-rejected (:event/id data)
-                                                                     (str "Invalid serialized event")
+                                                                     "Invalid serialized event"
                                                                      errors)))
 
         (not (schema/valid-event? data))

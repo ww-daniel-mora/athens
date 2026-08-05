@@ -136,7 +136,7 @@
                                                                   (when-let [parent-uid (->> [:block/uid @(subscribe [:current-route/uid])]
                                                                                              (common-db/get-parent-eid @db/dsdb)
                                                                                              second)]
-                                                                    (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-alt-o
+                                                                    (dispatch [:reporting/navigation {:source :kbd-ctrl-alt-o
                                                                                                          :target :block
                                                                                                          :pane   (if shift
                                                                                                                    :right-pane
@@ -146,7 +146,7 @@
                                                                 (dispatch [:right-sidebar/toggle])
                                                                 (dispatch [:left-sidebar/toggle]))
                                            KeyCodes.COMMA     (do
-                                                                (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-comma
+                                                                (dispatch [:reporting/navigation {:source :kbd-ctrl-comma
                                                                                                      :target :settings
                                                                                                      :pane   :main-pane}])
                                                                 (router/navigate :settings))
@@ -154,18 +154,18 @@
                                            nil)
       alt                                (condp = key-code
                                            KeyCodes.D (do
-                                                        (rf/dispatch [:reporting/navigation {:source :kbd-alt-d
+                                                        (dispatch [:reporting/navigation {:source :kbd-alt-d
                                                                                              :target :home
                                                                                              :pane   :main-pane}])
                                                         (router/nav-daily-notes)
                                                         (.. e preventDefault))
                                            KeyCodes.G (do
-                                                        (rf/dispatch [:reporting/navigation {:source :kbd-alt-g
+                                                        (dispatch [:reporting/navigation {:source :kbd-alt-g
                                                                                              :target :graph
                                                                                              :pane   :main-pane}])
                                                         (router/navigate :graph))
                                            KeyCodes.A (do
-                                                        (rf/dispatch [:reporting/navigation {:source :kbd-alt-a
+                                                        (dispatch [:reporting/navigation {:source :kbd-alt-a
                                                                                              :target :all-pages
                                                                                              :pane   :main-pane}])
                                                         (router/navigate :pages))

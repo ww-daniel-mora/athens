@@ -337,7 +337,7 @@
 
         :reagent-render
         (fn [local-node-eid]
-          (let [dark?                            @(rf/subscribe [:theme/dark])
+          (let [dark?                            @(subscribe [:theme/dark])
                 graph-conf                       @(subscribe [:graph/conf])
                 all-links                        (build-links)
                 all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)
@@ -465,7 +465,7 @@
                                                                               :main-pane)}])
                                (router/navigate-page (.. node -label) event)))
               :onNodeHover (fn [^js node]
-                             (let [graph-conf @(rf/subscribe [:graph/conf])
+                             (let [graph-conf @(subscribe [:graph/conf])
                                    next-highlight
                                    (if-let [node-id (some-> node (.. -id))]
                                      (n-level-linked all-links node-id (:hlt-link-levels graph-conf))

@@ -28,7 +28,7 @@
     (-> db :current-route :path-params :id)))
 
 
-(rf/reg-sub
+(reg-sub
   :current-route/page-title
   (fn [db]
     (-> db :current-route :path-params :title)))

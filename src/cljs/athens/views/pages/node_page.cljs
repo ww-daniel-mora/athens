@@ -151,11 +151,11 @@
 
           (let [cancel-fn  #(swap! state merge init-state)
                 confirm-fn (fn []
-                             (rf/dispatch [:reporting/navigation {:source :page-title-merge
+                             (dispatch [:reporting/navigation {:source :page-title-merge
                                                                   :target :page
                                                                   :pane   :main-pane}])
                              (router/navigate-page local)
-                             (rf/dispatch [:page/merge {:from-name initial
+                             (dispatch [:page/merge {:from-name initial
                                                         :to-name   local
                                                         :callback  cancel-fn}]))]
             ;; display alert
@@ -276,7 +276,7 @@
                                      ;; if page being deleted is open, navigate to back
                                      (when (or (= @(subscribe [:current-route/page-title]) title)
                                                (= @(subscribe [:current-route/uid]) uid))
-                                       (rf/dispatch [:reporting/navigation {:source :page-title-delete
+                                       (dispatch [:reporting/navigation {:source :page-title-delete
                                                                             :target :back
                                                                             :pane   :main-pane}])
                                        (.back js/window.history))
@@ -352,7 +352,7 @@
                              :onClickTitle (fn [e]
                                              (let [shift?       (.-shiftKey e)
                                                    parsed-title (parse-renderer/parse-title group-title)]
-                                               (rf/dispatch [:reporting/navigation {:source :main-page-linked-refs ; NOTE: this might be also used in right-pane situation
+                                               (dispatch [:reporting/navigation {:source :main-page-linked-refs ; NOTE: this might be also used in right-pane situation
                                                                                     :target :page
                                                                                     :pane   (if shift?
                                                                                               :right-pane
@@ -418,7 +418,7 @@
            :onClickTitle (fn [e]
                            (let [shift?       (.-shiftKey e)
                                  parsed-title (parse-renderer/parse-title group-title)]
-                             (rf/dispatch [:reporting/navigation {:source :main-unlinked-refs ; NOTE: this isn't always `:main-unlinked-refs` it can also be `:right-pane-unlinked-refs`
+                             (dispatch [:reporting/navigation {:source :main-unlinked-refs ; NOTE: this isn't always `:main-unlinked-refs` it can also be `:right-pane-unlinked-refs`
                                                                   :target :page
                                                                   :pane   (if shift?
                                                                             :right-pane
@@ -457,8 +457,8 @@
         unlinked-refs (r/atom [])
         block-uid     (r/atom nil)
         properties-open?  (r/atom false)
-        properties-enabled? (rf/subscribe [:feature-flags/enabled? :properties])
-        cover-photo-enabled? (rf/subscribe [:feature-flags/enabled? :cover-photo])]
+        properties-enabled? (subscribe [:feature-flags/enabled? :properties])
+        cover-photo-enabled? (subscribe [:feature-flags/enabled? :cover-photo])]
     (fn [node opts]
       (when (not= @block-uid (:block/uid node))
         (reset! state init-state)
@@ -509,7 +509,7 @@
              (if (str/blank? (:title/local @state))
                [:wbr]
                [perf-mon/hoc-perfmon {:span-name "parse-and-render"}
-                [parse-renderer/parse-and-render (:title/local @state) uid]])
+                [parse-and-render (:title/local @state) uid]])
 
              ;; Dropdown
              [menu-dropdown node daily-note? on-daily-notes?]]]

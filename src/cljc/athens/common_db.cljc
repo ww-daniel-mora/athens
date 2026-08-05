@@ -817,7 +817,7 @@
                            (str "Location already contains key: " key)
 
                            (and (#{:before :after} relation) (:block/key block))
-                           (str "Location is a property, cannot use :after/:before relation."))]
+                           "Location is a property, cannot use :after/:before relation.")]
       (throw (ex-info fail-msg position)))))
 
 

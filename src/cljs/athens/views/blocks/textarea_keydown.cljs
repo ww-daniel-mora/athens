@@ -18,7 +18,7 @@
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
-    [re-frame.core :as rf :refer [dispatch dispatch-sync subscribe]])
+    [re-frame.core :as rf :refer [dispatch-sync]])
   (:import
     (goog.events
       KeyCodes)))
@@ -106,7 +106,7 @@
      ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
      ["Template"      TemplateIcon ";;" nil nil]
      ["Property"      TemplateIcon "::" nil nil]]
-    @(subscribe [:db-picker/remote-db?])
+    @(rf/subscribe [:db-picker/remote-db?])
     (conj (let [username (:username @(rf/subscribe [:presence/current-user]))]
             [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil]))))
 
@@ -314,7 +314,7 @@
        (do
          (set-selection target (- start-idx 2) start)
          (replace-selection-with "")
-         (dispatch [:paste-internal block-uid @read-value target-ir])
+         (rf/dispatch [:paste-internal block-uid @read-value target-ir])
          (rf/dispatch [::inline-search.events/close! block-uid]))))))
 
 
@@ -344,7 +344,7 @@
        (do
          (set-selection target (- start-idx 2) start)
          (replace-selection-with "")
-         (dispatch [:block/move {:source-uid block-uid
+         (rf/dispatch [:block/move {:source-uid block-uid
                                  :target-uid parent-uid
                                  :target-rel {:page/title title}
                                  :local-string (str (subs @read-value 0 start-idx)
@@ -436,7 +436,7 @@
               (or (and up? top-row?)
                   (and down? bottom-row?)) (do
                                              (.. target blur)
-                                             (dispatch [::select-events/add-item uid (cond
+                                             (rf/dispatch [::select-events/add-item uid (cond
                                                                                        up?   :first
                                                                                        down? :last)])))
 
@@ -452,7 +452,7 @@
                              event          [:block/open {:block-uid uid
                                                           :open?     new-open-state}]]
                          (.. e preventDefault)
-                         (dispatch event)))
+                         (rf/dispatch event)))
 
       ;; Type, one of #{:slash :block :page}: If slash commands or inline search is open, cycle through options
       type (cond
@@ -481,25 +481,25 @@
       (or (and left? start?)
           (and up? end?)) (when keyboard-navigation?
                             (.. e preventDefault)
-                            (dispatch [:up (or navigation-uid uid) :end]))
+                            (rf/dispatch [:up (or navigation-uid uid) :end]))
 
       (and down? end?) (when keyboard-navigation?
                          (.. e preventDefault)
-                         (dispatch [:down (or navigation-uid uid) :end]))
+                         (rf/dispatch [:down (or navigation-uid uid) :end]))
 
       ;; going RIGHT at last index should always go to index 0 of block below
       (and right? end?) (when keyboard-navigation?
                           (.. e preventDefault)
-                          (dispatch [:down (or navigation-uid uid) 0]))
+                          (rf/dispatch [:down (or navigation-uid uid) 0]))
 
       ;; index 0 is special - always go to index 0 when going up or down
       ;; when caret is anywhere between start and end preserve the position and offset by char
       (and up? top-row?)      (when keyboard-navigation?
                                 (.. e preventDefault)
-                                (dispatch [:up (or navigation-uid uid) char-offset]))
+                                (rf/dispatch [:up (or navigation-uid uid) char-offset]))
       (and down? bottom-row?) (when keyboard-navigation?
                                 (.. e preventDefault)
-                                (dispatch [:down (or navigation-uid uid) char-offset])))))
+                                (rf/dispatch [:down (or navigation-uid uid) char-offset])))))
 
 
 ;; Tab
@@ -510,21 +510,21 @@
   [e uid {:keys [read-value tab-handler navigation-uid] :as _state-hooks}]
   (.. e preventDefault)
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
-        selected-items                 @(subscribe [::select-subs/items])
-        current-root-uid               @(subscribe [:current-route/uid])
+        selected-items                 @(rf/subscribe [::select-subs/items])
+        current-root-uid               @(rf/subscribe [:current-route/uid])
         [uid embed-id]                 (db/uid-and-embed-id uid)
         local-string                   @read-value]
     (when (empty? selected-items)
       (if (fn? tab-handler)
         (tab-handler uid embed-id d-key-down)
         (if shift
-          (dispatch [:unindent {:uid              (or navigation-uid uid)
+          (rf/dispatch [:unindent {:uid              (or navigation-uid uid)
                                 :editing-uid      uid
                                 :d-key-down       d-key-down
                                 :context-root-uid current-root-uid
                                 :embed-id         embed-id
                                 :local-string     local-string}])
-          (dispatch [:indent {:uid          (or navigation-uid uid)
+          (rf/dispatch [:indent {:uid          (or navigation-uid uid)
                               :editing-uid  uid
                               :d-key-down   d-key-down
                               :local-string local-string}]))))))
@@ -538,7 +538,7 @@
     (esc-handler e uid)
     (if @(rf/subscribe [::inline-search.subs/type uid])
       (rf/dispatch [::inline-search.events/close! uid])
-      (dispatch [:editing/uid nil]))))
+      (rf/dispatch [:editing/uid nil]))))
 
 
 (def throttled-dispatch-sync
@@ -639,7 +639,7 @@
                                                               children           (->> (:block/children block)
                                                                                       (sort-by :block/order)
                                                                                       (mapv :block/uid))]
-                                                          (dispatch [::select-events/set-items children]))
+                                                          (rf/dispatch [::select-events/set-items children]))
 
       (= key-code KeyCodes.B) (surround-and-set e "**")
 
@@ -672,7 +672,7 @@
 
                                 (cond
                                   alt
-                                  (when-let [parent-uid (->> [:block/uid @(subscribe [:current-route/uid])]
+                                  (when-let [parent-uid (->> [:block/uid @(rf/subscribe [:current-route/uid])]
                                                              (common-db/get-parent-eid @db/dsdb)
                                                              second)]
                                     (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-alt-o
@@ -698,7 +698,7 @@
                                         (router/navigate-page link e))
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
-                                        (dispatch [:page/new {:title     link
+                                        (rf/dispatch [:page/new {:title     link
                                                               :block-uid block-uid
                                                               :shift?    shift
                                                               :source    :kbd-ctrl-o}]))))
@@ -717,7 +717,7 @@
                                         (router/navigate-page hashtag e))
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
-                                        (dispatch [:page/new {:title     link
+                                        (rf/dispatch [:page/new {:title     link
                                                               :block-uid block-uid
                                                               :shift?    shift
                                                               :source    :kbd-ctrl-o}]))))
@@ -818,7 +818,7 @@
     (cond
       (and (block-start? e) no-selection?) (if (fn? backspace-handler)
                                              (backspace-handler uid value)
-                                             (dispatch [:backspace uid value]))
+                                             (rf/dispatch [:backspace uid value]))
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
                       (.. e preventDefault)
@@ -899,7 +899,7 @@
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
           (let [next-block (db/get-block [:block/uid (-> next-block-uid db/uid-and-embed-id first)])]
-            (dispatch [:backspace
+            (rf/dispatch [:backspace
                        (cond-> next-block-uid
                          embed-id (str "-embed-" embed-id))
                        (:block/string next-block)
@@ -910,7 +910,7 @@
 (defn textarea-key-down
   [e uid {:as state-hooks} caret-position last-key-w-shift? last-event]
   ;; don't process key events from block that lost focus (quick Enter & Tab)
-  (when @(subscribe [:editing/is-editing uid])
+  (when @(rf/subscribe [:editing/is-editing uid])
     (let [d-event (destruct-key-down e)
           {:keys [meta ctrl shift key-code]} d-event]
 
@@ -925,7 +925,7 @@
       ;; dispatch center
       ;; only when nothing is selected or duplicate/events dispatched
       ;; after some ops(like delete) can cause errors
-      (when (empty? @(subscribe [::select-subs/items]))
+      (when (empty? @(rf/subscribe [::select-subs/items]))
         (cond
           (arrow-key-direction e)         (handle-arrow-key e uid state-hooks caret-position)
           (pair-char? e)                  (handle-pair-char e uid state-hooks)

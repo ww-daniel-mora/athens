@@ -391,7 +391,7 @@
         admin? @(subscribe [:auth/admin?])]
     [:> (.-Root Dialog) {:open true
                          :scrollBehavior "inside"
-                         :onOpenChange (fn [details] (when-not (.-open details) (rf/dispatch [:settings/toggle-open])))
+                         :onOpenChange (fn [details] (when-not (.-open details) (dispatch [:settings/toggle-open])))
                          :size "xl"}
      [:> (.-Backdrop Dialog)]
      [:> (.-Positioner Dialog)
