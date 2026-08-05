@@ -2145,22 +2145,40 @@ pixels, `-fuzz 0%` measured 34253, against 624,000 total pixels in the
 800x780 capture. That's ~2.85% to ~5.49% of the image, both clearly
 over `playwright.visual.config.ts`'s configured
 `maxDiffPixelRatio: 0.02` (2%) - yet Playwright's own `toHaveScreenshot`
-comparator called it a match. Restoring the correct, regenerated
-baseline (visually confirmed via direct read, no OpenCollective/Remote
-Backups sections present) makes the full 6-test visual suite pass
-cleanly, so there's no baseline-correctness problem left in the repo -
-but *why* the stale/wrong baseline didn't fail is still an open
-question, not yet root-caused. Playwright's screenshot comparator uses
-`pixelmatch` with its own anti-aliasing-detection heuristics, which is
-a materially different algorithm from ImageMagick's raw `AE` metric
-even at high fuzz; it's also possible `maxDiffPixelRatio` and the
-sibling `threshold` option interact in a way that raises the effective
-bar well past the number in the config. Flagging this here rather than
-letting it pass silently: **a numeric threshold in a config file is not
-by itself proof the harness would catch a real regression of this
-shape** - the same category of trust gap this file has already
-documented once for crash-driven verification (previous entry) now
-applies to pixel-diff verification too, and it needs a dedicated
-investigation before this specific check (element-screenshot diffing)
-can be fully trusted for content-level changes rather than just
-layout/rendering ones.
+comparator called it a match.
+
+**Root-caused, not left open.** Reproduced deliberately and cleanly:
+restored the old baseline against the live, genuinely-changed page and
+confirmed the pass again, then forced Playwright itself to report its
+internal pixel count by temporarily overriding the assertion's options.
+At `threshold: 0` (strict per-pixel color equality, the value that
+matches what ImageMagick's `-fuzz 0%` approximates) it reported **21784
+pixels, ratio 0.0349** - a clean fail, matching the outside measurement.
+At the *default* `threshold` (Playwright's own default is 0.2 - looser
+than the `pixelmatch` library's own default of 0.1 - and
+`playwright.visual.config.ts` had never overridden it, only
+`maxDiffPixelRatio`) it reported **9855 pixels, ratio 0.0158** - under
+the 2% bar, hence the silent pass. `threshold` and `maxDiffPixelRatio`
+are two independent knobs: `threshold` decides, per pixel, whether a
+color difference counts as "different" at all *before* any ratio is
+computed; `maxDiffPixelRatio` then caps what fraction of already-counted
+differences is tolerable. Leaving `threshold` at Playwright's lenient
+default let more than half of this regression's real pixel differences
+get discarded before the ratio check ever ran - the config's own
+comment at the time even said the 0.02 setting was "generous relative
+to the default (0.2)," conflating `maxDiffPixelRatio`'s default (unset,
+i.e. unlimited) with `threshold`'s default (0.2, a different setting
+entirely). That mix-up is the actual root cause.
+
+**Fixed** by pinning `threshold: 0.1` (matching `pixelmatch`'s own
+default rather than Playwright's looser override) in
+`playwright.visual.config.ts`, alongside a corrected comment explaining
+both knobs so the same conflation doesn't recur. Verified in both
+directions: with the old baseline restored, the fix now correctly fails
+the test (real regression caught); with the correct baseline restored,
+two full clean runs of the 6-test suite pass with no false positives
+from anti-aliasing/font-hinting noise (a third run, mid-investigation,
+did show two unrelated All Pages failures that vanished both in
+isolation and on immediate re-run - consistent with this suite's own
+documented cross-test ordering/dynamic-content flakiness, not something
+the threshold change introduced).

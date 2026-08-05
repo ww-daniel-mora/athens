@@ -27,11 +27,24 @@ const config: PlaywrightTestConfig = {
   },
   expect: {
     toHaveScreenshot: {
-      // Generous relative to the default (0.2) - this suite exists to catch
-      // structural regressions (a whole column collapsing, a panel going
-      // unstyled), not to police anti-aliasing/font-hinting noise between
-      // machines. Tighten per-test with a local `maxDiffPixelRatio` if a
-      // specific screenshot needs to be stricter.
+      // Two independent knobs, easy to conflate (a past version of this
+      // comment did): `threshold` is a *per-pixel* color-similarity
+      // tolerance (0-1, pixelmatch's own default is 0.1; Playwright
+      // overrides that default to a looser 0.2 if left unset), decided
+      // BEFORE any pixel is counted as "different" at all. `maxDiffPixelRatio`
+      // then caps what fraction of the image is allowed to consist of
+      // pixels that failed the threshold check. Leaving `threshold` at
+      // Playwright's lenient 0.2 default let a real content regression -
+      // an entire Settings section replaced by different content -
+      // through at only 1.58% counted-different pixels, comfortably under
+      // this file's maxDiffPixelRatio, while the same diff measured 3.49%
+      // at threshold 0 (see MODERNIZATION_LEARNINGS.md, "Beta-completion
+      // research, monetization removal, and a visual-harness gap it
+      // exposed"). Pinning `threshold` explicitly to pixelmatch's own
+      // default closes that gap without being so strict that ordinary
+      // anti-aliasing/font-hinting noise between machines starts failing
+      // the suite.
+      threshold: 0.1,
       maxDiffPixelRatio: 0.02,
       animations: 'disabled',
     },
