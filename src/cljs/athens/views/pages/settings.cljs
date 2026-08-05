@@ -1,55 +1,14 @@
 (ns athens.views.pages.settings
   (:require
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
-    ["@chakra-ui/react" :refer [Text Heading Box Flex Field ButtonGroup Grid Input NativeSelectRoot NativeSelectField Button CloseButton Dialog]]
+    ["@chakra-ui/react" :refer [Text Heading Box Flex Field Grid Input NativeSelectRoot NativeSelectField Button CloseButton Dialog]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
-    [athens.util :refer [toast]]
-    [cljs-http.client :as http]
-    [cljs.core.async :refer [<!]]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
-    [reagent.core :as r])
-  (:require-macros
-    [cljs.core.async.macros :refer [go]]))
+    [reagent.core :as r]))
 
 
 ;; Helpers
-
-(defn handle-submit-email
-  [value update-fn]
-  (let [api       "https://dhx9n94ty5.execute-api.us-east-1.amazonaws.com/Prod/hello"
-        email-qs  "?email="
-        query-url (str api email-qs @value)]
-    (go (let [resp (<! (http/get query-url))]
-          (cond
-
-            ;; Open Collective Lambda finds email associated with Athens
-            (and (:success resp) (true? (:email_exists (:body resp))))
-            (do (update-fn @value)
-                (toast (clj->js {:title "Account connected"
-                                 :status "success"})))
-
-            ;; Open Collective Lambda doesn't find email
-            (and (:success resp) (false? (:email_exists (:body resp))))
-            (do
-              (update-fn nil)
-
-              (toast (clj->js {:title "Account not found"
-                               :status "error"
-                               :description "No OpenCollective account was found with this email address."})))
-
-            ;; Something else, e.g. networking error
-            :else
-            (toast (clj->js {:title "Unknown error"
-                             :status "error"
-                             :description resp})))))))
-
-
-(defn handle-reset-email
-  [value update-fn]
-  (reset! value "")
-  (update-fn nil))
-
 
 (defn monitoring-off
   [update-fn]
@@ -164,39 +123,6 @@
       children])))
 
 
-(defn email-comp
-  "Two email values. One in `init-state`, one is `value`. Only updates init-state email if valid API response. Therefore,
-  user is not valid if init-state email is empty string."
-  [email update-fn]
-  (let [value (r/atom (:email email))]
-    (fn []
-      [setting-wrapper
-       [:<>
-        [header
-         [title "OpenCollective Address"]
-         [glance (if (clojure.string/blank? email)
-                   "Not set"
-                   email)]]
-        [form
-         [:<> [:> (.-Root Field)
-               [:> (.-Label Field) "Email address"]
-               [:> Input {:type        " email "
-                          :width        "25em"
-                          :placeholder " Open Collective Email "
-                          :onChange   #(reset! value (.. % -target -value))
-                          :value       (or @value "")}]]
-          [:> ButtonGroup {:pt 2}
-           [:> Button {:disabled (not (clojure.string/blank? email))
-                       :onClick #(handle-submit-email value update-fn)}
-            "Submit"]
-           [:> Button {:onClick #(handle-reset-email value update-fn)}
-            "Reset"]]]]
-        [help
-         [:p (if (clojure.string/blank? email)
-               "You are using the free version of Athens. You are hosting your own data. Please be careful!"
-               "Thank you for supporting Athens! Backups are coming soon.")]]]])))
-
-
 (defn monitoring-comp
   [monitoring update-fn]
   [setting-wrapper
@@ -280,22 +206,6 @@
      [:<>
       [:p "Optional experimental features that aren't ready for prime time, but that you can still enable to try out."]
       [:p "We can't guarantee these will continue working or be supported in the future."]]]]])
-
-
-(defn remote-backups-comp
-  []
-  [setting-wrapper
-   {:disabled true}
-   [:<>
-    [header
-     [title "Remote Backups"]
-     [glance "Coming soon to "
-      [:a {:href   "https://opencollective.com/athens"
-           :target "_blank"
-           :rel    "noreferrer"}
-       " paid users and sponsors"]]]
-    [form
-     [:> Button {:disabled true} "Backup my DB to the cloud"]]]])
 
 
 (defn account-comp
@@ -387,7 +297,7 @@
 
 (defn page
   []
-  (let [{:keys [email monitoring backup-time feature-flags]} @(subscribe [:settings])
+  (let [{:keys [monitoring backup-time feature-flags]} @(subscribe [:settings])
         admin? @(subscribe [:auth/admin?])]
     [:> (.-Root Dialog) {:open true
                          :scrollBehavior "inside"
@@ -407,11 +317,9 @@
         [:<>
          [account-comp]
          (when admin? [admin-comp])
-         [email-comp email #(dispatch [:settings/update :email %])]
          [monitoring-comp monitoring #(dispatch [:settings/update :monitoring %])]
          [backup-comp backup-time (fn [x]
                                     (dispatch [:settings/update :backup-time x])
                                     (dispatch [:fs/update-write-db]))]
          [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
-         [remote-backups-comp]
          [reset-settings-comp #(dispatch [:settings/reset])]]]]]]))
