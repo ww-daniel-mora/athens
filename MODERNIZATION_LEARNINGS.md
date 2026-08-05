@@ -2022,3 +2022,81 @@ wide margin, and that the full inventory of real buttons on the page
 (sidebar nav, disclosure toggles, shortcuts) all fall outside the
 `hasPlainTextSibling()` filter and are never evaluated against the
 ratio at all.
+
+## A fourth instance, and a real process question: did we read the migration guide?
+
+User feedback, still looking at the live page after all four fixes
+above: "Linked References" (the disclosure toggle text itself, not the
+group headings inside it) was still visibly less bold than upstream.
+Measured directly: current computed `fontWeight: 500, fontSize: 14px`;
+upstream `fontWeight: 600, fontSize: 16px`. Root cause: unlike every
+other bug in this file, this one isn't a dead `&`-less selector -
+`PageReferences`'s disclosure-toggle `Button` in `References.tsx`
+simply never had an explicit `fontSize`/`fontWeight` at all, so it fell
+back to Chakra's plain default button typography instead of the
+heading-like weight/size upstream's version deliberately has. Fixed
+with explicit `fontSize="md" fontWeight="semibold"`.
+
+The user then asked directly: why has this taken five rounds to find,
+would tests have helped, and - pointedly - did this modernization pass
+actually read the Chakra v3 migration guide. Worth answering honestly
+and on the record, not just in conversation:
+
+**Checked, and the answer is no, not systematically.** Chakra's own
+migration guide (https://chakra-ui.com/docs/get-started/migration)
+states, as a *headline* documented breaking change: "All nested
+selectors require the use of the ampersand & prefix... implemented for
+[...] faster style processing and better typings." That single sentence
+would have predicted essentially every bug found across both the All
+Pages and Welcome page investigations - 16+ instances across 12 files,
+all the exact same rule violated. It was never an obscure edge case;
+it's the first thing v3's own docs tell you changed about styling.
+
+Checked why this wasn't caught at the time: this file's own Phase G
+entry (above) describes the actual process used - "a build →
+boot-check → fix-next-crash loop repeated roughly twenty times until
+`playwright-boot-check.mjs` came back clean." That loop terminates the
+moment nothing *crashes*. A silently-dropped CSS rule doesn't throw an
+error, doesn't fail a boot check, and isn't caught by anything that only
+asks "did it render without exploding" - which is structurally all that
+process could ever have caught. The migration guide was cited as a
+principle in `MODERNIZATION_PLAN.md`, but the execution that actually
+ran was crash-driven, not guide-driven, and crash-driven verification
+is categorically blind to this entire bug class.
+
+**Would tests have helped - yes, but not the pixel-diff suite first.**
+The visual regression baselines built earlier this session only catch
+drift *from themselves* - they don't validate correctness against
+upstream unless a human (or AI) deliberately puts them side by side,
+which is exactly the blind spot that let every one of these bugs
+through an already-"passing" visual review. The test that would
+actually have caught all of this, cheaply, at the time the migration
+happened: a **static** check with no browser and no build. Added one -
+`scripts/check-css-prop-selectors.mjs`, an AST-based (`@babel/parser`)
+scan of every `css={{...}}` prop for a nested selector key missing `&`,
+wired into `yarn lint` and a new CI step in the `test` job (~0.3s
+runtime; the existing `lint` CI job deliberately skips Node setup for
+speed, so a Node-based check needed a different home).
+
+Building this check surfaced its own lesson: a naive "flag any
+selector-shaped key" heuristic produced ~200 false positives on
+ordinary Chakra style props (`display`, `position`, `transform`,
+`fill`, `stroke`, `content`, `background`, ...) - single lowercase
+words that are also legitimate CSS property names, not selectors.
+Narrowed to an explicit, bounded allowlist of actual HTML tag names
+(`svg`, `path`, `circle`, `button`, ...) rather than "any lowercase
+word," and deliberately excluded `p` from that allowlist despite being
+a real tag - it collides with Chakra's extremely common `p` (padding)
+shorthand, and the two false positives this produced were both
+`p={0}`-shaped padding props, not paragraph-tag selectors. Verified
+both directions before trusting it: a clean pass on the current
+(already-fixed) codebase, and a temporary scratch file containing the
+exact original AllPagesTable-shaped bug (`"[role=row] >
+*:nth-of-type(1)"`, no `&`) correctly flagged and then removed.
+
+**The honest summary**: five rounds of user-driven, one-page-at-a-time
+discovery is the direct, measurable cost of not having checked the
+documented breaking change against actual usage before calling the
+migration done. That gap is closed now, going forward - not by
+promising to look more carefully next time, but by a script that runs
+in under a second and cannot be skipped by CI.

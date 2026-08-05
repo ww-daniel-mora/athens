@@ -57,6 +57,15 @@ jobs:
        - uses: ./.github/custom-actions/clojure-env
        - uses: ./.github/custom-actions/node-env
 
+       # Static, no-browser guard against a `css` prop selector key
+       # missing the `&` Chakra v3 requires (see the script's own header
+       # comment, and MODERNIZATION_LEARNINGS.md, for the real bugs - not
+       # hypothetical - this exists to catch before they ship). Placed
+       # first since it's the cheapest check in this job (~0.3s, no build)
+       # and should fail fast.
+       - name: Check css prop selectors
+         run: yarn lint:css-selectors
+
        - name: Run JVM tests
          run: yarn server:test
 

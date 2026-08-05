@@ -113,6 +113,17 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
           justifyContent="flex-start"
           overflow="hidden"
           whiteSpace="nowrap"
+          // No explicit size here fell back to Chakra's plain default
+          // button typography (fontWeight: 500 "medium", fontSize: 14px
+          // "sm") instead of the heading-like weight/size this toggle is
+          // meant to have - confirmed directly against upstream, which
+          // computes fontWeight: 600, fontSize: 16px for the same
+          // "Linked References" button. A distinct gap from the padding/
+          // height bugs fixed elsewhere in this file - this one was never
+          // resized at all, just never given the intended typography in
+          // the first place.
+          fontSize="md"
+          fontWeight="semibold"
         >
           <ChevronRightIcon
               transform={open ? "rotate(90deg)" : undefined}
