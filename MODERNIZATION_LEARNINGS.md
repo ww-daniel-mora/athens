@@ -2100,3 +2100,67 @@ documented breaking change against actual usage before calling the
 migration done. That gap is closed now, going forward - not by
 promising to look more carefully next time, but by a script that runs
 in under a second and cannot be skipped by CI.
+
+## Beta-completion research, monetization removal, and a visual-harness gap it exposed
+
+With the modernization work itself essentially done, the user asked for
+a proper accounting of the eight "Experimental Feature Flags" this repo
+inherited from upstream (Comments, Tasks, Queries, Reactions,
+Notifications, Properties, Cover Photo, Time Controls) plus the REST
+API, context-menu system, and Remote Backups - none of which had ever
+graduated out of "not ready for prime time" before upstream went dark
+in 2022. Three parallel background `Explore` agents investigated
+disjoint slices of this (Tasks/Queries; Notifications/Comments/
+Reactions; REST API/context-menu/misc), each returning file:line-cited
+findings independently, synthesized into `BETA_COMPLETION_ROADMAP.md`.
+React 18 was explicitly excluded from that review - it's fully
+superseded by this session's own Phase F (React 18->19) work, not a
+leftover beta item.
+
+That research turned up Remote Backups as pure vaporware: a permanently
+`{:disabled true}` Settings section promising "Coming soon to paid
+users and sponsors," wired to nothing. The user's response: "given the
+self hosted shift we can remove the monetization idea. I don't want to
+charge for anything." Removed `remote-backups-comp` outright, and while
+doing so found a second, previously-unmentioned monetization surface in
+the same file - `email-comp`, an OpenCollective donor-email
+verification UI (Submit/Reset buttons) whose `handle-submit-email`
+called an external AWS Lambda to verify a linked donor email and unlock
+the "coming soon" messaging. Removed both together, along with the
+requires that only existed to support them (`cljs-http.client`,
+`cljs.core.async` + the `go` require-macro, `athens.util/toast`,
+Chakra's `ButtonGroup`). Verified via `clj-kondo` (clean), the JVM test
+suite (170 passing), a clean shadow-cljs build, and a direct Playwright
+screenshot of the rendered Settings dialog.
+
+**The harness gap**: regenerating the Settings visual-regression
+baseline should have been routine, but along the way the *stale*
+baseline (still showing the removed OpenCollective section) was
+accidentally left in place for one `CI=true npx playwright test`
+run - and it **passed**, twice, against a live page that had genuinely,
+substantially changed. Diagnosed directly rather than assumed: dumped
+both PNGs and compared them with ImageMagick outside of Playwright
+entirely - `compare -metric AE -fuzz 20%` measured 17786 differing
+pixels, `-fuzz 0%` measured 34253, against 624,000 total pixels in the
+800x780 capture. That's ~2.85% to ~5.49% of the image, both clearly
+over `playwright.visual.config.ts`'s configured
+`maxDiffPixelRatio: 0.02` (2%) - yet Playwright's own `toHaveScreenshot`
+comparator called it a match. Restoring the correct, regenerated
+baseline (visually confirmed via direct read, no OpenCollective/Remote
+Backups sections present) makes the full 6-test visual suite pass
+cleanly, so there's no baseline-correctness problem left in the repo -
+but *why* the stale/wrong baseline didn't fail is still an open
+question, not yet root-caused. Playwright's screenshot comparator uses
+`pixelmatch` with its own anti-aliasing-detection heuristics, which is
+a materially different algorithm from ImageMagick's raw `AE` metric
+even at high fuzz; it's also possible `maxDiffPixelRatio` and the
+sibling `threshold` option interact in a way that raises the effective
+bar well past the number in the config. Flagging this here rather than
+letting it pass silently: **a numeric threshold in a config file is not
+by itself proof the harness would catch a real regression of this
+shape** - the same category of trust gap this file has already
+documented once for crash-driven verification (previous entry) now
+applies to pixel-diff verification too, and it needs a dedicated
+investigation before this specific check (element-screenshot diffing)
+can be fully trusted for content-level changes rather than just
+layout/rendering ones.
