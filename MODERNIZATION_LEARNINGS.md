@@ -2182,3 +2182,160 @@ did show two unrelated All Pages failures that vanished both in
 isolation and on immediate re-run - consistent with this suite's own
 documented cross-test ordering/dynamic-content flakiness, not something
 the threshold change introduced).
+
+## Identity was bolted on, not co-designed - an evidence-based assessment, a mandatory-auth breaking change, and a live migration
+
+While planning the Reactions permission model (previous segment), the
+user pushed back on treating "some code paths reconcile identity, some
+don't" as scattered bad patching rather than a real architectural gap,
+and asked for an assessment using this repo's actual tooling (serena's
+LSP reference-mapping, git history, full-repo greps) rather than
+impressions - and, if the hypothesis held, a plan for doing it correctly
+and its implications for every beta feature.
+
+**The assessment, confirmed, not assumed.** Presence
+(`athens.self_hosted.presence.*`, the WS `:presence/hello`/`:presence/update`
+protocol, self-reported `:username`) was built 2021-05 through 2021-10 and
+left untouched for almost five years. The entire accounts/admin/invite
+system - data model, password login, OIDC, admin routes, WS identity
+handoff, frontend UI - was designed and shipped in a single ~7-hour
+session on 2026-07-31 (`git log`), staged against `docs/AUTH_DESIGN.md`,
+a design doc written that same day and titled, verbatim: "scoping
+only - not implemented this pass." Its own "Enforcement architecture"
+section anticipated a role check being needed in the content-write path
+(`atomic-op-handler`) - that check was never added; the doc predicted
+its own gap and the code matched the prediction exactly.
+`find_referencing_symbols` on `:auth/current-user`: 4 references total,
+all internal to the auth namespace or the one Settings admin panel it
+gates. `:presence/current-user`/`:presence/current-username`: broad and
+load-bearing across block rendering, comment authorship, task "assigned
+to me" filtering, and the identity stamped on every outgoing write event.
+Every content feature checked (comments, tasks, notification routing,
+block edit history) keyed off presence pseudo-identity or worse - a
+hardcoded 5-name `@mention` list unrelated to real accounts, and a
+*third*, independent identity mechanism for the REST API (arbitrary
+HTTP-Basic username + shared instance password, no relation to
+`:user/uid` at all). Most tellingly: even after the accounts feature
+shipped, the server-side event-write path
+(`common_events.cljc`'s `add-presence`) only ever stamped a bare
+`:event/presence-id` *string* onto every event - never `:user/uid`, even
+for a fully authenticated session. `:op/atomic` (every block edit) was
+handled server-side with no `http-session` in scope at all, unlike
+`:presence/hello`, confirmed by reading `web.clj`'s `valid-event-handler`
+directly. This wasn't a matter of migrating old data onto an
+already-correct system - the write path itself had never been fixed.
+
+**The user's direction, once confirmed: no fallback, no nullable
+identity - a breaking change, accepted.** Not "graceful migration with an
+anonymous escape hatch." Two more research passes answered the concrete
+questions this raised: (1) what does "mandatory auth" actually require
+removing, and does the client-side gate/bootstrap/e2e test setup already
+work the real-accounts way or need rebuilding (answer: already built
+correctly - `:auth/status`'s state machine never dispatches
+`:remote/connect!` on a failed session check, `/auth/bootstrap` is
+independent of any shared secret, and `test/e2e/utils.ts`'s
+`ensureLoggedIn` already logs in for real - the removal list was short
+and precise: `presence.clj`'s shared-password fallback, `web/api.clj`'s
+Basic-auth scheme, and the config/Helm-chart plumbing behind them); and
+(2) can historical data even be migrated, given Fluree's event log is
+genuinely immutable (`event_log_migrations.clj`'s `:immutable` spec -
+confirmed: `event/data` can be set once per entity and never rewritten).
+Answer: yes, by reusing the exact export -> transform -> replay pattern
+already proven for the Fluree 1.x->2.0.3 cutover, since transformed data
+only ever gets written into a *fresh* ledger, never mutated in place.
+Asked the user how to attribute pre-existing content with no reliable
+mapping to any real account (presence usernames can collide or be
+reused, and nothing durable disambiguates them) - fuzzy-matching, a
+self-service claim flow, and a clean-slate reset were all on the table;
+the user picked the simplest, most honest option: attribute it all to
+the bootstrap admin account, no heuristics.
+
+**Implementation** (`feat(auth): make identity mandatory`, this
+session): `presence.clj`'s `hello-handler` now requires a resolved,
+active account outright. `web/api.clj`'s REST auth checks real accounts
+(email + password via `web.auth/user-by` + the already-used
+`buddy-hashers`) instead of a shared secret. Every `:op/atomic` event is
+now stamped with the sender's real `:user/uid`, read from the
+per-channel session `clients.clj` already cached at hello-time (no new
+plumbing needed) and linked via a new `:event/user` ref
+(`common_db.cljc`'s `v5-schema`) - deliberately kept separate from
+`:event/auth`'s existing `:presence/id` entity, because `:user/uid` is
+`:db.unique/identity`: asserting it as a bare attribute on a fresh
+event-ref entity would have upsert-merged that entity into the real
+account entity instead of referencing it, corrupting both. `process-event!`
+moved from `web.api` to `web.datascript` to let `web.api` depend on
+`web.auth` (for the real-account check) without a require cycle, since
+`web.auth` already depended on `web.api` for that one function. All
+now-dead shared-password plumbing removed outright, including the Helm
+chart's `existingSecret`/`ATHENS_PASSWORD` wiring - leaving a
+security-sounding config knob that silently no-ops is worse than
+removing it. Verified: clj-kondo clean, 172 JVM tests (5 new), shadow-cljs
+build clean, 13/13 e2e tests (already account-based, needed no changes),
+9/9 Helm chart unit tests.
+
+**The migration, and a real bug it caught before it reached the live
+ledger.** `scripts/migrate_legacy_identity.clj` backfills `:event/user-uid`
+onto historical events. First attempt: leave events that predate the
+admin account's own creation unstamped, on the reasoning that there's
+no honest identity to assign them. A replay dry-run (build a fresh
+DataScript conn, replay the transformed export through it exactly like
+`components/datascript.clj`'s real boot path, before touching the live
+ledger) failed immediately: `Nothing found for entity id [:user/uid
+"..."]`. The actual live ledger's very first two events were seed
+content (the Welcome page paste) - created before the E2E test bootstrap
+had run `:user/invite`. Stamping `:event/user-uid` on an event that
+predates its own referenced account's existence produces an
+unresolvable forward reference, because each event is transacted
+individually in ledger order and a `:event/user` lookup-ref must resolve
+against the db state *at that point*, not the final state. Reported this
+to the user with the fix I'd already written (skip stamping pre-account
+events, leave them genuinely unattributed) - the user wanted a cleaner
+outcome instead: move the admin's `:user/invite`/`:user/complete-invite`
+events to the front of replay order, so every other event, including the
+seed content, can be honestly and technically-validly attributed. Verified
+via the same dry-run harness before rerunning against the live ledger a
+second time - clean replay, 640 datoms, Welcome page present, admin
+account resolves, and the Welcome page's own `:block/create` event
+correctly links `:event/user` back to the admin.
+
+**The live cutover**, following the exact archival pattern from the
+Fluree 1.x->2.0.3 cutover: stopped the athens app container (quiesce
+writes), exported the live ledger and confirmed its hash matched an
+earlier inspection export (proving no drift), transformed it, archived
+the pre-migration Fluree volume untouched
+(`athens-data/fluree-pre-identity-archive-20260806`) rather than
+deleting it, stood up a fresh empty ledger, loaded the transformed
+events, and confirmed the reload was a byte-for-byte-equivalent set (not
+literal bytes - `pr-str` map key ordering isn't stable between separate
+reads of structurally-identical data, confirmed directly rather than
+treated as a red flag) to the transformed export. Rebuilt the uberjar
+and Docker image with the mandatory-auth code (tag `fix15`) and started
+the app against the migrated ledger: clean boot, all 16 events replayed
+in the new order, internal knowledge-graph health check passed, and a
+real HTTP login against the live instance returned the correct admin
+identity - the full stack verified working end-to-end, not just
+"container reports healthy."
+
+**A process note, twice in one segment**: the JVM running `athens-cli`
+(a host-side client talking to the Dockerized Fluree server over the
+network, not something running inside Fluree's own container - worth
+being precise about, since it wasn't obvious from the outside) needs
+Java 17 for the same long-documented `fluree/db`-via-Netty reason as
+this session's earlier Fluree work, but that requirement had never been
+encoded anywhere `athens-cli` itself was invoked from - only in
+one-off rehearsal/verification scripts. Rediscovering and manually
+exporting `JAVA17_HOME` by hand each time it was needed was flagged
+directly as wasted effort ("the java thing should be set by some
+script"). Fixed for real: `scripts/athens-cli.sh` wraps the tool and
+applies it automatically, wired into `package.json`'s
+`cli:save`/`cli:load`/`cli:recover` so this is now automatic infrastructure,
+not tribal knowledge. Separately, a cosmetic Netty/JPMS warning
+(`PlatformDependent0` failing to reach `jdk.internal.misc.Unsafe`)
+appeared under *both* JDK 17 and JDK 25 without affecting correctness -
+checked Netty's own issue tracker before assuming a newer Netty would
+fix it (it wouldn't: near-identical open reports span Java 9 through
+Java 24, this is an ongoing JDK-vs-Netty tension with no resolved
+version) and applied the maintainer-recommended fix
+(`--add-opens java.base/jdk.internal.misc=ALL-UNNAMED`) globally in
+`deps.edn` instead of chasing a dependency bump that wouldn't have
+helped.
