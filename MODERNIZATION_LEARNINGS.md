@@ -2339,3 +2339,92 @@ version) and applied the maintainer-recommended fix
 (`--add-opens java.base/jdk.internal.misc=ALL-UNNAMED`) globally in
 `deps.edn` instead of chasing a dependency bump that wouldn't have
 helped.
+
+## Feature-level adoption of real identity - mentions, comments, tasks, reactions
+
+Direct continuation of the identity-architecture work above. Mandatory
+auth and the live migration closed the *foundation* - every write is now
+durably attributed to a real account - but nothing yet *used* that for
+anything: mentions still matched a hardcoded 5-name list, comments still
+had no server-side authorization, task assignment was still free text
+with no connection to any account, and Reactions still keyed on presence
+usernames. The user's instruction, once the earlier assessment confirmed
+the gap: "complete it."
+
+**The blocking discovery that reshaped the plan**: mentions and task
+assignment both need one user to reference *another* user by name. The
+only existing way to list accounts, `/api/admin/users`, is admin-only
+(`web/admin.clj`'s `wrap-require-admin`) - a regular member had no way to
+even see the list of other members. Building the mention/assignee
+features on top of that route would have meant either making them
+admin-only (bad UX) or accidentally exposing admin-only data (email,
+invite tokens, status) to every member. Fixed properly, not worked
+around: a new, narrower `web/users.clj` route
+(`GET /api/users`, `:user/uid` + `:user/display-name` only, active
+accounts only) gated by a new `wrap-require-user` (any authenticated
+account, not just admin) - factored `web.auth/active-session-user` out
+of `web.admin`'s `current-admin` so this "resolve session -> look up ->
+check :active" logic, duplicated before, now exists in exactly one
+place, shared by both admin and non-admin gates.
+
+**Mentions**: `comments/core.cljs`'s hardcoded `athens-users` list became
+a `defn` reading the new directory reactively - `get-all-mentions` and
+everything downstream (thread membership, notification routing) needed
+no changes at all, since they already just consumed a vector of
+`"[[@Name]]"` strings; only the *source* of that vector was ever broken.
+
+**Comments got real, tested server-side authorization** - the first
+actual enforcement this session's identity work made possible, not just
+documented as an accepted gap. `web.datascript/authorized?` rejects a
+`:block/save`/`:block/remove` targeting an existing comment whose
+recorded author (`:block/create`'s `:event/user`) resolves to a
+*different* account than the sender - looked up via the same
+`common-db/get-entity-type` helper already used elsewhere for exactly
+this "what kind of block is this" check, not new query machinery. Six
+new tests, including two that matter more than they look: a different
+account can freely edit an *ordinary* (non-comment) block, proving the
+check doesn't overreach into a general ACL system, and a comment with no
+recorded author at all (pre-migration/legacy content) stays editable by
+anyone rather than retroactively locking out content the migration
+couldn't attribute.
+
+**Tasks**: `:task/assignee` moved from a raw textarea (anyone could type
+any string, connected to no real account or even a real person) to a
+picker against the directory, mirroring `task-priority-view`'s existing
+`Select` pattern already sitting right next to it in the same file
+rather than inventing a new UI idiom. Storage format is unchanged - still
+a `[[@DisplayName]]` page-ref, the same convention `@mentions` already
+use - only the input mechanism changed, so nothing downstream (task
+list filtering, "assigned to me") needed touching.
+
+**Reactions**: `toggle-reaction`'s `user-id` became the real `:user/uid`
+(client reads it from `:auth/current-user` - which required a small,
+easy-to-miss fix: `login-response`/`session-handler` in `web/auth.clj`
+never actually put `:user/uid` in their response bodies, so the client
+had no way to know its own account's uid at all until this). That
+surfaced a real UX regression risk flagged back when Reactions was first
+planned: `Reactions.tsx`'s tooltip renders `formatList(users)` directly -
+switching the identity value from a readable presence username to an
+opaque uid would have shown raw uid strings to viewers. Fixed by having
+`reactions.cljs`'s `props->reactions` resolve each stored uid to a
+display name via the same directory and pass a parallel `DisplayName[]`
+array alongside the identity array, rather than only fixing the identity
+and leaving the display broken.
+
+**What's deliberately still open, precisely why documented in code, not
+just here**: comments got real op-level authorization because a comment
+op is a plain top-level `:block/save`/`:block/remove` targeting a block
+tagged `:entity/type "[[athens/comment]]"` - cheap to detect. Reactions
+don't have either property: `toggle-reaction` dispatches through
+`:graph/update-in`, which wraps the actual save/remove inside a
+`:composite/consequence`, so `authorized?`'s current top-level-only check
+never sees it, and a reaction leaf node carries no `:entity/type` marker
+to recognize by content-type at all - it would need to be recognized by
+*path shape* (`:reactions -> emoji -> user-id`) instead. Real, separate
+work (unwrapping composite ops generally, or a path-shape-aware check),
+not attempted here - `reactions.cljs`'s permission-model comment and
+`REACTIONS_GRADUATION_PLAN.md` both spell out the exact reason so it
+isn't mistaken for an oversight later.
+
+Verified: clj-kondo clean across `src`+`test`, 174 JVM tests (6 new),
+`tsc --noEmit` clean, shadow-cljs build clean, 13/13 e2e.
