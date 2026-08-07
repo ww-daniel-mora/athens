@@ -16,8 +16,8 @@
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common.logging             :as log]
-    [athens.self-hosted.web.api        :as api]
     [athens.self-hosted.web.auth       :as web.auth]
+    [athens.self-hosted.web.datascript :as web.datascript]
     [clojure.data.json                 :as json]
     [compojure.core                    :as compojure]
     [org.httpkit.client                :as http]
@@ -62,7 +62,7 @@
       (let [evt (-> (atomic-graph-ops/make-user-complete-invite-oidc-op
                       (:user/invite-token invited) display-name issuer subject)
                     common-events/build-atomic-event)]
-        (when (api/process-event! datascript fluree config evt)
+        (when (web.datascript/process-event! datascript fluree config evt)
           (web.auth/user-by @conn :user/uid (:user/uid invited))))
 
       :else

@@ -13,8 +13,8 @@
 
 (t/deftest version
   (let [conn (common-db/create-conn)]
-    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4}))
-    (t/is (= (common-db/version conn) 4))))
+    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4 5}))
+    (t/is (= (common-db/version conn) 5))))
 
 
 (t/deftest migrate-conn
@@ -25,9 +25,10 @@
                     common-db/v1-schema
                     common-db/v2-schema
                     common-db/v3-schema
-                    common-db/v4-schema)))
+                    common-db/v4-schema
+                    common-db/v5-schema)))
     (t/is (= (common-db/db-versions @conn)
-             #{0 1 2 3 4}))))
+             #{0 1 2 3 4 5}))))
 
 
 (t/deftest reset-conn
@@ -47,9 +48,10 @@
                     common-db/v1-schema
                     common-db/v2-schema
                     common-db/v3-schema
-                    common-db/v4-schema)))
+                    common-db/v4-schema
+                    common-db/v5-schema)))
     (t/is (= (common-db/db-versions @new-conn)
-             #{0 1 2 3 4}))
+             #{0 1 2 3 4 5}))
     (t/is (= (d/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))))
 
 
@@ -355,22 +357,22 @@
                  :block/order  0,
                  :block/string "two",
                  :block/uid    "uid2",
-                 :db/id        10}],
+                 :db/id        11}],
                :block/key    #:node{:title "key"},
                :block/open   true,
                :block/string "one",
                :block/uid    "uid1",
-               :db/id        9,
+               :db/id        10,
                :block/_property-of
                [{:block/key    #:node{:title "another-key"},
                  :block/open   true,
                  :block/string "three",
                  :block/uid    "uid3",
-                 :db/id        12}],
+                 :db/id        13}],
                :block/properties
                {"another-key"
                 {:block/key    #:node{:title "another-key"},
                  :block/open   true,
                  :block/string "three",
                  :block/uid    "uid3",
-                 :db/id        12}}}}))))
+                 :db/id        13}}}}))))

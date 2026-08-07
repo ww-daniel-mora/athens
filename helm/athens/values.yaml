@@ -17,17 +17,8 @@ athens:
   # (`CONFIG_EDN=${CONFIG_EDN:-{}}`). Leave blank to use the chart's computed
   # default (http port + the in-cluster fluree Service address, see
   # templates/_helpers.tpl's athens.configEdn) - set explicitly here only to
-  # override it, e.g. to add a password inline (prefer existingSecret below
-  # instead) or other CONFIG_EDN keys not covered by chart defaults.
+  # override it, e.g. other CONFIG_EDN keys not covered by chart defaults.
   configEdn: ""
-
-  # If set, read the self-hosted password from an existing Secret instead of
-  # inlining it into values.yaml/configEdn. Key must contain a bare password
-  # string (not an EDN map) - interpolated into CONFIG_EDN via $(ATHENS_PASSWORD)
-  # shell-style env var expansion, same mechanism Kubernetes already supports
-  # for container command/args.
-  existingSecret: ""
-  existingSecretPasswordKey: password
 
   service:
     type: ClusterIP

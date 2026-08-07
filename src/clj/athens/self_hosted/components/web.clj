@@ -61,7 +61,7 @@
     :else
     (if-let [result (cond
                       (contains? presence/supported-event-types type)
-                      (presence/presence-handler (:conn datascript) (-> config :config :password) channel http-session data)
+                      (presence/presence-handler (:conn datascript) channel http-session data)
 
                       (= :op/atomic type)
                       (datascript/atomic-op-handler datascript fluree config channel data)
@@ -246,10 +246,9 @@
       (do
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
-      (let [;; select only the fields we care about, and redact the password from the config before printing it
-            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl :password]))
-            printable-config' (update printable-config :password #(if (string? %) "<redacted>" %))]
-        (log/info "Starting WebServer with config:" (pr-str printable-config'))
+      (let [;; select only the fields we care about for the startup log
+            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl]))]
+        (log/info "Starting WebServer with config:" (pr-str printable-config))
         (assoc component :httpkit
                (http/run-server (make-handler datascript fluree config metrics oidc)
                                 (-> config :config :http))))))

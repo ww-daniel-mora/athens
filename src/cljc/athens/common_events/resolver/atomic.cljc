@@ -368,12 +368,18 @@
 
 
 (defn resolve-event-tx
-  [{:event/keys [id create-time presence-id]}]
+  [{:event/keys [id create-time presence-id user-uid]}]
   (let [uid (str id)
         ref [:event/uid uid]
         tx [(merge {:event/uid uid}
                    (when create-time {:event/time {:time/ts create-time}})
-                   (when presence-id {:event/auth {:presence/id presence-id}}))]]
+                   (when presence-id {:event/auth {:presence/id presence-id}})
+                   ;; A lookup-ref *value* ([:user/uid uid]), not a nested entity map -
+                   ;; :user/uid is :db.unique/identity, so asserting it as a bare attribute
+                   ;; here (the way :event/auth's :presence/id is handled above) would
+                   ;; upsert-merge this event-ref entity into the real account entity
+                   ;; instead of referencing it. See common_db.cljc's v5-schema comment.
+                   (when user-uid {:event/user [:user/uid user-uid]}))]]
     [tx ref]))
 
 

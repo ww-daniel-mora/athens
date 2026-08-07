@@ -94,6 +94,20 @@
                         :db/valueType   :db.type/ref}})
 
 
+(def v5-schema
+  {;; A ref to the real, already-existing account entity (via a
+   ;; [:user/uid uid] lookup-ref value) that authored an event - separate
+   ;; from :event/auth's :presence/id-keyed entity rather than adding
+   ;; :user/uid onto it directly, since :user/uid is :db.unique/identity:
+   ;; asserting it as a bare attribute on a fresh :event/auth entity would
+   ;; upsert-merge that entity into the real account entity instead of
+   ;; referencing it. Mandatory for every new event once accounts became
+   ;; mandatory (see docs/AUTH_DESIGN.md); absent on events from before
+   ;; that migration.
+   :event/user {:db/cardinality :db.cardinality/one
+               :db/valueType   :db.type/ref}})
+
+
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
@@ -152,7 +166,8 @@
    [3 (fn [conn]
         (transact-schema! conn v3-schema)
         (migrate-v2-time-to-v3-time conn))]
-   [4 #(transact-schema! % v4-schema)]])
+   [4 #(transact-schema! % v4-schema)]
+   [5 #(transact-schema! % v5-schema)]])
 
 
 (defn migrate-conn!

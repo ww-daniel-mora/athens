@@ -5,12 +5,11 @@
     [athens.common-events.bfs :as bfs]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.common-events.schema :as schema]
     [athens.common.utils :as utils]
     [athens.dates :as dates]
-    [athens.self-hosted.clients :as clients]
+    [athens.self-hosted.auth :as auth]
+    [athens.self-hosted.web.auth :as web.auth]
     [athens.self-hosted.web.datascript :as web.datascript]
-    [clojure.string :as str]
     [compojure.core :as c]
     [datascript.core :as d]
     [ring.middleware.basic-authentication :as basic-auth]))
@@ -153,17 +152,9 @@
   (common-events/add-presence event presence-id))
 
 
-(defn process-event!
-  [datascript fluree config evt]
-  (when-not (schema/valid-event? evt)
-    (throw (ex-info "Invalid event" {:event   evt
-                                     :explain (schema/explain-event evt)})))
-  (when (->> evt
-             (web.datascript/exec! datascript fluree config)
-             :event/status
-             (= :accepted))
-    (clients/broadcast! evt)
-    evt))
+(defn add-user-uid
+  [user-uid event]
+  (common-events/add-user-uid event user-uid))
 
 
 ;; Routes
@@ -180,14 +171,19 @@
   x)
 
 
-;; Username is always required non-empty
 (defn authenticated?
-  [config-pw username pw]
-  (if (and (not (str/blank? username))
-           (or (not config-pw)
-               (= pw config-pw)))
-    {:presence-id username}
-    false))
+  "Basic-auth username/password are checked against a real, active,
+  password-auth-method account - there is no shared-instance-password
+  fallback (accounts are mandatory, see docs/AUTH_DESIGN.md). Returns the
+  resolved user entity (truthy, used downstream to identify the write) or
+  nil/false, per ring-basic-authentication's contract."
+  [conn email password]
+  (let [user (web.auth/user-by @conn :user/email email)]
+    (when (and user
+               (= :active (:user/status user))
+               (= :password (:user/auth-method user))
+               (auth/valid-password? password (:user/password-hash user)))
+      user)))
 
 
 (defn make-routes
@@ -196,8 +192,7 @@
   why a locally-wrapped route group here would break it for every other
   route group compojure/routes falls through to first."
   [datascript fluree config]
-  (let [conn (:conn datascript)
-        config-pw (-> config :config :password)]
+  (let [conn (:conn datascript)]
     (if-not (-> config :config :feature-flags :api)
       (c/routes)
       (->
@@ -213,23 +208,24 @@
 
             (c/POST
               "/write" {{:keys [path relation data]} :body-params
-                        {:keys [presence-id]}        :basic-authentication}
+                        user                          :basic-authentication}
               (->> (write-in-path-evt conn path relation data)
-                   (add-presence-id presence-id)
-                   (process-event! datascript fluree config)
+                   (add-presence-id (:user/display-name user))
+                   (add-user-uid (:user/uid user))
+                   (web.datascript/process-event! datascript fluree config)
                    (ret-first path)
                    (read-path conn)
                    ok))))
-        (basic-auth/wrap-basic-authentication (partial authenticated? config-pw))))))
+        (basic-auth/wrap-basic-authentication (partial authenticated? conn))))))
 
 
 ;; Examples with curl
 
 ;; - auth
-;; Uses https://en.wikipedia.org/wiki/Basic_access_authentication
-;; Username is always needed even if server has no password.
-;;   curl -u presence-name:server-password ...
-;;   curl -u api-test: ...
+;; Uses https://en.wikipedia.org/wiki/Basic_access_authentication, checked
+;; against a real, active, password-auth-method account - not a shared
+;; instance password. Username is the account's email.
+;;   curl -u you@example.com:your-account-password ...
 ;; Remember to use base64 encoding when not using curl https://stackoverflow.com/a/60505090/2116927
 
 ;; - content negotiation
@@ -240,15 +236,15 @@
 ;;   curl -H "Content-Type: application/edn" -H "Accept: application/edn" ...
 
 ;; - read page "page", in edn and in json
-;; curl -u api-test: -H "Content-Type: application/edn" -H "Accept: application/edn" localhost:3010/api/path/read -X POST -d '{:path [{:page/title "page"}]}'
-;; curl -u api-test: -H "Content-Type: application/json" localhost:3010/api/path/read -X POST -d '{"path":[{"page/title":"page"}]}'
+;; curl -u you@example.com:your-account-password -H "Content-Type: application/edn" -H "Accept: application/edn" localhost:3010/api/path/read -X POST -d '{:path [{:page/title "page"}]}'
+;; curl -u you@example.com:your-account-password -H "Content-Type: application/json" localhost:3010/api/path/read -X POST -d '{"path":[{"page/title":"page"}]}'
 
 ;; - write blocks to page
 ;; curl -X POST localhost:3010/api/path/write -d '{:path [{:page/title "page"}] :data [{:block/string "one" :block/children [{:block/string "two"}]}]}'
 ;; curl -X POST localhost:3010/api/path/write -d '{"path":[{"page/title":"page"}], "data":[{"block/string":"one", "block/children":[{"block/string":"two"}]}]}'
 
 ;; Assume examples below have encoding and auth included like the EDN example above
-;; curl -u api-test: -H "Content-Type: application/edn" -H "Accept: application/edn" ...
+;; curl -u you@example.com:your-account-password -H "Content-Type: application/edn" -H "Accept: application/edn" ...
 
 ;; - read todays page
 ;; curl localhost:3010/api/path/read -X POST -d '{:path [{:page/query "@today"}]}'

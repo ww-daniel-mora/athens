@@ -35,7 +35,7 @@
 
 (deftest config-merge-precedence
   (testing "CONFIG_EDN overrides config, which overrides default-config"
-    (let [default-config {:http {:port 3010} :in-memory? false :password nil}
+    (let [default-config {:http {:port 3010} :in-memory? false :nrepl nil}
           config         {:in-memory? true}
           config-edn     {:http {:port 4000}}
           merged         (cfg/merge-maps default-config config config-edn)]
@@ -44,7 +44,7 @@
       ;; config (with no config-edn override) wins over default for :in-memory?.
       (is (true? (:in-memory? merged)))
       ;; Untouched default keys are preserved.
-      (is (nil? (:password merged)))))
+      (is (nil? (:nrepl merged)))))
 
   (testing "deep-merges nested maps rather than replacing them wholesale"
     (let [default-config {:fluree {:servers ["http://fluree:8090"]} :http {:port 3010}}

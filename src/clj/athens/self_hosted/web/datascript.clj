@@ -2,6 +2,7 @@
   (:require
     [athens.common-events                  :as common-events]
     [athens.common-events.resolver.atomic  :as atomic-resolver]
+    [athens.common-events.schema           :as schema]
     [athens.common.logging                 :as log]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
@@ -63,9 +64,15 @@
 
 
 (defn atomic-op-handler
+  "Stamps the connection's own server-resolved :user/uid onto the event
+  before exec! - never the client's, and never anything client-supplied.
+  Every registered client session has one (accounts are mandatory as of
+  presence.clj's hello-handler; see docs/AUTH_DESIGN.md), so this is
+  always present, not a best-effort annotation."
   [datascript fluree config channel {:event/keys [id op] :as event}]
-  (let [username          (clients/get-client-username channel)
-        {:op/keys [type]} op]
+  (let [{:keys [username user/uid]} (clients/get-client-session channel)
+        {:op/keys [type]}           op
+        event                       (common-events/add-user-uid event uid)]
     (log/debug "username:" username
                "event-id:" id
                "-> Received Atomic Op Type:" (pr-str type))
@@ -74,3 +81,22 @@
       (common-events/build-event-rejected id
                                           (str "Under development event: " type)
                                           {:unsuported-type type}))))
+
+
+(defn process-event!
+  "Validates, execs, and (on success) broadcasts a server-constructed
+  event to all connected clients - the shared path for every non-WS
+  event source (REST /api/path/write, admin routes, auth/invite
+  completion, OIDC login). Moved here from web.api so that namespace can
+  depend on web.auth (for real-account authentication) without a cycle -
+  web.auth itself needs this function for invite-completion/login."
+  [datascript fluree config evt]
+  (when-not (schema/valid-event? evt)
+    (throw (ex-info "Invalid event" {:event   evt
+                                     :explain (schema/explain-event evt)})))
+  (when (->> evt
+             (exec! datascript fluree config)
+             :event/status
+             (= :accepted))
+    (clients/broadcast! evt)
+    evt))

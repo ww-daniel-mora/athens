@@ -53,13 +53,6 @@ spec:
               containerPort: {{ .Values.athens.service.port }}
               protocol: TCP
           env:
-            {{- if .Values.athens.existingSecret }}
-            - name: ATHENS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.athens.existingSecret }}
-                  key: {{ .Values.athens.existingSecretPasswordKey }}
-            {{- end }}
             - name: CONFIG_EDN
               value: {{ include "athens.configEdn" . | quote }}
           {{- with .Values.athens.resources }}

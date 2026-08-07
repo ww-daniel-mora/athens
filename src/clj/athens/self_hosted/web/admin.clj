@@ -8,8 +8,8 @@
   (:require
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
-    [athens.self-hosted.web.api        :as api]
     [athens.self-hosted.web.auth       :as web.auth]
+    [athens.self-hosted.web.datascript :as web.datascript]
     [compojure.core                    :as c]
     [datascript.core                   :as d]))
 
@@ -51,7 +51,7 @@
   [datascript fluree config {:keys [session] {:keys [email role]} :body-params}]
   (let [op  (atomic-graph-ops/make-user-invite-op email (keyword role) (:user/uid session))
         evt (common-events/build-atomic-event op)]
-    (if (api/process-event! datascript fluree config evt)
+    (if (web.datascript/process-event! datascript fluree config evt)
       {:status 200 :body {:ok true}}
       {:status 400 :body {:error "Could not create invite - email may already be in use."}})))
 
@@ -60,7 +60,7 @@
   [datascript fluree config {{:keys [uid]} :params {:keys [role]} :body-params}]
   (let [op  (atomic-graph-ops/make-user-update-role-op uid (keyword role))
         evt (common-events/build-atomic-event op)]
-    (if (api/process-event! datascript fluree config evt)
+    (if (web.datascript/process-event! datascript fluree config evt)
       {:status 200 :body {:ok true}}
       {:status 400 :body {:error "Could not update role - user not found."}})))
 
@@ -69,7 +69,7 @@
   [datascript fluree config {{:keys [uid]} :params}]
   (let [op  (atomic-graph-ops/make-user-revoke-op uid)
         evt (common-events/build-atomic-event op)]
-    (if (api/process-event! datascript fluree config evt)
+    (if (web.datascript/process-event! datascript fluree config evt)
       {:status 200 :body {:ok true}}
       {:status 400 :body {:error "Could not revoke - user not found."}})))
 

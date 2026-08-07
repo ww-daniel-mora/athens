@@ -3,6 +3,5 @@
  :fluree     {:servers ["http://fluree:8090"]}
  :datascript {:persist-base-path "/srv/athens/datascript/persist/"}
  :in-memory? false
- ;; :password   "SuchWow"
  ;; :nrepl      {:port 8877}
  }

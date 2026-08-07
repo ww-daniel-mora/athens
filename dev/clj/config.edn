@@ -1,5 +1,4 @@
-{;; :password   "SuchWow"
- ;; :in-memory? true - also requires the ATHENS_DEBUG=true env var to take effect
+{;; :in-memory? true - also requires the ATHENS_DEBUG=true env var to take effect
  :fluree        {:servers ["http://localhost:8090"]}
  :datascript    {:persist-base-path "./athens-data/datascript/persist/"}
  :nrepl         {:port 8877}

@@ -38,7 +38,17 @@
                  event-type-presence-client
                  event-type-atomic]]
    [:event/create-time {:optional true} int?]
-   [:event/presence-id {:optional true} string?]])
+   [:event/presence-id {:optional true} string?]
+   ;; Optional here for the same reason :event/presence-id is: this schema
+   ;; validates the event as received over the wire, before the server has
+   ;; stamped the sender's real identity onto it (see
+   ;; web.datascript/atomic-op-handler and web.api/add-user-uid) - a client
+   ;; never sets this itself. In practice it's always present on a
+   ;; persisted/transacted :op/atomic event once accounts became mandatory
+   ;; (see docs/AUTH_DESIGN.md), just not enforceable at this validation
+   ;; point without also splitting wire-schema from persisted-schema, which
+   ;; is a bigger change than this one.
+   [:event/user-uid {:optional true} string?]])
 
 
 (def event-common-server

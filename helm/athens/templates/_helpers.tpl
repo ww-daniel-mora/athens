@@ -74,6 +74,6 @@ sets by default.
 {{ .Values.athens.configEdn }}
 {{- else -}}
 {{- $flureeURL := printf "http://%s:%d" (include "athens.fluree.fullname" .) (int .Values.fluree.service.port) -}}
-{{- printf "{:http {:port %d} :fluree {:servers [\"%s\"]}%s}" (int .Values.athens.service.port) $flureeURL (ternary " :password \"$(ATHENS_PASSWORD)\"" "" (ne .Values.athens.existingSecret "")) -}}
+{{- printf "{:http {:port %d} :fluree {:servers [\"%s\"]}}" (int .Values.athens.service.port) $flureeURL -}}
 {{- end -}}
 {{- end }}

@@ -2,14 +2,17 @@
   "Password-based login and invite-completion routes. See docs/AUTH_DESIGN.md.
   Unlike web.api's /api/path/* routes, these are always on (not feature-
   flagged) and unauthenticated by design - they're how a session gets
-  established in the first place."
+  established in the first place. web.api itself depends on this
+  namespace (for user-by, to authenticate its own requests against real
+  accounts) - this namespace depends on web.datascript instead of
+  web.api for process-event! to avoid a require cycle."
   (:require
     [athens.common-db                  :as common-db]
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common.logging             :as log]
     [athens.self-hosted.auth           :as auth]
-    [athens.self-hosted.web.api        :as api]
+    [athens.self-hosted.web.datascript :as web.datascript]
     [compojure.core                    :as c]
     [datascript.core                   :as d]))
 
@@ -63,7 +66,7 @@
             evt  (-> (atomic-graph-ops/make-user-complete-invite-password-op
                        invite-token display-name (auth/hash-password password))
                      common-events/build-atomic-event)]
-        (if (api/process-event! datascript fluree config evt)
+        (if (web.datascript/process-event! datascript fluree config evt)
           (login-response (user-by @conn :user/uid uid))
           {:status 400
            :body   {:error "Could not complete invite."}})))))
@@ -112,13 +115,13 @@
        :body   {:error "An account already exists - bootstrap is only available on a fresh instance."}}
       (let [invite-evt (common-events/build-atomic-event
                           (atomic-graph-ops/make-user-invite-op email :admin nil))]
-        (if-not (api/process-event! datascript fluree config invite-evt)
+        (if-not (web.datascript/process-event! datascript fluree config invite-evt)
           {:status 400 :body {:error "Could not create the first account."}}
           (let [token        (:user/invite-token (user-by @conn :user/email email))
                 complete-evt (common-events/build-atomic-event
                                (atomic-graph-ops/make-user-complete-invite-password-op
                                  token display-name (auth/hash-password password)))]
-            (if (api/process-event! datascript fluree config complete-evt)
+            (if (web.datascript/process-event! datascript fluree config complete-evt)
               (login-response (user-by @conn :user/email email))
               {:status 400 :body {:error "Could not complete the first account."}})))))))
 

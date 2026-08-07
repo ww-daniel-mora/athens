@@ -4,7 +4,6 @@
     [athens.common.logging      :as log]
     [athens.self-hosted.clients  :as clients]
     [athens.self-hosted.web.auth :as web.auth]
-    [clojure.string              :as str]
     [datascript.core             :as d]))
 
 
@@ -18,9 +17,10 @@
   established at WS upgrade time (see web.clj's make-websocket-handler),
   re-checked live against conn rather than trusted from the session
   alone, so a revoked account loses access immediately instead of
-  waiting for the session to expire. Returns nil for anonymous/legacy
-  connections (no session, or no login has happened yet) - those keep
-  going through the shared-password check below, unchanged."
+  waiting for the session to expire. Returns nil when there's no
+  resolvable, active account - callers must treat that as a hard
+  rejection, not a fallback to anonymous access. See docs/AUTH_DESIGN.md:
+  accounts are mandatory, not optional."
   [conn http-session]
   (when-let [uid (:user/uid http-session)]
     (let [user (web.auth/user-by @conn :user/uid uid)]
@@ -28,13 +28,15 @@
         user))))
 
 
-(defn- valid-password
+(defn- valid-session
   [conn channel id {:keys [session-intro]} session-user]
-  (let [username   (or (:user/display-name session-user) (:username session-intro))
+  (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
-        session    (cond-> (assoc session-intro :username username :session-id session-id)
-                     session-user (assoc :user/uid  (:user/uid session-user)
-                                         :user/role (:user/role session-user)))]
+        session    (assoc session-intro
+                          :username   username
+                          :session-id session-id
+                          :user/uid   (:user/uid session-user)
+                          :user/role  (:user/role session-user))]
     (log/info "New Client Intro:" session)
     (clients/add-client! channel session)
     (clients/send! channel (common-events/build-presence-session-id-event session-id))
@@ -52,29 +54,24 @@
     (common-events/build-event-accepted id)))
 
 
-(defn- invalid-password
+(defn- unauthenticated
   [channel id {:keys [username]}]
-  (log/warn channel "Invalid password in hello for username:" username)
+  (log/warn channel "Rejected hello with no resolvable account for username:" username)
   (common-events/build-event-rejected id
                                       "You shall not pass"
-                                      {:password-error :invalid-password}))
+                                      {:auth-error :not-authenticated}))
 
 
 (defn hello-handler
-  "A resolved, active account from the HTTP session (see
-  resolve-session-user) is trusted outright - the client already proved
-  its identity via /auth/login or the OIDC flow, so the legacy
-  shared-password check is skipped for it. Without one (no session, or
-  the deployment hasn't set up accounts at all), falls back to today's
-  shared-password + client-supplied-username behaviour unchanged."
-  [conn server-password channel http-session {:event/keys [id args]}]
-  (let [{:keys [password]} args
-        session-user       (resolve-session-user conn http-session)]
-    (if (or session-user
-            (str/blank? server-password)
-            (= server-password password))
-      (valid-password conn channel id args session-user)
-      (invalid-password channel id args))))
+  "Accounts are mandatory - a connecting client must already have proved
+  its identity via /auth/login or the OIDC flow (see resolve-session-user)
+  before its :presence/hello is accepted. There is no shared-password or
+  anonymous fallback; a client with no resolvable, active account is
+  rejected outright."
+  [conn channel http-session {:event/keys [id args]}]
+  (if-let [session-user (resolve-session-user conn http-session)]
+    (valid-session conn channel id args session-user)
+    (unauthenticated channel id args)))
 
 
 (defn update-handler
@@ -95,8 +92,8 @@
 
 
 (defn presence-handler
-  [conn server-password channel http-session {:event/keys [type] :as event}]
+  [conn channel http-session {:event/keys [type] :as event}]
   (condp = type
-    :presence/hello  (hello-handler conn server-password channel http-session event)
+    :presence/hello  (hello-handler conn channel http-session event)
     ;; presence/goodbye is called on client close.
     :presence/update (update-handler channel event)))

@@ -39,21 +39,6 @@ tests:
           path: spec.template.spec.containers[0].env[0].value
           pattern: 'fluree \{:servers \["http://RELEASE-NAME-athens-fluree:8090"\]\}'
 
-  - it: adds ATHENS_PASSWORD from an existingSecret when set, before CONFIG_EDN
-    template: deployment.yaml
-    set:
-      athens.existingSecret: my-athens-secret
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].env[0].name
-          value: ATHENS_PASSWORD
-      - equal:
-          path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
-          value: my-athens-secret
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[1].value
-          pattern: ':password "\$\(ATHENS_PASSWORD\)"'
-
   - it: creates the fluree deployment with default values
     template: deployment-fluree.yaml
     asserts:

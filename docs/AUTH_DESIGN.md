@@ -1,10 +1,34 @@
-# User accounts, admin, and invites (scoping only — not implemented this pass)
+# User accounts, admin, and invites
 
-> Written 2026-07-31. Design/scoping document — nothing here is coded.
+> Written 2026-07-31 as a scoping-only design doc ("nothing here is coded").
 > Supersedes `docs/OIDC_DESIGN.md`: OIDC turned out to be one of two auth
 > *methods* feeding a bigger, necessary piece — real user accounts and an
 > admin/invite system — not a standalone feature. That doc's OIDC-specific
 > research (library choice, flow) is carried forward here, not redone.
+>
+> **Update, same modernization effort, after this doc's own scope**:
+> accounts + admin/invite (data model, password login, OIDC, admin routes,
+> WS identity handoff, frontend UI) shipped as described below on
+> 2026-07-31, but *optionally* — a legacy shared-instance-password/
+> anonymous fallback stayed in place, and the "Enforcement architecture"
+> section below was written but never actually implemented (the code
+> matched its own predicted gap exactly: `atomic-op-handler` never got the
+> admin-role check this doc anticipated it would need, and never received
+> `http-session` at all). A follow-up pass (breaking change, deliberately
+> accepted) closed that: accounts are now **mandatory**, not optional -
+> `presence.clj`'s `hello-handler` rejects any connection without a
+> resolved, active account outright, `web/api.clj`'s REST auth now checks
+> real accounts instead of a shared password, and every `:op/atomic` event
+> is stamped with the sender's real `:user/uid` (via a new `:event/user`
+> ref, `common_db.cljc`'s `v5-schema` — kept separate from `:event/auth`'s
+> existing `:presence/id` entity since `:user/uid` is
+> `:db.unique/identity`, so asserting it as a bare attribute there would
+> upsert-merge into the real account entity instead of referencing it).
+> This closes the audit-trail half of the "Enforcement architecture"
+> section's gap; the self-referential-authorization half (e.g. "only you
+> can edit your own comment", server-side) is still unimplemented, now
+> tracked as later phases of the same identity-architecture plan rather
+> than deferred indefinitely.
 
 ## Why this is bigger than "add OIDC"
 
@@ -144,39 +168,36 @@ specifically, but isn't the v1 default.
 
 ## Enforcement architecture
 
-Confirmed exact hook points by reading the current call chains (not
-guessed):
+Written as a plan, before any of it was implemented; updated below to
+reflect what's actually true now.
 
-- **All writes, one choke point**: `web/datascript.clj`'s
-  `atomic-op-handler` already destructures both `username` (the calling
-  client's identity) and `op` (the full op, including `:op/args`) before
-  dispatching to `exec!` — and it's reached from *both* the WebSocket
-  `:op/atomic` path and the HTTP `/api/path/write` path (via
-  `process-event!` in `api.clj`). This is the one place a
-  `:user/invite`/`:user/update-role`/`:user/revoke` op needs an admin-role
-  check — `(when (= :admin (user-role username)) ...)` — before it reaches
-  `exec!`. Regular content ops (`:block/*`, `:page/*`) need no new check
-  here; that's unchanged from today.
-- **HTTP routes**: `web/api.clj`'s `/write` route already resolves
-  `:presence-id` into scope (destructured at line 213, currently only used
-  to stamp the outgoing event) — trivial to also use it for an admin check
-  on new `/api/admin/*` routes. `/read` doesn't currently pull
-  `:basic-authentication` into scope at all; would need that added the same
-  way `/write` already does it.
-- **WebSocket handshake**: same architectural note as the OIDC-only doc —
-  `:presence/hello` currently trusts a client-supplied username+password
-  pair with no real identity behind it. This needs to become "read the
-  already-established HTTP session" (set by `/auth/login` or the OIDC
-  callback) instead, which means threading the Ring `request` through to
-  `web.clj`'s `make-websocket-handler`/`close-handler` (not currently
-  available at that layer) so the WS upgrade can see the session cookie.
-  This is real, non-trivial plumbing — flagged the same way in the prior
-  doc, still true here.
-- **Content reads/writes stay permission-equivalent to today**: any
-  authenticated (non-revoked) user gets the same full graph access
-  everyone gets now. No changes needed to `common_db.cljc`'s read functions
-  or to `broadcast!`'s unconditional fan-out — this design deliberately
-  doesn't touch that part of the architecture.
+- **WebSocket handshake — done.** `presence.clj`'s `hello-handler` now
+  requires `resolve-session-user` to return a real, active account;
+  there's no client-supplied username/password fallback left.
+  `make-websocket-handler`/`make-receive-handler` already threaded the
+  Ring session through to it (this doc originally flagged that plumbing
+  as still needed — it existed all along, just unused by `hello-handler`'s
+  old fallback branch).
+- **Admin routes — already existed, unaffected.** `web/admin.clj`'s
+  `wrap-require-admin` (added in the same original implementation pass)
+  already gates `:user/invite`/`:user/update-role`/`:user/revoke` via
+  `/api/admin/*` HTTP routes, not the `:op/atomic` WS path this section
+  originally proposed routing them through - so no change was needed here.
+- **All writes, one choke point — audit trail done, authorization not
+  yet.** `web/datascript.clj`'s `atomic-op-handler` now stamps every
+  `:op/atomic` event with the sender's real `:user/uid` (read from the
+  same per-channel session `clients.clj` already tracked, cached at
+  hello-time) before it reaches `exec!` - both the WebSocket path and,
+  via `web.api/add-user-uid`, the HTTP `/api/path/write` path. This durably
+  records *who* did something. It does **not** yet check *whether* they
+  were allowed to - e.g. nothing stops one account from editing/removing
+  another's comment or reaction. That's real, new authorization logic
+  (per-op-type rules), not wiring, and is a separate follow-up.
+- **Content reads/writes stay permission-equivalent to today.** Unchanged
+  from the original design: any authenticated (non-revoked) user gets the
+  same full graph access everyone gets now. `common_db.cljc`'s read
+  functions and `broadcast!`'s unconditional fan-out are untouched - per-page
+  ACLs remain the explicitly out-of-scope, much larger project noted above.
 
 ## What's still explicitly out of scope
 
@@ -189,12 +210,29 @@ guessed):
   email client, whatever), not sent by Athens itself. Adding transactional
   email is a separate, self-contained piece of infrastructure this doc
   doesn't assume.
-- Migrating existing deployments' shared `:password` config automatically —
-  worth a short migration note in the real implementation, not designed
-  here (existing self-hosted operators would need to complete the
-  first-admin bootstrap on upgrade, same as a fresh install).
+- Migrating existing deployments' shared `:password` config: resolved, not
+  deferred — that config key and every code path reading it were removed
+  outright (`presence.clj`'s hello fallback, `web/api.clj`'s Basic-auth
+  scheme, the Helm chart's `existingSecret`/`ATHENS_PASSWORD` wiring, and
+  the config defaults themselves). Existing self-hosted operators complete
+  the first-admin bootstrap on upgrade, same as a fresh install - there is
+  no longer a shared-password path to fall back to.
+- Migrating *historical content* written before accounts existed (comment
+  authors, task assignees, notification routing, block edit history - all
+  still keyed by the old self-reported presence username) to real
+  `:user/uid` attribution: a real, separately-tracked follow-up (export →
+  transform → replay into a fresh Fluree ledger, attributing everything
+  pre-migration to the bootstrap admin account per an explicit product
+  decision, not a fuzzy per-user reconciliation), not done as part of this
+  pass.
+- Server-side authorization of self-referential actions (only the real
+  author of a comment/reaction can edit/remove it) - the write path now
+  durably records who did what (`:event/user`), but nothing yet checks it
+  before allowing an edit/delete. A real, scoped follow-up once the above
+  data migration lands, not attempted here.
 
 ## Deliverable this pass
 
-This document only, superseding `docs/OIDC_DESIGN.md` (kept, not deleted,
-with a pointer added). Not implemented.
+Originally this document only, superseding `docs/OIDC_DESIGN.md` (kept, not
+deleted, with a pointer added) - see the update note at the top for what
+was actually implemented, and when.
