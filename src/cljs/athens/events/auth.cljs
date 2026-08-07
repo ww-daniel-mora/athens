@@ -86,10 +86,11 @@
 (rf/reg-event-fx
   :auth/session-checked
   (fn [{:keys [db]} [_ selected-db user]]
-    {:db       (-> db
-                  (assoc :auth/current-user (keywordize-user user))
-                  (assoc :auth/status :authenticated))
-     :dispatch [:remote/connect! selected-db]}))
+    {:db         (-> db
+                    (assoc :auth/current-user (keywordize-user user))
+                    (assoc :auth/status :authenticated))
+     :dispatch-n [[:remote/connect! selected-db]
+                  [:users/fetch-directory!]]}))
 
 
 (rf/reg-event-fx

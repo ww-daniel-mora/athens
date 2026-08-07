@@ -220,8 +220,15 @@
     ops))
 
 
-(def athens-users
-  ["[[@Stuart]]" "[[@Alex]]" "[[@Jeff]]" "[[@Filipe]]" "[[@Sid]]"])
+(defn athens-users
+  "[[@DisplayName]] for every active account in the user directory (see
+  athens.events.users - fetched once per session, covers every real
+  account, not a hardcoded guess). Accounts are mandatory as of this
+  session's identity work, so there's no anonymous/no-accounts-configured
+  mode to fall back to here."
+  []
+  (mapv #(str "[[@" (:user/display-name %) "]]")
+        @(rf/subscribe [:users/directory])))
 
 
 (defn get-all-mentions
@@ -230,7 +237,7 @@
     #(when (and (clojure.string/includes? block-string %)
                 (not (= exclude (common-db/strip-markup % "[[@" "]]"))))
        %)
-    athens-users))
+    (athens-users)))
 
 
 (defn add-mentioned-users-as-member-and-subscriber

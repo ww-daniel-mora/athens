@@ -444,7 +444,7 @@
          selected?                (rf/subscribe [::select-subs/selected? block-uid])
          selected-items           (rf/subscribe [::select-subs/items])
          feature-flags            (rf/subscribe [:feature-flags])
-         current-user             (rf/subscribe [:presence/current-user])
+         current-user             (rf/subscribe [:auth/current-user])
          show-comments?           (rf/subscribe [:comment/show-comments?])
          show-textarea?           (rf/subscribe [:comment/show-editor? block-uid])
          inline-refs-open?        (rf/subscribe [::inline-refs.subs/open? block-uid])
@@ -478,9 +478,11 @@
                                       (fn [{:block/keys [original-uid uid] :as block}]
                                         (assoc block :block/uid (or original-uid uid)))
                                       block)
-             user-id                (or (:username @current-user)
-                                        ;; We use empty string for when there is no user information, like in PKM.
-                                        "")
+             ;; Reactions' own identity, not comments'/presence's - see
+             ;; reactions.cljs's permission-model comment. Accounts are
+             ;; mandatory, so :auth/current-user is always populated by
+             ;; the time any block renders.
+             user-id                (:user/uid @current-user)
              reactions              (and reactions-enabled?
                                          (block-reaction/props->reactions properties))
              ff             @(rf/subscribe [:feature-flags])

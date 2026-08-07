@@ -11,6 +11,7 @@
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
+    [athens.self-hosted.web.users          :as web.users]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [datascript.core                       :as d]
@@ -225,6 +226,7 @@
                         (make-health-check-route datascript fluree config)
                         (web.auth/make-routes datascript fluree config)
                         (web.admin/make-routes datascript fluree config)
+                        (web.users/make-routes datascript)
                         (web.oidc/make-routes datascript fluree config oidc)
                         (make-ws-route datascript fluree config)
                         (api/make-routes datascript fluree config))

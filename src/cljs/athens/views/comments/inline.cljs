@@ -85,15 +85,16 @@
         is-editing        (rf/subscribe [:editing/is-editing uid])
         value-atom        (r/atom string)
         feature-flags     (rf/subscribe [:feature-flags])
-        current-user      (rf/subscribe [:presence/current-user])
+        ;; Reactions' own identity, not comments'/presence's - see
+        ;; reactions.cljs's permission-model comment. Accounts are
+        ;; mandatory, so :auth/current-user is always populated here.
+        current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
     (fn []
       (let [current-user-is-author? (= author @current-username)
             reactions-enabled?      (:reactions @feature-flags)
-            user-id                 (or (:username @current-user)
-                                        ;; We use empty string for when there is no user information, like in PKM.
-                                        "")
+            user-id                 (:user/uid @current-user)
             properties              (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))
             reactions               (and reactions-enabled?
                                          (block-reaction/props->reactions properties))

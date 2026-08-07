@@ -36,7 +36,6 @@
                                      (log/debug prop-name "save-fn" (pr-str new-value))
                                      (reset! local-value new-value)
                                      (when (#{":task/title"
-                                              ":task/assignee"
                                               ":task/description"
                                               ":task/due-date"} prop-name)
                                        (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [prop-name]
@@ -57,9 +56,6 @@
                                                   editor/enter-handler-new-line
                                                   (fn [_uid _d-key-down]
                                                     ;; TODO dispatch save and jump to next input
-                                                    (when (= ":task/assignee"
-                                                             prop-name)
-                                                      (rf/dispatch [:notification-for-assigned-task parent-block-uid @local-value]))
                                                     (update-fn @local-value)))
                                  :tab-handler   (fn [_uid _embed-id _d-key-down]
                                                   ;; TODO implement focus on next input

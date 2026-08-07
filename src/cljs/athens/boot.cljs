@@ -7,6 +7,7 @@
     [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
     [athens.db            :as db]
     [athens.events.auth]
+    [athens.events.users]
     [athens.router        :as router]
     [athens.utils.sentry  :as sentry]
     [athens.web-utils     :as web-utils]

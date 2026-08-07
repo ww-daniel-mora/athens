@@ -8,7 +8,13 @@ import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 type ReactionId = string;
 type UserId = string;
-type Reaction = [ReactionId, UserId[]];
+type DisplayName = string;
+// UserId is the real :user/uid, used for identity (matching against
+// currentUser, sent back to onToggleReaction) - never shown to a viewer
+// directly. DisplayName is the parallel, human-readable array (same order,
+// same length) resolved server-side-account-list-side (see
+// reactions.cljs's props->reactions), used for the tooltip only.
+type Reaction = [ReactionId, UserId[], DisplayName[]];
 
 export interface ReactionsProps {
   reactions: Reaction[];
@@ -26,9 +32,10 @@ interface ReactionItemProps {
 const ReactionItem = ({ reaction, onToggleReaction, currentUser }: ReactionItemProps) => {
   const reactionItem: ReactionId = reaction[0];
   const users: UserId[] = reaction[1];
-  const usersCount: number = reaction[1].length;
+  const displayNames: DisplayName[] = reaction[2];
+  const usersCount: number = users.length;
   const isFromCurrentUser: boolean = users.includes(currentUser);
-  const tooltipText: string = `${formatList(users) || "Someone"} reacted with ${reactionItem}`
+  const tooltipText: string = `${formatList(displayNames) || "Someone"} reacted with ${reactionItem}`
 
   return <SimpleTooltip label={tooltipText}>
     <Button

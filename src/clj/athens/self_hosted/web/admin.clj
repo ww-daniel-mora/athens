@@ -16,10 +16,9 @@
 
 (defn- current-admin
   [db session]
-  (when-let [uid (:user/uid session)]
-    (let [user (web.auth/user-by db :user/uid uid)]
-      (when (and user (= :active (:user/status user)) (= :admin (:user/role user)))
-        user))))
+  (when-let [user (web.auth/active-session-user db session)]
+    (when (= :admin (:user/role user))
+      user)))
 
 
 (defn- wrap-require-admin

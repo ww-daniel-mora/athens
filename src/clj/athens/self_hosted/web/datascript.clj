@@ -1,5 +1,6 @@
 (ns athens.self-hosted.web.datascript
   (:require
+    [athens.common-db                      :as common-db]
     [athens.common-events                  :as common-events]
     [athens.common-events.resolver.atomic  :as atomic-resolver]
     [athens.common-events.schema           :as schema]
@@ -7,7 +8,8 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.event-log          :as event-log]
-    [athens.self-hosted.web.persistence    :as persistence])
+    [athens.self-hosted.web.persistence    :as persistence]
+    [datascript.core                       :as d])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -63,6 +65,42 @@
                             (/ (- (System/nanoTime) start-ns) 1e9)))))))
 
 
+(defn- comment-block?
+  [db block-eid]
+  (= "[[athens/comment]]" (common-db/get-entity-type db block-eid)))
+
+
+(defn- comment-author-uid
+  [db block-eid]
+  (-> (d/entity db block-eid)
+      :block/create
+      :event/user
+      :user/uid))
+
+
+(defn authorized?
+  "A narrow, additive check, not a general per-block ACL system (see
+  docs/AUTH_DESIGN.md's explicit non-goal on that): only rejects a
+  :block/save or :block/remove op that targets an *existing comment*
+  block whose recorded author (:block/create's :event/user, see
+  common_db.cljc's v5-schema) resolves to a different account than the
+  sender. Ops on anything else - ordinary content, a comment with no
+  recorded author (pre-migration/legacy content, see
+  MODERNIZATION_LEARNINGS.md's identity-migration entry), a target that
+  doesn't exist - are always allowed. This is the one self-referential
+  authorization case asked for: only a comment's own author can edit or
+  remove it."
+  [db {:op/keys [type args]} sender-uid]
+  (let [target-uid (:block/uid args)]
+    (or (not (#{:block/save :block/remove} type))
+        (not target-uid)
+        (let [eid [:block/uid target-uid]]
+          (or (not (d/entity db eid))
+              (not (comment-block? db eid))
+              (let [author-uid (comment-author-uid db eid)]
+                (or (nil? author-uid) (= author-uid sender-uid))))))))
+
+
 (defn atomic-op-handler
   "Stamps the connection's own server-resolved :user/uid onto the event
   before exec! - never the client's, and never anything client-supplied.
@@ -76,11 +114,19 @@
     (log/debug "username:" username
                "event-id:" id
                "-> Received Atomic Op Type:" (pr-str type))
-    (if (contains? supported-atomic-ops type)
-      (exec! datascript fluree config event)
+    (cond
+      (not (contains? supported-atomic-ops type))
       (common-events/build-event-rejected id
                                           (str "Under development event: " type)
-                                          {:unsuported-type type}))))
+                                          {:unsuported-type type})
+
+      (not (authorized? @(:conn datascript) op uid))
+      (common-events/build-event-rejected id
+                                          "Not authorized to modify this comment"
+                                          {:auth-error :not-comment-author})
+
+      :else
+      (exec! datascript fluree config event))))
 
 
 (defn process-event!

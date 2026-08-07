@@ -66,6 +66,45 @@
                    string]))]]]))
 
 
+(defn task-assignee-view
+  "A picker against the real user directory (see athens.events.users),
+  replacing free-text assignment - the previous version let anyone type
+  any string, with no connection to a real account (or even a real
+  person). Storage format is unchanged: assignee is still a [[@DisplayName]]
+  page-ref string, same as :task/assignee has always used and the same
+  convention @mentions use - only the *input mechanism* changed."
+  [parent-block-uid assignee-block-uid]
+  (let [assignee-id     (str (random-uuid))
+        assignee-block  (reactive/get-reactive-block-document [:block/uid assignee-block-uid])
+        directory       @(rf/subscribe [:users/directory])
+        assignee-string (:block/string assignee-block "")
+        assignee-uid    (some (fn [{:user/keys [uid display-name]}]
+                                (when (= assignee-string (str "[[@" display-name "]]"))
+                                  uid))
+                               directory)]
+    [:> (.-Root Field) {:display "contents"}
+     [:> (.-Label Field) {:html-for assignee-id}
+      "Assignee"]
+     [:> Box [:> Select {:id          assignee-id
+                         :value       (or assignee-uid "")
+                         :size        "sm"
+                         :placeholder "Unassigned"
+                         :on-change   (fn [e]
+                                        (let [new-uid      (-> e .-target .-value)
+                                              display-name (some #(when (= new-uid (:user/uid %)) (:user/display-name %))
+                                                                 directory)
+                                              assignee-ref (if (str/blank? new-uid) "" (str "[[@" display-name "]]"))]
+                                          (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
+                                                        (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
+                                          (when-not (str/blank? new-uid)
+                                            (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}
+              [:option {:value ""} "Unassigned"]
+              (doall
+                (for [{:user/keys [uid display-name]} directory]
+                  ^{:key uid}
+                  [:option {:value uid} display-name]))]]]))
+
+
 (defn- task-status-view-v2
   [_task-uid _status-uid]
   (let [status-options (->> (shared/find-allowed-statuses)
@@ -203,7 +242,7 @@
              title]]
            [:> Separator {:gridColumn "1 / -1"}]
            [task-priority-view block-uid priority-uid]
-           [generic-textarea/generic-textarea-view-for-task-props block-uid assignee-uid ":task/assignee" "Assignee" false false]
+           [task-assignee-view block-uid assignee-uid]
            ;; Making assumption that for now we can add due date manually without date-picker.
            [generic-textarea/generic-textarea-view-for-task-props block-uid due-date-uid ":task/due-date" "Due Date" false false]
            [:> Separator {:gridColumn "1 / -1"}]

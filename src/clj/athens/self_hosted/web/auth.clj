@@ -33,11 +33,31 @@
    :user/role (:user/role user)})
 
 
+(defn active-session-user
+  "Resolves the request session's account, re-checked live against db (not
+  just trusted from the session) so a revoked account loses access
+  immediately rather than waiting for the session to expire. Shared by
+  every route-level auth gate (web.admin's wrap-require-admin adds the
+  :admin role check on top; web.users' wrap-require-user uses this
+  directly) so that repeated 'resolve :user/uid from session -> look up ->
+  check :active' logic lives in exactly one place."
+  [db session]
+  (when-let [uid (:user/uid session)]
+    (let [user (user-by db :user/uid uid)]
+      (when (= :active (:user/status user))
+        user))))
+
+
 (defn login-response
   [user]
   {:status  200
    :session (session-for user)
-   :body    {:user/display-name (:user/display-name user)
+   ;; :user/uid is not a secret - the client needs its own, to attribute its
+   ;; own writes to itself client-side (e.g. Reactions' toggle-reaction,
+   ;; matching what the server already stamps server-side via
+   ;; web.datascript/atomic-op-handler).
+   :body    {:user/uid          (:user/uid user)
+             :user/display-name (:user/display-name user)
              :user/role         (:user/role user)}})
 
 
@@ -86,7 +106,8 @@
   (let [user (some->> (:user/uid session) (user-by @conn :user/uid))]
     (if (and user (= :active (:user/status user)))
       {:status 200
-       :body   {:user/display-name (:user/display-name user)
+       :body   {:user/uid          (:user/uid user)
+                :user/display-name (:user/display-name user)
                 :user/role         (:user/role user)}}
       {:status 401
        :body   {:error                 "Not logged in."
