@@ -71,9 +71,10 @@
 
 (defn- bootstrap-form
   []
-  (let [email        (r/atom "")
-        password     (r/atom "")
-        display-name (r/atom "")]
+  (let [email           (r/atom "")
+        password        (r/atom "")
+        display-name    (r/atom "")
+        bootstrap-token (r/atom "")]
     (fn []
       [:<>
        [:> Text {:color "text.secondary"}
@@ -85,9 +86,13 @@
         [:> Input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Password"]
         [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
+        [:> (.-Label Field) {:mt 4} "Bootstrap token"]
+        [:> Text {:fontSize "sm" :color "text.secondary"}
+         "Printed in the server's own logs at startup (or set explicitly via CONFIG_EDN's :bootstrap-token) - proves you have access to the server itself, not just the network."]
+        [:> Input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
         [error-message]
         [:> Button {:mt 4 :colorPalette "blue"
-                    :on-click #(dispatch [:auth/bootstrap! @email @password @display-name])}
+                    :on-click #(dispatch [:auth/bootstrap! @email @password @display-name @bootstrap-token])}
          "Create admin account"]]])))
 
 

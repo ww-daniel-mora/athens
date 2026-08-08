@@ -8,7 +8,7 @@
   (:require
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
-    [athens.self-hosted.web.auth       :as web.auth]
+    [athens.self-hosted.auth           :as auth]
     [athens.self-hosted.web.datascript :as web.datascript]
     [compojure.core                    :as c]
     [datascript.core                   :as d]))
@@ -16,7 +16,7 @@
 
 (defn- current-admin
   [db session]
-  (when-let [user (web.auth/active-session-user db session)]
+  (when-let [user (auth/active-session-user db session)]
     (when (= :admin (:user/role user))
       user)))
 

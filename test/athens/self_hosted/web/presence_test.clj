@@ -129,7 +129,48 @@
         (reset! sent [])
         (let [event  {:event/id   (random-uuid)
                       :event/type :presence/update
-                      :event/args {:cursor "block-uid-123"}}
+                      :event/args {:block-uid "block-uid-123"}}
               result (presence/update-handler channel event)]
           (is (= :accepted (:event/status result)))
           (is (= 1 (count @sent))))))))
+
+
+(deftest update-handler-whitelists-mutable-fields-only
+  (testing "an update payload can't smuggle in anything account/identity-shaped
+            (:user/uid, :user/role, :username) - only the genuinely mutable,
+            non-identity presence fields (:block-uid, :color) survive into
+            both the session cache and the broadcast event, exactly the
+            regression Finding 1 was: a client rewriting its own server-side
+            session's :user/uid to impersonate another account"
+    (let [conn    (common-db/create-conn)
+          uid     (active-user! conn "eve@example.com")
+          channel :fake-channel
+          sent    (atom [])]
+      (with-redefs [http/send! (fn [_channel msg] (swap! sent conj msg))]
+        (presence/hello-handler conn channel {:user/uid uid} (hello-event "eve"))
+        (reset! sent [])
+        (let [event  {:event/id   (random-uuid)
+                      :event/type :presence/update
+                      :event/args {:block-uid "legit-block-uid"
+                                   :color     "blue"
+                                   :username  "forged-name"
+                                   :user/uid  "victim-uid"
+                                   :user/role :admin}}
+              result (presence/update-handler channel event)]
+          (is (= :accepted (:event/status result)))
+          ;; the session cache only picked up the whitelisted fields
+          (is (= uid (:user/uid (clients/get-client-session channel)))
+              "the cache's :user/uid is still the real account's, unaffected by the forged value")
+          (is (= "legit-block-uid" (:block-uid (clients/get-client-session channel))))
+          (is (= "blue" (:color (clients/get-client-session channel))))
+          ;; the broadcast event itself never carried the forged fields either
+          ;; (:event/args is {:session-id ...} merged with the whitelisted
+          ;; updates; @sent holds the wire-serialized transit string, same
+          ;; as what http/send! actually receives - deserialize to inspect)
+          (let [[broadcast] @sent
+                sent-args   (:event/args (common-events/deserialize broadcast))]
+            (is (= "legit-block-uid" (:block-uid sent-args)))
+            (is (= "blue" (:color sent-args)))
+            (is (not (contains? sent-args :username)))
+            (is (not (contains? sent-args :user/uid)))
+            (is (not (contains? sent-args :user/role)))))))))

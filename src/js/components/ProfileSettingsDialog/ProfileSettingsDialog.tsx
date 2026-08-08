@@ -10,8 +10,6 @@ import {
   Box,
   ButtonGroup,
   Text,
-  Field,
-  Input,
   Button
 } from '@chakra-ui/react';
 
@@ -71,7 +69,10 @@ interface ProfileSettingsDialogProps {
   onUpdatePerson: (person: Person) => void;
 }
 /**
- * Dialog for modifying the current user's username and color
+ * Dialog for modifying the current user's color. Username is not editable
+ * here - it's the account's real, server-verified display-name (locked
+ * server-side as of the account-identity work; see docs/AUTH_DESIGN.md),
+ * not a locally-chosen presence nickname.
  */
 export const _ProfileSettingsDialog = ({
   person,
@@ -79,15 +80,7 @@ export const _ProfileSettingsDialog = ({
   onUpdatePerson: handleUpdatePerson,
   isOpen,
 }: ProfileSettingsDialogProps) => {
-  const [editingUsername, setEditingUsername] = React.useState<string>(person.username || '');
   const [editingColor, setEditingColor] = React.useState<string>(person.color || '#0071DB');
-  const [isValidUsername, setIsValidUsername] = React.useState<boolean>(!!editingUsername);
-
-  const handleChangeUsername = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const attempt = e.target.value.trim();
-    setEditingUsername(attempt);
-    setIsValidUsername(attempt.length > 1);
-  }
 
   return (
     <Dialog.Root
@@ -110,28 +103,15 @@ export const _ProfileSettingsDialog = ({
               flexDirection="column"
             >
               <Avatar
-                name={isValidUsername ? editingUsername : person.username}
+                name={person.username}
                 bg={editingColor}
               />
-              <Text>{isValidUsername ? editingUsername : person.username}</Text>
+              <Text>{person.username}</Text>
             </Center>
             <Inputs>
               <ColorPickerWrap>
                 <HexColorPicker color={editingColor} onChange={setEditingColor} />
               </ColorPickerWrap>
-              <Field.Root>
-                <Input
-                  required
-                  className={!isValidUsername ? 'is-invalid' : ''}
-                  type="name"
-                  defaultValue={editingUsername}
-                  onChange={handleChangeUsername}
-                />
-                <Field.HelperText
-                  style={{ opacity: isValidUsername ? 0 : 1 }}
-                >At least 2 characters
-                </Field.HelperText>
-              </Field.Root>
             </Inputs>
           </Dialog.Body>
           <Dialog.Footer
@@ -140,7 +120,7 @@ export const _ProfileSettingsDialog = ({
           >
             <ButtonGroup>
               <Button onClick={handleClose}>Cancel</Button>
-              <Button disabled={!isValidUsername} onClick={() => handleUpdatePerson({ ...person, username: editingUsername, color: editingColor })}>Apply changes</Button>
+              <Button onClick={() => handleUpdatePerson({ ...person, color: editingColor })}>Apply changes</Button>
             </ButtonGroup>
           </Dialog.Footer>
         </Dialog.Content>

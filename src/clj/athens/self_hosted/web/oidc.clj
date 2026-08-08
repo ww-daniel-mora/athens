@@ -16,7 +16,7 @@
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common.logging             :as log]
-    [athens.self-hosted.web.auth       :as web.auth]
+    [athens.self-hosted.auth           :as auth]
     [athens.self-hosted.web.datascript :as web.datascript]
     [clojure.data.json                 :as json]
     [compojure.core                    :as compojure]
@@ -42,7 +42,7 @@
   OIDC doesn't bypass invite-gated membership, see docs/AUTH_DESIGN.md."
   [datascript fluree config issuer email display-name subject]
   (let [conn    (:conn datascript)
-        invited (web.auth/user-by @conn :user/email email)]
+        invited (auth/user-by @conn :user/email email)]
     (cond
       (and invited
            (= :active (:user/status invited))
@@ -63,7 +63,7 @@
                       (:user/invite-token invited) display-name issuer subject)
                     common-events/build-atomic-event)]
         (when (web.datascript/process-event! datascript fluree config evt)
-          (web.auth/user-by @conn :user/uid (:user/uid invited))))
+          (auth/user-by @conn :user/uid (:user/uid invited))))
 
       :else
       (do
@@ -81,7 +81,7 @@
             {:keys [email name sub]} userinfo
             user     (complete-or-login! datascript fluree config issuer email name sub)]
         (if user
-          (assoc (resp/redirect "/") :session (web.auth/session-for user))
+          (assoc (resp/redirect "/") :session (auth/session-for user))
           (resp/redirect "/?oidc-error=not-invited")))
       {:status 404 :headers {} :body "OIDC not configured"})))
 

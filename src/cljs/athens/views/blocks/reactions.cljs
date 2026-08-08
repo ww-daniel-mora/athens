@@ -28,21 +28,16 @@
 ;; atomic-op-handler), so the *audit trail* for who reacted is trustworthy
 ;; even if a crafted client lied about the path's user-id segment.
 ;;
-;; What's NOT checked: unlike comments (web.datascript/authorized?, added
-;; alongside this), nothing server-side verifies that this op's *target*
-;; user-id (the path segment, not the audit-trail stamp) matches the
-;; sender's own uid - a crafted event could still add/remove another
-;; user's reaction. Comments could get this check cheaply because a
-;; comment op's top-level :op/type is a plain :block/save/:block/remove
-;; targeting a block tagged :entity/type "[[athens/comment]]". Reactions
-;; don't have either property: toggle-reaction dispatches through
-;; :graph/update-in, which wraps the actual save/remove inside a
-;; :composite/consequence - authorized? would need to unwrap composite
-;; ops generally to see it - and a reaction leaf node carries no
-;; :entity/type marker to identify it by; it would have to be recognized
-;; by path shape (:reactions -> emoji -> user-id) instead. Real, separate
-;; work, deliberately not done here - tracked as a follow-up alongside
-;; the same gap for task assignment.
+;; This op's *target* user-id (the path segment, not the audit-trail
+;; stamp) is also independently verified server-side against the sender,
+;; both adding and removing (web.datascript/authorized?, via
+;; reaction-authorized?) - a crafted event can no longer add/remove
+;; another user's reaction. The check recognizes a reaction leaf by path
+;; shape (:reactions -> emoji -> user-id, via property-key ancestry) since
+;; unlike comments, a reaction op is always :graph/update-in-composite-
+;; wrapped and carries no :entity/type marker of its own; authorized?
+;; flattens composites via graph-ops/extract-atomics before checking, so
+;; this works regardless of nesting.
 (defn toggle-reaction
   "Toggle reaction on block uid. Cleans up when toggling the last one off.
   Stores emojis in the [:reactions/emojis reaction user-id] property path."

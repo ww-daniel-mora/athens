@@ -2,30 +2,14 @@
   (:require
     [athens.common-events       :as common-events]
     [athens.common.logging      :as log]
+    [athens.self-hosted.auth     :as auth]
     [athens.self-hosted.clients  :as clients]
-    [athens.self-hosted.web.auth :as web.auth]
     [datascript.core             :as d]))
 
 
 (def supported-event-types
   #{:presence/hello
     :presence/update})
-
-
-(defn- resolve-session-user
-  "Resolves the connecting client's account from the HTTP session
-  established at WS upgrade time (see web.clj's make-websocket-handler),
-  re-checked live against conn rather than trusted from the session
-  alone, so a revoked account loses access immediately instead of
-  waiting for the session to expire. Returns nil when there's no
-  resolvable, active account - callers must treat that as a hard
-  rejection, not a fallback to anonymous access. See docs/AUTH_DESIGN.md:
-  accounts are mandatory, not optional."
-  [conn http-session]
-  (when-let [uid (:user/uid http-session)]
-    (let [user (web.auth/user-by @conn :user/uid uid)]
-      (when (= :active (:user/status user))
-        user))))
 
 
 (defn- valid-session
@@ -64,19 +48,40 @@
 
 (defn hello-handler
   "Accounts are mandatory - a connecting client must already have proved
-  its identity via /auth/login or the OIDC flow (see resolve-session-user)
-  before its :presence/hello is accepted. There is no shared-password or
-  anonymous fallback; a client with no resolvable, active account is
-  rejected outright."
+  its identity via /auth/login or the OIDC flow (see
+  athens.self-hosted.auth/active-session-user, the one function in this
+  codebase allowed to resolve a trusted identity from a session -
+  previously duplicated here as a private resolve-session-user, now
+  shared) before its :presence/hello is accepted. There is no
+  shared-password or anonymous fallback; a client with no resolvable,
+  active account is rejected outright."
   [conn channel http-session {:event/keys [id args]}]
-  (if-let [session-user (resolve-session-user conn http-session)]
+  (if-let [session-user (auth/active-session-user @conn http-session)]
     (valid-session conn channel id args session-user)
     (unauthenticated channel id args)))
+
+
+;; Only genuinely mutable, non-identity presence fields - a live cursor
+;; position and a cosmetic color. Anything account/identity-shaped
+;; (:user/uid, :user/role, :username - locked to the account's real
+;; display-name at hello time, see valid-session) must never be
+;; client-settable here: this used to be a blind (merge session args)
+;; with no whitelist, which meant a client could rewrite its own
+;; server-side session's :user/uid to any value it wanted, and every
+;; subsequent :op/atomic event would be durably stamped with the forged
+;; identity (web.datascript/atomic-op-handler no longer trusts this
+;; cached session for identity at all, as defense in depth on top of
+;; this whitelist - but leaving the cache mergeable from arbitrary keys
+;; was still worth closing outright, since it's used for other,
+;; legitimate purposes like broadcast/display).
+(def ^:private mutable-presence-fields
+  #{:block-uid :color})
 
 
 (defn update-handler
   [channel {:event/keys [id args]}]
   (let [{:keys [session-id]}  (clients/get-client-session channel)
+        args                  (select-keys args mutable-presence-fields)
         ;; Always build a new event with the session-id for this channel.
         ;; If the client sends a incorrect/spoofed session-id, it will be ignored.
         presence-update-event (common-events/build-presence-update-event session-id args)]
