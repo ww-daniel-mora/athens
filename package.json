@@ -41,7 +41,7 @@
     "client:e2e:only:debug": "yarn client:e2e --debug --grep",
     "client:e2e:only:verbose": "DEBUG=pw:api yarn client:e2e --grep",
     "client:e2e:new": "cp test/e2e/new-test.template.ts test/e2e/new-test.spec.ts && yarn client:e2e:only:debug new-test-template",
-    "client:e2e:server": "ATHENS_DEBUG=true CONFIG_EDN='{:http {:port 3000} :nrepl {:port 8300} :in-memory? true}' clojure -M:athens",
+    "client:e2e:server": "ATHENS_DEBUG=true CONFIG_EDN='{:http {:port 3000} :nrepl {:port 8300} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}' clojure -M:athens",
     "client:visual": "scripts/preflight-check.sh && xvfb-maybe playwright test --config=playwright.visual.config.ts",
     "client:visual:update": "yarn client:visual --update-snapshots",
     "behavior:quick": "scripts/behavior-harness.sh quick",

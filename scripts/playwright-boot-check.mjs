@@ -35,6 +35,11 @@ const e2eCredentials = {
   email: 'e2e@athens.test',
   password: 'e2e-test-password-not-for-real-use',
   'display-name': 'E2E Test',
+  // Matches scripts/isolated-backend.sh's pinned CONFIG_EDN :bootstrap-token -
+  // without this, /auth/bootstrap always 403s (missing/invalid token, see
+  // web/auth.clj's bootstrap-handler), never reaching the any-users? check
+  // this comment used to (incorrectly) assume was the only gate.
+  'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
 async function ensureLoggedIn(page) {

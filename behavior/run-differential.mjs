@@ -33,6 +33,11 @@ const credentials = {
   email: 'e2e@athens.test',
   password: 'e2e-test-password-not-for-real-use',
   'display-name': 'E2E Test',
+  // Matches behavior/docker/current.Dockerfile's pinned CONFIG_EDN
+  // :bootstrap-token. The oracle side (built from an older commit, see
+  // build_oracle_context) predates the bootstrap-token requirement - an
+  // extra, unrecognized body-params key there is simply ignored.
+  'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
 async function ensureAuthenticated(page, baseUrl) {
@@ -380,42 +385,67 @@ async function geometrySanity(page, label) {
     }
 
     // Inline-text button height inflation: a Chakra Button rendered inline
-    // within running prose (it has a plain, non-empty text-node sibling in
-    // the same parent - a page-link, hashtag, or url-link sitting in a
-    // sentence, never true of a real standalone button like a sidebar nav
-    // item or toolbar action) but whose own height dramatically exceeds a
-    // normal text line's height for its font-size. Chakra's default Button
-    // *size* (md) - 0 16px padding, ~40px min-height - is meant for a real
-    // clickable control with a comfortable touch target, not a word inside
-    // a sentence; that mismatch is what visually reads as text "floating"
-    // above or below its line (confirmed directly against a real bug: the
-    // hashtag Button in parse_renderer.cljs measured 40px tall against a
-    // ~24px surrounding line-height before being fixed with explicit
-    // padding/height resets). A ratio ceiling of 1.8 comfortably covers
-    // normal line-height (~1.2-1.6x font-size) with headroom, while sidebar
-    // nav/toolbar buttons are excluded entirely by the text-sibling
-    // requirement - verified directly (see MODERNIZATION_LEARNINGS.md) that
-    // no legitimate button in this app has an actual text-node sibling,
-    // only inline "reads as plain text" elements ever do.
+    // within running prose (it has a plain, non-empty text-node sibling
+    // that shares its own text LINE, in a normal-flow parent - a page-link,
+    // hashtag, or url-link sitting in a sentence) but whose own height
+    // dramatically exceeds a normal text line's height for its font-size.
+    // Chakra's default Button *size* (md) - 0 16px padding, ~40px
+    // min-height - is meant for a real clickable control with a
+    // comfortable touch target, not a word inside a sentence; that
+    // mismatch is what visually reads as text "floating" above or below
+    // its line (confirmed directly against a real bug: the hashtag Button
+    // in parse_renderer.cljs measured 40px tall against a ~24px
+    // surrounding line-height before being fixed with explicit
+    // padding/height resets).
+    //
+    // "Shares its parent" alone (the original form of this check) is too
+    // coarse and produced two false positives on the Settings page:
+    // settings.cljs's "Log out" Button sits in a plain Box below a
+    // separate, full-width Text paragraph ("Role: member") - a real
+    // block-stacked sibling, never sharing a line with the button, not
+    // prose the button interrupts - and its "Revoke" Button sits in a
+    // `Flex align="center"` row next to Text labels - deliberately laid
+    // out as discrete toolbar items, not running text. Both are exactly
+    // the "real standalone button" case this check means to exclude; ANY
+    // Flex/Grid row of a label next to an action button would trip the
+    // same false positive. Two conditions now both have to hold, matching
+    // what "inline in a sentence" actually means: (1) the shared parent
+    // must be in normal document flow, not a Flex/Grid layout (a toolbar
+    // row's parent is explicitly Flex/Grid; a paragraph's is not), and
+    // (2) the candidate text sibling's own box must vertically overlap the
+    // button's (i.e. share a text line) - true for a hashtag between two
+    // words in the same paragraph, false for "Role: member" stacked above
+    // "Log out" as two separate block-level siblings even though both (1)
+    // and a naive sibling check pass for that pair individually.
     const inlineButtonRatioCeiling = 1.8;
-    const hasPlainTextSibling = element => {
+    const verticallyOverlaps = (a, b) => a.top < b.bottom && b.top < a.bottom;
+    const findInlineTextSiblingRect = element => {
       const parent = element.parentElement;
-      if (!parent) return false;
+      if (!parent) return null;
+      const parentDisplay = getComputedStyle(parent).display;
+      if (parentDisplay.includes('flex') || parentDisplay.includes('grid')) return null;
       for (const node of parent.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0) return true;
+        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect();
+        }
       }
       for (const sibling of parent.children) {
         if (sibling === element) continue;
-        if (sibling.children.length === 0 && sibling.tagName !== 'BUTTON' && sibling.textContent.trim().length > 0) return true;
+        if (sibling.children.length === 0 && sibling.tagName !== 'BUTTON' && sibling.textContent.trim().length > 0) {
+          return sibling.getBoundingClientRect();
+        }
       }
-      return false;
+      return null;
     };
     for (const button of document.querySelectorAll('button.chakra-button')) {
       const text = button.innerText.trim();
       if (!text) continue;
-      if (!hasPlainTextSibling(button)) continue;
       const rect = button.getBoundingClientRect();
       if (rect.height === 0) continue;
+      const siblingRect = findInlineTextSiblingRect(button);
+      if (!siblingRect || !verticallyOverlaps(siblingRect, rect)) continue;
       const fontSize = Number.parseFloat(getComputedStyle(button).fontSize);
       const ratio = rect.height / fontSize;
       if (ratio > inlineButtonRatioCeiling) {
@@ -459,6 +489,48 @@ async function geometrySanity(page, label) {
             ceiling: inlineButtonRatioCeiling,
           });
         }
+      }
+    }
+
+    // Zero-size interactive controls: a Chakra Switch's control (the boxed
+    // track+thumb, not its label) rendering at 0x0 - functionally still
+    // clickable (its hidden checkbox input still toggles), but completely
+    // invisible, so a user has no way to discover the control exists at
+    // all. Confirmed as a real bug in settings.cljs's "Experimental
+    // Feature Flags" toggles: SwitchRoot never received its own generated
+    // className (unlike SwitchControl/SwitchThumb/SwitchLabel), so the
+    // `--switch-width`/`--switch-height` CSS custom properties the
+    // control's own class reads via `var(...)` were never defined
+    // anywhere, and resolved to nothing. Generic across every Switch in
+    // the app (keyed off Chakra's own `chakra-switch__control` class, not
+    // one specific page), not a one-off allowlist entry, since any new
+    // Switch usage is equally exposed to the same root cause recurring.
+    //
+    // Settings is a Dialog overlaying whatever route is active underneath
+    // it (e.g. Graph, whose own control panels can be legitimately
+    // collapsed via Chakra's Collapsible - height animated to 0, not
+    // display:none) - that underlying page stays mounted, so a page-wide
+    // selector during the 'settings' phase also reaches switches that are
+    // *correctly* 0-height because their whole collapsed section is.
+    // isInLegitimatelyCollapsedAncestor walks up the tree and skips those,
+    // rather than flagging every 0-size ancestor chain as this bug.
+    const isInLegitimatelyCollapsedAncestor = element => {
+      for (let ancestor = element.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
+        const rect = ancestor.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return true;
+      }
+      return false;
+    };
+    for (const control of document.querySelectorAll('.chakra-switch__control')) {
+      const rect = control.getBoundingClientRect();
+      if ((rect.width === 0 || rect.height === 0) && !isInLegitimatelyCollapsedAncestor(control)) {
+        violations.push({
+          type: 'zero-size-interactive-control',
+          page: label,
+          selector: describe(control),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        });
       }
     }
 

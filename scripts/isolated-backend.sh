@@ -57,8 +57,12 @@ case "$ACTION" in
     # running `:athens`-alias process (e.g. a developer's own instance) is
     # very likely already bound to.
     NREPL_PORT=$((PORT + 5000))
+    # Pinned (not the random per-process default) so playwright-boot-check.mjs
+    # and behavior/run-differential.mjs, which share this fixed value in
+    # their own bootstrap credentials, can complete /auth/bootstrap without
+    # scraping it out of this process's own log file.
     ATHENS_DEBUG=true \
-      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :in-memory? true}" \
+      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}" \
       nohup clojure -M:athens >"$LOG_FILE" 2>&1 &
     PID=$!
     echo "$PID" >"$PID_FILE"
