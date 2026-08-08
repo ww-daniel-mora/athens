@@ -42,7 +42,7 @@
    ;; Optional here for the same reason :event/presence-id is: this schema
    ;; validates the event as received over the wire, before the server has
    ;; stamped the sender's real identity onto it (see
-   ;; web.datascript/atomic-op-handler and web.api/add-user-uid) - a client
+   ;; web.datascript/atomic-op-handler and graph-api/submit-op!) - a client
    ;; never sets this itself. In practice it's always present on a
    ;; persisted/transacted :op/atomic event once accounts became mandatory
    ;; (see docs/AUTH_DESIGN.md), just not enforceable at this validation

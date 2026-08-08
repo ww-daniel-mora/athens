@@ -108,6 +108,34 @@
                :db/valueType   :db.type/ref}})
 
 
+(def v6-schema
+  {;; Personal Access Tokens - Bearer-auth credentials for /api/v1, kept
+   ;; as their own entities (not a collection nested on the user entity)
+   ;; so a single token can be looked up directly by its hash in O(1) via
+   ;; e-by-av, the same pattern :user/uid/:user/email/:user/invite-token
+   ;; already use. Only the hash is ever stored - see
+   ;; athens.self-hosted.auth's token functions; the raw token value is
+   ;; shown to its owner exactly once, at creation, and never durably
+   ;; logged anywhere, including Fluree's event log (its create op's args
+   ;; carry the hash, never the raw value - same precedent
+   ;; :user/complete-invite's :user/password-hash already set).
+   :api-token/uid          {:db/unique :db.unique/identity}
+   :api-token/hash         {:db/unique :db.unique/identity}
+   :api-token/prefix       {}
+   :api-token/display-name {}
+   ;; :active or :revoked - same two-state convention as :user/status,
+   ;; minus :invited (a token is born active, no pending state).
+   :api-token/status       {}
+   ;; A ref to the owning account, [:user/uid uid] lookup-ref value, same
+   ;; upsert-avoidance reasoning as :event/user above.
+   :api-token/user         {:db/cardinality :db.cardinality/one
+                            :db/valueType   :db.type/ref}
+   :api-token/created      {:db/cardinality :db.cardinality/one
+                            :db/valueType   :db.type/ref}
+   :api-token/edits        {:db/cardinality :db.cardinality/many
+                            :db/valueType   :db.type/ref}})
+
+
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
@@ -167,7 +195,8 @@
         (transact-schema! conn v3-schema)
         (migrate-v2-time-to-v3-time conn))]
    [4 #(transact-schema! % v4-schema)]
-   [5 #(transact-schema! % v5-schema)]])
+   [5 #(transact-schema! % v5-schema)]
+   [6 #(transact-schema! % v6-schema)]])
 
 
 (defn migrate-conn!

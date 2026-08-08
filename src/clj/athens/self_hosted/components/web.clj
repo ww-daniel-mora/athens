@@ -3,14 +3,16 @@
     [athens.common-events                  :as common-events]
     [athens.common-events.schema           :as schema]
     [athens.common.logging                 :as log]
+    [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.web.admin          :as web.admin]
-    [athens.self-hosted.web.api            :as api]
+    [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
+    [athens.self-hosted.web.tokens         :as web.tokens]
     [athens.self-hosted.web.users          :as web.users]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
@@ -39,8 +41,9 @@
 (defn- valid-event-handler
   "Processes valid event received from the client. http-session is the
   Ring session established at WS upgrade time (see make-websocket-handler)
-  - only :presence/hello needs it, to resolve a trusted identity instead
-  of the client-supplied one, see web.presence/hello-handler."
+  - :presence/hello and :op/atomic both need it, to resolve a trusted
+  identity live against the db instead of a client-supplied or cached
+  one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
   [datascript fluree config channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
     (and (false? username)
@@ -65,7 +68,7 @@
                       (presence/presence-handler (:conn datascript) channel http-session data)
 
                       (= :op/atomic type)
-                      (datascript/atomic-op-handler datascript fluree config channel data)
+                      (datascript/atomic-op-handler datascript fluree config channel http-session data)
 
                       :else
                       (do
@@ -220,16 +223,22 @@
   and compojure/routes tries every route group in sequence via `some`
   regardless of whether it ends up matching, so a route group wrapping
   itself locally would silently exhaust the body before it ever reached
-  a later group's own decode attempt."
+  a later group's own decode attempt. api-v1/make-handler (a
+  reitit.ring/ring-handler, not a compojure route group) composes into
+  this same fallthrough chain with no special wrapping - it returns nil
+  for anything outside /api/v1, exactly like a non-matching compojure
+  group would, and its own coercion reads from the :body-params this
+  same global wrap-format already decoded, not a second body-read."
   [datascript fluree config metrics oidc]
   (-> (compojure/routes web-client
                         (make-health-check-route datascript fluree config)
                         (web.auth/make-routes datascript fluree config)
                         (web.admin/make-routes datascript fluree config)
                         (web.users/make-routes datascript)
+                        (web.tokens/make-routes datascript fluree config)
                         (web.oidc/make-routes datascript fluree config oidc)
                         (make-ws-route datascript fluree config)
-                        (api/make-routes datascript fluree config))
+                        (api-v1/make-handler datascript fluree config))
       (web.oidc/wrap-oidc oidc)
       (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})
       muuntaja.mw/wrap-format
@@ -251,6 +260,13 @@
       (let [;; select only the fields we care about for the startup log
             printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl]))]
         (log/info "Starting WebServer with config:" (pr-str printable-config))
+        ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
+        ;; only worth printing when bootstrap is actually still reachable (no
+        ;; account exists yet) and no operator-pinned CONFIG_EDN override
+        ;; already makes this log line redundant.
+        (when (and (not (auth/any-users? @(:conn datascript)))
+                   (not (-> config :config :bootstrap-token)))
+          (log/warn "No accounts exist yet. To create the first (admin) account, POST /auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (assoc component :httpkit
                (http/run-server (make-handler datascript fluree config metrics oidc)
                                 (-> config :config :http))))))

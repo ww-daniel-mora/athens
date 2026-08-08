@@ -212,3 +212,31 @@
   {:op/type    :user/revoke
    :op/atomic? true
    :op/args    {:user/uid uid}})
+
+
+(defn make-api-token-create-op
+  "Creates `:api-token/create` atomic op. `token-hash` must already be
+   hashed (see athens.self-hosted.auth) - the raw token value is never
+   part of any op, never durably logged.
+   - `token-uid` - a fresh, server-generated id for this token entity
+   - `user-uid` - `:user/uid` of the account this token authenticates as
+   - `token-hash` - the salted-SHA-256 hash of the raw token
+   - `token-prefix` - the short, non-secret prefix shown in listings
+   - `display-name` - an optional user-given label for this token"
+  [token-uid user-uid token-hash token-prefix display-name]
+  {:op/type    :api-token/create
+   :op/atomic? true
+   :op/args    {:api-token/uid          token-uid
+                :api-token/user         user-uid
+                :api-token/hash         token-hash
+                :api-token/prefix       token-prefix
+                :api-token/display-name display-name}})
+
+
+(defn make-api-token-revoke-op
+  "Creates `:api-token/revoke` atomic op.
+   - `token-uid` - `:api-token/uid` of the token to revoke"
+  [token-uid]
+  {:op/type    :api-token/revoke
+   :op/atomic? true
+   :op/args    {:api-token/uid token-uid}})

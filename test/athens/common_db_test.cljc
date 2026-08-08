@@ -13,8 +13,8 @@
 
 (t/deftest version
   (let [conn (common-db/create-conn)]
-    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4 5}))
-    (t/is (= (common-db/version conn) 5))))
+    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4 5 6}))
+    (t/is (= (common-db/version conn) 6))))
 
 
 (t/deftest migrate-conn
@@ -26,9 +26,10 @@
                     common-db/v2-schema
                     common-db/v3-schema
                     common-db/v4-schema
-                    common-db/v5-schema)))
+                    common-db/v5-schema
+                    common-db/v6-schema)))
     (t/is (= (common-db/db-versions @conn)
-             #{0 1 2 3 4 5}))))
+             #{0 1 2 3 4 5 6}))))
 
 
 (t/deftest reset-conn
@@ -49,9 +50,10 @@
                     common-db/v2-schema
                     common-db/v3-schema
                     common-db/v4-schema
-                    common-db/v5-schema)))
+                    common-db/v5-schema
+                    common-db/v6-schema)))
     (t/is (= (common-db/db-versions @new-conn)
-             #{0 1 2 3 4 5}))
+             #{0 1 2 3 4 5 6}))
     (t/is (= (d/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))))
 
 
@@ -344,10 +346,18 @@
                                               {"another-key"
                                                #:block{:uid    "uid3"
                                                        :string "three"}}}}}])
+        ;; :db/id is DataScript's own internal, non-semantic entity id -
+        ;; its concrete value shifts whenever anything upstream changes
+        ;; how many entities/attributes get transacted before this test's
+        ;; own data (e.g. adding a new schema migration), so asserting on
+        ;; a literal number here is unrelated to what this test is
+        ;; actually checking and just makes it brittle. Stripped
+        ;; alongside :block/create/:block/edits, which the test already
+        ;; considered irrelevant for the same reason.
         remove-create-edits (fn [x]
                               (walk/prewalk (fn [node]
                                               (if (map? node)
-                                                (dissoc node :block/create :block/edits)
+                                                (dissoc node :block/create :block/edits :db/id)
                                                 node)) x))]
 
     (t/is (= (remove-create-edits (common-db/get-block-property-document db [:node/title "title"]))
@@ -356,23 +366,19 @@
                [{:block/open   true,
                  :block/order  0,
                  :block/string "two",
-                 :block/uid    "uid2",
-                 :db/id        11}],
+                 :block/uid    "uid2"}],
                :block/key    #:node{:title "key"},
                :block/open   true,
                :block/string "one",
                :block/uid    "uid1",
-               :db/id        10,
                :block/_property-of
                [{:block/key    #:node{:title "another-key"},
                  :block/open   true,
                  :block/string "three",
-                 :block/uid    "uid3",
-                 :db/id        13}],
+                 :block/uid    "uid3"}],
                :block/properties
                {"another-key"
                 {:block/key    #:node{:title "another-key"},
                  :block/open   true,
                  :block/string "three",
-                 :block/uid    "uid3",
-                 :db/id        13}}}}))))
+                 :block/uid    "uid3"}}}}))))

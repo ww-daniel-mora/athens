@@ -1,0 +1,113 @@
+;; Every mounted API entry point (REST routes + the WS protocol), each
+;; classified by :auth and, for :auth :none entries, requiring explicit
+;; human sign-off (:signed-off? true) before scripts/auth_surface.clj (and
+;; test/athens/self_hosted/web/auth_surface_test.clj, wired into the
+;; normal JVM test suite) will pass. Generated + maintained by
+;; scripts/auth_surface.clj's static scan - see that file's docstring.
+;;
+;; :auth values:
+;;   :none        - no authentication enforced by this entry point itself
+;;   :admin       - web.admin/wrap-require-admin (active-session-user + :admin role)
+;;   :user        - a session-cookie wrap-require-user gate (active-session-user,
+;;                  any role) - web.users' and web.tokens' own copies of the same
+;;                  small check
+;;   :live-session - WS message-level: athens.self-hosted.auth/active-session-user
+;;                  resolved live against the http session on every message
+;;                  (presence.clj's hello-handler, datascript.clj's atomic-op-handler)
+;;   :bearer-token - web.api-v1/wrap-bearer-auth: Authorization: Bearer <token>,
+;;                  re-verified fresh (auth/active-api-token-account) against a
+;;                  real, active token + account on every single request - the
+;;                  reitit /api/v1 surface's own copy of the "never trust a
+;;                  cache" discipline the other :auth values already follow.
+;;                  Runs BEFORE request coercion in the route's :middleware
+;;                  vector, deliberately - see web/api_v1.clj's own comment on
+;;                  why order matters here (an unauthenticated malformed
+;;                  request must 401, not leak a schema error via 400 first).
+;;
+;; DO NOT set :signed-off? true without the project owner's explicit,
+;; recorded approval of that specific route. Adding a new :auth :none
+;; entry to this file is not itself approval.
+
+[{:method :get  :path "/"                              :auth :none
+  :justification "Static index.html shell - no data returned beyond the compiled JS/CSS bundle, no identity claim of any kind."
+  :signed-off? false}
+
+ {:method :get  :path "/health-check"                   :auth :none
+  :justification "Liveness probe (docker-compose healthcheck). Read-only, returns only \"ok\"/\"unhealthy\" plus internal db/fluree booleans - no user data."
+  :signed-off? false}
+
+ {:method :get  :path "/metrics"                        :auth :none
+  :justification "Prometheus scrape endpoint, mounted by iapetos.ring/wrap-metrics with its library-default (unauthenticated) behavior. Exposes operational counters (WS connection count, event throughput, processing latency) - no user content, no identity data - but this IS information disclosure to anyone who can reach the port, and the port is published externally in docker-compose.yml (3010/3022). Flagging explicitly rather than assuming it's fine because it's a library default."
+  :signed-off? false}
+
+ {:method :get  :path "/oidc/login"                     :auth :none
+  :justification "Mounted entirely by ring-oauth2's wrap-oauth2 (external library, not this codebase's route table) - this is where OIDC login begins, inherently pre-authentication. Only reachable/meaningful when :oidc is configured."
+  :signed-off? false}
+
+ {:method :get  :path "/oidc/callback"                  :auth :none
+  :justification "Also wrap-oauth2-mounted. Receives the OAuth2 authorization code and exchanges it for a token server-side; no identity claim is read from the client here, only an opaque code the provider issued."
+  :signed-off? false}
+
+ {:method :get  :path "/oidc/complete"                  :auth :none
+  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (fetch-userinfo) - the identity comes from the OIDC provider's response, never from client-supplied request data."
+  :signed-off? false}
+
+ {:method :get  :path "/auth/session"                   :auth :none
+  :justification "Read-only: returns the account bound to the caller's OWN existing session cookie, or 401. Accepts no identity claim - there is no input to this request besides the cookie itself."
+  :signed-off? false}
+
+ {:method :post :path "/auth/login"                     :auth :none
+  :justification "This IS the authentication mechanism - email+password checked against auth/valid-password? (Argon2id) for a real, active, :password-auth-method account. Necessarily unauthenticated; nothing before login can require login."
+  :signed-off? false}
+
+ {:method :post :path "/auth/logout"                    :auth :none
+  :justification "Clears the session (:session nil). Writes no data, grants no access, makes no identity claim. Note: since it's a simple unauthenticated POST, a cross-site POST from another origin could deauthenticate a logged-in user's session as a nuisance (CSRF-shaped, but the worst case is being logged out, not any data or access compromise)."
+  :signed-off? false}
+
+ {:method :post :path "/auth/bootstrap"                 :auth :none
+  :justification "Creates the FIRST account on a fresh instance (as :admin). Two independent gates, not session-based auth (there's nobody to authenticate as yet): (1) any-users? rejects outright (403) once a single account exists, so this is only reachable-and-functional on a brand-new, empty instance; (2) a bootstrap-token, matching Pi-hole's Docker first-run pattern - a random token is generated per process start and printed only to the server's own logs (or pinned explicitly via CONFIG_EDN), so completing bootstrap requires host/log access, not merely network access to the port. Closes the prior 'whoever's unauthenticated request reaches the port first wins the admin account' race."
+  :signed-off? false}
+
+ {:method :post :path "/auth/complete-invite"            :auth :none
+  :justification "Completes a pending invite using a single-use, unguessable invite-token. The account being completed (its :user/uid) was already fixed at invite time by an authenticated admin (POST /api/admin/invite) - the caller here cannot choose or claim which account this becomes, only supply the password/display-name for the one the token already names."
+  :signed-off? false}
+
+ {:method :get  :path "/ws"                              :auth :none
+  :justification "The WS upgrade handshake itself (http-kit as-channel). Captures the Ring session cookie (if any) for later use but performs no data access or identity claim at the upgrade - every subsequent message on this connection is separately gated (see :presence/hello and :op/atomic entries below)."
+  :signed-off? false}
+
+ {:method :ws   :path ":presence/hello"                  :auth :live-session
+  :justification "web.presence/hello-handler requires athens.self-hosted.auth/active-session-user to resolve a live, :active account from the WS upgrade's http-session, or rejects outright with no anonymous/shared-password fallback."}
+
+ {:method :ws   :path ":op/atomic"                       :auth :live-session
+  :justification "web.datascript/atomic-op-handler re-resolves active-session-user fresh against the live db on every single op (not a cached session), and exec! (every write path, not just this one) independently enforces authorized? (comment/reaction ownership) before any transact."}
+
+ {:method :get  :path "/api/admin/users"                 :auth :admin}
+ {:method :post :path "/api/admin/invite"                :auth :admin}
+ {:method :post :path "/api/admin/users/:uid/role"       :auth :admin}
+ {:method :post :path "/api/admin/users/:uid/revoke"     :auth :admin}
+
+ {:method :get  :path "/api/users"                       :auth :user}
+
+ {:method :post :path "/api/tokens"                      :auth :user
+  :justification "Creates a Personal Access Token for the CALLER's own account (session-cookie authenticated) - never for anyone else, since the op it builds always uses the session's own :user/uid."}
+ {:method :get  :path "/api/tokens"                      :auth :user
+  :justification "Lists only the caller's own tokens (prefix/display-name/status, never the hash or a raw value) - query is scoped by the session's own :user/uid."}
+ {:method :post :path "/api/tokens/:uid/revoke"          :auth :user
+  :justification "Revokes a token - 404s (not 403, to avoid confirming the uid exists) unless the token belongs to the caller's own account."}
+
+ {:method :get  :path "/api/v1/openapi.json"             :auth :none
+  :justification "Generated OpenAPI 3.1 spec describing the shape of the authenticated /api/v1/* surface below - no account data, no identity claim. Requiring a token just to read API documentation would defeat the point of publishing it for the self-hosted-API tooling ecosystem (curl, Postman, codegen) to consume without a prior manual handshake."
+  :signed-off? false}
+ {:method :get  :path "/api/v1/docs/*"                   :auth :none
+  :justification "Swagger UI's static HTML/JS shell, served from the vendored reitit-swagger-ui bundle - reads the SAME public openapi.json above at runtime, no server-side data access of its own."
+  :signed-off? false}
+
+ {:method :post :path "/api/v1/ops"                      :auth :bearer-token
+  :justification "The unified write path - see web/api_v1.clj's namespace docstring. Role-gated internally (graph-api/submit-op! -> web.datascript/op-type-role-authorized?) so a :member-role token can't submit :user/* ops even once authenticated."}
+ {:method :get  :path "/api/v1/pages"                     :auth :bearer-token}
+ {:method :get  :path "/api/v1/pages/:title"               :auth :bearer-token}
+ {:method :get  :path "/api/v1/blocks/:uid"                :auth :bearer-token}
+ {:method :get  :path "/api/v1/blocks/:uid/reactions"      :auth :bearer-token}
+ {:method :get  :path "/api/v1/comments"                   :auth :bearer-token}
+ {:method :get  :path "/api/v1/tasks"                      :auth :bearer-token}]

@@ -267,34 +267,21 @@ implying general querying; (4) finish or remove the `"list"` layout option;
 `Query.tsx:86-92`; (6) fix the shipped TODO string in the Kanban heading;
 (7) tests.
 
-### REST API
-`src/clj/athens/self_hosted/web/api.clj`
+### REST API — GRADUATED (as `/api/v1`, `src/clj/athens/self_hosted/web/api.clj` removed)
 
-This is fully implemented, not a stub — real path-based read/write routes
-(`POST /api/path/read`, `POST /api/path/write`) built on the same
-event/graph-ops pipeline as normal client writes, so writes are validated
-and broadcast to connected clients like any other edit. Auth is real HTTP
-Basic auth, checked against the instance's shared password.
-
-**It is simply unreachable in any shipped deployment.** The gate
-(`api.clj:201`) returns an *empty route set* — not a 403, the routes don't
-exist — unless `:feature-flags :api` is true in config. This flag has no UI
-toggle (it's invisible, distinct from the 8 Settings flags) and is `false`
-by default in `src/clj/config.default.edn`, `docker-compose.yml`, and the
-Helm chart. The only place it's ever enabled is the local dev REPL config.
-Documentation is inline curl examples in the source file only — no
-`docs/API.md`, no OpenAPI spec, despite `reitit`/`malli`/OpenAPI tooling
-being present in the dependency tree (unused here — these routes are plain
-Compojure, tying into the still-pending "Phase H: reitit + malli upgrades"
-modernization item).
-
-**To graduate**: this is a strategic decision, not just cleanup — (1) if
-shipping it: add a real docs page, move auth from shared-instance-password
-Basic auth to scoped per-user API tokens, and decide whether/how to surface
-the flag to operators (env var docs at minimum, Settings toggle at most);
-(2) if not shipping it yet: leave it exactly as-is (already safely
-unreachable by default) and just document *why* it exists and is disabled,
-so it isn't rediscovered and half-enabled by accident.
+This section originally found the feature-flagged, unreachable-by-default
+`web/api.clj` (`POST /api/path/read`/`write`, shared-instance-password Basic
+auth, no docs) described above and recommended a strategic choice: ship it
+properly or leave it dormant. **Shipped**, not left dormant: `web/api.clj`
+was deleted outright and replaced by `/api/v1`
+(`src/clj/athens/self_hosted/web/api_v1.clj`, see `docs/API.md`) — always
+on, no feature flag; per-user Personal Access Tokens (`web/tokens.clj`)
+instead of a shared instance password; a generated OpenAPI spec + Swagger UI
+at `/api/v1/openapi.json`/`/api/v1/docs`, using the `reitit`/`malli` tooling
+this section noted was present but unused; and, unlike the old path-based
+scheme, the *same* op vocabulary the WebSocket protocol speaks
+(`POST /api/v1/ops`) rather than a second, independently-designed write
+surface that could drift from it.
 
 ### Remote Backups — REMOVED
 

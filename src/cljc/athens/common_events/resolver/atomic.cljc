@@ -344,6 +344,34 @@
     [{:db/id eid :user/status :revoked :user/edits event-ref}]))
 
 
+(defmethod resolve-atomic-op-to-tx :api-token/create
+  [db {:op/keys [args]} event-ref]
+  (let [{:api-token/keys [uid user hash prefix display-name]} args
+        user-eid                                              (common-db/e-by-av db :user/uid user)]
+    (when-not user-eid
+      (throw (ex-info "User not found." args)))
+    ;; display-name is optional (a token can be unlabeled) - DataScript
+    ;; rejects a bare nil value in a tx-map outright, so the key must be
+    ;; omitted entirely rather than asserted as nil, same as
+    ;; :user/invite's invited-by handling above.
+    [(cond-> {:api-token/uid     uid
+              :api-token/user    [:user/uid user]
+              :api-token/hash    hash
+              :api-token/prefix  prefix
+              :api-token/status  :active
+              :api-token/created event-ref}
+       display-name (assoc :api-token/display-name display-name))]))
+
+
+(defmethod resolve-atomic-op-to-tx :api-token/revoke
+  [db {:op/keys [args]} event-ref]
+  (let [{:api-token/keys [uid]} args
+        eid                     (common-db/e-by-av db :api-token/uid uid)]
+    (when-not eid
+      (throw (ex-info "Token not found." args)))
+    [{:db/id eid :api-token/status :revoked :api-token/edits event-ref}]))
+
+
 (defmethod resolve-atomic-op-to-tx :composite/consequence
   [_db composite _event-ref]
   (throw (ex-info "Can't resolve Composite Graph Operation, only Atomic Graph Ops are allowed."

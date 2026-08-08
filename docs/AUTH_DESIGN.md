@@ -188,7 +188,7 @@ reflect what's actually true now.
   `:op/atomic` event with the sender's real `:user/uid` (read from the
   same per-channel session `clients.clj` already tracked, cached at
   hello-time) before it reaches `exec!` - both the WebSocket path and,
-  via `web.api/add-user-uid`, the HTTP `/api/path/write` path. This durably
+  via `graph-api/submit-op!`, the HTTP `/api/v1/ops` path. This durably
   records *who* did something. It does **not** yet check *whether* they
   were allowed to - e.g. nothing stops one account from editing/removing
   another's comment or reaction. That's real, new authorization logic

@@ -13,11 +13,10 @@
 Athens' entire self-hosted auth model, both HTTP and WebSocket, is **one
 shared secret**, checked for equality:
 
-- HTTP: `web/api.clj`'s `authenticated?` — HTTP Basic Auth
-  (`ring-basic-authentication`), username required and non-blank (but
-  arbitrary — no real identity), password compared against a single
-  `:password` value from `CONFIG_EDN`. Only guards the feature-flagged
-  `/api/path/*` routes, off by default.
+- HTTP: `web/api_v1.clj`'s `wrap-bearer-auth` — `Authorization: Bearer
+  <token>`, checked against a real, active Personal Access Token
+  (`athens.self-hosted.auth/active-api-token-account`), re-verified live on
+  every request. Guards the always-on `/api/v1/*` routes.
 - WebSocket: `web/presence.clj`'s `hello-handler` — the client's
   `:presence/hello` event carries a `username` (freeform, client-chosen) and
   a `password`, compared against the same config `:password`. If the
@@ -66,8 +65,7 @@ control.
 zero-config default — most self-hosters are a single person or a small
 group with no IdP to point at, and forcing OIDC would be a regression for
 them. OIDC is a new, separately-configured mode (`:oidc {...}` present in
-config = enabled), matching the existing `:feature-flags {:api true}`
-precedent for opt-in backend features.
+config = enabled) — an opt-in backend feature, not a default-on one.
 
 ## Research: the standard pattern, and what a lean implementation looks like
 

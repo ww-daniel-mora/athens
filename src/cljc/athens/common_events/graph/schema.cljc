@@ -22,7 +22,9 @@
    :user/invite
    :user/complete-invite
    :user/update-role
-   :user/revoke])
+   :user/revoke
+   :api-token/create
+   :api-token/revoke])
 
 
 ;; Identity
@@ -224,6 +226,27 @@
      user-id]]])
 
 
+;; API tokens
+
+(def api-token-id [:api-token/uid string?])
+
+(def op-api-token-create
+  [:map
+   [:op/args
+    [:map
+     api-token-id
+     [:api-token/user string?]
+     [:api-token/hash string?]
+     [:api-token/prefix string?]
+     [:api-token/display-name [:maybe string?]]]]])
+
+(def op-api-token-revoke
+  [:map
+   [:op/args
+    [:map
+     api-token-id]]])
+
+
 ;; Registry
 
 (def op-type-atomic-common
@@ -256,6 +279,8 @@
                      [:user/complete-invite (with-common op-user-complete-invite)]
                      [:user/update-role     (with-common op-user-update-role)]
                      [:user/revoke          (with-common op-user-revoke)]
+                     [:api-token/create     (with-common op-api-token-create)]
+                     [:api-token/revoke     (with-common op-api-token-revoke)]
                      [:composite/consequence [:ref ::composite-op]]]
      ::composite-op [:map
                      [:op/type [:enum :composite/consequence]]

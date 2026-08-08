@@ -25,63 +25,144 @@
    :event/type :op/atomic})
 
 
+(defn- add-account+session!
+  "Transacts a real, :active account (active-session-user rejects anything
+  else) and returns the http-session map atomic-op-handler now resolves
+  identity from, live, on every op - never from clients/get-client-session's
+  cache, which is mutable and no longer trusted for identity at all (see
+  presence.clj's update-handler whitelist and this ns's own
+  session-cache-is-never-trusted-for-identity test below). clients/add-
+  client! is still called, matching production shape, purely for the
+  username logging atomic-op-handler still does - it carries no identity
+  weight in this test suite anymore."
+  [conn uid email display-name]
+  (d/transact! conn [{:user/uid uid :user/email email :user/display-name display-name
+                       :user/status :active}])
+  (clients/add-client! uid {:username display-name :user/uid uid :user/role :member})
+  {:user/uid uid})
+
+
+(defn- dispatch!
+  [datascript channel http-session op]
+  (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session (make-atomic-op-event op)))
+
+
 (deftest atomic-op-handler-accepts-supported-ops
   (testing "a supported atomic op (:page/new) transacts and returns event-accepted"
-    (let [conn       (common-db/create-conn)
-          datascript {:conn conn}
-          op         (atomic-graph-ops/make-page-new-op "Test Page")
-          event      (make-atomic-op-event op)
-          result     (web.datascript/atomic-op-handler datascript nil in-memory-config nil event)]
-      (is (= :accepted (:event/status result)))
-      (is (= (:event/id event) (:event/id result)))
-      (is (some? (common-db/e-by-av @conn :node/title "Test Page"))))))
+    (let [conn         (common-db/create-conn)
+          datascript   {:conn conn}
+          http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
+          op           (atomic-graph-ops/make-page-new-op "Test Page")
+          event        (make-atomic-op-event op)
+          result       (web.datascript/atomic-op-handler datascript nil in-memory-config nil http-session event)]
+      (try
+        (is (= :accepted (:event/status result)))
+        (is (= (:event/id event) (:event/id result)))
+        (is (some? (common-db/e-by-av @conn :node/title "Test Page")))
+        (finally
+          (clients/remove-client! "author-uid"))))))
 
 
 (deftest atomic-op-handler-rejects-unsupported-ops
   (testing "an unsupported/unknown op type is rejected without touching the conn"
+    (let [conn         (common-db/create-conn)
+          datascript   {:conn conn}
+          http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
+          event        (make-atomic-op-event {:op/type :not-a-real-op :op/atomic? true})
+          result       (web.datascript/atomic-op-handler datascript nil in-memory-config nil http-session event)]
+      (try
+        (is (= :rejected (:event/status result)))
+        (is (= :not-a-real-op (get-in result [:reject/data :unsuported-type])))
+        (is (= (:event/id event) (:event/id result)))
+        (finally
+          (clients/remove-client! "author-uid"))))))
+
+
+(deftest atomic-op-handler-rejects-ops-with-no-resolvable-session
+  (testing "no http-session, or one pointing at a non-existent/inactive account,
+            is rejected outright - never falls back to trusting anything
+            client-supplied or cached"
     (let [conn       (common-db/create-conn)
           datascript {:conn conn}
-          event      (make-atomic-op-event {:op/type :not-a-real-op :op/atomic? true})
-          result     (web.datascript/atomic-op-handler datascript nil in-memory-config nil event)]
-      (is (= :rejected (:event/status result)))
-      (is (= (:event/id event) (:event/id result))))))
+          op         (atomic-graph-ops/make-page-new-op "Test Page")]
+      (testing "nil session"
+        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config nil nil (make-atomic-op-event op))]
+          (is (= :rejected (:event/status result)))
+          (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
+      (testing "session naming an account that doesn't exist"
+        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config nil
+                                                        {:user/uid "no-such-uid"} (make-atomic-op-event op))]
+          (is (= :rejected (:event/status result)))
+          (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
+      (is (nil? (common-db/e-by-av @conn :node/title "Test Page"))
+          "the rejected op never touched the conn"))))
+
+
+(deftest atomic-op-handler-never-trusts-the-mutable-session-cache-for-identity
+  (testing "even if clients/clients' cached session disagrees with the live
+            http-session (as :presence/update could previously force, before
+            it was field-whitelisted - see presence.clj), the *http-session*
+            resolution wins: the durably-stamped :event/user is always the
+            live one, never the cache's"
+    (let [conn         (common-db/create-conn)
+          datascript   {:conn conn}
+          channel      :fake-channel
+          real-uid     "real-uid"
+          http-session (add-account+session! conn real-uid "real@example.com" "Real")]
+      (try
+        ;; Simulate a cache that disagrees with the live session - e.g. a stale
+        ;; or (pre-whitelist) forged entry naming a different account entirely.
+        (clients/add-client! channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
+        (let [op         (atomic-graph-ops/make-page-new-op "Cache Disagreement Page")
+              event      (make-atomic-op-event op)
+              result     (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session event)
+              page-eid   (common-db/e-by-av @conn :node/title "Cache Disagreement Page")
+              event-eid  (:db/id (:block/create (d/entity @conn page-eid)))
+              linked-uid (:user/uid (:event/user (d/entity @conn event-eid)))]
+          (is (= :accepted (:event/status result)))
+          (is (= real-uid linked-uid)
+              "stamped identity comes from the live http-session resolution, not the cache"))
+        (finally
+          ;; Two distinct client entries were registered here, under two
+          ;; distinct keys - add-account+session! under real-uid, the
+          ;; manual "stale cache" simulation under channel - both must be
+          ;; cleaned up, or the leaked entry breaks clients/broadcast! for
+          ;; any later test in the same JVM process/test run (see the
+          ;; identical bug just fixed above).
+          (clients/remove-client! channel)
+          (clients/remove-client! real-uid))))))
 
 
 (deftest atomic-op-handler-stamps-the-connections-own-account-identity
   (testing "the op's resulting event is durably linked (:event/user) to the real
-            account behind the connection's channel - never anything client-supplied,
-            always the server's own record of who this connection is"
-    (let [conn       (common-db/create-conn)
-          datascript {:conn conn}
-          op         (atomic-graph-ops/make-page-new-op "Test Page")
-          event      (make-atomic-op-event op)
-          channel    :fake-channel
-          user-uid   "some-user-uid"]
-      ;; A real account, matching what clients/get-client-session's :user/uid always
-      ;; points at in production - it was itself only ever populated from a resolved,
-      ;; already-existing account (see presence.clj's resolve-session-user).
-      (d/transact! conn [{:user/uid user-uid :user/email "u@example.com" :user/display-name "Real Name"}])
-      (clients/add-client! channel {:username "Real Name" :user/uid user-uid :user/role :member})
+            account behind the http-session - never anything client-supplied,
+            always the server's own live record of who this connection is"
+    (let [conn         (common-db/create-conn)
+          datascript   {:conn conn}
+          op           (atomic-graph-ops/make-page-new-op "Test Page")
+          event        (make-atomic-op-event op)
+          channel      :fake-channel
+          user-uid     "some-user-uid"
+          http-session (add-account+session! conn user-uid "u@example.com" "Real Name")]
       (try
-        (let [result   (web.datascript/atomic-op-handler datascript nil in-memory-config channel event)
+        (let [result   (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session event)
               page-eid (common-db/e-by-av @conn :node/title "Test Page")
               event-eid (:db/id (:block/create (d/entity @conn page-eid)))
               linked-uid (:user/uid (:event/user (d/entity @conn event-eid)))]
           (is (= :accepted (:event/status result)))
           (is (= user-uid linked-uid)))
         (finally
-          (clients/remove-client! channel))))))
-
-
-(defn- add-account+session!
-  [conn uid email display-name]
-  (d/transact! conn [{:user/uid uid :user/email email :user/display-name display-name}])
-  (clients/add-client! uid {:username display-name :user/uid uid :user/role :member}))
-
-
-(defn- dispatch!
-  [datascript channel op]
-  (web.datascript/atomic-op-handler datascript nil in-memory-config channel (make-atomic-op-event op)))
+          ;; add-account+session! registers the client under user-uid, not
+          ;; channel (channel is only :fake-channel, the value passed as
+          ;; atomic-op-handler's own channel argument here, never itself
+          ;; added to clients/clients by this test) - removing the wrong
+          ;; key left user-uid ("some-user-uid") permanently registered in
+          ;; the shared, process-wide clients/clients atom for the rest of
+          ;; the JVM process, breaking clients/broadcast! (iterates every
+          ;; registered "channel" and calls http-kit's send! on it) for
+          ;; any later test, in any namespace, that broadcasts a real
+          ;; event in the same test run.
+          (clients/remove-client! user-uid))))))
 
 
 (defn- new-comment-op
@@ -105,40 +186,40 @@
           comment-uid  (common.utils/gen-block-uid)
           ordinary-uid (common.utils/gen-block-uid)]
       (try
-        (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
-        (add-account+session! conn "bob-uid" "bob@example.com" "Bob")
-        (dispatch! datascript "alice-uid" (atomic-graph-ops/make-page-new-op "Thread Page"))
-        (dispatch! datascript "alice-uid" (graph-ops/build-block-new-op @conn parent-uid
-                                                                        {:relation :last :page/title "Thread Page"}))
-        ;; Alice authors both an ordinary block and a comment block.
-        (dispatch! datascript "alice-uid" (graph-ops/build-block-new-op @conn ordinary-uid
-                                                                        {:relation :first :block/uid parent-uid}))
-        (let [result (dispatch! datascript "alice-uid" (new-comment-op @conn comment-uid parent-uid))]
-          (is (= :accepted (:event/status result)) "comment creation itself is unrestricted"))
+        (let [alice-session (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+              bob-session   (add-account+session! conn "bob-uid" "bob@example.com" "Bob")]
+          (dispatch! datascript "alice-uid" alice-session (atomic-graph-ops/make-page-new-op "Thread Page"))
+          (dispatch! datascript "alice-uid" alice-session (graph-ops/build-block-new-op @conn parent-uid
+                                                                                        {:relation :last :page/title "Thread Page"}))
+          ;; Alice authors both an ordinary block and a comment block.
+          (dispatch! datascript "alice-uid" alice-session (graph-ops/build-block-new-op @conn ordinary-uid
+                                                                                        {:relation :first :block/uid parent-uid}))
+          (let [result (dispatch! datascript "alice-uid" alice-session (new-comment-op @conn comment-uid parent-uid))]
+            (is (= :accepted (:event/status result)) "comment creation itself is unrestricted"))
 
-        (testing "Bob can freely edit Alice's ordinary block - this check is comment-specific"
-          (is (= :accepted (:event/status (dispatch! datascript "bob-uid"
-                                                     (graph-ops/build-block-save-op @conn ordinary-uid "edited by bob"))))))
+          (testing "Bob can freely edit Alice's ordinary block - this check is comment-specific"
+            (is (= :accepted (:event/status (dispatch! datascript "bob-uid" bob-session
+                                                       (graph-ops/build-block-save-op @conn ordinary-uid "edited by bob"))))))
 
-        (testing "Bob cannot edit Alice's comment"
-          (let [result (dispatch! datascript "bob-uid" (graph-ops/build-block-save-op @conn comment-uid "hijacked"))]
-            (is (= :rejected (:event/status result)))
-            (is (= :not-comment-author (get-in result [:reject/data :auth-error])))
-            (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
-                "the comment's content is untouched")))
+          (testing "Bob cannot edit Alice's comment"
+            (let [result (dispatch! datascript "bob-uid" bob-session (graph-ops/build-block-save-op @conn comment-uid "hijacked"))]
+              (is (= :rejected (:event/status result)))
+              (is (= :not-authorized (get-in result [:reject/data :auth-error])))
+              (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
+                  "the comment's content is untouched")))
 
-        (testing "Bob cannot remove Alice's comment"
-          (let [result (dispatch! datascript "bob-uid" (graph-ops/build-block-remove-op @conn comment-uid))]
-            (is (= :rejected (:event/status result)))
-            (is (some? (d/entity @conn [:block/uid comment-uid])) "the comment still exists")))
+          (testing "Bob cannot remove Alice's comment"
+            (let [result (dispatch! datascript "bob-uid" bob-session (graph-ops/build-block-remove-op @conn comment-uid))]
+              (is (= :rejected (:event/status result)))
+              (is (some? (d/entity @conn [:block/uid comment-uid])) "the comment still exists")))
 
-        (testing "Alice can edit her own comment"
-          (is (= :accepted (:event/status (dispatch! datascript "alice-uid"
-                                                     (graph-ops/build-block-save-op @conn comment-uid "edited by alice"))))))
+          (testing "Alice can edit her own comment"
+            (is (= :accepted (:event/status (dispatch! datascript "alice-uid" alice-session
+                                                       (graph-ops/build-block-save-op @conn comment-uid "edited by alice"))))))
 
-        (testing "Alice can remove her own comment"
-          (is (= :accepted (:event/status (dispatch! datascript "alice-uid"
-                                                     (graph-ops/build-block-remove-op @conn comment-uid))))))
+          (testing "Alice can remove her own comment"
+            (is (= :accepted (:event/status (dispatch! datascript "alice-uid" alice-session
+                                                       (graph-ops/build-block-remove-op @conn comment-uid)))))))
         (finally
           (clients/remove-client! "alice-uid")
           (clients/remove-client! "bob-uid"))))))
@@ -153,22 +234,187 @@
           parent-uid   (common.utils/gen-block-uid)
           comment-uid  (common.utils/gen-block-uid)]
       (try
-        (add-account+session! conn "carol-uid" "carol@example.com" "Carol")
-        ;; Build the comment directly via resolve-transact!, bypassing
-        ;; atomic-op-handler entirely, so no :event/user is ever stamped -
-        ;; simulating legacy, pre-migration content.
-        (atomic-resolver/resolve-transact!
-          conn (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Thread Page")))
-        (atomic-resolver/resolve-transact!
-          conn (common-events/build-atomic-event
-                 (graph-ops/build-block-new-op @conn parent-uid {:relation :last :page/title "Thread Page"})))
-        (atomic-resolver/resolve-transact!
-          conn (common-events/build-atomic-event (new-comment-op @conn comment-uid parent-uid)))
-        (is (nil? (get-in (d/entity @conn [:block/uid comment-uid]) [:block/create :event/user])))
-        (let [result (dispatch! datascript "carol-uid" (graph-ops/build-block-save-op @conn comment-uid "now attributed"))]
-          (is (= :accepted (:event/status result))))
+        (let [carol-session (add-account+session! conn "carol-uid" "carol@example.com" "Carol")]
+          ;; Build the comment directly via resolve-transact!, bypassing
+          ;; atomic-op-handler entirely, so no :event/user is ever stamped -
+          ;; simulating legacy, pre-migration content.
+          (atomic-resolver/resolve-transact!
+            conn (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Thread Page")))
+          (atomic-resolver/resolve-transact!
+            conn (common-events/build-atomic-event
+                   (graph-ops/build-block-new-op @conn parent-uid {:relation :last :page/title "Thread Page"})))
+          (atomic-resolver/resolve-transact!
+            conn (common-events/build-atomic-event (new-comment-op @conn comment-uid parent-uid)))
+          (is (nil? (get-in (d/entity @conn [:block/uid comment-uid]) [:block/create :event/user])))
+          (let [result (dispatch! datascript "carol-uid" carol-session (graph-ops/build-block-save-op @conn comment-uid "now attributed"))]
+            (is (= :accepted (:event/status result)))))
         (finally
           (clients/remove-client! "carol-uid"))))))
+
+
+(deftest process-event!-rejects-rest-shaped-writes-against-another-users-comment
+  (testing "process-event! - the shared path for admin routes and
+            auth/OIDC completion, not just the WS :op/atomic path - independently
+            enforces authorized? (via exec!). A REST-shaped write (event built
+            directly, :event/user-uid stamped the way graph-api/submit-op! (the
+            /api/v1/ops write path) does, never routed through atomic-op-handler at
+            all) against someone else's comment is rejected exactly like the WS
+            path already was."
+    (let [conn        (common-db/create-conn)
+          datascript  {:conn conn}
+          parent-uid  (common.utils/gen-block-uid)
+          comment-uid (common.utils/gen-block-uid)]
+      (try
+        (let [alice-session (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+              _             (add-account+session! conn "bob-uid" "bob@example.com" "Bob")]
+          (dispatch! datascript "alice-uid" alice-session (atomic-graph-ops/make-page-new-op "REST Thread Page"))
+          (dispatch! datascript "alice-uid" alice-session (graph-ops/build-block-new-op @conn parent-uid
+                                                                                        {:relation :last :page/title "REST Thread Page"}))
+          (dispatch! datascript "alice-uid" alice-session (new-comment-op @conn comment-uid parent-uid))
+
+          (let [rest-evt (-> (graph-ops/build-block-save-op @conn comment-uid "hijacked via rest")
+                             common-events/build-atomic-event
+                             (common-events/add-user-uid "bob-uid"))
+                result   (web.datascript/process-event! datascript nil in-memory-config rest-evt)]
+            (is (nil? result) "process-event! returns nil on rejection, same as any other failure")
+            (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
+                "the comment's content is untouched")))
+        (finally
+          (clients/remove-client! "alice-uid")
+          (clients/remove-client! "bob-uid"))))))
+
+
+(deftest authorized?-checks-ops-nested-inside-a-composite-not-just-the-top-level
+  (testing "a :block/save targeting someone else's comment, wrapped inside a
+            :composite/consequence alongside an unrelated sibling op (the same
+            shape graph-ops/build-block-save-op itself produces whenever new text
+            introduces a [[page link]] to a not-yet-existing page), is still
+            rejected: authorized? flattens via graph-ops/extract-atomics and
+            checks every atomic op inside, not just a possible bare top-level one"
+    (let [conn        (common-db/create-conn)
+          datascript  {:conn conn}
+          parent-uid  (common.utils/gen-block-uid)
+          comment-uid (common.utils/gen-block-uid)]
+      (try
+        (let [alice-session (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+              bob-session   (add-account+session! conn "bob-uid" "bob@example.com" "Bob")]
+          (dispatch! datascript "alice-uid" alice-session (atomic-graph-ops/make-page-new-op "Composite Thread Page"))
+          (dispatch! datascript "alice-uid" alice-session (graph-ops/build-block-new-op @conn parent-uid
+                                                                                        {:relation :last :page/title "Composite Thread Page"}))
+          (dispatch! datascript "alice-uid" alice-session (new-comment-op @conn comment-uid parent-uid))
+
+          (let [hijack-op (graph-ops/build-block-save-op @conn comment-uid "hijacked via composite")
+                composite (composite-ops/make-consequence-op
+                            {:op/type :page/new}
+                            [(atomic-graph-ops/make-page-new-op "Incidental New Page")
+                             hijack-op])
+                result    (dispatch! datascript "bob-uid" bob-session composite)]
+            (is (= :rejected (:event/status result)))
+            (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
+                "the comment's content is untouched")
+            (is (nil? (common-db/e-by-av @conn :node/title "Incidental New Page"))
+                "the whole composite is rejected atomically - the benign sibling op doesn't partially apply either")))
+        (finally
+          (clients/remove-client! "alice-uid")
+          (clients/remove-client! "bob-uid"))))))
+
+
+(defn- reaction-toggle-op
+  "Mirrors events.cljs's :graph/update-in handler exactly (graph-ops/build-path
+  for the property path, then the leaf op) - the actual mechanism
+  reactions.cljs's toggle-reaction relies on, not a hand-rolled op shape."
+  [db target-uid emoji claimed-uid leaf-op-fn]
+  (let [[leaf-uid path-ops] (graph-ops/build-path db target-uid [":reactions" emoji claimed-uid])]
+    (composite-ops/make-consequence-op {:op/type :graph/update-in}
+                                       (into path-ops (leaf-op-fn db leaf-uid)))))
+
+
+(deftest authorized?-rejects-a-reaction-claiming-a-different-users-uid
+  (testing "reaction-authorized? (wired into authorized? via atomic-op-authorized?)
+            recognizes the [\":reactions\" emoji user-id] property-path shape and
+            compares the claimed user-id (leaf's own property key) against the
+            sender - both directions, since the leaf doesn't exist in db yet at
+            check time for an add (claimed id has to be read from the sibling
+            :block/new op build-path emits), but does for a remove"
+    (let [conn       (common-db/create-conn)
+          datascript {:conn conn}
+          target-uid (common.utils/gen-block-uid)]
+      (try
+        (let [alice-session (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+              bob-session   (add-account+session! conn "bob-uid" "bob@example.com" "Bob")]
+          (dispatch! datascript "alice-uid" alice-session (atomic-graph-ops/make-page-new-op "Reaction Target Page"))
+          (dispatch! datascript "alice-uid" alice-session (graph-ops/build-block-new-op @conn target-uid
+                                                                                        {:relation :last :page/title "Reaction Target Page"}))
+
+          (testing "Bob adding a reaction that claims to be Alice's is rejected"
+            (let [add-op (reaction-toggle-op @conn [:block/uid target-uid] "👍" "alice-uid"
+                                             (fn [db leaf-uid] [(graph-ops/build-block-save-op db leaf-uid "")]))
+                  result (dispatch! datascript "bob-uid" bob-session add-op)]
+              (is (= :rejected (:event/status result)))
+              (is (empty? (common-db/get-property-uids @conn [:block/uid target-uid]))
+                  "nothing was created - the whole composite is rejected atomically")))
+
+          (testing "Bob adding his own, honestly-claimed reaction is accepted"
+            (let [add-op (reaction-toggle-op @conn [:block/uid target-uid] "👍" "bob-uid"
+                                             (fn [db leaf-uid] [(graph-ops/build-block-save-op db leaf-uid "")]))
+                  result (dispatch! datascript "bob-uid" bob-session add-op)]
+              (is (= :accepted (:event/status result)))))
+
+          (testing "Bob removing his own reaction is accepted"
+            (let [leaf-uid (graph-ops/get-path @conn [:block/uid target-uid] [":reactions" "👍" "bob-uid"])
+                  result   (dispatch! datascript "bob-uid" bob-session (graph-ops/build-block-remove-op @conn leaf-uid))]
+              (is (= :accepted (:event/status result)))))
+
+          (testing "Alice adding her own reaction, then Bob removing it by uid, is rejected"
+            (let [add-op (reaction-toggle-op @conn [:block/uid target-uid] "👍" "alice-uid"
+                                             (fn [db leaf-uid] [(graph-ops/build-block-save-op db leaf-uid "")]))
+                  _       (dispatch! datascript "alice-uid" alice-session add-op)
+                  leaf-uid (graph-ops/get-path @conn [:block/uid target-uid] [":reactions" "👍" "alice-uid"])
+                  result   (dispatch! datascript "bob-uid" bob-session (graph-ops/build-block-remove-op @conn leaf-uid))]
+              (is (= :rejected (:event/status result)))
+              (is (some? (d/entity @conn [:block/uid leaf-uid])) "Alice's reaction still exists"))))
+        (finally
+          (clients/remove-client! "alice-uid")
+          (clients/remove-client! "bob-uid"))))))
+
+
+(deftest op-type-role-authorized?-gates-user-ops-to-admin-only
+  (testing "op-type-role-authorized? - the gate a generic op-submission endpoint
+            (graph-api/submit-op!) needs but WS/api-admin never did, since neither
+            of those ever accepted arbitrary client-submitted op JSON for :user/*
+            types before now"
+    (testing ":member cannot submit a :user/update-role op"
+      (is (false? (web.datascript/op-type-role-authorized?
+                    (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)
+                    :member))))
+
+    (testing ":admin can submit the same op"
+      (is (true? (web.datascript/op-type-role-authorized?
+                   (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)
+                   :admin))))
+
+    (testing "every :user/* op type requires :admin"
+      (doseq [op [(atomic-graph-ops/make-user-invite-op "e@example.com" :member nil)
+                  (atomic-graph-ops/make-user-complete-invite-password-op "tok" "Name" "hash")
+                  (atomic-graph-ops/make-user-revoke-op "some-uid")]]
+        (is (false? (web.datascript/op-type-role-authorized? op :member)))
+        (is (true? (web.datascript/op-type-role-authorized? op :admin)))))
+
+    (testing "ordinary content ops require no special role - :member is enough"
+      (is (true? (web.datascript/op-type-role-authorized?
+                   (atomic-graph-ops/make-page-new-op "Some Page") :member)))
+      (is (true? (web.datascript/op-type-role-authorized?
+                   (atomic-graph-ops/make-block-save-op "uid" "string") :member))))
+
+    (testing "a composite hiding a single admin-only op among ordinary ones is
+              rejected wholesale for a :member sender - all-or-nothing, same as
+              authorized?'s existing composite semantics"
+      (let [composite (composite-ops/make-consequence-op
+                         {:op/type :page/new}
+                         [(atomic-graph-ops/make-page-new-op "Innocuous Page")
+                          (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)])]
+        (is (false? (web.datascript/op-type-role-authorized? composite :member)))
+        (is (true? (web.datascript/op-type-role-authorized? composite :admin)))))))
 
 
 (deftest resolve-event-tx-links-event-user-without-upserting-the-account-entity
