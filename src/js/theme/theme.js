@@ -373,8 +373,46 @@ const slotRecipes = {
       },
     },
   }),
+  // This originally only declared the `control` slot (to recolor the toggle from v2's
+  // default blue to Athens's own tokens) and no `base`/`size` at all - which doesn't just
+  // skip color inheritance, it means `root` (and `label`/`thumb`) have NO recipe entry
+  // whatsoever: no generated class, no layout. Confirmed directly on a live page: the
+  // switch root <label> had zero classes and computed to display:inline, gap:normal,
+  // align-items:normal - a plain unstyled inline element, which is exactly why switches
+  // rendered with no gap and misaligned against their label text. Restored the missing
+  // slots/base/size scaffolding here (mirrors @chakra-ui/react's own default switch
+  // recipe structure - see node_modules/@chakra-ui/react/dist/cjs/theme/recipes/
+  // switch.cjs), keeping only Athens's own color choice as the actual delta.
   switch: defineSlotRecipe({
-    slots: ['control'],
+    slots: ['root', 'label', 'control', 'thumb'],
+    base: {
+      root: {
+        display: 'inline-flex',
+        gap: '2.5',
+        alignItems: 'center',
+        position: 'relative',
+        verticalAlign: 'middle',
+        '--switch-diff': 'calc(var(--switch-width) - var(--switch-height))',
+        '--switch-x': 'var(--switch-diff)',
+      },
+      control: {
+        display: 'inline-flex',
+        flexShrink: 0,
+        borderRadius: 'full',
+        position: 'relative',
+        width: 'var(--switch-width)',
+        height: 'var(--switch-height)',
+        transition: 'backgrounds',
+      },
+      thumb: {
+        borderRadius: 'inherit',
+        transitionProperty: 'translate',
+        transitionDuration: 'fast',
+        _checked: {
+          translate: 'var(--switch-x) 0',
+        },
+      },
+    },
     variants: {
       variant: {
         solid: {
@@ -384,8 +422,25 @@ const slotRecipes = {
               bg: 'link',
             },
           },
+          thumb: {
+            bg: 'white',
+            width: 'var(--switch-height)',
+            height: 'var(--switch-height)',
+          },
         },
       },
+      size: {
+        md: {
+          root: {
+            '--switch-width': 'sizes.10',
+            '--switch-height': 'sizes.5',
+          },
+        },
+      },
+    },
+    defaultVariants: {
+      variant: 'solid',
+      size: 'md',
     },
   }),
   table: defineSlotRecipe({

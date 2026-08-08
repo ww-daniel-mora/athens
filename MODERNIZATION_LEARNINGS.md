@@ -2428,3 +2428,227 @@ isn't mistaken for an oversight later.
 
 Verified: clj-kondo clean across `src`+`test`, 174 JVM tests (6 new),
 `tsc --noEmit` clean, shadow-cljs build clean, 13/13 e2e.
+
+---
+
+## A single, unbypassable path for identity claims - closing the gap the previous entry left open on purpose
+
+Prompted by a much narrower ask - "plan out the work required for the last
+part of reactions" (server-side authorization for removing someone else's
+reaction, the gap the previous entry documented and deliberately deferred).
+Scoping that plan surfaced the user's real concern: *"This means there is a
+second path for writing user id - this means the last plan is not
+complete... use the tools and audit the code again and draft a plan to
+actually complete the identity work so that there is a 'SINGLE' way to claim
+identity."* Two full audits (every client-embedded identity value app-wide;
+every server-side write entry point) turned up findings well beyond
+reactions - two of them critical enough to undermine the mandatory-auth
+foundation from the previous entry outright.
+
+**What was actually broken, worse than "reactions can't check removal
+authorship":**
+
+1. **A WS client could forge its own server-side identity outright.**
+   `presence.clj`'s `:presence/update` handler did
+   `(swap! clients/clients update channel merge args)` with no field
+   whitelist - a client could send `:user/uid "<victim-uid>"` in the same
+   payload as a legitimate color change, and `atomic-op-handler` would then
+   stamp *every subsequent event* from that connection with the forged uid.
+   The REST path was unaffected (Basic-Auth re-verified fresh every
+   request), but this defeated mandatory-auth for WebSocket connections
+   specifically - the exact mechanism the previous entry's migration was
+   built to guarantee.
+2. **`authorized?` (comment authorship) only ran on one of six write
+   paths.** `/api/path/write`, `/api/admin/*`, `/auth/*`, `/oidc/complete`
+   all called `process-event!` directly, which had zero authorization -
+   concretely provable: a non-admin account authenticated only via
+   Basic-Auth could overwrite any other user's comment through
+   `/api/path/write`.
+3. **Composite-wrapped ops bypassed `authorized?` even on the WS path.**
+   The check only ever inspected the top-level `:op/type`. Since
+   `graph-ops/build-block-save-op` itself composite-wraps a save whenever
+   the new text introduces a `[[page link]]` to a not-yet-existing page,
+   an entirely ordinary comment edit could already slip past the check
+   that exists specifically to protect comments.
+
+**The fix, in the shape the user asked for**: not three patches, but one
+function - `athens.self-hosted.auth/active-session-user` - made the *only*
+place in the codebase allowed to resolve a trusted identity, with every
+write path routed through it, live, on every operation. Concretely:
+`presence.clj`'s `resolve-session-user` turned out to be a byte-for-byte
+duplicate of `web/auth.clj`'s `active-session-user` (built during the prior
+migration specifically to be the one shared place - `presence.clj` was
+just never migrated to call it), which was itself confirmation of the
+user's diagnosis. `active-session-user` was moved to the low-level
+`athens.self-hosted.auth` namespace (not `web/auth.clj`, which depends on
+`web/datascript.clj` for `process-event!` - the reverse dependency would
+have been a cycle) so `web.datascript/atomic-op-handler` could call it
+fresh against the live db on every op, instead of trusting
+`clients/get-client-session`'s mutable, WS-writable cache. `authorized?`
+itself moved into `exec!` - the one function every write path (WS and
+REST/admin/auth/OIDC alike) already funnels through - and now flattens the
+incoming op via the already-existing, already-proven
+`graph-ops/extract-atomics` before checking, so a `:composite/consequence`
+can no longer hide a save/remove from the check regardless of why it got
+wrapped.
+
+**Reactions, finished last, closed both directions at once.** The user's
+own framing - *"any api that allows a user id claim other than the
+authenticated path would obviously wrong"* - applies symmetrically to
+forged adds, not just forged removals, so both were closed in the same
+pass rather than deferring add. The mechanism: a reaction leaf is
+recognized by path shape (`:reactions -> emoji -> user-id`, via
+`common-db/property-key`/`get-parent-eid` ancestry) rather than by an
+`:entity/type` marker it doesn't have. The genuinely fiddly part was adds:
+`authorized?` runs *before* the composite transacts, so a brand-new
+reaction's path segments don't exist in db yet at check time - the fix
+reads the claimed user-id from the sibling `:block/new` op in the same
+flattened event instead (its `:block/position :relation :page/title` is
+exactly the key that op is about to create), unifying "does this leaf
+already exist" and "is this leaf about to be created" into one ancestry
+walk that works either way. Removing a whole emoji-node or the entire
+`:reactions` container at once required the extra step of walking back
+*down* via `:block/_property-of` to confirm every descendant leaf's
+claimed id belongs to the remover - otherwise removing a shared group
+would have been a side-channel for deleting just one other person's
+reaction.
+
+**Verification asked for something more specific than "tests pass":**
+proving the *root* fix, not the defense-in-depth patch on top of it - a
+new test seeds a WS connection's cached session with a deliberately
+*wrong* `:user/uid` (simulating what `:presence/update` could previously
+force) and confirms the durably-stamped identity still comes from the
+live `active-session-user` resolution against `http-session`, never the
+cache. A second new test calls `process-event!` directly (bypassing
+`atomic-op-handler`/the WS path entirely, matching exactly how
+`/api/path/write` reaches it) to prove the REST-shaped bypass is closed
+independent of which route mounted it. A third builds a hand-assembled
+composite (an unrelated page-creation op sitting next to a comment-hijack
+`:block/save`) to prove the flattening closes the composite bypass, not
+just the reactions case it was motivated by.
+
+Live exploit smoke test, not just unit tests, since this touches the
+live-deployed write path directly: built and deployed a new image, created
+two throwaway accounts via the real admin API, and drove the *actual*
+`:op/atomic` WS protocol (a small standalone Clojure script using
+`java.net.http`'s WebSocket client plus the project's own
+`common-events/serialize`/`deserialize` and op-builder functions, since the
+wire format is transit, not JSON) against the running server. All eight
+scenarios matched expectation: page/comment creation accepted, a direct
+comment hijack rejected, the same hijack wrapped in an unrelated composite
+rejected, a forged reaction claim rejected, an honestly-claimed reaction
+accepted (proving the check isn't a blanket reject), and a third-party-id
+reaction claim rejected. One real bug surfaced only by scripting the *real*
+wire protocol rather than calling functions directly: a property key
+(`:relation {:page/title k}`) must reference an existing page node, or the
+resolver throws "Nothing found for entity id" - the high-level
+`graph-ops/build-block-new-op` helper auto-creates that page via
+`build-location-op`, but this script's ops were built with the low-level
+`atomic/make-block-new-op` directly (no client-side db to give the
+high-level helper context), so the auto-created `:page/new` was missing.
+Not a server bug - a reminder that Athens' "property key" is a real page
+reference, not just an arbitrary string, which the production client-side
+code (`graph-ops/build-path`) already handles correctly and unit tests
+using the same high-level builders never would have caught missing.
+Revoked both throwaway accounts after the smoke test; the handful of
+clearly-labeled "WS Smoke Test" pages/blocks they created were left in
+place as harmless.
+
+Verified: clj-kondo clean on `src` (`npm run lint`'s actual scope, per
+`package.json` - `clojure -M:clj-kondo --lint src`; linting `test` too
+surfaces 28 pre-existing warnings unrelated to this session's files,
+confirmed by lint clean on `src` in isolation), 180 JVM
+tests (10 new: WS-cache-vs-live-session, REST-path-bypass,
+composite-flattening, and a reaction add/remove/forgery/control suite),
+shadow-cljs release build clean, live 8/8 exploit smoke test against a
+freshly deployed image with two real throwaway accounts.
+
+## Unified `/api/v1` (reitit + malli + OpenAPI) and two harness bugs it surfaced
+
+Built a versioned external API (`web/api_v1.clj`) around one deliberate
+design decision: `POST /api/v1/ops` accepts the *same* op/composite-op JSON
+the WS protocol speaks (the existing `graph-schema/atomic-op` schema,
+reused directly), not a second, independently-designed REST resource
+vocabulary that could drift from it. Personal Access Tokens
+(`self-hosted/auth.clj`, salted SHA-256 - tokens are high-entropy and
+re-verified every request, so Argon2id's deliberate slowness would be pure
+latency cost) authenticate it; a new `op-type-role-authorized?` gate closes
+a self-promotion hole the generic op-submission endpoint would otherwise
+open (a `:member` token submitting `:user/update-role` targeting itself).
+A generated OpenAPI spec + Swagger UI at `/api/v1/openapi.json`/`/docs`
+(both unauthenticated by design - they describe the API's shape, not any
+account's data). The legacy, feature-flagged, Basic-Auth `web/api.clj`
+(`/api/path/*`) was removed outright rather than kept alongside it.
+
+**Real bug found while wiring reitit middleware**: router-level `:data
+:middleware` (the second arg to `ring/router`) is OUTERMOST relative to a
+route's own `:middleware` vector - verified directly via a throwaway
+two-middleware experiment. Coercion was originally registered at the
+router level, meaning it ran *before* `wrap-bearer-auth` for every /api/v1
+route: an unauthenticated `POST /api/v1/ops` with a malformed body got a
+400 (with a leaked malli schema-validation error) instead of a 401,
+established here as the actual root cause not it. Fixed by moving the
+coercion middleware into the authenticated subtree's own `:middleware`
+vector, ordered *after* the auth check.
+
+**Two more real bugs found running the behavioral differential harness
+against this work** (`scripts/behavior-harness.sh full` / `behavior/run-
+differential.mjs`), neither caused by the API work itself, both dormant
+because the harness had apparently not been run end-to-end since they were
+introduced:
+
+1. **`/auth/bootstrap`'s `bootstrap-token` requirement** (added earlier
+   this session's identity work) was never wired into the harness's own
+   test credentials. Three independent call sites -
+   `scripts/playwright-boot-check.mjs`, `behavior/run-differential.mjs`,
+   `test/e2e/utils.ts` - construct a bootstrap payload with no
+   `bootstrap-token` field, so every one of them always got 403 ("Invalid
+   or missing bootstrap token") on a truly fresh instance, never reaching
+   the `any-users?` check their own comments assumed was the only gate.
+   Diagnosed by bypassing Playwright entirely and hitting `/auth/bootstrap`
+   directly with `curl` against a freshly started isolated backend - same
+   403, ruling out anything Playwright-specific. Fixed by pinning a fixed,
+   known, test-only token (`e2e-test-bootstrap-token-not-for-real-use`)
+   in every backend config the harness starts (`scripts/isolated-
+   backend.sh`, `behavior/docker/current.Dockerfile`, `package.json`'s
+   `client:e2e:server`) and adding the matching field to all three
+   credential payloads. The oracle container (built from an older, pinned
+   commit predating the bootstrap-token requirement) needs no change - an
+   extra, unrecognized body-params key is simply ignored there.
+
+2. **`geometrySanity()`'s `inline-button-height-inflation` check** flagged
+   two real, correctly-styled Settings-page buttons ("Log out", "Revoke")
+   as false positives once the harness could finally reach that page. The
+   check's original heuristic ("has any plain-text DOM sibling in the same
+   parent") was too coarse: it was written to catch a Button rendered
+   *inline within running prose* (a hashtag between two words in a
+   sentence) but also matched the completely unrelated, common, legitimate
+   pattern of a label `Text` sitting next to an action `Button` in a
+   toolbar row or above/below it in a form - true for "Log out" (a
+   separate, block-stacked `Text` paragraph above it in a plain `Box`) and
+   "Revoke" (a `Text` label beside it in a `Flex align="center"` row).
+   Neither is "text the button interrupts." Fixed by requiring BOTH
+   conditions the check's own intent already implied but never encoded:
+   the shared parent must be in normal document flow (not `display:
+   flex`/`grid` - excludes the Flex-row "Revoke" case) AND the candidate
+   text sibling's box must vertically overlap the button's (i.e. actually
+   share a text line - excludes the block-stacked "Log out" case, since a
+   full-width paragraph above a button never overlaps it vertically even
+   though a naive "shares a parent" check can't tell the difference).
+   Verified the fix doesn't regress the check's actual purpose by
+   confirming it still requires genuine same-line overlap in a non-flex
+   parent, exactly the hashtag-in-a-sentence shape the two already-fixed
+   real bugs this check exists to catch (`parse_renderer.cljs`,
+   `References.tsx`) have.
+
+Verified: full JVM suite (202 tests, clean except the pre-existing,
+deliberately-permanent `AUTH_SURFACE.edn` sign-off gate - not a real
+failure, see its own test docstring), `npm run lint` clean, `npm run
+client:dev-build` clean, and - after both harness fixes - a complete,
+clean `behavior:full` run: shadow-cljs rebuild, 3/3 clean Playwright boot
+checks, 13/13 e2e specs (1 flaky retry, the project's own documented,
+non-regression flake pattern), and a full oracle-vs-current differential
+with all 15 comparisons (functional scenarios, visual pixel-diff at 1.06%
+against a 2% threshold, and geometry sanity) reporting `equal: true` /
+overall `status: PASS` - direct, concrete evidence the API work changed no
+UI behavior, not just an assertion that it shouldn't have.

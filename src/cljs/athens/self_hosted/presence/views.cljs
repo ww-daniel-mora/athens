@@ -26,7 +26,7 @@
 
 (defn copy-host-address-to-clipboard
   [host-address]
-  (.. js/navigator -clipboard (writeText host-address))
+  (util/copy-to-clipboard! host-address)
   (util/toast (clj->js {:status "info"
                         :position "top-right"
                         :title "Host address copied to clipboard"})))
@@ -36,7 +36,7 @@
   []
   (let [{:keys [name url password]} @(rf/subscribe [:db-picker/selected-db])
         created-url (router/create-url-with-graph-params name url password)]
-    (.. js/navigator -clipboard (writeText created-url))
+    (util/copy-to-clipboard! created-url)
     (util/toast (clj->js {:status "info"
                           :position "top-right"
                           :title "Copied permalink to clipboard"}))))
@@ -58,12 +58,14 @@
 
 
 (defn edit-current-user
+  "Only :color is actually editable here - username is the account's real,
+  server-verified display-name (see athens.self-hosted.auth/active-
+  session-user), locked server-side and never client-settable, so it's
+  read-only in ProfileSettingsDialog and never sent in this update."
   [js-person]
-  (let [{:keys [username color]} (js->clj js-person :keywordize-keys true)]
-    (rf/dispatch [:settings/update :username username])
+  (let [{:keys [color]} (js->clj js-person :keywordize-keys true)]
     (rf/dispatch [:settings/update :color color])
-    (rf/dispatch [:presence/send-update {:username username
-                                         :color color}])))
+    (rf/dispatch [:presence/send-update {:color color}])))
 
 
 ;; Exports

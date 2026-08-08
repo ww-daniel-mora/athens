@@ -70,6 +70,22 @@
     (:auth/users db)))
 
 
+(rf/reg-sub
+  :auth/tokens
+  (fn [db _]
+    (:auth/tokens db)))
+
+
+;; The raw token value is only ever present in this one response, right
+;; after creation - never returned by GET /api/tokens or logged anywhere
+;; server-side. Held here purely for the one-time "copy this now" UI;
+;; :auth/token-value-dismissed clears it once the caller has seen it.
+(rf/reg-sub
+  :auth/just-created-token
+  (fn [db _]
+    (:auth/just-created-token db)))
+
+
 ;; Pre-connect session check, wired into athens.boot's async-flow as the
 ;; :first-dispatch in place of a direct :remote/connect!.
 
@@ -147,12 +163,15 @@
 
 (rf/reg-event-fx
   :auth/bootstrap!
-  (fn [{:keys [db]} [_ email password display-name]]
+  (fn [{:keys [db]} [_ email password display-name bootstrap-token]]
     {:db   (dissoc db :auth/error)
      :http {:url        "/auth/bootstrap"
             :method     :post
             :opts       {:with-credentials? true
-                         :json-params       {:email email :password password :display-name display-name}}
+                         :json-params       {:email            email
+                                             :password         password
+                                             :display-name     display-name
+                                             :bootstrap-token  bootstrap-token}}
             :on-success [:auth/authenticated!]
             :on-failure [:auth/request-failed]}}))
 
@@ -251,4 +270,59 @@
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
+            :on-failure [:auth/request-failed]}}))
+
+
+;; Personal Access Tokens - self-service, session-cookie authenticated
+;; (see web/tokens.clj) - every account manages its own, not an admin
+;; action, unlike the user-management events above.
+
+(rf/reg-event-fx
+  :auth/fetch-tokens!
+  (fn [_ _]
+    {:http {:url        "/api/tokens"
+            :method     :get
+            :opts       {:with-credentials? true}
+            :on-success [:auth/tokens-fetched]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-db
+  :auth/tokens-fetched
+  (fn [db [_ {:keys [tokens]}]]
+    (assoc db :auth/tokens tokens)))
+
+
+(rf/reg-event-fx
+  :auth/create-token!
+  (fn [{:keys [db]} [_ display-name]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        "/api/tokens"
+            :method     :post
+            :opts       {:with-credentials? true :json-params {:display-name display-name}}
+            :on-success [:auth/token-created]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-fx
+  :auth/token-created
+  (fn [{:keys [db]} [_ token]]
+    {:db       (assoc db :auth/just-created-token token)
+     :dispatch [:auth/fetch-tokens!]}))
+
+
+(rf/reg-event-db
+  :auth/token-value-dismissed
+  (fn [db _]
+    (dissoc db :auth/just-created-token)))
+
+
+(rf/reg-event-fx
+  :auth/revoke-token!
+  (fn [{:keys [db]} [_ uid]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        (str "/api/tokens/" uid "/revoke")
+            :method     :post
+            :opts       {:with-credentials? true}
+            :on-success [:auth/fetch-tokens!]
             :on-failure [:auth/request-failed]}}))

@@ -1,14 +1,15 @@
 (ns athens.util
   (:require
     ["/components/utils/toaster" :refer [toaster]]
-    ["@chakra-ui/react" :refer [Toaster]]
+    ["@chakra-ui/react" :refer [Toaster Toast CloseButton]]
     ["textarea-caret" :as getCaretCoordinates]
     [athens.config :as config]
     [athens.web-utils :as web-utils]
     [clojure.string :as string]
     [cognitect.transit :as tr]
     [com.rpl.specter :as s]
-    [goog.dom :refer [getElement setProperties]])
+    [goog.dom :refer [getElement setProperties]]
+    [reagent.core :as r])
   (:require-macros
     [com.rpl.specter :refer [recursive-path]])
   (:import
@@ -26,9 +27,30 @@
 ;; a valid key in v3's toast Options (see @zag-js/toast's Options type - it's "type"). The
 ;; toaster store itself lives in components/utils/toaster.ts (not created here) so TSX
 ;; components (e.g. AppToolbar's own toasts) can share the same instance/renderer.
+;;
+;; Real, previously-undetected bug fixed here: <Toaster> is a render-prop component
+;; (@ark-ui/react's toaster.js destructures `children` from props and calls it directly as
+;; `children(ctx)` per toast, NOT normal React children reconciliation) - every single toast
+;; in the app has thrown "TypeError: children is not a function" the moment it tried to
+;; render, ever since the v2->v3 migration, since no `children` render fn was ever supplied
+;; here. Never noticed because most `toast` call sites are fire-and-forget error handlers
+;; (nothing else observes whether the toast itself rendered), and the copy-to-clipboard call
+;; sites this always paired with independently threw first on any non-secure-context (plain
+;; HTTP) deployment, in either case the caller and any surrounding UI kept working, so the
+;; broken toast was silent. `children` here composes Toast.Root/.Indicator/.Title/
+;; .CloseTrigger, matching the `toast` slotRecipe's own declared slots (theme.js -
+;; `slots: ['root', 'title', 'indicator']`) and the CloseTrigger asChild convention already
+;; used for Dialog elsewhere in this codebase.
 (defn ToastContainer
   []
-  [:> Toaster {:toaster toaster}])
+  [:> Toaster {:toaster toaster}
+   (fn [toast-ctx]
+     (r/as-element
+       [:> (.-Root Toast)
+        [:> (.-Indicator Toast)]
+        [:> (.-Title Toast) (.-title toast-ctx)]
+        [:> (.-CloseTrigger Toast) {:asChild true}
+         [:> CloseButton {:size "sm"}]]]))])
 
 
 (defn toast
@@ -41,6 +63,33 @@
       (set! (.-type opts) status)
       (js-delete opts "status")))
   (.create toaster opts))
+
+
+(defn copy-to-clipboard!
+  "navigator.clipboard requires a secure context (HTTPS or localhost) - it's
+  entirely undefined otherwise, not just permission-denied. Athens is commonly
+  served over plain HTTP on a bare LAN IP (this IS the self-hosted \"lan
+  party\" use case this project is named for, not an edge case) - every
+  `.. js/navigator -clipboard (writeText ...)` call in this codebase used to
+  throw \"navigator.clipboard is undefined\" for exactly that common case.
+  Falls back to the classic hidden-textarea + document.execCommand(\"copy\")
+  trick, which works regardless of secure-context status - deprecated but
+  still supported everywhere, and the standard workaround for this exact
+  limitation."
+  [text]
+  (if (some-> js/navigator .-clipboard .-writeText)
+    (.. js/navigator -clipboard (writeText text))
+    (let [textarea (.createElement js/document "textarea")]
+      (set! (.-value textarea) text)
+      (set! (.. textarea -style -position) "fixed")
+      (set! (.. textarea -style -opacity) "0")
+      (.. js/document -body (appendChild textarea))
+      (.focus textarea)
+      (.select textarea)
+      (try
+        (.execCommand js/document "copy")
+        (finally
+          (.. js/document -body (removeChild textarea)))))))
 
 
 ;; embed block

@@ -3,7 +3,7 @@
     [athens.db :as db]
     [athens.listeners :as listeners]
     [athens.subs.selection :as select-subs]
-    [athens.util :refer [toast]]
+    [athens.util :refer [toast copy-to-clipboard!]]
     [clojure.string :as string]
     [re-frame.core :as rf]))
 
@@ -18,7 +18,7 @@
                          (str "((" uid "))")
                          (->> (map (fn [uid] (str "((" uid "))\n")) selected-items)
                               (string/join "")))]
-    (.. js/navigator -clipboard (writeText data))
+    (copy-to-clipboard! data)
     (toast (clj->js {:title (if (> (count selected-items) 1)
                               "Copied refs to clipboard"
                               "Copied ref to clipboard")}))))
@@ -31,11 +31,11 @@
     (if (empty? uids)
       (let [block (dissoc (db/get-block [:block/uid uid]) :block/children)
             data  (listeners/blocks-to-clipboard-data 0 block true)]
-        (.. js/navigator -clipboard (writeText data)))
+        (copy-to-clipboard! data))
       (let [data (->> (map #(db/get-block [:block/uid %]) uids)
                       (map #(listeners/blocks-to-clipboard-data 0 % true))
                       (apply str))]
-        (.. js/navigator -clipboard (writeText data)))))
+        (copy-to-clipboard! data))))
   (toast (clj->js {:title "Copied content to clipboard" :status "success"})))
 
 

@@ -25,7 +25,7 @@
 (defn copy-comment-uid
   [uid]
   (let [ref (str "((" uid "))")]
-    (.. js/navigator -clipboard (writeText ref))
+    (util/copy-to-clipboard! ref)
     (util/toast (clj->js {:status "info"
                           :position "top-right"
                           :title "Copied uid to clipboard"}))))
