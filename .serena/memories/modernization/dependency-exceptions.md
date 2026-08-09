@@ -1,0 +1,3 @@
+# Current dependency exceptions
+
+Fresh currency checks after modernization leave only: Fluree 1.0.5 -> 2.x, which is a durable-store cutover requiring backup/export/replay/rollback and explicit maintenance approval; Clerk at d111501..., whose current graph collides with Athens' alphabase/transit set; and npm `@js-joda/locale_en-us` 3.1.1+36.0.0, because 5.x dynamically loads CLDR through Node built-ins and is incompatible with the shadow browser build without a locale architecture change.

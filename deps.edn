@@ -68,7 +68,14 @@
   nrepl/nrepl                           #:mvn{:version "1.7.0"}
   ;; metrics
   clj-commons/iapetos                   #:mvn{:version "0.1.15"}
-  io.prometheus/simpleclient_hotspot    #:mvn{:version "0.16.0"}}
+  io.prometheus/simpleclient_hotspot    #:mvn{:version "0.16.0"}
+  ;; S3-compatible asset storage (opt-in :assets {:backend :s3} - see
+  ;; self_hosted.web.assets/S3AssetStore). :endpoint-override lets this
+  ;; talk to any S3-compatible target (Garage, SeaweedFS, real AWS S3),
+  ;; not just AWS.
+  com.cognitect.aws/api                 #:mvn{:version "0.8.838"}
+  com.cognitect.aws/endpoints           #:mvn{:version "871.2.50.3"}
+  com.cognitect.aws/s3                  #:mvn{:version "871.2.49.4"}}
 
  :aliases
  {:shadow-cljs

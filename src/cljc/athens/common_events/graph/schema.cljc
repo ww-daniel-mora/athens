@@ -18,7 +18,8 @@
    :page/remove  ; ✓
    :shortcut/new
    :shortcut/remove
-   :shortcut/move])
+   :shortcut/move
+   :asset/create])
 
 
 ;; Identity
@@ -176,6 +177,20 @@
      [:shortcut/position shortcut-position]]]])
 
 
+;; Assets
+
+(def asset-id [:asset/hash string?])
+
+(def op-asset-create
+  [:map
+   [:op/args
+    [:map
+     asset-id
+     [:asset/filename string?]
+     [:asset/content-type string?]
+     [:asset/size pos-int?]]]])
+
+
 ;; Registry
 
 (def op-type-atomic-common
@@ -204,6 +219,7 @@
                      [:shortcut/new    (with-common op-shortcut-new)]
                      [:shortcut/remove (with-common op-shortcut-remove)]
                      [:shortcut/move   (with-common op-shortcut-move)]
+                     [:asset/create         (with-common op-asset-create)]
                      [:composite/consequence [:ref ::composite-op]]]
      ::composite-op [:map
                      [:op/type [:enum :composite/consequence]]

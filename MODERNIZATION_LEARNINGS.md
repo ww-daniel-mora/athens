@@ -2652,3 +2652,58 @@ with all 15 comparisons (functional scenarios, visual pixel-diff at 1.06%
 against a 2% threshold, and geometry sanity) reporting `equal: true` /
 overall `status: PASS` - direct, concrete evidence the API work changed no
 UI behavior, not just an assertion that it shouldn't have.
+
+## SecureStore graph/account split and transactional invitation delivery
+
+Moved account, profile, role, status, password/OIDC credential, invitation,
+PAT, and email-delivery state out of Fluree/DataScript into one SQLite-owned
+SecureStore. The resolved backend stack is Xerial SQLite JDBC 3.53.2.0,
+next.jdbc 1.3.1118, HugSQL core + next.jdbc adapter 0.5.3, Flyway 12.8.1 with
+the SQLite database module, Angus Mail 2.0.4, and Resilience4j Retry 2.4.0.
+All artifacts resolve together on the real application classpath. HugSQL is a
+good fit only behind a domain boundary: generated functions and datasource
+access stay in a private namespace while authorization-sensitive workflows own
+their complete SQLite transaction in `secure-store.clj`.
+
+Flyway 12's `validate` must not be called as a separate precondition on a fresh
+database: an explicit pre-migrate validation reports the necessarily-pending
+V001 migration as failure. `validateOnMigrate=true`, then `migrate`, then an
+explicit post-migrate `validate` preserves checksum validation for applied
+migrations and correctly admits a fresh schema. `mixed=false`, disabled clean,
+versioned immutable SQL, and synchronous component startup make migration
+failure a process-startup failure before HTTP can bind.
+
+SQLite's connection invariants need to be datasource configuration, not
+migration statements: foreign keys on every connection, WAL mode, a bounded
+busy timeout, and IMMEDIATE transaction mode. The one-time invitation claim is
+a conditional `UPDATE ... RETURNING`; account insertion and final consumption
+are in the same transaction, so a uniqueness/credential failure rolls the
+reservation back and concurrent claimants have exactly one winner.
+
+Two SMTP details were worth testing directly. Angus' `MailConnectException`
+lives in `org.eclipse.angus.mail.util`, not the SMTP package, and membership
+lookup with a Clojure set returns the matched scheme string rather than a Java
+boolean unless wrapped with `contains?`/`boolean`. Retry classification now
+admits only network exceptions and SMTP 4xx responses, rejects authentication
+and SMTP 5xx responses, and lets programming exceptions escape. Email invite
+responses never expose their raw URL; expected delivery failure atomically
+records a sanitized code and revokes, while an unexpected code defect leaves a
+visible pending row for token-rotating administrator resend.
+
+The final graph-surface audit also found a separate ingress path outside the
+schema and operation registries: the legacy Roam JSON parser still translated
+`email`, `create-email`, and `edit-email` keys into schema-less DataScript
+attributes. DataScript accepts attributes that are absent from the declared
+schema, so scanning only the schema/op vocabulary was insufficient. Those
+identity-shaped import fields are now explicitly discarded, and the parser
+actually omits mappings marked `nil` instead of transacting a `nil` key.
+
+Verified: dependency resolution; fresh Flyway migration and post-validation;
+216 JVM tests / 1,369 assertions with zero failures or errors (212 ordinary
+tests plus the four real-socket listener tests); source clj-kondo clean; Helm
+template/lint and 27/27 chart unit tests; a 3/3 clean Playwright boot check; and
+a targeted Playwright SecureStore contract covering one-time link claim, no
+email fallback, profile/directory state, PAT one-time disclosure, live role and
+revocation checks, and last-admin protection. Both fresh development and
+release ClojureScript builds completed; their four warnings remain in
+third-party ClojureScript analyzer/spec-tools code.

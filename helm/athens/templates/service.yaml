@@ -12,6 +12,12 @@ spec:
       port: {{ .Values.athens.service.port }}
       targetPort: http
       protocol: TCP
+    {{- if .Values.metrics.enabled }}
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+    {{- end }}
   selector:
     {{- include "athens.selectorLabels" (merge (dict "component" "athens") .) | nindent 4 }}
 ---

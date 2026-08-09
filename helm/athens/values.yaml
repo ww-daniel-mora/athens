@@ -37,6 +37,11 @@ athens:
       existingClaim: ""
       mountPath: /srv/athens/datascript
       size: 5Gi
+    secureStore:
+      enabled: true
+      existingClaim: ""
+      mountPath: /srv/athens/secure-store
+      size: 1Gi
 
   livenessProbe:
     httpGet:
@@ -55,6 +60,52 @@ athens:
     periodSeconds: 15
     timeoutSeconds: 10
     failureThreshold: 10
+
+# Synchronous invitation delivery. Passwords are never accepted inline in
+# values: existingSecret must name a Secret containing the configured key,
+# mounted as ATHENS_SMTP_PASSWORD_FILE.
+smtp:
+  enabled: false
+  publicUrl: ""
+  address: ""
+  username: ""
+  sender: ""
+  requireTls: true
+  starttls: true
+  timeoutMs: 5000
+  maxAttempts: 3
+  retryInitialMs: 250
+  existingSecret: ""
+  passwordKey: password
+
+# Uploaded file storage (see athens.self-hosted.web.assets). "disk" (the
+# default) needs nothing else - a PVC is auto-created below, same pattern
+# as the logs/datascript volumes above. "s3" talks to any S3-compatible
+# endpoint: set garage.enabled true to deploy a bundled single-node
+# Garage instance automatically (credentials auto-generated and shared
+# with athens - see templates/garage.yaml), or leave garage.enabled
+# false and set assets.s3.endpoint + assets.s3.existingSecret to point at
+# an external S3-compatible service instead (real AWS S3, SeaweedFS, a
+# Garage cluster you run yourself).
+assets:
+  backend: disk
+  disk:
+    persistence:
+      enabled: true
+      existingClaim: ""
+      mountPath: /srv/athens/assets
+      size: 5Gi
+  s3:
+    # Only used when garage.enabled is false - the bundled Garage's own
+    # in-cluster Service address is used automatically otherwise.
+    endpoint: ""
+    bucket: athens-assets
+    region: garage
+    # Secret with access-key-id/secret-access-key string keys. Leave
+    # blank when garage.enabled is true - athens.garage.credentialsSecret
+    # (templates/_helpers.tpl) points at the bundled Garage's own
+    # auto-generated credentials Secret instead.
+    existingSecret: ""
 
 fluree:
   image:
@@ -100,6 +151,65 @@ fluree:
     periodSeconds: 15
     timeoutSeconds: 10
     failureThreshold: 5
+
+# Bundled, single-node S3-compatible object store (see
+# https://garagehq.deuxfleurs.fr) - only deployed when true AND
+# assets.backend is "s3". Single replica, matching this chart's own
+# athens/fluree precedent (deployment.yaml's own comment: neither of
+# those scale past one instance either without a real architectural
+# change) - Garage's own multi-node geo-replication is real but not what
+# a single self-hosted Athens instance needs; --single-node mode still
+# gets you the S3-protocol portability and decoupled-storage-growth
+# properties, just not the redundancy ones. v2.3.0+'s own
+# `--single-node --default-bucket --default-access-key` flags do the
+# entire cluster-layout/bucket/access-key bootstrap automatically on
+# every container start (idempotent - safe to run on every restart, not
+# just first install), so enabling this needs no separate manual step or
+# Helm hook Job to "just work".
+garage:
+  enabled: false
+  image:
+    repository: dxflrs/garage
+    tag: v2.3.0
+    pullPolicy: IfNotPresent
+  service:
+    port: 3900
+  resources: {}
+  persistence:
+    enabled: true
+    existingClaim: ""
+    size: 20Gi
+
+# Prometheus metrics - off by default (see self_hosted.components.web's
+# make-metrics-handler/WebServer, config.default.edn's own :metrics
+# comment for the full rationale: matches Gitea's own [metrics] ENABLED =
+# false convention, plus - unlike Gitea - served on ITS OWN port/Service
+# port rather than a path on the main one, mirroring how Traefik/etcd/the
+# Docker daemon itself all give metrics a dedicated listener rather than
+# a path to remember excluding from a shared Ingress rule). `token` is
+# optional - when set, gates the endpoint with Bearer auth (sourced from
+# an auto-generated Secret below, never inlined in CONFIG_EDN - same
+# reasoning as the S3 credentials in the assets/Garage config above).
+#
+# ServiceMonitor (see templates/servicemonitor.yaml's own comment for the
+# prior art this mirrors - k3s-gitops/k3s/apps/diun's identical
+# metrics.enabled/serviceMonitor shape) targets this same dedicated port,
+# never the app's main one. Off by default - only turn it on if your
+# cluster actually runs the Prometheus Operator (kube-prometheus-stack or
+# equivalent); a ServiceMonitor resource on a cluster without its CRD
+# installed fails the release outright.
+metrics:
+  enabled: false
+  port: 9091
+  token: ""
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    # e.g. {release: kps} if your kube-prometheus-stack's own
+    # prometheus.prometheusSpec.serviceMonitorSelector requires a
+    # matching label (the common convention, including diun's own usage
+    # of this exact key) - unset here since it's cluster-specific.
+    labels: {}
 
 ingress:
   enabled: false

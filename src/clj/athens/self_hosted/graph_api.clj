@@ -12,15 +12,16 @@
   work drew a boundary around write authorization rather than leaving it
   implicit in each call site.
 
-  Every write funnels through submit-op! -> web.datascript/process-event!
-  -> exec! -> authorized?, identical to every other write path in this
-  codebase (WS, /api/admin/*, /auth/*) - no second write implementation
-  exists to drift from the first."
+  Every graph write funnels through submit-op! -> exec! -> authorized?,
+  identical to the WebSocket graph-write path. Account, invitation, and
+  credential writes use the separate transactional SecureStore boundary."
   (:require
     [athens.common-db                   :as common-db]
     [athens.common-events                :as common-events]
+    [athens.common-events.graph.ops      :as graph-ops]
     [athens.common-events.schema         :as schema]
     [athens.self-hosted.clients          :as clients]
+    [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
 
@@ -51,7 +52,27 @@
     design (needs a cursor over Fluree's durable event log)."))
 
 
-(defrecord DatascriptGraphApi [datascript fluree config]
+(defn- asset-create-blobs-exist?
+  ":asset/create is reachable via this generic op-submission endpoint (any
+  :member-role Bearer token, per op-type-min-role's default) - unlike the
+  normal upload path (self-hosted.web.assets' own POST /api/assets
+  handler), which always stores the blob to asset-store BEFORE building
+  this op, so existence is guaranteed by construction there. This is the
+  one path where that guarantee doesn't hold: a caller could submit a
+  bare :asset/create op naming a hash nothing was ever uploaded for.
+  Checked here, not in the shared .cljc resolver (which has no business
+  depending on a JVM-only, potentially-networked AssetStore impl) and not
+  in exec! (which every write path funnels through, most of which have
+  nothing to do with assets) - this is the one call site that actually
+  needs it."
+  [asset-store op]
+  (every? (fn [{:op/keys [type args]}]
+            (or (not= type :asset/create)
+                (web.assets/exists? asset-store (:asset/hash args))))
+          (graph-ops/extract-atomics op)))
+
+
+(defrecord DatascriptGraphApi [datascript fluree config asset-store]
   GraphApi
 
   (submit-op! [_ sender op]
@@ -65,10 +86,18 @@
     (let [evt (-> op
                   common-events/build-atomic-event
                   (common-events/add-user-uid (:user/uid sender)))]
-      (if-not (web.datascript/op-type-role-authorized? op (:user/role sender))
+      (cond
+        (not (web.datascript/op-type-role-authorized? op (:user/role sender)))
         (common-events/build-event-rejected (:event/id evt)
                                             "Not authorized to submit this operation"
                                             {:auth-error :role-not-permitted})
+
+        (not (asset-create-blobs-exist? asset-store op))
+        (common-events/build-event-rejected (:event/id evt)
+                                            "Referenced asset was never uploaded"
+                                            {:validation-error :asset-not-found})
+
+        :else
         (do
           (when-not (schema/valid-event? evt)
             (throw (ex-info "Invalid event" {:event   evt
@@ -112,5 +141,5 @@
 
 
 (defn new-graph-api
-  [datascript fluree config]
-  (->DatascriptGraphApi datascript fluree config))
+  [datascript fluree config asset-store]
+  (->DatascriptGraphApi datascript fluree config asset-store))

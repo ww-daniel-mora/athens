@@ -8,6 +8,30 @@
  :secure-store {:path            "/srv/athens/secure-store/athens.sqlite"
                 :busy-timeout-ms 5000
                 :invite-ttl-days 7}
+ ;; Uploaded file storage - see athens.self-hosted.web.assets. :disk (this
+ ;; default) needs no other services, matching docker-compose.yml's
+ ;; default 2-service topology. Opt into :s3 (any S3-compatible endpoint -
+ ;; Garage, SeaweedFS, real AWS S3) by overriding this whole map via
+ ;; CONFIG_EDN, e.g.:
+ ;;   {:assets {:backend :s3
+ ;;             :s3 {:endpoint "http://garage:3900" :region "garage"
+ ;;                  :bucket "athens-assets"
+ ;;                  :access-key-id "..." :secret-access-key "..."}}}
+ :assets     {:backend :disk
+              :disk    {:base-path "/srv/athens/assets/"}}
+ ;; Prometheus metrics - see athens.self-hosted.components.web. Off by
+ ;; default (matches Gitea's own [metrics] ENABLED = false convention) and,
+ ;; when enabled, served on a SEPARATE port from :http rather than a path
+ ;; on it - so "don't publish/route this port" is enough to keep it
+ ;; private, with nothing to remember at the reverse-proxy/Ingress layer.
+ ;; :token is optional - when set (or via the METRICS_TOKEN env var, the
+ ;; same env-var-fallback pattern :assets's :s3 credentials use), the
+ ;; metrics listener requires "Authorization: Bearer <token>", matching
+ ;; Gitea's own optional [metrics] TOKEN and Prometheus's native
+ ;; bearer_token scrape-config support.
+ :metrics    {:enabled? false
+              :port     9091
+              :token    nil}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }

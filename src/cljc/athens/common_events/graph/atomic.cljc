@@ -4,7 +4,8 @@
   Graph content operations:
   * block
   * page
-  * shortcut")
+  * shortcut
+  * asset")
 
 
 ;; Block Ops
@@ -139,3 +140,27 @@
    :op/atomic? true
    :op/args    {:page/title        title
                 :shortcut/position position}})
+
+
+(defn make-asset-create-op
+  "Creates `:asset/create` atomic op, recording the metadata of a file
+   already written to the configured AssetStore (see
+   athens.self-hosted.web.assets) - the bytes themselves never travel
+   through this op or the event log, only this small record of them.
+   Deliberately carries no uploader field - the resolver derives it from
+   the event's own server-stamped :event/user (see
+   common-events/add-user-uid), the same trusted-identity source every
+   other op's authorship now comes from.
+   - `hash` - SHA-256 hex digest of the file bytes, also the AssetStore key
+   - `filename` - the original, user-supplied filename (display only,
+     never used to build a storage path)
+   - `content-type` - server-detected (magic-bytes) MIME type, never the
+     client-supplied one
+   - `size` - byte size of the file"
+  [hash filename content-type size]
+  {:op/type    :asset/create
+   :op/atomic? true
+   :op/args    {:asset/hash         hash
+                :asset/filename     filename
+                :asset/content-type content-type
+                :asset/size         size}})

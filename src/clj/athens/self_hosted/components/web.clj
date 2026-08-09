@@ -9,6 +9,7 @@
     [athens.self-hosted.secure-store       :as secure-store-domain]
     [athens.self-hosted.web.admin          :as web.admin]
     [athens.self-hosted.web.api-v1         :as api-v1]
+    [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
@@ -206,11 +207,39 @@
                          wrap-no-cache))
 
 
+(defn make-metrics-handler
+  "The handler for the SEPARATE metrics listener (see WebServer's start) -
+  never mounted on the main :http port. Just iapetos'
+  wrap-metrics-expose (serves the registry in Prometheus text format at
+  GET /metrics, nothing else) - request instrumentation itself
+  (wrap-instrumentation) stays on the main handler below, since RED
+  metrics for the app's own traffic are worth collecting regardless of
+  whether the scrape endpoint is enabled at all. Bearer-auth-gated when
+  `token` is non-nil, reusing web.auth/constant-time-eq? rather than a
+  second timing-safe-comparison implementation."
+  [registry token]
+  (let [not-found (fn [_request] {:status 404 :body "Not found"})
+        exposed   (iapetos.ring/wrap-metrics-expose not-found registry {:path "/metrics"})]
+    (if token
+      (fn [request]
+        (let [auth-header (get-in request [:headers "authorization"])
+              provided    (when (and auth-header (.startsWith ^String auth-header "Bearer "))
+                            (subs auth-header 7))]
+          (if (web.auth/constant-time-eq? provided token)
+            (exposed request)
+            {:status 401 :body {:error "A valid Bearer token is required (Authorization: Bearer <token>)."}})))
+      exposed)))
+
+
 (defn make-handler
-  "Wrapped with iapetos' Ring metrics middleware, which both instruments
-  every request (http_requests_total/http_request_latency_seconds RED
-  metrics) and serves the registry itself in Prometheus text format at
-  GET /metrics - see docs/OBSERVABILITY.md. Also wrapped with
+  "Wrapped with iapetos' wrap-instrumentation, which records
+  http_requests_total/http_request_latency_seconds RED metrics for every
+  request - but, deliberately, never wrap-metrics-expose: this handler
+  (the main :http port) never serves GET /metrics itself. That's
+  make-metrics-handler's job, on its own separate port (see WebServer's
+  start and docs/OBSERVABILITY.md) - so \"don't publish/route that port\"
+  is sufficient to keep metrics private, with no path to remember
+  excluding from whatever fronts the main port. Also wrapped with
   ring.middleware.session (in-memory store - sessions don't survive a
   restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
   /auth/login and /auth/complete-invite can establish an identity later
@@ -230,26 +259,32 @@
   this same fallthrough chain with no special wrapping - it returns nil
   for anything outside /api/v1, exactly like a non-matching compojure
   group would, and its own coercion reads from the :body-params this
-  same global wrap-format already decoded, not a second body-read."
+  same global wrap-format already decoded, not a second body-read.
+  The configured AssetStore (see web.assets/make-store) is constructed
+  once here and threaded into both web.assets' own routes and api-v1's
+  GraphApi, so :asset/create's existence guard (graph_api.clj) and actual
+  upload/serving share the exact same store instance."
   [datascript fluree config metrics oidc secure-store invitation-mailer]
-  (-> (compojure/routes web-client
-                        (make-health-check-route datascript fluree config secure-store)
-                        (web.auth/make-routes secure-store config)
-                        (web.admin/make-routes secure-store invitation-mailer)
-                        (web.users/make-routes secure-store)
-                        (web.tokens/make-routes secure-store)
-                        (web.oidc/make-routes secure-store config oidc)
-                        (make-ws-route datascript fluree config secure-store)
-                        (api-v1/make-handler datascript fluree config secure-store))
-      (web.oidc/wrap-oidc oidc)
-      (iapetos.ring/wrap-metrics (:registry metrics) {:path "/metrics"})
-      muuntaja.mw/wrap-format
-      ring.params/wrap-params
-      (ring.session/wrap-session {:store (ring.session.memory/memory-store)})))
+  (let [asset-store (web.assets/make-store (-> config :config :assets))]
+    (-> (compojure/routes web-client
+                          (make-health-check-route datascript fluree config secure-store)
+                          (web.auth/make-routes secure-store config)
+                          (web.admin/make-routes secure-store invitation-mailer)
+                          (web.users/make-routes secure-store)
+                          (web.tokens/make-routes secure-store)
+                          (web.assets/make-routes datascript fluree config asset-store secure-store)
+                          (web.oidc/make-routes secure-store config oidc)
+                          (make-ws-route datascript fluree config secure-store)
+                          (api-v1/make-handler datascript fluree config asset-store secure-store))
+        (web.oidc/wrap-oidc oidc)
+        (iapetos.ring/wrap-instrumentation (:registry metrics))
+        muuntaja.mw/wrap-format
+        ring.params/wrap-params
+        (ring.session/wrap-session {:store (ring.session.memory/memory-store)}))))
 
 
 (defrecord WebServer
-  [config httpkit datascript fluree metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit datascript fluree metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -260,7 +295,8 @@
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
       (let [;; select only the fields we care about for the startup log
-            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl]))]
+            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl :metrics]))
+            metrics-config   (-> config :config :metrics)]
         (log/info "Starting WebServer with config:" (pr-str printable-config))
         ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
         ;; only worth printing when bootstrap is actually still reachable (no
@@ -269,20 +305,31 @@
         (when (and (not (auth/any-users? secure-store))
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
-        (assoc component :httpkit
-               (http/run-server (make-handler datascript fluree config metrics oidc secure-store invitation-mailer)
-                                (-> config :config :http))))))
+        (cond-> (assoc component :httpkit
+                       (http/run-server (make-handler datascript fluree config metrics oidc secure-store invitation-mailer)
+                                        (-> config :config :http)))
+          ;; A separate listener, only started at all when explicitly
+          ;; enabled - no open socket for /metrics otherwise. :token falls
+          ;; back to METRICS_TOKEN, the same env-var-fallback pattern
+          ;; web.assets/make-s3-client already uses for S3 credentials -
+          ;; never baked into CONFIG_EDN itself, see config.default.edn's
+          ;; own comment on :metrics.
+          (:enabled? metrics-config)
+          (assoc :metrics-httpkit
+                 (http/run-server (make-metrics-handler
+                                    (:registry metrics)
+                                    (or (:token metrics-config) (System/getenv "METRICS_TOKEN")))
+                                  {:port (:port metrics-config)}))))))
 
 
   (stop
     [component]
     (log/info "Stopping WebServer")
-    (when httpkit
-      (httpkit :timeout 100)
-      (assoc component :httpkit nil))))
+    (when httpkit (httpkit :timeout 100))
+    (when metrics-httpkit (metrics-httpkit :timeout 100))
+    (assoc component :httpkit nil :metrics-httpkit nil)))
 
 
 (defn new-web-server
   []
   (map->WebServer {}))
-

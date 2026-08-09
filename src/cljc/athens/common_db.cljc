@@ -82,6 +82,27 @@
   {})
 
 
+(def v7-schema
+  {;; Uploaded file metadata - see athens.self-hosted.web.assets. The
+   ;; actual bytes never live in DataScript/Fluree (see AssetStore and
+   ;; event_log.clj's size-ceiling comment); this is only the small,
+   ;; durably-logged record of what was uploaded and where to find it.
+   ;; :asset/hash is :db.unique/identity both for O(1) lookup and so re-uploading
+   ;; identical bytes upsert-merges into the existing entity instead of
+   ;; creating a duplicate - correct, since the backing AssetStore is
+   ;; itself content-addressed and dedupes the same way.
+   :asset/hash         {:db/unique :db.unique/identity}
+   :asset/filename     {}
+   ;; Server-detected (magic-bytes), never the client-supplied value -
+   ;; see assets.clj's upload handler.
+   :asset/content-type {}
+   :asset/size         {}
+   ;; Scalar SecureStore UID, not a graph ref.
+   :asset/uploader     {}
+   :asset/created      {:db/cardinality :db.cardinality/one
+                        :db/valueType   :db.type/ref}})
+
+
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
@@ -142,7 +163,8 @@
         (migrate-v2-time-to-v3-time conn))]
    [4 #(transact-schema! % v4-schema)]
    [5 #(transact-schema! % v5-schema)]
-   [6 #(transact-schema! % v6-schema)]])
+   [6 #(transact-schema! % v6-schema)]
+   [7 #(transact-schema! % v7-schema)]])
 
 
 (defn migrate-conn!

@@ -1,3 +1,27 @@
+{{- if and .Values.metrics.enabled .Values.metrics.token }}
+{{/*
+Unlike Garage's own auto-generated credentials (templates/garage.yaml),
+metrics.token is an operator-supplied plain value straight from
+values.yaml, not something Helm invents - so no lookup-existing-first
+stability dance needed, just wrap whatever string is already there in a
+Secret rather than putting it in CONFIG_EDN directly (see
+METRICS_TOKEN's own comment below).
+*/}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ printf "%s-metrics-token" (include "athens.athens.fullname" .) }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "athens") .) | nindent 4 }}
+type: Opaque
+stringData:
+  token: {{ .Values.metrics.token | quote }}
+---
+{{- end }}
+{{- if not .Values.athens.persistence.secureStore.enabled }}
+{{- fail "athens.persistence.secureStore.enabled must remain true; SecureStore requires persistent single-writer storage" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -52,9 +76,70 @@ spec:
             - name: http
               containerPort: {{ .Values.athens.service.port }}
               protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            {{- /*
+            A SEPARATE port from http, never the same one - see
+            values.yaml's own metrics comment and make-metrics-handler's
+            docstring for why this is the whole point, not incidental.
+            */}}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
+            {{- end }}
           env:
             - name: CONFIG_EDN
               value: {{ include "athens.configEdn" . | quote }}
+            {{- if eq .Values.assets.backend "s3" }}
+            {{- /*
+            Never part of CONFIG_EDN - see web/assets.clj's make-s3-client
+            docstring and _helpers.tpl's athens.assetsEdn comment for why.
+            */}}
+            - name: ASSETS_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "athens.assets.credentialsSecretName" . }}
+                  key: access-key-id
+            - name: ASSETS_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "athens.assets.credentialsSecretName" . }}
+                  key: secret-access-key
+            {{- end }}
+            {{- if and .Values.metrics.enabled .Values.metrics.token }}
+            {{- /*
+            Never part of CONFIG_EDN - see web/assets.clj's make-s3-client
+            docstring (same reasoning) and make-metrics-handler's own.
+            */}}
+            - name: METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-metrics-token" (include "athens.athens.fullname" .) }}
+                  key: token
+            {{- end }}
+            {{- if .Values.smtp.enabled }}
+            - name: ATHENS_PUBLIC_URL
+              value: {{ required "smtp.publicUrl is required when smtp.enabled=true" .Values.smtp.publicUrl | quote }}
+            - name: ATHENS_SMTP_ADDRESS
+              value: {{ required "smtp.address is required when smtp.enabled=true" .Values.smtp.address | quote }}
+            - name: ATHENS_SMTP_SENDER
+              value: {{ required "smtp.sender is required when smtp.enabled=true" .Values.smtp.sender | quote }}
+            - name: ATHENS_SMTP_REQUIRE_TLS
+              value: {{ .Values.smtp.requireTls | quote }}
+            - name: ATHENS_SMTP_STARTTLS
+              value: {{ .Values.smtp.starttls | quote }}
+            - name: ATHENS_SMTP_TIMEOUT_MS
+              value: {{ .Values.smtp.timeoutMs | quote }}
+            - name: ATHENS_SMTP_MAX_ATTEMPTS
+              value: {{ .Values.smtp.maxAttempts | quote }}
+            - name: ATHENS_SMTP_RETRY_INITIAL_MS
+              value: {{ .Values.smtp.retryInitialMs | quote }}
+            {{- if .Values.smtp.username }}
+            - name: ATHENS_SMTP_USERNAME
+              value: {{ .Values.smtp.username | quote }}
+            - name: ATHENS_SMTP_PASSWORD_FILE
+              value: /var/run/secrets/athens/smtp-password
+            {{- end }}
+            {{- end }}
           {{- with .Values.athens.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -67,7 +152,8 @@ spec:
           readinessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled }}
+          {{- $assetsDiskEnabled := and (eq .Values.assets.backend "disk") .Values.assets.disk.persistence.enabled }}
+          {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled .Values.athens.persistence.secureStore.enabled $assetsDiskEnabled .Values.smtp.enabled }}
           volumeMounts:
             {{- if .Values.athens.persistence.logs.enabled }}
             - name: logs
@@ -77,17 +163,49 @@ spec:
             - name: datascript
               mountPath: {{ .Values.athens.persistence.datascript.mountPath }}
             {{- end }}
+            {{- if .Values.athens.persistence.secureStore.enabled }}
+            - name: secure-store
+              mountPath: {{ .Values.athens.persistence.secureStore.mountPath }}
+            {{- end }}
+            {{- if $assetsDiskEnabled }}
+            - name: assets
+              mountPath: {{ .Values.assets.disk.persistence.mountPath }}
+            {{- end }}
+            {{- if and .Values.smtp.enabled .Values.smtp.username }}
+            - name: smtp-password
+              mountPath: /var/run/secrets/athens
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled }}
+      {{- $assetsDiskEnabled := and (eq .Values.assets.backend "disk") .Values.assets.disk.persistence.enabled }}
+      {{- if or .Values.athens.persistence.logs.enabled .Values.athens.persistence.datascript.enabled .Values.athens.persistence.secureStore.enabled $assetsDiskEnabled .Values.smtp.enabled }}
       volumes:
         {{- if .Values.athens.persistence.logs.enabled }}
         - name: logs
           persistentVolumeClaim:
             claimName: {{ .Values.athens.persistence.logs.existingClaim | default (printf "%s-logs" (include "athens.athens.fullname" .)) }}
         {{- end }}
+        {{- if $assetsDiskEnabled }}
+        - name: assets
+          persistentVolumeClaim:
+            claimName: {{ .Values.assets.disk.persistence.existingClaim | default (printf "%s-assets" (include "athens.athens.fullname" .)) }}
+        {{- end }}
         {{- if .Values.athens.persistence.datascript.enabled }}
         - name: datascript
           persistentVolumeClaim:
             claimName: {{ .Values.athens.persistence.datascript.existingClaim | default (printf "%s-datascript" (include "athens.athens.fullname" .)) }}
+        {{- end }}
+        {{- if .Values.athens.persistence.secureStore.enabled }}
+        - name: secure-store
+          persistentVolumeClaim:
+            claimName: {{ .Values.athens.persistence.secureStore.existingClaim | default (printf "%s-secure-store" (include "athens.athens.fullname" .)) }}
+        {{- end }}
+        {{- if and .Values.smtp.enabled .Values.smtp.username }}
+        - name: smtp-password
+          secret:
+            secretName: {{ required "smtp.existingSecret is required when authenticated SMTP is enabled" .Values.smtp.existingSecret }}
+            items:
+              - key: {{ .Values.smtp.passwordKey }}
+                path: smtp-password
         {{- end }}
       {{- end }}

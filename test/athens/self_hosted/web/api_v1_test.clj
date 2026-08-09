@@ -9,8 +9,12 @@
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.api-v1     :as api-v1]
     [athens.self-hosted.web.api-v1.schema :as v1-schema]
+    [athens.self-hosted.web.assets     :as web.assets]
     [clojure.test                      :as t :refer [deftest is testing]]
-    [malli.core                        :as m]))
+    [malli.core                        :as m])
+  (:import
+    (java.nio.file Files)
+    (java.nio.file.attribute FileAttribute)))
 
 
 (def ^:private in-memory-config
@@ -29,6 +33,13 @@
 
 
 (t/use-fixtures :each with-secure-store)
+
+
+(defn- test-asset-store
+  []
+  (web.assets/make-store
+    {:backend :disk
+     :disk    {:base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")}}))
 
 
 (defn- new-token!
@@ -52,7 +63,8 @@
   (testing "no header, malformed header, and an unknown/revoked token are all
             rejected outright - same discipline as active-session-user"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config *secure-store*)]
+          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+                                       (test-asset-store) *secure-store*)]
       (is (= 401 (:status (request! handler :get "/api/v1/pages"))))
       (is (= 401 (:status (request! handler :get "/api/v1/pages" {:token "not-a-real-token"}))))
       (is (= 401 (:status (request! handler :get "/api/v1/pages"
@@ -64,13 +76,15 @@
             composes with compojure/routes' `some`-based fallthrough - not a
             replacement for the rest of the stack"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config *secure-store*)]
+          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+                                       (test-asset-store) *secure-store*)]
       (is (nil? (handler {:request-method :get :uri "/health-check" :headers {}}))))))
 
 
 (deftest ops-write-path-round-trip
   (let [conn       (common-db/create-conn)
-        handler    (api-v1/make-handler {:conn conn} nil in-memory-config *secure-store*)
+        handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+                                        (test-asset-store) *secure-store*)
         member-tok (new-token! conn "member-uid" :member)
         admin-tok  (new-token! conn "admin-uid" :admin)]
 
@@ -92,7 +106,8 @@
 
 (deftest read-endpoints-reflect-written-content
   (let [conn      (common-db/create-conn)
-        handler   (api-v1/make-handler {:conn conn} nil in-memory-config *secure-store*)
+        handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+                                       (test-asset-store) *secure-store*)
         admin-tok (new-token! conn "admin-uid" :admin)
         block-uid (common.utils/gen-block-uid)]
 
@@ -151,7 +166,8 @@
    :page/remove           (atomic-graph-ops/make-page-remove-op "X")
    :shortcut/new          (atomic-graph-ops/make-shortcut-new-op "X")
    :shortcut/remove       (atomic-graph-ops/make-shortcut-remove-op "X")
-   :shortcut/move         (atomic-graph-ops/make-shortcut-move-op "X" {:page/title "Y" :relation :before})})
+   :shortcut/move         (atomic-graph-ops/make-shortcut-move-op "X" {:page/title "Y" :relation :before})
+   :asset/create          (atomic-graph-ops/make-asset-create-op "hash" "photo.png" "image/png" 42)})
 
 
 (deftest every-atomic-op-type-is-reachable-via-ops-body-schema

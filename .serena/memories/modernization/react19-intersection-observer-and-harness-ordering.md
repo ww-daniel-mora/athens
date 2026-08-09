@@ -1,0 +1,6 @@
+# React 19 intersection observer compatibility and harness ordering
+
+- `react-intersection-observer` 8.32.1 declares React support only through 18. Athens is on React 19. Its `useInView` call surface is Daily Notes, block rendering, and the TSX main/right-sidebar layout components.
+- The behavior harness intermittently caught `Maximum update depth exceeded` specifically at `navigation/daily-notes`. Upgrading to 11.0.0 (same `useInView` API; peer range includes React 19) passed three fresh release-container modern contract runs and a full differential run against pinned upstream `b463a97a`.
+- Do not run `scripts/playwright-boot-check.mjs` and then the auth/admin behavior contract against the same in-memory backend: boot-check bootstraps an admin, so the later bootstrap correctly returns 403. Give each auth journey a fresh isolated backend/container.
+- Local dev builds may report shadow-cljs remote-relay websocket errors when the build server is no longer running; use a release-style behavior container when enforcing zero console errors.

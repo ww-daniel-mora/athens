@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.dates :as dates]
@@ -107,13 +107,21 @@
      ["Template"      TemplateIcon ";;" nil nil]
      ["Property"      TemplateIcon "::" nil nil]]
     @(rf/subscribe [:db-picker/remote-db?])
-    (conj (let [username (:username @(rf/subscribe [:presence/current-user]))]
-            [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil]))))
+    (into [(let [username (:username @(rf/subscribe [:presence/current-user]))]
+             [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
+           ;; :upload-attachment is a sentinel, not a string/fn expansion
+           ;; like every other entry - handled as a special case in
+           ;; auto-complete-slash, since a file upload is inherently async
+           ;; (opens a native file picker, then a network round-trip) and
+           ;; can't produce a string synchronously the way every other
+           ;; slash command does. Same reason this is gated on
+           ;; :db-picker/remote-db? as "Me (username)" above - uploading
+           ;; needs a real backend to upload to, not local-only mode.
+           ["Attachment" LinkIcon :upload-attachment nil nil]])))
 
 
 ;; [ "Block Embed" #(str "[[" (:title (dates/get-day 1)) "]]")]
 ;; [DateRange "Date Picker"]
-;; [Attachment "Upload Image or File"]
 ;; [ExposurePlus1 "Word Count"]
 
 
@@ -186,6 +194,24 @@
   (setEnd target end))
 
 
+(defn open-attachment-picker!
+  "Opens a native file picker via a transient, never-mounted <input
+  type=file> (same DOM-API idiom import/roam.cljs already uses for its
+  own file picker, minus that one's FileReader step - cljs-http's
+  :multipart-params accepts a raw js/File directly). On selection,
+  dispatches [:upload-attachment file target idx] - events.cljs owns the
+  actual upload/insert, this is purely the picker-opening mechanics."
+  [_block-uid target idx]
+  (let [input (.createElement js/document "input")]
+    (set! (.-type input) "file")
+    (set! (.-accept input) "image/png,image/jpeg,image/gif,application/pdf")
+    (.addEventListener input "change"
+                       (fn [e]
+                         (when-let [file (aget (.. e -target -files) 0)]
+                           (rf/dispatch [:upload-attachment file target idx]))))
+    (.click input)))
+
+
 ;; 1- if no results, just hide slash commands so this doesnt get triggered
 ;; 2- if results, do find and replace properly
 (defn auto-complete-slash
@@ -204,29 +230,38 @@
   ([block-uid target item]
    (let [{:keys [start head]} (destruct-target target)
          [caption _ expansion _ pos] item
-         expand    (if (fn? expansion) (expansion) expansion)
          ;; the regex is evaluated greedily, yielding the last
          ;; occurrence in head (head = text up to cursor)
          start-idx (dec (count (re-find #"(?s).*/" head)))]
      (rf/dispatch [::inline-search.events/close! block-uid])
 
-     (set-selection target start-idx start)
-     (replace-selection-with expand)
-     (when pos
-       (let [new-idx (+ start-idx (count expand) (- pos))]
-         (set-cursor-position target new-idx)
-         (when (= caption "Block Embed")
-           (rf/dispatch [::inline-search.events/set-type! block-uid :block])
+     (if (= expansion :upload-attachment)
+       (do
+         ;; Clear the "/attachment" trigger text now, synchronously -
+         ;; nothing else about this command can complete synchronously
+         ;; (opens a native file picker, then uploads over the network),
+         ;; unlike every other slash command below.
+         (set-selection target start-idx start)
+         (replace-selection-with "")
+         (open-attachment-picker! block-uid target start-idx))
+       (let [expand (if (fn? expansion) (expansion) expansion)]
+         (set-selection target start-idx start)
+         (replace-selection-with expand)
+         (when pos
+           (let [new-idx (+ start-idx (count expand) (- pos))]
+             (set-cursor-position target new-idx)
+             (when (= caption "Block Embed")
+               (rf/dispatch [::inline-search.events/set-type! block-uid :block])
+               (rf/dispatch [::inline-search.events/clear-results! block-uid])
+               (rf/dispatch [::inline-search.events/clear-query! block-uid]))))
+         (when (= caption "Template")
+           (rf/dispatch [::inline-search.events/set-type! block-uid :template])
            (rf/dispatch [::inline-search.events/clear-results! block-uid])
-           (rf/dispatch [::inline-search.events/clear-query! block-uid]))))
-     (when (= caption "Template")
-       (rf/dispatch [::inline-search.events/set-type! block-uid :template])
-       (rf/dispatch [::inline-search.events/clear-results! block-uid])
-       (rf/dispatch [::inline-search.events/clear-query! block-uid]))
-     (when (= caption "Property")
-       (rf/dispatch [::inline-search.events/set-type! block-uid :property])
-       (rf/dispatch [::inline-search.events/clear-results! block-uid])
-       (rf/dispatch [::inline-search.events/clear-query! block-uid])))))
+           (rf/dispatch [::inline-search.events/clear-query! block-uid]))
+         (when (= caption "Property")
+           (rf/dispatch [::inline-search.events/set-type! block-uid :property])
+           (rf/dispatch [::inline-search.events/clear-results! block-uid])
+           (rf/dispatch [::inline-search.events/clear-query! block-uid])))))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded

@@ -1,0 +1,3 @@
+# Chakra v3 / React 19 tail
+
+A clean default boot did not cover several reachable TS components. Current migrations include compound Popover wrappers for task/query modal inputs, compound Menu for block actions/query controls/location actions, Slider.Root for range time controls, Collapsible and the shared SimpleTooltip wrapper for right-sidebar items, react-window 2 List rowComponent API, and dnd-kit nullable drop handling. `tsconfig.json` needs DOM + ES2020; `npx tsc --noEmit` is now clean. Always rebuild generated components and run fresh shadow plus browser behavior after edits.

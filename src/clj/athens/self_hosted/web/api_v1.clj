@@ -105,8 +105,8 @@
 
 
 (defn make-router
-  [datascript fluree config secure-store]
-  (let [api (graph-api/new-graph-api datascript fluree config)]
+  [datascript fluree config asset-store secure-store]
+  (let [api (graph-api/new-graph-api datascript fluree config asset-store)]
     (ring/router
       [;; Unauthenticated by design - the generated spec/docs describe the
        ;; shape of the API, they don't serve any account's data, and
@@ -191,5 +191,5 @@
 
 
 (defn make-handler
-  [datascript fluree config secure-store]
-  (ring/ring-handler (make-router datascript fluree config secure-store)))
+  [datascript fluree config asset-store secure-store]
+  (ring/ring-handler (make-router datascript fluree config asset-store secure-store)))

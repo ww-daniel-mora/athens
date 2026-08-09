@@ -1,0 +1,3 @@
+# Pinned behavior harness
+
+The executable oracle is `behavior/upstream-ref` = b463a97a. Run `scripts/behavior-harness.sh full`; it performs backend tests/source lint, a cache-cleared browser build, 3 boot probes, full Playwright e2e, then builds disposable oracle/current containers and runs semantic/rendered/visual/auth/two-client/reconnect comparisons. Report: `target/behavior/differential/report.json`. Runtime/console/page errors are fatal. Visual gate uses 3% fuzz and max 2% changed pixels. The harness never uses docker-compose or athens-data. EXIT cleanup must run while function-local container names remain bound.

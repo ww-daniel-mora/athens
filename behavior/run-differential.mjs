@@ -176,24 +176,6 @@ async function diagnostics(page) {
   return page.evaluate(() => window.__ATHENS_BEHAVIOR__.diagnostics?.() || null);
 }
 
-async function waitForUser(page, email, predicate) {
-  let latest;
-  for (let attempt = 0; attempt < 150; attempt += 1) {
-    latest = await page.evaluate(() => window.__ATHENS_BEHAVIOR__.users?.() || []);
-    const user = latest.find(candidate => candidate.email === email);
-    if (user && predicate(user)) {
-      await waitForSync(page);
-      const settled = await page.evaluate(() => window.__ATHENS_BEHAVIOR__.users?.() || []);
-      const settledUser = settled.find(candidate => candidate.email === email);
-      if (settledUser && predicate(settledUser)) return settledUser;
-      latest = settled;
-    }
-    await page.waitForTimeout(100);
-  }
-  const errors = await page.evaluate(() => window.__ATHENS_RUNTIME_ERRORS__ || []);
-  throw new Error(`browser graph never reached expected user state for ${email}: ${JSON.stringify(latest)}; runtimeErrors=${JSON.stringify(errors)}`);
-}
-
 async function stableSnapshot(page, prefix = titlePrefix) {
   let previous;
   let stableReads = 0;
@@ -843,44 +825,69 @@ async function authAdminContracts(target) {
     displayName: 'Behavior Member',
   };
   target.phase.value = 'auth/admin-invite';
-  const invite = await target.page.request.post(endpoint('/api/admin/invite'), {
-    data: { email: member.email, role: 'member' },
+  const invite = await target.page.request.post(endpoint('/api/admin/invites/link'), {
+    data: { role: 'member' },
   });
-  await waitForUser(target.page, member.email, user => user.status === 'invited');
-  const usersAfterInviteResponse = await target.page.request.get(endpoint('/api/admin/users'));
-  const usersAfterInvite = await usersAfterInviteResponse.json();
-  const invited = usersAfterInvite.users.find(user => user['user/email'] === member.email);
+  const inviteBody = await invite.json();
+  const inviteToken = decodeURIComponent(inviteBody.url?.split('/').pop() || '');
+  const pendingInvitesResponse = await target.page.request.get(endpoint('/api/admin/users'));
+  const pendingInvites = await pendingInvitesResponse.json();
+  const pendingInvite = pendingInvites.invites?.find(candidate =>
+    candidate['invite/uid'] === inviteBody.invite?.['invite/uid']);
 
   const memberContext = await target.context.browser().newContext();
   const memberPage = await memberContext.newPage();
   const completeInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
     data: {
-      'invite-token': invited?.['user/invite-token'],
+      'invite-token': inviteToken,
+      email: member.email,
       password: member.password,
       'display-name': member.displayName,
     },
   });
-  await waitForUser(target.page, member.email, user => user.status === 'active'
-    && user['auth-method'] === 'password');
+  const completedAccount = completeInvite.ok() ? await completeInvite.json() : {};
+  const memberUid = completedAccount['user/uid'];
   const reusedInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
     data: {
-      'invite-token': invited?.['user/invite-token'],
+      'invite-token': inviteToken,
+      email: 'different@example.com',
       password: member.password,
       'display-name': member.displayName,
     },
   });
   const memberSession = await memberPage.request.get(endpoint('/auth/session'));
   const memberAdminBefore = await memberPage.request.get(endpoint('/api/admin/users'));
+  target.phase.value = 'auth/member-profile-directory-token';
+  const updateProfile = await memberPage.request.post(endpoint('/api/users/profile'), {
+    data: { 'display-name': 'Behavior Member Updated' },
+  });
+  const directory = await memberPage.request.get(endpoint('/api/users'));
+  const tokenCreated = await memberPage.request.post(endpoint('/api/tokens'), {
+    data: { 'display-name': 'Behavior automation' },
+  });
+  const tokenBody = tokenCreated.ok() ? await tokenCreated.json() : {};
+  const tokenValue = tokenBody['token/value'];
+  const tokenUid = tokenBody['token/uid'];
+  const tokensListed = await memberPage.request.get(endpoint('/api/tokens'));
+  const tokenRevoked = await memberPage.request.post(endpoint(`/api/tokens/${tokenUid}/revoke`));
+  const revokedBearer = await memberPage.request.get(endpoint('/api/v1/pages'), {
+    headers: { Authorization: `Bearer ${tokenValue}` },
+  });
+  const liveTokenCreated = await memberPage.request.post(endpoint('/api/tokens'), {
+    data: { 'display-name': 'Revocation check' },
+  });
+  const liveTokenBody = liveTokenCreated.ok() ? await liveTokenCreated.json() : {};
   target.phase.value = 'auth/admin-promote';
-  const promote = await target.page.request.post(endpoint(`/api/admin/users/${invited?.['user/uid']}/role`), {
+  const promote = await target.page.request.post(endpoint(`/api/admin/users/${memberUid}/role`), {
     data: { role: 'admin' },
   });
-  await waitForUser(target.page, member.email, user => user.role === 'admin');
   const memberAdminAfter = await memberPage.request.get(endpoint('/api/admin/users'));
   target.phase.value = 'auth/admin-revoke';
-  const revoke = await target.page.request.post(endpoint(`/api/admin/users/${invited?.['user/uid']}/revoke`));
-  await waitForUser(target.page, member.email, user => user.status === 'revoked');
+  const revoke = await target.page.request.post(endpoint(`/api/admin/users/${memberUid}/revoke`));
   const revokedSession = await memberPage.request.get(endpoint('/auth/session'));
+  const accountRevokedBearer = await memberPage.request.get(endpoint('/api/v1/pages'), {
+    headers: { Authorization: `Bearer ${liveTokenBody['token/value']}` },
+  });
   await memberContext.close();
 
   return {
@@ -891,15 +898,24 @@ async function authAdminContracts(target) {
     logoutStatus: logout.status(),
     loggedOutSessionStatus: loggedOutSession.status(),
     inviteStatus: invite.status(),
-    invitedUserVisible: Boolean(invited?.['user/uid'] && invited?.['user/invite-token']),
+    pendingInviteVisibleWithoutSecret: Boolean(pendingInvite && inviteToken
+      && !JSON.stringify(pendingInvite).includes(inviteToken)),
     completeInviteStatus: completeInvite.status(),
     reusedInviteStatus: reusedInvite.status(),
     memberSessionStatus: memberSession.status(),
     memberAdminBeforeStatus: memberAdminBefore.status(),
+    updateProfileStatus: updateProfile.status(),
+    directoryStatus: directory.status(),
+    tokenCreatedStatus: tokenCreated.status(),
+    tokensListedStatus: tokensListed.status(),
+    tokenRevokedStatus: tokenRevoked.status(),
+    revokedBearerStatus: revokedBearer.status(),
+    liveTokenCreatedStatus: liveTokenCreated.status(),
     promoteStatus: promote.status(),
     memberAdminAfterStatus: memberAdminAfter.status(),
     revokeStatus: revoke.status(),
     revokedSessionStatus: revokedSession.status(),
+    accountRevokedBearerStatus: accountRevokedBearer.status(),
   };
 }
 
@@ -1092,16 +1108,24 @@ try {
     && authAdmin.loginSessionStatus === 200
     && authAdmin.logoutStatus === 200
     && authAdmin.loggedOutSessionStatus === 401
-    && authAdmin.inviteStatus === 200
-    && authAdmin.invitedUserVisible
+    && authAdmin.inviteStatus === 201
+    && authAdmin.pendingInviteVisibleWithoutSecret
     && authAdmin.completeInviteStatus === 200
     && authAdmin.reusedInviteStatus === 400
     && authAdmin.memberSessionStatus === 200
     && authAdmin.memberAdminBeforeStatus === 403
+    && authAdmin.updateProfileStatus === 200
+    && authAdmin.directoryStatus === 200
+    && authAdmin.tokenCreatedStatus === 200
+    && authAdmin.tokensListedStatus === 200
+    && authAdmin.tokenRevokedStatus === 200
+    && authAdmin.revokedBearerStatus === 401
+    && authAdmin.liveTokenCreatedStatus === 200
     && authAdmin.promoteStatus === 200
     && authAdmin.memberAdminAfterStatus === 200
     && authAdmin.revokeStatus === 200
-    && authAdmin.revokedSessionStatus === 401;
+    && authAdmin.revokedSessionStatus === 401
+    && authAdmin.accountRevokedBearerStatus === 401;
   report.comparisons.push({ scenario: 'modern/auth-invite-role-revoke', equal: authAdminPass });
   if (!authAdminPass) failed = true;
 

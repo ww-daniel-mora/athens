@@ -1,0 +1,3 @@
+# nREPL/shadow classpath isolation
+
+Shadow-cljs 3.4.11 automatically injects CIDER when CIDER is present. Keep `thheller/shadow-cljs` in the `:shadow-cljs` alias and `cider/cider-nrepl` in `:repl`/`:athens`, with `cider.piggieback/wrap-cljs-repl` explicit in `shadow-cljs.edn`. The unused `day8.re-frame/test` dependency was the hidden source of old shadow/Piggieback versions and was removed. Both shadow port 8777 and isolated backend nREPL were raw-eval tested with 42 and no middleware warnings.

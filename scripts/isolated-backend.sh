@@ -8,6 +8,9 @@
 #   scripts/isolated-backend.sh start  [port=3013]
 #   scripts/isolated-backend.sh stop   [port=3013]
 #   scripts/isolated-backend.sh status [port=3013]
+#   scripts/isolated-backend.sh boot-check [port=3013] [node-bin=node]
+#   scripts/isolated-backend.sh secure-store-check [port=3013] [node-bin=node]
+#   scripts/isolated-backend.sh socket-tests
 
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,13 +20,46 @@ ACTION="${1:-}"
 PORT="${2:-3013}"
 PID_FILE="/tmp/athens-isolated-backend-${PORT}.pid"
 LOG_FILE="/tmp/athens-isolated-backend-${PORT}.log"
+SECURE_STORE_FILE="/tmp/athens-isolated-secure-store-${PORT}.sqlite"
 
 case "$ACTION" in
+  socket-tests)
+    # The test execution sandbox used by some agents disallows listening
+    # sockets. Keep the real http-kit listener suite behind the same explicitly
+    # isolated command operators already use for local backend verification.
+    clojure -M:test -n athens.self-hosted.components.web-test
+    ;;
+  secure-store-check)
+    NODE_BIN="${3:-node}"
+    "$0" start "$PORT"
+    if "$NODE_BIN" scripts/playwright-secure-store-check.mjs "http://127.0.0.1:$PORT"; then
+      RESULT=0
+    else
+      RESULT=$?
+    fi
+    "$0" stop "$PORT"
+    exit "$RESULT"
+    ;;
+  boot-check)
+    # Keep the disposable server and the browser check in one command
+    # lifecycle. This is useful in process-isolated runners that reap a
+    # detached `start` child as soon as the invoking command exits.
+    NODE_BIN="${3:-node}"
+    "$0" start "$PORT"
+    if "$NODE_BIN" scripts/playwright-boot-check.mjs "http://127.0.0.1:$PORT" 3; then
+      RESULT=0
+    else
+      RESULT=$?
+    fi
+    "$0" stop "$PORT"
+    exit "$RESULT"
+    ;;
   start)
     if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
       echo "already running on port $PORT (pid $(cat "$PID_FILE"))"
       exit 0
     fi
+    rm -f "$SECURE_STORE_FILE" "$SECURE_STORE_FILE-shm" "$SECURE_STORE_FILE-wal"
     # If something else already owns this port, don't just poll it (that
     # reports a false PASS for a process we didn't start). If it's another
     # Athens backend process, it's fair game for this script to reclaim -
@@ -62,7 +98,7 @@ case "$ACTION" in
     # their own bootstrap credentials, can complete /auth/bootstrap without
     # scraping it out of this process's own log file.
     ATHENS_DEBUG=true \
-      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}" \
+      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :secure-store {:path \"$SECURE_STORE_FILE\"} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}" \
       nohup clojure -M:athens >"$LOG_FILE" 2>&1 &
     PID=$!
     echo "$PID" >"$PID_FILE"
@@ -89,6 +125,7 @@ case "$ACTION" in
     if [ -f "$PID_FILE" ]; then
       kill -9 "$(cat "$PID_FILE")" 2>/dev/null || true
       rm -f "$PID_FILE"
+      rm -f "$SECURE_STORE_FILE" "$SECURE_STORE_FILE-shm" "$SECURE_STORE_FILE-wal"
       echo "stopped port $PORT"
     else
       PID=$(lsof -ti ":$PORT" 2>/dev/null || true)
@@ -98,6 +135,7 @@ case "$ACTION" in
       else
         echo "nothing running on port $PORT"
       fi
+      rm -f "$SECURE_STORE_FILE" "$SECURE_STORE_FILE-shm" "$SECURE_STORE_FILE-wal"
     fi
     ;;
   status)
@@ -108,7 +146,7 @@ case "$ACTION" in
     fi
     ;;
   *)
-    echo "usage: $0 {start|stop|status} [port=3013]" >&2
+    echo "usage: $0 {start|stop|status|boot-check|secure-store-check|socket-tests} [port=3013] [node-bin=node]" >&2
     exit 2
     ;;
 esac

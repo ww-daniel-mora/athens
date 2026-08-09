@@ -16,3 +16,18 @@ docker-compose.yml's current version. See MODERNIZATION_PLAN.md's Phase 3 for
 the verified 1.0.5 upgrade path (real production data migrated and confirmed
 working) if you want to bump it - do so here and in docker-compose.yml
 together, not independently.
+
+Uploaded files (images, PDFs, etc - see athens.self-hosted.web.assets):
+{{- if eq .Values.assets.backend "disk" }}
+  Stored on a local PVC ({{ printf "%s-assets" (include "athens.athens.fullname" .) }}).
+{{- else if .Values.garage.enabled }}
+  Stored in the bundled single-node Garage instance
+  ({{ include "athens.garage.fullname" . }}) - deployed and bootstrapped
+  automatically, nothing else to run. Credentials are auto-generated and
+  shared with athens via {{ include "athens.assets.credentialsSecretName" . }}.
+{{- else }}
+  Stored in the external S3-compatible service at
+  {{ .Values.assets.s3.endpoint }} - make sure
+  {{ include "athens.assets.credentialsSecretName" . }} exists in this
+  namespace with access-key-id/secret-access-key keys before athens starts.
+{{- end }}

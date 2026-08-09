@@ -13,8 +13,8 @@
 
 (t/deftest version
   (let [conn (common-db/create-conn)]
-    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4 5 6}))
-    (t/is (= (common-db/version conn) 6))))
+    (t/is (= (common-db/db-versions @conn) #{0 1 2 3 4 5 6 7}))
+    (t/is (= (common-db/version conn) 7))))
 
 
 (t/deftest migrate-conn
@@ -27,9 +27,10 @@
                     common-db/v3-schema
                     common-db/v4-schema
                     common-db/v5-schema
-                    common-db/v6-schema)))
+                    common-db/v6-schema
+                    common-db/v7-schema)))
     (t/is (= (common-db/db-versions @conn)
-             #{0 1 2 3 4 5 6}))))
+             #{0 1 2 3 4 5 6 7}))))
 
 
 (t/deftest reset-conn
@@ -51,9 +52,10 @@
                     common-db/v3-schema
                     common-db/v4-schema
                     common-db/v5-schema
-                    common-db/v6-schema)))
+                    common-db/v6-schema
+                    common-db/v7-schema)))
     (t/is (= (common-db/db-versions @new-conn)
-             #{0 1 2 3 4 5 6}))
+             #{0 1 2 3 4 5 6 7}))
     (t/is (= (d/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))))
 
 

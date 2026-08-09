@@ -16,6 +16,30 @@
   (fn [_db event _event-ref] (:op/type event)))
 
 
+(defn authenticated-sender
+  "The ONE sanctioned way for a resolver to learn 'who sent this event' -
+  every op that needs to attribute an entity to its sender (an uploaded
+  asset's owner, and any
+  future one) must call this, never read an identity-shaped value
+  (a `:user/uid`-ish field naming who performed the action) out of
+  op/args directly. op/args is client-authored, schema-valid data that
+  flows through a generic op-submission surface
+  (graph_api.clj's submit-op!, gated only by role, not by sender
+  identity) - trusting a self-claim there is exactly the shape of gap
+  this codebase has closed more than once (see IDENTITY_SURFACE.edn and
+  FILE_UPLOAD_DEFERRED_WORK.md's research notes for the incident history).
+  Safe to call here because resolve-transact! always transacts the event
+  entity (carrying :event/user, stamped server-side via
+  common-events/add-user-uid) before any atomic op is resolved - db
+  already reflects it by the time this runs.
+  Throws if absent: a resolver calling this always NEEDS a sender, so a
+  missing one is a caller bug (an event built without add-user-uid
+  reaching a resolver that requires it), not a recoverable case."
+  [db event-ref]
+  (or (:event/user (d/entity db event-ref))
+      (throw (ex-info "No authenticated sender for this event." {:event-ref event-ref}))))
+
+
 (defmethod resolve-atomic-op-to-tx :block/new
   [db {:op/keys [args]} event-ref]
   (let [{:block/keys [uid position]} args]
@@ -289,6 +313,18 @@
         reorder                           (order/reorder titles titles' order/shortcut-map-fn)
         tx-data                           reorder]
     tx-data))
+
+
+(defmethod resolve-atomic-op-to-tx :asset/create
+  [db {:op/keys [args]} event-ref]
+  (let [{:asset/keys [hash filename content-type size]} args
+        uploader-uid                                    (authenticated-sender db event-ref)]
+    [{:asset/hash         hash
+      :asset/filename     filename
+      :asset/content-type content-type
+      :asset/size         size
+      :asset/uploader     uploader-uid
+      :asset/created      event-ref}]))
 
 
 (defmethod resolve-atomic-op-to-tx :composite/consequence

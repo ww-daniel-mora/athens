@@ -1,0 +1,190 @@
+{{- if .Values.garage.enabled }}
+{{/*
+S3 access-key-id/secret-access-key shared between Garage itself (via
+GARAGE_DEFAULT_ACCESS_KEY/GARAGE_DEFAULT_SECRET_KEY, consumed by its own
+--default-access-key bootstrap flag) and the athens container (via
+ASSETS_S3_ACCESS_KEY_ID/ASSETS_S3_SECRET_ACCESS_KEY - see
+web/assets.clj's make-s3-client and deployment.yaml). Generated once and
+kept stable across `helm upgrade` via the standard lookup-existing-first
+idiom (does NOT regenerate on every render) - a changed value on upgrade
+would silently strand every asset already stored under the old
+credentials. `helm template` with no live cluster always regenerates
+(lookup returns empty outside a real install/upgrade) - expected, not a
+bug.
+*/}}
+{{- $secretName := include "athens.assets.credentialsSecretName" . }}
+{{- $existingCreds := (lookup "v1" "Secret" .Release.Namespace $secretName) }}
+{{- $accessKeyId := randAlphaNum 20 }}
+{{- $secretAccessKey := randAlphaNum 40 }}
+{{- if $existingCreds }}
+{{- $accessKeyId = index $existingCreds.data "access-key-id" | b64dec }}
+{{- $secretAccessKey = index $existingCreds.data "secret-access-key" | b64dec }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "garage") .) | nindent 4 }}
+type: Opaque
+stringData:
+  access-key-id: {{ $accessKeyId | quote }}
+  secret-access-key: {{ $secretAccessKey | quote }}
+---
+{{/*
+garage.toml's own secrets (rpc_secret/admin_token/metrics_token) - real
+values Garage requires even in single-node mode (see FILE_UPLOAD_DEFERRED_WORK.md's
+research notes), same stable-across-upgrades generation as above. Stored
+as a Secret (not a ConfigMap) specifically because the rendered file
+content itself carries these values inline.
+*/}}
+{{- $configSecretName := printf "%s-server-config" (include "athens.garage.fullname" .) }}
+{{- $existingConfig := (lookup "v1" "Secret" .Release.Namespace $configSecretName) }}
+{{- $rpcSecret := randAlphaNum 64 }}
+{{- $adminToken := randAlphaNum 32 }}
+{{- $metricsToken := randAlphaNum 32 }}
+{{- if $existingConfig }}
+{{- $rpcSecret = index $existingConfig.data "rpc-secret" | b64dec }}
+{{- $adminToken = index $existingConfig.data "admin-token" | b64dec }}
+{{- $metricsToken = index $existingConfig.data "metrics-token" | b64dec }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $configSecretName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "garage") .) | nindent 4 }}
+type: Opaque
+stringData:
+  rpc-secret: {{ $rpcSecret | quote }}
+  admin-token: {{ $adminToken | quote }}
+  metrics-token: {{ $metricsToken | quote }}
+  garage.toml: |
+    metadata_dir = "/var/lib/garage/meta"
+    data_dir = "/var/lib/garage/data"
+    db_engine = "sqlite"
+    replication_factor = 1
+    rpc_bind_addr = "[::]:3901"
+    rpc_public_addr = "127.0.0.1:3901"
+    rpc_secret = "{{ $rpcSecret }}"
+
+    [s3_api]
+    s3_region = {{ .Values.assets.s3.region | quote }}
+    api_bind_addr = "[::]:3900"
+    root_domain = ".s3.garage.localhost"
+
+    [admin]
+    api_bind_addr = "[::]:3903"
+    admin_token = "{{ $adminToken }}"
+    metrics_token = "{{ $metricsToken }}"
+---
+{{- if and .Values.garage.persistence.enabled (not .Values.garage.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "athens.garage.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "garage") .) | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.garage.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "athens.garage.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "garage") .) | nindent 4 }}
+spec:
+  # Single replica only - see this file's own header comment and
+  # deployment.yaml's identical athens/fluree precedent. --single-node
+  # below matches.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "athens.selectorLabels" (merge (dict "component" "garage") .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.selectorLabels" (merge (dict "component" "garage") .) | nindent 8 }}
+    spec:
+      containers:
+        - name: garage
+          image: {{ include "athens.garage.image" . }}
+          imagePullPolicy: {{ .Values.garage.image.pullPolicy }}
+          # --single-node --default-bucket --default-access-key (Garage
+          # v2.3.0+) does the entire cluster-layout/bucket/access-key
+          # bootstrap automatically on every start - idempotent, so this
+          # "just works" on both first install and every subsequent pod
+          # restart, with no separate Helm hook Job needed.
+          args:
+            - "/garage"
+            - "server"
+            - "--single-node"
+            - "--default-bucket"
+            - "--default-access-key"
+          env:
+            - name: GARAGE_DEFAULT_BUCKET
+              value: {{ .Values.assets.s3.bucket | quote }}
+            - name: GARAGE_DEFAULT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: access-key-id
+            - name: GARAGE_DEFAULT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: secret-access-key
+          ports:
+            - name: s3-api
+              containerPort: 3900
+              protocol: TCP
+          {{- with .Values.garage.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garage.toml
+              subPath: garage.toml
+            - name: data
+              mountPath: /var/lib/garage
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ $configSecretName }}
+            items:
+              - key: garage.toml
+                path: garage.toml
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.garage.persistence.existingClaim | default (include "athens.garage.fullname" .) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "athens.garage.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "athens.labels" (merge (dict "component" "garage") .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: s3-api
+      port: {{ .Values.garage.service.port }}
+      targetPort: s3-api
+      protocol: TCP
+  selector:
+    {{- include "athens.selectorLabels" (merge (dict "component" "garage") .) | nindent 4 }}
+{{- end }}

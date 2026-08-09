@@ -1512,13 +1512,83 @@
                              (concat (monitoring/build-reporting-link-creation add :paste-internal)))]]}))))
 
 
+(def ^:private image-mime-type-regex
+  "Same match editor.cljs's textarea-paste already used to decide whether
+  to dispatch :paste-image at all - kept here too since that's a local
+  let-binding there, not a shared def."
+  #"(?i)^image/(p?jpeg|gif|png)$")
+
+
 (reg-event-fx
   :paste-image
   [(interceptors/sentry-span-no-new-tx "paste-image")]
-  (fn [_ [_ _items _head _tail _callback]]
+  (fn [_ [_ items head tail callback]]
+    (if-let [file (some-> (first (filter #(re-find image-mime-type-regex (.-type %)) items))
+                          .getAsFile)]
+      {:http {:url        "/api/assets"
+              :method     :post
+              :opts       {:with-credentials? true :multipart-params [["file" file]]}
+              :on-success [:paste-image/success head tail callback]
+              :on-failure [:paste-image/failure]}}
+      {:fx (util/toast (clj->js {:status "error"
+                                 :title "Couldn't paste"
+                                 :description "No image found in clipboard data."}))})))
+
+
+(reg-event-fx
+  :paste-image/success
+  [(interceptors/sentry-span-no-new-tx "paste-image/success")]
+  (fn [_ [_ head tail callback {:asset/keys [hash]}]]
+    (callback (str head "![](/api/assets/" hash ")" tail))
+    {}))
+
+
+(reg-event-fx
+  :paste-image/failure
+  [(interceptors/sentry-span-no-new-tx "paste-image/failure")]
+  (fn [_ _]
     {:fx (util/toast (clj->js {:status "error"
                                :title "Couldn't paste"
-                               :description "Image paste is not supported in Lan-Party, yet."}))}))
+                               :description "Image upload failed - check your connection and try again."}))}))
+
+
+(reg-event-fx
+  :upload-attachment
+  [(interceptors/sentry-span-no-new-tx "upload-attachment")]
+  (fn [_ [_ file target idx]]
+    {:http {:url        "/api/assets"
+            :method     :post
+            :opts       {:with-credentials? true :multipart-params [["file" file]]}
+            :on-success [:upload-attachment/success target idx]
+            :on-failure [:upload-attachment/failure]}}))
+
+
+(reg-event-fx
+  :upload-attachment/success
+  [(interceptors/sentry-span-no-new-tx "upload-attachment/success")]
+  (fn [_ [_ target idx {:asset/keys [hash filename content-type]}]]
+    ;; execCommand("insertText", ...) (textarea-keydown/replace-selection-with)
+    ;; operates on whatever element currently has DOM focus/selection - the
+    ;; file picker's own dialog took that away, so it has to be explicitly
+    ;; restored to `target` (still a live, valid element - the block wasn't
+    ;; unmounted just because a native dialog was open over it) before
+    ;; inserting, unlike the paste-image path above, which never loses focus.
+    (.focus target)
+    (textarea-keydown/set-selection target idx idx)
+    (textarea-keydown/replace-selection-with
+      (if (string/starts-with? content-type "image/")
+        (str "![](/api/assets/" hash ")")
+        (str "[" filename "](/api/assets/" hash ")")))
+    {}))
+
+
+(reg-event-fx
+  :upload-attachment/failure
+  [(interceptors/sentry-span-no-new-tx "upload-attachment/failure")]
+  (fn [_ _]
+    {:fx (util/toast (clj->js {:status "error"
+                               :title "Couldn't upload"
+                               :description "File upload failed - check your connection and try again."}))}))
 
 
 (reg-event-fx

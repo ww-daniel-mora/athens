@@ -85,7 +85,7 @@
   static, nothing touches the db until a handler actually runs), so a
   nil :conn is a safe throwaway argument purely for enumeration."
   []
-  (let [router (api-v1/make-router {:conn nil} nil {:config {:in-memory? true}} nil)]
+  (let [router (api-v1/make-router {:conn nil} nil {:config {:in-memory? true}} nil nil)]
     (vec
       (for [[path route-data] (r/routes router)
             method             reitit-http-methods
@@ -98,7 +98,7 @@
 ;; protocol's two event types - both need to be in the registry too, just
 ;; not discoverable by regex-scanning route macros.
 (def known-non-route-entries
-  [{:method :get :path "/metrics" :file "iapetos.ring/wrap-metrics (components/web.clj)"}
+  [{:method :get :path "/metrics" :file "make-metrics-handler, on its own listener (components/web.clj)"}
    {:method :get :path "/oidc/login" :file "ring.middleware.oauth2/wrap-oauth2 (web/oidc.clj's wrap-oidc)"}
    {:method :get :path "/oidc/callback" :file "ring.middleware.oauth2/wrap-oauth2 (web/oidc.clj's wrap-oidc)"}
    {:method :ws :path ":presence/hello" :file "web/presence.clj"}

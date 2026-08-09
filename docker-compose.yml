@@ -27,13 +27,44 @@ services:
       # http-kit already serves /ws natively, so it added no functionality.
       # Remove this second mapping once nothing depends on :3022 anymore.
       - 3022:3010
+      # Prometheus metrics (see config.default.edn's own :metrics comment) are
+      # off by default and, once enabled, served on their OWN port (9091 by
+      # default) rather than a path on 3010 - deliberately NOT published here.
+      # It's still reachable from other containers on this compose network
+      # (e.g. a Prometheus container added later) without any host exposure at
+      # all; add "- 9091:9091" yourself only if you specifically want it
+      # reachable from the host/internet too.
     volumes:
       - ./athens-data/logs:/srv/athens/logs
       - ./athens-data/datascript:/srv/athens/datascript
+      # SQLite account/invitation/API-token database. Stop the Athens
+      # container before copying this directory for backup.
+      - ./athens-data/secure-store:/srv/athens/secure-store
+      # Uploaded files (see athens.self-hosted.web.assets) - only used in
+      # the default :assets {:backend :disk} config. Opting into
+      # :backend :s3 (Garage/SeaweedFS/real AWS S3, see config.default.edn)
+      # via CONFIG_EDN makes this mount unused but harmless to leave
+      # mounted either way.
+      - ./athens-data/assets:/srv/athens/assets
     environment:
       # Uses system env vars for settings if available.
-      # CONFIG_EDN is deep merged with the default config file.
+      # CONFIG_EDN is deep merged with the default config file. E.g. to turn
+      # on Prometheus metrics (off by default):
+      #   CONFIG_EDN='{:metrics {:enabled? true}}'
+      # An optional Bearer token gating that endpoint is set via :metrics
+      # :token here or, better (never in a plaintext env var this visible),
+      # the separate METRICS_TOKEN env var below - see config.default.edn's
+      # own :metrics comment.
       - CONFIG_EDN=${CONFIG_EDN:-{}}
+      # - METRICS_TOKEN=${METRICS_TOKEN}
+      # SMTP invitations are configured only when these are explicitly
+      # supplied. Prefer ATHENS_SMTP_PASSWORD_FILE mounted from a secret;
+      # see docs/SECURE_STORE.md for the full variable contract.
+      # - ATHENS_PUBLIC_URL=${ATHENS_PUBLIC_URL}
+      # - ATHENS_SMTP_ADDRESS=${ATHENS_SMTP_ADDRESS}
+      # - ATHENS_SMTP_USERNAME=${ATHENS_SMTP_USERNAME}
+      # - ATHENS_SMTP_PASSWORD_FILE=/run/secrets/athens-smtp-password
+      # - ATHENS_SMTP_SENDER=${ATHENS_SMTP_SENDER}
     healthcheck:
       test: curl -f localhost:3010/health-check
       interval: 15s
@@ -48,8 +79,8 @@ services:
     # export the ordered event log and replay it into a fresh 2.0.3 volume.
     image: fluree/ledger:2.0.3@sha256:c066eecae7200a83bcf960a1705476f10050b8dedd43cd806488e4d518e4d3b3
     restart: always
-    ports:
-      - 8090:8090
+    # Deliberately no host-published port. Athens reaches Fluree over this
+    # compose network; expose 8090 manually only for bounded maintenance.
     volumes:
       - ./athens-data/fluree:/var/lib/fluree
     healthcheck:
