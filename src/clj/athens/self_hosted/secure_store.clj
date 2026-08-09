@@ -1,0 +1,542 @@
+(ns athens.self-hosted.secure-store
+  "Transactional account, invitation, and API-token domain boundary.
+
+  This namespace owns every authorization-sensitive SQL transaction. Route
+  handlers may call these domain operations, but never the datasource or the
+  private HugSQL namespace directly."
+  (:require
+    [athens.self-hosted.secure-store.queries :as queries]
+    [buddy.hashers                          :as hashers]
+    [clojure.string                         :as str]
+    [next.jdbc                              :as jdbc])
+  (:import
+    (java.security MessageDigest SecureRandom)
+    (java.time Instant)
+    (java.util Base64 Locale)
+    (org.sqlite SQLiteException)))
+
+
+(def ^:private password-hash-opts {:alg :argon2id})
+(def ^:private api-token-prefix "athens_pat_")
+(def ^:private invite-token-prefix "athens_inv_")
+
+
+(defn- fail!
+  [type message & [data]]
+  (throw (ex-info message (assoc (or data {}) :secure-store/error type))))
+
+
+(defn- sqlite-constraint?
+  [ex]
+  (some (fn [cause]
+          (and (instance? SQLiteException cause)
+               (str/starts-with?
+                 (some-> ^SQLiteException cause .getResultCode .name)
+                 "SQLITE_CONSTRAINT")))
+        (take-while some? (iterate ex-cause ex))))
+
+
+(defmacro ^:private with-constraint-translation
+  "Translate only database-enforced domain conflicts. Programming and
+  infrastructure exceptions retain their original type and stack."
+  [& body]
+  `(try
+     ~@body
+     (catch Exception ex#
+       (if (sqlite-constraint? ex#)
+         (throw (ex-info "The requested account, identity, or invitation conflicts with existing state."
+                         {:secure-store/error :conflict}
+                         ex#))
+         (throw ex#)))))
+
+
+(defn normalize-email
+  [email]
+  (let [normalized (some-> email str/trim (.toLowerCase Locale/ROOT))]
+    (when-not (and (string? normalized)
+                   (not (str/blank? normalized))
+                   (str/includes? normalized "@"))
+      (fail! :invalid-email "A valid email address is required."))
+    normalized))
+
+
+(defn- require-display-name
+  [display-name]
+  (let [display-name (some-> display-name str/trim)]
+    (when (str/blank? display-name)
+      (fail! :invalid-display-name "A display name is required."))
+    display-name))
+
+
+(defn- require-role
+  [role]
+  (let [role (if (keyword? role) role (some-> role keyword))]
+    (when-not (#{:admin :member} role)
+      (fail! :invalid-role "Role must be admin or member."))
+    role))
+
+
+(defn hash-password
+  [raw-password]
+  (when (str/blank? raw-password)
+    (fail! :invalid-password "A password is required."))
+  (hashers/derive raw-password password-hash-opts))
+
+
+(defn valid-password?
+  [raw-password stored-hash]
+  (and (string? raw-password)
+       (string? stored-hash)
+       (:valid (hashers/verify raw-password stored-hash))))
+
+
+(defn hash-token
+  [raw-token]
+  (when (str/blank? raw-token)
+    (fail! :invalid-token "An invitation or API token is required."))
+  (->> (.getBytes ^String raw-token "UTF-8")
+       (.digest (MessageDigest/getInstance "SHA-256"))
+       (map #(format "%02x" (bit-and 0xff %)))
+       (apply str)))
+
+
+(defn- random-token
+  [prefix]
+  (let [bytes (byte-array 32)]
+    (.nextBytes (SecureRandom.) bytes)
+    (str prefix (.encodeToString (.withoutPadding (Base64/getUrlEncoder)) bytes))))
+
+
+(defn generate-api-token [] (random-token api-token-prefix))
+(defn generate-invite-token [] (random-token invite-token-prefix))
+
+
+(defn api-token-display-prefix
+  [raw-token]
+  (subs raw-token 0 (min 20 (count raw-token))))
+
+
+(defn- now [] (str (Instant/now)))
+(defn- uid [] (str (random-uuid)))
+
+
+(defn- ->account
+  [row]
+  (when row
+    {:user/uid           (:user-uid row)
+     :user/email         (:email row)
+     :user/display-name  (:display-name row)
+     :user/role          (keyword (:role row))
+     :user/status        (keyword (:status row))
+     :user/auth-method   (keyword (:auth-method row))
+     :user/password-hash (:password-hash row)
+     :user/oidc-issuer   (:oidc-issuer row)
+     :user/oidc-subject  (:oidc-subject row)
+     :user/created-at    (:created-at row)
+     :user/updated-at    (:updated-at row)
+     :user/revoked-at    (:revoked-at row)}))
+
+
+(defn- ->invite
+  [row]
+  (when row
+    {:invite/uid                    (:invite-uid row)
+     :invite/reserved-user-uid      (:reserved-user-uid row)
+     :invite/kind                   (keyword (:kind row))
+     :invite/email                  (:email row)
+     :invite/role                   (keyword (:role row))
+     :invite/inviter-user-uid       (:inviter-user-uid row)
+     :invite/created-at             (:created-at row)
+     :invite/expires-at             (:expires-at row)
+     :invite/consumed-at            (:consumed-at row)
+     :invite/revoked-at             (:revoked-at row)
+     :invite/email-delivery-status  (some-> (:email-delivery-status row) keyword)
+     :invite/email-delivery-attempts (:email-delivery-attempts row)
+     :invite/email-delivered-at     (:email-delivered-at row)
+     :invite/email-failed-at        (:email-failed-at row)
+     :invite/email-last-error-code  (:email-last-error-code row)}))
+
+
+(defn- affected?
+  [result]
+  (cond
+    (number? result) (pos? result)
+    (map? result)    (pos? (long (or (:next.jdbc/update-count result)
+                                     (:update-count result)
+                                     0)))
+    (sequential? result) (some affected? result)
+    :else false))
+
+
+(defn- account-row-by-uid
+  [db user-uid]
+  (queries/account-by-uid db {:user_uid user-uid}))
+
+
+(defn- require-active!
+  [db user-uid]
+  (or (queries/active-account-by-uid db {:user_uid user-uid})
+      (fail! :not-active "An active account is required.")))
+
+
+(defn- require-admin!
+  [db user-uid]
+  (let [account (require-active! db user-uid)]
+    (when-not (= "admin" (:role account))
+      (fail! :admin-required "Administrator access is required."))
+    account))
+
+
+(defn any-accounts?
+  [store]
+  (pos? (long (:account-count (queries/account-count (:datasource store) {})))))
+
+
+(defn healthy?
+  [store]
+  (try
+    (number? (:account-count (queries/account-count (:datasource store) {})))
+    (catch Exception _ false)))
+
+
+(defn account-by-uid
+  [store user-uid]
+  (->account (queries/account-by-uid (:datasource store) {:user_uid user-uid})))
+
+
+(defn account-by-email
+  [store email]
+  (->account (queries/account-by-email (:datasource store)
+                                       {:email_normalized (normalize-email email)})))
+
+
+(defn active-account-by-uid
+  [store user-uid]
+  (->account (queries/active-account-by-uid (:datasource store) {:user_uid user-uid})))
+
+
+(defn active-account-by-oidc
+  [store issuer subject]
+  (->account (queries/active-account-by-oidc (:datasource store)
+                                             {:oidc_issuer issuer
+                                              :oidc_subject subject})))
+
+
+(defn bootstrap-admin!
+  [store {:keys [email display-name password]}]
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (when (pos? (long (:account-count (queries/account-count tx {}))))
+        (fail! :bootstrap-closed "Bootstrap is no longer available."))
+      (let [timestamp (now)
+            user-uid  (uid)]
+        (queries/insert-account!
+          tx {:user_uid         user-uid
+              :email            (str/trim email)
+              :email_normalized (normalize-email email)
+              :display_name     (require-display-name display-name)
+              :role             "admin"
+              :auth_method      "password"
+              :password_hash    (hash-password password)
+              :oidc_issuer      nil
+              :oidc_subject     nil
+              :now              timestamp})
+        (->account (account-row-by-uid tx user-uid))))))
+
+
+(defn authenticate-password
+  [store email password]
+  (try
+    (when-let [account (account-by-email store email)]
+      (when (and (= :active (:user/status account))
+                 (= :password (:user/auth-method account))
+                 (valid-password? password (:user/password-hash account)))
+        account))
+    (catch clojure.lang.ExceptionInfo ex
+      (if (= :invalid-email (:secure-store/error (ex-data ex)))
+        nil
+        (throw ex)))))
+
+
+(defn list-accounts
+  [store actor-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (mapv ->account (queries/list-accounts tx {}))))
+
+
+(defn list-invites
+  [store actor-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (mapv ->invite (queries/list-invites tx {}))))
+
+
+(defn list-directory
+  [store requesting-user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-active! tx requesting-user-uid)
+    (mapv (fn [row]
+            {:user/uid (:user-uid row)
+             :user/display-name (:display-name row)})
+          (queries/list-directory-accounts tx {}))))
+
+
+(defn update-profile!
+  [store user-uid {:keys [display-name]}]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-active! tx user-uid)
+    (when-not (affected? (queries/update-account-profile!
+                           tx {:user_uid user-uid
+                               :display_name (require-display-name display-name)
+                               :now (now)}))
+      (fail! :not-found "Account not found."))
+    (->account (account-row-by-uid tx user-uid))))
+
+
+(defn- last-active-admin?
+  [tx target]
+  (and (= "admin" (:role target))
+       (= "active" (:status target))
+       (= 1 (long (:admin-count (queries/active-admin-count tx {}))))))
+
+
+(defn update-role!
+  [store actor-uid target-uid role]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (let [target (or (account-row-by-uid tx target-uid)
+                     (fail! :not-found "Account not found."))
+          role   (require-role role)]
+      (when (and (= role :member) (last-active-admin? tx target))
+        (fail! :last-admin "The last active administrator cannot be demoted."))
+      (when-not (affected? (queries/update-account-role!
+                             tx {:user_uid target-uid
+                                 :role (name role)
+                                 :now (now)}))
+        (fail! :not-active "Only an active account can change role."))
+      (->account (account-row-by-uid tx target-uid)))))
+
+
+(defn revoke-account!
+  [store actor-uid target-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (let [target (or (account-row-by-uid tx target-uid)
+                     (fail! :not-found "Account not found."))]
+      (when (last-active-admin? tx target)
+        (fail! :last-admin "The last active administrator cannot be revoked."))
+      (when-not (affected? (queries/revoke-account-row!
+                             tx {:user_uid target-uid :now (now)}))
+        (fail! :not-active "Only an active account can be revoked."))
+      (queries/revoke-account-tokens! tx {:user_uid target-uid :now (now)})
+      (->account (account-row-by-uid tx target-uid)))))
+
+
+(defn- new-invite-values
+  [store actor-uid kind email role raw-token]
+  (let [created-at (Instant/now)
+        expires-at (.plusSeconds created-at (* 86400 (long (:invite-ttl-days store))))]
+    {:invite_uid           (uid)
+     :reserved_user_uid    (uid)
+     :token_hash           (hash-token raw-token)
+     :kind                 (name kind)
+     :email                (some-> email str/trim)
+     :email_normalized     (when email (normalize-email email))
+     :role                 (name (require-role role))
+     :inviter_user_uid     actor-uid
+     :created_at           (str created-at)
+     :expires_at           (str expires-at)
+     :email_delivery_status (when (= :email kind) "pending")}))
+
+
+(defn- insert-new-invite!
+  [store tx actor-uid kind email role]
+  (let [raw-token (generate-invite-token)
+        values    (new-invite-values store actor-uid kind email role raw-token)]
+    (queries/insert-invite! tx values)
+    {:invite    (->invite (queries/invite-by-uid tx {:invite_uid (:invite_uid values)}))
+     :raw-token raw-token}))
+
+
+(defn create-link-invite!
+  [store actor-uid role]
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (require-admin! tx actor-uid)
+      (insert-new-invite! store tx actor-uid :link nil role))))
+
+
+(defn create-email-invite!
+  [store actor-uid email role]
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (require-admin! tx actor-uid)
+      (let [normalized (normalize-email email)]
+        (when (queries/account-by-email tx {:email_normalized normalized})
+          (fail! :conflict "An account already owns this email address."))
+        ;; Keep the mailbox as the administrator entered it for display and
+        ;; delivery, while the separately persisted normalized value owns
+        ;; equality and uniqueness checks.
+        (insert-new-invite! store tx actor-uid :email email role)))))
+
+
+(defn revoke-invite!
+  [store actor-uid invite-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (when-not (affected? (queries/revoke-invite-row!
+                           tx {:invite_uid invite-uid :now (now)}))
+      (fail! :invite-unavailable "Invitation is not pending."))
+    (->invite (queries/invite-by-uid tx {:invite_uid invite-uid}))))
+
+
+(defn resend-email-invite!
+  [store actor-uid invite-uid]
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (require-admin! tx actor-uid)
+      (let [old (or (queries/invite-by-uid tx {:invite_uid invite-uid})
+                    (fail! :not-found "Invitation not found."))]
+        (when-not (= "email" (:kind old))
+          (fail! :wrong-invite-kind "Only email invitations can be resent."))
+        (when (:consumed-at old)
+          (fail! :invite-unavailable "A consumed invitation cannot be resent."))
+        (when-not (:revoked-at old)
+          (when-not (affected? (queries/revoke-invite-row!
+                                 tx {:invite_uid invite-uid :now (now)}))
+            (fail! :invite-unavailable "Invitation is no longer pending.")))
+        (insert-new-invite! store tx actor-uid :email (:email old) (keyword (:role old)))))))
+
+
+(defn- insert-claimed-account!
+  [tx invite {:keys [email display-name auth-method password-hash oidc-issuer oidc-subject]} timestamp]
+  (let [bound-email (:email invite)
+        claim-email (if (= "email" (:kind invite)) bound-email email)]
+    (when (and (= "email" (:kind invite))
+               email
+               (not= (normalize-email bound-email) (normalize-email email)))
+      (fail! :invite-email-mismatch "The verified email does not match the invitation."))
+    (queries/insert-account!
+      tx {:user_uid         (:reserved-user-uid invite)
+          :email            (str/trim claim-email)
+          :email_normalized (normalize-email claim-email)
+          :display_name     (require-display-name display-name)
+          :role             (:role invite)
+          :auth_method      auth-method
+          :password_hash    password-hash
+          :oidc_issuer      oidc-issuer
+          :oidc_subject     oidc-subject
+          :now              timestamp})
+    (->account (account-row-by-uid tx (:reserved-user-uid invite)))))
+
+
+(defn consume-password-invite!
+  [store raw-token {:keys [email display-name password]}]
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (let [timestamp (now)
+            invite    (queries/claim-invite!
+                        tx {:token_hash (hash-token raw-token) :now timestamp})]
+        (when-not invite
+          (fail! :invite-unavailable "Invitation is invalid, expired, or already used."))
+        (insert-claimed-account!
+          tx invite {:email email
+                     :display-name display-name
+                     :auth-method "password"
+                     :password-hash (hash-password password)
+                     :oidc-issuer nil
+                     :oidc-subject nil}
+          timestamp)))))
+
+
+(defn consume-oidc-invite!
+  [store raw-token {:keys [email display-name issuer subject]}]
+  (when (or (str/blank? issuer) (str/blank? subject))
+    (fail! :invalid-oidc-identity "A verified OIDC issuer and subject are required."))
+  (with-constraint-translation
+    (jdbc/with-transaction [tx (:datasource store)]
+      (let [timestamp (now)
+            invite    (queries/claim-invite!
+                        tx {:token_hash (hash-token raw-token) :now timestamp})]
+        (when-not invite
+          (fail! :invite-unavailable "Invitation is invalid, expired, or already used."))
+        (insert-claimed-account!
+          tx invite {:email email
+                     :display-name display-name
+                     :auth-method "oidc"
+                     :password-hash nil
+                     :oidc-issuer issuer
+                     :oidc-subject subject}
+          timestamp)))))
+
+
+(defn mark-email-invite-sent!
+  [store invite-uid attempts]
+  (when-not (affected? (queries/mark-invite-sent!
+                         (:datasource store)
+                         {:invite_uid invite-uid :attempts attempts :now (now)}))
+    (fail! :invite-unavailable "Invitation delivery is no longer pending.")))
+
+
+(defn fail-email-invite!
+  [store invite-uid attempts error-code]
+  (when-not (affected? (queries/mark-invite-failed-and-revoke!
+                         (:datasource store)
+                         {:invite_uid invite-uid
+                          :attempts attempts
+                          :error_code (name error-code)
+                          :now (now)}))
+    (fail! :invite-unavailable "Invitation delivery is no longer pending.")))
+
+
+(defn create-api-token!
+  [store user-uid {:keys [display-name]}]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-active! tx user-uid)
+    (let [raw-token (generate-api-token)
+          token-uid (uid)
+          prefix    (api-token-display-prefix raw-token)]
+      (queries/insert-api-token!
+        tx {:token_uid token-uid
+            :token_hash (hash-token raw-token)
+            :user_uid user-uid
+            :display_prefix prefix
+            :display_name (some-> display-name str/trim not-empty)
+            :now (now)})
+      {:token/uid token-uid
+       :token/prefix prefix
+       :token/value raw-token})))
+
+
+(defn active-api-token-account
+  [store raw-token]
+  (when (and (string? raw-token) (not (str/blank? raw-token)))
+    (->account (queries/active-api-token-account
+                 (:datasource store) {:token_hash (hash-token raw-token)}))))
+
+
+(defn own-api-tokens
+  [store user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-active! tx user-uid)
+    (mapv (fn [row]
+            {:token/uid (:token-uid row)
+             :token/prefix (:display-prefix row)
+             :token/display-name (:display-name row)
+             :token/status (if (:revoked-at row) :revoked :active)
+             :token/created-at (:created-at row)
+             :token/revoked-at (:revoked-at row)})
+          (queries/own-api-tokens tx {:user_uid user-uid}))))
+
+
+(defn revoke-api-token!
+  [store user-uid token-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-active! tx user-uid)
+    (when-not (affected? (queries/revoke-own-api-token!
+                           tx {:user_uid user-uid
+                               :token_uid token-uid
+                               :now (now)}))
+      (fail! :not-found "Token not found."))
+    true))

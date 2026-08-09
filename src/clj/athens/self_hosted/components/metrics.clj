@@ -45,7 +45,12 @@
         (prometheus/counter :athens/fluree-write-retries-total
                             {:description "Number of times a Fluree write was retried after a timeout"})
         (prometheus/gauge :athens/datascript-conn-datoms
-                          {:description "Number of datoms in the DataScript connection, sampled periodically"}))))
+                          {:description "Number of datoms in the DataScript connection, sampled periodically"})
+        (prometheus/counter :athens/invitation-email-deliveries-total
+                            {:description "Invitation email delivery outcomes by non-sensitive transport classification"
+                             :labels      [:status :error]})
+        (prometheus/counter :athens/invitation-email-retries-total
+                            {:description "Retry attempts for classified transient invitation email failures"}))))
 
 
 (defrecord Metrics

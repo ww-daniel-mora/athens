@@ -1,0 +1,148 @@
+(ns athens.self-hosted.secure-store-test
+  (:require
+    [athens.self-hosted.secure-store              :as secure-store]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [clojure.test                                  :refer [deftest is testing]])
+  (:import
+    (clojure.lang ExceptionInfo)))
+
+
+(defn- domain-error
+  [f]
+  (try
+    (f)
+    nil
+    (catch ExceptionInfo ex
+      (:secure-store/error (ex-data ex)))))
+
+
+(deftest bootstrap-and-password-authentication
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)]
+        (is (= :admin (:user/role admin)))
+        (is (= (:user/uid admin)
+               (:user/uid (secure-store/authenticate-password
+                            store " ADMIN@example.com "
+                            "correct horse battery staple"))))
+        (is (nil? (secure-store/authenticate-password store "not-an-email" "wrong")))
+        (is (= :bootstrap-closed
+               (domain-error #(helpers/bootstrap-admin! store))))))))
+
+
+(deftest link-invitation-is-one-time-and-unbound
+  (helpers/with-store
+    (fn [store]
+      (let [admin                   (helpers/bootstrap-admin! store)
+            {:keys [invite raw-token]}
+            (secure-store/create-link-invite! store (:user/uid admin) :member)
+            claimed                 (secure-store/consume-password-invite!
+                                      store raw-token
+                                      {:email "member@example.com"
+                                       :display-name "Member"
+                                       :password "a sufficiently long password"})]
+        (is (= :link (:invite/kind invite)))
+        (is (nil? (:invite/email invite)))
+        (is (= (:invite/reserved-user-uid invite) (:user/uid claimed)))
+        (is (= :invite-unavailable
+               (domain-error
+                 #(secure-store/consume-password-invite!
+                    store raw-token
+                    {:email "attacker@example.com"
+                     :display-name "Attacker"
+                     :password "another sufficiently long password"}))))))))
+
+
+(deftest failed-email-claim-rolls-back-token-reservation
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)
+            {:keys [invite raw-token]}
+            (secure-store/create-email-invite!
+              store (:user/uid admin) "Bound@Example.com" :member)]
+        (is (= "Bound@Example.com" (:invite/email invite)))
+        (is (= :invite-email-mismatch
+               (domain-error
+                 #(secure-store/consume-password-invite!
+                    store raw-token
+                    {:email "different@example.com"
+                     :display-name "Wrong"
+                     :password "a sufficiently long password"}))))
+        (is (= "Bound@Example.com"
+               (:user/email
+                 (secure-store/consume-password-invite!
+                   store raw-token
+                   {:email "bound@example.com"
+                    :display-name "Right"
+                    :password "a sufficiently long password"}))))))))
+
+
+(deftest concurrent-claim-has-exactly-one-winner
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)
+            {:keys [raw-token]}
+            (secure-store/create-link-invite! store (:user/uid admin) :member)
+            claim (fn [email]
+                    (try
+                      (secure-store/consume-password-invite!
+                        store raw-token
+                        {:email email
+                         :display-name email
+                         :password "a sufficiently long password"})
+                      (catch ExceptionInfo ex
+                        (:secure-store/error (ex-data ex)))))
+            results (mapv deref [(future (claim "one@example.com"))
+                                 (future (claim "two@example.com"))])]
+        (is (= 1 (count (filter map? results))))
+        (is (= [:invite-unavailable] (filter keyword? results)))))))
+
+
+(deftest last-active-admin-is-preserved
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)
+            uid   (:user/uid admin)]
+        (is (= :last-admin
+               (domain-error #(secure-store/update-role! store uid uid :member))))
+        (is (= :last-admin
+               (domain-error #(secure-store/revoke-account! store uid uid))))))))
+
+
+(deftest personal-access-token-lifecycle-is-account-scoped
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)
+            uid   (:user/uid admin)
+            token (secure-store/create-api-token! store uid {:display-name "Automation"})]
+        (is (= uid (:user/uid
+                     (secure-store/active-api-token-account store (:token/value token)))))
+        (is (= 1 (count (secure-store/own-api-tokens store uid))))
+        (is (true? (secure-store/revoke-api-token! store uid (:token/uid token))))
+        (is (nil? (secure-store/active-api-token-account store (:token/value token))))))))
+
+
+(deftest resend-rotates-email-invitation-token
+  (helpers/with-store
+    (fn [store]
+      (let [admin (helpers/bootstrap-admin! store)
+            uid   (:user/uid admin)
+            first-invite (secure-store/create-email-invite!
+                           store uid "resend@example.com" :member)
+            replacement  (secure-store/resend-email-invite!
+                           store uid (get-in first-invite [:invite :invite/uid]))]
+        (is (not= (:raw-token first-invite) (:raw-token replacement)))
+        (is (= :invite-unavailable
+               (domain-error
+                 #(secure-store/consume-password-invite!
+                    store (:raw-token first-invite)
+                    {:email "resend@example.com"
+                     :display-name "Old"
+                     :password "a sufficiently long password"}))))
+        (is (= "resend@example.com"
+               (:user/email
+                 (secure-store/consume-password-invite!
+                   store (:raw-token replacement)
+                   {:email "resend@example.com"
+                    :display-name "New"
+                    :password "a sufficiently long password"}))))))))

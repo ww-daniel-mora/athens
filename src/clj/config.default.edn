@@ -2,6 +2,12 @@
  ;; Default fluree address and datascript path on docker compose setup.
  :fluree     {:servers ["http://fluree:8090"]}
  :datascript {:persist-base-path "/srv/athens/datascript/persist/"}
+ ;; Transactional account, invitation, and API-token state. Flyway applies
+ ;; versioned migrations automatically before HTTP starts. Back up this file
+ ;; only while the Athens process is stopped; see docs/SECURE_STORE.md.
+ :secure-store {:path            "/srv/athens/secure-store/athens.sqlite"
+                :busy-timeout-ms 5000
+                :invite-ttl-days 7}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }
