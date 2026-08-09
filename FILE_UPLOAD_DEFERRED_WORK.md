@@ -43,10 +43,10 @@ on - so a future plan can pick any of this up without re-deriving it.
 - **Automating Garage's cluster-layout bootstrap** turned out to be
   unnecessary, not deferred - see the Garage research below.
 - **Profile pictures and Gravatar** - the original trigger for this
-  whole investigation. Comes after file upload, per explicit instruction;
-  the design is straightforward once uploads exist (a profile-picture
-  field is just another asset reference on the user entity), not
-  re-researched here.
+  whole investigation. This must be replanned against the current ownership
+  split: profile state belongs in SecureStore, while the uploaded asset remains
+  collaborative graph content identified by its hash. There is no graph user
+  entity on which to store an asset reference.
 
 ## Research notes
 
