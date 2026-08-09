@@ -1,101 +1,79 @@
 (ns athens.self-hosted.web.oidc
-  "OIDC login - see docs/AUTH_DESIGN.md. wrap-oidc wraps the whole handler
-  with ring-oauth2's wrap-oauth2 (registering GET /oidc/login and
-  GET /oidc/callback) when :oidc is configured; a no-op passthrough
-  otherwise. wrap-oauth2's own /oidc/callback handler does the token
-  exchange (POST to the token endpoint) and stores the resulting token in
-  the session, then redirects to the profile's :landing-uri -
-  /oidc/complete, routed below - where we fetch userinfo and resolve the
-  account. We must NOT set :redirect-handler on the profile: doing so
-  replaces wrap-oauth2's entire callback handling, including the token
-  exchange itself, rather than running after it - see ring-oauth2's
-  wrap-oauth2 implementation, where a profile's :redirect-handler is
-  called directly on the raw callback request instead of the library's
-  own make-redirect-handler."
+  "OIDC login and raw-token invitation completion backed by SecureStore."
   (:require
-    [athens.common-events              :as common-events]
-    [athens.common-events.graph.atomic :as atomic-graph-ops]
-    [athens.common.logging             :as log]
-    [athens.self-hosted.auth           :as auth]
-    [athens.self-hosted.web.datascript :as web.datascript]
-    [clojure.data.json                 :as json]
-    [compojure.core                    :as compojure]
-    [org.httpkit.client                :as http]
-    [ring.middleware.oauth2            :as oauth2]
-    [ring.util.response                :as resp]))
+    [athens.self-hosted.auth         :as auth]
+    [athens.self-hosted.secure-store :as secure-store]
+    [clojure.data.json               :as json]
+    [compojure.core                  :as compojure]
+    [org.httpkit.client              :as http]
+    [ring.middleware.oauth2          :as oauth2]
+    [ring.util.response              :as resp])
+  (:import
+    (clojure.lang ExceptionInfo)))
 
 
 (defn- fetch-userinfo
   [userinfo-endpoint access-token]
-  (let [resp @(http/get userinfo-endpoint
-                        {:headers {"Authorization" (str "Bearer " access-token)}
-                         :as      :text})]
-    (when (not= 200 (:status resp))
-      (throw (ex-info "Failed to fetch OIDC userinfo" {:status (:status resp)})))
-    (json/read-str (:body resp) :key-fn keyword)))
+  (let [response @(http/get userinfo-endpoint
+                            {:headers {"Authorization" (str "Bearer " access-token)}
+                             :as      :text})]
+    (when (not= 200 (:status response))
+      (throw (ex-info "Failed to fetch OIDC userinfo" {:status (:status response)})))
+    (json/read-str (:body response) :key-fn keyword)))
 
 
 (defn- complete-or-login!
-  "Resolves an OIDC login to a user account: logs in an already-completed
-  OIDC user, completes a pending password-less invite for one that matches
-  by email, or returns nil if there's no invite for this email at all -
-  OIDC doesn't bypass invite-gated membership, see docs/AUTH_DESIGN.md."
-  [datascript fluree config issuer email display-name subject]
-  (let [conn    (:conn datascript)
-        invited (auth/user-by @conn :user/email email)]
-    (cond
-      (and invited
-           (= :active (:user/status invited))
-           (= :oidc (:user/auth-method invited))
-           (= issuer (:user/oidc-issuer invited))
-           (= subject (:user/oidc-subject invited)))
-      invited
+  [store issuer invite-token {:keys [email email_verified name sub]}]
+  (or (secure-store/active-account-by-oidc store issuer sub)
+      (when invite-token
+        (when-not (true? email_verified)
+          (throw (ex-info "OIDC provider did not verify the invitation email"
+                          {:secure-store/error :unverified-oidc-email})))
+        (secure-store/consume-oidc-invite!
+          store invite-token {:email email
+                              :display-name name
+                              :issuer issuer
+                              :subject sub}))))
 
-      (and invited
-           (= :active (:user/status invited))
-           (= :oidc (:user/auth-method invited)))
-      (do
-        (log/warn "OIDC identity mismatch for existing account:" (pr-str email))
-        nil)
 
-      (and invited (= :invited (:user/status invited)))
-      (let [evt (-> (atomic-graph-ops/make-user-complete-invite-oidc-op
-                      (:user/invite-token invited) display-name issuer subject)
-                    common-events/build-atomic-event)]
-        (when (web.datascript/process-event! datascript fluree config evt)
-          (auth/user-by @conn :user/uid (:user/uid invited))))
-
-      :else
-      (do
-        (log/warn "OIDC login for an email with no matching invite:" (pr-str email))
-        nil))))
+(defn- make-invite-start-handler
+  []
+  (fn [{:keys [params session]}]
+    (if-let [invite-token (or (get params "invite-token") (:invite-token params))]
+      (assoc (resp/redirect "/oidc/login")
+             :session (assoc session :oidc/invite-token invite-token))
+      (resp/redirect "/?oidc-error=missing-invite"))))
 
 
 (defn- make-complete-handler
-  [datascript fluree config oidc]
+  [store config oidc]
   (fn [request]
     (if-let [userinfo-endpoint (:userinfo-endpoint oidc)]
-      (let [token    (get-in request [:oauth2/access-tokens :oidc :token])
-            issuer   (-> config :config :oidc :issuer)
-            userinfo (fetch-userinfo userinfo-endpoint token)
-            {:keys [email name sub]} userinfo
-            user     (complete-or-login! datascript fluree config issuer email name sub)]
-        (if user
-          (assoc (resp/redirect "/") :session (auth/session-for user))
-          (resp/redirect "/?oidc-error=not-invited")))
+      (let [token        (get-in request [:oauth2/access-tokens :oidc :token])
+            issuer       (-> config :config :oidc :issuer)
+            invite-token (get-in request [:session :oidc/invite-token])]
+        (try
+          (if-let [user (complete-or-login!
+                          store issuer invite-token
+                          (fetch-userinfo userinfo-endpoint token))]
+            (assoc (resp/redirect "/")
+                   :session (-> (auth/session-for user)
+                                (dissoc :oidc/invite-token)))
+            (assoc (resp/redirect "/?oidc-error=not-invited")
+                   :session (dissoc (:session request) :oidc/invite-token)))
+          (catch ExceptionInfo ex
+            (if (:secure-store/error (ex-data ex))
+              (assoc (resp/redirect "/?oidc-error=not-invited")
+                     :session (dissoc (:session request) :oidc/invite-token))
+              (throw ex)))))
       {:status 404 :headers {} :body "OIDC not configured"})))
 
 
 (defn make-routes
-  "Mounts /oidc/complete, the profile's :landing-uri - reached after
-  wrap-oauth2's own callback handler has already exchanged the code for a
-  token and stashed it in the session, which is why this route lives
-  inside the handler wrap-oidc wraps (see wrap-oidc), not inside the
-  oauth2 profile itself."
-  [datascript fluree config oidc]
+  [store config oidc]
   (compojure/routes
-    (compojure/GET "/oidc/complete" []
-      (make-complete-handler datascript fluree config oidc))))
+    (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))
+    (compojure/GET "/oidc/complete" request ((make-complete-handler store config oidc) request))))
 
 
 (defn wrap-oidc

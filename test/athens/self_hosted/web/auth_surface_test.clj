@@ -13,7 +13,9 @@
   (:require
     [athens.common-db                      :as common-db]
     [athens.self-hosted.auth-surface       :as auth-surface]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web     :as web]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.string                        :as str]
     [clojure.test                          :as t :refer [deftest is testing]]
     [iapetos.collector.jvm                 :as jvm]
@@ -30,13 +32,30 @@
       iapetos.ring/initialize))
 
 
+(def ^:dynamic *secure-store* nil)
+
+
+(defn- with-secure-store
+  [test-fn]
+  (helpers/with-store
+    (fn [store]
+      (binding [*secure-store* store]
+        (test-fn)))))
+
+
+(t/use-fixtures :each with-secure-store)
+
+
 (defn- test-handler
   "A real, fully-wired ring handler - the same one WebServer/start hands
   to http-kit in production - against a fresh in-memory conn."
   []
   (let [conn   (common-db/create-conn)
         config {:config {:in-memory? true}}]
-    (web/make-handler {:conn conn} nil config {:registry (test-registry)} {})))
+    (web/make-handler
+      {:conn conn} nil config {:registry (test-registry)} {}
+      *secure-store* (mailer/map->SmtpInvitationMailer
+                       {:smtp-config {:enabled? false}}))))
 
 
 (defn- unauthenticated-request

@@ -1,13 +1,10 @@
 (ns athens.common-events.graph.atomic
   "⚛️ Atomic Graph Ops.
 
-  4 groups of Graph Ops:
+  Graph content operations:
   * block
   * page
-  * shortcut
-  * user"
-  (:require
-    [athens.common.utils :as utils]))
+  * shortcut")
 
 
 ;; Block Ops
@@ -142,101 +139,3 @@
    :op/atomic? true
    :op/args    {:page/title        title
                 :shortcut/position position}})
-
-
-;; User Ops
-
-(defn make-user-invite-op
-  "Creates `:user/invite` atomic op.
-   - `email` - email of the person being invited
-   - `role` - `:admin` or `:member`
-   - `invited-by` - `:user/uid` of the user creating the invite, or `nil`
-     for the very first (bootstrap) admin account, which has no inviter"
-  [email role invited-by]
-  {:op/type    :user/invite
-   :op/atomic? true
-   :op/args    {:user/uid          (utils/gen-block-uid)
-                :user/email        email
-                :user/role         role
-                :user/invite-token (utils/gen-invite-token)
-                :user/invited-by   invited-by}})
-
-
-(defn make-user-complete-invite-password-op
-  "Creates `:user/complete-invite` atomic op for the password auth method,
-   consuming an invite token to activate the invited account.
-   - `invite-token` - the token from the invite link
-   - `display-name` - the name to show for this user
-   - `password-hash` - the already-hashed password (never the raw password)"
-  [invite-token display-name password-hash]
-  {:op/type    :user/complete-invite
-   :op/atomic? true
-   :op/args    {:user/invite-token  invite-token
-                :user/auth-method   :password
-                :user/display-name  display-name
-                :user/password-hash password-hash}})
-
-
-(defn make-user-complete-invite-oidc-op
-  "Creates `:user/complete-invite` atomic op for the OIDC auth method,
-   consuming an invite token to activate the invited account.
-   - `invite-token` - the token from the invite link
-   - `display-name` - the name to show for this user
-   - `oidc-issuer` - the IdP's issuer URL
-   - `oidc-subject` - the IdP's `sub` claim for this user"
-  [invite-token display-name oidc-issuer oidc-subject]
-  {:op/type    :user/complete-invite
-   :op/atomic? true
-   :op/args    {:user/invite-token invite-token
-                :user/auth-method  :oidc
-                :user/display-name display-name
-                :user/oidc-issuer  oidc-issuer
-                :user/oidc-subject oidc-subject}})
-
-
-(defn make-user-update-role-op
-  "Creates `:user/update-role` atomic op.
-   - `uid` - `:user/uid` of the user to update
-   - `role` - new `:admin` or `:member` role"
-  [uid role]
-  {:op/type    :user/update-role
-   :op/atomic? true
-   :op/args    {:user/uid  uid
-                :user/role role}})
-
-
-(defn make-user-revoke-op
-  "Creates `:user/revoke` atomic op.
-   - `uid` - `:user/uid` of the user to revoke"
-  [uid]
-  {:op/type    :user/revoke
-   :op/atomic? true
-   :op/args    {:user/uid uid}})
-
-
-(defn make-api-token-create-op
-  "Creates `:api-token/create` atomic op. `token-hash` must already be
-   hashed (see athens.self-hosted.auth) - the raw token value is never
-   part of any op, never durably logged.
-   - `token-uid` - a fresh, server-generated id for this token entity
-   - `user-uid` - `:user/uid` of the account this token authenticates as
-   - `token-hash` - the salted-SHA-256 hash of the raw token
-   - `token-prefix` - the short, non-secret prefix shown in listings
-   - `display-name` - an optional user-given label for this token"
-  [token-uid user-uid token-hash token-prefix display-name]
-  {:op/type    :api-token/create
-   :op/atomic? true
-   :op/args    {:api-token/uid          token-uid
-                :api-token/user         user-uid
-                :api-token/hash         token-hash
-                :api-token/prefix       token-prefix
-                :api-token/display-name display-name}})
-
-
-(defn make-api-token-revoke-op
-  "Creates `:api-token/revoke` atomic op.
-   - `token-uid` - `:api-token/uid` of the token to revoke"
-  [token-uid]
-  {:op/type    :api-token/revoke
-   :op/atomic? true
-   :op/args    {:api-token/uid token-uid}})

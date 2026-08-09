@@ -21,13 +21,15 @@
                           :session-id session-id
                           :user/uid   (:user/uid session-user)
                           :user/role  (:user/role session-user))]
-    (log/info "New Client Intro:" session)
+    ;; Presence sessions carry durable account UIDs. Keep them out of logs;
+    ;; operational visibility is the connection counter, not identity data.
+    (log/info "Authenticated client joined")
     (clients/add-client! channel session)
     (clients/send! channel (common-events/build-presence-session-id-event session-id))
     (let [datoms (map ; Convert Datoms to just vectors.
                   (comp vec seq)
                   (d/datoms @conn :eavt))]
-      (log/debug "Sending" (count datoms) "eavt to" (pr-str username))
+      (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
       (clients/send! channel
                      (common-events/build-db-dump-event datoms)))
     (clients/send! channel
@@ -39,8 +41,8 @@
 
 
 (defn- unauthenticated
-  [channel id {:keys [username]}]
-  (log/warn channel "Rejected hello with no resolvable account for username:" username)
+  [_channel id _args]
+  (log/warn "Rejected hello with no resolvable account")
   (common-events/build-event-rejected id
                                       "You shall not pass"
                                       {:auth-error :not-authenticated}))
@@ -55,8 +57,8 @@
   shared) before its :presence/hello is accepted. There is no
   shared-password or anonymous fallback; a client with no resolvable,
   active account is rejected outright."
-  [conn channel http-session {:event/keys [id args]}]
-  (if-let [session-user (auth/active-session-user @conn http-session)]
+  [conn secure-store channel http-session {:event/keys [id args]}]
+  (if-let [session-user (auth/active-session-user secure-store http-session)]
     (valid-session conn channel id args session-user)
     (unauthenticated channel id args)))
 
@@ -97,8 +99,8 @@
 
 
 (defn presence-handler
-  [conn channel http-session {:event/keys [type] :as event}]
+  [conn secure-store channel http-session {:event/keys [type] :as event}]
   (condp = type
-    :presence/hello  (hello-handler conn channel http-session event)
+    :presence/hello  (hello-handler conn secure-store channel http-session event)
     ;; presence/goodbye is called on client close.
     :presence/update (update-handler channel event)))

@@ -6,9 +6,11 @@
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.fluree     :as fluree]
+    [athens.self-hosted.components.invitation-mailer :as invitation-mailer]
     [athens.self-hosted.components.metrics    :as metrics]
     [athens.self-hosted.components.nrepl      :as nrepl]
     [athens.self-hosted.components.oidc       :as oidc]
+    [athens.self-hosted.components.secure-store :as secure-store]
     [athens.self-hosted.components.web        :as web]
     [com.stuartsierra.component               :as component]))
 
@@ -20,14 +22,18 @@
   (component/system-map
     :config     (cfg/new-config)
     :metrics    (metrics/new-metrics)
+    :invitation-mailer (component/using (invitation-mailer/new-invitation-mailer)
+                                        [:metrics])
     :oidc       (component/using (oidc/new-oidc)
                                  [:config])
+    :secure-store (component/using (secure-store/new-secure-store)
+                                   [:config])
     :fluree     (component/using (fluree/new-fluree)
                                  [:config])
     :datascript (component/using (datascript/new-datascript)
                                  [:config :fluree])
     :webserver  (component/using (web/new-web-server)
-                                 [:config :datascript :fluree :metrics :oidc])
+                                 [:config :datascript :fluree :metrics :oidc :secure-store :invitation-mailer])
     :nrepl      (component/using (nrepl/new-nrepl-server)
                                  [:config])))
 

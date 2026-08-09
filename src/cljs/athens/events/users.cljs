@@ -6,7 +6,7 @@
   (athens.views.comments.core) and task assignment. Backed by
   GET /api/users (athens.self-hosted.web.users), which any authenticated
   account can read - narrower than the admin-only /api/admin/users, which
-  also exposes email/status/invite-tokens."
+  also exposes account email/status and invitation delivery metadata."
   (:require
     [athens.common.logging :as log]
     [re-frame.core          :as rf]))

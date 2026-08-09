@@ -187,8 +187,8 @@
 
 (defn add-user-uid
   "Stamps the real, server-resolved account identity onto an event before
-  it's transacted - see resolver.atomic/resolve-event-tx, which turns this
-  into an :event/user ref to the account entity. Callers must pass the
+  it's transacted - see resolver.atomic/resolve-event-tx, which stores this
+  as an immutable scalar :event/user UID. Callers must pass the
   identity the server itself resolved for the sender's connection (WS
   session or REST Basic-auth), never anything client-supplied, since this
   is the field self-referential authorization (e.g. \"can you remove your

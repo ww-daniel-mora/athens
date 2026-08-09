@@ -1,51 +1,38 @@
 (ns athens.self-hosted.auth
-  "Password hashing, and account/session resolution, for :user/auth-method
-  :password accounts. See docs/AUTH_DESIGN.md.
+  "Password hashing and SecureStore-backed account/session resolution.
 
   active-session-user is THE single function in this codebase allowed to
   resolve a trusted identity from a session - every write path (WS
   :op/atomic via web.datascript/atomic-op-handler, :presence/hello via
   web.presence, and every admin/user/REST route) must call this, live,
   every time, rather than trust a cached or client-supplied :user/uid.
-  Lives in this low-level namespace (not web/auth.clj, where it used to be
-  defined) specifically so web.datascript can depend on it without a
-  require cycle - web/auth.clj itself depends on web.datascript's
-  process-event! for invite-completion/bootstrap, so the reverse
-  dependency isn't possible."
+  Lives in this low-level namespace so every transport shares one identity
+  resolution rule without depending on route handlers."
   (:require
-    [athens.common-db :as common-db]
-    [buddy.hashers    :as hashers]
-    [datascript.core  :as d])
-  (:import
-    (java.security MessageDigest SecureRandom)
-    (java.util Base64)))
-
-
-(def ^:private hash-opts
-  "Argon2id per current OWASP guidance - see docs/AUTH_DESIGN.md."
-  {:alg :argon2id})
+    [athens.self-hosted.secure-store :as secure-store]))
 
 
 (defn hash-password
   "Hashes a raw password for storage as :user/password-hash. Never store
   the raw password itself."
   [raw-password]
-  (hashers/derive raw-password hash-opts))
+  (secure-store/hash-password raw-password))
 
 
 (defn valid-password?
   "Checks a raw password against a stored :user/password-hash."
   [raw-password stored-hash]
-  (:valid (hashers/verify raw-password stored-hash)))
+  (secure-store/valid-password? raw-password stored-hash))
 
 
 (defn user-by
-  "Looks up a user entity by any unique :user/* attribute (:user/email,
-  :user/uid, :user/invite-token, ...). Shared by every path that needs to
-  resolve an account, so this lookup logic exists in exactly one place."
-  [db attr v]
-  (when-let [eid (common-db/e-by-av db attr v)]
-    (d/entity db eid)))
+  "Compatibility-shaped account lookup over SecureStore. New callers should
+  prefer account-by-uid/account-by-email on the domain namespace directly."
+  [store attr v]
+  (case attr
+    :user/uid   (secure-store/account-by-uid store v)
+    :user/email (secure-store/account-by-email store v)
+    (throw (ex-info "Unsupported SecureStore account lookup" {:attribute attr}))))
 
 
 (defn session-for
@@ -63,26 +50,19 @@
   :op/atomic write, not just route handlers) so that repeated 'resolve
   :user/uid from session -> look up -> check :active' logic lives in
   exactly one place."
-  [db session]
+  [store session]
   (when-let [uid (:user/uid session)]
-    (let [user (user-by db :user/uid uid)]
-      (when (= :active (:user/status user))
-        user))))
+    (secure-store/active-account-by-uid store uid)))
 
 
 (defn any-users?
   "Whether any account has ever existed - true forever after the first one
-  is created, even if every account since has been revoked (revoke never
-  retracts the account entity, see :user/revoke's resolver). Gates both
+  is created, even if every account since has been revoked. Gates both
   web/auth.clj's bootstrap-handler (which does nothing at all once this
   is true) and whether bootstrap-token is worth logging (see its
   docstring) at WebServer startup."
-  [db]
-  (boolean (seq (d/datoms db :aevt :user/email))))
-
-
-(def ^:private api-token-prefix
-  "athens_pat_")
+  [store]
+  (secure-store/any-accounts? store))
 
 
 (defn generate-api-token
@@ -94,9 +74,7 @@
   hash-api-token) is ever stored, and it's never part of any op's args,
   so it never lands in Fluree's durable event log either."
   []
-  (let [bytes (byte-array 32)]
-    (.nextBytes (SecureRandom.) bytes)
-    (str api-token-prefix (.encodeToString (Base64/getUrlEncoder) bytes))))
+  (secure-store/generate-api-token))
 
 
 (defn hash-api-token
@@ -116,10 +94,7 @@
   not paying for a defense this input doesn't need. Matches how
   high-entropy API tokens are hashed in practice (GitHub, Stripe)."
   [raw-token]
-  (->> (.getBytes ^String raw-token "UTF-8")
-       (.digest (MessageDigest/getInstance "SHA-256"))
-       (map #(format "%02x" %))
-       (apply str)))
+  (secure-store/hash-token raw-token))
 
 
 (defn api-token-display-prefix
@@ -130,26 +105,18 @@
   token) to be distinguishable, not enough to be a meaningful head start
   on guessing the rest."
   [raw-token]
-  (subs raw-token 0 (min 20 (count raw-token))))
+  (secure-store/api-token-display-prefix raw-token))
 
 
 (defn active-api-token-account
   "Resolves the account behind a raw Bearer token, re-checked live
   against db on every call - same 'never trust a cache' discipline as
   active-session-user. Requires BOTH the token's own status :active AND
-  the owning account's status :active - a token survives its own
-  revocation being a purely additive event (api-token/revoke never
-  retracts the token entity, matching :user/revoke's precedent), but
-  must stop authenticating immediately either way."
-  [db raw-token]
-  (when-let [token (some->> raw-token
-                            hash-api-token
-                            (common-db/e-by-av db :api-token/hash)
-                            (d/entity db))]
-    (when (= :active (:api-token/status token))
-      (let [user (:api-token/user token)]
-        (when (= :active (:user/status user))
-          user)))))
+  the owning account's status :active. Token revocation is an irreversible
+  SecureStore state transition, and authentication stops immediately when
+  either the token or its owner is revoked."
+  [store raw-token]
+  (secure-store/active-api-token-account store raw-token))
 
 
 (defonce

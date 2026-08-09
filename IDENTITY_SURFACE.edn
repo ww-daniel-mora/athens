@@ -1,0 +1,14 @@
+;; Every identity-shaped field in graph-operation arguments. Account,
+;; invitation, and credential operations live in SecureStore and therefore do
+;; not appear here at all.
+
+[{:op :block/move   :field :block/uid  :classification :target
+  :justification "The content block being moved, not an account identity."}
+ {:op :block/new    :field :block/uid  :classification :target
+  :justification "The content block being created, not an account identity."}
+ {:op :block/open   :field :block/uid  :classification :target
+  :justification "The content block whose display state is changing."}
+ {:op :block/remove :field :block/uid  :classification :target
+  :justification "The content block being removed."}
+ {:op :block/save   :field :block/uid  :classification :target
+  :justification "The content block whose string is being saved."}]

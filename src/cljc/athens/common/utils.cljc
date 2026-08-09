@@ -47,14 +47,6 @@
   (random-uuid))
 
 
-(defn gen-invite-token
-  "Generates a new `:user/invite-token`. Unlike `gen-block-uid`, uses the
-  full UUID (not a 9-char suffix) - this grants account creation, so it
-  needs real entropy, not just enough to avoid collisions in one graph."
-  []
-  (str (random-uuid)))
-
-
 (defmacro log-time
   [prefix expr]
   `(let [start# (now-ms)

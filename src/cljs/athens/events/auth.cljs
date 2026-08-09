@@ -21,6 +21,14 @@
     (:user/auth-method user) (update :user/auth-method keyword)))
 
 
+(defn- keywordize-invite
+  [invite]
+  (cond-> invite
+    (:invite/kind invite)                  (update :invite/kind keyword)
+    (:invite/role invite)                  (update :invite/role keyword)
+    (:invite/email-delivery-status invite) (update :invite/email-delivery-status keyword)))
+
+
 ;; Subs
 
 ;; :auth/status drives which top-level UI athens.views/main renders -
@@ -65,9 +73,27 @@
 
 
 (rf/reg-sub
+  :auth/oidc-enabled?
+  (fn [db _]
+    (boolean (:auth/oidc-enabled? db))))
+
+
+(rf/reg-sub
   :auth/users
   (fn [db _]
     (:auth/users db)))
+
+
+(rf/reg-sub
+  :auth/invites
+  (fn [db _]
+    (:auth/invites db)))
+
+
+(rf/reg-sub
+  :auth/just-created-invite-url
+  (fn [db _]
+    (:auth/just-created-invite-url db)))
 
 
 (rf/reg-sub
@@ -104,6 +130,7 @@
   (fn [{:keys [db]} [_ selected-db user]]
     {:db         (-> db
                     (assoc :auth/current-user (keywordize-user user))
+                    (assoc :auth/oidc-enabled? (:oidc-enabled? user))
                     (assoc :auth/status :authenticated))
      :dispatch-n [[:remote/connect! selected-db]
                   [:users/fetch-directory!]]}))
@@ -122,7 +149,8 @@
     ;; fire on this path (we never reach :remote/connect! at all).
     {:db       (-> db
                   (assoc :auth/status :unauthenticated)
-                  (assoc :auth/bootstrap-available? (:bootstrap-available? body)))
+                  (assoc :auth/bootstrap-available? (:bootstrap-available? body))
+                  (assoc :auth/oidc-enabled? (:oidc-enabled? body)))
      :dispatch [:loading/unset]}))
 
 
@@ -180,12 +208,13 @@
 
 (rf/reg-event-fx
   :auth/complete-invite!
-  (fn [{:keys [db]} [_ token password display-name]]
+  (fn [{:keys [db]} [_ token email password display-name]]
     {:db   (dissoc db :auth/error)
      :http {:url        "/auth/complete-invite"
             :method     :post
             :opts       {:with-credentials? true
-                         :json-params       {:invite-token token :password password :display-name display-name}}
+                         :json-params       {:invite-token token :email email
+                                             :password password :display-name display-name}}
             :on-success [:auth/authenticated!]
             :on-failure [:auth/request-failed]}}))
 
@@ -213,6 +242,24 @@
      :dispatch [:remote/disconnect!]}))
 
 
+(rf/reg-event-fx
+  :auth/update-profile!
+  (fn [{:keys [db]} [_ display-name]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        "/api/users/profile"
+            :method     :post
+            :opts       {:with-credentials? true :json-params {:display-name display-name}}
+            :on-success [:auth/profile-updated]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-fx
+  :auth/profile-updated
+  (fn [{:keys [db]} [_ user]]
+    {:db       (assoc db :auth/current-user (keywordize-user user))
+     :dispatch [:users/fetch-directory!]}))
+
+
 ;; Shared failure handler for the forms above - the backend's error
 ;; bodies are all {:error "..."}.
 
@@ -236,17 +283,60 @@
 
 (rf/reg-event-db
   :auth/users-fetched
-  (fn [db [_ {:keys [users]}]]
-    (assoc db :auth/users (mapv keywordize-user users))))
+  (fn [db [_ {:keys [users invites]}]]
+    (-> db
+        (assoc :auth/users (mapv keywordize-user users))
+        (assoc :auth/invites (mapv keywordize-invite invites)))))
 
 
 (rf/reg-event-fx
   :auth/invite!
-  (fn [{:keys [db]} [_ email role]]
+  (fn [{:keys [db]} [_ kind email role]]
     {:db   (dissoc db :auth/error)
      :http {:url        "/api/admin/invite"
             :method     :post
-            :opts       {:with-credentials? true :json-params {:email email :role role}}
+            :opts       {:with-credentials? true
+                         :json-params       (cond-> {:kind kind :role role}
+                                              (= kind "email") (assoc :email email))}
+            :on-success [:auth/invite-created]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-fx
+  :auth/invite-created
+  (fn [{:keys [db]} [_ {:keys [url]}]]
+    ;; A deployment without ATHENS_PUBLIC_URL returns a same-origin relative
+    ;; link. Resolve it here so the admin always copies a shareable absolute
+    ;; URL; email invitations still require ATHENS_PUBLIC_URL server-side.
+    {:db       (cond-> db url (assoc :auth/just-created-invite-url
+                                    (.-href (js/URL. url (.-origin js/location)))))
+     :dispatch [:auth/fetch-users!]}))
+
+
+(rf/reg-event-db
+  :auth/invite-url-dismissed
+  (fn [db _]
+    (dissoc db :auth/just-created-invite-url)))
+
+
+(rf/reg-event-fx
+  :auth/revoke-invite!
+  (fn [{:keys [db]} [_ uid]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        (str "/api/admin/invites/" uid "/revoke")
+            :method     :post
+            :opts       {:with-credentials? true}
+            :on-success [:auth/fetch-users!]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-fx
+  :auth/resend-invite!
+  (fn [{:keys [db]} [_ uid]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        (str "/api/admin/invites/" uid "/resend")
+            :method     :post
+            :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
             :on-failure [:auth/request-failed]}}))
 

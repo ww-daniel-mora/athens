@@ -291,87 +291,6 @@
     tx-data))
 
 
-(defmethod resolve-atomic-op-to-tx :user/invite
-  [db {:op/keys [args]} event-ref]
-  (let [{:user/keys [uid email role invite-token invited-by]} args
-        existing                                              (common-db/e-by-av db :user/email email)]
-    (when existing
-      (throw (ex-info "A user with this email already exists." args)))
-    ;; invited-by is nil for the very first (bootstrap) admin account, which
-    ;; has no inviter - every other invite is created by an existing user.
-    [(cond-> {:user/uid          (or uid (utils/gen-block-uid))
-              :user/email        email
-              :user/role         role
-              :user/status       :invited
-              :user/invite-token (or invite-token (utils/gen-invite-token))
-              :user/created      event-ref}
-       invited-by (assoc :user/invited-by [:user/uid invited-by]))]))
-
-
-(defmethod resolve-atomic-op-to-tx :user/complete-invite
-  [db {:op/keys [args]} event-ref]
-  (let [{:user/keys [invite-token auth-method display-name
-                      password-hash oidc-issuer oidc-subject]} args
-        eid                                                    (common-db/e-by-av db :user/invite-token invite-token)]
-    (when-not eid
-      (throw (ex-info "Invalid or already-used invite token." {})))
-    [(cond-> {:db/id              eid
-              :user/status        :active
-              :user/auth-method   auth-method
-              :user/display-name  display-name
-              :user/edits         event-ref}
-       (= auth-method :password) (assoc :user/password-hash password-hash)
-       (= auth-method :oidc)     (assoc :user/oidc-issuer oidc-issuer
-                                        :user/oidc-subject oidc-subject))
-     [:db/retract eid :user/invite-token invite-token]]))
-
-
-(defmethod resolve-atomic-op-to-tx :user/update-role
-  [db {:op/keys [args]} event-ref]
-  (let [{:user/keys [uid role]} args
-        eid                     (common-db/e-by-av db :user/uid uid)]
-    (when-not eid
-      (throw (ex-info "User not found." args)))
-    [{:db/id eid :user/role role :user/edits event-ref}]))
-
-
-(defmethod resolve-atomic-op-to-tx :user/revoke
-  [db {:op/keys [args]} event-ref]
-  (let [{:user/keys [uid]} args
-        eid                (common-db/e-by-av db :user/uid uid)]
-    (when-not eid
-      (throw (ex-info "User not found." args)))
-    [{:db/id eid :user/status :revoked :user/edits event-ref}]))
-
-
-(defmethod resolve-atomic-op-to-tx :api-token/create
-  [db {:op/keys [args]} event-ref]
-  (let [{:api-token/keys [uid user hash prefix display-name]} args
-        user-eid                                              (common-db/e-by-av db :user/uid user)]
-    (when-not user-eid
-      (throw (ex-info "User not found." args)))
-    ;; display-name is optional (a token can be unlabeled) - DataScript
-    ;; rejects a bare nil value in a tx-map outright, so the key must be
-    ;; omitted entirely rather than asserted as nil, same as
-    ;; :user/invite's invited-by handling above.
-    [(cond-> {:api-token/uid     uid
-              :api-token/user    [:user/uid user]
-              :api-token/hash    hash
-              :api-token/prefix  prefix
-              :api-token/status  :active
-              :api-token/created event-ref}
-       display-name (assoc :api-token/display-name display-name))]))
-
-
-(defmethod resolve-atomic-op-to-tx :api-token/revoke
-  [db {:op/keys [args]} event-ref]
-  (let [{:api-token/keys [uid]} args
-        eid                     (common-db/e-by-av db :api-token/uid uid)]
-    (when-not eid
-      (throw (ex-info "Token not found." args)))
-    [{:db/id eid :api-token/status :revoked :api-token/edits event-ref}]))
-
-
 (defmethod resolve-atomic-op-to-tx :composite/consequence
   [_db composite _event-ref]
   (throw (ex-info "Can't resolve Composite Graph Operation, only Atomic Graph Ops are allowed."
@@ -402,12 +321,7 @@
         tx [(merge {:event/uid uid}
                    (when create-time {:event/time {:time/ts create-time}})
                    (when presence-id {:event/auth {:presence/id presence-id}})
-                   ;; A lookup-ref *value* ([:user/uid uid]), not a nested entity map -
-                   ;; :user/uid is :db.unique/identity, so asserting it as a bare attribute
-                   ;; here (the way :event/auth's :presence/id is handled above) would
-                   ;; upsert-merge this event-ref entity into the real account entity
-                   ;; instead of referencing it. See common_db.cljc's v5-schema comment.
-                   (when user-uid {:event/user [:user/uid user-uid]}))]]
+                   (when user-uid {:event/user user-uid}))]]
     [tx ref]))
 
 

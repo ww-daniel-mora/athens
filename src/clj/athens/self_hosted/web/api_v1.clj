@@ -39,12 +39,12 @@
   active-session-user already established for cookie sessions. Rejects
   outright (401) with no fallback if the header is missing, malformed,
   or names a revoked token/account."
-  [handler datascript]
+  [handler secure-store]
   (fn [request]
     (let [auth-header (get-in request [:headers "authorization"])
           raw-token   (when (and auth-header (.startsWith ^String auth-header "Bearer "))
                         (subs auth-header 7))
-          sender      (some->> raw-token (auth/active-api-token-account @(:conn datascript)))]
+          sender      (some->> raw-token (auth/active-api-token-account secure-store))]
       (if-not sender
         {:status 401 :body {:error "A valid Bearer token is required (Authorization: Bearer <token>)."}}
         (handler (assoc request :sender sender))))))
@@ -105,7 +105,7 @@
 
 
 (defn make-router
-  [datascript fluree config]
+  [datascript fluree config secure-store]
   (let [api (graph-api/new-graph-api datascript fluree config)]
     (ring/router
       [;; Unauthenticated by design - the generated spec/docs describe the
@@ -134,7 +134,7 @@
         ;; coercion applied via the router-level :data (outside every
         ;; route's own :middleware) instead, an unauthenticated POST
         ;; /api/v1/ops with an empty body got 400, not 401.
-        {:middleware [[wrap-bearer-auth datascript]
+        {:middleware [[wrap-bearer-auth secure-store]
                       rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]
@@ -191,5 +191,5 @@
 
 
 (defn make-handler
-  [datascript fluree config]
-  (ring/ring-handler (make-router datascript fluree config)))
+  [datascript fluree config secure-store]
+  (ring/ring-handler (make-router datascript fluree config secure-store)))

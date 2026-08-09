@@ -9,6 +9,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
     [datascript.core                      :as d]))
@@ -16,6 +17,24 @@
 
 (def ^:private in-memory-config
   {:config {:in-memory? true}})
+
+
+(def ^:dynamic *secure-store* nil)
+
+
+(defn- with-secure-store
+  [test-fn]
+  (reset! clients/clients {})
+  (helpers/with-store
+    (fn [store]
+      (try
+        (binding [*secure-store* store]
+          (test-fn))
+        (finally
+          (reset! clients/clients {}))))))
+
+
+(t/use-fixtures :each with-secure-store)
 
 
 (defn- make-atomic-op-event
@@ -35,16 +54,17 @@
   client! is still called, matching production shape, purely for the
   username logging atomic-op-handler still does - it carries no identity
   weight in this test suite anymore."
-  [conn uid email display-name]
-  (d/transact! conn [{:user/uid uid :user/email email :user/display-name display-name
-                       :user/status :active}])
+  [_conn uid email display-name]
+  (helpers/insert-account! *secure-store*
+                           {:uid uid :email email :display-name display-name})
   (clients/add-client! uid {:username display-name :user/uid uid :user/role :member})
   {:user/uid uid})
 
 
 (defn- dispatch!
   [datascript channel http-session op]
-  (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session (make-atomic-op-event op)))
+  (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                    channel http-session (make-atomic-op-event op)))
 
 
 (deftest atomic-op-handler-accepts-supported-ops
@@ -54,7 +74,8 @@
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           op           (atomic-graph-ops/make-page-new-op "Test Page")
           event        (make-atomic-op-event op)
-          result       (web.datascript/atomic-op-handler datascript nil in-memory-config nil http-session event)]
+          result       (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                          nil http-session event)]
       (try
         (is (= :accepted (:event/status result)))
         (is (= (:event/id event) (:event/id result)))
@@ -69,7 +90,8 @@
           datascript   {:conn conn}
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           event        (make-atomic-op-event {:op/type :not-a-real-op :op/atomic? true})
-          result       (web.datascript/atomic-op-handler datascript nil in-memory-config nil http-session event)]
+          result       (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                          nil http-session event)]
       (try
         (is (= :rejected (:event/status result)))
         (is (= :not-a-real-op (get-in result [:reject/data :unsuported-type])))
@@ -86,12 +108,14 @@
           datascript {:conn conn}
           op         (atomic-graph-ops/make-page-new-op "Test Page")]
       (testing "nil session"
-        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config nil nil (make-atomic-op-event op))]
+        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                        nil nil (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
           (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
       (testing "session naming an account that doesn't exist"
-        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config nil
-                                                        {:user/uid "no-such-uid"} (make-atomic-op-event op))]
+        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                        nil {:user/uid "no-such-uid"}
+                                                        (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
           (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
       (is (nil? (common-db/e-by-av @conn :node/title "Test Page"))
@@ -115,10 +139,11 @@
         (clients/add-client! channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
         (let [op         (atomic-graph-ops/make-page-new-op "Cache Disagreement Page")
               event      (make-atomic-op-event op)
-              result     (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session event)
+              result     (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                            channel http-session event)
               page-eid   (common-db/e-by-av @conn :node/title "Cache Disagreement Page")
               event-eid  (:db/id (:block/create (d/entity @conn page-eid)))
-              linked-uid (:user/uid (:event/user (d/entity @conn event-eid)))]
+              linked-uid (:event/user (d/entity @conn event-eid))]
           (is (= :accepted (:event/status result)))
           (is (= real-uid linked-uid)
               "stamped identity comes from the live http-session resolution, not the cache"))
@@ -145,10 +170,11 @@
           user-uid     "some-user-uid"
           http-session (add-account+session! conn user-uid "u@example.com" "Real Name")]
       (try
-        (let [result   (web.datascript/atomic-op-handler datascript nil in-memory-config channel http-session event)
+        (let [result   (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+                                                          channel http-session event)
               page-eid (common-db/e-by-av @conn :node/title "Test Page")
               event-eid (:db/id (:block/create (d/entity @conn page-eid)))
-              linked-uid (:user/uid (:event/user (d/entity @conn event-eid)))]
+              linked-uid (:event/user (d/entity @conn event-eid))]
           (is (= :accepted (:event/status result)))
           (is (= user-uid linked-uid)))
         (finally
@@ -378,60 +404,12 @@
           (clients/remove-client! "bob-uid"))))))
 
 
-(deftest op-type-role-authorized?-gates-user-ops-to-admin-only
-  (testing "op-type-role-authorized? - the gate a generic op-submission endpoint
-            (graph-api/submit-op!) needs but WS/api-admin never did, since neither
-            of those ever accepted arbitrary client-submitted op JSON for :user/*
-            types before now"
-    (testing ":member cannot submit a :user/update-role op"
-      (is (false? (web.datascript/op-type-role-authorized?
-                    (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)
-                    :member))))
-
-    (testing ":admin can submit the same op"
-      (is (true? (web.datascript/op-type-role-authorized?
-                   (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)
-                   :admin))))
-
-    (testing "every :user/* op type requires :admin"
-      (doseq [op [(atomic-graph-ops/make-user-invite-op "e@example.com" :member nil)
-                  (atomic-graph-ops/make-user-complete-invite-password-op "tok" "Name" "hash")
-                  (atomic-graph-ops/make-user-revoke-op "some-uid")]]
-        (is (false? (web.datascript/op-type-role-authorized? op :member)))
-        (is (true? (web.datascript/op-type-role-authorized? op :admin)))))
-
-    (testing "ordinary content ops require no special role - :member is enough"
-      (is (true? (web.datascript/op-type-role-authorized?
-                   (atomic-graph-ops/make-page-new-op "Some Page") :member)))
-      (is (true? (web.datascript/op-type-role-authorized?
-                   (atomic-graph-ops/make-block-save-op "uid" "string") :member))))
-
-    (testing "a composite hiding a single admin-only op among ordinary ones is
-              rejected wholesale for a :member sender - all-or-nothing, same as
-              authorized?'s existing composite semantics"
-      (let [composite (composite-ops/make-consequence-op
-                         {:op/type :page/new}
-                         [(atomic-graph-ops/make-page-new-op "Innocuous Page")
-                          (atomic-graph-ops/make-user-update-role-op "some-uid" :admin)])]
-        (is (false? (web.datascript/op-type-role-authorized? composite :member)))
-        (is (true? (web.datascript/op-type-role-authorized? composite :admin)))))))
-
-
-(deftest resolve-event-tx-links-event-user-without-upserting-the-account-entity
-  (testing ":user/uid is :db.unique/identity - resolve-event-tx must reference the
-            existing account entity via a lookup-ref value ([:user/uid uid]), not
-            assert :user/uid as a bare attribute on the event-auth entity, or
-            DataScript would upsert-merge the two entities together"
-    (let [conn (common-db/create-conn)]
-      (d/transact! conn [{:user/uid "acct-1" :user/email "a@b.com" :user/display-name "Alice"}])
-      (let [[tx ref] (atomic-resolver/resolve-event-tx
-                       {:event/id          (random-uuid)
-                        :event/create-time (System/currentTimeMillis)
-                        :event/user-uid    "acct-1"})]
-        (d/transact! conn tx)
-        (let [account (d/entity @conn [:user/uid "acct-1"])]
-          ;; The account entity gained no new attributes from the event.
-          (is (= "Alice" (:user/display-name account)))
-          (is (nil? (:event/uid account)))
-          (let [event-entity (d/entity @conn ref)]
-            (is (= "acct-1" (:user/uid (:event/user event-entity))))))))))
+(deftest resolve-event-tx-stores-a-scalar-user-uid
+  (let [conn (common-db/create-conn)
+        [tx ref] (atomic-resolver/resolve-event-tx
+                   {:event/id          (random-uuid)
+                    :event/create-time (System/currentTimeMillis)
+                    :event/user-uid    "acct-1"})]
+    (d/transact! conn tx)
+    (is (= "acct-1" (:event/user (d/entity @conn ref))))
+    (is (empty? (d/q '[:find ?e :where [?e :user/uid _]] @conn)))))

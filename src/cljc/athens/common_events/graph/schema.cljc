@@ -18,13 +18,7 @@
    :page/remove  ; ✓
    :shortcut/new
    :shortcut/remove
-   :shortcut/move
-   :user/invite
-   :user/complete-invite
-   :user/update-role
-   :user/revoke
-   :api-token/create
-   :api-token/revoke])
+   :shortcut/move])
 
 
 ;; Identity
@@ -182,71 +176,6 @@
      [:shortcut/position shortcut-position]]]])
 
 
-;; User
-
-(def user-id [:user/uid string?])
-
-(def op-user-invite
-  [:map
-   [:op/args
-    [:map
-     ;; Optional only for replay compatibility with events written before
-     ;; user IDs and invite tokens moved into the event payload. New event
-     ;; builders always provide both so every replica resolves identically.
-     [:user/uid {:optional true} string?]
-     [:user/email string?]
-     [:user/role [:enum :admin :member]]
-     [:user/invite-token {:optional true} string?]
-     ;; nil for the very first (bootstrap) admin account, which has no
-     ;; inviter - every other invite is created by an existing user.
-     [:user/invited-by {:optional true} [:maybe string?]]]]])
-
-(def op-user-complete-invite
-  [:map
-   [:op/args
-    [:map
-     [:user/invite-token string?]
-     [:user/auth-method [:enum :password :oidc]]
-     [:user/display-name string?]
-     [:user/password-hash {:optional true} string?]
-     [:user/oidc-issuer {:optional true} string?]
-     [:user/oidc-subject {:optional true} string?]]]])
-
-(def op-user-update-role
-  [:map
-   [:op/args
-    [:map
-     user-id
-     [:user/role [:enum :admin :member]]]]])
-
-(def op-user-revoke
-  [:map
-   [:op/args
-    [:map
-     user-id]]])
-
-
-;; API tokens
-
-(def api-token-id [:api-token/uid string?])
-
-(def op-api-token-create
-  [:map
-   [:op/args
-    [:map
-     api-token-id
-     [:api-token/user string?]
-     [:api-token/hash string?]
-     [:api-token/prefix string?]
-     [:api-token/display-name [:maybe string?]]]]])
-
-(def op-api-token-revoke
-  [:map
-   [:op/args
-    [:map
-     api-token-id]]])
-
-
 ;; Registry
 
 (def op-type-atomic-common
@@ -275,12 +204,6 @@
                      [:shortcut/new    (with-common op-shortcut-new)]
                      [:shortcut/remove (with-common op-shortcut-remove)]
                      [:shortcut/move   (with-common op-shortcut-move)]
-                     [:user/invite          (with-common op-user-invite)]
-                     [:user/complete-invite (with-common op-user-complete-invite)]
-                     [:user/update-role     (with-common op-user-update-role)]
-                     [:user/revoke          (with-common op-user-revoke)]
-                     [:api-token/create     (with-common op-api-token-create)]
-                     [:api-token/revoke     (with-common op-api-token-revoke)]
                      [:composite/consequence [:ref ::composite-op]]]
      ::composite-op [:map
                      [:op/type [:enum :composite/consequence]]

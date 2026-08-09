@@ -1,101 +1,171 @@
 (ns athens.self-hosted.web.admin
-  "Admin-only user-management routes - invite, list, update-role, revoke.
-  See docs/AUTH_DESIGN.md. Every route requires the session's account to
-  be a live, active :admin - re-checked against conn on every request
-  (not just trusted from the session), so a revoked admin's session can't
-  keep acting as one until it expires. Content access is unaffected by
-  any of this - these routes only gate who can manage other accounts."
+  "Admin-only account and invitation management backed by SecureStore."
   (:require
-    [athens.common-events              :as common-events]
-    [athens.common-events.graph.atomic :as atomic-graph-ops]
-    [athens.self-hosted.auth           :as auth]
-    [athens.self-hosted.web.datascript :as web.datascript]
-    [compojure.core                    :as c]
-    [datascript.core                   :as d]))
+    [athens.self-hosted.auth                          :as auth]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.secure-store                  :as secure-store]
+    [compojure.core                                   :as c])
+  (:import
+    (clojure.lang ExceptionInfo)))
 
 
 (defn- current-admin
-  [db session]
-  (when-let [user (auth/active-session-user db session)]
-    (when (= :admin (:user/role user))
-      user)))
+  [store session]
+  (when-let [user (auth/active-session-user store session)]
+    (when (= :admin (:user/role user)) user)))
 
 
 (defn- wrap-require-admin
-  [handler conn]
+  [handler store]
   (fn [request]
-    (if (current-admin @conn (:session request))
-      (handler request)
+    (if-let [admin (current-admin store (:session request))]
+      (handler (assoc request :active-admin admin))
       {:status 403 :body {:error "Admin access required."}})))
 
 
-(defn- public-user
-  "Includes :user/invite-token for :invited users - there's no email
-  delivery, so this is how the admin UI gets a link to hand the invitee.
-  It's a single-use, unguessable token, not a secret credential - fine to
-  expose to the admin who just created it."
-  [user]
-  (select-keys user [:user/uid :user/email :user/display-name :user/role
-                      :user/status :user/auth-method :user/invite-token]))
+(defn- safe-account
+  [account]
+  (select-keys account [:user/uid :user/email :user/display-name :user/role
+                        :user/status :user/auth-method :user/created-at
+                        :user/updated-at :user/revoked-at]))
 
 
-(defn- list-users-handler
-  [conn _request]
-  {:status 200
-   :body   {:users (->> (d/q '[:find [(pull ?e [*]) ...] :where [?e :user/email]] @conn)
-                        (map public-user))}})
+(defn- safe-invite
+  [invite]
+  (select-keys invite [:invite/uid :invite/reserved-user-uid :invite/kind
+                       :invite/email :invite/role :invite/inviter-user-uid
+                       :invite/created-at :invite/expires-at
+                       :invite/consumed-at :invite/revoked-at
+                       :invite/email-delivery-status
+                       :invite/email-delivery-attempts
+                       :invite/email-delivered-at :invite/email-failed-at
+                       :invite/email-last-error-code]))
+
+
+(defn- expected-error-response
+  [^ExceptionInfo ex status]
+  (when (or (:secure-store/error (ex-data ex))
+            (:invitation-mailer/error (ex-data ex)))
+    {:status status :body {:error (ex-message ex)}}))
+
+
+(defn- list-handler
+  [store {:keys [active-admin]}]
+  (let [actor-uid (:user/uid active-admin)]
+    {:status 200
+     :body   {:users   (mapv safe-account (secure-store/list-accounts store actor-uid))
+              :invites (mapv safe-invite (secure-store/list-invites store actor-uid))}}))
+
+
+(defn- create-link-invite-handler
+  [store invitation-mailer {:keys [active-admin body-params]}]
+  (try
+    (let [{:keys [role]} body-params
+          {:keys [invite raw-token]}
+          (secure-store/create-link-invite! store (:user/uid active-admin) role)]
+      {:status 201
+       :body   {:invite (safe-invite invite)
+                ;; The sole response containing this one-time raw secret.
+                :url    (mailer/invitation-url invitation-mailer raw-token)}})
+    (catch ExceptionInfo ex
+      (or (expected-error-response ex 400) (throw ex)))))
+
+
+(defn- deliver-email-invite!
+  [store invitation-mailer {:keys [invite raw-token]}]
+  (try
+    (let [{:keys [attempts]}
+          (mailer/send-invitation-email! invitation-mailer invite raw-token)]
+      (secure-store/mark-email-invite-sent! store (:invite/uid invite) attempts)
+      {:status 201 :body {:invite (safe-invite
+                                    (assoc invite
+                                           :invite/email-delivery-status :sent
+                                           :invite/email-delivery-attempts attempts))}})
+    (catch ExceptionInfo ex
+      (if (= :delivery-failed (:invitation-mailer/error (ex-data ex)))
+        (let [{:keys [attempts error-code]} (ex-data ex)]
+          (secure-store/fail-email-invite! store (:invite/uid invite) attempts error-code)
+          {:status 503 :body {:error "Invitation email delivery failed; the invitation was revoked."}})
+        ;; Configuration/domain exceptions are expected; programming
+        ;; exceptions deliberately escape and leave a visible :pending row.
+        (or (expected-error-response ex 503) (throw ex))))))
+
+
+(defn- create-email-invite-handler
+  [store invitation-mailer {:keys [active-admin body-params]}]
+  (if-not (mailer/enabled? invitation-mailer)
+    {:status 503 :body {:error "Email invitations are unavailable because SMTP is not configured."}}
+    (try
+      (->> (secure-store/create-email-invite!
+             store (:user/uid active-admin) (:email body-params) (:role body-params))
+           (deliver-email-invite! store invitation-mailer))
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex 400) (throw ex))))))
 
 
 (defn- invite-handler
-  [datascript fluree config {:keys [session] {:keys [email role]} :body-params}]
-  (let [op  (atomic-graph-ops/make-user-invite-op email (keyword role) (:user/uid session))
-        evt (common-events/build-atomic-event op)]
-    (if (web.datascript/process-event! datascript fluree config evt)
-      {:status 200 :body {:ok true}}
-      {:status 400 :body {:error "Could not create invite - email may already be in use."}})))
+  [store invitation-mailer {:keys [body-params] :as request}]
+  (case (some-> (:kind body-params) keyword)
+    :link  (create-link-invite-handler store invitation-mailer request)
+    :email (create-email-invite-handler store invitation-mailer request)
+    {:status 400 :body {:error "Invitation kind must be link or email."}}))
 
 
 (defn- update-role-handler
-  [datascript fluree config {{:keys [uid]} :params {:keys [role]} :body-params}]
-  (let [op  (atomic-graph-ops/make-user-update-role-op uid (keyword role))
-        evt (common-events/build-atomic-event op)]
-    (if (web.datascript/process-event! datascript fluree config evt)
-      {:status 200 :body {:ok true}}
-      {:status 400 :body {:error "Could not update role - user not found."}})))
+  [store {:keys [active-admin body-params] {:keys [uid]} :params}]
+  (try
+    {:status 200
+     :body   {:user (safe-account
+                      (secure-store/update-role!
+                        store (:user/uid active-admin) uid (:role body-params)))}}
+    (catch ExceptionInfo ex
+      (or (expected-error-response ex 400) (throw ex)))))
 
 
-(defn- revoke-handler
-  [datascript fluree config {{:keys [uid]} :params}]
-  (let [op  (atomic-graph-ops/make-user-revoke-op uid)
-        evt (common-events/build-atomic-event op)]
-    (if (web.datascript/process-event! datascript fluree config evt)
-      {:status 200 :body {:ok true}}
-      {:status 400 :body {:error "Could not revoke - user not found."}})))
+(defn- revoke-account-handler
+  [store {:keys [active-admin] {:keys [uid]} :params}]
+  (try
+    {:status 200
+     :body   {:user (safe-account
+                      (secure-store/revoke-account!
+                        store (:user/uid active-admin) uid))}}
+    (catch ExceptionInfo ex
+      (or (expected-error-response ex 400) (throw ex)))))
+
+
+(defn- revoke-invite-handler
+  [store {:keys [active-admin] {:keys [uid]} :params}]
+  (try
+    {:status 200
+     :body   {:invite (safe-invite
+                        (secure-store/revoke-invite!
+                          store (:user/uid active-admin) uid))}}
+    (catch ExceptionInfo ex
+      (or (expected-error-response ex 400) (throw ex)))))
+
+
+(defn- resend-invite-handler
+  [store invitation-mailer {:keys [active-admin] {:keys [uid]} :params}]
+  (if-not (mailer/enabled? invitation-mailer)
+    {:status 503 :body {:error "Email invitations are unavailable because SMTP is not configured."}}
+    (try
+      (->> (secure-store/resend-email-invite! store (:user/uid active-admin) uid)
+           (deliver-email-invite! store invitation-mailer))
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex 400) (throw ex))))))
 
 
 (defn make-routes
-  "wrap-format (JSON/EDN :body-params decoding) is applied once, globally,
-  in web.clj's make-handler - not here. Each route group used to wrap
-  itself locally, but muuntaja's decoder reads the request :body stream
-  eagerly, and compojure/routes tries every group in sequence regardless
-  of match; a local wrap-format on an earlier, non-matching group
-  silently exhausted the body before it ever reached this one. See
-  make-handler's docstring.
-
-  wrap-require-admin is applied INSIDE the context, not around it: context
-  itself does the /api/admin prefix match and returns nil (falls through
-  to the next route group) for anything outside it, before wrap-format-
-  style middleware ever runs. Wrapping it around the context instead would
-  make the admin check run - and produce a non-nil 403 - for every request
-  compojure/routes hands this group, including ones meant for a route
-  group mounted later, breaking them for any non-admin session."
-  [datascript fluree config]
-  (let [conn (:conn datascript)]
-    (c/context "/api/admin" []
-      (wrap-require-admin
-        (c/routes
-          (c/GET "/users" request (list-users-handler conn request))
-          (c/POST "/invite" request (invite-handler datascript fluree config request))
-          (c/POST "/users/:uid/role" request (update-role-handler datascript fluree config request))
-          (c/POST "/users/:uid/revoke" request (revoke-handler datascript fluree config request)))
-        conn))))
+  [store invitation-mailer]
+  (c/context "/api/admin" []
+    (wrap-require-admin
+      (c/routes
+        (c/GET "/users" request (list-handler store request))
+        (c/POST "/invite" request (invite-handler store invitation-mailer request))
+        (c/POST "/invites/link" request (create-link-invite-handler store invitation-mailer request))
+        (c/POST "/invites/email" request (create-email-invite-handler store invitation-mailer request))
+        (c/POST "/invites/:uid/revoke" request (revoke-invite-handler store request))
+        (c/POST "/invites/:uid/resend" request (resend-invite-handler store invitation-mailer request))
+        (c/POST "/users/:uid/role" request (update-role-handler store request))
+        (c/POST "/users/:uid/revoke" request (revoke-account-handler store request)))
+      store)))

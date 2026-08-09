@@ -211,8 +211,11 @@
 
 (defn account-comp
   []
-  (let [user (subscribe [:auth/current-user])]
+  (let [user         (subscribe [:auth/current-user])
+        display-name (r/atom nil)]
     (fn []
+      (when (nil? @display-name)
+        (reset! display-name (:user/display-name @user)))
       [setting-wrapper
        [:<>
         [header
@@ -221,29 +224,43 @@
         [form
          [:<>
           [:> Text (str "Role: " (name (or (:user/role @user) :member)))]
+          [:> Input {:mt 3
+                     :width "16rem"
+                     :value (or @display-name "")
+                     :onChange #(reset! display-name (.. % -target -value))}]
+          [:> Button {:mt 2 :mr 2
+                      :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
           [:> Button {:mt 2 :onClick #(dispatch [:auth/logout!])} "Log out"]]]]])))
 
 
 (defn- invite-form
   []
-  (let [email (r/atom "")
+  (let [kind  (r/atom "link")
+        email (r/atom "")
         role  (r/atom "member")]
     (fn []
-      [:> Flex {:gap 2 :align "center" :mb 4}
-       [:> Input {:placeholder "Email to invite"
-                  :width       "16rem"
-                  :value       @email
-                  :onChange    #(reset! email (.. % -target -value))}]
+      [:> Flex {:gap 2 :align "center" :mb 4 :wrap "wrap"}
+       [:> NativeSelectRoot {:width "8rem"}
+        [:> NativeSelectField {:value @kind
+                               :onChange #(reset! kind (.. % -target -value))}
+         [:option {:value "link"} "link"]
+         [:option {:value "email"} "email"]]]
+       (when (= @kind "email")
+         [:> Input {:placeholder "Email to invite"
+                    :type        "email"
+                    :width       "16rem"
+                    :value       @email
+                    :onChange    #(reset! email (.. % -target -value))}])
        [:> NativeSelectRoot {:width "8rem"}
         [:> NativeSelectField {:value @role
                                :onChange #(reset! role (.. % -target -value))}
          [:option {:value "member"} "member"]
          [:option {:value "admin"} "admin"]]]
-       [:> Button {:onClick #(dispatch [:auth/invite! @email @role])} "Invite"]])))
+       [:> Button {:onClick #(dispatch [:auth/invite! @kind @email @role])} "Invite"]])))
 
 
 (defn- user-row
-  [{:user/keys [uid email display-name role status invite-token]}]
+  [{:user/keys [uid email display-name role status]}]
   [:> Box {:key uid}
    [:> Flex {:gap 2 :align "center" :py 1}
     [:> Text {:width "14rem" :truncate true} (or display-name email)]
@@ -255,10 +272,42 @@
       [:option {:value "member"} "member"]
       [:option {:value "admin"} "admin"]]]
     (when-not (= status :revoked)
-     [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]
-   (when (and (= status :invited) invite-token)
-     [:> Text {:fontSize "sm" :color "foreground.secondary" :mb 2 :userSelect "all"}
-      (str (.. js/window -location -origin) "/#/invite/" invite-token)])])
+      [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]])
+
+
+(defn- invite-state
+  [{:invite/keys [consumed-at revoked-at]}]
+  (cond consumed-at :consumed revoked-at :revoked :else :pending))
+
+
+(defn- invite-row
+  [{:invite/keys [uid kind email role email-delivery-status] :as invite}]
+  (let [state (invite-state invite)]
+    [:> Flex {:key uid :gap 2 :align "center" :py 1}
+     [:> Text {:width "14rem" :truncate true} (or email "Unbound link")]
+     [:> Text {:width "5rem" :color "foreground.secondary"} (name kind)]
+     [:> Text {:width "6rem" :color "foreground.secondary"} (name role)]
+     [:> Text {:width "6rem" :color "foreground.secondary"} (name state)]
+     (when email-delivery-status
+       [:> Text {:width "6rem" :color "foreground.secondary"} (name email-delivery-status)])
+     (when (= state :pending)
+       [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke-invite! uid])} "Revoke"])
+     (when (and (= kind :email) (not= state :consumed))
+       [:> Button {:size "sm" :onClick #(dispatch [:auth/resend-invite! uid])} "Resend"])]))
+
+
+(defn- just-created-invite
+  [url]
+  [:> Box {:mb 4 :p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
+   [:> Text {:fontWeight "medium" :mb 1} "Copy this one-time invitation link now."]
+   [:> Text {:fontFamily "mono" :fontSize "sm" :userSelect "all" :wordBreak "break-all" :mb 2} url]
+   [:> Flex {:gap 2}
+    [:> Button {:size "sm"
+                :onClick #(do
+                            (util/copy-to-clipboard! url)
+                            (util/toast (clj->js {:status "info" :position "top-right"
+                                                 :title "Invitation link copied"})))} "Copy"]
+    [:> Button {:size "sm" :variant "ghost" :onClick #(dispatch [:auth/invite-url-dismissed])} "Dismiss"]]])
 
 
 (defn admin-comp
@@ -266,6 +315,8 @@
   (dispatch [:auth/fetch-users!])
   (fn []
     (let [users (subscribe [:auth/users])
+          invites (subscribe [:auth/invites])
+          invite-url (subscribe [:auth/just-created-invite-url])
           error (subscribe [:auth/error])]
       [setting-wrapper
        [:<>
@@ -274,9 +325,12 @@
          [glance (str (count @users) " accounts")]]
         [form
          [:<>
+          (when @invite-url [just-created-invite @invite-url])
           [invite-form]
           (when @error [:> Text {:color "text.error" :mb 2} @error])
-          (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))]]
+          (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))
+          [:> Heading {:size "sm" :mt 5 :mb 2} "Invitations"]
+          (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))]]
         [help
          [:p "Invite-only: anyone you invite still needs to accept it before they can log in."]]]])))
 

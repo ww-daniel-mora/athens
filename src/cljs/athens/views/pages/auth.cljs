@@ -52,7 +52,8 @@
 (defn- login-form
   []
   (let [email    (r/atom "")
-        password (r/atom "")]
+        password (r/atom "")
+        oidc?    (subscribe [:auth/oidc-enabled?])]
     (fn []
       [:> (.-Root Field)
        [:> (.-Label Field) "Email"]
@@ -66,7 +67,10 @@
        [error-message]
        [:> Button {:mt 4 :colorPalette "blue"
                    :on-click #(dispatch [:auth/login! @email @password])}
-        "Log in"]])))
+        "Log in"]
+       (when @oidc?
+         [:> Button {:as "a" :href "/oidc/login" :mt 2 :variant "outline"}
+          "Continue with OIDC"])])))
 
 
 (defn- bootstrap-form
@@ -107,20 +111,30 @@
 (defn invite-page
   []
   (let [token        (invite-token)
+        email        (r/atom "")
         password     (r/atom "")
-        display-name (r/atom "")]
+        display-name (r/atom "")
+        oidc?        (subscribe [:auth/oidc-enabled?])]
     (fn []
       [auth-shell "Accept your invite"
        [:> Box
         [:> (.-Root Field)
          [:> (.-Label Field) "Name"]
          [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
+         [:> (.-Label Field) {:mt 4} "Email"]
+         [:> Input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
          [:> (.-Label Field) {:mt 4} "Password"]
          [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
          [error-message]
          [:> Button {:mt 4 :colorPalette "blue"
-                     :on-click #(dispatch [:auth/complete-invite! token @password @display-name])}
-          "Set password and continue"]]]])))
+                     :on-click #(dispatch [:auth/complete-invite! token @email @password @display-name])}
+          "Set password and continue"]
+         (when @oidc?
+           [:> Button {:as "a"
+                       :href (str "/oidc/invite?invite-token=" (js/encodeURIComponent token))
+                       :mt 2
+                       :variant "outline"}
+            "Continue with OIDC"])]]])))
 
 
 (defn standalone-page

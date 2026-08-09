@@ -54,19 +54,11 @@
 
 
 (defn users
-  "Return non-secret account state for modern-only auth synchronization tests."
+  "Return the non-secret SecureStore directory already loaded into app-db."
   []
-  (let [db-value @db/dsdb]
-    (->> (d/q '[:find [(pull ?e [:user/uid
-                                  :user/email
-                                  :user/display-name
-                                  :user/role
-                                  :user/status
-                                  :user/auth-method]) ...]
-                :where [?e :user/email]]
-              db-value)
-         (sort-by :user/email)
-         vec)))
+  (->> (:users/directory @rf-db/app-db [])
+       (sort-by :user/uid)
+       vec))
 
 
 (defn synced?

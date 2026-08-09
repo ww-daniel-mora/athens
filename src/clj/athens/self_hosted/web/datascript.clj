@@ -47,8 +47,7 @@
   [db block-eid]
   (-> (d/entity db block-eid)
       :block/create
-      :event/user
-      :user/uid))
+      :event/user))
 
 
 (defn- comment-authorized?
@@ -186,8 +185,7 @@
   sender, or (b) a reaction whose claimed user-id doesn't match the
   sender - see comment-authorized? and reaction-authorized?. Ops on
   anything else - ordinary content, a comment with no recorded author
-  (pre-migration/legacy content, see MODERNIZATION_LEARNINGS.md's
-  identity-migration entry), a target that doesn't exist and isn't
+  (content without attribution), a target that doesn't exist and isn't
   recognizable as a reaction being created - are always allowed. These
   are the only two self-referential authorization cases asked for.
 
@@ -206,27 +204,10 @@
 
 
 (def ^:private op-type-min-role
-  "Which account role a caller must have to submit an atomic op of this
-  type via a generic, client-facing op-submission endpoint
-  (web.self-hosted.graph-api/submit-op!, backing POST /api/v1/ops).
-  Every :user/* op is, today, only ever constructed server-side by
-  web.admin's handlers, strictly after wrap-require-admin has already
-  run - a generic submission endpoint accepting arbitrary op JSON is new
-  capability that needs its own explicit gate, or any authenticated
-  account could submit :user/update-role targeting itself and
-  self-promote to admin. Every content op (:block/*, :page/*,
-  :shortcut/*) requires only an active account, same bar as today - see
-  athens.self-hosted.auth/active-session-user, already resolved before
-  this check ever runs. Not consulted by the WS or /api/admin/* paths -
-  WS's own supported-atomic-ops (above) already excludes every :user/*
-  type outright, and /api/admin/*'s handlers never accept a client-
-  supplied op at all, only client-supplied arguments to a server-built
-  one - so this table only matters for the one new path that changes
-  that: a generic op-submission endpoint."
-  {:user/invite          :admin
-   :user/complete-invite :admin
-   :user/update-role     :admin
-   :user/revoke          :admin})
+  "Minimum roles for graph operations exposed through generic submission.
+  Account, invitation, and credential operations do not exist in the graph
+  vocabulary; their HTTP handlers call SecureStore domain transactions."
+  {})
 
 
 (defn- role-rank
@@ -296,10 +277,10 @@
 
   authorized? is NOT checked here - exec! checks it for every write path
   (this one and REST/admin/auth/OIDC alike), so it isn't duplicated here."
-  [datascript fluree config channel http-session {:event/keys [id op] :as event}]
+  [datascript fluree config secure-store channel http-session {:event/keys [id op] :as event}]
   (let [username           (:username (clients/get-client-session channel))
         {:op/keys [type]}  op
-        session-user       (auth/active-session-user @(:conn datascript) http-session)
+        session-user       (auth/active-session-user secure-store http-session)
         uid                (:user/uid session-user)
         event              (common-events/add-user-uid event uid)]
     (log/debug "username:" username

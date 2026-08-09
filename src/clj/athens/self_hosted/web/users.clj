@@ -1,52 +1,47 @@
 (ns athens.self-hosted.web.users
-  "A minimal, non-admin user directory - any authenticated (active) account
-  can list other active accounts' :user/uid + :user/display-name, needed to
-  @mention or assign work to someone else. Deliberately narrower than
-  web.admin's /api/admin/users (which also exposes email, status,
-  auth-method, and invite tokens - fine for an admin managing accounts, not
-  something every member should see about every other member).
-  wrap-require-user only checks for a live, active account of any role -
-  see athens.self-hosted.auth/active-session-user, shared with
-  web.admin's wrap-require-admin (and web.datascript's atomic-op-handler)
-  so this resolution logic exists in exactly one place."
+  "Authenticated, non-sensitive account directory served from SecureStore."
   (:require
-    [athens.self-hosted.auth :as auth]
-    [compojure.core          :as c]
-    [datascript.core         :as d]))
+    [athens.self-hosted.auth         :as auth]
+    [athens.self-hosted.secure-store :as secure-store]
+    [compojure.core                  :as c])
+  (:import
+    (clojure.lang ExceptionInfo)))
 
 
 (defn- wrap-require-user
-  [handler conn]
+  [handler store]
   (fn [request]
-    (if (auth/active-session-user @conn (:session request))
-      (handler request)
+    (if-let [user (auth/active-session-user store (:session request))]
+      (handler (assoc request :active-user user))
       {:status 401 :body {:error "Login required."}})))
 
 
-(defn- directory-entry
-  [user]
-  (select-keys user [:user/uid :user/display-name]))
-
-
 (defn- list-directory-handler
-  [conn _request]
+  [store {:keys [active-user]}]
   {:status 200
-   :body   {:users (->> (d/q '[:find [(pull ?e [:user/uid :user/display-name]) ...]
-                               :where [?e :user/status :active]]
-                             @conn)
-                        (map directory-entry))}})
+   :body   {:users (secure-store/list-directory store (:user/uid active-user))}})
+
+
+(defn- update-profile-handler
+  [store {:keys [active-user body-params]}]
+  (try
+    (let [account (secure-store/update-profile!
+                    store (:user/uid active-user) body-params)]
+      {:status 200
+       :body   {:user/uid          (:user/uid account)
+                :user/display-name (:user/display-name account)
+                :user/role         (:user/role account)}})
+    (catch ExceptionInfo ex
+      (if (:secure-store/error (ex-data ex))
+        {:status 400 :body {:error (ex-message ex)}}
+        (throw ex)))))
 
 
 (defn make-routes
-  "wrap-format is applied once, globally, in web.clj's make-handler - see
-  web.admin/make-routes's docstring for why a locally-wrapped route group
-  here would break it for every other route group compojure/routes falls
-  through to first. Same reasoning applies to wrap-require-user being
-  applied inside the context, not around it."
-  [datascript]
-  (let [conn (:conn datascript)]
-    (c/context "/api/users" []
-      (wrap-require-user
-        (c/routes
-          (c/GET "/" request (list-directory-handler conn request)))
-        conn))))
+  [store]
+  (c/context "/api/users" []
+    (wrap-require-user
+      (c/routes
+        (c/GET "/" request (list-directory-handler store request))
+        (c/POST "/profile" request (update-profile-handler store request)))
+      store)))

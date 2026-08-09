@@ -177,11 +177,14 @@
 (def str-kw-mappings
   "Maps attributes from \"Export All as JSON\" to original datascript attributes."
   {"children" :block/children
-   "create-email" :create/email
+   ;; Roam exports may contain account/email-shaped metadata. Accounts and
+   ;; identity now belong exclusively to SecureStore, so these keys are
+   ;; intentionally discarded rather than admitted as schema-less graph attrs.
+   "create-email" nil
    "create-time" :create/time
-   "edit-email" :edit/email
+   "edit-email" nil
    "edit-time" :edit/time
-   "email" :user/email
+   "email" nil
    "emoji" :ent/emoji
    "emojis" :ent/emojis
    "props" :block/props
@@ -205,7 +208,9 @@
   (if (not (coll? hms))
     hms
     (map #(reduce (fn [acc [k v]]
-                    (assoc acc (convert-key k) (parse-hms v)))
+                    (if-some [converted-key (convert-key k)]
+                      (assoc acc converted-key (parse-hms v))
+                      acc))
                   {}
                   %)
          hms)))

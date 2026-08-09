@@ -66,74 +66,20 @@
 
 
 (def v4-schema
-  {;; Users are uniquely identified by uid, same shape as :block/uid.
-   :user/uid           {:db/unique :db.unique/identity}
-   ;; Email is the invite/login identifier, also unique.
-   :user/email         {:db/unique :db.unique/identity}
-   :user/display-name  {}
-   ;; :admin or :member.
-   :user/role          {}
-   ;; :invited, :active, or :revoked.
-   :user/status        {}
-   ;; :password or :oidc.
-   :user/auth-method   {}
-   :user/password-hash {}
-   :user/oidc-issuer   {}
-   :user/oidc-subject  {}
-   ;; Present only while :user/status is :invited - single-use, retracted
-   ;; on :user/complete-invite.
-   :user/invite-token  {:db/unique :db.unique/identity}
-   ;; nil for the bootstrap admin (no inviter); a ref so it resolves to the
-   ;; inviting user's entity, not a literal lookup-ref tuple.
-   :user/invited-by    {:db/cardinality :db.cardinality/one
-                        :db/valueType   :db.type/ref}
-   ;; Users reference events for creation and edits, same pattern as blocks.
-   :user/created       {:db/cardinality :db.cardinality/one
-                        :db/valueType   :db.type/ref}
-   :user/edits         {:db/cardinality :db.cardinality/many
-                        :db/valueType   :db.type/ref}})
+  ;; Version retained so fresh graph versioning remains monotonic. Accounts
+  ;; have never shipped outside tests and now live exclusively in SQLite.
+  {})
 
 
 (def v5-schema
-  {;; A ref to the real, already-existing account entity (via a
-   ;; [:user/uid uid] lookup-ref value) that authored an event - separate
-   ;; from :event/auth's :presence/id-keyed entity rather than adding
-   ;; :user/uid onto it directly, since :user/uid is :db.unique/identity:
-   ;; asserting it as a bare attribute on a fresh :event/auth entity would
-   ;; upsert-merge that entity into the real account entity instead of
-   ;; referencing it. Mandatory for every new event once accounts became
-   ;; mandatory (see docs/AUTH_DESIGN.md); absent on events from before
-   ;; that migration.
-   :event/user {:db/cardinality :db.cardinality/one
-               :db/valueType   :db.type/ref}})
+  {;; Immutable scalar actor UID. Account/profile/role state is resolved from
+   ;; SecureStore and is never represented as a graph entity.
+   :event/user {}})
 
 
 (def v6-schema
-  {;; Personal Access Tokens - Bearer-auth credentials for /api/v1, kept
-   ;; as their own entities (not a collection nested on the user entity)
-   ;; so a single token can be looked up directly by its hash in O(1) via
-   ;; e-by-av, the same pattern :user/uid/:user/email/:user/invite-token
-   ;; already use. Only the hash is ever stored - see
-   ;; athens.self-hosted.auth's token functions; the raw token value is
-   ;; shown to its owner exactly once, at creation, and never durably
-   ;; logged anywhere, including Fluree's event log (its create op's args
-   ;; carry the hash, never the raw value - same precedent
-   ;; :user/complete-invite's :user/password-hash already set).
-   :api-token/uid          {:db/unique :db.unique/identity}
-   :api-token/hash         {:db/unique :db.unique/identity}
-   :api-token/prefix       {}
-   :api-token/display-name {}
-   ;; :active or :revoked - same two-state convention as :user/status,
-   ;; minus :invited (a token is born active, no pending state).
-   :api-token/status       {}
-   ;; A ref to the owning account, [:user/uid uid] lookup-ref value, same
-   ;; upsert-avoidance reasoning as :event/user above.
-   :api-token/user         {:db/cardinality :db.cardinality/one
-                            :db/valueType   :db.type/ref}
-   :api-token/created      {:db/cardinality :db.cardinality/one
-                            :db/valueType   :db.type/ref}
-   :api-token/edits        {:db/cardinality :db.cardinality/many
-                            :db/valueType   :db.type/ref}})
+  ;; API credentials live exclusively in SecureStore.
+  {})
 
 
 (defn migrate-v2-time-to-v3-time

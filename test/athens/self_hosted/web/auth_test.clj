@@ -1,77 +1,55 @@
 (ns athens.self-hosted.web.auth-test
   (:require
-    [athens.common-db             :as common-db]
-    [athens.self-hosted.auth      :as auth]
-    [athens.self-hosted.web.auth  :as web.auth]
-    [clojure.test                 :as t :refer [deftest is testing]]
-    [datascript.core              :as d]))
+    [athens.self-hosted.auth                      :as auth]
+    [athens.self-hosted.secure-store              :as secure-store]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [athens.self-hosted.web.auth                  :as web.auth]
+    [clojure.test                                  :refer [deftest is testing]]))
 
 
-(def ^:private in-memory-config
-  {:config {:in-memory? true}})
+(defn- request!
+  [store config method path body-params]
+  ((web.auth/make-routes store config)
+   {:request-method method :uri path :body-params body-params}))
 
 
-(defn- bootstrap!
-  [datascript config body-params]
-  (let [handler (web.auth/make-routes datascript nil config)]
-    (handler {:request-method :post :uri "/auth/bootstrap" :body-params body-params})))
+(deftest bootstrap-requires-token-and-closes-after-first-account
+  (helpers/with-store
+    (fn [store]
+      (let [config (assoc-in (helpers/test-config (:database-path store))
+                             [:config :bootstrap-token]
+                             "pinned-secret")
+            body   {:email "admin@example.com"
+                    :password "a sufficiently long password"
+                    :display-name "Admin"}]
+        (testing "missing and process-random tokens do not create an account"
+          (is (= 403 (:status (request! store config :post "/auth/bootstrap" body))))
+          (is (= 403 (:status (request! store config :post "/auth/bootstrap"
+                                       (assoc body :bootstrap-token auth/bootstrap-token)))))
+          (is (false? (secure-store/any-accounts? store))))
+        (testing "the configured token succeeds exactly once"
+          (is (= 200 (:status (request! store config :post "/auth/bootstrap"
+                                       (assoc body :bootstrap-token "pinned-secret")))))
+          (is (= 403 (:status (request! store config :post "/auth/bootstrap"
+                                       (assoc body :email "second@example.com"
+                                                   :bootstrap-token "pinned-secret"))))))))))
 
 
-(deftest bootstrap-requires-a-valid-token
-  (testing "on a fresh instance, bootstrap is rejected without the correct token
-            and accepted with it - matches Pi-hole's Docker first-run pattern:
-            possessing the token (surfaced only via server logs/CONFIG_EDN), not
-            merely reaching the endpoint over the network, is what gates the
-            very first account's creation"
-    (let [conn       (common-db/create-conn)
-          datascript {:conn conn}]
-      (testing "missing token is rejected, no account created"
-        (let [result (bootstrap! datascript in-memory-config
-                                 {:email "admin@example.com" :password "pw" :display-name "Admin"})]
-          (is (= 403 (:status result)))
-          (is (nil? (common-db/e-by-av @conn :user/email "admin@example.com")))))
-
-      (testing "wrong token is rejected, no account created"
-        (let [result (bootstrap! datascript in-memory-config
-                                 {:email "admin@example.com" :password "pw" :display-name "Admin"
-                                  :bootstrap-token "not-the-real-token"})]
-          (is (= 403 (:status result)))
-          (is (nil? (common-db/e-by-av @conn :user/email "admin@example.com")))))
-
-      (testing "correct (process-default) token succeeds and creates an :admin account"
-        (let [result (bootstrap! datascript in-memory-config
-                                 {:email "admin@example.com" :password "pw" :display-name "Admin"
-                                  :bootstrap-token auth/bootstrap-token})
-              eid    (common-db/e-by-av @conn :user/email "admin@example.com")]
-          (is (= 200 (:status result)))
-          (is (= :admin (:user/role (d/entity @conn eid))))))
-
-      (testing "a second bootstrap attempt, even with the right token, is rejected
-                once an account already exists - any-users? wins regardless of token"
-        (let [result (bootstrap! datascript in-memory-config
-                                 {:email "second@example.com" :password "pw" :display-name "Second"
-                                  :bootstrap-token auth/bootstrap-token})]
-          (is (= 403 (:status result)))
-          (is (nil? (common-db/e-by-av @conn :user/email "second@example.com"))))))))
+(deftest malformed-login-is-an-authentication-failure-not-a-server-error
+  (helpers/with-store
+    (fn [store]
+      (helpers/bootstrap-admin! store)
+      (is (= 401 (:status (request! store (helpers/test-config (:database-path store))
+                                   :post "/auth/login"
+                                   {:email "not-an-email" :password "wrong"})))))))
 
 
-(deftest bootstrap-honors-a-config-pinned-token-override
-  (testing "CONFIG_EDN's :bootstrap-token, if set, replaces the random process
-            default entirely - mirrors Pi-hole's FTLCONF_webserver_api_password
-            env var for non-interactive/infra-as-code first-run setups"
-    (let [conn       (common-db/create-conn)
-          datascript {:conn conn}
-          config     (assoc-in in-memory-config [:config :bootstrap-token] "pinned-secret")]
-      (testing "the random process default no longer works once an override is configured"
-        (let [result (bootstrap! datascript config
-                                 {:email "admin@example.com" :password "pw" :display-name "Admin"
-                                  :bootstrap-token auth/bootstrap-token})]
-          (is (= 403 (:status result)))
-          (is (nil? (common-db/e-by-av @conn :user/email "admin@example.com")))))
-
-      (testing "the pinned override works"
-        (let [result (bootstrap! datascript config
-                                 {:email "admin@example.com" :password "pw" :display-name "Admin"
-                                  :bootstrap-token "pinned-secret"})]
-          (is (= 200 (:status result)))
-          (is (some? (common-db/e-by-av @conn :user/email "admin@example.com"))))))))
+(deftest session-discovery-advertises-oidc-without-claiming-an-identity
+  (helpers/with-store
+    (fn [store]
+      (let [config   (assoc-in (helpers/test-config (:database-path store))
+                               [:config :oidc]
+                               {:issuer "https://idp.example.com"})
+            response (request! store config :get "/auth/session" nil)]
+        (is (= 401 (:status response)))
+        (is (true? (get-in response [:body :oidc-enabled?])))))))
