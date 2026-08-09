@@ -130,7 +130,12 @@ on - so a future plan can pick any of this up without re-deriving it.
   `com.cognitect.aws/api 0.8.838`, `com.cognitect.aws/endpoints
   871.2.50.3`, `com.cognitect.aws/s3 871.2.49.4`.
 
-### A pre-existing gap, found and fixed in the same session (third instance of this bug class)
+### Historical finding from the former graph-identity model
+
+> This section records why the identity-surface guard was introduced. Its
+> `:user/*` and `:api-token/*` graph operations were subsequently deleted by
+> the full SecureStore split and are not current implementation guidance. See
+> `docs/AUTH_DESIGN.md` for the active model.
 
 While designing `:asset/create`'s resolver, `:api-token/create`'s own
 resolver (`resolver/atomic.cljc`) was found to trust `:api-token/user`

@@ -1,5 +1,11 @@
 # Split graph data from non-graph data: new SecureStore (SQLite), close the credential-broadcast vulnerability
 
+> **Superseded pressure-test draft — do not implement from this file.** It is
+> retained only as the input that was reviewed and rejected in parts. The
+> approved, implemented design is `SECURE_STORE_PLAN_V2.md`; the concise
+> current architecture is `docs/AUTH_DESIGN.md`. In particular, this draft's
+> partial split and graph-owned user entities are not the current model.
+
 ## Context
 
 Investigating a user-settings-page redesign surfaced a real, live vulnerability:

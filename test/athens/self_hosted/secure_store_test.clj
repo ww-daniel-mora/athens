@@ -16,6 +16,20 @@
       (:secure-store/error (ex-data ex)))))
 
 
+(deftest api-token-material-is-random-hashed-and-safely-identifiable
+  (let [tokens (repeatedly 20 secure-store/generate-api-token)
+        a      (first tokens)
+        b      (second tokens)
+        prefix (secure-store/api-token-display-prefix a)]
+    (is (= 20 (count (distinct tokens))))
+    (is (every? #(.startsWith ^String % "athens_pat_") tokens))
+    (is (every? #(> (count %) 30) tokens))
+    (is (= (secure-store/hash-token a) (secure-store/hash-token a)))
+    (is (not= (secure-store/hash-token a) (secure-store/hash-token b)))
+    (is (.startsWith ^String a prefix))
+    (is (< (count prefix) (count a)))))
+
+
 (deftest bootstrap-and-password-authentication
   (helpers/with-store
     (fn [store]

@@ -1,5 +1,5 @@
 (ns athens.self-hosted.auth
-  "Password hashing and SecureStore-backed account/session resolution.
+  "SecureStore-backed account/session resolution.
 
   active-session-user is THE single function in this codebase allowed to
   resolve a trusted identity from a session - every write path (WS
@@ -10,29 +10,6 @@
   resolution rule without depending on route handlers."
   (:require
     [athens.self-hosted.secure-store :as secure-store]))
-
-
-(defn hash-password
-  "Hashes a raw password for storage as :user/password-hash. Never store
-  the raw password itself."
-  [raw-password]
-  (secure-store/hash-password raw-password))
-
-
-(defn valid-password?
-  "Checks a raw password against a stored :user/password-hash."
-  [raw-password stored-hash]
-  (secure-store/valid-password? raw-password stored-hash))
-
-
-(defn user-by
-  "Compatibility-shaped account lookup over SecureStore. New callers should
-  prefer account-by-uid/account-by-email on the domain namespace directly."
-  [store attr v]
-  (case attr
-    :user/uid   (secure-store/account-by-uid store v)
-    :user/email (secure-store/account-by-email store v)
-    (throw (ex-info "Unsupported SecureStore account lookup" {:attribute attr}))))
 
 
 (defn session-for
@@ -63,49 +40,6 @@
   docstring) at WebServer startup."
   [store]
   (secure-store/any-accounts? store))
-
-
-(defn generate-api-token
-  "A fresh, raw Personal Access Token: 32 bytes from SecureRandom,
-  base64url-encoded, with a short recognizable prefix (matching GitHub/
-  Stripe convention, so a leaked token is identifiable at a glance and
-  distinguishable from a password or invite token in a log line). Shown
-  to its owner exactly once, at creation - only its hash (see
-  hash-api-token) is ever stored, and it's never part of any op's args,
-  so it never lands in Fluree's durable event log either."
-  []
-  (secure-store/generate-api-token))
-
-
-(defn hash-api-token
-  "SHA-256, not Argon2id, and no per-token salt - deliberately different
-  from hash-password, for reasons specific to what's being hashed. A
-  password needs a slow hash because it's the only thing standing
-  between an attacker and the account: passwords are low-entropy and
-  human-chosen, so slowness is what makes brute-forcing impractical.
-  generate-api-token's 32 bytes of SecureRandom output has none of that
-  weakness - its own entropy, not hash slowness or salting, is what
-  makes it unguessable - and it's re-verified on every single API
-  request, where Argon2id's deliberate slowness would just be needless
-  per-request latency for no real security gain. A per-token salt
-  defends against precomputed rainbow tables over a small, guessable
-  input space; a 2^256 random token space has no practical rainbow
-  table to defend against, so skipping it isn't a shortcut, it's just
-  not paying for a defense this input doesn't need. Matches how
-  high-entropy API tokens are hashed in practice (GitHub, Stripe)."
-  [raw-token]
-  (secure-store/hash-token raw-token))
-
-
-(defn api-token-display-prefix
-  "The short, non-secret slice of a raw token shown in listings so an
-  owner can tell their tokens apart without the full secret ever being
-  displayed again after creation - enough of the token's own random
-  portion (not just the static prefix, which is identical for every
-  token) to be distinguishable, not enough to be a meaningful head start
-  on guessing the rest."
-  [raw-token]
-  (secure-store/api-token-display-prefix raw-token))
 
 
 (defn active-api-token-account

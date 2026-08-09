@@ -1,5 +1,13 @@
 # User settings page: profile picture / Gravatar / display name / token management / feature-flag & telemetry cleanup
 
+> **Superseded — re-plan before implementation.** This draft assumes graph
+> user entities and graph account/profile operations that no longer exist.
+> SecureStore owns accounts and profiles; the collaborative graph contains
+> only scalar user UIDs. `docs/AUTH_DESIGN.md` and
+> `SECURE_STORE_PLAN_V2.md` are authoritative. The product ideas below may be
+> useful inputs, but none of the proposed storage or operation shapes should
+> be copied into current code.
+
 > Saved out of `~/.claude/plans/abstract-chasing-stearns.md` before that plan-mode
 > session pivoted to a more urgent, prerequisite issue: the WS `:presence/hello`
 > handshake sends every user's `:user/password-hash`, `:user/invite-token`, and

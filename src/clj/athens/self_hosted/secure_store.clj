@@ -77,6 +77,8 @@
 
 
 (defn hash-password
+  "Derive an Argon2id hash for a human-chosen password. Raw passwords are
+  accepted only at this domain boundary and are never persisted."
   [raw-password]
   (when (str/blank? raw-password)
     (fail! :invalid-password "A password is required."))
@@ -91,6 +93,9 @@
 
 
 (defn hash-token
+  "Hash a high-entropy invitation or API token for indexed lookup. SHA-256 is
+  appropriate here because tokens contain 256 random bits; unlike passwords,
+  they have no small human-chosen input space that requires a slow KDF."
   [raw-token]
   (when (str/blank? raw-token)
     (fail! :invalid-token "An invitation or API token is required."))
@@ -107,11 +112,23 @@
     (str prefix (.encodeToString (.withoutPadding (Base64/getUrlEncoder)) bytes))))
 
 
-(defn generate-api-token [] (random-token api-token-prefix))
-(defn generate-invite-token [] (random-token invite-token-prefix))
+(defn generate-api-token
+  "Generate a recognizable 256-bit bearer token. The raw value is returned
+  once at creation; only hash-token's result is stored."
+  []
+  (random-token api-token-prefix))
+
+
+(defn generate-invite-token
+  "Generate a 256-bit one-time invitation token. The raw value exists only in
+  the create/delivery request; only hash-token's result is stored."
+  []
+  (random-token invite-token-prefix))
 
 
 (defn api-token-display-prefix
+  "Return a short non-secret prefix for token listings without revealing the
+  bearer credential again."
   [raw-token]
   (subs raw-token 0 (min 20 (count raw-token))))
 
