@@ -13,6 +13,16 @@
       ExceptionInfo)))
 
 
+(def ^:private legacy-identity-op-types
+  "Graph event types emitted by the pre-SecureStore auth prototype."
+  #{:user/invite
+    :user/complete-invite
+    :user/update-role
+    :user/revoke
+    :api-token/create
+    :api-token/revoke})
+
+
 (defrecord Datascript
   [config fluree conn]
 
@@ -40,23 +50,31 @@
                             id         (event-log/events fluree :since-event-id id)
                             ;; Otherwise just load all events.
                             :else      (event-log/events fluree))]
-          (log/info "Processing" (pr-str id) "with" (common-events/find-event-or-atomic-op-type data))
-          (try
-            (atomic/resolve-transact! conn data)
-            (swap! total inc)
-            (reset! last-id id)
-            (when (persistence/throttled-save! persist-base-path conn data)
-              (log/info "Persisted DataScript db as of event id" id))
-            (catch Error err
-              (log/warn "Event that we've failed to process was:"
-                        (with-out-str
-                          (pp/pprint data)))
-              (log/error err "Error during processing" (pr-str id)))
-            (catch ExceptionInfo ex
-              (log/warn "Event that we've failed to process was:"
-                        (with-out-str
-                          (pp/pprint data)))
-              (log/error ex "Exception during processing" (pr-str id)))))
+          (let [op-type (common-events/find-event-or-atomic-op-type data)]
+            (log/info "Processing" (pr-str id) "with" op-type)
+            (try
+              ;; Identity and credentials now live exclusively in SQLite, so
+              ;; replay must advance past prototype auth events without
+              ;; recreating their entities in the application graph. Current
+              ;; submissions remain strict: these types are absent from the
+              ;; graph schema and are not accepted by the write API.
+              (if (contains? legacy-identity-op-types op-type)
+                (log/info "Skipping legacy identity event" (pr-str id))
+                (atomic/resolve-transact! conn data))
+              (swap! total inc)
+              (reset! last-id id)
+              (when (persistence/throttled-save! persist-base-path conn data)
+                (log/info "Persisted DataScript db as of event id" id))
+              (catch Error err
+                (log/warn "Event that we've failed to process was:"
+                          (with-out-str
+                            (pp/pprint data)))
+                (log/error err "Error during processing" (pr-str id)))
+              (catch ExceptionInfo ex
+                (log/warn "Event that we've failed to process was:"
+                          (with-out-str
+                            (pp/pprint data)))
+                (log/error ex "Exception during processing" (pr-str id))))))
         (log/info "✅ Replayed" @total "events.")
         (common-db/health-check conn))
       (assoc component :conn conn)))
@@ -71,4 +89,3 @@
 (defn new-datascript
   []
   (map->Datascript {}))
-
