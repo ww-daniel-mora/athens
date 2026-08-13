@@ -28,6 +28,10 @@ interface ConnectionButtonProps {
   connectionStatus: ConnectionStatus;
   showablePersons: PersonWithPresence[];
   currentUser: PersonWithPresence;
+  // Shared with Menu.Root's own `ids.trigger` below - see SimpleTooltip's `triggerId` prop
+  // docstring for why this button can't own two independent Trigger wrappers (one for the
+  // Menu, one for the Tooltip) at once.
+  triggerId: string;
 }
 
 const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) => {
@@ -35,9 +39,22 @@ const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) =>
   // props (onClick/aria-*/data-state) onto its child - ...rest here is what carries those
   // through to the real <button>, since v2's <Button as={MenuButton}> composition (which needed
   // no such forwarding) has no v3 equivalent.
-  const { showablePersons, currentUser, ...rest } = props;
+  const { showablePersons, currentUser, triggerId, ...rest } = props;
+  // showablePersons never includes currentUser (see PresenceDetails below) - their avatar is
+  // already rendered explicitly just below, so the total member count adds them back in for
+  // the tooltip rather than double-counting/double-rendering them via the AvatarGroup.
+  const memberCount = showablePersons.length + (currentUser ? 1 : 0);
+  // triggerId mode (see SimpleTooltip) only gets the tooltip POSITIONED against this button -
+  // it doesn't attach hover listeners to it (that's Tooltip.Trigger's own job, which triggerId
+  // mode deliberately skips to avoid clobbering Menu.Trigger's tracking attributes on this same
+  // element). So this button's own hover state drives `isOpen` directly instead.
+  const [tooltipOpen, setTooltipOpen] = React.useState(false);
   return (
-    <SimpleTooltip label={`${showablePersons.length} member${showablePersons.length === 1 ? '' : 's'} online`}>
+    <SimpleTooltip
+      triggerId={triggerId}
+      isOpen={tooltipOpen}
+      label={`${memberCount} member${memberCount === 1 ? '' : 's'} online`}
+    >
       <Button
         ref={ref as any}
         size="sm"
@@ -48,6 +65,8 @@ const ConnectionButton = React.forwardRef((props: ConnectionButtonProps, ref) =>
           bg: "background.upper",
         }}
         {...rest}
+        onMouseEnter={() => setTooltipOpen(true)}
+        onMouseLeave={() => setTooltipOpen(false)}
         data-testid="presence-avatars"
       >
         {currentUser && (
@@ -85,20 +104,29 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
     handleUpdateProfile,
     connectionStatus,
   } = props;
+  // Never falls back to [currentUser] - ConnectionButton already renders currentUser's own
+  // avatar explicitly and unconditionally, so including them here too (as a pre-existing
+  // fallback for the solo-session case once did) rendered the same avatar twice.
   const otherPersons = [...currentPageMembers, ...differentPageMembers];
-  const showablePersons = otherPersons.length > 0 ? otherPersons : [currentUser];
+  const showablePersons = otherPersons;
   const [shouldShowProfileSettings, setShouldShowProfileSettings] = React.useState(false);
+  // ConnectionButton is simultaneously a Menu.Trigger AND (via SimpleTooltip's triggerId
+  // composition) a Tooltip trigger - both need to agree on the same underlying element's id
+  // rather than each trying to own it via their own asChild Trigger. See SimpleTooltip's
+  // triggerId prop docstring for what breaks if they don't.
+  const triggerId = React.useId();
 
   return connectionStatus === "local" ? (
     <></>
   ) : (
     <>
-      <Menu.Root positioning={{ placement: "bottom-end" }} size="sm">
+      <Menu.Root positioning={{ placement: "bottom-end" }} size="sm" ids={{ trigger: triggerId }}>
         <Menu.Trigger asChild>
           <ConnectionButton
             connectionStatus={connectionStatus}
             showablePersons={showablePersons}
             currentUser={currentUser}
+            triggerId={triggerId}
           />
         </Menu.Trigger>
         <Portal>

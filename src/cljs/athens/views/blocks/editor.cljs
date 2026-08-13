@@ -195,9 +195,50 @@
 
 
 (defn textarea-change
-  [e _uid {:keys [idle-fn update-fn]}]
-  (update-fn (.. e -target -value))
-  (idle-fn))
+  [e uid {:keys [idle-fn update-fn]}]
+  (let [target (.. e -target)
+        value  (.. target -value)
+        pos    (.. target -selectionStart)
+        end    (.. target -selectionEnd)]
+    (update-fn value)
+    (idle-fn)
+    ;; Confirmed directly (instrumenting HTMLTextAreaElement.prototype's own
+    ;; "value" setter before the app boots, so React's internal value
+    ;; tracker - which caches a direct reference to it per node - couldn't
+    ;; evade the patch): on EVERY keystroke, React's own controlled-input
+    ;; reconciliation (restoreStateOfTarget, then commitUpdate) writes
+    ;; target.value twice before yielding back to this handler's caller -
+    ;; once reverting to the pre-keystroke string, once committing the
+    ;; final one - regardless of whether the string actually changed.
+    ;; Assigning .value always resets selectionStart/End to the end of the
+    ;; string, even to an identical string (native browser behavior, not
+    ;; Athens' own doing). This is a real, general React 18+
+    ;; controlled-textarea limitation - the same one React-bound rich text
+    ;; editors like CodeMirror/Slate work around the same way: capture the
+    ;; selection the moment native editing has already placed it correctly
+    ;; (right here, before React's reconciliation has a chance to run for
+    ;; this same event), and declare it to be re-applied via
+    ;; r/after-render - synchronous with Reagent's own next commit, the
+    ;; same guarantee useLayoutEffect gives - once React's own write has
+    ;; already happened and settled. It's invisible for the overwhelmingly
+    ;; common case of typing at the end of a block (end-of-string already
+    ;; is the reset position), which is why this went unnoticed even
+    ;; though it breaks any keystroke that isn't at the very end - page
+    ;; name completion inside "[[", the search dropdown, and any ordinary
+    ;; mid-block edit alike.
+    (r/after-render
+      (fn []
+        (when (= (.. target -value) value)
+          (set! (.-selectionStart target) pos)
+          (set! (.-selectionEnd target) end))))
+    ;; Typing is just typing - the open half of an auto-paired char (e.g.
+    ;; either "[" of "[[") is never intercepted, so it lands here as a
+    ;; completely ordinary, already-inserted keystroke. This reacts to that
+    ;; afterward, splicing in the matching close-char as its own follow-up
+    ;; edit - see textarea-keydown/auto-close-typed-pair!'s docstring for
+    ;; why doing it here instead of intercepting the keydown is what fixes
+    ;; the cursor bugs the old execCommand-based approach had.
+    (textarea-keydown/auto-close-typed-pair! e uid target value update-fn)))
 
 
 (defn textarea-click

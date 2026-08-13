@@ -18,7 +18,8 @@
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
-    [re-frame.core :as rf :refer [dispatch-sync]])
+    [re-frame.core :as rf :refer [dispatch-sync]]
+    [reagent.core :as r])
   (:import
     (goog.events
       KeyCodes)))
@@ -779,63 +780,132 @@
                                           (router/navigate-uid uid e)))))))
 
 
-(defn pair-char?
+(defn intercept-pair-char?
+  "True only for the two pair-char cases that genuinely can't be left to
+  native typing:
+  - typing a close-char (or repeated \", which is its own close-char) that's
+    already sitting right where the cursor is, which should skip over the
+    existing one instead of inserting a duplicate;
+  - typing any pair-char while a selection is active, which should wrap the
+    selection instead of the browser's native behavior of deleting it.
+
+  Opening a brand-new pair with the selection collapsed - the common case,
+  e.g. typing the first or second \"[\" of \"[[\" - is deliberately NOT
+  intercepted here. It's just a normal keystroke: native-typed like any
+  other character, with the matching close-char inserted as a follow-up
+  reaction in textarea-change (see auto-close-typed-pair! below) rather
+  than a synchronous interception of the native insertion. See that
+  function's docstring for why this split is what actually fixes the
+  class of cursor/ordering bugs this code used to fight with
+  requestAnimationFrame patches."
   [e]
-  (let [{:keys [key]} (destruct-key-down e)
-        pair-char-set (-> PAIR-CHARS
-                          seq
-                          flatten
-                          set)]
-    (pair-char-set key)))
+  (let [{:keys [key start end value]} (destruct-key-down e)
+        close-chars (-> PAIR-CHARS vals set)]
+    (and (contains? (-> PAIR-CHARS seq flatten set) key)
+         (or (not= start end)
+             (and (contains? close-chars key)
+                  (= key (nth value start nil)))))))
+
+
+(defn double-pair-type
+  "If the 4 characters centered on cursor position idx in value form an
+  empty double-pair ([[]] or (())), the inline-search type it should open,
+  else nil."
+  [value idx]
+  (when (and (>= idx 2) (<= (+ idx 2) (count value)))
+    (case (subs value (- idx 2) (+ idx 2))
+      "[[]]" :page
+      "(())" :block
+      nil)))
+
+
+(defn double-pair-wrap-type
+  "Same as double-pair-type, but for the wrap-selection case: the
+  just-inserted open/close chars aren't adjacent, they're on either side of
+  whatever was already selected, so the two pairs of chars are checked
+  independently instead of as one contiguous window."
+  [value start end]
+  (when (and (>= start 1) (<= (+ end 3) (count value)))
+    (case (str (subs value (dec start) (inc start))
+               (subs value (+ end 1) (+ end 3)))
+      "[[]]" :page
+      "(())" :block
+      nil)))
 
 
 (defn handle-pair-char
-  [e uid {:keys [read-value]}]
-  (let [{:keys [key target start end selection value]} (destruct-key-down e)
-        close-pair (get PAIR-CHARS key)
-        lookbehind-char (nth value start nil)]
+  [e uid {:keys [update-fn]}]
+  (let [{:keys [key target start end selection value]} (destruct-key-down e)]
     (.. e preventDefault)
 
     (cond
-      ;; when close char, increment caret index without writing more
-      (some #(= % key lookbehind-char)
-            [")" "}" "\"" "]"]) (do (set-cursor-position target (inc start))
-                                    (rf/dispatch [::inline-search.events/close! uid]))
+      ;; close char (or repeated ") already sitting at the cursor: skip over
+      ;; it instead of writing a duplicate. No value change at all, so
+      ;; there's no controlled-value re-render to race against - safe to
+      ;; apply inline.
+      (= selection "") (do (set-cursor-position target (inc start))
+                           (rf/dispatch [::inline-search.events/close! uid]))
 
-      (= selection "") (let [new-idx (inc start)]
-                         (replace-selection-with (str key close-pair))
-                         (set-cursor-position target new-idx)
-                         (when (>= (count @read-value) 4)
-                           (let [four-char        (subs @read-value (dec start) (+ start 3))
-                                 double-brackets? (= "[[]]" four-char)
-                                 double-parens?   (= "(())" four-char)
-                                 type             (cond double-brackets? :page
-                                                        double-parens? :block)]
-                             (when type
-                               (rf/dispatch [::inline-search.events/set-type! uid type])
-                               ;; It's cleaner to explicitly set this to nil to avoid
-                               ;; seemingly nondeterministic behavior caused by a
-                               ;; previous value of :search/index
-                               (rf/dispatch [::inline-search.events/set-index! uid nil])
-                               (rf/dispatch [::inline-search.events/clear-results! uid])
-                               (rf/dispatch [::inline-search.events/clear-query! uid])))))
+      ;; selection active: wrap it in the pair instead of letting native
+      ;; typing delete it. Spliced through the same value the textarea's
+      ;; own controlled :value prop is driven from (not execCommand), so
+      ;; the eventual re-render just reasserts the value it's already
+      ;; showing - r/after-render runs the selection fix-up synchronously
+      ;; right after that render commits (Reagent's own "next commit"
+      ;; signal, the same guarantee React's useLayoutEffect gives - not a
+      ;; requestAnimationFrame guess at when paint happens), so there's no
+      ;; window for anything else to land in between.
+      (not= selection "") (let [surround-selection (surround selection key)
+                                new-value (str (subs value 0 start) surround-selection (subs value end))]
+                            (update-fn new-value)
+                            (r/after-render #(set-selection target (inc start) (inc end)))
+                            (when-let [type (double-pair-wrap-type new-value start end)]
+                              (rf/dispatch [::inline-search.events/set-type! uid type])
+                              (rf/dispatch [::inline-search.events/set-index! uid 0])
+                              (rf/dispatch [::inline-search.events/set-results!
+                                            uid
+                                            ((case type :page db/search-in-node-title :block db/search-in-block-content)
+                                             selection)])
+                              (rf/dispatch [::inline-search.events/set-query! uid selection]))))))
 
-      (not= selection "") (let [surround-selection (surround selection key)]
-                            (replace-selection-with surround-selection)
-                            (set-selection target (inc start) (inc end))
-                            (let [four-char        (str (subs @read-value (dec start) (inc start))
-                                                        (subs @read-value (+ end 1) (+ end 3)))
-                                  double-brackets? (= "[[]]" four-char)
-                                  double-parens?   (= "(())" four-char)
-                                  type             (cond double-brackets? :page
-                                                         double-parens? :block)
-                                  query-fn         (cond double-brackets? db/search-in-node-title
-                                                         double-parens? db/search-in-block-content)]
-                              (when type
-                                (rf/dispatch [::inline-search.events/set-type! uid type])
-                                (rf/dispatch [::inline-search.events/set-index! uid 0])
-                                (rf/dispatch [::inline-search.events/set-results! uid (query-fn selection)])
-                                (rf/dispatch [::inline-search.events/set-query! uid selection])))))))
+
+(defn auto-close-typed-pair!
+  "The follow-up half of intercept-pair-char?'s split: reacts to a plain,
+  already-completed native keystroke that just typed an unmatched opening
+  pair-char with the selection collapsed - e.g. either \"[\" of \"[[\" -
+  and splices in the matching close-char right after the cursor, leaving
+  the cursor exactly where native typing already put it.
+
+  This is what actually fixes the cursor bugs the old execCommand +
+  requestAnimationFrame code was chasing: the open-char itself is never
+  intercepted, so it goes through the browser's completely ordinary native
+  insertion (same as every other character - real undo/redo, real IME,
+  real cursor placement, no controlled-input race possible because nothing
+  about typing it is special). Only the close-char is state-driven, and
+  its cursor placement is applied via r/after-render - synchronous with
+  Reagent's own next commit, not a separate timer that can be outrun by
+  the next keystroke.
+
+  Scoped to genuine single-character typing via the DOM's own
+  e.nativeEvent.inputType (\"insertText\"), so paste and other
+  programmatic value changes never trigger this."
+  [e uid target value update-fn]
+  (when (and (= "insertText" (.. e -nativeEvent -inputType))
+             (= (.. target -selectionStart) (.. target -selectionEnd)))
+    (let [pos   (.. target -selectionStart)
+          typed (when (pos? pos) (subs value (dec pos) pos))
+          close (get PAIR-CHARS typed)]
+      (when close
+        (let [new-value (str (subs value 0 pos) close (subs value pos))]
+          (update-fn new-value)
+          (r/after-render #(set-selection target pos pos))
+          (when-let [type (double-pair-type new-value pos)]
+            (rf/dispatch [::inline-search.events/set-type! uid type])
+            ;; Explicitly nil, not left alone, to avoid seemingly
+            ;; nondeterministic behavior caused by a previous :search/index.
+            (rf/dispatch [::inline-search.events/set-index! uid nil])
+            (rf/dispatch [::inline-search.events/clear-results! uid])
+            (rf/dispatch [::inline-search.events/clear-query! uid])))))))
 
 
 ;; Backspace
@@ -963,7 +1033,7 @@
       (when (empty? @(rf/subscribe [::select-subs/items]))
         (cond
           (arrow-key-direction e)         (handle-arrow-key e uid state-hooks caret-position)
-          (pair-char? e)                  (handle-pair-char e uid state-hooks)
+          (intercept-pair-char? e)        (handle-pair-char e uid state-hooks)
           (= key-code KeyCodes.TAB)       (handle-tab e uid state-hooks)
           (= key-code KeyCodes.ENTER)     (handle-enter e uid state-hooks)
           (= key-code KeyCodes.BACKSPACE) (handle-backspace e uid state-hooks)
