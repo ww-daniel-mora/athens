@@ -40,11 +40,26 @@ const credentials = {
   'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
+// components/web.clj's wrap-anti-forgery-except-bearer requires this header
+// on every session-cookie route (even unauthenticated ones like login/
+// bootstrap), exempting only Authorization: Bearer requests - page.request
+// has no browser XHR to inherit it from, so it's set explicitly wherever a
+// POST targets the modern/current backend below (never the upstream one,
+// which predates this API entirely).
+const csrfHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+
+// Only ever called against the modern/current target (see boot's `modern`
+// flag) - upstream predates /api/v1 entirely, so these paths are never
+// used against it.
 async function ensureAuthenticated(page, baseUrl) {
-  const bootstrap = await page.request.post(new URL('/auth/bootstrap', baseUrl).toString(), { data: credentials });
+  const bootstrap = await page.request.post(new URL('/api/v1/auth/bootstrap', baseUrl).toString(), {
+    data: credentials,
+    headers: csrfHeaders,
+  });
   if (bootstrap.ok()) return;
-  const login = await page.request.post(new URL('/auth/login', baseUrl).toString(), {
+  const login = await page.request.post(new URL('/api/v1/auth/login', baseUrl).toString(), {
     data: { email: credentials.email, password: credentials.password },
+    headers: csrfHeaders,
   });
   if (!login.ok()) {
     throw new Error(`authentication setup failed: bootstrap=${bootstrap.status()} login=${login.status()}`);
@@ -785,10 +800,10 @@ async function navigationAndSettingsJourney(target) {
 async function modernContracts(target) {
   const health = await target.page.request.get(new URL('/health-check', target.baseUrl).toString());
   const metrics = await target.page.request.get(new URL('/metrics', target.baseUrl).toString());
-  const session = await target.page.request.get(new URL('/auth/session', target.baseUrl).toString());
+  const session = await target.page.request.get(new URL('/api/v1/auth/session', target.baseUrl).toString());
   const anonymous = await target.context.browser().newContext();
   const anonymousPage = await anonymous.newPage();
-  const anonymousSession = await anonymousPage.request.get(new URL('/auth/session', target.baseUrl).toString());
+  const anonymousSession = await anonymousPage.request.get(new URL('/api/v1/auth/session', target.baseUrl).toString());
   await anonymous.close();
   return {
     health: { status: health.status(), body: await health.text() },
@@ -804,19 +819,24 @@ async function modernContracts(target) {
 async function authAdminContracts(target) {
   const endpoint = pathName => new URL(pathName, target.baseUrl).toString();
   target.phase.value = 'auth/second-bootstrap';
-  const secondBootstrap = await target.page.request.post(endpoint('/auth/bootstrap'), { data: credentials });
+  const secondBootstrap = await target.page.request.post(endpoint('/api/v1/auth/bootstrap'), {
+    data: credentials,
+    headers: csrfHeaders,
+  });
 
   const loginContext = await target.context.browser().newContext();
   const loginPage = await loginContext.newPage();
-  const wrongLogin = await loginPage.request.post(endpoint('/auth/login'), {
+  const wrongLogin = await loginPage.request.post(endpoint('/api/v1/auth/login'), {
     data: { email: credentials.email, password: 'definitely-wrong' },
+    headers: csrfHeaders,
   });
-  const login = await loginPage.request.post(endpoint('/auth/login'), {
+  const login = await loginPage.request.post(endpoint('/api/v1/auth/login'), {
     data: { email: credentials.email, password: credentials.password },
+    headers: csrfHeaders,
   });
-  const loginSession = await loginPage.request.get(endpoint('/auth/session'));
-  const logout = await loginPage.request.post(endpoint('/auth/logout'));
-  const loggedOutSession = await loginPage.request.get(endpoint('/auth/session'));
+  const loginSession = await loginPage.request.get(endpoint('/api/v1/auth/session'));
+  const logout = await loginPage.request.post(endpoint('/api/v1/auth/logout'), { headers: csrfHeaders });
+  const loggedOutSession = await loginPage.request.get(endpoint('/api/v1/auth/session'));
   await loginContext.close();
 
   const member = {
@@ -825,66 +845,77 @@ async function authAdminContracts(target) {
     displayName: 'Behavior Member',
   };
   target.phase.value = 'auth/admin-invite';
-  const invite = await target.page.request.post(endpoint('/api/admin/invites/link'), {
+  const invite = await target.page.request.post(endpoint('/api/v1/admin/invites/link'), {
     data: { role: 'member' },
+    headers: csrfHeaders,
   });
   const inviteBody = await invite.json();
   const inviteToken = decodeURIComponent(inviteBody.url?.split('/').pop() || '');
-  const pendingInvitesResponse = await target.page.request.get(endpoint('/api/admin/users'));
+  const pendingInvitesResponse = await target.page.request.get(endpoint('/api/v1/admin/users'));
   const pendingInvites = await pendingInvitesResponse.json();
   const pendingInvite = pendingInvites.invites?.find(candidate =>
     candidate['invite/uid'] === inviteBody.invite?.['invite/uid']);
 
   const memberContext = await target.context.browser().newContext();
   const memberPage = await memberContext.newPage();
-  const completeInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
+  const completeInvite = await memberPage.request.post(endpoint('/api/v1/auth/complete-invite'), {
     data: {
       'invite-token': inviteToken,
       email: member.email,
       password: member.password,
       'display-name': member.displayName,
     },
+    headers: csrfHeaders,
   });
   const completedAccount = completeInvite.ok() ? await completeInvite.json() : {};
   const memberUid = completedAccount['user/uid'];
-  const reusedInvite = await memberPage.request.post(endpoint('/auth/complete-invite'), {
+  const reusedInvite = await memberPage.request.post(endpoint('/api/v1/auth/complete-invite'), {
     data: {
       'invite-token': inviteToken,
       email: 'different@example.com',
       password: member.password,
       'display-name': member.displayName,
     },
+    headers: csrfHeaders,
   });
-  const memberSession = await memberPage.request.get(endpoint('/auth/session'));
-  const memberAdminBefore = await memberPage.request.get(endpoint('/api/admin/users'));
+  const memberSession = await memberPage.request.get(endpoint('/api/v1/auth/session'));
+  const memberAdminBefore = await memberPage.request.get(endpoint('/api/v1/admin/users'));
   target.phase.value = 'auth/member-profile-directory-token';
-  const updateProfile = await memberPage.request.post(endpoint('/api/users/profile'), {
+  const updateProfile = await memberPage.request.post(endpoint('/api/v1/users/profile'), {
     data: { 'display-name': 'Behavior Member Updated' },
+    headers: csrfHeaders,
   });
-  const directory = await memberPage.request.get(endpoint('/api/users'));
-  const tokenCreated = await memberPage.request.post(endpoint('/api/tokens'), {
+  const directory = await memberPage.request.get(endpoint('/api/v1/users'));
+  const tokenCreated = await memberPage.request.post(endpoint('/api/v1/tokens'), {
     data: { 'display-name': 'Behavior automation' },
+    headers: csrfHeaders,
   });
   const tokenBody = tokenCreated.ok() ? await tokenCreated.json() : {};
   const tokenValue = tokenBody['token/value'];
   const tokenUid = tokenBody['token/uid'];
-  const tokensListed = await memberPage.request.get(endpoint('/api/tokens'));
-  const tokenRevoked = await memberPage.request.post(endpoint(`/api/tokens/${tokenUid}/revoke`));
+  const tokensListed = await memberPage.request.get(endpoint('/api/v1/tokens'));
+  const tokenRevoked = await memberPage.request.post(endpoint(`/api/v1/tokens/${tokenUid}/revoke`), {
+    headers: csrfHeaders,
+  });
   const revokedBearer = await memberPage.request.get(endpoint('/api/v1/pages'), {
     headers: { Authorization: `Bearer ${tokenValue}` },
   });
-  const liveTokenCreated = await memberPage.request.post(endpoint('/api/tokens'), {
+  const liveTokenCreated = await memberPage.request.post(endpoint('/api/v1/tokens'), {
     data: { 'display-name': 'Revocation check' },
+    headers: csrfHeaders,
   });
   const liveTokenBody = liveTokenCreated.ok() ? await liveTokenCreated.json() : {};
   target.phase.value = 'auth/admin-promote';
-  const promote = await target.page.request.post(endpoint(`/api/admin/users/${memberUid}/role`), {
+  const promote = await target.page.request.post(endpoint(`/api/v1/admin/users/${memberUid}/role`), {
     data: { role: 'admin' },
+    headers: csrfHeaders,
   });
-  const memberAdminAfter = await memberPage.request.get(endpoint('/api/admin/users'));
+  const memberAdminAfter = await memberPage.request.get(endpoint('/api/v1/admin/users'));
   target.phase.value = 'auth/admin-revoke';
-  const revoke = await target.page.request.post(endpoint(`/api/admin/users/${memberUid}/revoke`));
-  const revokedSession = await memberPage.request.get(endpoint('/auth/session'));
+  const revoke = await target.page.request.post(endpoint(`/api/v1/admin/users/${memberUid}/revoke`), {
+    headers: csrfHeaders,
+  });
+  const revokedSession = await memberPage.request.get(endpoint('/api/v1/auth/session'));
   const accountRevokedBearer = await memberPage.request.get(endpoint('/api/v1/pages'), {
     headers: { Authorization: `Bearer ${liveTokenBody['token/value']}` },
   });
@@ -1111,7 +1142,12 @@ try {
     && authAdmin.inviteStatus === 201
     && authAdmin.pendingInviteVisibleWithoutSecret
     && authAdmin.completeInviteStatus === 200
-    && authAdmin.reusedInviteStatus === 400
+    // RFC 9457 semantics now (docs/adr/0004): a consumed invite is a real
+    // conflict with existing state (:secure-store/error :invite-unavailable),
+    // not a validation error - 409, not the old flat 400 every admin-route
+    // error used to return regardless of category (see api-v1.problem's
+    // secure-store-error-status).
+    && authAdmin.reusedInviteStatus === 409
     && authAdmin.memberSessionStatus === 200
     && authAdmin.memberAdminBeforeStatus === 403
     && authAdmin.updateProfileStatus === 200

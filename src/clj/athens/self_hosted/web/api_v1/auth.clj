@@ -1,0 +1,130 @@
+(ns athens.self-hosted.web.api-v1.auth
+  "Session/bootstrap/login/logout/invite-completion under /api/v1 - the one
+  structural carve-out from dual-auth (docs/adr/0003): there's no
+  credential yet to be a PAT request, so these routes are session-cookie
+  only and never sit behind api-v1.actor/wrap-actor. CSRF still applies to
+  the unsafe ones - they're session-sourced by definition, so
+  components/web.clj's global wrap-anti-forgery-except-bearer gate covers
+  them the same as every other cookie route, with no special-casing here.
+
+  Calls straight into SecureStore/athens.self-hosted.auth's existing
+  domain functions - no authentication logic is duplicated, mirrors
+  web/auth.clj's behavior under the new root."
+  (:require
+    [athens.self-hosted.auth               :as auth]
+    [athens.self-hosted.secure-store       :as secure-store]
+    [athens.self-hosted.web.api-v1.problem :as problem]
+    [athens.self-hosted.web.api-v1.schema  :as v1-schema])
+  (:import
+    (clojure.lang ExceptionInfo)))
+
+
+(defn- login-response
+  [user]
+  {:status  200
+   :session (auth/session-for user)
+   :body    {:user/uid          (:user/uid user)
+             :user/display-name (:user/display-name user)
+             :user/role         (:user/role user)}})
+
+
+(defn- login-handler
+  [store]
+  (fn [{:keys [parameters]}]
+    (let [{:keys [email password]} (:body parameters)]
+      (if-let [user (secure-store/authenticate-password store email password)]
+        (login-response user)
+        (problem/unauthorized "Invalid email or password.")))))
+
+
+(defn- complete-invite-handler
+  [store]
+  (fn [{:keys [parameters]}]
+    (let [{:keys [invite-token email display-name password]} (:body parameters)]
+      (try
+        (login-response
+          (secure-store/consume-password-invite!
+            store invite-token {:email email :display-name display-name :password password}))
+        (catch ExceptionInfo ex
+          (or (problem/from-secure-store-exception ex) (throw ex)))))))
+
+
+(defn- session-handler
+  [store config]
+  (fn [{:keys [session]}]
+    (if-let [user (auth/active-session-user store session)]
+      {:status 200
+       :body   {:user/uid          (:user/uid user)
+                :user/display-name (:user/display-name user)
+                :user/role         (:user/role user)
+                :oidc-enabled?     (boolean (get-in config [:config :oidc]))}}
+      (-> (problem/unauthorized "Not logged in.")
+          (update :body assoc
+                  :bootstrap-available? (not (auth/any-users? store))
+                  :oidc-enabled?        (boolean (get-in config [:config :oidc])))))))
+
+
+(defn- logout-handler
+  [_request]
+  {:status 200 :session nil :body {:ok true}})
+
+
+(defn- expected-bootstrap-token
+  [config]
+  (or (-> config :config :bootstrap-token) auth/bootstrap-token))
+
+
+(defn- bootstrap-handler
+  [store config]
+  (fn [{:keys [parameters]}]
+    (let [{:keys [email password display-name bootstrap-token]} (:body parameters)]
+      (cond
+        (auth/any-users? store)
+        (problem/forbidden "An account already exists - bootstrap is only available on a fresh instance.")
+
+        (not (auth/constant-time-eq? bootstrap-token (expected-bootstrap-token config)))
+        (problem/forbidden "Invalid or missing bootstrap token - check the server logs (or CONFIG_EDN's :bootstrap-token, if set).")
+
+        :else
+        (try
+          (login-response
+            (secure-store/bootstrap-admin!
+              store {:email email :password password :display-name display-name}))
+          (catch ExceptionInfo ex
+            (or (problem/from-secure-store-exception ex) (throw ex))))))))
+
+
+(defn routes
+  [store config]
+  ["/auth"
+   ["/session"
+    {:get {:summary   "Who the current session belongs to, if any - and whether bootstrap/OIDC are available."
+           :responses {200 {:body v1-schema/session-response}
+                       401 {:body v1-schema/session-unauthenticated-response}}
+           :handler   (session-handler store config)}}]
+
+   ["/login"
+    {:post {:summary    "Authenticate with email/password, establishing a session."
+            :parameters {:body v1-schema/login-body}
+            :responses  {200 {:body v1-schema/session-account}
+                         401 {:body v1-schema/problem-response}}
+            :handler    (login-handler store)}}]
+
+   ["/logout"
+    {:post {:summary   "Clears the current session."
+            :responses {200 {:body [:map [:ok :boolean]]}}
+            :handler   logout-handler}}]
+
+   ["/bootstrap"
+    {:post {:summary    "One-time creation of the first (admin) account on a fresh instance - gated by a process-lifetime token surfaced only via server logs."
+            :parameters {:body v1-schema/bootstrap-body}
+            :responses  {200 {:body v1-schema/session-account}
+                         403 {:body v1-schema/problem-response}}
+            :handler    (bootstrap-handler store config)}}]
+
+   ["/complete-invite"
+    {:post {:summary    "Claims a pending invitation, setting a password and establishing a session."
+            :parameters {:body v1-schema/complete-invite-body}
+            :responses  {200 {:body v1-schema/session-account}
+                         400 {:body v1-schema/problem-response}}
+            :handler    (complete-invite-handler store)}}]])

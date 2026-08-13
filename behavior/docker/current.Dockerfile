@@ -16,9 +16,9 @@ RUN yarn components && npx shadow-cljs compile app
 
 ENV ATHENS_DEBUG=true
 # Pinned bootstrap-token - matches the one behavior/run-differential.mjs and
-# scripts/playwright-boot-check.mjs send, so /auth/bootstrap succeeds without
-# either script needing to scrape a randomly-generated one out of container
-# logs.
+# scripts/playwright-boot-check.mjs send, so POST /api/v1/auth/bootstrap
+# succeeds without either script needing to scrape a randomly-generated one
+# out of container logs.
 ENV CONFIG_EDN="{:http {:port 3000} :nrepl {:port 8300} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}"
 EXPOSE 3000
 CMD ["clojure", "-M:athens"]

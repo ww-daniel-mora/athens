@@ -10,15 +10,18 @@
   (:require
     [athens.common-db                  :as common-db]
     [athens.self-hosted.components.web :as web]
+    [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                      :as t :refer [deftest is testing]]
+    [cognitect.transit                 :as transit]
     [com.stuartsierra.component        :as component]
     [iapetos.collector.jvm             :as jvm]
     [iapetos.collector.ring            :as iapetos.ring]
     [iapetos.core                      :as prometheus])
   (:import
+    (java.io ByteArrayInputStream ByteArrayOutputStream)
     (java.net ConnectException Socket URI)
-    (java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers)
+    (java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers)
     (java.time Duration)))
 
 
@@ -84,6 +87,70 @@
     (catch ConnectException _ true)))
 
 
+(defn- post-request
+  "Content-Type defaults to application/json unless the caller's own
+   headers map supplies one (e.g. \"application/transit+json\") - never
+   both, Java's HttpRequest.Builder.header adds rather than replaces, so
+   setting the default unconditionally would send two Content-Type
+   headers whenever a caller wanted a different one."
+  [port path body & [headers]]
+  (let [content-type (get headers "Content-Type" "application/json")
+        builder  (-> (HttpRequest/newBuilder)
+                     (.uri (URI. (str "http://localhost:" port path)))
+                     (.timeout (Duration/ofSeconds 2))
+                     (.header "Content-Type" content-type)
+                     (.POST (HttpRequest$BodyPublishers/ofString body)))
+        _        (doseq [[k v] (dissoc headers "Content-Type")] (.header builder ^String k ^String v))
+        request  (.build builder)
+        response (.send http-client request (HttpResponse$BodyHandlers/ofString))]
+    {:status (.statusCode response) :body (.body response)}))
+
+
+(defn- transit-encode
+  [data]
+  (let [out (ByteArrayOutputStream.)]
+    (transit/write (transit/writer out :json) data)
+    (.toString out "UTF-8")))
+
+
+(defn- transit-decode
+  [s]
+  (transit/read (transit/reader (ByteArrayInputStream. (.getBytes ^String s "UTF-8")) :json)))
+
+
+(deftest ops-round-trips-over-transit-and-json
+  (testing "the same /api/v1/ops write succeeds whether the request/response
+            format is Transit (the real client format, ADR-0001) or plain
+            JSON (the always-available generic-tooling fallback) - both
+            already work via muuntaja's own default format list, nothing
+            new configured for this, just verified end to end over a real
+            socket rather than the unit-level direct handler calls in
+            api_v1_test.clj (which bypass wrap-format's actual encode/
+            decode entirely)"
+    (helpers/insert-account! *secure-store*
+                             {:uid "admin-uid" :email "admin-uid@example.com"
+                              :display-name "Admin" :role :admin})
+    (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {}))
+          server (test-webserver {:enabled? false :port 0 :token nil} 18394)]
+      (try
+        (testing "Transit-json request and response"
+          (let [op     {:op/type :page/new :op/atomic? true :op/args {:page/title "Via Transit"}}
+                result (post-request 18394 "/api/v1/ops" (transit-encode op)
+                                     {"Content-Type"  "application/transit+json"
+                                      "Accept"        "application/transit+json"
+                                      "Authorization" (str "Bearer " token)})]
+            (is (= 200 (:status result)))
+            (is (= :accepted (:event/status (transit-decode (:body result)))))))
+
+        (testing "plain JSON still works for reads - the generic-tooling fallback"
+          (let [result (get-request 18394 "/api/v1/pages"
+                                    {"Accept" "application/json"
+                                     "Authorization" (str "Bearer " token)})]
+            (is (= 200 (:status result)))
+            (is (re-find #"Via Transit" (:body result)))))
+        (finally (component/stop server))))))
+
+
 (deftest metrics-listener-off-by-default
   (testing "no listener at all on the metrics port when :metrics :enabled? is false -
             connection-refused, not just an unauthenticated 404 on an open port - and
@@ -125,3 +192,59 @@
     (let [handler (web/make-metrics-handler (test-registry) nil)]
       (is (= 404 (:status (handler {:request-method :get :uri "/" :headers {}}))))
       (is (= 405 (:status (handler {:request-method :post :uri "/metrics" :headers {}})))))))
+
+
+;; CSRF (wrap-anti-forgery-except-bearer) - real http-kit socket, same
+;; discipline as the metrics tests above: prove the gate is actually wired
+;; into make-handler, not just correct as isolated logic.
+
+
+(deftest csrf-blocks-session-post-without-header
+  (testing "a POST to a real session-cookie route with no X-Requested-With header
+            is rejected 403 before auth logic ever runs - wrong credentials would
+            normally 401, proving the CSRF gate fires first, not as a side effect
+            of the credentials being wrong"
+    (let [server (test-webserver {:enabled? false :port 0 :token nil} 18390)]
+      (try
+        (let [result (post-request 18390 "/api/v1/auth/login" "{\"email\":\"nobody@example.com\",\"password\":\"wrong\"}")]
+          (is (= 403 (:status result)))
+          (is (re-find #"CSRF" (:body result))))
+        (finally (component/stop server))))))
+
+
+(deftest csrf-allows-session-post-with-header
+  (testing "the same request WITH the header reaches real handler logic -
+            401 invalid-credentials, not 403 CSRF rejection, proving the header
+            requirement doesn't block legitimate unauthenticated flows like
+            login itself"
+    (let [server (test-webserver {:enabled? false :port 0 :token nil} 18391)]
+      (try
+        (let [result (post-request 18391 "/api/v1/auth/login"
+                                    "{\"email\":\"nobody@example.com\",\"password\":\"wrong\"}"
+                                    {"X-Requested-With" "XMLHttpRequest"})]
+          (is (= 401 (:status result)))
+          (is (re-find #"Invalid email or password" (:body result))))
+        (finally (component/stop server))))))
+
+
+(deftest csrf-unaffected-on-get
+  (testing "a GET is unaffected either way - anti-forgery only gates unsafe methods"
+    (let [server (test-webserver {:enabled? false :port 0 :token nil} 18392)]
+      (try
+        (is (not= 403 (:status (get-request 18392 "/api/v1/auth/session"))))
+        (finally (component/stop server))))))
+
+
+(deftest csrf-exempts-bearer-requests
+  (testing "a POST carrying an Authorization: Bearer header is exempt from the
+            CSRF gate entirely, with no X-Requested-With header needed - reaches
+            the route's own Bearer-auth check instead (401 invalid token, not
+            403 CSRF rejection), proving external /api/v1 callers aren't broken
+            by this gate"
+    (let [server (test-webserver {:enabled? false :port 0 :token nil} 18393)]
+      (try
+        (let [result (post-request 18393 "/api/v1/ops" "{}"
+                                    {"Authorization" "Bearer not-a-real-token"})]
+          (is (= 401 (:status result)))
+          (is (re-find #"Bearer token" (:body result))))
+        (finally (component/stop server))))))

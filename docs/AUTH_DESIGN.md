@@ -23,7 +23,7 @@ invitation claims, and token revocation combine authorization and mutation in
 one SQLite write transaction. The database enforces uniqueness, credential
 shape, status/timestamp agreement, foreign keys, and invitation shape.
 
-The first account is created through `POST /auth/bootstrap`, gated by the
+The first account is created through `POST /api/v1/auth/bootstrap`, gated by the
 process bootstrap token or configured `:bootstrap-token`. Bootstrap closes
 forever once any account exists. Accounts are tombstoned rather than deleted;
 UIDs are never reused. The final active administrator cannot be revoked or

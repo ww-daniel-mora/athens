@@ -34,8 +34,33 @@ any destructive operation.
 | D14 | Retry implementation | Use Resilience4j Retry with an explicit allow-list of transient SMTP/network failures, exponential backoff, jitter, maximum attempts, and total timeout. Do not recover from programming exceptions. |
 | D15 | Invitation lifetime | Invitations expire after seven days by default; the duration is configurable. Resend revokes any prior pending invitation for the same target. |
 | D16 | Account lifecycle | UIDs are immutable and never reused. Accounts are revoked, never deleted. The last active administrator cannot be revoked or demoted. |
-| D17 | Prototype data | No import, live migration, ledger rewrite, credential rotation, or compatibility path. No user or system has used this code outside testing. |
+| D17 | Prototype data | ~~No import, live migration, ledger rewrite, credential rotation, or compatibility path. No user or system has used this code outside testing.~~ **Corrected post-implementation — see addendum below.** |
 | D18 | Operations | One Athens instance owns the SQLite file. WAL and a busy timeout support normal concurrency. Initial backup is stop-then-copy; online backup and multi-replica operation are out of scope. |
+
+### Addendum: D17 correction
+
+D17's factual claim was wrong. This repo's own `MODERNIZATION_LEARNINGS.md`
+("Identity was bolted on...") documents a real live cutover of the identity
+work that preceded SecureStore: a real admin account was created, and "a
+real HTTP login against the live instance returned the correct admin
+identity." A post-implementation pressure test
+(`SECURE_STORE_PRESSURE_TEST_FINDINGS.md`) confirmed the pre-cutover Fluree
+ledger (`athens-data/fluree/`) was never reset or rewritten when SecureStore
+landed — it's the same ledger, still live, still containing that historical
+identity-migration data (including a password-hash-carrying
+`:user/complete-invite` event) in its durable history.
+
+The practical severity turned out lower than the wrong assumption might have
+implied: directly inspecting `athens-data/secure-store/athens.sqlite`
+confirmed SecureStore's `accounts` table started genuinely empty and was
+bootstrapped fresh on 2026-08-09, with no old credential carried forward and
+zero rows in `api_tokens`/`invites`. The historically-exposed password hash
+cannot be used to authenticate against the live system today. It remains a
+real concern only if the operator reused that same password when
+bootstrapping the new admin account, and as a general hygiene matter — the
+old ledger and its exported EDN artifacts still exist and should eventually
+be cleaned up (rewrite-and-replay or a full reset), independent of today's
+authentication risk.
 
 ## Target architecture
 

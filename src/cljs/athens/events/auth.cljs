@@ -118,7 +118,7 @@
 (rf/reg-event-fx
   :auth/check-session-then-boot
   (fn [_ [_ selected-db]]
-    {:http {:url        "/auth/session"
+    {:http {:url        "/api/v1/auth/session"
             :method     :get
             :opts       {:with-credentials? true}
             :on-success [:auth/session-checked selected-db]
@@ -180,7 +180,7 @@
   :auth/login!
   (fn [{:keys [db]} [_ email password]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/auth/login"
+     :http {:url        "/api/v1/auth/login"
             :method     :post
             :opts       {:with-credentials? true :json-params {:email email :password password}}
             :on-success [:auth/authenticated!]
@@ -193,7 +193,7 @@
   :auth/bootstrap!
   (fn [{:keys [db]} [_ email password display-name bootstrap-token]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/auth/bootstrap"
+     :http {:url        "/api/v1/auth/bootstrap"
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       {:email            email
@@ -210,7 +210,7 @@
   :auth/complete-invite!
   (fn [{:keys [db]} [_ token email password display-name]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/auth/complete-invite"
+     :http {:url        "/api/v1/auth/complete-invite"
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       {:invite-token token :email email
@@ -224,7 +224,7 @@
 (rf/reg-event-fx
   :auth/logout!
   (fn [_ _]
-    {:http {:url        "/auth/logout"
+    {:http {:url        "/api/v1/auth/logout"
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/logout-success]
@@ -246,7 +246,7 @@
   :auth/update-profile!
   (fn [{:keys [db]} [_ display-name]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/api/users/profile"
+     :http {:url        "/api/v1/users/profile"
             :method     :post
             :opts       {:with-credentials? true :json-params {:display-name display-name}}
             :on-success [:auth/profile-updated]
@@ -260,13 +260,14 @@
      :dispatch [:users/fetch-directory!]}))
 
 
-;; Shared failure handler for the forms above - the backend's error
-;; bodies are all {:error "..."}.
+;; Shared failure handler for the forms above - every /api/v1 error body is
+;; an RFC 9457 Problem Details map ({:type :title :status :detail ...}, see
+;; web/api_v1/problem.clj) - :detail is the human-readable one to surface.
 
 (rf/reg-event-db
   :auth/request-failed
   (fn [db [_ {:keys [body]}]]
-    (assoc db :auth/error (or (:error body) "Something went wrong."))))
+    (assoc db :auth/error (or (:detail body) "Something went wrong."))))
 
 
 ;; Admin actions
@@ -274,7 +275,7 @@
 (rf/reg-event-fx
   :auth/fetch-users!
   (fn [_ _]
-    {:http {:url        "/api/admin/users"
+    {:http {:url        "/api/v1/admin/users"
             :method     :get
             :opts       {:with-credentials? true}
             :on-success [:auth/users-fetched]
@@ -293,7 +294,7 @@
   :auth/invite!
   (fn [{:keys [db]} [_ kind email role]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/api/admin/invite"
+     :http {:url        "/api/v1/admin/invite"
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       (cond-> {:kind kind :role role}
@@ -323,7 +324,7 @@
   :auth/revoke-invite!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/admin/invites/" uid "/revoke")
+     :http {:url        (str "/api/v1/admin/invites/" uid "/revoke")
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
@@ -334,7 +335,7 @@
   :auth/resend-invite!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/admin/invites/" uid "/resend")
+     :http {:url        (str "/api/v1/admin/invites/" uid "/resend")
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
@@ -345,7 +346,7 @@
   :auth/update-role!
   (fn [{:keys [db]} [_ uid role]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/admin/users/" uid "/role")
+     :http {:url        (str "/api/v1/admin/users/" uid "/role")
             :method     :post
             :opts       {:with-credentials? true :json-params {:role role}}
             :on-success [:auth/fetch-users!]
@@ -356,7 +357,7 @@
   :auth/revoke!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/admin/users/" uid "/revoke")
+     :http {:url        (str "/api/v1/admin/users/" uid "/revoke")
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
@@ -370,7 +371,7 @@
 (rf/reg-event-fx
   :auth/fetch-tokens!
   (fn [_ _]
-    {:http {:url        "/api/tokens"
+    {:http {:url        "/api/v1/tokens"
             :method     :get
             :opts       {:with-credentials? true}
             :on-success [:auth/tokens-fetched]
@@ -387,7 +388,7 @@
   :auth/create-token!
   (fn [{:keys [db]} [_ display-name]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/api/tokens"
+     :http {:url        "/api/v1/tokens"
             :method     :post
             :opts       {:with-credentials? true :json-params {:display-name display-name}}
             :on-success [:auth/token-created]
@@ -411,7 +412,7 @@
   :auth/revoke-token!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/tokens/" uid "/revoke")
+     :http {:url        (str "/api/v1/tokens/" uid "/revoke")
             :method     :post
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-tokens!]

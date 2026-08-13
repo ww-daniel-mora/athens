@@ -44,6 +44,12 @@
       (let [http-fn (case method
                       :post http/post :get http/get
                       :put http/put :delete http/delete)
+            ;; Proves this came from same-origin JS, not a cross-site form
+            ;; POST - see components/web.clj's wrap-anti-forgery-except
+            ;; -bearer. Merged once, here, at the single choke point every
+            ;; state-changing call already funnels through - not at each
+            ;; of the many individual :http dispatch call sites.
+            opts    (update opts :headers merge {"X-Requested-With" "XMLHttpRequest"})
             res     (<! (http-fn url opts))
             {:keys [success body] :as all} res]
         (if success

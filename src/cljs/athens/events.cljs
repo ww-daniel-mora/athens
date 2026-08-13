@@ -1525,7 +1525,7 @@
   (fn [_ [_ items head tail callback]]
     (if-let [file (some-> (first (filter #(re-find image-mime-type-regex (.-type %)) items))
                           .getAsFile)]
-      {:http {:url        "/api/assets"
+      {:http {:url        "/api/v1/assets"
               :method     :post
               :opts       {:with-credentials? true :multipart-params [["file" file]]}
               :on-success [:paste-image/success head tail callback]
@@ -1539,7 +1539,7 @@
   :paste-image/success
   [(interceptors/sentry-span-no-new-tx "paste-image/success")]
   (fn [_ [_ head tail callback {:asset/keys [hash]}]]
-    (callback (str head "![](/api/assets/" hash ")" tail))
+    (callback (str head "![](/api/v1/assets/" hash ")" tail))
     {}))
 
 
@@ -1556,7 +1556,7 @@
   :upload-attachment
   [(interceptors/sentry-span-no-new-tx "upload-attachment")]
   (fn [_ [_ file target idx]]
-    {:http {:url        "/api/assets"
+    {:http {:url        "/api/v1/assets"
             :method     :post
             :opts       {:with-credentials? true :multipart-params [["file" file]]}
             :on-success [:upload-attachment/success target idx]
@@ -1577,8 +1577,8 @@
     (textarea-keydown/set-selection target idx idx)
     (textarea-keydown/replace-selection-with
       (if (string/starts-with? content-type "image/")
-        (str "![](/api/assets/" hash ")")
-        (str "[" filename "](/api/assets/" hash ")")))
+        (str "![](/api/v1/assets/" hash ")")
+        (str "[" filename "](/api/v1/assets/" hash ")")))
     {}))
 
 

@@ -7,21 +7,18 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.secure-store       :as secure-store-domain]
-    [athens.self-hosted.web.admin          :as web.admin]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
-    [athens.self-hosted.web.auth           :as web.auth]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
-    [athens.self-hosted.web.tokens         :as web.tokens]
-    [athens.self-hosted.web.users          :as web.users]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [datascript.core                       :as d]
     [iapetos.collector.ring                :as iapetos.ring]
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
+    [ring.middleware.anti-forgery          :as anti-forgery]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
     [ring.middleware.session               :as ring.session]
@@ -201,6 +198,51 @@
       (assoc-in response [:headers "Cache-Control"] "no-cache"))))
 
 
+(def csrf-safe-header
+  "Any non-blank value on this header proves the request came from
+  same-origin JS (a cross-site form POST - the actual CSRF attack vector -
+  cannot set custom headers), so ring-anti-forgery's :safe-header mode
+  accepts it in place of a server-issued token. See CSRF_PROTECTION_PLAN.md
+  for why :safe-header, not the synchronizer-token pattern, is the right
+  fit for this same-origin SPA+API."
+  "X-Requested-With")
+
+
+(defn- bearer-request?
+  [request]
+  (some-> ^String (get-in request [:headers "authorization"])
+          (.startsWith "Bearer ")))
+
+
+(defn wrap-anti-forgery-except-bearer
+  "CSRF protection for every session-cookie-authenticated route. Bearer
+  -token requests (PATs, via /api/v1) are structurally exempt, not merely
+  configured that way: a cross-site page can forge a cookie-carrying
+  request (the actual attack this middleware exists to stop) because
+  cookies are attached ambiently by the browser, but it has no way to
+  read or attach another user's Authorization header, since browsers
+  never attach Authorization ambiently the way they do cookies or cached
+  Basic-Auth credentials. This exemption is correct from day one - see
+  the /grill-with-docs session recorded in docs/adr/0003 - not a gap
+  patched in after the fact, so it's applied by never routing a Bearer
+  request through the anti-forgery check at all, rather than adding a
+  bypass condition inside it."
+  [handler]
+  (let [protected (anti-forgery/wrap-anti-forgery
+                    handler
+                    {:safe-header    csrf-safe-header
+                     ;; Plain map, no manual Content-Type - matches every
+                     ;; other error response in this codebase (e.g.
+                     ;; api-v1's wrap-bearer-auth), letting the global
+                     ;; wrap-format encode/negotiate it like anything else.
+                     :error-response {:status 403
+                                      :body   {:error "Missing or invalid CSRF header."}}})]
+    (fn [request]
+      (if (bearer-request? request)
+        (handler request)
+        (protected request)))))
+
+
 (compojure/defroutes web-client
                      (-> (compojure/GET "/" [] (ring.response/resource-response "public/index.html"))
                          (ring.resource/wrap-resource "public")
@@ -215,7 +257,7 @@
   (wrap-instrumentation) stays on the main handler below, since RED
   metrics for the app's own traffic are worth collecting regardless of
   whether the scrape endpoint is enabled at all. Bearer-auth-gated when
-  `token` is non-nil, reusing web.auth/constant-time-eq? rather than a
+  `token` is non-nil, reusing auth/constant-time-eq? rather than a
   second timing-safe-comparison implementation."
   [registry token]
   (let [not-found (fn [_request] {:status 404 :body "Not found"})
@@ -225,7 +267,7 @@
         (let [auth-header (get-in request [:headers "authorization"])
               provided    (when (and auth-header (.startsWith ^String auth-header "Bearer "))
                             (subs auth-header 7))]
-          (if (web.auth/constant-time-eq? provided token)
+          (if (auth/constant-time-eq? provided token)
             (exposed request)
             {:status 401 :body {:error "A valid Bearer token is required (Authorization: Bearer <token>)."}})))
       exposed)))
@@ -242,41 +284,38 @@
   excluding from whatever fronts the main port. Also wrapped with
   ring.middleware.session (in-memory store - sessions don't survive a
   restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
-  /auth/login and /auth/complete-invite can establish an identity later
-  requests, and the WS handshake (see make-websocket-handler), can read
-  via (:session request), and (when :oidc is configured) with wrap-oidc,
-  which needs both wrap-params (parses the ?code=/?state= callback query
-  string) and wrap-session (persists OAuth2/PKCE state across the
-  redirect) to have already run - both are applied outside/after it here.
-  Also wrapped with muuntaja's wrap-format (JSON/EDN :body-params
-  decoding), applied exactly once, here, rather than locally by each
-  route group: muuntaja's decoder reads the request :body stream eagerly,
-  and compojure/routes tries every route group in sequence via `some`
-  regardless of whether it ends up matching, so a route group wrapping
-  itself locally would silently exhaust the body before it ever reached
-  a later group's own decode attempt. api-v1/make-handler (a
-  reitit.ring/ring-handler, not a compojure route group) composes into
-  this same fallthrough chain with no special wrapping - it returns nil
-  for anything outside /api/v1, exactly like a non-matching compojure
-  group would, and its own coercion reads from the :body-params this
-  same global wrap-format already decoded, not a second body-read.
-  The configured AssetStore (see web.assets/make-store) is constructed
-  once here and threaded into both web.assets' own routes and api-v1's
-  GraphApi, so :asset/create's existence guard (graph_api.clj) and actual
-  upload/serving share the exact same store instance."
+  POST /api/v1/auth/login and /complete-invite can establish an identity
+  later requests, and the WS handshake (see make-websocket-handler), can
+  read via (:session request), and (when :oidc is configured) with
+  wrap-oidc, which needs both wrap-params (parses the ?code=/?state=
+  callback query string) and wrap-session (persists OAuth2/PKCE state
+  across the redirect) to have already run - both are applied
+  outside/after it here. Also wrapped with muuntaja's wrap-format
+  (JSON/Transit/EDN :body-params decoding), applied exactly once, here.
+  api-v1/make-handler (a reitit.ring/ring-handler - the only route
+  surface left on this port now, every domain having moved there, see
+  its own namespace docstring) composes into the fallthrough chain
+  alongside web-client/health-check/oidc/WS with no special wrapping -
+  it returns nil for anything outside /api/v1, and its own coercion
+  reads from the :body-params this same global wrap-format already
+  decoded, not a second body-read. The configured AssetStore (see
+  web.assets/make-store) is constructed once here and threaded into
+  api-v1's assets routes AND its GraphApi, so :asset/create's existence
+  guard (graph_api.clj) and actual upload/serving share the exact same
+  store instance. wrap-anti-forgery-except-bearer sits inside
+  wrap-session's scope (needs :session already populated - see its own
+  docstring for why the Bearer exemption is structural, not configured)
+  and outside wrap-format (its 403 body is a plain map, encoded by
+  wrap-format like every other error response)."
   [datascript fluree config metrics oidc secure-store invitation-mailer]
   (let [asset-store (web.assets/make-store (-> config :config :assets))]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript fluree config secure-store)
-                          (web.auth/make-routes secure-store config)
-                          (web.admin/make-routes secure-store invitation-mailer)
-                          (web.users/make-routes secure-store)
-                          (web.tokens/make-routes secure-store)
-                          (web.assets/make-routes datascript fluree config asset-store secure-store)
                           (web.oidc/make-routes secure-store config oidc)
                           (make-ws-route datascript fluree config secure-store)
-                          (api-v1/make-handler datascript fluree config asset-store secure-store))
+                          (api-v1/make-handler datascript fluree config asset-store secure-store invitation-mailer))
         (web.oidc/wrap-oidc oidc)
+        wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         muuntaja.mw/wrap-format
         ring.params/wrap-params
@@ -304,7 +343,7 @@
         ;; already makes this log line redundant.
         (when (and (not (auth/any-users? secure-store))
                    (not (-> config :config :bootstrap-token)))
-          (log/warn "No accounts exist yet. To create the first (admin) account, POST /auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
+          (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
                        (http/run-server (make-handler datascript fluree config metrics oidc secure-store invitation-mailer)
                                         (-> config :config :http)))

@@ -36,18 +36,28 @@ const e2eCredentials = {
   password: 'e2e-test-password-not-for-real-use',
   'display-name': 'E2E Test',
   // Matches scripts/isolated-backend.sh's pinned CONFIG_EDN :bootstrap-token -
-  // without this, /auth/bootstrap always 403s (missing/invalid token, see
-  // web/auth.clj's bootstrap-handler), never reaching the any-users? check
-  // this comment used to (incorrectly) assume was the only gate.
+  // without this, /api/v1/auth/bootstrap always 403s (missing/invalid
+  // token, see web/api_v1/auth.clj's bootstrap-handler), never reaching
+  // the any-users? check this comment used to (incorrectly) assume was
+  // the only gate.
   'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
+// components/web.clj's wrap-anti-forgery-except-bearer requires this header
+// on every session-cookie route, even unauthenticated ones like login/
+// bootstrap - page.request has no browser XHR to inherit it from.
+const csrfHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+
 async function ensureLoggedIn(page) {
-  const bootstrapRes = await page.request.post(new URL('/auth/bootstrap', url).toString(), { data: e2eCredentials });
+  const bootstrapRes = await page.request.post(new URL('/api/v1/auth/bootstrap', url).toString(), {
+    data: e2eCredentials,
+    headers: csrfHeaders,
+  });
   if (bootstrapRes.ok()) return;
   // 403 means an account already exists on this backend (e.g. a prior run) - log in instead.
-  const loginRes = await page.request.post(new URL('/auth/login', url).toString(), {
+  const loginRes = await page.request.post(new URL('/api/v1/auth/login', url).toString(), {
     data: { email: e2eCredentials.email, password: e2eCredentials.password },
+    headers: csrfHeaders,
   });
   if (!loginRes.ok()) {
     throw new Error(`login setup failed: bootstrap ${bootstrapRes.status()}, login ${loginRes.status()}`);

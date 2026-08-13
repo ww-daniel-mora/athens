@@ -9,7 +9,9 @@
   Lives in this low-level namespace so every transport shares one identity
   resolution rule without depending on route handlers."
   (:require
-    [athens.self-hosted.secure-store :as secure-store]))
+    [athens.self-hosted.secure-store :as secure-store])
+  (:import
+    (java.security MessageDigest)))
 
 
 (defn session-for
@@ -35,7 +37,7 @@
 (defn any-users?
   "Whether any account has ever existed - true forever after the first one
   is created, even if every account since has been revoked. Gates both
-  web/auth.clj's bootstrap-handler (which does nothing at all once this
+  web.api-v1.auth's bootstrap-handler (which does nothing at all once this
   is true) and whether bootstrap-token is worth logging (see its
   docstring) at WebServer startup."
   [store]
@@ -53,6 +55,16 @@
   (secure-store/active-api-token-account store raw-token))
 
 
+(defn constant-time-eq?
+  "Timing-safe string comparison - shared by every Bearer-token-style gate
+  that isn't already a hashed SecureStore lookup: the metrics listener's
+  optional token (components/web.clj) and POST /api/v1/auth/bootstrap's
+  own token (web.api-v1.auth)."
+  [a b]
+  (and (string? a) (string? b)
+       (MessageDigest/isEqual (.getBytes ^String a) (.getBytes ^String b))))
+
+
 (defonce
   ^{:doc "A random, process-lifetime token gating POST /auth/bootstrap -
   matches Pi-hole's Docker first-run pattern (docs.pi-hole.net/docker/
@@ -68,7 +80,7 @@
   credential and so has to persist - once any-users? is true this token
   is permanently irrelevant regardless of its value. An operator can
   override this default with an explicit, known value via CONFIG_EDN's
-  :bootstrap-token (see web/auth.clj's expected-bootstrap-token) for
+  :bootstrap-token (see web.api-v1.auth's expected-bootstrap-token) for
   non-interactive/infra-as-code first-run setups, mirroring Pi-hole's
   FTLCONF_webserver_api_password env var escape hatch from having to
   scrape logs at all."}

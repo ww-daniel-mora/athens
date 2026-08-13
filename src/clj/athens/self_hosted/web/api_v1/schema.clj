@@ -9,16 +9,18 @@
   than redeclared - that endpoint's entire reason for existing is
   accepting the *same* op vocabulary the WS protocol already speaks, so
   reusing its schema isn't a shortcut, it's the point (see the plan's
-  'single vocabulary, two transports' framing).
+  'single vocabulary, two transports' framing). Its response shape keeps
+  its own :event/status convention (docs/adr/0002) rather than RFC 9457 -
+  ops-response types that convention precisely, it doesn't replace it.
 
-  Response shapes for the read endpoints are left loose ([:map] with an
-  open, `any?`-valued rest) rather than exhaustively modeling the
-  recursive internal-representation tree shape - that's a real,
-  arbitrarily-nested structure (see common-db/get-internal-
-  representation), and a fully precise malli schema for it is a
-  separate, self-contained piece of work, not a blocker for a working
-  OpenAPI spec and working request-side validation, which is what this
-  phase is about."
+  Every other response is real and specific, not `any?` - see
+  docs/adr/0003's 'real schema now' decision. `document` mirrors
+  common-db/get-internal-representation's actual pull+postprocess
+  pipeline field-for-field (block-document-pull-vector,
+  node-document-pull-vector, add-property-map) rather than an
+  approximation - :block/uid/:block/open? are genuinely optional because
+  get-internal-representation's own remove-ks-on-match strips them in a
+  documented case, not because this schema is hedging."
   (:require
     [athens.common-events.graph.schema :as graph-schema]))
 
@@ -27,16 +29,244 @@
   "Reused, not redeclared - see namespace docstring."
   graph-schema/atomic-op)
 
+
+(def ops-response
+  "Mirrors common-events/build-event-accepted and build-event-rejected
+  exactly - the two shapes exec! ever actually returns. :event/id is a
+  real java.util.UUID (common.utils/gen-event-id is random-uuid), not a
+  string - confirmed directly, not assumed, after an initial :string
+  guess 500'd on real accepted-response coercion."
+  [:or
+   [:map
+    [:event/id uuid?]
+    [:event/status [:= :accepted]]]
+   [:map
+    [:event/id uuid?]
+    [:event/status [:= :rejected]]
+    [:reject/reason :string]
+    [:reject/data [:maybe :map]]]])
+
+
+(def problem-response
+  "RFC 9457 Problem Details - see api-v1.problem and docs/adr/0004.
+  :instance is optional; most /api/v1 errors don't need a per-occurrence
+  reference."
+  [:map
+   [:type :string]
+   [:title :string]
+   [:status :int]
+   [:detail :string]
+   [:instance {:optional true} :string]])
+
+
+;; Retained as an alias during the expand phase - some not-yet-migrated
+;; call sites still return the older {:error string} shape. Remove once
+;; every /api/v1 error response has moved to problem-response (tracked in
+;; the unified-API plan's later tickets).
 (def error-response
   [:map [:error :string]])
+
+
+(def account
+  "The safe subset of a SecureStore account api-v1.actor/public-account
+  ever attaches to a request or returns in a response - mirrors
+  public-account-keys field-for-field (kept as a separate declaration,
+  not a shared reference, so this namespace stays a pure data namespace
+  with no dependency on auth/secure-store)."
+  [:map
+   [:user/uid :string]
+   [:user/email :string]
+   [:user/display-name :string]
+   [:user/role [:enum :admin :member]]
+   [:user/status [:enum :invited :active :revoked]]
+   [:user/auth-method [:enum :password :oidc]]
+   [:user/created-at {:optional true} :string]
+   [:user/updated-at {:optional true} :string]
+   [:user/revoked-at {:optional true} [:maybe :string]]])
+
 
 (def uid-path
   [:map [:uid :string]])
 
+
 (def title-path
   [:map [:title :string]])
 
+
 (def document
-  "Loose shape for an internal-representation page/block document - see
-  this namespace's docstring for why it isn't fully typed yet."
-  [:map-of :keyword :any])
+  "Recursive internal-representation page/block document - see this
+  namespace's docstring. :block/children/:block/properties values are
+  themselves documents (properties keyed by property-page title string,
+  per common-db/add-property-map)."
+  [:schema
+   {:registry
+    {::document
+     [:map {:closed false}
+      [:block/uid {:optional true} :string]
+      [:block/string {:optional true} :string]
+      [:block/open? {:optional true} :boolean]
+      [:page/title {:optional true} :string]
+      [:block/children {:optional true} [:vector [:ref ::document]]]
+      [:block/properties {:optional true} [:map-of :string [:ref ::document]]]]}}
+   ::document])
+
+
+(def token-create-body
+  [:map [:display-name {:optional true} [:maybe :string]]])
+
+
+(def token-created
+  "The one-time response - :token/value is never returned again by any
+  other endpoint, matching secure-store/create-api-token!'s own contract."
+  [:map
+   [:token/uid :string]
+   [:token/prefix :string]
+   [:token/value :string]])
+
+
+(def token
+  [:map
+   [:api-token/uid :string]
+   [:api-token/prefix :string]
+   [:api-token/display-name [:maybe :string]]
+   [:api-token/status [:enum :active :revoked]]
+   [:api-token/created-at :string]
+   [:api-token/revoked-at [:maybe :string]]])
+
+
+(def session-account
+  "The deliberately narrow subset of an account login/session responses
+  expose - just enough to render the signed-in UI chrome (name, role) -
+  not the full `account` shape (email, status, auth-method, timestamps)
+  those callers have no need for. Mirrors web/auth.clj's login-response
+  field-for-field."
+  [:map
+   [:user/uid :string]
+   [:user/display-name :string]
+   [:user/role [:enum :admin :member]]])
+
+
+(def session-response
+  "GET /auth/session's 200 body - session-account plus whether OIDC is
+  configured, so the login screen knows whether to offer it."
+  (into session-account [[:oidc-enabled? :boolean]]))
+
+
+(def session-unauthenticated-response
+  "GET /auth/session's 401 body - a real RFC 9457 problem, with two
+  extension members (RFC 9457 explicitly allows these) the login screen
+  needs to decide what to render: whether bootstrap is still available on
+  a fresh instance, and whether to offer an OIDC login button."
+  (into problem-response [[:bootstrap-available? :boolean] [:oidc-enabled? :boolean]]))
+
+
+(def login-body
+  [:map [:email :string] [:password :string]])
+
+
+(def bootstrap-body
+  [:map
+   [:email :string]
+   [:password :string]
+   [:display-name :string]
+   [:bootstrap-token {:optional true} [:maybe :string]]])
+
+
+(def complete-invite-body
+  [:map
+   [:invite-token :string]
+   [:email :string]
+   [:display-name :string]
+   [:password :string]])
+
+
+(def invite
+  "Mirrors secure_store.clj's private ->invite field-for-field - already a
+  safe shape (no token_hash, that never leaves the SQL layer at all), not
+  a filtered subset the way `account` is of the raw accounts row."
+  [:map
+   [:invite/uid :string]
+   [:invite/reserved-user-uid [:maybe :string]]
+   [:invite/kind [:enum :link :email]]
+   [:invite/email [:maybe :string]]
+   [:invite/role [:enum :admin :member]]
+   [:invite/inviter-user-uid :string]
+   [:invite/created-at :string]
+   [:invite/expires-at :string]
+   [:invite/consumed-at [:maybe :string]]
+   [:invite/revoked-at [:maybe :string]]
+   [:invite/email-delivery-status [:maybe [:enum :pending :sent :failed]]]
+   [:invite/email-delivery-attempts [:maybe :int]]
+   [:invite/email-delivered-at [:maybe :string]]
+   [:invite/email-failed-at [:maybe :string]]
+   [:invite/email-last-error-code [:maybe :string]]])
+
+
+(def invite-created
+  "201 body for every invite-creation route - :url is only present for
+  link invites (the one-time raw secret, embedded in a URL the admin
+  copies and shares themselves); email invites are delivered directly and
+  never return the raw token over HTTP at all."
+  [:map
+   [:invite invite]
+   [:url {:optional true} :string]])
+
+
+(def invite-create-body
+  "kind/role stay :string, not [:enum ...] - the handler does its own
+  keyword conversion (kind) and defers to secure-store's own require-role
+  (role), matching web/admin.clj's exact tolerance rather than risking a
+  mismatch with reitit/malli's request-side keyword coercion behavior."
+  [:map
+   [:kind :string]
+   [:role :string]
+   [:email {:optional true} [:maybe :string]]])
+
+
+(def link-invite-body
+  [:map [:role :string]])
+
+
+(def email-invite-body
+  [:map [:email :string] [:role :string]])
+
+
+(def role-body
+  [:map [:role :string]])
+
+
+(def directory-entry
+  "The deliberately narrow shape secure-store/list-directory returns -
+  just enough to render @mentions/assignee pickers, never email/status/
+  auth-method (that's the admin listing's job, api-v1.admin/routes)."
+  [:map
+   [:user/uid :string]
+   [:user/display-name :string]])
+
+
+(def profile-update-body
+  [:map [:display-name :string]])
+
+
+(def asset-created
+  [:map
+   [:asset/hash :string]
+   [:asset/filename :string]
+   [:asset/content-type :string]
+   [:asset/size :int]])
+
+
+(def hash-path
+  [:map [:hash :string]])
+
+
+(def page-summary
+  "The lighter shape GET /pages actually returns (common-db/get-all-pages,
+  all-pages-pull-vector) - a raw pull, not get-internal-representation, so
+  :node/title (not renamed to :page/title) and no :block/children."
+  [:map
+   [:block/uid :string]
+   [:node/title :string]
+   [:block/create {:optional true} [:map [:event/time [:map [:time/ts :int]]]]]
+   [:block/edits {:optional true} [:vector [:map [:event/time [:map [:time/ts :int]]]]]]
+   [:block/_refs {:optional true} [:vector [:map [:db/id :int]]]]])

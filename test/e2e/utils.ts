@@ -105,31 +105,42 @@ export const unindentLastBlock = async (page: Page) => {
 // :auth/check-session-then-boot before :remote/connect!, so without this
 // the nav never appears and every spec times out on waitForBoot. This is
 // test setup, not the thing under test, so it goes through the API
-// (POST /auth/bootstrap on a fresh backend, or /auth/login once an
-// earlier spec in the same run has already bootstrapped it - the whole
-// suite shares one backend process, see playwright.config.ts's webServer)
-// rather than driving the login form's UI.
+// (POST /api/v1/auth/bootstrap on a fresh backend, or /api/v1/auth/login
+// once an earlier spec in the same run has already bootstrapped it - the
+// whole suite shares one backend process, see playwright.config.ts's
+// webServer) rather than driving the login form's UI.
 const e2eCredentials = {
     email: 'e2e@athens.test',
     password: 'e2e-test-password-not-for-real-use',
     'display-name': 'E2E Test',
     // Matches package.json's client:e2e:server pinned CONFIG_EDN
-    // :bootstrap-token - without this, /auth/bootstrap always 403s
-    // (missing/invalid token, see web/auth.clj's bootstrap-handler),
+    // :bootstrap-token - without this, /api/v1/auth/bootstrap always 403s
+    // (missing/invalid token, see web/api_v1/auth.clj's bootstrap-handler),
     // never reaching the "already bootstrapped" case this file's own
     // comment below describes.
     'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
+// components/web.clj's wrap-anti-forgery-except-bearer requires this
+// header on every session-cookie route (even unauthenticated ones like
+// login/bootstrap - see athens.events.auth's effects.cljs equivalent),
+// exempting only Authorization: Bearer requests. page.request has no
+// browser XHR to inherit this from, so it's set explicitly here.
+const csrfHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+
 const ensureLoggedIn = async (page: Page) => {
-    const bootstrapRes = await page.request.post('/auth/bootstrap', { data: e2eCredentials });
+    const bootstrapRes = await page.request.post('/api/v1/auth/bootstrap', {
+        data: e2eCredentials,
+        headers: csrfHeaders,
+    });
     if (bootstrapRes.ok()) {
         return;
     }
     // 403 here means an earlier spec already bootstrapped this backend
     // instance - log in with the same credentials instead.
-    const loginRes = await page.request.post('/auth/login', {
+    const loginRes = await page.request.post('/api/v1/auth/login', {
         data: { email: e2eCredentials.email, password: e2eCredentials.password },
+        headers: csrfHeaders,
     });
     if (!loginRes.ok()) {
         throw new Error(`e2e login setup failed: bootstrap ${bootstrapRes.status()}, login ${loginRes.status()}`);

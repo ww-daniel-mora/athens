@@ -85,7 +85,7 @@
   static, nothing touches the db until a handler actually runs), so a
   nil :conn is a safe throwaway argument purely for enumeration."
   []
-  (let [router (api-v1/make-router {:conn nil} nil {:config {:in-memory? true}} nil nil)]
+  (let [router (api-v1/make-router {:conn nil} nil {:config {:in-memory? true}} nil nil nil)]
     (vec
       (for [[path route-data] (r/routes router)
             method             reitit-http-methods
