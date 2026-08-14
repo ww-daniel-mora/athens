@@ -12,6 +12,7 @@
   web/auth.clj's behavior under the new root."
   (:require
     [athens.self-hosted.auth               :as auth]
+    [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema])
@@ -33,8 +34,10 @@
   (fn [{:keys [parameters]}]
     (let [{:keys [email password]} (:body parameters)]
       (if-let [user (secure-store/authenticate-password store email password)]
-        (login-response user)
-        (problem/unauthorized "Invalid email or password.")))))
+        (do (metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome "success"})
+            (login-response user))
+        (do (metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome "failure"})
+            (problem/unauthorized "Invalid email or password."))))))
 
 
 (defn- complete-invite-handler

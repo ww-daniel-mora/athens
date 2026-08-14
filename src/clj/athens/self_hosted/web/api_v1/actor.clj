@@ -9,7 +9,8 @@
   every non-graph domain too - authenticates through this one function,
   not a locally hand-copied wrap-require-user."
   (:require
-    [athens.self-hosted.auth :as auth]))
+    [athens.self-hosted.auth               :as auth]
+    [athens.self-hosted.components.metrics :as metrics]))
 
 
 (def public-account-keys
@@ -53,7 +54,10 @@
   SecureStore row (see public-account)."
   [handler secure-store]
   (fn [request]
-    (if-let [account (resolve-actor secure-store request)]
-      (handler (assoc request :actor (public-account account)))
-      {:status 401
-       :body   {:error "A valid session or Bearer token is required."}})))
+    (let [path (if (bearer-token request) "pat" "session")]
+      (if-let [account (resolve-actor secure-store request)]
+        (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
+            (handler (assoc request :actor (public-account account))))
+        (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "failure"})
+            {:status 401
+             :body   {:error "A valid session or Bearer token is required."}})))))

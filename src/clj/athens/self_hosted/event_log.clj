@@ -2,6 +2,7 @@
   (:require
     [athens.async :as athens.async]
     [athens.athens-datoms :as datoms]
+    [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.event-log-migrations :as event-log-migrations]
     [athens.self-hosted.fluree.utils :as fu]
     [clojure.core.async :as async]
@@ -140,8 +141,12 @@
        (let [conn                (-> fluree :conn-atom deref)
              ledger              (fluree-comp->ledger fluree)
              ch                  (fdb/transact-async conn ledger [(serialize id data)])
+             start-ns            (System/nanoTime)
              {:keys [status block]
-              :as   r}           (async/<!! (athens.async/with-timeout ch timeout :timed-out))]
+              :as   r}           (async/<!! (athens.async/with-timeout ch timeout :timed-out))
+             _                   (metrics/observe! :athens/fluree-operation-duration-seconds
+                                                    {:op "add-event"}
+                                                    (/ (- (System/nanoTime) start-ns) 1e9))]
          (cond
            ;; NB: payloads that are too large will time out without an error message.
            ;; The ledger will show `[server-loop] WARN - Max payload length 4m, get: 100000150`.
@@ -149,6 +154,7 @@
            (let [s (str "fluree connection timeout on " id " " retries-left " retries left")
                  current-retry (- 4 retries-left)
                  exponential-backoff (* current-retry current-retry backoff)]
+             (metrics/inc! :athens/fluree-write-retries-total)
              (log/warn s "backing off" backoff "ms")
              (async/<!! (async/timeout exponential-backoff))
              (log/warn s "reconnecting")

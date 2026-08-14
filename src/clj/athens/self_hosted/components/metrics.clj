@@ -3,6 +3,7 @@
   design and the staged implementation plan this component is part of."
   (:require
     [athens.common.logging      :as log]
+    [athens.self-hosted.version :as version]
     [com.stuartsierra.component :as component]
     [iapetos.collector.jvm      :as jvm]
     [iapetos.collector.ring     :as ring]
@@ -50,44 +51,41 @@
                             {:description "Invitation email delivery outcomes by non-sensitive transport classification"
                              :labels      [:status :error]})
         (prometheus/counter :athens/invitation-email-retries-total
-                            {:description "Retry attempts for classified transient invitation email failures"}))))
-
-
-(defrecord Metrics
-  [registry]
-
-  component/Lifecycle
-
-  (start
-    [component]
-    (log/info "Starting metrics component")
-    (let [r (build-registry)]
-      (reset! registry-atom r)
-      (assoc component :registry r)))
-
-
-  (stop
-    [component]
-    (log/info "Stopping metrics component")
-    (reset! registry-atom nil)
-    (assoc component :registry nil)))
-
-
-(defn new-metrics
-  []
-  (map->Metrics {}))
+                            {:description "Retry attempts for classified transient invitation email failures"})
+        (prometheus/counter :athens/pages-created-total
+                            {:description "Pages created, derived from accepted single-writer events"})
+        (prometheus/counter :athens/blocks-created-total
+                            {:description "Blocks created, derived from accepted single-writer events"})
+        (prometheus/counter :athens/refs-created-total
+                            {:description "Page-link/hashtag/block-ref references added, derived from accepted single-writer events"})
+        (prometheus/counter :athens/auth-outcomes-total
+                            {:description "Authentication outcomes, by credential path and result - never by identity"
+                             :labels      [:path :outcome]})
+        (prometheus/gauge :athens/build-info
+                          {:description "Static build metadata, value is always 1 - read the version label"
+                           :labels      [:version]}))))
 
 
 ;; Nil-safe recording helpers - the registry is nil whenever the :metrics
 ;; component isn't running (e.g. most unit tests never boot the full
 ;; component system), so every call site needs this check; centralizing it
 ;; here means call sites just call e.g. (metrics/inc! :athens/foo-total).
+;; Defined before the Metrics component below since its own start uses
+;; gauge-set! to record build info.
 
 (defn inc!
   ([metric-key] (inc! metric-key nil))
   ([metric-key labels]
    (when-let [r @registry-atom]
-     (prometheus/inc (if labels (r metric-key labels) (r metric-key))))))
+     (prometheus/inc (if labels (r metric-key labels) (r metric-key)))))
+  ;; The 2-arity collector-first form above always increments by 1 -
+  ;; iapetos's own inc dispatch only accepts an explicit amount through its
+  ;; registry-based (not already-fetched-collector) arities, so this one
+  ;; goes through the registry directly rather than pre-fetching the
+  ;; collector like the arities above do.
+  ([metric-key labels amount]
+   (when-let [r @registry-atom]
+     (prometheus/inc r metric-key (or labels {}) amount))))
 
 
 (defn observe!
@@ -102,3 +100,29 @@
   ([metric-key labels value]
    (when-let [r @registry-atom]
      (prometheus/set (if labels (r metric-key labels) (r metric-key)) value))))
+
+
+(defrecord Metrics
+  [registry]
+
+  component/Lifecycle
+
+  (start
+    [component]
+    (log/info "Starting metrics component")
+    (let [r (build-registry)]
+      (reset! registry-atom r)
+      (gauge-set! :athens/build-info {:version (version/current)} 1)
+      (assoc component :registry r)))
+
+
+  (stop
+    [component]
+    (log/info "Stopping metrics component")
+    (reset! registry-atom nil)
+    (assoc component :registry nil)))
+
+
+(defn new-metrics
+  []
+  (map->Metrics {}))

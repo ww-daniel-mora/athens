@@ -235,7 +235,12 @@
                                         "Not authorized to modify this"
                                         {:auth-error :not-authorized})
     (locking single-writer-guard
-      (let [start-ns (System/nanoTime)]
+      (let [start-ns  (System/nanoTime)
+            ;; structural-diff needs the PRE-transaction db to compute
+            ;; old-vs-new links - captured here, before resolve-transact!
+            ;; mutates conn, or every diff comes out empty (old-links and
+            ;; new-links would both reflect the already-applied new state).
+            pre-tx-db @conn]
         (try
           (when-not (-> config :config :in-memory?)
             (event-log/add-event! fluree id event))
@@ -245,6 +250,17 @@
               (log/info "Persisted DataScript db as of event id" id)))
           (metrics/inc! :athens/event-processed-total {:status "accepted"})
           (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
+          ;; Reuses the exact functions the old, now-deleted client-side
+          ;; PostHog reporting code used for the same computation - the
+          ;; signal moves server-side (derived from the actually-accepted
+          ;; op, not a client's own guess at what it sent), it isn't
+          ;; reinvented.
+          (let [new-pages  (count (graph-ops/ops->new-page-titles op))
+                new-blocks (count (graph-ops/ops->new-block-uids op))
+                [_removed added] (graph-ops/structural-diff pre-tx-db op)]
+            (when (pos? new-pages) (metrics/inc! :athens/pages-created-total nil new-pages))
+            (when (pos? new-blocks) (metrics/inc! :athens/blocks-created-total nil new-blocks))
+            (when (pos? (count added)) (metrics/inc! :athens/refs-created-total nil (count added))))
           (common-events/build-event-accepted id)
           (catch ExceptionInfo ex
             (let [err-msg   (ex-message ex)
