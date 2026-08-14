@@ -285,8 +285,8 @@
 
         (testing "revoking via session, then the token itself stops authenticating"
           (is (= 200 (:status
-                       (request! handler :post
-                                (str "/api/v1/tokens/" (:token/uid token) "/revoke")
+                       (request! handler :delete
+                                (str "/api/v1/tokens/" (:token/uid token))
                                 {:session session}))))
           (is (nil? (secure-store/active-api-token-account *secure-store* (:token/value token)))))))))
 
@@ -302,8 +302,8 @@
           _member-tok (new-token! conn "member-uid" :member)
           owned       (secure-store/create-api-token! *secure-store* "admin-uid" {})]
       (is (= 404 (:status
-                   (request! handler :post
-                            (str "/api/v1/tokens/" (:token/uid owned) "/revoke")
+                   (request! handler :delete
+                            (str "/api/v1/tokens/" (:token/uid owned))
                             {:session {:user/uid "member-uid"}}))))
       (is (some? (secure-store/active-api-token-account *secure-store* (:token/value owned)))))))
 
@@ -422,9 +422,12 @@
 
 
 (deftest v1-admin-link-and-email-invitations-have-distinct-secret-surfaces
-  (testing "mirrors web/admin.clj's own coverage: link creation returns its
-            raw URL exactly on creation, email creation sends the token but
-            never returns it or its URL"
+  (testing "POST /api/v1/admin/invites dispatches on :kind - the one
+            canonical invite-creation route (docs/adr/0005, the old direct
+            /invites/link and /invites/email bypass routes were removed,
+            not just renamed). Link creation returns its raw URL exactly
+            on creation; email creation sends the token but never returns
+            it or its URL; an unrecognized :kind is a 400."
     (let [conn       (common-db/create-conn)
           admin-tok  (new-token! conn "admin-uid" :admin)
           delivered  (atom nil)
@@ -435,33 +438,23 @@
           handler    (api-v1/make-handler {:conn conn} nil in-memory-config
                                           (test-asset-store) *secure-store* mailer)]
       (testing "link creation"
-        (let [response (request! handler :post "/api/v1/admin/invites/link"
-                                 {:token admin-tok :body-params {:role "member"}})]
+        (let [response (request! handler :post "/api/v1/admin/invites"
+                                 {:token admin-tok :body-params {:kind "link" :role "member"}})]
           (is (= 201 (:status response)))
           (is (re-find #"athens_inv_" (get-in response [:body :url])))))
       (testing "email creation"
-        (let [response (request! handler :post "/api/v1/admin/invites/email"
+        (let [response (request! handler :post "/api/v1/admin/invites"
                                  {:token admin-tok
-                                  :body-params {:email "invitee@example.com" :role "member"}})
+                                  :body-params {:kind "email" :email "invitee@example.com" :role "member"}})
               rendered (pr-str response)]
           (is (= 201 (:status response)))
           (is (.startsWith ^String (:raw-token @delivered) "athens_inv_"))
           (is (not (re-find (re-pattern (:raw-token @delivered)) rendered)))
           (is (not (contains? (:body response) :url)))
-          (is (= :sent (get-in response [:body :invite :invite/email-delivery-status]))))))))
-
-
-(deftest v1-admin-invite-dispatch-covers-both-kinds
-  (testing "POST /api/v1/admin/invite dispatches on :kind - the same two
-            outcomes as hitting /invites/link or /invites/email directly"
-    (let [conn      (common-db/create-conn)
-          admin-tok (new-token! conn "admin-uid" :admin)
-          handler   (api-v1/make-handler {:conn conn} nil in-memory-config
-                                         (test-asset-store) *secure-store* (fake-mailer (fn [_ _] {:attempts 1})))]
-      (is (= 201 (:status (request! handler :post "/api/v1/admin/invite"
-                                    {:token admin-tok :body-params {:kind "link" :role "member"}}))))
-      (is (= 400 (:status (request! handler :post "/api/v1/admin/invite"
-                                    {:token admin-tok :body-params {:kind "not-a-kind" :role "member"}})))))))
+          (is (= :sent (get-in response [:body :invite :invite/email-delivery-status])))))
+      (testing "unrecognized kind"
+        (is (= 400 (:status (request! handler :post "/api/v1/admin/invites"
+                                      {:token admin-tok :body-params {:kind "not-a-kind" :role "member"}}))))))))
 
 
 (deftest v1-admin-expected-delivery-failure-revokes-without-revealing-the-secret
@@ -477,8 +470,8 @@
                                        :error-code :network-transient}))))
         handler   (api-v1/make-handler {:conn conn} nil in-memory-config
                                        (test-asset-store) *secure-store* mailer)
-        response  (request! handler :post "/api/v1/admin/invites/email"
-                            {:token admin-tok :body-params {:email "failed@example.com" :role "member"}})
+        response  (request! handler :post "/api/v1/admin/invites"
+                            {:token admin-tok :body-params {:kind "email" :email "failed@example.com" :role "member"}})
         invites   (secure-store/list-invites *secure-store* "admin-uid")
         failed    (some #(when (= "failed@example.com" (:invite/email %)) %) invites)]
     (is (= 503 (:status response)))
@@ -488,8 +481,9 @@
 
 
 (deftest v1-admin-role-and-revoke-round-trip
-  (testing "promote/demote and revoke, mirroring web/admin.clj's own
-            SecureStore-backed behavior, returned through the safe
+  (testing "promote/demote (PATCH) and revoke (DELETE) on the account's one
+            canonical location (docs/adr/0005), mirroring web/admin.clj's
+            former SecureStore-backed behavior, returned through the safe
             api-v1.actor/public-account projection (no password-hash/oidc
             fields leaked)"
     (let [conn       (common-db/create-conn)
@@ -498,13 +492,13 @@
           handler    (api-v1/make-handler {:conn conn} nil in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (testing "promote"
-        (let [result (request! handler :post "/api/v1/admin/users/member-uid/role"
+        (let [result (request! handler :patch "/api/v1/users/member-uid"
                                {:token admin-tok :body-params {:role "admin"}})]
           (is (= 200 (:status result)))
           (is (= :admin (get-in result [:body :user :user/role])))
           (is (not (contains? (get-in result [:body :user]) :user/password-hash)))))
       (testing "revoke"
-        (let [result (request! handler :post "/api/v1/admin/users/member-uid/revoke" {:token admin-tok})]
+        (let [result (request! handler :delete "/api/v1/users/member-uid" {:token admin-tok})]
           (is (= 200 (:status result)))
           (is (= :revoked (get-in result [:body :user :user/status])))))
       (testing "the revoked account's own token stops authenticating"
@@ -516,9 +510,29 @@
         admin-tok (new-token! conn "admin-uid" :admin)
         handler   (api-v1/make-handler {:conn conn} nil in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
-    (is (= 409 (:status (request! handler :post "/api/v1/admin/users/admin-uid/role"
+    (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                   {:token admin-tok :body-params {:role "member"}}))))
-    (is (= 409 (:status (request! handler :post "/api/v1/admin/users/admin-uid/revoke" {:token admin-tok}))))))
+    (is (= 409 (:status (request! handler :delete "/api/v1/users/admin-uid" {:token admin-tok}))))))
+
+
+(deftest v1-users-account-update-non-admin-cannot-touch-another-account
+  (testing "PATCH /users/:uid takes an arbitrary target uid, unlike the old
+            self-only POST /users/profile - a non-admin naming a uid other
+            than their own must be rejected, not silently succeed
+            (docs/adr/0005's one new authorization check)"
+    (let [conn        (common-db/create-conn)
+          _admin-tok  (new-token! conn "admin-uid" :admin)
+          member-tok  (new-token! conn "member-uid" :member)
+          _other-tok  (new-token! conn "other-uid" :member)
+          handler     (api-v1/make-handler {:conn conn} nil in-memory-config
+                                           (test-asset-store) *secure-store* (disabled-mailer))]
+      (is (= 403 (:status (request! handler :patch "/api/v1/users/other-uid"
+                                    {:token member-tok :body-params {:display-name "Hijacked"}}))))
+      (is (= 403 (:status (request! handler :patch "/api/v1/users/member-uid"
+                                    {:token member-tok :body-params {:role "admin"}}))))
+      (testing "but a member can still update their own display-name"
+        (is (= 200 (:status (request! handler :patch "/api/v1/users/member-uid"
+                                      {:token member-tok :body-params {:display-name "Me"}}))))))))
 
 
 (deftest v1-users-directory-is-not-admin-only
@@ -542,10 +556,10 @@
         handler    (api-v1/make-handler {:conn conn} nil in-memory-config
                                         (test-asset-store) *secure-store* (disabled-mailer))
         member-tok (new-token! conn "member-uid" :member)
-        result     (request! handler :post "/api/v1/users/profile"
+        result     (request! handler :patch "/api/v1/users/member-uid"
                              {:token member-tok :body-params {:display-name "New Name"}})]
     (is (= 200 (:status result)))
-    (is (= "New Name" (get-in result [:body :user/display-name])))
+    (is (= "New Name" (get-in result [:body :user :user/display-name])))
     (is (= "New Name"
            (:user/display-name
              (some #(when (= "member-uid" (:user/uid %)) %)
@@ -557,7 +571,7 @@
         handler    (api-v1/make-handler {:conn conn} nil in-memory-config
                                         (test-asset-store) *secure-store* (disabled-mailer))
         member-tok (new-token! conn "member-uid" :member)
-        result     (request! handler :post "/api/v1/users/profile"
+        result     (request! handler :patch "/api/v1/users/member-uid"
                              {:token member-tok :body-params {:display-name "  "}})]
     (is (= 400 (:status result)))
     (is (= "urn:athens:problem:invalid-display-name" (get-in result [:body :type])))))

@@ -1,14 +1,17 @@
 (ns athens.self-hosted.web.api-v1.admin
-  "Admin account/invitation management under /api/v1 - session or PAT
-  Bearer, either way (docs/adr/0003). No route-level admin check is
+  "Admin account listing/invitation management under /api/v1 - session or
+  PAT Bearer, either way (docs/adr/0003). Account mutation (role/revoke)
+  lives in api-v1.users instead - the account resource has one canonical
+  location, PATCH/DELETE /users/:uid (docs/adr/0005), used by both
+  self-service and admin actions. No route-level admin check is
   duplicated here: every SecureStore call below (list-accounts,
-  update-role!, create-link-invite!, etc) already calls its own
-  require-admin! against the LIVE actor-uid inside its own transaction,
-  the same 'ownership scoped in the domain layer, not check-then-act'
-  discipline api-v1.tokens already follows - a non-admin actor gets a
-  real 403 (:secure-store/error :admin-required, mapped by
-  api-v1.problem) from the first domain call, not a route-level gate
-  guessing at the same answer ahead of time."
+  create-link-invite!, etc) already calls its own require-admin! against
+  the LIVE actor-uid inside its own transaction, the same 'ownership
+  scoped in the domain layer, not check-then-act' discipline api-v1.tokens
+  already follows - a non-admin actor gets a real 403
+  (:secure-store/error :admin-required, mapped by api-v1.problem) from
+  the first domain call, not a route-level gate guessing at the same
+  answer ahead of time."
   (:require
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.secure-store                 :as secure-store]
@@ -102,31 +105,6 @@
         (problem/validation-failed "Invitation kind must be link or email.")))))
 
 
-(defn- update-role-handler
-  [store]
-  (fn [{:keys [actor parameters]}]
-    (try
-      {:status 200
-       :body   {:user (actor/public-account
-                        (secure-store/update-role!
-                          store (:user/uid actor)
-                          (get-in parameters [:path :uid])
-                          (get-in parameters [:body :role])))}}
-      (catch ExceptionInfo ex
-        (or (expected-error-response ex) (throw ex))))))
-
-
-(defn- revoke-account-handler
-  [store]
-  (fn [{:keys [actor parameters]}]
-    (try
-      {:status 200
-       :body   {:user (actor/public-account
-                        (secure-store/revoke-account! store (:user/uid actor) (get-in parameters [:path :uid])))}}
-      (catch ExceptionInfo ex
-        (or (expected-error-response ex) (throw ex))))))
-
-
 (defn- revoke-invite-handler
   [store]
   (fn [{:keys [actor parameters]}]
@@ -159,61 +137,27 @@
                        403 {:body v1-schema/problem-response}}
            :handler   (list-handler store)}}]
 
-   ["/invite"
-    {:post {:summary    "Creates a link or email invitation, dispatching on :kind."
+   ["/invites"
+    {:post {:summary    "Creates a link or email invitation, dispatching on :kind - the one canonical way to create an invite (docs/adr/0005)."
             :parameters {:body v1-schema/invite-create-body}
             :responses  {201 {:body v1-schema/invite-created}
                          400 {:body v1-schema/problem-response}
                          403 {:body v1-schema/problem-response}}
             :handler    (invite-handler store invitation-mailer)}}]
 
-   ["/invites/link"
-    {:post {:summary    "Creates a link invitation directly, bypassing /invite's :kind dispatch."
-            :parameters {:body v1-schema/link-invite-body}
-            :responses  {201 {:body v1-schema/invite-created}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (create-link-invite-handler store invitation-mailer)}}]
-
-   ["/invites/email"
-    {:post {:summary    "Creates and sends an email invitation directly, bypassing /invite's :kind dispatch."
-            :parameters {:body v1-schema/email-invite-body}
-            :responses  {201 {:body v1-schema/invite-created}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}
-                         503 {:body v1-schema/problem-response}}
-            :handler    (create-email-invite-handler store invitation-mailer)}}]
-
-   ["/invites/:uid/revoke"
-    {:post {:summary    "Revokes a pending invitation."
-            :parameters {:path v1-schema/uid-path}
-            :responses  {200 {:body [:map [:invite v1-schema/invite]]}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (revoke-invite-handler store)}}]
+   ["/invites/:uid"
+    {:delete {:summary    "Revokes a pending invitation."
+              :parameters {:path v1-schema/uid-path}
+              :responses  {200 {:body [:map [:invite v1-schema/invite]]}
+                           400 {:body v1-schema/problem-response}
+                           403 {:body v1-schema/problem-response}}
+              :handler    (revoke-invite-handler store)}}]
 
    ["/invites/:uid/resend"
-    {:post {:summary    "Revokes and recreates a pending email invitation, resending it."
+    {:post {:summary    "Revokes and recreates a pending email invitation, resending it - kept as an action route (docs/adr/0005): it's a compound revoke+recreate, not a single-resource update."
             :parameters {:path v1-schema/uid-path}
             :responses  {201 {:body v1-schema/invite-created}
                          400 {:body v1-schema/problem-response}
                          403 {:body v1-schema/problem-response}
                          503 {:body v1-schema/problem-response}}
-            :handler    (resend-invite-handler store invitation-mailer)}}]
-
-   ["/users/:uid/role"
-    {:post {:summary    "Promotes or demotes an account."
-            :parameters {:path v1-schema/uid-path
-                         :body v1-schema/role-body}
-            :responses  {200 {:body [:map [:user v1-schema/account]]}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (update-role-handler store)}}]
-
-   ["/users/:uid/revoke"
-    {:post {:summary    "Revokes an account and every one of its API tokens."
-            :parameters {:path v1-schema/uid-path}
-            :responses  {200 {:body [:map [:user v1-schema/account]]}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (revoke-account-handler store)}}]])
+            :handler    (resend-invite-handler store invitation-mailer)}}]])

@@ -43,7 +43,8 @@
     (go
       (let [http-fn (case method
                       :post http/post :get http/get
-                      :put http/put :delete http/delete)
+                      :put http/put :delete http/delete
+                      :patch http/patch)
             ;; Proves this came from same-origin JS, not a cross-site form
             ;; POST - see components/web.clj's wrap-anti-forgery-except
             ;; -bearer. Merged once, here, at the single choke point every

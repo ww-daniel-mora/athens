@@ -61,8 +61,8 @@
         :get  {:summary   "List the caller's own tokens - never the raw value, only prefix/status/display-name."
                :responses {200 {:body [:map [:tokens [:vector v1-schema/token]]]}}
                :handler   (list-handler store)}}]
-   ["/:uid/revoke" {:post {:summary    "Revoke one of the caller's own tokens. Irreversible."
-                           :parameters {:path v1-schema/uid-path}
-                           :responses  {200 {:body [:map [:ok :boolean]]}
-                                        404 {:body v1-schema/problem-response}}
-                           :handler    (revoke-handler store)}}]])
+   ["/:uid" {:delete {:summary    "Revoke one of the caller's own tokens. Irreversible."
+                      :parameters {:path v1-schema/uid-path}
+                      :responses  {200 {:body [:map [:ok :boolean]]}
+                                   404 {:body v1-schema/problem-response}}
+                      :handler    (revoke-handler store)}}]])

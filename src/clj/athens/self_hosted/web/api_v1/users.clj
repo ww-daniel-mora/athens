@@ -1,14 +1,20 @@
 (ns athens.self-hosted.web.api-v1.users
   "The authenticated, non-sensitive account directory (uid/display-name
   only - no email/status/auth-method, deliberately narrower than the
-  admin listing) and own-profile update under /api/v1 - session or PAT
-  Bearer, either way (docs/adr/0003). No extra check here: wrap-actor
-  already guarantees an active account before a request ever reaches
-  this namespace, and secure-store/list-directory and update-profile!
-  each re-verify that live against the actor-uid inside their own
-  transaction anyway - matches web/users.clj's exact capability."
+  admin listing), and the account resource itself - update/revoke - under
+  /api/v1 (docs/adr/0005, one canonical location per resource). Session
+  or PAT Bearer, either way (docs/adr/0003). Every mutation still calls
+  straight into SecureStore's existing transactional domain functions -
+  update-profile!/update-role!/revoke-account! - each already re-checking
+  authorization live against the actor-uid inside its own transaction.
+  The one check that's new here rather than inherited from those
+  functions: PATCH /:uid takes an arbitrary target uid (unlike the old
+  self-only POST /profile), so a non-admin naming someone else's uid for
+  a display-name change is rejected before any domain call - see
+  update-account-handler."
   (:require
     [athens.self-hosted.secure-store       :as secure-store]
+    [athens.self-hosted.web.api-v1.actor   :as actor]
     [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema])
   (:import
@@ -22,15 +28,39 @@
      :body   {:users (secure-store/list-directory store (:user/uid actor))}}))
 
 
-(defn- update-profile-handler
+(defn- update-account-handler
+  [store]
+  (fn [{:keys [actor parameters]}]
+    (let [target-uid   (get-in parameters [:path :uid])
+          {:keys [display-name role]} (:body parameters)
+          self?        (= target-uid (:user/uid actor))
+          admin?       (= :admin (:user/role actor))]
+      (cond
+        (and (some? display-name) (not (or self? admin?)))
+        (problem/forbidden "You can only update your own display name.")
+
+        (and (some? role) (not admin?))
+        (problem/forbidden "Only an administrator can change roles.")
+
+        :else
+        (try
+          (when display-name
+            (secure-store/update-profile! store target-uid {:display-name display-name}))
+          (let [account (if role
+                          (secure-store/update-role! store (:user/uid actor) target-uid role)
+                          (secure-store/account-by-uid store target-uid))]
+            {:status 200 :body {:user (actor/public-account account)}})
+          (catch ExceptionInfo ex
+            (or (problem/from-secure-store-exception ex) (throw ex))))))))
+
+
+(defn- revoke-handler
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      (let [account (secure-store/update-profile! store (:user/uid actor) (:body parameters))]
-        {:status 200
-         :body   {:user/uid          (:user/uid account)
-                  :user/display-name (:user/display-name account)
-                  :user/role         (:user/role account)}})
+      {:status 200
+       :body   {:user (actor/public-account
+                         (secure-store/revoke-account! store (:user/uid actor) (get-in parameters [:path :uid])))}}
       (catch ExceptionInfo ex
         (or (problem/from-secure-store-exception ex) (throw ex))))))
 
@@ -42,9 +72,17 @@
               :responses {200 {:body [:map [:users [:vector v1-schema/directory-entry]]]}}
               :handler   (list-directory-handler store)}}]
 
-   ["/profile"
-    {:post {:summary    "Updates the caller's own display name."
-            :parameters {:body v1-schema/profile-update-body}
-            :responses  {200 {:body v1-schema/session-account}
-                         400 {:body v1-schema/problem-response}}
-            :handler    (update-profile-handler store)}}]])
+   ["/:uid"
+    {:patch  {:summary    "Updates display-name and/or role. Any account may set its own display-name; changing role, or anyone else's display-name, requires admin."
+              :parameters {:path v1-schema/uid-path
+                           :body v1-schema/account-update-body}
+              :responses  {200 {:body [:map [:user v1-schema/account]]}
+                           400 {:body v1-schema/problem-response}
+                           403 {:body v1-schema/problem-response}}
+              :handler    (update-account-handler store)}
+     :delete {:summary    "Revokes an account and every one of its API tokens. Admin only."
+              :parameters {:path v1-schema/uid-path}
+              :responses  {200 {:body [:map [:user v1-schema/account]]}
+                           400 {:body v1-schema/problem-response}
+                           403 {:body v1-schema/problem-response}}
+              :handler    (revoke-handler store)}}]])

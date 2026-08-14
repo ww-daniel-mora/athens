@@ -227,18 +227,6 @@
    [:email {:optional true} [:maybe :string]]])
 
 
-(def link-invite-body
-  [:map [:role :string]])
-
-
-(def email-invite-body
-  [:map [:email :string] [:role :string]])
-
-
-(def role-body
-  [:map [:role :string]])
-
-
 (def directory-entry
   "The deliberately narrow shape secure-store/list-directory returns -
   just enough to render @mentions/assignee pickers, never email/status/
@@ -248,8 +236,15 @@
    [:user/display-name :string]])
 
 
-(def profile-update-body
-  [:map [:display-name :string]])
+(def account-update-body
+  "PATCH /users/:uid body - display-name and/or role, at least one
+  expected but not Malli-enforced (an empty patch is a harmless no-op).
+  role stays :string, not [:enum ...] - same tolerance as
+  invite-create-body: secure-store's own require-role does the real
+  validation, not reitit/malli coercion."
+  [:map
+   [:display-name {:optional true} :string]
+   [:role {:optional true} :string]])
 
 
 (def asset-created

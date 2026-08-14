@@ -95,7 +95,7 @@
             handler - not just trusted because the registry says so"
     (let [handler (test-handler)]
       (doseq [{:keys [method path auth] :as entry} (auth-surface/load-allowlist)
-              :when (and (#{:get :post} method) (not= :none auth))]
+              :when (and (#{:get :post :put :patch :delete} method) (not= :none auth))]
         (testing (str (name method) " " path " (" auth ")")
           (let [{:keys [status]} (unauthenticated-request handler entry)]
             (is (contains? #{401 403} status)

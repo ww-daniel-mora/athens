@@ -254,8 +254,8 @@
   :auth/update-profile!
   (fn [{:keys [db]} [_ display-name]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/api/v1/users/profile"
-            :method     :post
+     :http {:url        (str "/api/v1/users/" (:user/uid (:auth/current-user db)))
+            :method     :patch
             :opts       {:with-credentials? true :json-params {:display-name display-name}}
             :on-success [:auth/profile-updated]
             :on-failure [:auth/request-failed]}}))
@@ -263,7 +263,7 @@
 
 (rf/reg-event-fx
   :auth/profile-updated
-  (fn [{:keys [db]} [_ user]]
+  (fn [{:keys [db]} [_ {:keys [user]}]]
     {:db       (assoc db :auth/current-user (keywordize-user user))
      :dispatch [:users/fetch-directory!]}))
 
@@ -302,7 +302,7 @@
   :auth/invite!
   (fn [{:keys [db]} [_ kind email role]]
     {:db   (dissoc db :auth/error)
-     :http {:url        "/api/v1/admin/invite"
+     :http {:url        "/api/v1/admin/invites"
             :method     :post
             :opts       {:with-credentials? true
                          :json-params       (cond-> {:kind kind :role role}
@@ -332,8 +332,8 @@
   :auth/revoke-invite!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/v1/admin/invites/" uid "/revoke")
-            :method     :post
+     :http {:url        (str "/api/v1/admin/invites/" uid)
+            :method     :delete
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
             :on-failure [:auth/request-failed]}}))
@@ -354,8 +354,8 @@
   :auth/update-role!
   (fn [{:keys [db]} [_ uid role]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/v1/admin/users/" uid "/role")
-            :method     :post
+     :http {:url        (str "/api/v1/users/" uid)
+            :method     :patch
             :opts       {:with-credentials? true :json-params {:role role}}
             :on-success [:auth/fetch-users!]
             :on-failure [:auth/request-failed]}}))
@@ -365,8 +365,8 @@
   :auth/revoke!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/v1/admin/users/" uid "/revoke")
-            :method     :post
+     :http {:url        (str "/api/v1/users/" uid)
+            :method     :delete
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
             :on-failure [:auth/request-failed]}}))
@@ -420,8 +420,8 @@
   :auth/revoke-token!
   (fn [{:keys [db]} [_ uid]]
     {:db   (dissoc db :auth/error)
-     :http {:url        (str "/api/v1/tokens/" uid "/revoke")
-            :method     :post
+     :http {:url        (str "/api/v1/tokens/" uid)
+            :method     :delete
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-tokens!]
             :on-failure [:auth/request-failed]}}))
