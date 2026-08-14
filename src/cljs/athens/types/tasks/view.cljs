@@ -297,13 +297,7 @@
                  :cursor            "alias"
                  :onClick           (fn [e]
                                       (.. e stopPropagation)
-                                      (let [shift? (.-shiftKey e)]
-                                        (rf/dispatch [:reporting/navigation {:source :pr-task-ref
-                                                                             :target :task
-                                                                             :pane   (if shift?
-                                                                                       :right-pane
-                                                                                       :main-pane)}])
-                                        (router/navigate-uid ref-uid e)))}
+                                      (router/navigate-uid ref-uid e))}
       [parser/parse-and-render title]]]))
 
 

@@ -9,9 +9,12 @@
   },
   "scripts": {
     "postinstall": "patch-package",
+    "prepare": "husky",
     "// repo scripts": "",
-    "update:dry": "standard-version --dry-run -p --releaseCommitMessageFormat v{{currentTag}}",
-    "update": "standard-version -p --releaseCommitMessageFormat v{{currentTag}}",
+    "update:dry": "standard-version --dry-run --prerelease beta --releaseCommitMessageFormat v{{currentTag}}",
+    "update": "standard-version --prerelease beta --releaseCommitMessageFormat v{{currentTag}}",
+    "release:stable:dry": "standard-version --dry-run --releaseCommitMessageFormat v{{currentTag}}",
+    "release:stable": "standard-version --releaseCommitMessageFormat v{{currentTag}}",
     "clean": "rimraf resources/public/**/*.js resources/public/**/*.js.map target .shadow-cljs src/gen",
     "lint": "clojure -M:clj-kondo --lint src && yarn lint:css-selectors",
     "lint:css-selectors": "node scripts/check-css-prop-selectors.mjs",
@@ -104,11 +107,14 @@
     "@babel/preset-env": "^7.29.7",
     "@babel/preset-react": "^7.29.7",
     "@babel/preset-typescript": "^7.29.7",
+    "@commitlint/cli": "^21.2.2",
+    "@commitlint/config-conventional": "^21.2.2",
     "@playwright/test": "^1.62.1",
     "babel-plugin-module-resolver": "^5.0.3",
     "babel-plugin-styled-components": "^2.3.0",
     "babel-plugin-transform-imports": "^2.0.0",
     "concurrently": "^10.0.4",
+    "husky": "^9.1.7",
     "karma": "^6.4.4",
     "karma-cljs-test": "^0.1.0",
     "karma-junit-reporter": "^2.0.1",
@@ -131,7 +137,7 @@
   "standard-version": {
     "types": [
       {
-        "type": "doc",
+        "type": "docs",
         "section": "Documentation"
       },
       {
@@ -147,7 +153,7 @@
         "section": "Bug Fixes"
       },
       {
-        "type": "rfct",
+        "type": "refactor",
         "section": "Refactors"
       },
       {
@@ -157,6 +163,10 @@
       {
         "type": "perf",
         "section": "Performance"
+      },
+      {
+        "type": "revert",
+        "section": "Reverts"
       },
       {
         "type": "style"

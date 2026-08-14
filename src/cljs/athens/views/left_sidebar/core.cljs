@@ -55,20 +55,11 @@
          [:> SearchIcon]]
         "Find or Create a Page"]
        [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarEditFillIcon]) (fn [_]
-                                                                                                   (rf/dispatch [:reporting/navigation {:source :main-sidebar
-                                                                                                                                        :target :home
-                                                                                                                                        :pane   :main-pane}])
                                                                                                    (router/nav-daily-notes))]
        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
-                                                                                          (rf/dispatch [:reporting/navigation {:source :main-sidebar
-                                                                                                                               :target :all-pages
-                                                                                                                               :pane   :main-pane}])
                                                                                           (router/navigate :pages))]
 
        [route-button (= route-name :graph) "Graph" (r/as-element [:> GraphIcon]) (fn [_]
-                                                                                   (rf/dispatch [:reporting/navigation {:source :main-sidebar
-                                                                                                                        :target :graph
-                                                                                                                        :pane   :main-pane}])
                                                                                    (router/navigate :graph))]]
 
       (when @tasks-enabled? [:f> left-sidebar-tasks/my-tasks])

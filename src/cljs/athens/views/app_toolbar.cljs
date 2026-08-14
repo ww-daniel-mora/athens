@@ -35,19 +35,10 @@
         notificationsPopoverOpen? (rf/subscribe [:notification/show-popover?])
         on-left-sidebar-toggle #(rf/dispatch [:left-sidebar/toggle])
         on-daily-pages         (fn [_]
-                                 (rf/dispatch [:reporting/navigation {:source :app-toolbar
-                                                                      :target :home
-                                                                      :pane   :main-pane}])
                                  (router/nav-daily-notes))
         on-all-pages           (fn [_]
-                                 (rf/dispatch [:reporting/navigation {:source :app-toolbar
-                                                                      :target :all-pages
-                                                                      :pane   :main-pane}])
                                  (router/navigate :pages))
         on-graph               (fn [_]
-                                 (rf/dispatch [:reporting/navigation {:source :app-toolbar
-                                                                      :target :graph
-                                                                      :pane   :main-pane}])
                                  (router/navigate :graph))
         on-settings            (fn [_]
                                  (rf/dispatch [:settings/toggle-open]))

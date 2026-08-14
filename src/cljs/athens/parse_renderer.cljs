@@ -91,14 +91,8 @@
      [:span {:class "link"
              :title from
              :on-click (fn [e]
-                         (let [parsed-title (parse-title title-coll)
-                               shift?       (.-shiftKey e)]
+                         (let [parsed-title (parse-title title-coll)]
                            (.. e stopPropagation) ; prevent bubbling up click handler for nested links
-                           (rf/dispatch [:reporting/navigation {:source :pr-page-link
-                                                                :target :page
-                                                                :pane   (if shift?
-                                                                          :right-pane
-                                                                          :main-pane)}])
                            (router/navigate-page parsed-title e)))}
       title]
 
@@ -106,14 +100,8 @@
      (into [:span {:class "link"
                    :title from
                    :on-click (fn [e]
-                               (let [parsed-title (parse-title title-coll)
-                                     shift?       (.-shiftKey e)]
+                               (let [parsed-title (parse-title title-coll)]
                                  (.. e stopPropagation) ; prevent bubbling up click handler for nested links
-                                 (rf/dispatch [:reporting/navigation {:source :pr-page-link
-                                                                      :target :page
-                                                                      :pane   (if shift?
-                                                                                :right-pane
-                                                                                :main-pane)}])
                                  (router/navigate-page parsed-title e)))}]
            title-coll))
    [:span {:class "fmt"} "]]"]])
@@ -223,13 +211,7 @@
                                                 :minHeight  "auto"
                                                 :_hover     {:textDecoration "none"}
                                                 :onClick    (fn [e]
-                                                              (let [parsed-title (parse-title title-coll)
-                                                                    shift?       (.-shiftKey e)]
-                                                                (rf/dispatch [:reporting/navigation {:source :pr-hashtag
-                                                                                                     :target :hashtag
-                                                                                                     :pane   (if shift?
-                                                                                                               :right-pane
-                                                                                                               :main-pane)}])
+                                                              (let [parsed-title (parse-title title-coll)]
                                                                 (router/navigate-page parsed-title e)))})
                               [:> Text fm-props "#"]
                               [:span {:class "contents"} title-coll]])

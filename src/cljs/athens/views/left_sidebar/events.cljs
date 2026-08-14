@@ -23,8 +23,7 @@
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
                             [(if exists?
                                (graph-ops/build-block-remove-op db uid)
-                               (graph-ops/build-block-save-op db uid ""))]))]]
-            [:dispatch [:posthog/report-feature :left-sidebar]]]})))
+                               (graph-ops/build-block-save-op db uid ""))]))]]]})))
 
 
 (rf/reg-event-fx
@@ -56,8 +55,7 @@
                                                                             {:page/title target-name
                                                                              :relation relation})
           event (common-events/build-atomic-event drop-op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]
-            [:dispatch [:posthog/report-feature :left-sidebar]]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
 ;; Tasks
@@ -70,8 +68,7 @@
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/tasks/max-tasks")]
                         (fn [db uid]
                           ;; todo: good place to be using a number primitive type
-                          [(graph-ops/build-block-save-op db uid (str max-tasks))])]]
-            [:dispatch [:posthog/report-feature "left-sidebar/tasks"]]]})))
+                          [(graph-ops/build-block-save-op db uid (str max-tasks))])]]]})))
 
 
 ;; Widgets
@@ -86,8 +83,7 @@
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
                             [(if exists?
                                (graph-ops/build-block-remove-op db uid)
-                               (graph-ops/build-block-save-op db uid ""))]))]]
-            [:dispatch [:posthog/report-feature "left-sidebar/widgets/toggle"]]]})))
+                               (graph-ops/build-block-save-op db uid ""))]))]]]})))
 
 
 (rf/reg-event-fx
@@ -100,7 +96,6 @@
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
                             [(if exists?
                                (graph-ops/build-block-remove-op db uid)
-                               (graph-ops/build-block-save-op db uid ""))]))]]
-            [:dispatch [:posthog/report-feature "left-sidebar/tasks/section/toggle"]]]})))
+                               (graph-ops/build-block-save-op db uid ""))]))]]]})))
 
 

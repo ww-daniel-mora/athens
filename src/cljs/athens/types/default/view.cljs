@@ -120,13 +120,7 @@
                                       :bg                "ref.background"}
                   :onClick           (fn [e]
                                        (.. e stopPropagation)
-                                       (let [shift? (.-shiftKey e)]
-                                         (rf/dispatch [:reporting/navigation {:source :pr-block-ref
-                                                                              :target :block
-                                                                              :pane   (if shift?
-                                                                                        :right-pane
-                                                                                        :main-pane)}])
-                                         (router/navigate-uid ref-uid e)))}
+                                       (router/navigate-uid ref-uid e))}
        (cond
          (= uid ref-uid)
          [parser/parse-and-render "{{SELF}}"]

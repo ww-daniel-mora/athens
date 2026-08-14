@@ -18,7 +18,6 @@
     [athens.events.remote                 :as events-remote]
     [athens.events.sentry]
     [athens.interceptors                  :as interceptors]
-    [athens.monitoring                    :as monitoring]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.sentry                  :as sentry]
@@ -82,8 +81,7 @@
   :athena/toggle
   [(interceptors/sentry-span-no-new-tx "athena/toggle")]
   (fn [{:keys [db]} _]
-    {:db (update db :athena/open not)
-     :dispatch [:posthog/report-feature :athena]}))
+    {:db (update db :athena/open not)}))
 
 
 (reg-event-db
@@ -98,8 +96,7 @@
   :help/toggle
   [(interceptors/sentry-span-no-new-tx "help/toggle")]
   (fn [{:keys [db]} _]
-    {:db (update db :help/open? not)
-     :dispatch [:posthog/report-feature :help]}))
+    {:db (update db :help/open? not)}))
 
 
 (reg-event-db
@@ -369,9 +366,8 @@
   :theme/toggle
   [(interceptors/sentry-span-no-new-tx "theme/toggle")]
   (fn [{:keys [db]} _]
-    {:db         (update-in db [:athens/persist :theme/dark] not)
-     :dispatch-n [[:theme/set]
-                  [:posthog/report-feature :theme]]}))
+    {:db       (update-in db [:athens/persist :theme/dark] not)
+     :dispatch [:theme/set]}))
 
 
 ;; Datascript
@@ -517,13 +513,6 @@
 
 
 (reg-event-fx
-  :save
-  [(interceptors/sentry-span-no-new-tx "save")]
-  (fn [_ _]
-    {:fs/write! nil}))
-
-
-(reg-event-fx
   :undo
   [(interceptors/sentry-span-no-new-tx "undo")]
   (fn [{:keys [db]} _]
@@ -534,23 +523,11 @@
               evt-id         (:event/id evt)
               dsdb           @db/dsdb
               undo-evt       (undo-resolver/build-undo-event dsdb evt-dsdb evt)
-              undo-ops       (:event/op undo-evt)
-              new-titles     (graph-ops/ops->new-page-titles undo-ops)
-              new-uids       (graph-ops/ops->new-block-uids undo-ops)
-              [_rm add]      (graph-ops/structural-diff @db/dsdb undo-ops)
               undo-evt-id    (:event/id undo-evt)
               db''           (undo/push-redo db' undo-evt-id [dsdb undo-evt])]
           (log/debug ":undo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
           {:db db''
-           :fx [[:dispatch-n (cond-> [[:resolve-transact-forward undo-evt]]
-                               (seq new-titles)
-                               (conj [:reporting/page.create {:source :undo
-                                                              :count  (count new-titles)}])
-                               (seq new-uids)
-                               (conj [:reporting/block.create {:source :undo
-                                                               :count  (count new-uids)}])
-                               (seq add)
-                               (concat (monitoring/build-reporting-link-creation add :undo)))]]})
+           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
         {})
       (catch :default _
         {:fx (util/toast (clj->js {:status "error"
@@ -570,23 +547,11 @@
               evt-id         (:event/id evt)
               dsdb           @db/dsdb
               undo-evt       (undo-resolver/build-undo-event dsdb evt-dsdb evt)
-              undo-ops       (:event/op undo-evt)
               undo-evt-id    (:event/id undo-evt)
-              new-titles     (graph-ops/ops->new-page-titles undo-ops)
-              new-uids       (graph-ops/ops->new-block-uids undo-ops)
-              [_rm add]      (graph-ops/structural-diff @db/dsdb undo-ops)
               db''           (undo/push-undo db' undo-evt-id [dsdb undo-evt])]
           (log/debug ":redo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
           {:db db''
-           :fx [[:dispatch-n (cond-> [[:resolve-transact-forward undo-evt]]
-                               (seq new-titles)
-                               (conj [:reporting/page.create {:source :redo
-                                                              :count  (count new-titles)}])
-                               (seq new-uids)
-                               (conj [:reporting/block.create {:source :redo
-                                                               :count  (count new-uids)}])
-                               (seq add)
-                               (concat (monitoring/build-reporting-link-creation add :redo)))]]})
+           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
         {})
       (catch :default _
         {:fx (util/toast (clj->js {:status "error"
@@ -831,9 +796,7 @@
           op          (atomic-graph-ops/make-block-new-op new-uid {:block/uid (:block/uid block)
                                                                    :relation  :after})
           event       (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :enter-new-block event sentry-tx [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:reporting/block.create {:source :enter-new-block
-                                                 :count  1}]]]})))
+      {:fx [(transact-async-flow :enter-new-block event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -882,7 +845,7 @@
 
 (reg-event-fx
   :block/save
-  (fn [{:keys [db]} [_ {:keys [uid string source] :as args}]]
+  (fn [{:keys [db]} [_ {:keys [uid string] :as args}]]
     (log/debug ":block/save args" (pr-str args))
     (let [local?      (not (boot/remote-db? db))
           block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
@@ -892,38 +855,27 @@
           do-nothing? (or (not block-eid)
                           (= old-string string))
           op          (graph-ops/build-block-save-op @db/dsdb uid string)
-          new-titles  (graph-ops/ops->new-page-titles op)
-          [_rm add]   (graph-ops/structural-diff @db/dsdb op)
           event       (common-events/build-atomic-event op)]
       (log/debug ":block/save local?" local?
                  ", do-nothing?" do-nothing?)
       (when-not do-nothing?
-        {:fx [[:dispatch-n (cond-> [[:resolve-transact-forward event]
-                                    [:check-for-mentions uid string]]
-                             (seq new-titles)
-                             (conj [:reporting/page.create {:source (or source :unknown-block-save)
-                                                            :count  (count new-titles)}])
-                             (seq add)
-                             (concat (monitoring/build-reporting-link-creation add (or source :unknown-block-save))))]]}))))
+        {:fx [[:dispatch-n [[:resolve-transact-forward event]
+                            [:check-for-mentions uid string]]]]}))))
 
 
 (reg-event-fx
   :page/new
-  (fn [_ [_ {:keys [title block-uid shift? source]
-             :or   {shift? false
-                    source :unknown-page-new}
+  (fn [_ [_ {:keys [title block-uid shift?]
+             :or   {shift? false}
              :as   args}]]
     (log/debug ":page/new args" (pr-str args))
     (let [new-page-op (graph-ops/build-page-new-op @db/dsdb
                                                    title
                                                    block-uid)
-          new-titles  (graph-ops/ops->new-page-titles new-page-op)
           event       (common-events/build-atomic-event new-page-op)]
       {:fx [[:dispatch-n [[:resolve-transact-forward event]
                           [:page/new-followup title shift?]
-                          [:editing/uid block-uid]
-                          [:reporting/page.create {:source source
-                                                   :count  (count new-titles)}]]]]})))
+                          [:editing/uid block-uid]]]]})))
 
 
 (reg-event-fx
@@ -967,18 +919,10 @@
                                                                                  uid
                                                                                  prev-block-uid
                                                                                  value))
-          new-titles (graph-ops/ops->new-page-titles op)
-          [_rm add]  (graph-ops/structural-diff @db/dsdb op)
           event      (common-events/build-atomic-event  op)]
       {:fx [(transact-async-flow :backspace-delete-merge-block event sentry-tx
                                  [(focus-on-uid prev-block-uid embed-id
-                                                (count (:block/string prev-block)))])
-            [:dispatch-n (cond-> []
-                           (seq new-titles)
-                           (conj [:reporting/page.create {:source :kbd-backspace-merge
-                                                          :count  (count new-titles)}])
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :kbd-backspace-merge)))]]})))
+                                                (count (:block/string prev-block)))])]})))
 
 
 (reg-event-fx
@@ -992,17 +936,9 @@
                                                                                        prev-block-uid
                                                                                        value
                                                                                        local-update))
-          new-titles (graph-ops/ops->new-page-titles op)
-          [_rm add]  (graph-ops/structural-diff @db/dsdb op)
           event      (common-events/build-atomic-event  op)]
       {:fx [(transact-async-flow :backspace-delete-merge-block-with-save event sentry-tx
-                                 [(focus-on-uid prev-block-uid embed-id (count local-update))])
-            [:dispatch-n (cond-> []
-                           (seq new-titles)
-                           (conj [:dispatch [:reporting/page.create  {:source :kbd-backspace-merge-with-save
-                                                                      :count  (count new-titles)}]])
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :kbd-backspace-merge-with-save)))]]})))
+                                 [(focus-on-uid prev-block-uid embed-id (count local-update))])]})))
 
 
 ;; Atomic events end ==========
@@ -1018,9 +954,7 @@
                                                                                                (:block/uid block))
                                                                                 :relation  :first}))
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:reporting/block.create {:source :enter-add-child
-                                                 :count  1}]]]})))
+      {:fx [(transact-async-flow :enter-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -1036,18 +970,9 @@
                                                                            :index          index
                                                                            :navigation-uid navigation-uid
                                                                            :relation       relation}))
-          new-titles (graph-ops/ops->new-page-titles op)
-          [_rm add]  (graph-ops/structural-diff @db/dsdb op)
           event      (common-events/build-atomic-event op)]
       {:fx [(transact-async-flow :enter-split-block event sentry-tx [(focus-on-uid new-uid embed-id)])
-            [:dispatch-n (cond-> [[:reporting/block.create {:source :enter-split
-                                                            :count  1}]
-                                  [:check-for-mentions uid value]]
-                           (seq new-titles)
-                           (conj [:reporting/page.create {:source :enter-split
-                                                          :count  (count new-titles)}])
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :enter-split)))]]})))
+            [:dispatch [:check-for-mentions uid value]]]})))
 
 
 (reg-event-fx
@@ -1059,9 +984,7 @@
                                            (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid uid)
                                                                                 :relation  :before}))
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-bump-up event sentry-tx [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:reporting/block.create {:source :enter-bump-up
-                                                 :count  1}]]]})))
+      {:fx [(transact-async-flow :enter-bump-up event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -1083,9 +1006,7 @@
                                                                      [block-open-op
                                                                       add-child-op])
           event                   (common-events/build-atomic-event open-block-add-child-op)]
-      {:fx [(transact-async-flow :enter-open-block-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:reporting/block.create {:source :enter-open-block-add-child
-                                                 :count  1}]]]})))
+      {:fx [(transact-async-flow :enter-open-block-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
 
 
 (defn enter
@@ -1294,8 +1215,6 @@
           composite-ops             (composite-ops/make-consequence-op {:op/type :indent}
                                                                        (cond-> [block-save-block-move-op]
                                                                          block-closed? (conj sib-block-open-op)))
-          new-titles                (graph-ops/ops->new-page-titles composite-ops)
-          [_rm add]                 (graph-ops/structural-diff @db/dsdb composite-ops)
           event                     (common-events/build-atomic-event composite-ops)]
       (log/debug "null-sib-uid" (and first-block?
                                      prev-block-uid)
@@ -1304,13 +1223,7 @@
       (when (and prev-block-uid
                  (not first-block?))
         {:fx [(transact-async-flow :indent event sentry-tx [])
-              [:set-cursor-position [(or editing-uid uid) start end]]
-              [:dispatch-n (cond-> []
-                             (seq new-titles)
-                             (conj [:reporting/page.create {:source :indent
-                                                            :count  (count new-titles)}])
-                             (seq add)
-                             (concat (monitoring/build-reporting-link-creation add :indent)))]]}))))
+              [:set-cursor-position [(or editing-uid uid) start end]]]}))))
 
 
 (reg-event-fx
@@ -1366,19 +1279,11 @@
                                      property-key        (block-save-block-move-composite-op uid parent-of-parent {:page/title property-key} local-string)
                                      is-parent-property? (block-save-block-move-composite-op uid parent-of-parent :first local-string)
                                      :else               (block-save-block-move-composite-op uid (:block/uid parent) :after local-string))
-          new-titles               (graph-ops/ops->new-page-titles block-save-block-move-op)
-          [_rm add]                (graph-ops/structural-diff @db/dsdb block-save-block-move-op)
           event                    (common-events/build-atomic-event block-save-block-move-op)]
       (log/debug ":unindent do-nothing?" do-nothing?)
       (when-not do-nothing?
         {:fx [(transact-async-flow :unindent event sentry-tx [(focus-on-uid (or editing-uid uid) embed-id)])
-              [:set-cursor-position [(or editing-uid uid) start end]]
-              [:dispatch-n (cond-> []
-                             (seq new-titles)
-                             (conj [:reporting/page.create {:source :unindent
-                                                            :count  (count new-titles)}])
-                             (seq add)
-                             (concat (monitoring/build-reporting-link-creation add :unindent)))]]}))))
+              [:set-cursor-position [(or editing-uid uid) start end]]]}))))
 
 
 (reg-event-fx
@@ -1443,9 +1348,7 @@
                                                                                                   :relation target-rel})
                                                              (atomic-graph-ops/make-block-save-op block-uid
                                                                                                   (str "((" source-uid "))"))]))]
-      {:fx [[:dispatch-n [[:resolve-transact-forward atomic-event]
-                          [:reporting/block.create {:source :bullet-drop
-                                                    :count  1}]]]]}))) ; TODO :reporting/block.link
+      {:fx [[:dispatch [:resolve-transact-forward atomic-event]]]})))
 
 
 (reg-event-fx
@@ -1479,9 +1382,6 @@
                                            uid
                                            local-str
                                            internal-representation)
-            new-titles (graph-ops/ops->new-page-titles op)
-            new-uids   (graph-ops/ops->new-block-uids op)
-            [_rm add]  (graph-ops/structural-diff @db/dsdb op)
             event      (common-events/build-atomic-event op)
             focus-uid  (-> (graph-ops/contains-op? op :block/new)
                            first
@@ -1498,18 +1398,7 @@
                                               :events     :success-resolve-forward-transact
                                               :dispatch-n [(when focus-uid
                                                              [:editing/uid focus-uid])]
-                                              :halt?      true}]}]
-              [:dispatch-n (cond-> []
-
-                             (seq new-titles)
-                             (conj [:reporting/page.create {:source :paste-internal
-                                                            :count  (count new-titles)}])
-
-                             (seq new-uids)
-                             (conj [:reporting/block.create {:source :paste-internal
-                                                             :count  (count new-uids)}])
-                             (seq add)
-                             (concat (monitoring/build-reporting-link-creation add :paste-internal)))]]}))))
+                                              :halt?      true}]}]]}))))
 
 
 (def ^:private image-mime-type-regex
@@ -1609,15 +1498,8 @@
                                                     text
                                                     (subs value start)))
           op              (graph-ops/build-block-save-op @db/dsdb uid new-string)
-          new-titles      (graph-ops/ops->new-page-titles op)
-          [_rm add]       (graph-ops/structural-diff @db/dsdb op)
           event           (common-events/build-atomic-event op)]
-      {:fx [[:dispatch-n (cond-> [[:resolve-transact-forward event]]
-                           (seq new-titles)
-                           (conj [:reporting/page.create {:source :paste-verbatim
-                                                          :count  (count new-titles)}])
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :paste-verbatim)))]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
 (reg-event-fx
@@ -1629,12 +1511,8 @@
           op                (graph-ops/build-block-save-op @db/dsdb
                                                            uid
                                                            new-str)
-          [_rm add]         (graph-ops/structural-diff @db/dsdb op)
           event             (common-events/build-atomic-event op)]
-      {:fx [[:dispatch-n (cond-> [[:resolve-transact-forward event]
-                                  [:posthog/report-feature :unlinked-references]]
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :unlinked-refs-link)))]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
 (reg-event-fx
@@ -1651,12 +1529,8 @@
                            unlinked-refs)
           link-all-op    (composite-ops/make-consequence-op {:op/type :block/unlinked-refs-link-all}
                                                             block-save-ops)
-          [_rm add]      (graph-ops/structural-diff @db/dsdb link-all-op)
           event          (common-events/build-atomic-event link-all-op)]
-      {:fx [[:dispatch-n (cond-> [[:resolve-transact-forward event]
-                                  [:posthog/report-feature :unlinked-references]]
-                           (seq add)
-                           (concat (monitoring/build-reporting-link-creation add :unlinked-refs-link-all)))]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
 (reg-event-fx

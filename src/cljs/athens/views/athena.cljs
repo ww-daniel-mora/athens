@@ -73,31 +73,18 @@
                                  (dispatch [:page/new {:title     query
                                                        :block-uid block-uid
                                                        :shift?    shift?
-                                                       :source    :athena}])
-                                 (dispatch [:reporting/navigation {:source :athena
-                                                                   :target (str "page/" query)
-                                                                   :pane   (if shift?
-                                                                             :right-pane
-                                                                             :main-pane)}]))
+                                                       :source    :athena}]))
                                ;; if shift: open in right-sidebar
                                shift?
                                (do (dispatch [:athena/toggle])
                                    (let [title (:node/title item)]
                                      (dispatch [:right-sidebar/open-item (if title
                                                                            [:node/title title]
-                                                                           [:block/uid navigate-uid])]))
-                                   (dispatch [:reporting/navigation {:source :athena
-                                                                     :target :page
-                                                                     :pane   :right-pane}]))
+                                                                           [:block/uid navigate-uid])])))
                                ;; else open in main view
                                :else
                                (let [title (:node/title item)]
                                  (dispatch [:athena/toggle])
-                                 (dispatch [:reporting/navigation {:source :athena
-                                                                   :target (if title
-                                                                             :page
-                                                                             :block)
-                                                                   :pane   :main-pane}])
                                  (if title
                                    (router/navigate-page title)
                                    (router/navigate-uid navigate-uid))
@@ -209,9 +196,6 @@
                             :query query
                             :preview string
                             :on-click (fn [e]
-                                        (dispatch [:reporting/navigation {:source :athena
-                                                                             :target :page
-                                                                             :pane   :main-pane}])
                                         (router/navigate-page title e))}]))))])]))
 
 
@@ -245,20 +229,12 @@
                      :query    nil
                      :icon     (r/as-element [:> PageAddIcon])
                      :active?  (= i index)
-                     :on-click (fn [e]
-                                 (let [block-uid (utils/gen-block-uid)
-                                       shift?    (.-shiftKey e)]
+                     :on-click (fn [_e]
+                                 (let [block-uid (utils/gen-block-uid)]
                                    (dispatch [:athena/toggle])
                                    (dispatch [:page/new {:title     query
                                                          :block-uid block-uid
-                                                         :source    :athena}])
-                                   (dispatch [:reporting/navigation {:source :athena
-                                                                     :target (if parent
-                                                                               (str "block/" block-uid)
-                                                                               (str "page/" title))
-                                                                     :pane   (if shift?
-                                                                               :right-pane
-                                                                               :main-pane)}])))}]
+                                                         :source    :athena}])))}]
          [result-el {:key i
                      :title title
                      :query query
@@ -270,17 +246,9 @@
                                  (let [selected-page {:node/title   title
                                                       :block/uid    uid
                                                       :block/string string
-                                                      :query        query}
-                                       shift?        (.-shiftKey e)]
+                                                      :query        query}]
                                    (dispatch [:athena/toggle])
                                    (dispatch [:athena/update-recent-items selected-page])
-                                   (dispatch [:reporting/navigation {:source :athena
-                                                                     :target (if parent
-                                                                               :block
-                                                                               :page)
-                                                                     :pane   (if shift?
-                                                                               :right-pane
-                                                                               :main-pane)}])
                                    (if parent
                                      (router/navigate-uid navigate-to-uid)
                                      (router/navigate-page title e))))}])))])

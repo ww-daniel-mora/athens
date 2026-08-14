@@ -9,31 +9,6 @@
     [reagent.core :as r]))
 
 
-;; Helpers
-
-(defn monitoring-off
-  [update-fn]
-  (.. js/posthog (capture "opt-out"))
-  (.. js/window -posthog opt_out_capturing)
-  (js/localStorage.setItem "sentry" "off")
-  (update-fn))
-
-
-(defn monitoring-on
-  [update-fn]
-  (.. js/window -posthog opt_in_capturing)
-  (.. js/posthog (capture "opt-in"))
-  (js/localStorage.setItem "sentry" "on")
-  (update-fn))
-
-
-(defn handle-monitoring-click
-  [monitoring update-fn]
-  (if monitoring
-    (monitoring-off (partial update-fn false))
-    (monitoring-on (partial update-fn true))))
-
-
 ;; re-frame
 
 (rf/reg-sub
@@ -122,44 +97,6 @@
                            :borderColor "separator.divider"}
                :css {"*" {:opacity (if disabled 0.5 1)}}}
       children])))
-
-
-(defn monitoring-comp
-  [monitoring update-fn]
-  [setting-wrapper
-   [:<>
-    [header
-     [title "Usage and Diagnostics"]]
-    [form
-     [:> SimpleSwitch {:defaultChecked monitoring
-                       :onChange #(handle-monitoring-click monitoring update-fn)}
-      "Send usage data and diagnostics to Athens"]]
-    [help
-     [:<> [:p "Athens has never and will never look at the contents of your workspace."]
-      [:p "Athens will never ever sell your data."]]]]])
-
-
-(defn backup-comp
-  [backup-time update-fn]
-  [setting-wrapper
-   [:<>
-    [header
-     [title "On-disk Backups"]]
-    [form
-     [:> (.-Root Field)
-      [:> (.-Label Field) "Idle time before saving new backup"]
-      [:> Input {:type         "number"
-                 :defaultValue backup-time
-                 :width "6em"
-                 :mr "0.5rem"
-                 :min          0
-                 :step         15
-                 :max          100
-                 :onBlur      #(update-fn (.. % -target -value))}]
-      " seconds"]]
-    [help
-     [:<> [:> Text "Changes are saved immediately."]
-      [:> Text (str "Athens will save a new backup " backup-time " seconds after your last edit.")]]]]])
 
 
 (defn feature-flags-comp
@@ -402,19 +339,18 @@
   [setting-wrapper
    [:<>
     [header
-     [title "Reset settings"]]
+     [title "Reset browser preferences"]]
     [form
      [:> Button {:onClick reset-fn}
-      "Reset all settings to defaults"]]
+      "Reset browser preferences to defaults"]]
     [help
-     [:<> [:> Text "All settings saved between sessions will be restored to defaults."]
-      [:> Text "Workspaces on disk will not be deleted, but you will need to add them to Athens again."]
-      [:> Text "Athens will restart after reset and open the default workspace path."]]]]])
+     [:<> [:> Text "Restores theme and other local display preferences on this browser to their defaults."]
+      [:> Text "Your account, graph content, tokens, and membership are untouched - this never deletes or affects anything on the server."]]]]])
 
 
 (defn page
   []
-  (let [{:keys [monitoring backup-time feature-flags]} @(subscribe [:settings])
+  (let [{:keys [feature-flags]} @(subscribe [:settings])
         admin? @(subscribe [:auth/admin?])]
     [:> (.-Root Dialog) {:open true
                          :scrollBehavior "inside"
@@ -435,9 +371,5 @@
          [account-comp]
          [tokens-comp]
          (when admin? [admin-comp])
-         [monitoring-comp monitoring #(dispatch [:settings/update :monitoring %])]
-         [backup-comp backup-time (fn [x]
-                                    (dispatch [:settings/update :backup-time x])
-                                    (dispatch [:fs/update-write-db]))]
          [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
          [reset-settings-comp #(dispatch [:settings/reset])]]]]]]))

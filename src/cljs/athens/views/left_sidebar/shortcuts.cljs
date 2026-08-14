@@ -31,13 +31,7 @@
         [:> List {:items              shortcuts
                   :currentPageName    current-route-page-name
                   :onOpenItem         (fn [e [_order page]]
-                                        (let [shift? (.-shiftKey e)]
-                                          (rf/dispatch [:reporting/navigation {:source :left-sidebar
-                                                                               :target :page
-                                                                               :pane   (if shift?
-                                                                                         :right-pane
-                                                                                         :main-pane)}])
-                                          (router/navigate-page page e)))
+                                        (router/navigate-page page e))
                   :onUpdateItemsOrder (fn [oldIndex newIndex]
                                         (cond
                                           (< oldIndex newIndex) (rf/dispatch [:left-sidebar/drop oldIndex newIndex :after])

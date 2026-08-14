@@ -711,11 +711,6 @@
                                   (when-let [parent-uid (->> [:block/uid @(rf/subscribe [:current-route/uid])]
                                                              (common-db/get-parent-eid @db/dsdb)
                                                              second)]
-                                    (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-alt-o
-                                                                         :target :block
-                                                                         :pane   (if shift
-                                                                                   :right-pane
-                                                                                   :main-pane)}])
                                     (router/navigate-uid parent-uid e))
 
 
@@ -725,13 +720,7 @@
                                        (nil? (re-find #"(?s)\]" link)))
                                   (let [eid (db/e-by-av :node/title link)]
                                     (if eid
-                                      (do
-                                        (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-o
-                                                                             :target :page
-                                                                             :pane   (if shift
-                                                                                       :right-pane
-                                                                                       :main-pane)}])
-                                        (router/navigate-page link e))
+                                      (router/navigate-page link e)
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
                                         (rf/dispatch [:page/new {:title     link
@@ -744,13 +733,7 @@
                                        (re-find #"(?s)\s" tail))
                                   (let [eid (db/e-by-av :node/title hashtag)]
                                     (if eid
-                                      (do
-                                        (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-o
-                                                                             :target :hashtag
-                                                                             :pane   (if shift
-                                                                                       :right-pane
-                                                                                       :main-pane)}])
-                                        (router/navigate-page hashtag e))
+                                      (router/navigate-page hashtag e)
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
                                         (rf/dispatch [:page/new {:title     link
@@ -763,21 +746,9 @@
                                        (nil? (re-find #"(?s)\(" block-ref))
                                        (nil? (re-find #"(?s)\)" block-ref))
                                        (db/e-by-av :block/uid block-ref))
-                                  (do
-                                    (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-o
-                                                                         :target :block
-                                                                         :pane   (if shift
-                                                                                   :right-pane
-                                                                                   :main-pane)}])
-                                    (router/navigate-uid block-ref e))
+                                  (router/navigate-uid block-ref e)
 
-                                  :else (do
-                                          (rf/dispatch [:reporting/navigation {:source :kbd-ctrl-o
-                                                                               :target :block
-                                                                               :pane   (if shift
-                                                                                         :right-pane
-                                                                                         :main-pane)}])
-                                          (router/navigate-uid uid e)))))))
+                                  :else (router/navigate-uid uid e))))))
 
 
 (defn intercept-pair-char?

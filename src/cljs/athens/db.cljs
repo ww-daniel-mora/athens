@@ -62,11 +62,9 @@
 
 
 (def default-settings
-  {:email       nil
-   :username    (rand-nth (vec greek-pantheon))
-   :color       (rand-nth (vec default-pallete))
-   :monitoring  true
-   :backup-time 15})
+  {:email    nil
+   :username (rand-nth (vec greek-pantheon))
+   :color    (rand-nth (vec default-pallete))})
 
 
 (def default-athens-persist
@@ -82,10 +80,6 @@
 (defn update-legacy-to-latest
   "Add settings in the legacy format to the latest persist format."
   [latest]
-  ;; This value was not saved in local storage proper, saving it there
-  ;; to enable use of update-when-found.
-  (js/localStorage.setItem "monitoring" (not (try (.. js/window -posthog has_opted_out_capturing)
-                                                  (catch :default _ true))))
   (let [update-when-found (fn [x keyseq k xf]
                             (if-some [v (js/localStorage.getItem k)]
                               (assoc-in x keyseq (xf v))
@@ -94,8 +88,6 @@
     (-> latest
         (update-when-found [:settings :email] "auth/email" identity)
         (update-when-found [:settings :username] "user/name" identity)
-        (update-when-found [:settings :backup-time] "debounce-save-time" js/Number)
-        (update-when-found [:settings :monitoring] "monitoring" str->boolean)
         (update-when-found [:theme/dark] "theme/dark" str->boolean)
         (update-when-found [:graph-conf] "graph-conf" edn/read-string))))
 

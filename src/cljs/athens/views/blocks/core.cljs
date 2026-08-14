@@ -262,20 +262,14 @@
                      (conj @inline-ref-parents block))]
                [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
                 [:> BreadcrumbLink {:onClick (fn [e]
-                                               (let [shift? (.-shiftKey e)]
-                                                 (rf/dispatch [:reporting/navigation {:source :block-bullet
-                                                                                      :target :block
-                                                                                      :pane   (if shift?
-                                                                                                :right-pane
-                                                                                                :main-pane)}])
-                                                 (let [new-B (db/get-block [:block/uid uid])
-                                                       new-P (concat
-                                                               (take-while (fn [b] (not= (:block/uid b) uid)) @inline-ref-parents)
-                                                               [breadcrumb-block])]
-                                                   (.. e stopPropagation)
-                                                   (rf/dispatch [::inline-refs.events/set-block! orig-uid new-B])
-                                                   (rf/dispatch [::inline-refs.events/set-parents! orig-uid new-P])
-                                                   (rf/dispatch [::inline-refs.events/set-focus! orig-uid false]))))}
+                                               (let [new-B (db/get-block [:block/uid uid])
+                                                     new-P (concat
+                                                             (take-while (fn [b] (not= (:block/uid b) uid)) @inline-ref-parents)
+                                                             [breadcrumb-block])]
+                                                 (.. e stopPropagation)
+                                                 (rf/dispatch [::inline-refs.events/set-block! orig-uid new-B])
+                                                 (rf/dispatch [::inline-refs.events/set-parents! orig-uid new-P])
+                                                 (rf/dispatch [::inline-refs.events/set-focus! orig-uid false])))}
                  [parse-renderer/parse-and-render (common-db/breadcrumb-string @db/dsdb uid) uid]]]))]]
 
          (when @inline-ref-open?
@@ -368,20 +362,11 @@
    (when (< (count @selected-items) 2)
      [:> MenuItem {:value    "open-block"
                    :onClick  (fn [e]
-                               (let [shift? (.-shiftKey e)]
-                                 (rf/dispatch [:reporting/navigation {:source :block-bullet
-                                                                      :target :block
-                                                                      :pane   (if shift?
-                                                                                :right-pane
-                                                                                :main-pane)}])
-                                 (router/navigate-uid uid e)))}
+                               (router/navigate-uid uid e))}
       [:> ExpandIcon]
       "Open block"])
    [:> MenuItem {:value    "open-in-right-sidebar"
                  :onClick  (fn [_]
-                             (rf/dispatch [:reporting/navigation {:source :block-bullet
-                                                                  :target :block
-                                                                  :pane   :right-pane}])
                              (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}
     [:> ArrowRightOnBoxIcon]
     "Open in right sidebar"]
@@ -553,13 +538,7 @@
             (when key
               [:> PropertyName {:name          (:node/title key)
                                 :onClick       (fn [e]
-                                                 (let [shift? (.-shiftKey e)]
-                                                   (rf/dispatch [:reporting/navigation {:source :block-property
-                                                                                        :target :page
-                                                                                        :pane   (if shift?
-                                                                                                  :right-pane
-                                                                                                  :main-pane)}])
-                                                   (router/navigate-page (:node/title key) e)))
+                                                 (router/navigate-page (:node/title key) e))
                                 :on-drag-start (fn [e]
                                                  (block-bullet/bullet-drag-start e uid))
                                 :on-drag-stop  (fn [e]
@@ -586,14 +565,8 @@
                                                            :component menu-component
                                                            :key "block"}))
                         :onDoubleClick (fn [e]
-                                         (let [shift? (.-shiftKey e)]
-                                           (.onCloseMenu context-menu)
-                                           (rf/dispatch [:reporting/navigation {:source :block-bullet
-                                                                                :target :block
-                                                                                :pane   (if shift?
-                                                                                          :right-pane
-                                                                                          :main-pane)}])
-                                           (router/navigate-uid uid e)))
+                                         (.onCloseMenu context-menu)
+                                         (router/navigate-uid uid e))
                         :onDragStart          (fn [e]
                                                 (block-bullet/bullet-drag-start e uid))
                         :onDragEnd            (fn [e]
@@ -675,11 +648,6 @@
   "If block is in main, navigate to page. If in right sidebar, replace right sidebar item."
   [e uid breadcrumb-uid breadcrumb-node-title]
   (let [right-sidebar? (.. e -target (closest ".right-sidebar"))]
-    (rf/dispatch [:reporting/navigation {:source :block-page-breadcrumb
-                                         :target :block
-                                         :pane   (if right-sidebar?
-                                                   :right-pane
-                                                   :main-pane)}])
     (if right-sidebar?
       (let [eid (if breadcrumb-node-title
                   [:node/title breadcrumb-node-title]
@@ -698,14 +666,8 @@
          (for [[group-title group] linked-refs]
            [:> ReferenceGroup {:key (str "group-" group-title)
                                :title group-title
-                               :onClickTitle (fn [e]
-                                               (let [shift?       (.-shiftKey e)
-                                                     parsed-title (parse-renderer/parse-title group-title)]
-                                                 (rf/dispatch [:reporting/navigation {:source :block-page-linked-refs
-                                                                                      :target :page
-                                                                                      :pane   (if shift?
-                                                                                                :right-pane
-                                                                                                :main-pane)}])
+                               :onClickTitle (fn [_e]
+                                               (let [parsed-title (parse-renderer/parse-title group-title)]
                                                  (router/navigate-page parsed-title)))}
             (doall
               (for [block group]
@@ -764,12 +726,7 @@
                               :onClick (fn [e]
                                          (.. e preventDefault)
                                          (if (.. e -shiftKey)
-                                           (do
-                                             (rf/dispatch [:reporting/navigation {:source :block-page
-                                                                                  :target :block
-                                                                                  :pane   :right-pane}])
-                                             (router/navigate-uid uid e))
-
+                                           (router/navigate-uid uid e)
                                            (rf/dispatch [:editing/uid uid])))}
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]

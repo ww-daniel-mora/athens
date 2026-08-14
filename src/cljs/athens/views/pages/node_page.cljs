@@ -151,9 +151,6 @@
 
           (let [cancel-fn  #(swap! state merge init-state)
                 confirm-fn (fn []
-                             (dispatch [:reporting/navigation {:source :page-title-merge
-                                                                  :target :page
-                                                                  :pane   :main-pane}])
                              (router/navigate-page local)
                              (dispatch [:page/merge {:from-name initial
                                                         :to-name   local
@@ -276,9 +273,6 @@
                                      ;; if page being deleted is open, navigate to back
                                      (when (or (= @(subscribe [:current-route/page-title]) title)
                                                (= @(subscribe [:current-route/uid]) uid))
-                                       (dispatch [:reporting/navigation {:source :page-title-delete
-                                                                            :target :back
-                                                                            :pane   :main-pane}])
                                        (.back js/window.history))
                                      ;; if daily note, delete page and remove from daily notes, otherwise just delete page
                                      (if daily-note?
@@ -350,13 +344,7 @@
          [:> ReferenceGroup {:key (str "group-" group-title)
                              :title group-title
                              :onClickTitle (fn [e]
-                                             (let [shift?       (.-shiftKey e)
-                                                   parsed-title (parse-renderer/parse-title group-title)]
-                                               (dispatch [:reporting/navigation {:source :main-page-linked-refs ; NOTE: this might be also used in right-pane situation
-                                                                                    :target :page
-                                                                                    :pane   (if shift?
-                                                                                              :right-pane
-                                                                                              :main-pane)}])
+                                             (let [parsed-title (parse-renderer/parse-title group-title)]
                                                (router/navigate-page parsed-title e)))}
           (doall
             (for [block group]
@@ -416,13 +404,7 @@
          [:> ReferenceGroup
           {:title group-title
            :onClickTitle (fn [e]
-                           (let [shift?       (.-shiftKey e)
-                                 parsed-title (parse-renderer/parse-title group-title)]
-                             (dispatch [:reporting/navigation {:source :main-unlinked-refs ; NOTE: this isn't always `:main-unlinked-refs` it can also be `:right-pane-unlinked-refs`
-                                                                  :target :page
-                                                                  :pane   (if shift?
-                                                                            :right-pane
-                                                                            :main-pane)}])
+                           (let [parsed-title (parse-renderer/parse-title group-title)]
                              (router/navigate-page parsed-title e)))}
           (doall
             (for [block group]

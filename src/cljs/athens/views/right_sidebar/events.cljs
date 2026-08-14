@@ -22,8 +22,7 @@
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
                             [(if exists?
                                (graph-ops/build-block-remove-op db uid)
-                               (graph-ops/build-block-save-op db uid ""))]))]]
-            [:dispatch [:posthog/report-feature :right-sidebar true]]]})))
+                               (graph-ops/build-block-save-op db uid ""))]))]]]})))
 
 
 (reg-event-fx
@@ -70,8 +69,7 @@
                      (fn [db uid]
                        (when-not (common-db/block-exists? db [:block/uid uid])
                          [(graph-ops/build-block-save-op db uid "")]))]
-                    [:right-sidebar/scroll-top]
-                    [:posthog/report-feature :right-sidebar true]]})))
+                    [:right-sidebar/scroll-top]]})))
 
 
 (reg-event-fx
@@ -83,8 +81,7 @@
       {:fx [[:dispatch [:resolve-transact-forward (common-events/build-atomic-event
                                                     (graph-ops/build-block-remove-op @db/dsdb uid))]]
             (when (= num-items 1)
-              [:dispatch [:right-sidebar/toggle]])
-            [:dispatch [:posthog/report-feature :right-sidebar true]]]})))
+              [:dispatch [:right-sidebar/toggle]])]})))
 
 
 (reg-event-fx
@@ -95,8 +92,7 @@
                       (fn [db uid]
                         (if (common-db/block-exists? db [:block/uid uid])
                           [(graph-ops/build-block-remove-op db uid)]
-                          [(graph-ops/build-block-save-op db uid "")]))]]
-          [:dispatch [:posthog/report-feature :right-sidebar true]]]}))
+                          [(graph-ops/build-block-save-op db uid "")]))]]]}))
 
 
 (reg-event-fx
@@ -114,8 +110,7 @@
                           ;; update type
                           [(graph-ops/build-block-save-op db uid type)
                            ;; update the entity reference
-                           (graph-ops/build-block-save-op @athens.db/dsdb update-uid value)])]]
-            [:dispatch [:posthog/report-feature :right-sidebar true]]]})))
+                           (graph-ops/build-block-save-op @athens.db/dsdb update-uid value)])]]]})))
 
 
 (reg-event-fx
@@ -128,6 +123,5 @@
           evt          (common-events/build-atomic-event
                          (graph-ops/build-block-move-op @athens.db/dsdb source-uid {:relation  before-after
                                                                                     :block/uid target-uid}))]
-      {:fx [[:dispatch [:resolve-transact-forward evt]]
-            [:dispatch [:posthog/report-feature :right-sidebar true]]]})))
+      {:fx [[:dispatch [:resolve-transact-forward evt]]]})))
 

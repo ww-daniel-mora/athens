@@ -111,7 +111,6 @@
                                                             (.forward js/window.history))
                                            nil)
       (util/shortcut-key? meta ctrl)     (condp = key-code
-                                           KeyCodes.S         (dispatch [:save])
                                            KeyCodes.EQUALS    (dispatch [:zoom/in])
                                            KeyCodes.DASH      (dispatch [:zoom/out])
                                            KeyCodes.ZERO      (dispatch [:zoom/reset])
@@ -136,39 +135,19 @@
                                                                   (when-let [parent-uid (->> [:block/uid @(subscribe [:current-route/uid])]
                                                                                              (common-db/get-parent-eid @db/dsdb)
                                                                                              second)]
-                                                                    (dispatch [:reporting/navigation {:source :kbd-ctrl-alt-o
-                                                                                                         :target :block
-                                                                                                         :pane   (if shift
-                                                                                                                   :right-pane
-                                                                                                                   :main-pane)}])
                                                                     (router/navigate-uid parent-uid e))))
                                            KeyCodes.BACKSLASH (if shift
                                                                 (dispatch [:right-sidebar/toggle])
                                                                 (dispatch [:left-sidebar/toggle]))
-                                           KeyCodes.COMMA     (do
-                                                                (dispatch [:reporting/navigation {:source :kbd-ctrl-comma
-                                                                                                     :target :settings
-                                                                                                     :pane   :main-pane}])
-                                                                (router/navigate :settings))
+                                           KeyCodes.COMMA     (router/navigate :settings)
                                            KeyCodes.T         (util/toggle-10x)
                                            nil)
       alt                                (condp = key-code
                                            KeyCodes.D (do
-                                                        (dispatch [:reporting/navigation {:source :kbd-alt-d
-                                                                                             :target :home
-                                                                                             :pane   :main-pane}])
                                                         (router/nav-daily-notes)
                                                         (.. e preventDefault))
-                                           KeyCodes.G (do
-                                                        (dispatch [:reporting/navigation {:source :kbd-alt-g
-                                                                                             :target :graph
-                                                                                             :pane   :main-pane}])
-                                                        (router/navigate :graph))
-                                           KeyCodes.A (do
-                                                        (dispatch [:reporting/navigation {:source :kbd-alt-a
-                                                                                             :target :all-pages
-                                                                                             :pane   :main-pane}])
-                                                        (router/navigate :pages))
+                                           KeyCodes.G (router/navigate :graph)
+                                           KeyCodes.A (router/navigate :pages)
                                            KeyCodes.T (dispatch [:theme/toggle])
                                            nil))))
 

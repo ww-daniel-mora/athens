@@ -47,26 +47,20 @@
   (r-dom/render react-root [views/main]))
 
 
-(defn sentry-on?
-  "Checks localStorage to see if sentry is on. Sentry is disabled/enabled in settings along with Posthog."
-  []
-  (not= "off" (js/localStorage.getItem "sentry")))
-
-
 (defn init-sentry
-  "Two checks for sentry: once on init and once on beforeSend."
+  "Configuring SENTRY_DSN (a deployment choice, not a browser preference) is
+  the only gate - the Sentry SDK itself no-ops when the dsn is empty, so
+  there's no separate on/off check to make here."
   []
-  (when (sentry-on?)
-    (.init Sentry (clj->js {:dsn              SENTRY_DSN
-                            :release          (str "athens@" (util/athens-version))
-                            :integrations     [(Sentry/browserTracingIntegration)
-                                               (Sentry/breadcrumbsIntegration (clj->js {:console false}))
-                                               ;; NOTE This configuration is not working, we're not capturing these levels
-                                               (Sentry/captureConsoleIntegration (clj->js {:levels ["warn" "error" "assert"]}))
-                                               (Sentry/reportingObserverIntegration (clj->js {:types ["crash"]}))]
-                            :environment      (if config/debug? "development" "production")
-                            :beforeSend       #(when (sentry-on?) %)
-                            :tracesSampleRate 1.0}))))
+  (.init Sentry (clj->js {:dsn              SENTRY_DSN
+                          :release          (str "athens@" (util/athens-version))
+                          :integrations     [(Sentry/browserTracingIntegration)
+                                             (Sentry/breadcrumbsIntegration (clj->js {:console false}))
+                                             ;; NOTE This configuration is not working, we're not capturing these levels
+                                             (Sentry/captureConsoleIntegration (clj->js {:levels ["warn" "error" "assert"]}))
+                                             (Sentry/reportingObserverIntegration (clj->js {:types ["crash"]}))]
+                          :environment      (if config/debug? "development" "production")
+                          :tracesSampleRate 1.0})))
 
 
 (defn set-global-alert!

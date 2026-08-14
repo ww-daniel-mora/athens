@@ -51,8 +51,7 @@
 (rf/reg-event-fx
   :graph/set-conf
   (fn [{:keys [db]} [_ k v]]
-    {:db (update-in db [:athens/persist :graph-conf] #(assoc % k v))
-     :dispatch [:posthog/report-feature :graph]}))
+    {:db (update-in db [:athens/persist :graph-conf] #(assoc % k v))}))
 
 
 (rf/reg-sub
@@ -457,13 +456,7 @@
                                     (.fill ctx)))
               ;; node actions
               :onNodeClick (fn [^js node ^js event]
-                             (let [shift? (.-shiftKey event)]
-                               (rf/dispatch [:reporting/navigation {:source :graph
-                                                                    :target :page
-                                                                    :pane   (if shift?
-                                                                              :right-pane
-                                                                              :main-pane)}])
-                               (router/navigate-page (.. node -label) event)))
+                             (router/navigate-page (.. node -label) event))
               :onNodeHover (fn [^js node]
                              (let [graph-conf @(subscribe [:graph/conf])
                                    next-highlight

@@ -84,12 +84,10 @@
                                                      ;; We might have a permalink to follow
                                                      ;; on first boot.
                                                      [:navigate :home])
-                                                   [:posthog/set-super-properties]
                                                    [:loading/unset]]}
                                      {:when     :seen-all-of?
                                       :events   [[:db/sync]
                                                  [:reset-undo-redo]
-                                                 [:posthog/set-super-properties]
                                                  [:loading/unset]]
                                       :dispatch-n [[:boot/ready]
                                                    [:sentry/end-tx boot-tx]]
@@ -98,7 +96,6 @@
                                      ;; halt when connecting to remote fails
                                      {:when       :seen?
                                       :events     [:stage/fail-db-load]
-                                      :dispatch-n [[:posthog/set-super-properties]
-                                                   [:loading/unset]
+                                      :dispatch-n [[:loading/unset]
                                                    [:sentry/end-tx boot-tx]]
                                       :halt?      true}]}})))

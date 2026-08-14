@@ -64,8 +64,7 @@
                           (-> db
                               (assoc :all-pages/sorted-by column-id)
                               (assoc :all-pages/sort-order-ascending? (= column-id :title))))]
-      {:db db'
-       :dispatch [:posthog/report-feature :all-pages]})))
+      {:db db'})))
 
 
 (defn page
@@ -83,10 +82,4 @@
                                                                             (= % "modified") :modified
                                                                             (= % "created") :created)])
                            :onClickItem (fn [e title]
-                                          (let [shift? (.-shiftKey e)]
-                                            (rf/dispatch [:reporting/navigation {:source :all-pages
-                                                                                 :target :page
-                                                                                 :pane   (if shift?
-                                                                                           :right-pane
-                                                                                           :main-pane)}])
-                                            (router/navigate-page title e)))}]))))
+                                          (router/navigate-page title e))}]))))
