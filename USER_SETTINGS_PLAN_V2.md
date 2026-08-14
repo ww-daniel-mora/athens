@@ -78,24 +78,57 @@ The Profile section contains:
 
 - avatar preview and upload/remove controls;
 - editable display name;
+- presence color (currently a separate `ProfileSettingsDialog.tsx` picker);
 - the caller's email, role, and authentication method as read-only facts;
 - logout.
 
-Add `avatar_asset_hash` and `use_gravatar` to `accounts` with a forward-only,
-checksum-validated Flyway migration. `avatar_asset_hash` is a nullable scalar
-SHA-256 hash, not a graph ref. `use_gravatar` is a per-account choice, off by
-default; Gravatar is never an administrator gate or an instance-wide policy.
+Add `avatar_asset_hash`, `gravatar_email`, and `color` to `accounts` with a
+forward-only, checksum-validated Flyway migration. `avatar_asset_hash` is a
+nullable scalar SHA-256 hash, not a graph ref. `gravatar_email` is a
+nullable, per-account string, deliberately distinct from the account's login
+`email` — Gravatar accounts are commonly registered under a different address
+than the one used to log into Athens, and forcing reuse of the login email
+would leak it to Gravatar's lookup and to anyone who reverse-checks the
+resulting hash. Setting `gravatar_email` is itself the opt-in; there is no
+separate boolean, and an empty value means Gravatar is off. It is never an
+administrator gate or an instance-wide policy.
+
+`color` (the hex swatch shown on presence avatars/cursors, currently
+persisted per-browser at `:athens/persist :settings :color` and picked via
+the standalone `ProfileSettingsDialog.tsx`) moves here too, and is deleted
+from `:athens/persist`. It's the same category of "how I appear to others"
+data as avatar/Gravatar, and leaving it browser-local means two browsers for
+the same account can broadcast two different colors — one account should
+mean one color, not one per device. `ProfileSettingsDialog.tsx` is removed;
+its picker becomes a field in this section, writing through the same
+profile-update transaction rather than `:presence/update`.
+
+This does not change `web/presence.clj`'s `:presence/update` handling.
+`color` staying in `mutable-presence-fields` there (`presence.clj:66-80`) is
+a deliberate, already-reviewed design — explicitly whitelisted as
+"cosmetic, non-identity" and safe for a client to set live, unlike identity
+fields, which are locked to the session's account. That live-update path is
+for momentary presence broadcast state, orthogonal to this section adding a
+*durable* default the profile UI edits; both can set the same field for
+different reasons without one needing to change the other.
 
 Avatar precedence is:
 
 1. uploaded image;
-2. Gravatar when that user opted in;
+2. Gravatar when `gravatar_email` is set;
 3. initials.
 
-Extending `POST /api/users/profile` is preferable to adding a parallel profile
-route. The domain transaction supports partial display-name/avatar/Gravatar
-updates and explicit avatar clearing. Before storing an uploaded hash, the
-handler verifies against DataScript that the asset:
+The directory and every avatar-rendering surface must serve a precomputed
+Gravatar URL (the account's `gravatar_email`, MD5-hashed server-side per
+Gravatar's own API) or the raw hash, never `gravatar_email` itself — it is
+account-identifying contact information, not public profile data, even
+though the derived avatar image is.
+
+Extending `POST /api/v1/users/profile` is preferable to adding a parallel
+profile route. The domain transaction supports partial
+display-name/avatar/`gravatar_email` updates and explicit avatar/Gravatar
+clearing. Before storing an uploaded hash, the handler verifies against
+DataScript that the asset:
 
 - exists;
 - has an `image/*` content type; and
@@ -282,7 +315,7 @@ Gate:
 
 - Add account avatar/Gravatar columns and SecureStore queries.
 - Extend profile and directory representations.
-- Add upload, validation, clear, and opt-in controls.
+- Add upload, validation, clear, and Gravatar-email controls.
 - Extend `SimpleAvatar` with image/fallback behavior and render avatars across
   identity surfaces.
 
@@ -290,9 +323,11 @@ Gate:
 
 - only owned uploaded images can become an avatar;
 - invalid, missing, non-image, and another user's asset hashes are rejected;
-- uploaded image, opted-in Gravatar, and initials precedence works;
+- uploaded image, Gravatar (when `gravatar_email` is set), and initials
+  precedence works;
 - avatar removal does not delete the underlying shared asset;
-- no email or credential field is exposed in the public directory.
+- no email or credential field — including `gravatar_email` — is exposed in
+  the public directory; only the derived Gravatar hash/URL is.
 
 ## Structural invariants
 
