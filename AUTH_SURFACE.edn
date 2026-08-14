@@ -116,6 +116,10 @@
   :justification "revoke-invite! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route."}
  {:method :post :path "/api/v1/admin/invites/:uid/resend"    :auth :dual-auth
   :justification "resend-email-invite! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route. Kept as a POST action route (docs/adr/0005): it revokes and recreates atomically, a compound operation with no single-resource verb."}
+ {:method :get  :path "/api/v1/admin/instance"                :auth :dual-auth
+  :justification "Admin-only instance facts (OIDC/SMTP configured, assets backend, metrics enabled, DB/ledger health) - none of the values themselves are sensitive, gated because they're operational detail no non-admin needs. secure-store/assert-admin! is called first, against the live actor-uid, before any fact is read - see api-v1.admin's instance-status-handler."}
+ {:method :patch :path "/api/v1/admin/features"               :auth :dual-auth
+  :justification "Updates any subset of the 6 instance-wide feature flags (Tasks/Queries/Reactions/Notifications/Properties/Cover Photo) - update-instance-features! calls require-admin! against the live actor-uid before writing. The current values are readable by every logged-in user via /auth/session's :instance-features field (they gate UI rendering for everyone, not just admins), not a separate GET here - see api-v1.instance-features's namespace docstring."}
 
  {:method :get  :path "/api/v1/users"                        :auth :dual-auth
   :justification "The non-sensitive account directory (uid/display-name only, no email/status/auth-method) - every active user can read it, not admin-only, for @mention/assignee pickers. Matches web/users.clj's existing route."}

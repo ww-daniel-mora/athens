@@ -116,8 +116,9 @@
 (rf/reg-sub
   :feature-flags
   :<- [:settings]
-  (fn [settings _]
-    (get settings :feature-flags {})))
+  :<- [:auth/instance-features]
+  (fn [[settings server-flags] _]
+    (merge (get settings :feature-flags {}) server-flags)))
 
 
 (rf/reg-sub

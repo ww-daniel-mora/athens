@@ -100,7 +100,12 @@
 
 
 (defn feature-flags-comp
-  [{:keys [comments reactions notifications properties cover-photo time-controls tasks queries]} update-fn]
+  "Comments/Time Controls stay a per-browser preference (docs/adr/0005-
+  adjacent: Comments' removal is a separate, not-yet-made decision;
+  Time Controls stays browser-local per USER_SETTINGS_PLAN_V3.md). The
+  other 6 flags moved to instance-wide server storage, admin-editable
+  only - see instance-features-comp below."
+  [{:keys [comments time-controls]} update-fn]
   [setting-wrapper
    [:<>
     [header
@@ -112,30 +117,6 @@
                          :onChange #(update-fn :comments %)}
         "Comments"]]
       [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked tasks
-                         :onChange #(update-fn :tasks %)}
-        "Tasks"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked queries
-                         :onChange #(update-fn :queries %)}
-        "Queries"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked reactions
-                         :onChange #(update-fn :reactions %)}
-        "Reactions"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked notifications
-                         :onChange #(update-fn :notifications %)}
-        "Notifications"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked properties
-                         :onChange #(update-fn :properties %)}
-        "Properties"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked cover-photo
-                         :onChange #(update-fn :cover-photo %)}
-        "Cover Photo"]]
-      [:> (.-Root Field)
        [:> SimpleSwitch {:isChecked time-controls
                          :onChange #(update-fn :time-controls %)}
         "Time Controls"]]]]
@@ -144,6 +125,48 @@
      [:<>
       [:p "Optional experimental features that aren't ready for prime time, but that you can still enable to try out."]
       [:p "We can't guarantee these will continue working or be supported in the future."]]]]])
+
+
+(defn instance-features-comp
+  "Admin-only, instance-wide (docs/adr/0005-adjacent: a new resource, not
+  a per-user preference like feature-flags-comp above) - every account
+  on this instance sees the same value for these 6, set here."
+  []
+  (let [features (subscribe [:auth/instance-features])]
+    (fn []
+      [setting-wrapper
+       [:<>
+        [header
+         [title "Instance Feature Flags"]]
+        [form
+         [:<>
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:tasks @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :tasks %])}
+            "Tasks"]]
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:queries @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :queries %])}
+            "Queries"]]
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:reactions @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :reactions %])}
+            "Reactions"]]
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:notifications @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :notifications %])}
+            "Notifications"]]
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:properties @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :properties %])}
+            "Properties"]]
+          [:> (.-Root Field)
+           [:> SimpleSwitch {:isChecked (:cover-photo @features)
+                             :onChange #(dispatch [:auth/update-instance-feature! :cover-photo %])}
+            "Cover Photo"]]]]
+
+        [help
+         [:p "These apply to every account on this instance, not just yours."]]]])))
 
 
 (defn account-comp
@@ -373,5 +396,6 @@
          [account-comp]
          [tokens-comp]
          (when admin? [admin-comp])
+         (when admin? [instance-features-comp])
          [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
          [reset-settings-comp #(dispatch [:settings/reset])]]]]]]))

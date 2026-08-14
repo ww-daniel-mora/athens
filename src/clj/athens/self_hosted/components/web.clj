@@ -6,7 +6,7 @@
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.secure-store       :as secure-store-domain]
+    [athens.self-hosted.health             :as health]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
@@ -14,7 +14,6 @@
     [athens.self-hosted.web.presence       :as presence]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
-    [datascript.core                       :as d]
     [iapetos.collector.ring                :as iapetos.ring]
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
@@ -146,30 +145,11 @@
                    (make-websocket-handler datascript fluree config secure-store))))
 
 
-(defn- healthy?
-  "Cheap, read-only liveness check: DataScript is checked via a trivial
-  query (proves the conn is actually queryable, not just non-nil); Fluree is
-  checked by confirming its connection was established at startup - skipped
-  entirely in :in-memory? mode, where there's no Fluree connection at all by
-  design."
-  [datascript fluree config secure-store]
-  (let [in-memory?  (-> config :config :in-memory?)
-        ds-ok? (try
-                (some? (d/q '[:find ?e :where [?e :block/uid _]] @(:conn datascript)))
-                (catch Exception ex
-                  (log/error ex "health-check: DataScript query failed")
-                  false))
-        fl-ok? (or in-memory? (some? @(:conn-atom fluree)))]
-    {:datascript   ds-ok?
-     :fluree       fl-ok?
-     :secure-store (secure-store-domain/healthy? secure-store)}))
-
-
 (defn- make-health-check-route
   [datascript fluree config secure-store]
   (compojure/routes
     (compojure/GET "/health-check" []
-                   (let [status (healthy? datascript fluree config secure-store)]
+                   (let [status (health/check datascript fluree config secure-store)]
                      (if (every? true? (vals status))
                        {:status  200
                         :headers {"Content-Type" "text/html; charset=utf-8"

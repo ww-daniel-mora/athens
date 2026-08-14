@@ -535,6 +535,49 @@
                                       {:token member-tok :body-params {:display-name "Me"}}))))))))
 
 
+(deftest v1-admin-instance-status-is-admin-only-and-reflects-real-facts
+  (let [conn       (common-db/create-conn)
+        config     (-> in-memory-config
+                       (assoc-in [:config :oidc] {:issuer "https://idp.example.com"})
+                       (assoc-in [:config :assets] {:backend :disk}))
+        admin-tok  (new-token! conn "admin-uid" :admin)
+        member-tok (new-token! conn "member-uid" :member)
+        handler    (api-v1/make-handler {:conn conn} nil config
+                                        (test-asset-store) *secure-store* (fake-mailer (fn [_ _])))
+        result     (request! handler :get "/api/v1/admin/instance" {:token admin-tok})]
+    (is (= 200 (:status result)))
+    (is (true? (get-in result [:body :oidc-enabled?])))
+    (is (true? (get-in result [:body :smtp-enabled?])))
+    (is (= :disk (get-in result [:body :assets-backend])))
+    (is (false? (get-in result [:body :metrics-enabled?])))
+    (is (true? (get-in result [:body :db-healthy?])))
+    (testing "non-admin gets 403, not the facts"
+      (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:token member-tok})))))))
+
+
+(deftest v1-admin-features-update-round-trips-through-session
+  (testing "an admin PATCH is immediately visible to any account's own
+            /auth/session read - the flags gate UI for every user, not
+            just admins"
+    (let [conn       (common-db/create-conn)
+          admin-tok  (new-token! conn "admin-uid" :admin)
+          member-tok (new-token! conn "member-uid" :member)
+          handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+                                          (test-asset-store) *secure-store* (disabled-mailer))]
+      (is (= 403 (:status (request! handler :patch "/api/v1/admin/features"
+                                    {:token member-tok :body-params {:tasks true}}))))
+      (let [updated (request! handler :patch "/api/v1/admin/features"
+                              {:token admin-tok :body-params {:tasks true :cover-photo true}})]
+        (is (= 200 (:status updated)))
+        (is (= {:tasks true :queries false :reactions false
+                :notifications false :properties false :cover-photo true}
+               (:body updated))))
+      (let [session (request! handler :get "/api/v1/auth/session" {:session {:user/uid "member-uid"}})]
+        (is (true? (get-in session [:body :instance-features :tasks])))
+        (is (true? (get-in session [:body :instance-features :cover-photo])))
+        (is (false? (get-in session [:body :instance-features :queries])))))))
+
+
 (deftest v1-users-directory-is-not-admin-only
   (testing "any active account (either credential form), not just admins,
             can read the narrow uid/display-name directory - matches

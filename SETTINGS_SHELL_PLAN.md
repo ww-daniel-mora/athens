@@ -46,17 +46,21 @@ version once this plan is picked up for implementation)
    features (all 8 flags still browser-local in this step — the server
    migration is intentionally its own follow-up within this plan, see
    below).
-3. New backend work: `/api/v1/admin/instance` (OIDC/SMTP/assets/metrics/DB
-   health — via `secure-store/require-admin!` made public, no natural
-   SecureStore call to piggyback the check on otherwise) and a typed
-   instance-feature singleton table (not a generic KV store) for the 6
-   flags that move server-side (Tasks/Queries/Reactions/Notifications/
-   Properties/Cover Photo). Comments becomes permanently enabled — **confirm
-   this is deliberate before implementing**, its ~4 call sites (including a
-   `block-menu` parameter removal) get deleted, not just its UI toggle.
-4. SMTP-capability gate on Members & invitations' email-invite mode, fed
-   by the new instance-status fetch (cached once on shell mount, not
-   per-tab-visit).
+3. **Done.** `GET /api/v1/admin/instance` (OIDC/SMTP/assets/metrics/DB
+   health, via `secure-store/assert-admin!`, a new public wrapper around
+   the previously-private `require-admin!`) and a typed `instance_features`
+   singleton table (not a generic KV store) for 6 of the 8 flags
+   (Tasks/Queries/Reactions/Notifications/Properties/Cover Photo), full
+   vertical slice including a new admin-only toggle UI in the current
+   flat `settings.cljs` (`instance-features-comp`) — landed ahead of the
+   shell, same precedent as Step 4 below. Comments' permanent-enable
+   question is still open and explicitly deferred — Comments stayed
+   browser-local in `feature-flags-comp` alongside Time Controls.
+4. **Done.** SMTP-capability gate on Members & invitations' email-invite
+   mode — landed via `:smtp-enabled?` on `/api/v1/auth/session`, ahead of
+   the shell (`SETTINGS_SHELL_PLAN.md` originally described this as fed
+   by the instance-status fetch; it shipped independently instead, same
+   session/capability-boolean pattern as `:oidc-enabled?`).
 5. Delete `ProfileSettingsDialog.tsx`; relocate its color picker into
    Profile with unchanged backend wiring (SecureStore migration is Plan B,
    not this plan); repoint "Edit appearance" to open Settings at Profile.

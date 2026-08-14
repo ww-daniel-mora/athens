@@ -14,6 +14,7 @@
   answer ahead of time."
   (:require
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.health                       :as health]
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.problem           :as problem]
@@ -127,8 +128,23 @@
           (or (expected-error-response ex) (throw ex)))))))
 
 
+(defn- instance-status-handler
+  [store invitation-mailer datascript fluree config]
+  (fn [{:keys [actor]}]
+    (try
+      (secure-store/assert-admin! store (:user/uid actor))
+      {:status 200
+       :body   {:oidc-enabled?    (boolean (get-in config [:config :oidc]))
+                :smtp-enabled?    (mailer/enabled? invitation-mailer)
+                :assets-backend   (-> config :config :assets :backend)
+                :metrics-enabled? (boolean (-> config :config :metrics :enabled?))
+                :db-healthy?      (every? true? (vals (health/check datascript fluree config store)))}}
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex) (throw ex))))))
+
+
 (defn routes
-  [store invitation-mailer]
+  [store invitation-mailer datascript fluree config]
   ["/admin"
    ["/users"
     {:get {:summary   "Every account and pending/past invitation - admin only."
@@ -160,4 +176,10 @@
                          400 {:body v1-schema/problem-response}
                          403 {:body v1-schema/problem-response}
                          503 {:body v1-schema/problem-response}}
-            :handler    (resend-invite-handler store invitation-mailer)}}]])
+            :handler    (resend-invite-handler store invitation-mailer)}}]
+
+   ["/instance"
+    {:get {:summary   "Admin-only instance facts: OIDC/SMTP configuration, assets backend, metrics enablement, DB/ledger health."
+           :responses {200 {:body v1-schema/instance-status-response}
+                       403 {:body v1-schema/problem-response}}
+           :handler   (instance-status-handler store invitation-mailer datascript fluree config)}}]])

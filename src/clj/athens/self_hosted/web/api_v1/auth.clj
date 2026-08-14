@@ -62,7 +62,13 @@
                 :user/display-name (:user/display-name user)
                 :user/role         (:user/role user)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
-                :smtp-enabled?     (mailer/enabled? invitation-mailer)}}
+                :smtp-enabled?     (mailer/enabled? invitation-mailer)
+                ;; Every logged-in user needs these to render UI
+                ;; correctly (Tasks/Queries/etc. gate rendering for
+                ;; everyone, not just admins) - not on the 401 body
+                ;; below, unlike oidc/smtp: there's no pre-login UI that
+                ;; needs them.
+                :instance-features (secure-store/instance-features store)}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))

@@ -204,6 +204,17 @@
     account))
 
 
+(defn assert-admin!
+  "The public gate for callers outside this namespace that need an admin
+  check with no paired mutation to piggyback it on (e.g. read-only
+  instance-status facts that don't live in SecureStore at all - see
+  web/api_v1/admin.clj's instance-status-handler)."
+  [store actor-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid))
+  nil)
+
+
 (defn any-accounts?
   [store]
   (pos? (long (:account-count (queries/account-count (:datasource store) {})))))
@@ -557,3 +568,42 @@
                                :now (now)}))
       (fail! :not-found "Token not found."))
     true))
+
+
+(def ^:private instance-feature-keys [:tasks :queries :reactions :notifications :properties :cover-photo])
+
+
+(defn- ->instance-features
+  [row]
+  (into {} (map (fn [k] [k (= 1 (get row k))])) instance-feature-keys))
+
+
+(defn instance-features
+  "Every logged-in user needs this to render UI correctly (Tasks/Queries/
+  etc. gate rendering for everyone, not just admins), so there's
+  deliberately no admin check here - only update-instance-features!
+  requires one."
+  [store]
+  (->instance-features (queries/instance-features (:datasource store) {})))
+
+
+(defn update-instance-features!
+  "Merges partial-flags onto the current row rather than overwriting all
+  6 columns with only what was sent, so a single-flag toggle from the
+  UI doesn't clobber the other 5. Result-set rows come back kebab-cased
+  by the HugSQL adapter (:cover-photo), but input params bind literally
+  against the SQL's :cover_photo placeholder - the two sides don't share
+  a key casing, so this is spelled out explicitly rather than derived."
+  [store actor-uid partial-flags]
+  (jdbc/with-transaction [tx (:datasource store)]
+    (require-admin! tx actor-uid)
+    (let [current (->instance-features (queries/instance-features tx {}))
+          merged  (merge current (select-keys partial-flags instance-feature-keys))]
+      (queries/update-instance-features!
+        tx {:tasks         (if (:tasks merged) 1 0)
+            :queries       (if (:queries merged) 1 0)
+            :reactions     (if (:reactions merged) 1 0)
+            :notifications (if (:notifications merged) 1 0)
+            :properties    (if (:properties merged) 1 0)
+            :cover_photo   (if (:cover-photo merged) 1 0)})
+      merged)))

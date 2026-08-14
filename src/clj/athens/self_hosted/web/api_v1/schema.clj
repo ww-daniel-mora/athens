@@ -134,6 +134,22 @@
    [:api-token/revoked-at [:maybe :string]]])
 
 
+(def instance-features
+  "The 6 feature flags promoted from per-browser localStorage to a real
+  server-side table. Every logged-in user needs to read these to render
+  UI correctly (Tasks/Queries/etc. gate rendering for everyone, not just
+  admins), so this rides on /auth/session's 200 body rather than a
+  second admin-only fetch - see session-response below and PATCH
+  /admin/features's response (web/api_v1/instance_features.clj)."
+  [:map
+   [:tasks :boolean]
+   [:queries :boolean]
+   [:reactions :boolean]
+   [:notifications :boolean]
+   [:properties :boolean]
+   [:cover-photo :boolean]])
+
+
 (def session-account
   "The deliberately narrow subset of an account login/session responses
   expose - just enough to render the signed-in UI chrome (name, role) -
@@ -149,8 +165,11 @@
 (def session-response
   "GET /auth/session's 200 body - session-account plus whether OIDC/SMTP
   are configured, so the login screen and Members & invitations know
-  whether to offer them."
-  (into session-account [[:oidc-enabled? :boolean] [:smtp-enabled? :boolean]]))
+  whether to offer them, and the current instance-features values (not on
+  the 401 body below - there's no pre-login UI that needs them)."
+  (into session-account [[:oidc-enabled? :boolean]
+                         [:smtp-enabled? :boolean]
+                         [:instance-features instance-features]]))
 
 
 (def session-unauthenticated-response
@@ -245,6 +264,31 @@
   [:map
    [:display-name {:optional true} :string]
    [:role {:optional true} :string]])
+
+
+(def instance-status-response
+  "GET /admin/instance's 200 body - admin-only facts about the running
+  instance, none of them sensitive values themselves (booleans and a
+  backend-type enum), just gated because they're operational detail no
+  non-admin needs."
+  [:map
+   [:oidc-enabled? :boolean]
+   [:smtp-enabled? :boolean]
+   [:assets-backend [:enum :disk :s3]]
+   [:metrics-enabled? :boolean]
+   [:db-healthy? :boolean]])
+
+
+(def instance-features-update-body
+  "PATCH /admin/features body - all 6 flags optional, an empty patch is
+  a harmless no-op (matches account-update-body's convention)."
+  [:map
+   [:tasks {:optional true} :boolean]
+   [:queries {:optional true} :boolean]
+   [:reactions {:optional true} :boolean]
+   [:notifications {:optional true} :boolean]
+   [:properties {:optional true} :boolean]
+   [:cover-photo {:optional true} :boolean]])
 
 
 (def asset-created

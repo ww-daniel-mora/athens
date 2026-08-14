@@ -85,6 +85,12 @@
 
 
 (rf/reg-sub
+  :auth/instance-features
+  (fn [db _]
+    (:auth/instance-features db)))
+
+
+(rf/reg-sub
   :auth/users
   (fn [db _]
     (:auth/users db)))
@@ -138,6 +144,7 @@
                     (assoc :auth/current-user (keywordize-user user))
                     (assoc :auth/oidc-enabled? (:oidc-enabled? user))
                     (assoc :auth/smtp-enabled? (:smtp-enabled? user))
+                    (assoc :auth/instance-features (:instance-features user))
                     (assoc :auth/status :authenticated))
      :dispatch-n [[:remote/connect! selected-db]
                   [:users/fetch-directory!]]}))
@@ -370,6 +377,23 @@
             :opts       {:with-credentials? true}
             :on-success [:auth/fetch-users!]
             :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-fx
+  :auth/update-instance-feature!
+  (fn [{:keys [db]} [_ flag enabled?]]
+    {:db   (dissoc db :auth/error)
+     :http {:url        "/api/v1/admin/features"
+            :method     :patch
+            :opts       {:with-credentials? true :json-params {flag enabled?}}
+            :on-success [:auth/instance-features-updated]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-db
+  :auth/instance-features-updated
+  (fn [db [_ features]]
+    (assoc db :auth/instance-features features)))
 
 
 ;; Personal Access Tokens - self-service, session-cookie authenticated
