@@ -1,6 +1,7 @@
 /out/
 /resources/public/js/
 /resources/*.js
+/resources/athens-version.txt
 /target/
 /*-init.clj
 /*.log
