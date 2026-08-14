@@ -32,6 +32,13 @@ athens.iml
 # Mac OS files
 .DS_Store
 
+# Playwright test-run artifacts (screenshots, traces, error-context.md) -
+# regenerated on every test run, never meant to be committed
+/test-results/
+
+# Codex CLI local config
+/.codex/
+
 # Emacs files
 .#*
 .calva
