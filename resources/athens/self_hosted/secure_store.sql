@@ -184,7 +184,7 @@ WHERE token_uid = :token_uid
   AND revoked_at IS NULL;
 
 -- :name instance-features :? :1
-SELECT tasks, queries, reactions, notifications, properties, cover_photo
+SELECT tasks, queries, reactions, notifications, properties, cover_photo, comments
 FROM instance_features
 WHERE id = 1;
 
@@ -195,5 +195,6 @@ SET tasks = :tasks,
     reactions = :reactions,
     notifications = :notifications,
     properties = :properties,
-    cover_photo = :cover_photo
+    cover_photo = :cover_photo,
+    comments = :comments
 WHERE id = 1;

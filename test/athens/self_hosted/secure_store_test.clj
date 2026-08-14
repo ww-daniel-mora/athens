@@ -167,16 +167,20 @@
     (fn [store]
       (let [admin (helpers/bootstrap-admin! store)
             uid   (:user/uid admin)]
-        (is (= {:tasks false :queries false :reactions false
-                :notifications false :properties false :cover-photo false}
+        (is (= {:tasks false :queries false :reactions false :notifications false
+                :properties false :cover-photo false :comments false}
                (secure-store/instance-features store)))
-        (is (= {:tasks true :queries false :reactions false
-                :notifications false :properties false :cover-photo true}
+        (is (= {:tasks true :queries false :reactions false :notifications false
+                :properties false :cover-photo true :comments false}
                (secure-store/update-instance-features! store uid {:tasks true :cover-photo true})))
         (testing "a second, single-field update merges onto the first rather than clobbering it"
-          (is (= {:tasks true :queries true :reactions false
-                  :notifications false :properties false :cover-photo true}
+          (is (= {:tasks true :queries true :reactions false :notifications false
+                  :properties false :cover-photo true :comments false}
                  (secure-store/update-instance-features! store uid {:queries true}))))
+        (testing "comments, joined the other 6 flags later, round-trips the same way"
+          (is (= {:tasks true :queries true :reactions false :notifications false
+                  :properties false :cover-photo true :comments true}
+                 (secure-store/update-instance-features! store uid {:comments true}))))
         (is (= (secure-store/instance-features store)
                (secure-store/update-instance-features! store uid {})))))))
 

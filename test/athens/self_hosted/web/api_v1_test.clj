@@ -546,11 +546,14 @@
                                         (test-asset-store) *secure-store* (fake-mailer (fn [_ _])))
         result     (request! handler :get "/api/v1/admin/instance" {:token admin-tok})]
     (is (= 200 (:status result)))
+    (is (string? (get-in result [:body :version])))
     (is (true? (get-in result [:body :oidc-enabled?])))
     (is (true? (get-in result [:body :smtp-enabled?])))
     (is (= :disk (get-in result [:body :assets-backend])))
+    (is (pos? (get-in result [:body :upload-limit-bytes])))
     (is (false? (get-in result [:body :metrics-enabled?])))
-    (is (true? (get-in result [:body :db-healthy?])))
+    (is (= {:datascript true :fluree true :secure-store true}
+           (get-in result [:body :health])))
     (testing "non-admin gets 403, not the facts"
       (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:token member-tok})))))))
 
@@ -569,8 +572,8 @@
       (let [updated (request! handler :patch "/api/v1/admin/features"
                               {:token admin-tok :body-params {:tasks true :cover-photo true}})]
         (is (= 200 (:status updated)))
-        (is (= {:tasks true :queries false :reactions false
-                :notifications false :properties false :cover-photo true}
+        (is (= {:tasks true :queries false :reactions false :notifications false
+                :properties false :cover-photo true :comments false}
                (:body updated))))
       (let [session (request! handler :get "/api/v1/auth/session" {:session {:user/uid "member-uid"}})]
         (is (true? (get-in session [:body :instance-features :tasks])))

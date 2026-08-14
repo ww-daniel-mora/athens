@@ -107,9 +107,7 @@ const toTokenGroup = (group) =>
 // (e.g. old Button's per-colorMode branch, old Avatar/Spinner's prop-driven baseStyle) and modal
 // dark-mode branching via `theme.semanticTokens` at render time - both are handled below by
 // leaning on the semantic tokens' own automatic light/dark CSS-condition resolution instead, or
-// (for Avatar's makeAvatarColor contrast fn) moved directly into SimpleAvatar.tsx. Tabs is
-// skipped entirely - confirmed zero usages anywhere in the codebase (dead, see
-// MODERNIZATION_LEARNINGS.md's "verify real callers before fixing" discipline). Page and Empty
+// (for Avatar's makeAvatarColor contrast fn) moved directly into SimpleAvatar.tsx. Page and Empty
 // are already fully ported as static style objects directly in their own TSX files, not through
 // the recipe system - no entry needed here.
 
@@ -555,6 +553,30 @@ const slotRecipes = {
       },
       indicator: {
         color: 'var(--toast-accent)',
+      },
+    },
+  }),
+  // Default `line` variant otherwise resolves its selected-tab underline color and unselected
+  // trigger color from Chakra's own default `border`/`fg` tokens, which Athens's system never
+  // defines (Athens uses `separator.*`/`foreground.*` instead) - without this delta, Tabs would
+  // render with Chakra's built-in light-mode-only fallback colors instead of Athens's own
+  // dark/light-aware tokens. Only the two slots that read those undefined tokens need overriding;
+  // everything else (sizing, layout, the `line` variant's indicator mechanics) is unchanged from
+  // Chakra's default recipe (see node_modules/@chakra-ui/react/dist/esm/theme/recipes/tabs.js).
+  tabs: defineSlotRecipe({
+    slots: ['list', 'trigger'],
+    base: {
+      list: {
+        borderColor: 'separator.divider',
+      },
+      trigger: {
+        color: 'foreground.secondary',
+        _selected: {
+          color: 'foreground.primary',
+          _horizontal: {
+            '--indicator-color': 'colors.link',
+          },
+        },
       },
     },
   }),

@@ -16,9 +16,11 @@
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
     [athens.self-hosted.secure-store                 :as secure-store]
+    [athens.self-hosted.version                      :as version]
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.problem           :as problem]
-    [athens.self-hosted.web.api-v1.schema            :as v1-schema])
+    [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [athens.self-hosted.web.assets                   :as web.assets])
   (:import
     (clojure.lang ExceptionInfo)))
 
@@ -134,11 +136,14 @@
     (try
       (secure-store/assert-admin! store (:user/uid actor))
       {:status 200
-       :body   {:oidc-enabled?    (boolean (get-in config [:config :oidc]))
-                :smtp-enabled?    (mailer/enabled? invitation-mailer)
-                :assets-backend   (-> config :config :assets :backend)
-                :metrics-enabled? (boolean (-> config :config :metrics :enabled?))
-                :db-healthy?      (every? true? (vals (health/check datascript fluree config store)))}}
+       :body   {:version            (version/current)
+                :oidc-enabled?      (boolean (get-in config [:config :oidc]))
+                :smtp-enabled?      (mailer/enabled? invitation-mailer)
+                :assets-backend     (-> config :config :assets :backend)
+                :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
+                                        web.assets/default-max-upload-bytes)
+                :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
+                :health             (health/check datascript fluree config store)}}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 

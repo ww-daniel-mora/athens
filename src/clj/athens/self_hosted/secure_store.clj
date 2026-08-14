@@ -570,7 +570,7 @@
     true))
 
 
-(def ^:private instance-feature-keys [:tasks :queries :reactions :notifications :properties :cover-photo])
+(def ^:private instance-feature-keys [:tasks :queries :reactions :notifications :properties :cover-photo :comments])
 
 
 (defn- ->instance-features
@@ -605,5 +605,6 @@
             :reactions     (if (:reactions merged) 1 0)
             :notifications (if (:notifications merged) 1 0)
             :properties    (if (:properties merged) 1 0)
-            :cover_photo   (if (:cover-photo merged) 1 0)})
+            :cover_photo   (if (:cover-photo merged) 1 0)
+            :comments      (if (:comments merged) 1 0)})
       merged)))

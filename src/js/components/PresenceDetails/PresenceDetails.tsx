@@ -2,7 +2,6 @@ import React from "react";
 
 import { withErrorBoundary } from 'react-error-boundary';
 import { VStack, Text, HStack, AvatarGroup, Menu, MenuItem, Button, Portal } from '@chakra-ui/react';
-import { ProfileSettingsDialog } from "@/ProfileSettingsDialog";
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 import { SimpleAvatar as Avatar } from '@/utils/SimpleAvatar';
 
@@ -17,10 +16,10 @@ export interface PresenceDetailsProps {
   currentUser?: PersonWithPresence;
   currentPageMembers: PersonWithPresence[];
   differentPageMembers: PersonWithPresence[];
-  handleUpdateProfile(person: Person): void;
   handleCopyHostAddress(hostAddress: HostAddress): void;
   handleCopyPermalink?(): void;
   handlePressMember(person: PersonWithPresence): void;
+  handleOpenSettings(): void;
   connectionStatus: ConnectionStatus;
   defaultOpen?: boolean;
 }
@@ -101,7 +100,7 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
     handleCopyHostAddress,
     handleCopyPermalink,
     handlePressMember,
-    handleUpdateProfile,
+    handleOpenSettings,
     connectionStatus,
   } = props;
   // Never falls back to [currentUser] - ConnectionButton already renders currentUser's own
@@ -109,7 +108,6 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
   // fallback for the solo-session case once did) rendered the same avatar twice.
   const otherPersons = [...currentPageMembers, ...differentPageMembers];
   const showablePersons = otherPersons;
-  const [shouldShowProfileSettings, setShouldShowProfileSettings] = React.useState(false);
   // ConnectionButton is simultaneously a Menu.Trigger AND (via SimpleTooltip's triggerId
   // composition) a Tooltip trigger - both need to agree on the same underlying element's id
   // rather than each trying to own it via their own asChild Trigger. See SimpleTooltip's
@@ -147,7 +145,7 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
                 {currentUser && (
                   <>
                     <Menu.Separator />
-                    <Menu.Item value="edit-appearance" onClick={() => setShouldShowProfileSettings(true)}>
+                    <Menu.Item value="edit-appearance" onClick={handleOpenSettings}>
                       <Avatar
                         size="xs"
                         marginBlock={-1}
@@ -216,16 +214,6 @@ export const PresenceDetails = withErrorBoundary((props: PresenceDetailsProps) =
           </Menu.Positioner>
         </Portal>
       </Menu.Root>
-
-      <ProfileSettingsDialog
-        person={{ ...currentUser }}
-        isOpen={shouldShowProfileSettings}
-        onClose={() => setShouldShowProfileSettings(false)}
-        onUpdatePerson={(person) => {
-          handleUpdateProfile(person);
-          setShouldShowProfileSettings(false)
-        }}
-      />
     </>
   );
 }, { fallback: <></> });

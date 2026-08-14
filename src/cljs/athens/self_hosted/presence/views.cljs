@@ -57,17 +57,6 @@
                             :status "warning"})))))
 
 
-(defn edit-current-user
-  "Only :color is actually editable here - username is the account's real,
-  server-verified display-name (see athens.self-hosted.auth/active-
-  session-user), locked server-side and never client-settable, so it's
-  read-only in ProfileSettingsDialog and never sent in this update."
-  [js-person]
-  (let [{:keys [color]} (js->clj js-person :keywordize-keys true)]
-    (rf/dispatch [:settings/update :color color])
-    (rf/dispatch [:presence/send-update {:color color}])))
-
-
 ;; Exports
 
 (defn toolbar-presence-el
@@ -92,7 +81,7 @@
                                        :handle-copy-host-address copy-host-address-to-clipboard
                                        :handle-copy-permalink    copy-permalink
                                        :handle-press-member      #(go-to-user-block @all-users %)
-                                       :handle-update-profile    #(edit-current-user %)
+                                       :handle-open-settings     #(rf/dispatch [:settings/toggle-open])
                                        ;; TODO: show other states when we support them.
                                        :connection-status        "connected"}]))))
 

@@ -396,6 +396,33 @@
     (assoc db :auth/instance-features features)))
 
 
+;; Instance status - version/OIDC/SMTP/assets/metrics/component-health facts
+;; for the Administration tab's Instance card. Fetched on that card's own
+;; mount (see settings.cljs's instance-comp), not on every session load -
+;; nobody but an admin actually viewing that card needs it.
+
+(rf/reg-sub
+  :admin/instance-status
+  (fn [db _]
+    (:admin/instance-status db)))
+
+
+(rf/reg-event-fx
+  :admin/fetch-instance-status!
+  (fn [_ _]
+    {:http {:url        "/api/v1/admin/instance"
+            :method     :get
+            :opts       {:with-credentials? true}
+            :on-success [:admin/instance-status-fetched]
+            :on-failure [:auth/request-failed]}}))
+
+
+(rf/reg-event-db
+  :admin/instance-status-fetched
+  (fn [db [_ status]]
+    (assoc db :admin/instance-status status)))
+
+
 ;; Personal Access Tokens - self-service, session-cookie authenticated
 ;; (see web/tokens.clj) - every account manages its own, not an admin
 ;; action, unlike the user-management events above.

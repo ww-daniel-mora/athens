@@ -55,9 +55,16 @@ ownership:
     data and disable email mode with clear operator copy when unavailable;
     never expose a raw-link fallback for email delivery.
   - **Experimental features:** move Tasks, Queries, Reactions, Notifications,
-    Properties, and Cover Photo into transactional instance settings,
-    defaulting to false. Comments becomes permanently enabled and its flag
-    branches are removed. Beta completion remains governed by
+    Properties, Cover Photo, and Comments into transactional instance
+    settings, defaulting to false (**done** - see `instance_features` table +
+    `PATCH /api/v1/admin/features`). **Revised twice**: this document
+    originally said Comments "becomes permanently enabled and its flag
+    branches are removed"; a first revision during design iteration said it
+    "stays a flag, browser-local, not promoted" instead. Both are superseded
+    by what shipped: Comments stays a flag, but joined the other 6 as
+    instance-wide server storage - a shared collaborative feature like
+    Tasks/Reactions, not a personal display preference like Time Controls
+    (which does stay browser-local). Beta completion remains governed by
     `BETA_COMPLETION_ROADMAP.md`.
   - **Instance:** show version, OIDC enabled state, SMTP capability, asset
     backend kind and upload limit, metrics state, and component/migration

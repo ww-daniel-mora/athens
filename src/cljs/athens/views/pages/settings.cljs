@@ -1,9 +1,16 @@
 (ns athens.views.pages.settings
   (:require
+    ["/components/SettingsShell/SettingsShell" :refer [SettingsShell]]
+    ["/components/utils/ProfileColorPicker" :refer [ProfileColorPicker]]
+    ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
-    ["@chakra-ui/react" :refer [Text Heading Box Flex Field Grid Input NativeSelectRoot NativeSelectField Button CloseButton Dialog]]
+    ["@chakra-ui/react" :refer [Text Heading Box Flex Field Grid Input
+                               NativeSelectRoot NativeSelectField Button
+                               PopoverRoot PopoverTrigger PopoverPositioner
+                               PopoverContent PopoverBody]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
+    [athens.self-hosted.presence.events]
     [athens.util :as util]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
     [reagent.core :as r]))
@@ -51,146 +58,179 @@
 
 ;; Components
 
-
-(defn title
-  [children]
-  [:> Heading {:size "md"}
-   children])
-
-
-(defn header
-  [children]
-  [:> Box {:gridArea "header"} children])
-
-
-(defn glance
-  [children]
-  [:> Box children])
-
-
-(defn form
-  [children]
-  [:> Box {:gridArea "form"} children])
-
-
-(defn help
-  [children]
-  ;; Help content may contain multiple paragraphs. Chakra Text renders a <p>, which made
-  ;; those call sites invalid nested <p> markup (a hard React 19 console error).
-  [:> Box {:color "foreground.secondary"
-           :gridArea "help"} children])
-
-
-(defn setting-wrapper
-  ([children]
-   [setting-wrapper {} children])
-  ([config children]
-   (let [{:keys [disabled] :as _props} config]
-     [:> Grid {:as "section"
-               :py 7
-               :gap "1rem"
-               :gridTemplateColumns "12rem 1fr"
-               :gridTemplateAreas "'header form'
-               'header help'"
-               :_first {:borderTop "none"}
-               :_notFirst {:borderTop "1px solid"
-                           :borderColor "separator.divider"}
-               :css {"*" {:opacity (if disabled 0.5 1)}}}
-      children])))
+;; Design-consistency mechanism (see SETTINGS_SHELL_PLAN.md): every card in
+;; this file is one settings-card, so the shape - heading + glance + body,
+;; bottom-bordered, last card no border - stays identical everywhere instead
+;; of each section re-deriving its own spacing/layout.
+(defn settings-card
+  [{:keys [title glance help]} & children]
+  [:> Grid {:as "section"
+            :py 6
+            :gap "0.25rem 1.5rem"
+            :gridTemplateColumns {:base "1fr" :md "11rem 1fr"}
+            :minWidth 0
+            :_notLast {:borderBottom "1px solid" :borderColor "separator.divider"}}
+   [:> Box
+    [:> Heading {:size "sm" :mb 1} title]
+    (when glance [:> Text {:fontSize "sm" :color "foreground.tertiary"} glance])]
+   (into [:> Flex {:direction "column" :gap "0.9rem" :minWidth 0}]
+         (concat children
+                 (when help
+                   [[:> Box {:fontSize "sm" :color "foreground.secondary"} help]])))])
 
 
 (defn feature-flags-comp
-  "Comments/Time Controls stay a per-browser preference (docs/adr/0005-
-  adjacent: Comments' removal is a separate, not-yet-made decision;
-  Time Controls stays browser-local per USER_SETTINGS_PLAN_V3.md). The
-  other 6 flags moved to instance-wide server storage, admin-editable
-  only - see instance-features-comp below."
-  [{:keys [comments time-controls]} update-fn]
-  [setting-wrapper
-   [:<>
-    [header
-     [title "Experimental Feature Flags"]]
-    [form
-     [:<>
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked comments
-                         :onChange #(update-fn :comments %)}
-        "Comments"]]
-      [:> (.-Root Field)
-       [:> SimpleSwitch {:isChecked time-controls
-                         :onChange #(update-fn :time-controls %)}
-        "Time Controls"]]]]
-
-    [help
-     [:<>
-      [:p "Optional experimental features that aren't ready for prime time, but that you can still enable to try out."]
-      [:p "We can't guarantee these will continue working or be supported in the future."]]]]])
+  "Time Controls stays a per-browser preference, same category as Dark
+  theme (USER_SETTINGS_PLAN_V3.md). Comments joined the other 6 flags
+  as instance-wide server storage instead - a shared collaborative
+  feature, not a personal display preference - see instance-features-
+  comp below."
+  [_ _]
+  (let [dark? (subscribe [:theme/dark])]
+    (fn [{:keys [time-controls]} update-fn]
+      [settings-card {:title "Browser preferences"
+                      :glance "This device only"
+                      :help "Optional experimental features that aren't ready for prime time - we can't guarantee these will continue working or be supported in the future."}
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked @dark?
+                          :onChange #(dispatch [:theme/toggle])}
+         "Dark theme"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked time-controls
+                          :onChange #(update-fn :time-controls %)}
+         "Time Controls"]]])))
 
 
 (defn instance-features-comp
   "Admin-only, instance-wide (docs/adr/0005-adjacent: a new resource, not
   a per-user preference like feature-flags-comp above) - every account
-  on this instance sees the same value for these 6, set here."
+  on this instance sees the same value for these, set here."
   []
   (let [features (subscribe [:auth/instance-features])]
     (fn []
-      [setting-wrapper
-       [:<>
-        [header
-         [title "Instance Feature Flags"]]
-        [form
-         [:<>
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:tasks @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :tasks %])}
-            "Tasks"]]
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:queries @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :queries %])}
-            "Queries"]]
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:reactions @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :reactions %])}
-            "Reactions"]]
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:notifications @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :notifications %])}
-            "Notifications"]]
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:properties @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :properties %])}
-            "Properties"]]
-          [:> (.-Root Field)
-           [:> SimpleSwitch {:isChecked (:cover-photo @features)
-                             :onChange #(dispatch [:auth/update-instance-feature! :cover-photo %])}
-            "Cover Photo"]]]]
+      [settings-card {:title "Experimental features"
+                      :glance "Instance-wide"
+                      :help "These apply to every account on this instance, not just yours."}
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:tasks @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :tasks %])}
+         "Tasks"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:queries @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :queries %])}
+         "Queries"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:reactions @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :reactions %])}
+         "Reactions"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:notifications @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :notifications %])}
+         "Notifications"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:properties @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :properties %])}
+         "Properties"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:cover-photo @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :cover-photo %])}
+         "Cover Photo"]]
+       [:> (.-Root Field)
+        [:> SimpleSwitch {:isChecked (:comments @features)
+                          :onChange #(dispatch [:auth/update-instance-feature! :comments %])}
+         "Comments"]]])))
 
-        [help
-         [:p "These apply to every account on this instance, not just yours."]]]])))
+
+(defn- status-pill
+  [{:keys [ok? label]}]
+  [:> Flex {:align "center" :gap "0.35rem" :fontSize "xs" :fontWeight "600"
+            :color (if ok? "success" "foreground.tertiary")}
+   [:> Box {:width "0.4rem" :height "0.4rem" :borderRadius "full"
+            :bg (if ok? "success" "foreground.tertiary")}]
+   label])
+
+
+(defn instance-comp
+  []
+  (dispatch [:admin/fetch-instance-status!])
+  (fn []
+    (let [{:keys [version assets-backend upload-limit-bytes oidc-enabled?
+                  smtp-enabled? metrics-enabled? health]}
+          @(subscribe [:admin/instance-status])]
+      [settings-card {:title "Instance"
+                      :glance "Status & environment"}
+       [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
+        [:> Box
+         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
+                   :color "foreground.tertiary" :fontWeight "600"} "Version"]
+         [:> Text {:fontSize "sm" :fontFamily "mono"} version]]
+        [:> Box
+         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
+                   :color "foreground.tertiary" :fontWeight "600"} "Assets storage"]
+         [:> Text {:fontSize "sm" :fontFamily "mono"}
+          (str (name (or assets-backend "disk")) " · "
+               (quot (or upload-limit-bytes 0) (* 1024 1024)) " MB limit")]]]
+       [:> Flex {:wrap "wrap" :gap "0.5rem"}
+        [status-pill {:ok? oidc-enabled? :label (if oidc-enabled? "OIDC on" "OIDC off")}]
+        [status-pill {:ok? smtp-enabled? :label (if smtp-enabled? "SMTP configured" "SMTP not configured")}]
+        [status-pill {:ok? metrics-enabled? :label (if metrics-enabled? "Metrics on" "Metrics off")}]
+        [status-pill {:ok? (:datascript health) :label "DataScript"}]
+        [status-pill {:ok? (:fluree health) :label "Fluree"}]
+        [status-pill {:ok? (:secure-store health) :label "SecureStore"}]]])))
+
+
+(defn- color-picker-comp
+  [color]
+  [:> PopoverRoot {:positioning {:placement "bottom-start"}}
+   [:> PopoverTrigger {:asChild true}
+    [:> Box {:width "1.5rem" :height "1.5rem" :borderRadius "0.4rem"
+             :border "1px solid" :borderColor "separator.divider"
+             :bg color :cursor "pointer" :flexShrink 0
+             :title "Presence color"}]]
+   [:> PopoverPositioner
+    [:> PopoverContent {:width "auto"}
+     [:> PopoverBody
+      [:> ProfileColorPicker
+       {:color color
+        :onChange (fn [new-color]
+                    (dispatch [:settings/update :color new-color])
+                    (dispatch [:presence/send-update {:color new-color}]))}]]]]])
 
 
 (defn account-comp
   []
   (let [user         (subscribe [:auth/current-user])
+        color        (subscribe [:color])
         display-name (r/atom nil)]
     (fn []
       (when (nil? @display-name)
         (reset! display-name (:user/display-name @user)))
-      [setting-wrapper
-       [:<>
-        [header
-         [title "Account"]
-         [glance (:user/display-name @user)]]
-        [form
-         [:<>
-          [:> Text (str "Role: " (name (or (:user/role @user) :member)))]
-          [:> Input {:mt 3
-                     :width "16rem"
-                     :value (or @display-name "")
-                     :onChange #(reset! display-name (.. % -target -value))}]
-          [:> Button {:mt 2 :mr 2
-                      :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
-          [:> Button {:mt 2 :onClick #(dispatch [:auth/logout!])} "Log out"]]]]])))
+      [settings-card {:title "Profile"
+                      :glance (:user/display-name @user)}
+       [:> Flex {:align "center" :gap "0.9rem"}
+        [:> SimpleAvatar {:name (:user/display-name @user) :bg @color}]
+        [:> Input {:width "12rem"
+                   :value (or @display-name "")
+                   :onChange #(reset! display-name (.. % -target -value))}]
+        [color-picker-comp @color]]
+       [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
+        [:> Box
+         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
+                   :color "foreground.tertiary" :fontWeight "600"} "Email"]
+         [:> Text {:fontSize "sm"} (:user/email @user)]]
+        [:> Box
+         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
+                   :color "foreground.tertiary" :fontWeight "600"} "Role"]
+         [:> Text {:fontSize "sm"} (name (or (:user/role @user) :member))]]
+        [:> Box
+         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
+                   :color "foreground.tertiary" :fontWeight "600"} "Signed in with"]
+         [:> Text {:fontSize "sm"} (case (:user/auth-method @user)
+                                     :oidc "Single sign-on"
+                                     "Password")]]]
+       [:> Flex {:gap 2}
+        [:> Button {:size "sm" :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
+        [:> Button {:size "sm" :variant "outline" :onClick #(dispatch [:auth/logout!])} "Log out"]]])))
 
 
 (defn- invite-form
@@ -200,7 +240,7 @@
         role  (r/atom "member")]
     (fn []
       (let [smtp-enabled? @(subscribe [:auth/smtp-enabled?])]
-        [:> Flex {:gap 2 :align "center" :mb 4 :wrap "wrap"}
+        [:> Flex {:gap 2 :align "center" :wrap "wrap"}
          [:> NativeSelectRoot {:width "8rem"}
           [:> NativeSelectField {:value @kind
                                  :onChange #(reset! kind (.. % -target -value))}
@@ -224,17 +264,17 @@
 (defn- user-row
   [{:user/keys [uid email display-name role status]}]
   [:> Box {:key uid}
-   [:> Flex {:gap 2 :align "center" :py 1}
-    [:> Text {:width "14rem" :truncate true} (or display-name email)]
-    [:> Text {:width "6rem" :color "foreground.secondary"} (name status)]
-    [:> NativeSelectRoot {:width "8rem"}
+   [:> Flex {:gap 2 :align "center" :py 1 :wrap "wrap"}
+    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name email)]
+    [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
+    [:> NativeSelectRoot {:width "8rem" :flexShrink 0}
      [:> NativeSelectField {:value (name role)
                             :disabled (not= status :active)
                             :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
       [:option {:value "member"} "member"]
       [:option {:value "admin"} "admin"]]]
     (when-not (= status :revoked)
-      [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]])
+      [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]])
 
 
 (defn- invite-state
@@ -245,22 +285,22 @@
 (defn- invite-row
   [{:invite/keys [uid kind email role email-delivery-status] :as invite}]
   (let [state (invite-state invite)]
-    [:> Flex {:key uid :gap 2 :align "center" :py 1}
-     [:> Text {:width "14rem" :truncate true} (or email "Unbound link")]
-     [:> Text {:width "5rem" :color "foreground.secondary"} (name kind)]
-     [:> Text {:width "6rem" :color "foreground.secondary"} (name role)]
-     [:> Text {:width "6rem" :color "foreground.secondary"} (name state)]
+    [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
+     [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or email "Unbound link")]
+     [:> Text {:flexShrink 0 :color "foreground.secondary"} (name kind)]
+     [:> Text {:flexShrink 0 :color "foreground.secondary"} (name role)]
+     [:> Text {:flexShrink 0 :color "foreground.secondary"} (name state)]
      (when email-delivery-status
-       [:> Text {:width "6rem" :color "foreground.secondary"} (name email-delivery-status)])
+       [:> Text {:flexShrink 0 :color "foreground.secondary"} (name email-delivery-status)])
      (when (= state :pending)
-       [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke-invite! uid])} "Revoke"])
+       [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke-invite! uid])} "Revoke"])
      (when (and (= kind :email) (not= state :consumed))
-       [:> Button {:size "sm" :onClick #(dispatch [:auth/resend-invite! uid])} "Resend"])]))
+       [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/resend-invite! uid])} "Resend"])]))
 
 
 (defn- just-created-invite
   [url]
-  [:> Box {:mb 4 :p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
+  [:> Box {:p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
    [:> Text {:fontWeight "medium" :mb 1} "Copy this one-time invitation link now."]
    [:> Text {:fontFamily "mono" :fontSize "sm" :userSelect "all" :wordBreak "break-all" :mb 2} url]
    [:> Flex {:gap 2}
@@ -280,38 +320,32 @@
           invites (subscribe [:auth/invites])
           invite-url (subscribe [:auth/just-created-invite-url])
           error (subscribe [:auth/error])]
-      [setting-wrapper
-       [:<>
-        [header
-         [title "Users"]
-         [glance (str (count @users) " accounts")]]
-        [form
-         [:<>
-          (when @invite-url [just-created-invite @invite-url])
-          [invite-form]
-          (when @error [:> Text {:color "text.error" :mb 2} @error])
-          (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))
-          [:> Heading {:size "sm" :mt 5 :mb 2} "Invitations"]
-          (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))]]
-        [help
-         [:p "Invite-only: anyone you invite still needs to accept it before they can log in."]]]])))
+      [settings-card {:title "Members & invitations"
+                      :glance (str (count @users) " members")
+                      :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
+       (when @invite-url [just-created-invite @invite-url])
+       [invite-form]
+       (when @error [:> Text {:color "text.error"} @error])
+       (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))
+       [:> Heading {:size "sm" :mt 2} "Invitations"]
+       (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))])))
 
 
 (defn- token-row
   [{:api-token/keys [uid prefix display-name status]}]
-  [:> Flex {:key uid :gap 2 :align "center" :py 1}
-   [:> Text {:width "9rem" :truncate true} (or display-name prefix)]
-   [:> Text {:width "11rem" :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
-   [:> Text {:width "5rem" :color "foreground.secondary"} (name (keyword status))]
+  [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
+   [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name prefix)]
+   [:> Text {:flexShrink 0 :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
+   [:> Text {:flexShrink 0 :color "foreground.secondary"} (name (keyword status))]
    (when-not (= (keyword status) :revoked)
-     [:> Button {:size "sm" :onClick #(dispatch [:auth/revoke-token! uid])} "Revoke"])])
+     [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke-token! uid])} "Revoke"])])
 
 
 (defn- create-token-form
   []
   (let [display-name (r/atom "")]
     (fn []
-      [:> Flex {:gap 2 :align "center" :mb 4}
+      [:> Flex {:gap 2 :align "center"}
        [:> Input {:placeholder "Token name (optional)"
                   :width       "16rem"
                   :value       @display-name
@@ -327,7 +361,7 @@
 
 (defn- just-created-token-comp
   [{:token/keys [value]}]
-  [:> Box {:mb 4 :p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
+  [:> Box {:p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
    [:> Text {:fontWeight "medium" :mb 1} "Copy this token now - it won't be shown again."]
    [:> Text {:fontFamily "mono" :fontSize "sm" :userSelect "all" :wordBreak "break-all" :mb 2} value]
    [:> Flex {:gap 2}
@@ -342,60 +376,41 @@
     (let [tokens       (subscribe [:auth/tokens])
           error        (subscribe [:auth/error])
           just-created (subscribe [:auth/just-created-token])]
-      [setting-wrapper
-       [:<>
-        [header
-         [title "API Tokens"]
-         [glance (str (count @tokens) " tokens")]]
-        [form
-         [:<>
-          (when @just-created [just-created-token-comp @just-created])
-          [create-token-form]
-          (when @error [:> Text {:color "text.error" :mb 2} @error])
-          (into [:> Box] (map (fn [t] ^{:key (:api-token/uid t)} [token-row t]) @tokens))]]
-        [help
-         [:<>
-          [:p "Authenticate requests to the external API (/api/v1) with a token instead of your password."]
-          [:p "Anyone with a token can act as you, within your role - treat it like a password."]]]]])))
+      [settings-card {:title "API access"
+                      :glance (str (count @tokens) " tokens")
+                      :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role - treat it like a password."}
+       (when @just-created [just-created-token-comp @just-created])
+       [create-token-form]
+       (when @error [:> Text {:color "text.error"} @error])
+       (into [:> Box] (map (fn [t] ^{:key (:api-token/uid t)} [token-row t]) @tokens))])))
 
 
 (defn reset-settings-comp
   [reset-fn]
-  [setting-wrapper
-   [:<>
-    [header
-     [title "Reset browser preferences"]]
-    [form
-     [:> Button {:onClick reset-fn}
-      "Reset browser preferences to defaults"]]
-    [help
-     [:<> [:> Text "Restores theme and other local display preferences on this browser to their defaults."]
-      [:> Text "Your account, graph content, tokens, and membership are untouched - this never deletes or affects anything on the server."]]]]])
+  [settings-card {:title "Reset browser preferences"
+                  :help "Restores theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched - this never deletes or affects anything on the server."}
+   [:> Button {:onClick reset-fn}
+    "Reset to defaults"]])
 
 
 (defn page
   []
   (let [{:keys [feature-flags]} @(subscribe [:settings])
-        admin? @(subscribe [:auth/admin?])]
-    [:> (.-Root Dialog) {:open true
-                         :scrollBehavior "inside"
-                         :onOpenChange (fn [details] (when-not (.-open details) (dispatch [:settings/toggle-open])))
-                         :size "xl"}
-     [:> (.-Backdrop Dialog)]
-     [:> (.-Positioner Dialog)
-      [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
-                              :width "50rem"
-                              :my "4rem"}
-       [:> (.-Header Dialog)
-        {:borderBottom "1px solid" :borderColor "separator.divider"}
-        "Settings"
-        [:> (.-CloseTrigger Dialog) {:asChild true}
-         [:> CloseButton]]]
-       [:> (.-Body Dialog) {:flexDirection "column"}
-        [:<>
-         [account-comp]
-         [tokens-comp]
-         (when admin? [admin-comp])
-         (when admin? [instance-features-comp])
-         [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
-         [reset-settings-comp #(dispatch [:settings/reset])]]]]]]))
+        admin? @(subscribe [:auth/admin?])
+        open?  @(subscribe [:settings/open?])]
+    [:> SettingsShell
+     {:open           (boolean open?)
+      :onOpenChange   (fn [open] (when-not open (dispatch [:settings/toggle-open])))
+      :isAdmin        (boolean admin?)
+      :userPanel      (r/as-element
+                        [:<>
+                         [account-comp]
+                         [tokens-comp]
+                         [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
+                         [reset-settings-comp #(dispatch [:settings/reset])]])
+      :adminPanel     (when admin?
+                        (r/as-element
+                          [:<>
+                           [admin-comp]
+                           [instance-features-comp]
+                           [instance-comp]]))}]))

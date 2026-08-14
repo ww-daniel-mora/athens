@@ -61,6 +61,8 @@
        :body   {:user/uid          (:user/uid user)
                 :user/display-name (:user/display-name user)
                 :user/role         (:user/role user)
+                :user/email        (:user/email user)
+                :user/auth-method  (:user/auth-method user)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 ;; Every logged-in user needs these to render UI

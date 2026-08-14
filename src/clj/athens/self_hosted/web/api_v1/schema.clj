@@ -135,19 +135,23 @@
 
 
 (def instance-features
-  "The 6 feature flags promoted from per-browser localStorage to a real
-  server-side table. Every logged-in user needs to read these to render
-  UI correctly (Tasks/Queries/etc. gate rendering for everyone, not just
-  admins), so this rides on /auth/session's 200 body rather than a
-  second admin-only fetch - see session-response below and PATCH
-  /admin/features's response (web/api_v1/instance_features.clj)."
+  "The 7 feature flags promoted from per-browser localStorage to a real
+  server-side table (:comments joined the other 6 later - a shared
+  collaborative feature like :tasks/:reactions, not a personal display
+  preference like Time Controls, which stays browser-local). Every
+  logged-in user needs to read these to render UI correctly (Tasks/
+  Queries/etc. gate rendering for everyone, not just admins), so this
+  rides on /auth/session's 200 body rather than a second admin-only
+  fetch - see session-response below and PATCH /admin/features's
+  response (web/api_v1/instance_features.clj)."
   [:map
    [:tasks :boolean]
    [:queries :boolean]
    [:reactions :boolean]
    [:notifications :boolean]
    [:properties :boolean]
-   [:cover-photo :boolean]])
+   [:cover-photo :boolean]
+   [:comments :boolean]])
 
 
 (def session-account
@@ -163,11 +167,17 @@
 
 
 (def session-response
-  "GET /auth/session's 200 body - session-account plus whether OIDC/SMTP
+  "GET /auth/session's 200 body - session-account plus :user/email and
+  :user/auth-method (the Settings shell's Profile card needs these as
+  read-only facts, unlike login/bootstrap/complete-invite's response,
+  which stays the narrower session-account shape since :boot re-fetches
+  this endpoint immediately after any of those anyway), whether OIDC/SMTP
   are configured, so the login screen and Members & invitations know
   whether to offer them, and the current instance-features values (not on
   the 401 body below - there's no pre-login UI that needs them)."
-  (into session-account [[:oidc-enabled? :boolean]
+  (into session-account [[:user/email :string]
+                         [:user/auth-method [:enum :password :oidc]]
+                         [:oidc-enabled? :boolean]
                          [:smtp-enabled? :boolean]
                          [:instance-features instance-features]]))
 
@@ -268,19 +278,27 @@
 
 (def instance-status-response
   "GET /admin/instance's 200 body - admin-only facts about the running
-  instance, none of them sensitive values themselves (booleans and a
-  backend-type enum), just gated because they're operational detail no
-  non-admin needs."
+  instance, none of them sensitive values themselves (booleans, a version
+  string, a byte count, and a backend-type enum), just gated because
+  they're operational detail no non-admin needs. :health exposes
+  health/check's own {:datascript :fluree :secure-store} map directly
+  rather than collapsing it into one boolean - a caller that only wants
+  the aggregate can still (every? true? (vals health)) client-side."
   [:map
+   [:version :string]
    [:oidc-enabled? :boolean]
    [:smtp-enabled? :boolean]
    [:assets-backend [:enum :disk :s3]]
+   [:upload-limit-bytes :int]
    [:metrics-enabled? :boolean]
-   [:db-healthy? :boolean]])
+   [:health [:map
+             [:datascript :boolean]
+             [:fluree :boolean]
+             [:secure-store :boolean]]]])
 
 
 (def instance-features-update-body
-  "PATCH /admin/features body - all 6 flags optional, an empty patch is
+  "PATCH /admin/features body - all 7 flags optional, an empty patch is
   a harmless no-op (matches account-update-body's convention)."
   [:map
    [:tasks {:optional true} :boolean]
@@ -288,7 +306,8 @@
    [:reactions {:optional true} :boolean]
    [:notifications {:optional true} :boolean]
    [:properties {:optional true} :boolean]
-   [:cover-photo {:optional true} :boolean]])
+   [:cover-photo {:optional true} :boolean]
+   [:comments {:optional true} :boolean]])
 
 
 (def asset-created
