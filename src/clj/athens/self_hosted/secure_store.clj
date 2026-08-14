@@ -323,6 +323,13 @@
 
 
 (defn- last-active-admin?
+  "Kept as defense-in-depth below, though the self-target guard in both
+  callers now makes this practically unreachable: require-admin! already
+  forces actor-uid to be an active admin, so a distinct actor/target
+  pair touching a target where this returns true would mean at least 2
+  active admins exist (the actor and the target) - contradicting the
+  admin-count = 1 check below. In every currently reachable call,
+  actor-uid = target-uid, which self-target already rejects first."
   [tx target]
   (and (= "admin" (:role target))
        (= "active" (:status target))
@@ -333,6 +340,8 @@
   [store actor-uid target-uid role]
   (jdbc/with-transaction [tx (:datasource store)]
     (require-admin! tx actor-uid)
+    (when (= actor-uid target-uid)
+      (fail! :self-target "You cannot change your own role."))
     (let [target (or (account-row-by-uid tx target-uid)
                      (fail! :not-found "Account not found."))
           role   (require-role role)]
@@ -347,9 +356,16 @@
 
 
 (defn revoke-account!
+  "actor-uid == target-uid is rejected unconditionally, not just when
+  they're the last admin (last-active-admin? below) - self-revoking is
+  never a sensible admin action even with other admins still around,
+  it's just an accidental self-lockout (tokens revoked, session dead on
+  the next check) with no legitimate use this button is meant to serve."
   [store actor-uid target-uid]
   (jdbc/with-transaction [tx (:datasource store)]
     (require-admin! tx actor-uid)
+    (when (= actor-uid target-uid)
+      (fail! :self-target "You cannot revoke your own access."))
     (let [target (or (account-row-by-uid tx target-uid)
                      (fail! :not-found "Account not found."))]
       (when (last-active-admin? tx target)

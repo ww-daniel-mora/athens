@@ -87,6 +87,7 @@
    :invite-unavailable     409
    :invite-email-mismatch  400
    :last-admin             409
+   :self-target            409
    :wrong-invite-kind      400
    :admin-required         403})
 

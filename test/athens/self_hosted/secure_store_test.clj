@@ -113,13 +113,42 @@
 
 
 (deftest last-active-admin-is-preserved
+  "The sole admin acting on themselves now hits the self-target guard
+  (below) before ever reaching last-active-admin?'s own :last-admin
+  check - structurally, update-role!/revoke-account! only reach that
+  check when actor and target are the same account anyway (require-
+  admin! already forces the actor to be an active admin, and
+  last-active-admin? only fires when there's exactly one such account
+  total, so a distinct actor/target pair can never trigger it). The
+  invariant this test protects - the last admin can never be locked
+  out - still holds, just entirely via self-target now; last-
+  active-admin?/:last-admin stays in place as defense-in-depth."
   (helpers/with-store
     (fn [store]
       (let [admin (helpers/bootstrap-admin! store)
             uid   (:user/uid admin)]
-        (is (= :last-admin
+        (is (= :self-target
                (domain-error #(secure-store/update-role! store uid uid :member))))
-        (is (= :last-admin
+        (is (= :self-target
+               (domain-error #(secure-store/revoke-account! store uid uid))))))))
+
+
+(deftest self-targeting-is-always-rejected
+  "Distinct from last-active-admin-is-preserved above: this holds even
+  with other active admins around - self-revoke/self-demote is never a
+  sensible admin action, not just a last-admin-lockout risk."
+  (helpers/with-store
+    (fn [store]
+      (let [admin         (helpers/bootstrap-admin! store)
+            uid           (:user/uid admin)
+            invite        (secure-store/create-link-invite! store uid :admin)
+            _second-admin (secure-store/consume-password-invite!
+                            store (:raw-token invite)
+                            {:email "second-admin@example.com" :display-name "Second Admin"
+                             :password "a sufficiently long password"})]
+        (is (= :self-target
+               (domain-error #(secure-store/update-role! store uid uid :member))))
+        (is (= :self-target
                (domain-error #(secure-store/revoke-account! store uid uid))))))))
 
 

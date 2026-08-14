@@ -262,18 +262,23 @@
 
 
 (defn- user-row
-  [{:user/keys [uid email display-name role status]}]
+  "self? hides Revoke and disables the role select entirely for the
+  current actor's own row - the backend (secure-store/revoke-account!
+  and update-role!) rejects self-targeting unconditionally too, this
+  just keeps the UI from offering a button that always fails."
+  [{:user/keys [uid email display-name role status]} self?]
   [:> Box {:key uid}
    [:> Flex {:gap 2 :align "center" :py 1 :wrap "wrap"}
-    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name email)]
+    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true}
+     (or display-name email) (when self? " (you)")]
     [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
     [:> NativeSelectRoot {:width "8rem" :flexShrink 0}
      [:> NativeSelectField {:value (name role)
-                            :disabled (not= status :active)
+                            :disabled (or self? (not= status :active))
                             :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
       [:option {:value "member"} "member"]
       [:option {:value "admin"} "admin"]]]
-    (when-not (= status :revoked)
+    (when (and (not self?) (not= status :revoked))
       [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke! uid])} "Revoke"])]])
 
 
@@ -319,14 +324,15 @@
     (let [users (subscribe [:auth/users])
           invites (subscribe [:auth/invites])
           invite-url (subscribe [:auth/just-created-invite-url])
-          error (subscribe [:auth/error])]
+          error (subscribe [:auth/error])
+          current-uid (:user/uid @(subscribe [:auth/current-user]))]
       [settings-card {:title "Members & invitations"
                       :glance (str (count @users) " members")
                       :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
        (when @invite-url [just-created-invite @invite-url])
        [invite-form]
        (when @error [:> Text {:color "text.error"} @error])
-       (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u]) @users))
+       (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u (= current-uid (:user/uid u))]) @users))
        [:> Heading {:size "sm" :mt 2} "Invitations"]
        (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))])))
 
