@@ -11,11 +11,12 @@
   domain functions - no authentication logic is duplicated, mirrors
   web/auth.clj's behavior under the new root."
   (:require
-    [athens.self-hosted.auth               :as auth]
-    [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.secure-store       :as secure-store]
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [athens.self-hosted.web.api-v1.schema  :as v1-schema])
+    [athens.self-hosted.auth                         :as auth]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.components.metrics           :as metrics]
+    [athens.self-hosted.secure-store                 :as secure-store]
+    [athens.self-hosted.web.api-v1.problem           :as problem]
+    [athens.self-hosted.web.api-v1.schema            :as v1-schema])
   (:import
     (clojure.lang ExceptionInfo)))
 
@@ -53,18 +54,20 @@
 
 
 (defn- session-handler
-  [store config]
+  [store config invitation-mailer]
   (fn [{:keys [session]}]
     (if-let [user (auth/active-session-user store session)]
       {:status 200
        :body   {:user/uid          (:user/uid user)
                 :user/display-name (:user/display-name user)
                 :user/role         (:user/role user)
-                :oidc-enabled?     (boolean (get-in config [:config :oidc]))}}
+                :oidc-enabled?     (boolean (get-in config [:config :oidc]))
+                :smtp-enabled?     (mailer/enabled? invitation-mailer)}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))
-                  :oidc-enabled?        (boolean (get-in config [:config :oidc])))))))
+                  :oidc-enabled?        (boolean (get-in config [:config :oidc]))
+                  :smtp-enabled?        (mailer/enabled? invitation-mailer))))))
 
 
 (defn- logout-handler
@@ -98,13 +101,13 @@
 
 
 (defn routes
-  [store config]
+  [store config invitation-mailer]
   ["/auth"
    ["/session"
-    {:get {:summary   "Who the current session belongs to, if any - and whether bootstrap/OIDC are available."
+    {:get {:summary   "Who the current session belongs to, if any - and whether bootstrap/OIDC/SMTP are available."
            :responses {200 {:body v1-schema/session-response}
                        401 {:body v1-schema/session-unauthenticated-response}}
-           :handler   (session-handler store config)}}]
+           :handler   (session-handler store config invitation-mailer)}}]
 
    ["/login"
     {:post {:summary    "Authenticate with email/password, establishing a session."

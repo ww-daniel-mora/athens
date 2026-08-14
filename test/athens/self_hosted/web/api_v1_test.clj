@@ -362,6 +362,27 @@
     (is (true? (get-in result [:body :bootstrap-available?])))))
 
 
+(deftest v1-auth-session-discovery-advertises-smtp-capability
+  (testing "SMTP capability is derived from the injected InvitationMailer,
+            not re-parsed from env - covers both the 401 (no session) and
+            200 (real session) response shapes, matching how oidc-enabled?
+            is already surfaced on both."
+    (let [conn         (common-db/create-conn)
+          admin        (helpers/bootstrap-admin! *secure-store*)
+          session      (:session (request! (api-v1/make-handler {:conn conn} nil in-memory-config
+                                                                 (test-asset-store) *secure-store* (disabled-mailer))
+                                           :post "/api/v1/auth/login"
+                                           {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))
+          no-mailer    (api-v1/make-handler {:conn conn} nil in-memory-config
+                                            (test-asset-store) *secure-store* (disabled-mailer))
+          with-mailer  (api-v1/make-handler {:conn conn} nil in-memory-config
+                                            (test-asset-store) *secure-store* (fake-mailer (fn [_ _])))]
+      (is (false? (get-in (request! no-mailer :get "/api/v1/auth/session") [:body :smtp-enabled?])))
+      (is (true? (get-in (request! with-mailer :get "/api/v1/auth/session") [:body :smtp-enabled?])))
+      (is (false? (get-in (request! no-mailer :get "/api/v1/auth/session" {:session session}) [:body :smtp-enabled?])))
+      (is (true? (get-in (request! with-mailer :get "/api/v1/auth/session" {:session session}) [:body :smtp-enabled?]))))))
+
+
 (deftest v1-auth-logout-clears-session
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} nil in-memory-config (test-asset-store) *secure-store* (disabled-mailer))

@@ -79,6 +79,12 @@
 
 
 (rf/reg-sub
+  :auth/smtp-enabled?
+  (fn [db _]
+    (boolean (:auth/smtp-enabled? db))))
+
+
+(rf/reg-sub
   :auth/users
   (fn [db _]
     (:auth/users db)))
@@ -131,6 +137,7 @@
     {:db         (-> db
                     (assoc :auth/current-user (keywordize-user user))
                     (assoc :auth/oidc-enabled? (:oidc-enabled? user))
+                    (assoc :auth/smtp-enabled? (:smtp-enabled? user))
                     (assoc :auth/status :authenticated))
      :dispatch-n [[:remote/connect! selected-db]
                   [:users/fetch-directory!]]}))
@@ -150,7 +157,8 @@
     {:db       (-> db
                   (assoc :auth/status :unauthenticated)
                   (assoc :auth/bootstrap-available? (:bootstrap-available? body))
-                  (assoc :auth/oidc-enabled? (:oidc-enabled? body)))
+                  (assoc :auth/oidc-enabled? (:oidc-enabled? body))
+                  (assoc :auth/smtp-enabled? (:smtp-enabled? body)))
      :dispatch [:loading/unset]}))
 
 

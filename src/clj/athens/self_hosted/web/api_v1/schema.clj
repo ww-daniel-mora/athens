@@ -147,17 +147,21 @@
 
 
 (def session-response
-  "GET /auth/session's 200 body - session-account plus whether OIDC is
-  configured, so the login screen knows whether to offer it."
-  (into session-account [[:oidc-enabled? :boolean]]))
+  "GET /auth/session's 200 body - session-account plus whether OIDC/SMTP
+  are configured, so the login screen and Members & invitations know
+  whether to offer them."
+  (into session-account [[:oidc-enabled? :boolean] [:smtp-enabled? :boolean]]))
 
 
 (def session-unauthenticated-response
-  "GET /auth/session's 401 body - a real RFC 9457 problem, with two
-  extension members (RFC 9457 explicitly allows these) the login screen
-  needs to decide what to render: whether bootstrap is still available on
-  a fresh instance, and whether to offer an OIDC login button."
-  (into problem-response [[:bootstrap-available? :boolean] [:oidc-enabled? :boolean]]))
+  "GET /auth/session's 401 body - a real RFC 9457 problem, with extension
+  members (RFC 9457 explicitly allows these) the login screen needs to
+  decide what to render: whether bootstrap is still available on a fresh
+  instance, whether to offer an OIDC login button, and whether email
+  invites are usable."
+  (into problem-response [[:bootstrap-available? :boolean]
+                           [:oidc-enabled? :boolean]
+                           [:smtp-enabled? :boolean]]))
 
 
 (def login-body

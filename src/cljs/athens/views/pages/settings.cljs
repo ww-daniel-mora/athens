@@ -176,24 +176,26 @@
         email (r/atom "")
         role  (r/atom "member")]
     (fn []
-      [:> Flex {:gap 2 :align "center" :mb 4 :wrap "wrap"}
-       [:> NativeSelectRoot {:width "8rem"}
-        [:> NativeSelectField {:value @kind
-                               :onChange #(reset! kind (.. % -target -value))}
-         [:option {:value "link"} "link"]
-         [:option {:value "email"} "email"]]]
-       (when (= @kind "email")
-         [:> Input {:placeholder "Email to invite"
-                    :type        "email"
-                    :width       "16rem"
-                    :value       @email
-                    :onChange    #(reset! email (.. % -target -value))}])
-       [:> NativeSelectRoot {:width "8rem"}
-        [:> NativeSelectField {:value @role
-                               :onChange #(reset! role (.. % -target -value))}
-         [:option {:value "member"} "member"]
-         [:option {:value "admin"} "admin"]]]
-       [:> Button {:onClick #(dispatch [:auth/invite! @kind @email @role])} "Invite"]])))
+      (let [smtp-enabled? @(subscribe [:auth/smtp-enabled?])]
+        [:> Flex {:gap 2 :align "center" :mb 4 :wrap "wrap"}
+         [:> NativeSelectRoot {:width "8rem"}
+          [:> NativeSelectField {:value @kind
+                                 :onChange #(reset! kind (.. % -target -value))}
+           [:option {:value "link"} "link"]
+           (when smtp-enabled?
+             [:option {:value "email"} "email"])]]
+         (when (= @kind "email")
+           [:> Input {:placeholder "Email to invite"
+                      :type        "email"
+                      :width       "16rem"
+                      :value       @email
+                      :onChange    #(reset! email (.. % -target -value))}])
+         [:> NativeSelectRoot {:width "8rem"}
+          [:> NativeSelectField {:value @role
+                                 :onChange #(reset! role (.. % -target -value))}
+           [:option {:value "member"} "member"]
+           [:option {:value "admin"} "admin"]]]
+         [:> Button {:onClick #(dispatch [:auth/invite! @kind @email @role])} "Invite"]]))))
 
 
 (defn- user-row

@@ -153,7 +153,7 @@
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]
          :coercion   rcm/coercion}
-        (v1-auth/routes secure-store config)]
+        (v1-auth/routes secure-store config invitation-mailer)]
 
        ["/api/v1"
         ;; wrap-actor MUST precede the coercion middlewares in this vector
