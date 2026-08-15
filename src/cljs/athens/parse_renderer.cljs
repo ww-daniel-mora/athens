@@ -403,31 +403,34 @@
 
 
 (defn parse-and-render
-  "Converts a string of block syntax to Hiccup, with fallback formatting if it can’t be parsed."
+  "Converts a string of block syntax to Hiccup, with fallback formatting if it can’t be parsed.
+  Renders nothing for a blank/missing string - instaparse expects a string and throws on nil,
+  which callers can hit legitimately (e.g. a notification whose trigger block was since deleted)."
   [string uid]
-  (when config/measure-parser?
-    (js/console.group string))
-  (let [pt-n-1     (js/performance.now)
-        result     (parser-impl/staged-parser->ast string)
-        pt-n-2     (js/performance.now)
-        pt-n-total (- pt-n-2 pt-n-1)]
+  (when-not (str/blank? string)
     (when config/measure-parser?
-      (js/console.log "parsing time:" pt-n-total))
-    (if (insta/failure? result)
-      (do
-        (when config/measure-parser?
-          (js/console.groupEnd))
-        [:abbr {:title (pr-str (insta/get-failure result))
-                :style {:color "red"}}
-         string])
-      (let [vt-1     (js/performance.now)
-            view     (transform result uid)
-            vt-2     (js/performance.now)
-            vt-total (- vt-2 vt-1)]
-        (when config/measure-parser?
-          (js/console.log "view creation:" vt-total)
-          (js/console.groupEnd))
-        view))))
+      (js/console.group string))
+    (let [pt-n-1     (js/performance.now)
+          result     (parser-impl/staged-parser->ast string)
+          pt-n-2     (js/performance.now)
+          pt-n-total (- pt-n-2 pt-n-1)]
+      (when config/measure-parser?
+        (js/console.log "parsing time:" pt-n-total))
+      (if (insta/failure? result)
+        (do
+          (when config/measure-parser?
+            (js/console.groupEnd))
+          [:abbr {:title (pr-str (insta/get-failure result))
+                  :style {:color "red"}}
+           string])
+        (let [vt-1     (js/performance.now)
+              view     (transform result uid)
+              vt-2     (js/performance.now)
+              vt-total (- vt-2 vt-1)]
+          (when config/measure-parser?
+            (js/console.log "view creation:" vt-total)
+            (js/console.groupEnd))
+          view)))))
 
 
 (defn parse-to-text
