@@ -15,7 +15,8 @@
                                                         Flex
                                                         Field
                                                         HStack
-                                                        Select
+                                                        NativeSelectRoot
+                                                        NativeSelectField
                                                         Text]]
     [athens.common-db                           :as common-db]
     [athens.common-events.graph.ops             :as graph-ops]
@@ -50,20 +51,21 @@
     [:> (.-Root Field) {:display "contents"}
      [:> (.-Label Field) {:html-for priority-id}
       "Priority"]
-     [:> Box [:> Select {:id          priority-id
-                         :value       priority-uid
-                         :size "sm"
-                         :placeholder "Select a priority"
-                         :on-change   (fn [e]
-                                        (let [new-priority (-> e .-target .-value)
-                                              priority-ref (str "((" new-priority "))")]
-                                          (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/priority"]
-                                                        (fn [db uid] [(graph-ops/build-block-save-op db uid priority-ref)])])))}
-              (doall
-                (for [{:block/keys [uid string]} allowed-priorities]
-                  ^{:key uid}
-                  [:option {:value uid}
-                   string]))]]]))
+     [:> Box [:> NativeSelectRoot
+              [:> NativeSelectField {:id          priority-id
+                                     :value       priority-uid
+                                     :size        "sm"
+                                     :placeholder "Select a priority"
+                                     :onChange    (fn [e]
+                                                    (let [new-priority (-> e .-target .-value)
+                                                          priority-ref (str "((" new-priority "))")]
+                                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/priority"]
+                                                                    (fn [db uid] [(graph-ops/build-block-save-op db uid priority-ref)])])))}
+               (doall
+                 (for [{:block/keys [uid string]} allowed-priorities]
+                   ^{:key uid}
+                   [:option {:value uid}
+                    string]))]]]]))
 
 
 (defn task-assignee-view
@@ -85,24 +87,24 @@
     [:> (.-Root Field) {:display "contents"}
      [:> (.-Label Field) {:html-for assignee-id}
       "Assignee"]
-     [:> Box [:> Select {:id          assignee-id
-                         :value       (or assignee-uid "")
-                         :size        "sm"
-                         :placeholder "Unassigned"
-                         :on-change   (fn [e]
-                                        (let [new-uid      (-> e .-target .-value)
-                                              display-name (some #(when (= new-uid (:user/uid %)) (:user/display-name %))
-                                                                 directory)
-                                              assignee-ref (if (str/blank? new-uid) "" (str "[[@" display-name "]]"))]
-                                          (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
-                                                        (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
-                                          (when-not (str/blank? new-uid)
-                                            (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}
-              [:option {:value ""} "Unassigned"]
-              (doall
-                (for [{:user/keys [uid display-name]} directory]
-                  ^{:key uid}
-                  [:option {:value uid} display-name]))]]]))
+     [:> Box [:> NativeSelectRoot
+              [:> NativeSelectField {:id          assignee-id
+                                     :value       (or assignee-uid "")
+                                     :size        "sm"
+                                     :placeholder "Unassigned"
+                                     :onChange    (fn [e]
+                                                    (let [new-uid      (-> e .-target .-value)
+                                                          display-name (some #(when (= new-uid (:user/uid %)) (:user/display-name %))
+                                                                             directory)
+                                                          assignee-ref (if (str/blank? new-uid) "" (str "[[@" display-name "]]"))]
+                                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
+                                                                    (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
+                                                      (when-not (str/blank? new-uid)
+                                                        (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}
+               [:option {:value ""} "Unassigned"]
+               (doall
+                 (for [{:user/keys [uid display-name]} directory]
+                   ^{:key uid} [:option {:value uid} display-name]))]]]]))
 
 
 (defn- task-status-view-v2

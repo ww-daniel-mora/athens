@@ -2778,3 +2778,55 @@ so this regression is guarded by runtime geometry rather than static linting.
 Verified: a fresh 4,090-file shadow-cljs build, all seven focused context-menu
 and reaction Playwright tests, and three clean browser boots against the
 isolated in-memory backend.
+
+## Two more Chakra v3 crashes, invisible because Tasks defaults off
+
+Found while live-spiking the Tasks feature (feature flag off by default,
+same blind spot behind every other Chakra v2->v3 gap found this session):
+enabling `tasks` and converting any block to a task crashed the entire block
+the instant its popover fiber was created, with no build-time or lint signal.
+
+Two independent causes, both patterns worth watching for elsewhere:
+
+1. `athens.types.tasks.view/task-priority-view` and `task-assignee-view`
+   rendered raw Chakra `Select` directly with `:option` children -
+   `[:> Select {...} [:option ...]]`. Like `Checkbox`/`Switch` before it
+   (see this file's Phase G entries), v3's `Select` is a compound
+   Root/Trigger/Content/Item object, not a directly-renderable element -
+   `[:> Select ...]` produces `React.createElement(<plain object>, ...)`,
+   which throws "Element type is invalid... got: object" the moment React
+   tries to build a fiber for it. Fixed by switching to
+   `NativeSelectRoot`/`NativeSelectField`, the v3 API that actually keeps
+   native `<select>`/`<option>` semantics - already used correctly
+   elsewhere (`views/pages/settings.cljs`), just not followed here.
+2. `BlockFormInput.tsx` (shared by Tasks' due-date field and Query/Kanban's
+   table view - `types/query/{kanban,table}.cljs`) built its "input-styled
+   container that can hold arbitrary children" by rendering Chakra's
+   `Input`/`Textarea` with an `as={Box}` override, a v1/v2 idiom. v3's
+   style-system components have no polymorphic `as` prop at all (confirmed
+   absent from `Input`'s own type declarations) - the override silently did
+   nothing, so the component always rendered a real `<input>`, a void
+   element, and crashed the instant it was given children ("input is a void
+   element tag and must neither have children"). Fixed by rendering a plain
+   `Box` carrying the same visual chrome (border, radius, focus ring)
+   instead of trying to coerce `Input`/`Textarea` into hosting children -
+   this was never a real form input to begin with, just a styled wrapper
+   around a nested `editor/block-editor` textarea.
+
+Same root lesson as the context-menu and prop-leftover entries above: any
+`[:> RawChakraComponent ...]` migrated mechanically during the Aug 1 pass
+needs its actual v3 shape checked, not just its prop names - a component
+that used to be a plain HTML-tag wrapper in v1/v2 may now be a compound
+object, and a component that used to support `as` may not anymore. Neither
+failure mode is caught by `check-chakra-v2-props.mjs` (it checks prop
+*names*, not whether the target itself is renderable or supports the props
+given) or by a build with the feature flag off, which is exactly how both
+survived undetected since the migration.
+
+Verified: fresh shadow-cljs build, clean lint (including
+`check-chakra-v2-props.mjs`), 239 JVM tests, the 7 existing context-menu/
+reactions Playwright tests re-run clean (regression check on
+`BlockFormInput`'s other callers), and a live isolated-backend Playwright
+walkthrough of the actual failure path: enable `tasks`, convert a block,
+open its popover - confirmed crash-free and all three fields (priority,
+assignee, due date) rendering.
