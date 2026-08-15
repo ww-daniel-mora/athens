@@ -38,7 +38,7 @@ a deliberate, documented call to cut it.
 | **Time Controls** | Functionally complete | Low — same |
 | **Properties** | Graduated | Done — toggle button now gated on the correct flag |
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
-| **Comments** | Functional but blocked | Medium — mention list is hardcoded to 5 names |
+| **Comments** | Mostly complete | Low-Medium — mentions/auth already fixed elsewhere; multi-thread scope decision remains |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Substantial, real gaps | Medium-High — keyboard nav never finished |
 | **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
@@ -160,27 +160,28 @@ notification-on-comment integration (auto-creates a subscriber's user
 page/inbox if needed, `notifications/core.cljs:105-129`) — all genuinely
 built, not mocked.
 
-**The actual blocker** — `core.cljs:223-224`:
-```clojure
-(def athens-users
-  ["[[@Stuart]]" "[[@Alex]]" "[[@Jeff]]" "[[@Filipe]]" "[[@Sid]]"])
-```
-This is the original Athens dev team, hardcoded. `@mention` detection
-(`get-all-mentions`, `core.cljs:226-233`) only matches these five literal
-names — mentioning any real user of a real deployment does nothing: no
-notification, no thread subscription. **This is the single biggest reason
-Comments can't ship as a real feature today.**
+**The two blockers this entry used to lead with are already fixed** — both
+landed as part of the separate identity-hardening work (`5fd0ac43` "adopt
+real identity in mentions, comments, tasks, reactions", `79d5a511` "Harden
+write-path authorization and identity resolution"), not this beta-completion
+effort, which is why this entry was stale. `core.cljs:223-231`'s
+`athens-users` now pulls `[[@DisplayName]]` for every real account from
+`athens.events.users`' directory (`@(rf/subscribe [:users/directory])`), not
+a hardcoded five-name list — mentioning a real teammate works. And
+`current-user-is-author?` (`inline.cljs:65-72,92`) being client-side-only is
+no longer the whole story: `datascript.clj`'s `comment-authorized?` (~line
+53) now independently re-checks the sender against the comment's recorded
+author server-side before allowing an edit/delete op through, the same
+pattern `reaction-authorized?` uses.
 
-Also found: no server-side authorization for edit/delete — `current-user-is-author?`
-(`inline.cljs:65-72,92`) is a client-side-only check; nothing in
-`src/clj/athens/self_hosted/` enforces it, so a crafted event could delete
-someone else's comment. And `;; TODO Multiple threads` (`core.cljs:90-91`) —
-only one thread per block is supported, by design-never-finished.
+**What's still actually open**: `;; TODO Multiple threads` (`core.cljs:90-91`)
+— only one thread per block is supported, by design-never-finished. This is
+now the real remaining gap, not a quick fix (an actual data-model/UI change,
+not a bug fix) — needs a scope decision (build it, or explicitly cut it) more
+than an obvious implementation.
 
-**To graduate**: (1) replace the hardcoded name list with a real lookup
-against actual workspace users — this alone blocks shipping; (2) add
-server-side authorization for edit/delete; (3) resolve or explicitly scope
-out multi-thread support; (4) tests.
+**To graduate**: (1) decide and either build or formally cut multi-thread
+support; (2) tests.
 
 ### Notifications
 `src/cljs/athens/views/notifications/{core,actions,popover}.cljs`
@@ -333,19 +334,20 @@ time, along with its now-dead requires (`cljs-http.client`,
 
 ## Suggested order of work
 
-1. **Ship the Tier 1 items essentially as-is** (Reactions, Cover Photo, Time
-   Controls, Properties, Context Menu cleanup) — small, well-scoped, low
-   risk, immediate visible progress toward a real `2.1.0`.
-2. **Fix the Notifications nil-guard bug** — small, isolated, closes a real
-   regression class regardless of what else happens with the feature.
-3. **Fix the Comments mention list** — the single highest-leverage fix in
-   this whole document; unblocks Comments and un-breaks mentions inside
-   Notifications at the same time, since they share detection code.
+1. ~~Ship the Tier 1 items essentially as-is~~ **Done** — Reactions, Cover
+   Photo, Time Controls, Properties, and the Context Menu system are all
+   graduated.
+2. ~~Fix the Notifications nil-guard bug~~ **Done.**
+3. ~~Fix the Comments mention list~~ **Already done**, turned out to be
+   fixed by separate identity-hardening work (`5fd0ac43`, `79d5a511`) before
+   this document caught up to it — Comments' remaining gap is now a genuine
+   scope decision (multi-thread support), not a quick fix.
 4. **Finish Tasks' keyboard navigation** — the largest well-scoped remaining
-   gap in an otherwise-complete feature.
+   gap in an otherwise-complete feature. Next up.
 5. **Decide Queries' actual scope**, then build the missing creation entry
    point — without it the feature is unreachable regardless of how much
    engine work happens underneath.
-6. **Decide REST API and Remote Backups as product calls**, not engineering
-   backlog items — one is finished-but-hidden (cheap either direction), the
-   other is unbuilt (expensive to actually do, cheap to formally shelve).
+6. **Decide REST API as a product call**, not an engineering backlog item —
+   it's finished but hidden, cheap either direction (flip a flag and add
+   docs/auth, or formally shelve it). ~~Remote Backups~~ already resolved
+   (removed, no paid tier to justify it).
