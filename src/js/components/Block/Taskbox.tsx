@@ -70,13 +70,19 @@ const STATUS = {
     text: "Cancelled",
     isDone: true,
   },
-  "Stalled": {
-    icon: <XmarkVariableIcon />,
-    color: "brown.500",
-    text: "Stalled",
-    isDone: false,
-  }
 }
+
+// Statuses are user-creatable (see athens.types.tasks.shared/create-enum-value!) -
+// any label outside the built-in set above needs a safe default so an
+// unrecognized status renders instead of throwing on STATUS[status].icon etc.
+const DEFAULT_STATUS = {
+  icon: <SquareIcon />,
+  color: "gray.500",
+  text: "",
+  isDone: false,
+}
+
+const statusInfo = (status: string) => STATUS[status] ?? { ...DEFAULT_STATUS, text: status };
 
 export const Taskbox = (props: TaskboxProps) => {
   const { status: initialStatus, options, onChange, ...flexProps } = props;
@@ -118,7 +124,7 @@ export const Taskbox = (props: TaskboxProps) => {
                 },
               }}
             >
-              {STATUS[option].icon}
+              {statusInfo(option).icon}
               {option}
             </MenuRadioItem>)
           })}
@@ -163,12 +169,12 @@ export const Taskbox = (props: TaskboxProps) => {
       }}
       _hover={{}}
       _active={{}}
-      {...STATUS[status].isDone ? {
-        bg: STATUS[status].color,
+      {...statusInfo(status).isDone ? {
+        bg: statusInfo(status).color,
         color: "background.floor",
       } : {
-        borderColor: STATUS[status].color,
-        color: STATUS[status].color,
+        borderColor: statusInfo(status).color,
+        color: statusInfo(status).color,
         _after: {
           content: "''",
           position: "absolute",
@@ -180,7 +186,7 @@ export const Taskbox = (props: TaskboxProps) => {
       onClick={() => {
         {
           if (isEditable) {
-            if (STATUS[status].isDone) {
+            if (statusInfo(status).isDone) {
               setStatus('To Do');
               onChange('To Do')
             } else {
@@ -192,7 +198,7 @@ export const Taskbox = (props: TaskboxProps) => {
       }}
     >
       <AnimatePresence initial={false}>
-        <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : STATUS[status].icon}</Flex>
+        <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>
       </AnimatePresence>
     </Button>
     {isEditable && (
