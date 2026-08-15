@@ -307,9 +307,14 @@ const slotRecipes = {
         '&[data-state=open]': {
           background: 'interaction.surface.active',
         },
-        svg: {
+        '& svg': {
           flexShrink: 0,
           fontSize: '1.5em',
+          // Chakra v3's Icon `size: inherit` recipe supplies no dimensions
+          // (v2 implicitly used 1em), so a bare createIcon SVG otherwise
+          // expands to the menu item's available width.
+          width: '1em',
+          height: '1em',
         },
       },
     },

@@ -5,7 +5,7 @@ export const ContextMenuContext = React.createContext(null);
 
 const NULL_STATE = {
   isOpen: false,
-  position: { x: 0, y: 0 },
+  position: { left: 0, top: 0, width: 0, height: 0 },
   components: [],
   sources: [],
   onCloseFn: null,
@@ -143,6 +143,19 @@ export const ContextMenuProvider = ({ children }) => {
   } = contextMenuState;
 
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const virtualAnchor = React.useMemo(() => ({
+    getBoundingClientRect: () => DOMRect.fromRect({
+      x: contextMenuPosition.left,
+      y: contextMenuPosition.top,
+      width: contextMenuPosition.width,
+      height: contextMenuPosition.height,
+    }),
+  }), [
+    contextMenuPosition.left,
+    contextMenuPosition.top,
+    contextMenuPosition.width,
+    contextMenuPosition.height,
+  ]);
 
   // Close when using mousewheel outside of the menu
   React.useEffect(() => {
@@ -159,15 +172,18 @@ export const ContextMenuProvider = ({ children }) => {
   return (
     <ContextMenuContext.Provider value={contextMenuState}>
       {children}
-      {/* v3's Menu is a compound API (Root/Positioner/Content) built on Ark's menu machine,
-          which has native anchorPoint positioning - this replaces v2's MenuSource hack (an
-          invisible MenuButton-styled Box placed at the click position purely to give the old
-          floating-ui anchor something DOM-shaped to measure). */}
+      {/* Use Zag/Floating UI's supported virtual-element seam so both kinds of source retain
+          their real geometry: element-backed clicks supply the source's full client rect;
+          pointer-backed context clicks supply a zero-size rect at the event coordinates. The
+          controlled anchorPoint prop does not populate the installed menu machine's positioner
+          variables on this programmatic-open path, and it would discard width/height anyway. */}
       <Menu.Root
         open={isContextMenuOpen}
         onOpenChange={(details) => { if (!details.open) onCloseMenu(); }}
-        anchorPoint={{ x: contextMenuPosition.left, y: contextMenuPosition.top }}
-        positioning={{ offset: { mainAxis: 0, crossAxis: 0 } }}
+        positioning={{
+          offset: { mainAxis: 0, crossAxis: 0 },
+          getAnchorElement: () => virtualAnchor,
+        }}
       >
         <Portal>
           <Menu.Positioner>

@@ -2749,3 +2749,32 @@ email fallback, profile/directory state, PAT one-time disclosure, live role and
 revocation checks, and last-admin protection. Both fresh development and
 release ClojureScript builds completed; their four warnings remain in
 third-party ClojureScript analyzer/spec-tools code.
+
+## Chakra v3 context-menu positioning and icon geometry
+
+The block context menu modernization compiled and remained semantically
+clickable while being visually unusable: its box opened at viewport origin and
+bare SVG icons expanded to roughly the menu width. The controlled
+`anchorPoint` path did not populate positioner coordinates for the installed
+Zag menu machine's programmatic-open path. It also reduced an element source's
+full client rectangle to a point. The supported virtual-anchor seam now
+provides the complete source rectangle to Floating UI, while pointer-backed
+context clicks use a zero-size rectangle at the event coordinates.
+
+The icon regression had a separate cause. The recipe used a bare `svg` key
+instead of the nested `& svg` selector, and Chakra v3's inherited Icon recipe
+does not supply the implicit one-em dimensions that v2 did. Menu SVGs now have
+explicit one-em width and height.
+
+The existing Playwright coverage missed both failures because it asserted only
+semantic visibility and successfully clicked targets after Playwright
+auto-scrolled them. Context-menu coverage now asserts viewport geometry for
+both left- and right-click entry paths, bounds menu-row height, and bounds SVG
+dimensions. This is the general modernization lesson: interaction tests for
+floating or portalled UI need spatial invariants in addition to role/text
+visibility. The CSS-selector linter still does not inspect theme recipe files,
+so this regression is guarded by runtime geometry rather than static linting.
+
+Verified: a fresh 4,090-file shadow-cljs build, all seven focused context-menu
+and reaction Playwright tests, and three clean browser boots against the
+isolated in-memory backend.

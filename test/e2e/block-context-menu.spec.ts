@@ -9,6 +9,40 @@ const rightClickFirstBullet = async (page: Page) => {
   });
 };
 
+const firstBullet = (page: Page) => page.locator('.block-body >> nth=0 >> [aria-label="Block anchor"]');
+
+const expectUsableMenuAtBullet = async (page: Page) => {
+  const anchorBox = await firstBullet(page).boundingBox();
+  const menu = page.locator('.app-context-menu');
+  const menuBox = await menu.boundingBox();
+  const firstItemBox = await menu.getByRole('menuitem').first().boundingBox();
+  const iconBoxes = await menu.locator('[role="menuitem"] svg').evaluateAll(icons =>
+    icons.map(icon => {
+      const rect = icon.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    }));
+
+  expect(anchorBox).not.toBeNull();
+  expect(menuBox).not.toBeNull();
+  expect(firstItemBox).not.toBeNull();
+
+  // Floating UI may flip above the anchor near a viewport edge. In either
+  // placement the menu must remain horizontally aligned and vertically
+  // adjacent to the bullet, never stranded at the viewport origin.
+  expect(Math.abs(menuBox!.x - anchorBox!.x)).toBeLessThanOrEqual(4);
+  const verticalGap = Math.min(
+    Math.abs(menuBox!.y - (anchorBox!.y + anchorBox!.height)),
+    Math.abs((menuBox!.y + menuBox!.height) - anchorBox!.y),
+  );
+  expect(verticalGap).toBeLessThanOrEqual(12);
+  expect(firstItemBox!.height).toBeLessThanOrEqual(48);
+  expect(iconBoxes.length).toBeGreaterThan(0);
+  for (const iconBox of iconBoxes) {
+    expect(iconBox.width).toBeLessThanOrEqual(32);
+    expect(iconBox.height).toBeLessThanOrEqual(32);
+  }
+};
+
 test.describe("no blocks selected", () => {
   const copySelector = 'text="Copy block ref"';
 
@@ -25,6 +59,7 @@ test.describe("no blocks selected", () => {
 
   test('right-click one block', async ({ page }) => {
     await expect(page.locator(copySelector)).toBeVisible();
+    await expectUsableMenuAtBullet(page);
   });
 
   test('clicking out of the context menu onto the surrounding page closes context menu', async ({ page }) => {
@@ -38,6 +73,19 @@ test.describe("no blocks selected", () => {
     await expect(page.locator(copySelector)).not.toBeVisible();
   });
 })
+
+
+test('left-clicking a bullet opens a compact menu anchored to that bullet', async ({ page }) => {
+  await waitForBoot(page);
+  await createPage(page, 'left-click-block-menu');
+  await saveLastBlockAndEnter(page, 'left-click me');
+
+  await firstBullet(page).click();
+  await expect(page.locator('text="Copy block ref"')).toBeVisible();
+  await expectUsableMenuAtBullet(page);
+
+  await deleteCurrentPage(page);
+});
 
 
 test('copy-refs with multiple blocks selected', async ({ page }) => {
