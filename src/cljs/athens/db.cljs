@@ -100,10 +100,13 @@
 
 
 (defn- recreate-self-hosted-dbs
+  "Also drops a legacy :password key some persisted db entries may still
+  carry from before that field was retired (see web-utils/self-hosted-db) -
+  self-hosted-db's current 2-arity shape naturally excludes it."
   [dbs]
-  (into {} (map (fn [[k {:keys [name url password] :as db}]]
+  (into {} (map (fn [[k {:keys [name url] :as db}]]
                   [k (if (web-utils/remote-db? db)
-                       (web-utils/self-hosted-db name url password)
+                       (web-utils/self-hosted-db name url)
                        db)])
                 dbs)))
 

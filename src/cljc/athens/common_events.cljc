@@ -116,15 +116,15 @@
 ;; - presence events
 
 (defn build-presence-hello-event
-  "Builds `:presence/hello` event with `session-intro` and `password` (optional)."
-  ([session-intro]
-   (build-presence-hello-event session-intro nil))
-  ([session-intro password]
-   (let [event-id (utils/gen-event-id)]
-     {:event/id   event-id
-      :event/type :presence/hello
-      :event/args (cond-> {:session-intro session-intro}
-                    password (merge {:password password}))})))
+  "Builds `:presence/hello` event with `session-intro`. No password - the
+  handshake used to optionally carry one, but the backend's actual auth
+  decision has always been the HTTP session cookie
+  (athens.self-hosted.auth/active-session-user), never this field."
+  [session-intro]
+  (let [event-id (utils/gen-event-id)]
+    {:event/id   event-id
+     :event/type :presence/hello
+     :event/args {:session-intro session-intro}}))
 
 
 (defn build-presence-session-id-event

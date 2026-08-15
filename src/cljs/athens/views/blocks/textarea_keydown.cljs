@@ -11,6 +11,8 @@
     [athens.router :as router]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
+    [athens.types.tasks.creation]
+    [athens.types.tasks.handlers :as task-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
     [clojure.string :refer [replace-first blank? includes? lower-case]]
@@ -97,16 +99,30 @@
 (defn slash-options
   []
   (cond->
-    [["Add Todo"      CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]
-     ["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
-     ["Today"         CalendarNowIcon (fn [] (str "[[" (:title (dates/get-day 0)) "]] ")) nil nil]
-     ["Tomorrow"      CalendarTomorrowIcon (fn [] (str "[[" (:title (dates/get-day -1)) "]]")) nil nil]
-     ["Yesterday"     CalendarYesterdayIcon (fn [] (str "[[" (:title (dates/get-day 1)) "]]")) nil nil]
-     ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
-     ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
-     ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
-     ["Template"      TemplateIcon ";;" nil nil]
-     ["Property"      TemplateIcon "::" nil nil]]
+    ;; Same data model either way (see the Tasks-unification plan - a todo
+    ;; is just a task assigned to yourself with no due date), but two real
+    ;; entry points, not one: /todo is the fast path (title only, no
+    ;; tab-through), always available regardless of the :tasks flag,
+    ;; matching how the plain checkbox has always worked. /task is the
+    ;; full tab-through flow, only offered when the flag is on - no point
+    ;; surfacing fields the collapsed view won't even show afterward with
+    ;; it off (see task-el's show-*? bindings in types/tasks/view.cljs).
+    [["Todo"          CheckboxIcon :create-todo "cmd-enter" nil]]
+
+    (:tasks @(rf/subscribe [:feature-flags]))
+    (conj ["Task" CheckboxIcon :create-task "cmd-enter" nil])
+
+    true
+    (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
+           ["Today"         CalendarNowIcon (fn [] (str "[[" (:title (dates/get-day 0)) "]] ")) nil nil]
+           ["Tomorrow"      CalendarTomorrowIcon (fn [] (str "[[" (:title (dates/get-day -1)) "]]")) nil nil]
+           ["Yesterday"     CalendarYesterdayIcon (fn [] (str "[[" (:title (dates/get-day 1)) "]]")) nil nil]
+           ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
+           ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
+           ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
+           ["Template"      TemplateIcon ";;" nil nil]
+           ["Property"      TemplateIcon "::" nil nil]])
+
     @(rf/subscribe [:db-picker/remote-db?])
     (into [(let [username (:username @(rf/subscribe [:presence/current-user]))]
              [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
@@ -255,7 +271,8 @@
          start-idx (dec (count (re-find #"(?s).*/" head)))]
      (rf/dispatch [::inline-search.events/close! block-uid])
 
-     (if (= expansion :upload-attachment)
+     (cond
+       (= expansion :upload-attachment)
        (do
          ;; Clear the "/attachment" trigger text now, synchronously -
          ;; nothing else about this command can complete synchronously
@@ -263,6 +280,26 @@
          ;; unlike every other slash command below.
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (open-attachment-picker! block-uid target start-idx))
+
+       (or (= expansion :create-task) (= expansion :create-todo))
+       (do
+         ;; Clear the "/task" or "/todo" trigger text now, synchronously -
+         ;; task creation dispatches real ops and hands off to the inline
+         ;; creation mode next, not a plain string expansion. The block has
+         ;; no meaningful string yet (it's about to become a fresh task
+         ;; shell, title empty), so there's nothing to strip/carry over -
+         ;; see athens.types.tasks.handlers/convert-block-to-task!. Both
+         ;; entry points create the exact same [[athens/task]] entity -
+         ;; only the creation-mode :mode differs (:full tab-through fields
+         ;; vs :minimal title-only), see athens.types.tasks.creation and
+         ;; task-creating-el in types/tasks/view.cljs.
+         (replace-range! state-hooks target value start-idx start "" start-idx)
+         (task-handlers/convert-block-to-task!
+           {:block/uid block-uid :block/string ""}
+           (task-handlers/self-assignee-ref))
+         (rf/dispatch [:tasks.creation/start! block-uid (if (= expansion :create-task) :full :minimal)]))
+
+       :else
        (let [expand (if (fn? expansion) (expansion) expansion)
              ;; When `pos` isn't given, this matches where native
              ;; execCommand insertion used to leave the cursor for free -
@@ -596,7 +633,7 @@
 
 
 (defn handle-enter
-  [e uid {:keys [enter-handler navigation-uid] :as state-hooks}]
+  [e uid {:keys [enter-handler navigation-uid cmd-enter-handler] :as state-hooks}]
   (let [{:keys [shift
                 ctrl
                 meta
@@ -615,6 +652,19 @@
                                   :property (auto-complete-property uid state-hooks e))
       ;; shift-enter: add line break to textarea and move cursor to the next line.
       shift                     (replace-selection-with "\n")
+
+      ;; A field with its own idea of what cmd-enter should mean (e.g. a
+      ;; task's title toggling real status instead of text-prefix cycling
+      ;; - see inline_task_title.cljs) gets first say, checked before the
+      ;; generic prefix-cycling below. Without this, cmd-enter on a task's
+      ;; title inserted a literal "{{[[TODO]]}} "/"{{[[DONE]]}} " prefix
+      ;; straight into the title text - the exact "layering both"
+      ;; markup-in-a-task-field bug the Tasks-unification plan exists to
+      ;; eliminate, just reached through a different door (a keyboard
+      ;; shortcut instead of a conversion action).
+      (and (shortcut-key? meta ctrl) (fn? cmd-enter-handler))
+      (cmd-enter-handler uid d-key-down)
+
       ;; cmd-enter: cycle todo states, then move cursor to the end of the line.
       ;; 13 is the length of the {{[[TODO]]}} and {{[[DONE]]}} string
       ;; this trick depends on the fact that they are of the same length.

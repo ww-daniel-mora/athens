@@ -56,7 +56,13 @@
        (reset! reconnect-timer timer-id))
      (do
        (log/warn "Reconnect max tries" (pr-str @reconnect-counter) "reached.")
-       (rf/dispatch [:remote/connection-failed])))))
+       ;; Route through the one auth guard (athens.events.auth) rather
+       ;; than assuming this is a real connectivity problem - repeated
+       ;; reconnect failures are exactly what an invalidated session (e.g.
+       ;; after a server restart - sessions are in-memory) looks like from
+       ;; here, same root cause as the explicit-rejection path above, just
+       ;; discovered by giving up instead of being told directly.
+       (rf/dispatch [:auth/verify-session-or-redirect [:remote/connection-failed]])))))
 
 
 (defn- close-reconnect-timer!
@@ -151,11 +157,10 @@
   (let [connection             (.-target event)
         username               @(rf/subscribe [:username])
         color                  @(rf/subscribe [:color])
-        password               @(rf/subscribe [:password])
         session-intro          {:username username
                                 :color    color}
         {event-id :event/id
-         :as      hello-event} (common-events/build-presence-hello-event session-intro password)]
+         :as      hello-event} (common-events/build-presence-hello-event session-intro)]
     (reset! ws-connection connection)
     (reset! reconnect-timer nil)
     (reset! reconnect-counter -1)
@@ -180,17 +185,25 @@
         (reset! send-queue [])))
 
     (do
-      (log/warn "Server rejected login attempt!")
+      (log/warn "Server rejected the connection handshake:" (pr-str event))
 
       (remove-listeners! @ws-connection)
       (close-reconnect-timer!)
       (.close @ws-connection)
       (reset! ws-connection nil)
 
-      (rf/dispatch [:remote/connection-failed])
-      (rf/dispatch [:alert/js (str "Server rejected your login attempt.\n"
-                                   "Your password simply ain't right.\n"
-                                   (pr-str event))]))))
+      ;; This is a session problem, not a generic connectivity one - the
+      ;; server is reachable (it answered and rejected), just no
+      ;; resolvable account on the session right now (e.g. it just
+      ;; restarted - sessions are in-memory, see web.clj). Redirect
+      ;; cleanly to the login page the same way a failed HTTP session
+      ;; check already does, instead of alerting - "kicked to the login
+      ;; page like every other app", not a dialog to dismiss. A genuine
+      ;; network-level failure (server unreachable at all) is a different,
+      ;; real case that still goes through :remote/connection-failed's own
+      ;; alert - this path only fires once the server has actually
+      ;; responded and rejected.
+      (rf/dispatch [:auth/session-invalid]))))
 
 
 (defn- awaited-response-handler

@@ -169,6 +169,53 @@
      :dispatch [:loading/unset]}))
 
 
+(rf/reg-event-fx
+  :auth/session-invalid
+  (fn [{:keys [db]} _]
+    ;; Same clean redirect as a failed HTTP session check above - used
+    ;; when the WS handshake itself gets rejected for the same underlying
+    ;; reason (no resolvable account on the session; see
+    ;; athens.self-hosted.client/finished-open-handler and
+    ;; athens.self-hosted.web.presence/unauthenticated) instead of the
+    ;; jarring js/alert this used to show. Most common real trigger: the
+    ;; server restarted since this page loaded - sessions are in-memory
+    ;; (see web.clj), so any restart invalidates every existing session.
+    (log/info "Session no longer valid (e.g. after a server restart) - showing the login page")
+    {:db       (assoc db :auth/status :unauthenticated)
+     :dispatch [:loading/unset]}))
+
+
+;; The one auth guard every "connection failed" path routes through,
+;; rather than each caller independently guessing whether it's looking at
+;; an auth problem or a real connectivity one and re-implementing its own
+;; alert-or-redirect logic. Confirmed live this was a real gap: the WS
+;; handshake's own explicit rejection redirected cleanly
+;; (:auth/session-invalid above), but a *different* path - the reconnect
+;; loop giving up after repeated failures, a separate symptom of the exact
+;; same root cause (an in-memory session invalidated by a server restart,
+;; see :auth/session-invalid's docstring) - still fell through to its own
+;; unrelated "couldn't connect" alert, because nothing there ever asked
+;; whether auth was still the issue.
+(rf/reg-event-fx
+  :auth/verify-session-or-redirect
+  (fn [_ [_ on-still-valid-event]]
+    {:http {:url        "/api/v1/auth/session"
+            :method     :get
+            :opts       {:with-credentials? true}
+            :on-success [:auth/session-still-valid on-still-valid-event]
+            :on-failure [:auth/session-invalid]}}))
+
+
+(rf/reg-event-fx
+  :auth/session-still-valid
+  (fn [_ [_ on-still-valid-event]]
+    ;; Session re-checked out fine - whatever the caller was about to do
+    ;; (e.g. show a real "can't reach the server" message) is legitimate,
+    ;; not an auth problem in disguise. Run it now.
+    (when on-still-valid-event
+      {:dispatch on-still-valid-event})))
+
+
 ;; Shared success handler for login/bootstrap/complete-invite: all three
 ;; establish a session cookie and return the same {:user/display-name
 ;; :user/role} body (see web/auth.clj's login-response). Re-dispatching

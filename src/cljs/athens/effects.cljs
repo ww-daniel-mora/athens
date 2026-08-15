@@ -211,7 +211,12 @@
                                        component/start)))
       (fn []
         (log/warn ":remote/client-connect! health-check failure")
-        (rf/dispatch [:remote/connection-failed])
+        ;; Same guard as the reconnect-loop's give-up path (see
+        ;; athens.self-hosted.client/delayed-reconnect!) - one place
+        ;; decides whether a connection failure is really an invalidated
+        ;; session, not a re-implementation of that check at every site
+        ;; that happens to notice a connection problem.
+        (rf/dispatch [:auth/verify-session-or-redirect [:remote/connection-failed]])
         (rf/dispatch [:stage/fail-db-load])))))
 
 

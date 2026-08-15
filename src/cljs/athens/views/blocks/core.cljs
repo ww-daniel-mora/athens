@@ -37,7 +37,6 @@
     ["react"                                   :as react]
     ["react-intersection-observer"             :refer [useInView]]
     [athens.common-db                          :as common-db]
-    [athens.common-events.graph.ops            :as graph-ops]
     [athens.common.logging                     :as log]
     [athens.db                                 :as db]
     [athens.events.dragging                    :as drag.events]
@@ -58,6 +57,7 @@
     [athens.types.default.view]
     [athens.types.dispatcher                   :as block-type-dispatcher]
     [athens.types.query.view]
+    [athens.types.tasks.handlers               :as task-handlers]
     ;; need to require it for multimethod participation
     [athens.types.tasks.view]
     [athens.util                               :as util]
@@ -326,24 +326,6 @@
                  [ref-comp block-el block']]))]))])))
 
 
-(defn convert-anon-block-to-task
-  [block]
-  (let [{:block/keys [uid string]} block
-        entity-type-event          [:graph/update-in [:block/uid uid] [":entity/type"]
-                                    (fn [db entity-type-uid]
-                                      [(graph-ops/build-block-save-op db entity-type-uid "[[athens/task]]")])]
-        task-title-event           [:graph/update-in [:block/uid uid] [":task/title"]
-                                    (fn [db task-title-uid]
-                                      [(graph-ops/build-block-save-op db task-title-uid string)])]]
-    (log/debug "convert to task"
-               (pr-str {:uid               uid
-                        :string            string
-                        :entity-type-event entity-type-event
-                        :task-title-event  task-title-event}))
-    (rf/dispatch entity-type-event)
-    (rf/dispatch task-title-event)))
-
-
 (defn block-debug-properties
   [sanitized-block]
   (let [{:block/keys [uid refs id order open?]} sanitized-block]
@@ -372,7 +354,10 @@
     "Open in right sidebar"]
    (when-not (= block-type "[[athens/task]]")
      [:> MenuItem {:value    "convert-to-task"
-                   :onClick  #(convert-anon-block-to-task block-o)}
+                   ;; Unconditional, not flag-gated - creation is never what
+                   ;; the :tasks instance flag gates (see the plan's Option
+                   ;; 1 decision), only the extras layered on top of it.
+                   :onClick  #(task-handlers/convert-block-to-task! block-o (task-handlers/self-assignee-ref))}
       [:> CheckmarkIcon]
       "Convert to Task"])
    [:> MenuItem {:value    "copy-block-ref"

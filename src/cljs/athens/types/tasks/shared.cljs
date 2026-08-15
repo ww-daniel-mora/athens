@@ -4,8 +4,43 @@
     [athens.common-events.bfs                   :as bfs]
     [athens.dates                                :as dates]
     [athens.reactive :as reactive]
+    [clojure.string                              :as str]
     [re-frame.core :as rf]
     [tick.core                                   :as t]))
+
+
+(def todo-marker "{{[[TODO]]}}")
+(def done-marker "{{[[DONE]]}}")
+
+
+(defn legacy-todo-string?
+  [s]
+  (boolean (and s (or (str/includes? s todo-marker) (str/includes? s done-marker)))))
+
+
+(defn strip-todo-markup
+  "Strips a {{[[TODO]]}}/{{[[DONE]]}} marker from a block's raw string,
+  returning the clean title text plus the status label the marker implies.
+  A plain block with no marker at all just gets its string back verbatim
+  as the title with a \"To Do\" default - the same function serves both the
+  legacy-content migration and the general \"convert any block to a task\"
+  action, so both paths agree on what \"clean\" means."
+  [s]
+  (cond
+    (str/starts-with? s todo-marker) {:title  (str/trim (subs s (count todo-marker)))
+                                      :status "To Do"}
+    (str/starts-with? s done-marker) {:title  (str/trim (subs s (count done-marker)))
+                                      :status "Done"}
+    ;; Marker isn't always at the very start (e.g. typed mid-sentence) -
+    ;; fall back to removing it wherever it is rather than leaving the
+    ;; whole string untouched. Collapse the double space that removal
+    ;; leaves behind at that spot (trim only handles the string's own
+    ;; ends, not an internal gap).
+    (str/includes? s todo-marker)    {:title  (-> s (str/replace todo-marker "") (str/replace #"  +" " ") str/trim)
+                                      :status "To Do"}
+    (str/includes? s done-marker)    {:title  (-> s (str/replace done-marker "") (str/replace #"  +" " ") str/trim)
+                                      :status "Done"}
+    :else                            {:title s :status "To Do"}))
 
 
 ;; Create default task statuses configuration
@@ -107,6 +142,30 @@
                         db
                         [{:block/string value-string :block/uid uid}]
                         {:block/uid prop-uid :relation :last}))))]))
+
+
+(defn find-task-tags
+  "Reads a task's :task/tags children (one child block per tag, in order)
+  as a plain vector of tag strings. Unlike status/priority, tags have no
+  shared :property/enum vocabulary to seed or discover globally - each
+  task's tags are just that task's own children.
+
+  reactive/get-reactive-block-document's own :block/children pull is
+  deliberately shallow ([:block/uid :block/order] only, no :block/string -
+  nested blocks normally re-fetch their own content separately), so a
+  second reactive fetch per child is needed to get its real string -
+  confirmed live: reading :block/string straight off the shallow children
+  list returned nil for every tag, rendering as empty chips. Same two-hop
+  pattern task-el already uses to resolve :task/priority's label."
+  [task-uid]
+  (let [task-block (reactive/get-reactive-block-document [:block/uid task-uid])
+        tags-uid   (-> task-block :block/properties (get ":task/tags") :block/uid)]
+    (if tags-uid
+      (->> (reactive/get-reactive-block-document [:block/uid tags-uid])
+           :block/children
+           (mapv (fn [{:block/keys [uid]}]
+                   (:block/string (reactive/get-reactive-block-document [:block/uid uid])))))
+      [])))
 
 
 (defn format-due-date-for-display

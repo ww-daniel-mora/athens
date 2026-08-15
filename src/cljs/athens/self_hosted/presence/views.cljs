@@ -34,8 +34,8 @@
 
 (defn copy-permalink
   []
-  (let [{:keys [name url password]} @(rf/subscribe [:db-picker/selected-db])
-        created-url (router/create-url-with-graph-params name url password)]
+  (let [{:keys [name url]} @(rf/subscribe [:db-picker/selected-db])
+        created-url (router/create-url-with-graph-params name url)]
     (util/copy-to-clipboard! created-url)
     (util/toast (clj->js {:status "info"
                           :position "top-right"

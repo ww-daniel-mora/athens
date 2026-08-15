@@ -4,6 +4,7 @@
     [athens.common.logging          :as log]
     [athens.common.utils            :as common.utils]
     [athens.reactive                :as reactive]
+    [athens.types.tasks.handlers    :as handlers]
     [athens.views.blocks.editor     :as editor]
     [clojure.string                 :as str]
     [goog.functions                 :as gfns]
@@ -47,14 +48,58 @@
                                                  (save-fn))
                                               2000)
             show-edit?         (r/atom false)
-            ;; Without these, Enter/Tab here fall through to the default
-            ;; block-level handling (create-sibling-block / indent-unindent)
-            ;; - confirmed live: pressing Enter while editing a task's title
-            ;; adds a real, spurious child block under it, since this title
-            ;; is a real block-editor instance under the hood even though it
-            ;; doesn't look like one. Commit the edit and exit instead.
+            ;; Without an override, Enter/Tab here fall through to the
+            ;; default block-level handling (create-sibling-block /
+            ;; indent-unindent) - confirmed live: pressing Enter while
+            ;; editing a task's title added a real, spurious child block
+            ;; under it, since this title is a real block-editor instance
+            ;; under the hood even though it doesn't look like one.
             blur-and-save!     (fn [d-key-down]
                                  (save-fn)
+                                 (some-> (:target d-key-down) .blur))
+            ;; Just blurring (no new block) was itself a regression,
+            ;; confirmed live: couldn't hit Enter after a task to start the
+            ;; next line, unlike every other block. Redirecting straight to
+            ;; the generic :enter event on the task's own uid isn't the fix
+            ;; either - confirmed live, it created a *child* instead of a
+            ;; sibling, because that function's own has-children? check
+            ;; also folds property children in (see
+            ;; handlers/create-sibling-after-task!'s docstring for the
+            ;; full story - the exact same underlying issue as the
+            ;; backspace and cmd-enter redirects, a third time).
+            enter-handler      (fn [d-key-down]
+                                 (blur-and-save! d-key-down)
+                                 (when (= ":task/title" prop-name)
+                                   (handlers/create-sibling-after-task! parent-block-uid)))
+            ;; See athens.types.tasks.handlers/delete-task-via-backspace!
+            ;; for the full story - two bugs deep. First: without any
+            ;; override, Backspace here falls through to the default
+            ;; handling in events.cljs's backspace fn, which special-cases
+            ;; ANY block with :block/key (i.e. any property child) by
+            ;; *moving* it out of :block/properties into a plain first
+            ;; child rather than deleting it - confirmed live, this
+            ;; detached the title into a stray visible child block instead
+            ;; of deleting the task. Redirecting straight to
+            ;; [:backspace parent-block-uid value] fixes that, but exposes
+            ;; a second bug: that generic event's own "is this safe to
+            ;; delete" guard treats the task as "having children" because
+            ;; it counts property children too, and silently no-ops
+            ;; whenever a neighboring block also has children - also
+            ;; confirmed live, could delete one task but not the next one
+            ;; over. delete-task-via-backspace! bypasses both.
+            backspace-handler  (fn [_uid value]
+                                 (handlers/delete-task-via-backspace! parent-block-uid value))
+            ;; cmd/ctrl-Enter used to cycle {{[[TODO]]}}/{{[[DONE]]}} text
+            ;; prefixes directly in a block's own string - without this
+            ;; override, that legacy handling (still the default in
+            ;; textarea_keydown.cljs's handle-enter, for every other block)
+            ;; ran on the title's own text and inserted that literal markup
+            ;; straight into a task's title. Toggle the task's real status
+            ;; instead - the same Done<->To Do flip the checkbox itself
+            ;; does - which is what cmd-enter has always meant for a todo.
+            cmd-enter-handler  (fn [_uid d-key-down]
+                                 (when (= ":task/title" prop-name)
+                                   (handlers/toggle-task-status! parent-block-uid))
                                  (some-> (:target d-key-down) .blur))
             state-hooks        (merge {:save-fn                 save-fn
                                        :idle-fn                 idle-fn
@@ -64,8 +109,10 @@
                                        :default-verbatim-paste? true
                                        :keyboard-navigation?    true
                                        :navigation-uid          parent-block-uid
-                                       :enter-handler           (fn [_uid d-key-down] (blur-and-save! d-key-down))
-                                       :tab-handler             (fn [_uid _embed-id d-key-down] (blur-and-save! d-key-down))}
+                                       :enter-handler           (fn [_uid d-key-down] (enter-handler d-key-down))
+                                       :tab-handler             (fn [_uid _embed-id d-key-down] (blur-and-save! d-key-down))
+                                       :backspace-handler       backspace-handler
+                                       :cmd-enter-handler       cmd-enter-handler}
                                       state-hooks)]
         (reset! local-value prop-str)
         [editor/block-editor {:block/uid (or prop-block-uid

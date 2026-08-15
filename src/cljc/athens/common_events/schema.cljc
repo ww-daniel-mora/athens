@@ -96,8 +96,7 @@
   [:map
    [:event/args
     [:map
-     [:session-intro session-intro]
-     [:password {:optional true} string?]]]])
+     [:session-intro session-intro]]]])
 
 
 (def presence-session-id

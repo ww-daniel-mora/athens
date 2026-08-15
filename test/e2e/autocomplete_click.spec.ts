@@ -21,16 +21,20 @@ test.afterEach(async ({ page }) => {
 
 test('clicking a slash command option replaces the trigger text', async ({ page }) => {
   await page.locator('.block-body').first().click();
+  // /todo, not /task: the "Task" entry is gated behind the :tasks instance
+  // flag (off by default), but "Todo" is always available - see
+  // slash-options in textarea_keydown.cljs.
   await page.keyboard.type('/todo', { delay: 15 });
   await expect(page.locator('[id^="dropdown-item-"]').first()).toBeVisible();
 
   await page.locator('[id^="dropdown-item-"]').first().click();
 
-  // Renders as a real checkbox, not the literal "{{[[TODO]]}}" text.
+  // Converts the block into a real task - the "/todo" trigger text is
+  // gone and a checkbox renders in its place. This is what the original
+  // click-vs-blur race bug would have prevented (see the file header):
+  // the click would have been a no-op and "/todo" would still be sitting
+  // there as plain text.
   await expect(page.locator('.block-body input[type="checkbox"]')).toBeVisible();
-  await page.locator('.block-body').first().click();
-  const value = await page.locator('.block-body textarea[id^="editable-uid-"]').first().inputValue();
-  expect(value.trim()).toBe('{{[[TODO]]}}');
 });
 
 test('clicking a page-ref suggestion replaces the trigger text', async ({ page }) => {

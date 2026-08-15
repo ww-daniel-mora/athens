@@ -8,6 +8,15 @@ interface TaskboxProps extends FlexProps {
   status: string;
   onChange: (status: string) => void;
   options: string[];
+  // Independent from isEditable below: isEditable governs whether the
+  // checkbox itself responds to a click (a plain Done/To Do toggle,
+  // regardless of how many statuses exist) - showStatusMenu additionally
+  // governs whether the chevron/dropdown exposing the *rest* of the status
+  // vocabulary (Doing/Blocked/Cancelled/...) ever renders at all. Defaults
+  // true so every existing caller keeps today's behavior; callers gating
+  // the :tasks feature flag pass false to keep the simple checkbox toggle
+  // working while hiding the multi-status picker.
+  showStatusMenu?: boolean;
 }
 
 const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
@@ -85,18 +94,19 @@ const DEFAULT_STATUS = {
 const statusInfo = (status: string) => STATUS[status] ?? { ...DEFAULT_STATUS, text: status };
 
 export const Taskbox = (props: TaskboxProps) => {
-  const { status: initialStatus, options, onChange, ...flexProps } = props;
+  const { status: initialStatus, options, onChange, showStatusMenu = true, ...flexProps } = props;
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
 
   const [status, setStatus] = React.useState(initialStatus || "To Do");
 
   const isEditable = options?.length > 1;
+  const menuAvailable = isEditable && showStatusMenu;
 
   const ref = React.useRef(null);
   const isMenuOpen = getIsMenuOpen(ref);
 
   const StatusMenu = () => {
-    if (!isEditable) {
+    if (!menuAvailable) {
       return null;
     }
 
@@ -143,7 +153,7 @@ export const Taskbox = (props: TaskboxProps) => {
     bg={isMenuOpen ? "interaction.surface.hover" : "interaction.surface"}
     justifyContent="center"
     onContextMenu={(event) => {
-      if (isEditable) {
+      if (menuAvailable) {
         addToContextMenu({ event, ref, component: StatusMenu, anchorEl: ref, isExclusive: true });
       }
     }}
@@ -201,7 +211,7 @@ export const Taskbox = (props: TaskboxProps) => {
         <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>
       </AnimatePresence>
     </Button>
-    {isEditable && (
+    {menuAvailable && (
       <Menu.Root>
         <Menu.Trigger asChild>
           <IconButton

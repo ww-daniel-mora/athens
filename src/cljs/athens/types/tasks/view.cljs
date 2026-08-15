@@ -2,8 +2,10 @@
   "Views for Athens Tasks"
   (:require
     ["/components/Block/Taskbox"                :refer [Taskbox]]
+    ["/components/Block/TaskCreationField"      :refer [TaskCreationField]]
     ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
     ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
+    ["/components/Block/TaskTagsInput"          :refer [TaskTagsInput]]
     ["/components/Icons/Icons"                  :refer [PencilIcon]]
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
     ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
@@ -19,16 +21,22 @@
                                                         HStack
                                                         NativeSelectRoot
                                                         NativeSelectField
-                                                        Text]]
+                                                        Text
+                                                        VStack]]
+    ["framer-motion"                            :refer [AnimatePresence]]
+    [athens.autosize                            :as autosize]
     [athens.common-db                           :as common-db]
     [athens.common-events.graph.ops             :as graph-ops]
     [athens.common.utils                        :as common.utils]
     [athens.dates                               :as dates]
+    [athens.db                                  :as db]
     [athens.parse-renderer                      :as parser]
     [athens.reactive                            :as reactive]
     [athens.router                              :as router]
     [athens.types.core                          :as types]
     [athens.types.dispatcher                    :as dispatcher]
+    ;; need to require it so its reg-event-db/reg-sub calls actually run
+    [athens.types.tasks.creation]
     [athens.types.tasks.handlers                :as handlers]
     [athens.types.tasks.shared                  :as shared]
     [athens.types.tasks.view.generic-textarea   :as generic-textarea]
@@ -144,6 +152,22 @@
                    ^{:key uid} [:option {:value uid} display-name]))]]]]))
 
 
+(defn task-tags-view
+  "Tags have no shared :property/enum vocabulary the way status/priority do
+  (see shared/find-task-tags) - each task's tags are just that task's own
+  children, so this reads/writes directly against parent-block-uid rather
+  than going through enum-picker-el."
+  [parent-block-uid]
+  (let [tags-id (str (random-uuid))
+        tags    (shared/find-task-tags parent-block-uid)]
+    [:> (.-Root Field) {:display "contents"}
+     [:> (.-Label Field) {:html-for tags-id}
+      "Tags"]
+     [:> TaskTagsInput {:id       tags-id
+                        :value    tags
+                        :onChange #(handlers/update-task-tags parent-block-uid %)}]]))
+
+
 (defn task-due-date-view
   [parent-block-uid due-date-block-uid]
   (let [due-date-id    (str (random-uuid))
@@ -160,6 +184,12 @@
 
 
 (defn- task-status-view-v2
+  "Self-contained flag check (rather than threading a param through every
+  call site) so the checkbox can never accidentally end up exposing the
+  full status menu just because one particular caller forgot to gate it -
+  confirmed live this was already happening: every call site here passed
+  the full 5-value status list unconditionally, so the chevron/dropdown
+  quick-menu rendered regardless of the :tasks flag."
   [_task-uid _status-uid]
   (let [status-options (->> (shared/find-allowed-statuses)
                             (map (fn [{:block/keys [string]}]
@@ -167,21 +197,163 @@
         status         (r/atom nil)]
     (fn task-status-view-v2-render
       [task-uid status-uid]
-      (let [status-block (reactive/get-reactive-block-document [:block/uid status-uid])]
+      (let [status-block   (reactive/get-reactive-block-document [:block/uid status-uid])
+            tasks-enabled? (:tasks @(rf/subscribe [:feature-flags]))]
         (reset! status (:block/string status-block))
         ^{:key @status}
-        [:> Taskbox {:status   @status
-                     :options  status-options
-                     :position "relative"
-                     :top      "0.2em"
-                     :onClick  #(.stopPropagation %)
-                     :onChange #(handlers/update-task-status task-uid %)}]))))
+        [:> Taskbox {:status         @status
+                     :options        status-options
+                     :showStatusMenu tasks-enabled?
+                     :position       "relative"
+                     :top            "0.2em"
+                     :onClick        #(.stopPropagation %)
+                     :onChange       #(handlers/update-task-status task-uid %)}]))))
+
+
+;; Inline creation mode - see the Tasks-unification plan. /todo and /task
+;; both hand a fresh, empty task shell here (via
+;; athens.types.tasks.creation's :tasks.creation/creating? flag) instead of
+;; the normal collapsed task-el row, so the first fill-in happens right in
+;; the block rather than behind a popover. Which fields get offered depends
+;; on the creation :mode (see athens.types.tasks.creation's docstring):
+;; :minimal (/todo) is title-only; :full (/task) tabs through everything.
+
+(def full-creation-steps [:title :assignee :tags :due-date :priority])
+(def minimal-creation-steps [:title]) ;; /todo: title only
+
+
+(defn- creation-steps-for-mode
+  [mode]
+  (if (= mode :minimal) minimal-creation-steps full-creation-steps))
+
+
+(defn- step-wrapper-id
+  [block-uid step]
+  (str "task-creating-" (name step) "-" block-uid))
+
+
+(defn- animated-field
+  "Each newly-revealed step fades and slides in rather than just popping
+  into place, and the active step gets the dashed-outline treatment agreed
+  on in the task-madlibs mockup. The actual CSS lives in
+  TaskCreationField.tsx, not here - confirmed live that Chakra style props
+  merged together at runtime from a CLJS map (as this used to do directly
+  on a Box) never became real CSS at all, even on an already-working
+  motion.div-as-Chakra-component pattern (see sidebar-task-el's rows) -
+  only literal, per-instance JSX props on a real component reliably
+  resolve to CSS in this codebase."
+  [{:keys [id wide?]} active? child]
+  [:> TaskCreationField {:id id :active active? :wide wide?}
+   child])
+
+
+(defn- focus-step!
+  "Title is a real block-editor textarea, looked up the same way
+  auto-complete-slash's own item-click already does (see
+  athens.views.blocks.autocomplete-slash/slash-item-click) - not a Chakra
+  component, so it gets its own path. Registered under the *title child
+  block's own* uid, not the parent task's - confirmed live this was wrong
+  (registered-node was called with block-uid, the task's own uid, which
+  was never registered as an editable node at all - inline-task-title
+  registers under the :task/title child's uid instead), so focus silently
+  never landed on anything, Tab/typing never reached the title at all.
+  Every other step is a plain Chakra input/select somewhere inside its own
+  wrapper div; rather than assume which exact DOM node Zag/Ark-UI hangs its
+  own id on internally (unverified without a live browser), just grab the
+  first focusable control inside a wrapper div this code owns and controls
+  the id of directly."
+  [block-uid step]
+  (if (= step :title)
+    (let [title-uid (-> (common-db/get-block-document @db/dsdb [:block/uid block-uid])
+                        :block/properties (get ":task/title") :block/uid)]
+      (some-> (autosize/registered-node (str "editable-uid-" title-uid)) .focus))
+    (some-> (.getElementById js/document (step-wrapper-id block-uid step))
+            (.querySelector "input, select")
+            .focus)))
+
+
+(defn- task-creating-el
+  [_this block-data _callbacks]
+  (let [block-uid (:block/uid block-data)
+        step-idx  (r/atom 0)]
+    (r/create-class
+      {:display-name "task-creating-el"
+
+       :component-did-mount
+       (fn [_] (r/after-render #(focus-step! block-uid :title)))
+
+       :reagent-render
+       (fn [_this _block-data callbacks]
+         (let [mode          @(rf/subscribe [:tasks.creation/mode block-uid])
+               creation-steps (creation-steps-for-mode mode)
+               props        (-> [:block/uid block-uid] reactive/get-reactive-block-document :block/properties)
+               title-uid    (-> props (get ":task/title") :block/uid)
+               assignee-uid (-> props (get ":task/assignee") :block/uid)
+               due-date-uid (-> props (get ":task/due-date") :block/uid)
+               priority-uid (-> props (get ":task/priority") :block/uid)
+               status-uid   (-> props (get ":task/status") :block/string (common-db/strip-markup "((" "))"))
+               last-step?   (= @step-idx (dec (count creation-steps)))
+               next-step    (when-not last-step? (nth creation-steps (inc @step-idx)))
+               finish!      #(rf/dispatch [:tasks.creation/finish! block-uid])
+               cancel!      #(do (handlers/cancel-task-creation! block-uid) (finish!))
+               advance!     (fn []
+                              (if (< @step-idx (dec (count creation-steps)))
+                                (do (swap! step-idx inc)
+                                    (r/after-render #(focus-step! block-uid (nth creation-steps @step-idx))))
+                                (finish!)))
+               ;; Blurring the currently-focused field first triggers each
+               ;; field's own existing blur-driven save/commit (Title and
+               ;; Tags both already save on blur; the rest already dispatch
+               ;; on every change, so this is a harmless no-op for them) -
+               ;; reuses that instead of building a second, bespoke
+               ;; force-commit path per field type.
+               blur-current! #(some-> js/document.activeElement .blur)
+               on-key-down-capture
+               (fn [e]
+                 (case (.-key e)
+                   "Tab"     (do (.preventDefault e) (.stopPropagation e) (blur-current!) (advance!))
+                   "Enter"   (do (.preventDefault e) (.stopPropagation e) (blur-current!) (finish!))
+                   "Escape"  (do (.preventDefault e) (.stopPropagation e) (cancel!))
+                   nil))]
+           [:> VStack {:gridArea "content" :align "stretch" :gap "0.5"}
+            [:> HStack {:gap              2
+                        :borderRadius     "md"
+                        :align            "center"
+                        :flexWrap         "wrap"
+                        :onKeyDownCapture on-key-down-capture}
+             [task-status-view-v2 block-uid status-uid]
+             [:> AnimatePresence {:initial false}
+              ^{:key "title"}
+              [animated-field {:wide? true}
+               (= @step-idx 0)
+               [inline-task-title/inline-task-title callbacks block-uid title-uid ":task/title" "Title" true false]]
+              (when (>= @step-idx 1)
+                ^{:key "assignee"}
+                [animated-field {:id (step-wrapper-id block-uid :assignee)} (= @step-idx 1)
+                 [task-assignee-view block-uid assignee-uid]])
+              (when (>= @step-idx 2)
+                ^{:key "tags"}
+                [animated-field {:id (step-wrapper-id block-uid :tags)} (= @step-idx 2)
+                 [task-tags-view block-uid]])
+              (when (>= @step-idx 3)
+                ^{:key "due-date"}
+                [animated-field {:id (step-wrapper-id block-uid :due-date)} (= @step-idx 3)
+                 [task-due-date-view block-uid due-date-uid]])
+              (when (>= @step-idx 4)
+                ^{:key "priority"}
+                [animated-field {:id (step-wrapper-id block-uid :priority)} (= @step-idx 4)
+                 [task-priority-view block-uid priority-uid]])]]
+            [:> Text {:fontSize "2xs" :color "foreground.tertiary" :whiteSpace "nowrap"}
+             (str (if next-step (str "Tab → " (name next-step) " · ") "")
+                  "Enter to save · Esc to cancel")]]))})))
 
 
 (defn task-el
   [_this block-data _callbacks _is-ref?]
   (let [block-uid (:block/uid block-data)]
-    (fn [_this _block-data callbacks]
+    (fn [this block-data callbacks]
+      (if @(rf/subscribe [:tasks.creation/creating? block-uid])
+        [task-creating-el this block-data callbacks]
       (let [block            (-> [:block/uid block-uid] reactive/get-reactive-block-document)
             props            (-> block :block/properties)
             title-uid        (-> props (get ":task/title") :block/uid)
@@ -216,13 +388,21 @@
                                  :block/string
                                  (common-db/strip-markup "[[" "]]"))
             due-date         (some-> due-date-raw shared/format-due-date-for-display)
-            show-assignee?     true
-            show-description?  true
-            show-priority?     true
-            show-creator?      true
-            show-created-date? true
+            tags             (shared/find-task-tags block-uid)
+            ;; Option 1 (see the Tasks-unification plan): the :tasks
+            ;; instance flag never gates creation or the checkbox itself
+            ;; (task-status-view-v2 below is unconditional) - it only gates
+            ;; this "extras" layer. Flag off collapses every task down to
+            ;; the plain checkbox+title a todo has always been.
+            tasks-enabled?     (:tasks @(rf/subscribe [:feature-flags]))
+            show-assignee?     tasks-enabled?
+            show-description?  tasks-enabled?
+            show-priority?     tasks-enabled?
+            show-creator?      tasks-enabled?
+            show-created-date? tasks-enabled?
             _show-status?      true
-            show-due-date?     true]
+            show-due-date?     tasks-enabled?
+            show-tags?         tasks-enabled?]
         [:> HStack {:gap                      1
                     :gridArea                 "content"
                     :borderRadius             "md"
@@ -244,6 +424,7 @@
            "Title"
            true
            false]]
+         (when tasks-enabled?
          [:> ModalInput {:placement "left-start"
                          :isLazy    true}
           [:> ModalInputTrigger
@@ -266,6 +447,11 @@
             (when (and show-priority? priority)
               [:> Badge {:size "sm" :variant "primary"}
                priority])
+            (when (and show-tags? (seq tags))
+              [:> Flex {:gap 1 :flexWrap "wrap"}
+               (doall
+                 (for [tag tags]
+                   ^{:key tag} [:> Badge {:size "sm" :variant "subtle"} tag]))])
             (when (or due-date assignee)
               [:> Flex {:gap 1 :align "center"}
                (when (and show-assignee? assignee)
@@ -302,15 +488,16 @@
              title]]
            [:> Separator {:gridColumn "1 / -1"}]
            [task-status-picker-view block-uid status-uid]
-           [task-priority-view block-uid priority-uid]
            [task-assignee-view block-uid assignee-uid]
+           [task-tags-view block-uid]
            [task-due-date-view block-uid due-date-uid]
+           [task-priority-view block-uid priority-uid]
            [generic-textarea/generic-textarea-view-for-task-props block-uid description-uid ":task/description" "Description" false true]
            [:> Separator {:gridColumn "1 / -1"}]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created by"]
            [:> Flex {:align "center"} [:> SimpleAvatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created"]
-           [:> Text {:fontSize "sm"} created-date]]]]))))
+           [:> Text {:fontSize "sm"} created-date]]])])))))
 
 
 (defn task-ref-el

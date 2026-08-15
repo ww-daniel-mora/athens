@@ -29,7 +29,12 @@
                                    string)))
         status-block  (reactive/get-reactive-block-document [:block/uid status-uid])
         status-string (:block/string status-block)]
-    [:> Flex {:display "inline-flex"
+    ;; display "flex", not "inline-flex" - each task is one row in a
+    ;; vertical list. inline-flex makes a row lay out like a word of text:
+    ;; confirmed live, multiple tasks in the same page group rendered
+    ;; side-by-side on one line instead of stacking, overlapping their
+    ;; checkboxes and titles together.
+    [:> Flex {:display "flex"
               :as (.-div motion)
               :initial {:opacity 0
                         :height 0}

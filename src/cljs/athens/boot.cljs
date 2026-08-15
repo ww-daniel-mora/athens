@@ -9,6 +9,9 @@
     [athens.events.auth]
     [athens.events.users]
     [athens.router        :as router]
+    ;; need to require it so :tasks.migrate/run-once is registered before
+    ;; the :boot/ready dispatch-n below fires it
+    [athens.types.tasks.migrate]
     [athens.utils.sentry  :as sentry]
     [athens.web-utils     :as web-utils]
     [re-frame.core        :as rf]))
@@ -26,7 +29,7 @@
   the same origin, see MODERNIZATION_PLAN.md Phase 0.2), so connect to it by
   default - no wizard, no picker."
   []
-  (web-utils/self-hosted-db "Self-hosted" (derive-server-url) ""))
+  (web-utils/self-hosted-db "Self-hosted" (derive-server-url)))
 
 
 (defn selected-db
@@ -90,6 +93,12 @@
                                                  [:reset-undo-redo]
                                                  [:loading/unset]]
                                       :dispatch-n [[:boot/ready]
+                                                   ;; Idempotent - see
+                                                   ;; athens.types.tasks.migrate's
+                                                   ;; docstring for why this
+                                                   ;; runs here rather than
+                                                   ;; needing a manual step.
+                                                   [:tasks.migrate/run-once]
                                                    [:sentry/end-tx boot-tx]]
                                       :halt?    true}
 

@@ -31,13 +31,22 @@
 
 (defn self-hosted-db
   "Returns a map representing a self-hosted db.
-   Self-hosted dbs are uniquely identified by the url."
-  [name url password]
+   Self-hosted dbs are uniquely identified by the url.
+
+   No :password field - that used to be part of this shape, sent along in
+   the WS :presence/hello handshake, but real access control has always
+   actually been the HTTP session cookie (see
+   athens.self-hosted.auth/active-session-user, checked independently by
+   both the REST API and the WS upgrade) - the handshake password was
+   never read by the backend's actual auth decision. Kept as a real field
+   here for a while anyway, which read as a second, parallel auth
+   mechanism and cost real debugging time before being traced back to
+   nothing. Removed rather than left in place unused."
+  [name url]
   {:type     :self-hosted
    :name     name
    :id       url
    :url      url
-   :password password
    :http-url (resolve-http-url url)
    :ws-url   (resolve-ws-url url)})
 

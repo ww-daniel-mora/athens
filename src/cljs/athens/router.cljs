@@ -227,7 +227,6 @@
 
 (def graph-name-param-key "graph-name")
 (def graph-url-param-key "graph-url")
-(def graph-password-param-key "graph-password")
 
 
 (defn consume-graph-params
@@ -237,22 +236,19 @@
   ;; it not yet initialized during boot.
   (let [window-url (js/URL. js/window.location)
         name       (.. window-url -searchParams (get graph-name-param-key))
-        url        (.. window-url -searchParams (get graph-url-param-key))
-        password   (js/atob (.. window-url -searchParams (get graph-password-param-key)))]
+        url        (.. window-url -searchParams (get graph-url-param-key))]
     (when url
       ;; Replace history with a version without the graph params.
       (.. window-url -searchParams (delete graph-name-param-key))
       (.. window-url -searchParams (delete graph-url-param-key))
-      (.. window-url -searchParams (delete graph-password-param-key))
       (js/history.replaceState js/history.state nil window-url)
-      [(or name url) url password])))
+      [(or name url) url])))
 
 
 (defn create-url-with-graph-params
   "Create a URL containing graph-id."
-  [name url password]
+  [name url]
   (let [created-url (js/URL. js/window.location)]
     (.. created-url -searchParams (set graph-name-param-key name))
     (.. created-url -searchParams (set graph-url-param-key url))
-    (.. created-url -searchParams (set graph-password-param-key (js/btoa password)))
     (.toString created-url)))
