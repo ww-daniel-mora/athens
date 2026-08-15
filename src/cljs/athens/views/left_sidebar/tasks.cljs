@@ -47,7 +47,10 @@
      [:> Link {:fontSize  "sm"
                :py 1
                :noOfLines 1
-               ;; TODO: clicking on refs might take you to ref instead of task
+               ;; A [[nested ref]] inside task-title already stops its own
+               ;; click from bubbling here (parse-renderer's render-page-link
+               ;; calls stopPropagation) - verified live: clicking an
+               ;; embedded ref navigates to the ref, not this task.
                :onClick   #(router/navigate-uid task-uid %)}
       [parse-renderer/parse-and-render task-title task-uid]]]))
 
@@ -75,7 +78,8 @@
                                (= (str "@" me)
                                   (get task ":task/assignee")))
         tasks-assigned-to-me (filterv fn-assigned-to-me all-tasks)
-        grouped-tasks        (group-by #(get % ":task/page") tasks-assigned-to-me)
+        incomplete-assigned-to-me (filterv #(not (get-is-done %)) tasks-assigned-to-me)
+        grouped-tasks        (group-by #(get % ":task/page") incomplete-assigned-to-me)
         set-num-shown        (fn [num]
                                (rf/dispatch [:left-sidebar.tasks/set-max-tasks num]))
         ;; sort by due date, then priority, then title
@@ -137,30 +141,29 @@
         (doall
           (for [[page tasks] grouped-tasks]
 
-            ;; TODO: filter out pages with no tasks assigned to me
-            ;; before getting to this point
-            (when (seq (filterv #(not (get-is-done %)) tasks))
+            ;; Per page of tasks... (grouped-tasks is already incomplete-only,
+            ;; see incomplete-assigned-to-me above - a page only appears here
+            ;; at all if it has at least one incomplete task, and `tasks`
+            ;; itself needs no further filtering, so its count matches what's
+            ;; actually rendered below.)
+            (let [section-open? (left-sidebar-subs/get-task-section-open? page)]
 
-              ;; Per page of tasks...
-              (let [incomplete-tasks (filterv #(not (get-is-done %)) tasks)
-                    section-open? (left-sidebar-subs/get-task-section-open? page)]
-
-                ^{:key page}
-                [:> Widget {:defaultIsOpen section-open?
-                            :borderTop "1px solid"
-                            :borderColor "separator.divider"
-                            :pt 2}
-                 [:> WidgetHeader {:gap 0}
-                  [:> WidgetTitle [:> Link {:onClick #(router/navigate-page page %)} page]]
-                  [:> Text {:className "shown-on-hover" :fontSize "xs" :color "foreground.secondary"} (count tasks)]
-                  [:> WidgetToggle {:className "shown-on-hover" :onClick #(rf/dispatch [:left-sidebar.tasks.section/toggle page])}]]
-                 [:> WidgetBody
-                  [:> AnimatePresence {:initial false}
-                   (doall
-                     ;; show sorted list of limited number of incomplete tasks
-                     (for [task (take max-tasks-shown (sort-tasks-list incomplete-tasks))]
-                       ^{:key (get task ":block/uid")}
-                       [:f> sidebar-task-el task]))]]]))))
+              ^{:key page}
+              [:> Widget {:defaultIsOpen section-open?
+                          :borderTop "1px solid"
+                          :borderColor "separator.divider"
+                          :pt 2}
+               [:> WidgetHeader {:gap 0}
+                [:> WidgetTitle [:> Link {:onClick #(router/navigate-page page %)} page]]
+                [:> Text {:className "shown-on-hover" :fontSize "xs" :color "foreground.secondary"} (count tasks)]
+                [:> WidgetToggle {:className "shown-on-hover" :onClick #(rf/dispatch [:left-sidebar.tasks.section/toggle page])}]]
+               [:> WidgetBody
+                [:> AnimatePresence {:initial false}
+                 (doall
+                   ;; show sorted list of limited number of incomplete tasks
+                   (for [task (take max-tasks-shown (sort-tasks-list tasks))]
+                     ^{:key (get task ":block/uid")}
+                     [:f> sidebar-task-el task]))]]])))
 
         [:> Empty {:size "sm" :pl 0}
          [:> EmptyIcon {:Icon CheckboxIcon}]
