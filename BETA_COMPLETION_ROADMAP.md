@@ -39,7 +39,7 @@ a deliberate, documented call to cut it.
 | **Properties** | Graduated | Done — toggle button now gated on the correct flag |
 | **Context Menu system** | Effectively unified already | Low — one dead branch to wire or delete |
 | **Comments** | Functional but blocked | Medium — mention list is hardcoded to 5 names |
-| **Notifications** | Functional but fragile | Medium — real regression-causing bug found |
+| **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Substantial, real gaps | Medium-High — keyboard nav never finished |
 | **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
 | **REST API** | Fully built, unreachable | Medium — flip a flag, add docs/auth, or formally shelve |
@@ -184,14 +184,16 @@ works in multiplayer and does nothing in single-player (no other client to
 sync to; worth an explicit decision either way). Mark-as-read/archive is real
 and functional (`actions.cljs:38-53`).
 
-**A real bug, and it's the changelog's own regression** — `popover.cljs:68-80,183,197,201`
-rebuild a notification's displayed body/title by looking up the *live* block
-by stored UID. If that block or thread was since deleted, the lookup returns
-`nil`, which flows straight into `parse-and-render` with **no nil guard
-anywhere in the call chain** (`parse_renderer.cljs:423-448` feeds it directly
-into the instaparse grammar). This is exactly the failure shape behind
-beta.5's own same-release fix, "notification contents should appear again"
-(commit `419c140`) — the underlying gap was patched around, not closed.
+**Fixed** — `popover.cljs:68-80,183,197,201` rebuild a notification's
+displayed body/title by looking up the *live* block by stored UID. If that
+block or thread was since deleted, the lookup returns `nil`, which used to
+flow straight into `parse-and-render` with no nil guard anywhere in the call
+chain, straight into the instaparse grammar. This was exactly the failure
+shape behind beta.5's own same-release fix, "notification contents should
+appear again" (commit `419c140`) — the underlying gap was patched around
+there, not closed. `parse-and-render` (`parse_renderer.cljs:405-411`) now
+renders nothing for a blank/missing string instead of throwing, closing the
+whole class of callers (not just the one call site `419c140` patched).
 
 Also found: `src/js/components/utils/useNotifications.tsx` is dead code —
 never imported anywhere, and its `openItem` handler is a literal
@@ -199,11 +201,9 @@ never imported anywhere, and its `openItem` handler is a literal
 `popover.cljs` implementation. There is no notification-preferences system
 at all (no muting, no digest, nothing).
 
-**To graduate**: (1) add a nil/blank guard before any string reaches
-`parse-and-render` in the notification-rendering path — directly closes the
-regression class; (2) decide and document single-player delivery behavior;
-(3) delete the dead `useNotifications.tsx` or wire it in properly; (4) build
-minimal notification preferences; (5) tests.
+**Still to graduate**: (1) decide and document single-player delivery
+behavior; (2) delete the dead `useNotifications.tsx` or wire it in properly;
+(3) build minimal notification preferences; (4) tests.
 
 ### Tasks
 `src/cljs/athens/types/tasks/`, `src/js/components/Block/Taskbox.tsx`, `src/cljs/athens/views/left_sidebar/tasks.cljs`
