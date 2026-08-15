@@ -2,6 +2,7 @@
   "Views for Athens Tasks"
   (:require
     ["/components/Block/Taskbox"                :refer [Taskbox]]
+    ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
     ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
     ["/components/Icons/Icons"                  :refer [PencilIcon]]
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
@@ -30,7 +31,6 @@
     [athens.types.dispatcher                    :as dispatcher]
     [athens.types.tasks.handlers                :as handlers]
     [athens.types.tasks.shared                  :as shared]
-    [athens.types.tasks.view.generic-textarea   :as generic-textarea]
     [athens.types.tasks.view.inline-task-title  :as inline-task-title]
     [athens.views.blocks.editor                 :as editor]
     [clojure.string                             :as str]
@@ -143,6 +143,21 @@
                    ^{:key uid} [:option {:value uid} display-name]))]]]]))
 
 
+(defn task-due-date-view
+  [parent-block-uid due-date-block-uid]
+  (let [due-date-id    (str (random-uuid))
+        due-date-block (reactive/get-reactive-block-document [:block/uid due-date-block-uid])
+        due-date-str   (:block/string due-date-block "")]
+    [:> (.-Root Field) {:display "contents"}
+     [:> (.-Label Field) {:html-for due-date-id}
+      "Due Date"]
+     [:> TaskDatePicker {:id       due-date-id
+                         :value    due-date-str
+                         :onChange (fn [new-iso]
+                                     (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/due-date"]
+                                                   (fn [db uid] [(graph-ops/build-block-save-op db uid new-iso)])]))}]]))
+
+
 (defn- task-status-view-v2
   [_task-uid _status-uid]
   (let [status-options (->> (shared/find-allowed-statuses)
@@ -195,10 +210,11 @@
                                  (reactive/get-reactive-block-document)
                                  :block/string)
             description      (-> props (get ":task/description") :block/string)
-            due-date         (-> props
+            due-date-raw     (-> props
                                  (get ":task/due-date")
                                  :block/string
                                  (common-db/strip-markup "[[" "]]"))
+            due-date         (some-> due-date-raw shared/format-due-date-for-display)
             show-assignee?     true
             show-description?  false
             show-priority?     true
@@ -282,8 +298,7 @@
            [task-status-picker-view block-uid status-uid]
            [task-priority-view block-uid priority-uid]
            [task-assignee-view block-uid assignee-uid]
-           ;; Making assumption that for now we can add due date manually without date-picker.
-           [generic-textarea/generic-textarea-view-for-task-props block-uid due-date-uid ":task/due-date" "Due Date" false false]
+           [task-due-date-view block-uid due-date-uid]
            [:> Separator {:gridColumn "1 / -1"}]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created by"]
            [:> Flex {:align "center"} [:> SimpleAvatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
