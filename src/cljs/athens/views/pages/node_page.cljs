@@ -499,7 +499,7 @@
            [:> ButtonGroup {:size "sm"
                             :colorPalette "subtle"
                             :variant "ghost"}
-            (when @cover-photo-enabled?
+            (when @properties-enabled?
               [:> Button {:onClick #(swap! properties-open? not)} "Properties"])
             (when on-daily-notes?
               [:> IconButton {:aria-label "Open in Main View"

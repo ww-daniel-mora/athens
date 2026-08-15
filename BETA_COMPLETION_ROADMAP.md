@@ -36,7 +36,7 @@ a deliberate, documented call to cut it.
 | **Reactions** | Graduated | Done — instance-wide admin flag, permission model documented + tested (ops-level and e2e) |
 | **Cover Photo** | Functionally complete | Low — already works, just needs confidence |
 | **Time Controls** | Functionally complete | Low — same |
-| **Properties** | Mostly complete | Low — one mis-gated toggle to fix |
+| **Properties** | Graduated | Done — toggle button now gated on the correct flag |
 | **Context Menu system** | Effectively unified already | Low — one dead branch to wire or delete |
 | **Comments** | Functional but blocked | Medium — mention list is hardcoded to 5 names |
 | **Notifications** | Functional but fragile | Medium — real regression-causing bug found |
@@ -113,9 +113,12 @@ Deeply wired into core rendering (not superficial) — `common-db.cljc:330,413,4
 property blocks. `PropertyName.tsx` is fully built (drag handling, click
 navigation).
 
-**To graduate**: fix one real bug — the page-header "edit properties" toggle
-button is gated by `cover-photo-enabled?` instead of `properties-enabled?`
-(`node_page.cljs:520`), so it's tied to the wrong flag.
+**Graduated.** The page-header "edit properties" toggle button was gated by
+`cover-photo-enabled?` instead of `properties-enabled?` (`node_page.cljs:502`)
+— the panel it opens edits `:header/url` through the same generic
+block-property mechanism as the rest of the feature, so it belongs behind the
+Properties flag, independent of whether Cover Photo rendering (a separate
+concern, `node_page.cljs:523`) is on. Now gated correctly.
 
 ### Context Menu system
 `src/js/components/App/ContextMenuContext.tsx`
