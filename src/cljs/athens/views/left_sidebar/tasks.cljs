@@ -1,5 +1,6 @@
 (ns athens.views.left-sidebar.tasks
   (:require
+    ["/components/Block/AnimatedTaskRow" :refer [AnimatedTaskRow]]
     ["/components/Block/Taskbox"    :refer [Taskbox]]
     ["/components/Empty/Empty"      :refer [Empty
                                             EmptyIcon
@@ -7,8 +8,8 @@
                                             EmptyMessage]]
     ["/components/Icons/Icons"      :refer [FilterCircleIcon FilterCircleFillIcon CheckboxIcon]]
     ["/components/Widget/Widget"    :refer [Widget WidgetHeader WidgetBody WidgetTitle WidgetToggle]]
-    ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack Flex]]
-    ["framer-motion"                :refer [motion AnimatePresence]]
+    ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack]]
+    ["framer-motion"                :refer [AnimatePresence]]
     [athens.parse-renderer          :as parse-renderer]
     [athens.reactive                :as reactive]
     [athens.router                  :as router]
@@ -29,21 +30,12 @@
                                    string)))
         status-block  (reactive/get-reactive-block-document [:block/uid status-uid])
         status-string (:block/string status-block)]
-    ;; display "flex", not "inline-flex" - each task is one row in a
-    ;; vertical list. inline-flex makes a row lay out like a word of text:
-    ;; confirmed live, multiple tasks in the same page group rendered
-    ;; side-by-side on one line instead of stacking, overlapping their
-    ;; checkboxes and titles together.
-    [:> Flex {:display "flex"
-              :as (.-div motion)
-              :initial {:opacity 0
-                        :height 0}
-              :animate {:opacity 1
-                        :height "auto"}
-              :exit {:opacity 0
-                     :height 0}
-              :align   "baseline"
-              :gap     1}
+    ;; A plain motion.div (AnimatedTaskRow.tsx), not a Chakra Flex with
+    ;; `:as (.-div motion)` - see its own docstring for why: mixing a
+    ;; Chakra-styled element with framer-motion on the same node is a
+    ;; documented-broken combination (chakra-ui/chakra-ui#7062), the same
+    ;; root cause behind TaskCreationField.tsx's outline bug.
+    [:> AnimatedTaskRow {}
      [:> Taskbox {:position "relative"
                   :top      "3px"
                   :options status-options
