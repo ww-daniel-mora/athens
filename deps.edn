@@ -92,7 +92,7 @@
   ;; map literal with duplicate keys, which crashes the JVM at class-init time reading it. Scoping
   ;; them to just the aliases that actually need the reader tags (this one, and :repl below) fixes
   ;; that without changing dev-facing behavior - shadow-cljs and the backend REPL still see #trace.
-  {:extra-deps {thheller/shadow-cljs #:mvn{:version "3.4.11"}
+  {:extra-deps {thheller/shadow-cljs #:mvn{:version "3.4.12"}
                 com.github.jpmonettas/flow-storm-inst #:mvn{:version "3.7.5"}
                 com.github.jpmonettas/flow-storm-dbg  #:mvn{:version "3.7.5"}}
    :jvm-opts ["-Xss4m"]}

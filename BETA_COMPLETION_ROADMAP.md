@@ -33,7 +33,7 @@ a deliberate, documented call to cut it.
 
 | Feature | Status | Effort to graduate |
 |---|---|---|
-| **Reactions** | Functionally complete | Low — tests + a permission decision |
+| **Reactions** | Graduated | Done — instance-wide admin flag, permission model documented + tested (ops-level and e2e) |
 | **Cover Photo** | Functionally complete | Low — already works, just needs confidence |
 | **Time Controls** | Functionally complete | Low — same |
 | **Properties** | Mostly complete | Low — one mis-gated toggle to fix |
@@ -65,8 +65,22 @@ parallel "extensible editor" refactor that relocated reactions code, not the
 feature's origin. The real feature has its own lineage that merged
 successfully months earlier.
 
-**To graduate**: add test coverage (currently zero), and decide on a
-permission model — right now anyone with the flag on can react to anything.
+**Graduated.** Reactions is one of the six flags promoted from a per-browser
+toggle to a real, typed `instance_features` table column (self-hosted
+Settings → Administration → Experimental features), default off,
+admin-controlled instance-wide rather than an individual user opt-in - see
+`SETTINGS_SHELL_PLAN.md`. The permission model this entry used to call
+undecided is documented directly in `reactions.cljs:21-40`: every reaction's
+identity is the sender's real, server-verified `:user/uid`, independently
+re-checked server-side on both add and remove
+(`web.datascript/authorized?`/`reaction-authorized?`) so a crafted client
+can never add or remove another account's reaction regardless of what the
+event claims. Test coverage: ops-level authorization (spoofing/add/remove,
+including the last-reaction cleanup path) in
+`test/athens/self_hosted/web/datascript_test.clj`
+(`authorized?-rejects-a-reaction-claiming-a-different-users-uid`), UI-level
+in `test/e2e/reactions.spec.ts` (add/remove toggling, multiple simultaneous
+reactions on one block).
 
 ### Cover Photo
 `src/cljs/athens/views/pages/node_page.cljs:461,520,541-542`, `PageHeaderImage` in `src/js/components/Page/Page.tsx:147-170`

@@ -1337,6 +1337,48 @@ failures and no lint errors/warnings. Fresh `npm run clj:outdated` and
 `npm outdated` runs are both clean, so no modernization dependency exceptions
 remain.
 
+## Phase J follow-up — closing the remaining npm long tail, and a real
+## `npm update` vs `yarn.lock` incident
+
+By 2026-08-14 `npm outdated` had shrunk to 5 packages. `yarn upgrade
+@sentry/react highlight.js katex` closed the three in-range (`^`) ones
+cleanly. `shadow-cljs` is pinned exactly (no `^`) in both `package.json` and
+`deps.edn`'s `thheller/shadow-cljs` - bumped 3.4.11 → 3.4.12 in both files
+together, same paired-bump discipline as the original 2.28.23 → 3.4.11 jump
+(Phase D), confirmed against Clojars via the `clojars-deps` MCP tool before
+editing `deps.edn` per this file's own standing rule.
+
+**`framer-motion` 12.43.0 → 13.1.0 deliberately left alone.** It's a real
+major version bump (semver, not just a `^`-range catch-up), used for actual
+animation logic (`motion`/`AnimatePresence`) across 6 files spanning core
+layout chrome (`Layout/MainContent.tsx`, `MainSidebar.tsx`,
+`RightSidebar.tsx`, `AppToolbar.tsx`, `Query/KanbanBoard.tsx`,
+`Block/Taskbox.tsx`) - exactly the shape of dependency this log's own
+recurring lesson says needs a real verification pass (live browser
+behavior, not just a clean compile) before landing, not a same-breath bundle
+with three genuinely mechanical patch bumps. Left as a flagged, NOT-fixed
+finding for whoever picks up the next dependency pass, same as other
+deliberately-deferred items in this log.
+
+**Real incident, caught before it landed**: `npm update` was tried first
+(muscle memory from `npm outdated`/`npm run` being the tools already in
+hand) and appeared to work - but this repo's actual package manager is
+Yarn (`yarn.lock` is the tracked lockfile; a stray, untracked
+`package-lock.json` npm generates on first run is not). `npm update`
+silently rewrote **every** `resolved` URL in the existing 452KB `yarn.lock`
+from `registry.yarnpkg.com` to `registry.npmjs.org` - a ~thousands-of-line
+diff with zero real dependency changes, just registry-field churn npm and
+Yarn disagree on. Caught by reviewing the diff before committing (`git diff
+yarn.lock | grep registry.npmjs.org` is a fast way to detect this
+specifically), reverted with `git checkout -- yarn.lock`, and redone with
+`yarn upgrade`/`yarn install` instead - a clean, minimal diff with no
+registry-URL noise. **Lesson: in a Yarn-lockfile repo, `npm install`/`npm
+update` must never be run for real** - even though `npm run <script>` is
+fine (it just reads `package.json`'s scripts, doesn't touch the lockfile),
+any command that resolves/writes dependencies needs to be the `yarn`
+equivalent, and the fast tell that this happened at all is an untracked
+`package-lock.json` appearing in `git status`.
+
 The final `npm run behavior:full` gate passed end to end, including its
 upstream-main differential oracle. After making the boot assertion select the
 first (today) daily-note title deterministically, the complete Playwright suite
