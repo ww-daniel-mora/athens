@@ -42,7 +42,7 @@ a deliberate, documented call to cut it.
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Substantial, real gaps | Medium-High — keyboard nav never finished |
 | **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
-| **REST API** | Fully built, unreachable | Medium — flip a flag, add docs/auth, or formally shelve |
+| **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
 
 ---
@@ -347,7 +347,7 @@ time, along with its now-dead requires (`cljs-http.client`,
 5. **Decide Queries' actual scope**, then build the missing creation entry
    point — without it the feature is unreachable regardless of how much
    engine work happens underneath.
-6. **Decide REST API as a product call**, not an engineering backlog item —
-   it's finished but hidden, cheap either direction (flip a flag and add
-   docs/auth, or formally shelve it). ~~Remote Backups~~ already resolved
-   (removed, no paid tier to justify it).
+6. ~~Decide REST API and Remote Backups as product calls~~ **Both resolved.**
+   REST API shipped as `/api/v1` (always-on, PAT auth, OpenAPI docs) across
+   two rounds of unification work; Remote Backups was formally cut (removed,
+   no paid tier to justify it).
