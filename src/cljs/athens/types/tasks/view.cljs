@@ -288,7 +288,12 @@
                                   :gap                 2
                                   :py                  2
                                   :px                  4
-                                  :maxWidth            "20em"}}
+                                  ;; :maxWidth alone left the value column free to shrink to
+                                  ;; whatever the label column needed, cramming the combobox/
+                                  ;; date-picker fields down to ~90px and truncating their
+                                  ;; placeholder text ("Sele..."). A floor keeps them usable.
+                                  :minWidth            "18em"
+                                  :maxWidth            "22em"}}
            [:> HStack {:gridColumn "1 / -1" :align "flex-start"}
             [:> Text {:fontSize  "sm"
                       :noOfLines 2
