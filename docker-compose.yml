@@ -12,7 +12,7 @@ services:
     # ledger-existence check and never proceeds), while Java 17 completes
     # normally in ~30s - matches scripts/verify-fluree.sh's own explicit
     # JAVA17_HOME override, cited there against fluree/db#163.
-    image: athens-lan-party:modernized-2026-08-14-self-revoke-guard
+    image: athens-lan-party:modernized-2026-08-14-chakra-v2-props-fix
     build:
       context: .
       dockerfile: athens.dockerfile
