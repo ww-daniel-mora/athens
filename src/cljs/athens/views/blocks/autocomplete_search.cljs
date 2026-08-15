@@ -2,6 +2,7 @@
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
     ["@chakra-ui/react" :refer [Text]]
+    [athens.autosize :as autosize]
     [athens.events.inline-search :as inline-search.events]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -10,16 +11,22 @@
 
 
 (defn inline-item-click
+  "See athens.views.blocks.autocomplete-slash/slash-item-click's docstring -
+  same stale-target race (fixed the same way, via the node registry
+  instead of a raw querySelector) and same need to refocus before
+  replace-selection-with's execCommand runs, since the click that got us
+  here already blurred the textarea."
   [state-hooks uid expansion]
-  (let [id     (str "#editable-uid-" uid)
-        target (.. js/document (querySelector id))
+  (let [target (autosize/registered-node (str "editable-uid-" uid))
         type   (rf/subscribe [::inline-search.subs/type uid])
         f      (case @type
                  :hashtag  textarea-keydown/auto-complete-hashtag
                  :template textarea-keydown/auto-complete-template
                  :property textarea-keydown/auto-complete-property
                  textarea-keydown/auto-complete-inline)]
-    (f uid state-hooks target expansion)))
+    (when target
+      (.focus target)
+      (f uid state-hooks target expansion))))
 
 
 (defn inline-search-el
