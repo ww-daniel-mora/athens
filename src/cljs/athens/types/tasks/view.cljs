@@ -389,10 +389,11 @@
                                            2000)
         read-value          local-value
         show-edit?          (r/atom true)
-        custom-key-handlers {:enter-handler (fn [_uid _d-key-down]
-                                              ;; TODO dispatch save and jump to next input
-                                              (println "TODO dispatch save and jump to next input")
-                                              (update-fn @local-value))}
+        blur-and-save!      (fn [d-key-down]
+                              (save-fn)
+                              (some-> (:target d-key-down) .blur))
+        custom-key-handlers {:enter-handler (fn [_uid d-key-down] (blur-and-save! d-key-down))
+                             :tab-handler   (fn [_uid _embed-id d-key-down] (blur-and-save! d-key-down))}
         state-hooks         (merge {:save-fn                 save-fn
                                     :idle-fn                 idle-fn
                                     :update-fn               update-fn

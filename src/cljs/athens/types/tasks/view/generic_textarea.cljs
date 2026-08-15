@@ -52,14 +52,13 @@
                                                2000)
             read-value          local-value
             show-edit?          (r/atom true)
+            blur-and-save!      (fn [d-key-down]
+                                  (save-fn)
+                                  (some-> (:target d-key-down) .blur))
             custom-key-handlers {:enter-handler (if multiline?
                                                   editor/enter-handler-new-line
-                                                  (fn [_uid _d-key-down]
-                                                    ;; TODO dispatch save and jump to next input
-                                                    (update-fn @local-value)))
-                                 :tab-handler   (fn [_uid _embed-id _d-key-down]
-                                                  ;; TODO implement focus on next input
-                                                  (update-fn @local-value))}
+                                                  (fn [_uid d-key-down] (blur-and-save! d-key-down)))
+                                 :tab-handler   (fn [_uid _embed-id d-key-down] (blur-and-save! d-key-down))}
             state-hooks         (merge {:save-fn                 save-fn
                                         :idle-fn                 idle-fn
                                         :update-fn               update-fn

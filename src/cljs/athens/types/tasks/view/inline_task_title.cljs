@@ -47,6 +47,15 @@
                                                  (save-fn))
                                               2000)
             show-edit?         (r/atom false)
+            ;; Without these, Enter/Tab here fall through to the default
+            ;; block-level handling (create-sibling-block / indent-unindent)
+            ;; - confirmed live: pressing Enter while editing a task's title
+            ;; adds a real, spurious child block under it, since this title
+            ;; is a real block-editor instance under the hood even though it
+            ;; doesn't look like one. Commit the edit and exit instead.
+            blur-and-save!     (fn [d-key-down]
+                                 (save-fn)
+                                 (some-> (:target d-key-down) .blur))
             state-hooks        (merge {:save-fn                 save-fn
                                        :idle-fn                 idle-fn
                                        :update-fn               update-fn
@@ -54,7 +63,9 @@
                                        :show-edit?              show-edit?
                                        :default-verbatim-paste? true
                                        :keyboard-navigation?    true
-                                       :navigation-uid          parent-block-uid}
+                                       :navigation-uid          parent-block-uid
+                                       :enter-handler           (fn [_uid d-key-down] (blur-and-save! d-key-down))
+                                       :tab-handler             (fn [_uid _embed-id d-key-down] (blur-and-save! d-key-down))}
                                       state-hooks)]
         (reset! local-value prop-str)
         [editor/block-editor {:block/uid (or prop-block-uid
