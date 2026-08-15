@@ -59,8 +59,11 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
       );
 
     } else if (type === "action") {
-      const { title, tooltip, tooltipProps, type: _type, ...menuItemProps } = menuItem as ActionsListMenuItem;
+      const { title, tooltip, tooltipProps, fn, onClick, type: _type, ...menuItemProps } = menuItem as ActionsListMenuItem & { onClick?: MenuItemProps["onClick"] };
       const niceProps = menuItemProps as MenuItemProps;
+      // `fn` is this API's own click handler (called with `target`); an explicit
+      // `onClick` passed through MenuItemProps still wins if both are given.
+      const handleClick = onClick ?? (fn ? () => fn(target) : undefined);
 
       if (tooltip) {
         return (
@@ -71,11 +74,11 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
             hasArrow
             placement="right"
           >
-            <MenuItem value={String(index)} {...niceProps}>{title}</MenuItem>
+            <MenuItem value={String(index)} onClick={handleClick} {...niceProps}>{title}</MenuItem>
           </SimpleTooltip>
         );
       } else {
-        return <MenuItem key={"item-" + index} value={String(index)} {...niceProps}>{title}</MenuItem>
+        return <MenuItem key={"item-" + index} value={String(index)} onClick={handleClick} {...niceProps}>{title}</MenuItem>
       }
     } else {
       return null;

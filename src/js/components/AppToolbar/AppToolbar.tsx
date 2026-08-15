@@ -27,6 +27,7 @@ import { LocationIndicator } from './components/LocationIndicator';
 import { reusableToast } from '@/utils/reusableToast';
 import { toaster } from '@/utils/toaster';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
+import { ActionsListItem } from '@/utils/mapActionsToMenuList';
 
 interface ToolbarButtonGroupProps extends ButtonGroupProps {
   key: string
@@ -65,6 +66,11 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   */
   isShowComments: boolean;
   currentPageTitle?: string;
+  /**
+  * Actions shown in the current-location dropdown once you've scrolled past
+  * the page title. Omit to keep the plain, non-interactive label.
+  */
+  locationActions?: ActionsListItem[];
   onClickComments(): void;
   // Main toolbar
   onPressCommandBar(): void;
@@ -124,6 +130,8 @@ const secondaryToolbarOverflowMenu = (items) => {
 export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const {
     currentLocationName,
+    currentPageTitle,
+    locationActions,
     isThemeDark,
     isLeftSidebarOpen,
     isRightSidebarOpen,
@@ -251,6 +259,8 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       <LocationIndicator
         isVisible={isScrolledPastTitle["mainContent"]}
         currentLocationName={currentLocationName}
+        actions={locationActions}
+        uid={currentPageTitle}
       />
     </ToolbarButtonGroup>
   )

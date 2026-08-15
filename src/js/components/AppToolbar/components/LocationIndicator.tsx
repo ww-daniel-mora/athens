@@ -28,10 +28,9 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
     tabIndex={isVisible ? 0 : -1}
     pointerEvents={isVisible ? 'all' : 'none'}
   >
-    {/* TODO(Phase G follow-up): Menu/MenuButton/MenuList are v2's flat Menu API - this branch
-        is currently unreachable (no caller passes `actions`), same deferred v3 Menu.Root/
-        Positioner/Content compound-API rewrite as ContextMenuContext.tsx applies here if/when
-        it's wired up. */}
+    {/* Interactive mode: shown once a caller passes `actions` (AppToolbar.tsx wires this to a
+        small, deliberately starter set of page actions in app_toolbar.cljs's location-actions -
+        expand that list to add more). Falls back to the plain label below otherwise. */}
     {(actions) ? (
       <Menu.Root lazyMount positioning={{ placement: "bottom" }}>
         <Menu.Trigger asChild>

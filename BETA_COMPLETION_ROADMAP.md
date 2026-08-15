@@ -37,7 +37,7 @@ a deliberate, documented call to cut it.
 | **Cover Photo** | Functionally complete | Low — already works, just needs confidence |
 | **Time Controls** | Functionally complete | Low — same |
 | **Properties** | Graduated | Done — toggle button now gated on the correct flag |
-| **Context Menu system** | Effectively unified already | Low — one dead branch to wire or delete |
+| **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
 | **Comments** | Functional but blocked | Medium — mention list is hardcoded to 5 names |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Substantial, real gaps | Medium-High — keyboard nav never finished |
@@ -130,12 +130,22 @@ used consistently by the main block context menu (`blocks/core.cljs:489-490,522-
 and every beta feature's own menus (Notifications, Taskbox, Comments,
 KanbanBoard).
 
-**To graduate**: one loose end — `AppToolbar/components/LocationIndicator.tsx:31-76`
-has a dead branch (no caller passes it an `actions` prop, confirmed via
-`AppToolbar.tsx:251-254`) already written against the *current* v3 API, just
-never wired up. Either pass `actions` from a caller or delete the dead
-branch; either way, its stale comment (claiming it's "v2's flat Menu API")
-should go — the code under it is already v3.
+**Graduated.** `LocationIndicator.tsx`'s dropdown branch (no caller passed it
+an `actions` prop, confirmed via `AppToolbar.tsx:251-254`) was already
+written against the current v3 API, just never wired up. `app_toolbar.cljs`'s
+`location-actions` now feeds it a small, deliberately starter set of page
+actions (Show Local Graph, Open in Sidebar), sourced the same way
+`node_page.cljs`'s own page-header menu is - a real, working, but
+intentionally minimal starting point, expected to grow as more actions get
+added. Its stale "v2's flat Menu API" comment is corrected. Wiring this up
+also surfaced and fixed two latent bugs it had never been exercised enough
+to hit: `mapActionsToMenuList`'s `fn` handler was spread onto `MenuItem`
+instead of becoming its `onClick`, so no action ever fired; and the
+toolbar's own title-fallback (`app_toolbar.cljs`) used `get-block-string`
+(`:block/string`) instead of `get-page-title` (`:node/title`) for pages
+reached by uid rather than by name - pages don't have `:block/string` - so
+the whole location indicator was blank for any page not navigated to via a
+`[[title]]` link, e.g. any freshly created page.
 
 ---
 
