@@ -71,3 +71,39 @@
        :block/uid))
 
 
+(defn find-priority-uid
+  [priority]
+  (->> (filter (fn [allowed-priority]
+                 (= priority (:block/string allowed-priority)))
+               (find-allowed-priorities))
+       first
+       :block/uid))
+
+
+(defn create-enum-value!
+  "Appends a new allowed value under a property's :property/enum block (e.g.
+  \":task/status\" or \":task/priority\"), writing to the same key
+  find-allowed-statuses/-priorities (and Kanban board column discovery)
+  already reactively read - so the new value shows up everywhere
+  automatically, no separate wiring needed.
+
+  The caller supplies uid up front so it can set a task's status/priority
+  to the new value immediately, in the same tick, rather than writing then
+  waiting on a reactive re-read to resolve the label back to a uid - a race
+  the abandoned :property/values attempt in kanban.cljs never had to face,
+  since it wrote to a key nothing ever read back (see
+  MODERNIZATION_LEARNINGS.md)."
+  [property-title value-string uid]
+  (rf/dispatch [:graph/update-in [:node/title property-title] [":property/enum"]
+                (fn [db prop-uid]
+                  (let [existing (->> (common-db/get-block-document db [:block/uid prop-uid])
+                                      :block/children
+                                      (map :block/string)
+                                      set)]
+                    (when-not (contains? existing value-string)
+                      (bfs/internal-representation->atomic-ops
+                        db
+                        [{:block/string value-string :block/uid uid}]
+                        {:block/uid prop-uid :relation :last}))))]))
+
+
