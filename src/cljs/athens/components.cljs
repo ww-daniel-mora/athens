@@ -1,6 +1,7 @@
 (ns athens.components
   (:require
-    ["@chakra-ui/react"       :refer [Checkbox Button]]
+    ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
+    ["@chakra-ui/react"       :refer [Button]]
     [athens.db                :as db]
     [athens.parse-renderer    :refer [component]]
     [athens.reactive          :as reactive]
@@ -36,19 +37,19 @@
 (defmethod component :todo
   [_content uid]
   [span-click-stop
-   [:> Checkbox {:isChecked false
-                 :verticalAlign "middle"
-                 :transform "translateY(-1px)"
-                 :onChange #(todo-on-click uid #"\{\{\[\[TODO\]\]\}\}" "{{[[DONE]]}}")}]])
+   [:> SimpleCheckbox {:isChecked false
+                       :verticalAlign "middle"
+                       :transform "translateY(-1px)"
+                       :onChange #(todo-on-click uid #"\{\{\[\[TODO\]\]\}\}" "{{[[DONE]]}}")}]])
 
 
 (defmethod component :done
   [_content uid]
   [span-click-stop
-   [:> Checkbox {:isChecked   true
-                 :verticalAlign "middle"
-                 :transform "translateY(-1px)"
-                 :onChange #(todo-on-click uid #"\{\{\[\[DONE\]\]\}\}" "{{[[TODO]]}}")}]])
+   [:> SimpleCheckbox {:isChecked   true
+                       :verticalAlign "middle"
+                       :transform "translateY(-1px)"
+                       :onChange #(todo-on-click uid #"\{\{\[\[DONE\]\]\}\}" "{{[[TODO]]}}")}]])
 
 
 (defmethod component :youtube

@@ -1,7 +1,7 @@
 (ns athens.views.athena
   (:require
     ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
-    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text]]
+    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
     [athens.common.utils :as utils]
     [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
     [athens.patterns     :as patterns]
@@ -98,8 +98,10 @@
               ;; Search input box
               input-el  (.. e -target)
               ;; Get the result list container which is the last element child
-              ;; of the whole athena component
-              result-el (.. input-el (closest "section.athena-modal") -lastElementChild)
+              ;; of the whole athena component. Dialog.Content (v3, via Ark UI)
+              ;; renders a <div>, not the old Chakra v2 <section> - a tag-
+              ;; qualified closest() silently matched nothing post-migration.
+              result-el (.. input-el (closest ".athena-modal") -lastElementChild)
               ;; Get next element in the result list
               next-el   (nth (array-seq (.. result-el -children)) cur-index)]
           ;; Check if next el is beyond the bounds of the result list and scroll if so
@@ -111,7 +113,7 @@
         (swap! state update :index #(if (= % (dec (count results))) 0 (inc %)))
         (let [cur-index (:index @state)
               input-el  (.. e -target)
-              result-el (.. input-el (closest "section.athena-modal") -lastElementChild)
+              result-el (.. input-el (closest ".athena-modal") -lastElementChild)
               next-el   (nth (array-seq (.. result-el -children)) cur-index)]
           (scroll-into-view next-el result-el (zero? cur-index))))
 
@@ -123,26 +125,30 @@
 
 (defn result-el
   [{:keys [title preview prefix icon query on-click active?]}]
-  [:> Button {:justifyContent "flex-start"
+  [:> Button {:variant "ghost"
+              :justifyContent "flex-start"
               :fontWeight "normal"
               :display "flex"
               :height "auto"
               :textAlign "start"
               :flexDirection "row"
-              :rightIcon icon
-              :bg "transparent"
               :px 3
               :py 3
-              :isActive active?
+              ;; v3 has no isActive prop - _active (this app's own ghost-variant
+              ;; recipe, theme.js) matches &:is(:active, [data-active]), so a
+              ;; persistent data-active attribute is the real v3 equivalent of
+              ;; v2's isActive boolean, same pattern as Autocomplete.tsx's
+              ;; AutocompleteButton.
+              :data-active (or active? nil)
               :onClick on-click
-              :css {"span[class*='icon']:last-child" {:ml "auto"
-                                                     :mr "1rem"
-                                                     :marginBlock "-0.2rem"
-                                                     :alignItems "center"
-                                                     :fontSize "1.5em"
-                                                     :alignSelf "center"}}}
+              :css {"span.icon:last-child" {:ml "auto"
+                                            :mr "1rem"
+                                            :marginBlock "-0.2rem"
+                                            :alignItems "center"
+                                            :fontSize "1.5em"
+                                            :alignSelf "center"}}}
    [:> VStack {:align "stretch"
-               :spacing 1
+               :gap 1
                :overflow "hidden"}
     [:> Heading {:as "h4"
                  :size "sm"}
@@ -157,7 +163,13 @@
     (when preview
       [:> Text {:color "foreground.secondary"
                 :textOverflow "ellipsis"
-                :overflow "hidden"} (highlight-match query preview)])]])
+                :overflow "hidden"} (highlight-match query preview)])]
+   ;; v3's Button has no rightIcon prop (v2-only) - a trailing child achieves
+   ;; the same look; the icon itself is real Chakra `Icon`, which renders an
+   ;; <svg>, not the <span> v2's own rightIcon wrapping produced, so it's
+   ;; wrapped in a real span here to keep matching the :css rule above.
+   (when icon
+     [:> Box {:as "span" :className "icon"} icon])])
 
 
 (defn results-el
@@ -179,7 +191,7 @@
            " to open in right sidebar."]]
      (when no-query?
        [:> VStack {:align "stretch"
-                   :spacing 1
+                   :gap 1
                    :borderTopWidth "1px"
                    :borderTopStyle "solid"
                    :borderColor "separator.divider"
@@ -205,7 +217,7 @@
               :borderTopWidth "1px"
               :borderTopStyle "solid"
               :borderColor "separator.divider"
-              :spacing 1
+              :gap 1
               :p 4
               :overflowY "auto"
               :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}

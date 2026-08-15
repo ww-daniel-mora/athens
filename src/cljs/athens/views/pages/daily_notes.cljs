@@ -40,7 +40,7 @@
                 #js [in-view? note-refs])]
         [:> VStack {:align "stretch"
                     :alignSelf "stretch"
-                    :spacing 4
+                    :gap 4
                     :pt "4rem"
                     :px 4}
          (doall

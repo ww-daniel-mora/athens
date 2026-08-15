@@ -149,8 +149,8 @@
         id             (str uid)]
     [:> Sortable {:id id :key id}
      [:> KanbanCard {:isOver over?}
-      [:> VStack {:spacing 0
-                  :align   "stretch"}
+      [:> VStack {:gap   0
+                  :align "stretch"}
        [:> ModalInput {:autoFocus true}
         [:> ModalInputTrigger
          ;; TODO show something if empty title
@@ -172,7 +172,7 @@
         [:> ButtonGroup {:justifyContent "space-between"
                          :size           "xs"
                          :variant        "ghost"
-                         :colorScheme    "subtle"
+                         :colorPalette   "subtle"
                          :onPointerDown  #(.stopPropagation %)}
          [:> IconButton {:zIndex  1
                          :onClick #(rf/dispatch [:right-sidebar/open-item [:block/uid parent-uid]])}
@@ -250,7 +250,8 @@
                                [:> ButtonGroup {:size "sm"
                                                 :variant "ghost"}
                                 [:> IconButton {:onClick #(new-card context-object f-special query-uid)
-                                                :icon    (r/as-element [:> PlusIcon])}]]]
+                                                :aria-label "Add card"}
+                                 [:> PlusIcon]]]]
                               (doall
                                 (for [card cards-from-a-column]
                                   (let [card-uid (get card ":block/uid")

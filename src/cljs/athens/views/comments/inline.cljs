@@ -200,9 +200,6 @@
                 :flex           "1 0 auto"
                 :bg             "background.upper"
                 :borderRadius "none"
-                :leftIcon      (if @hide?
-                                 (r/as-element [:> ChevronRightIcon {:ml 1}])
-                                 (r/as-element [:> ChevronDownIcon {:ml 1}]))
                 :css {":after" {:content "''"
                                :opacity (if @hide? 0 0)
                                :position "absolute"
@@ -217,6 +214,11 @@
                (when @hide?
                  {:bg "transparent"
                   :borderColor        "transparent"}))
+   ;; v3's Button has no leftIcon prop (v2-only) - a leading child achieves
+   ;; the same look.
+   (if @hide?
+     [:> ChevronRightIcon {:ml 1}]
+     [:> ChevronDownIcon {:ml 1}])
    [:> HStack
     [:> AvatarGroup [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]]
     [:> Text (str num-comments " comments")]

@@ -20,8 +20,7 @@
     [athens.db :as db]
     [athens.reactive :as reactive]
     [athens.types.query.shared :as shared]
-    [clojure.string :refer []]
-    [reagent.core :as r]))
+    [clojure.string :refer []]))
 
 
 (def header-row-cell-style
@@ -106,7 +105,7 @@
          ;; Comment out until we figure out how to persist open/close state on tables
          #_[:> IconButton {:size "xs"
                            :variant "ghost"
-                           :colorScheme "subtle"
+                           :colorPalette "subtle"
                            :onClick #(js/alert "TODO: implement toggle")}
 
             [:> ChevronDownVariableIcon {:css {:path {:strokeWidth "1.5px"}}
@@ -126,15 +125,19 @@
                       :as "span"
                       :color (if is-root "foreground.secondary" "foreground.primary")} title]
             (when (seq children)
-              [:> HStack {:spacing 0
+              [:> HStack {:gap 0
                           :color "foreground.tertiary"}
                [:> GraphChildIcon]
                [:> Text {:as "span"} (count children)]])]]
           [:> ModalInputTrigger
+           ;; v3's IconButton has no `icon` prop (v2-only) - it spreads props
+           ;; straight onto Button, so the icon is a child, same as any other
+           ;; Button content.
            [:> IconButton {:size "sm"
                            :variant "ghost"
-                           :colorScheme "subtle"
-                           :icon (r/as-element [:> PencilIcon])}]]
+                           :colorPalette "subtle"
+                           :aria-label "Edit"}
+            [:> PencilIcon]]]
           [:> ModalInputPopover {:popoverContentProps {:mx "-5px" :my "-1px"}}
            [:> Flex {:align "center"
                      :gap 0.5}

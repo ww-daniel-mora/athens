@@ -40,7 +40,7 @@ export const InlineCommentInput = ({ onSubmitComment }: InlineCommentInputProps)
     <Button
       height="auto"
       onClick={(e) => handleSubmitComment(e)}
-      isDisabled={!commentString}
+      disabled={!commentString}
     >Send</Button>
   </HStack>)
 }
