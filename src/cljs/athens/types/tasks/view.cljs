@@ -2,6 +2,7 @@
   "Views for Athens Tasks"
   (:require
     ["/components/Block/Taskbox"                :refer [Taskbox]]
+    ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
     ["/components/Icons/Icons"                  :refer [PencilIcon]]
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
     ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
@@ -41,31 +42,66 @@
 
 ;; View
 
+(defn- enum-picker-el
+  "Shared by priority/status popover rows - a creatable combobox (pick an
+  existing value or type a new one to create it) over a task's
+  :property/enum-backed field. label is the current value's display
+  string (not uid - TaskEnumPicker works in labels, matching its options
+  list); on-create-new! generates a fresh uid, appends it as a real
+  :property/enum child (shared/create-enum-value!), and immediately
+  points the task at it (set-by-uid!) - see shared/create-enum-value!'s
+  docstring for why this avoids a reactive-re-read race rather than
+  working around one."
+  [{:keys [id label options property-title on-select-existing! set-by-uid! placeholder]}]
+  [:> TaskEnumPicker {:id               id
+                      :value            (or label "")
+                      :options          (mapv :block/string options)
+                      :placeholder      placeholder
+                      :onSelectExisting on-select-existing!
+                      :onCreateNew      (fn [new-label]
+                                          (let [new-uid (common.utils/gen-block-uid)]
+                                            (shared/create-enum-value! property-title new-label new-uid)
+                                            (set-by-uid! new-uid)))}])
+
+
+(defn task-status-picker-view
+  "The popover form's editable status row - distinct from task-status-view-v2/
+  Taskbox, the always-visible pill+quick-menu in the block row itself, which
+  keeps its own separate radio-menu UI unchanged."
+  [parent-block-uid status-uid]
+  (let [status-id       (str (random-uuid))
+        allowed-statuses (shared/find-allowed-statuses)
+        status-label    (some #(when (= (:block/uid %) status-uid) (:block/string %)) allowed-statuses)]
+    [:> (.-Root Field) {:display "contents"}
+     [:> (.-Label Field) {:html-for status-id}
+      "Status"]
+     [enum-picker-el {:id                  status-id
+                      :label               status-label
+                      :options             allowed-statuses
+                      :property-title      ":task/status"
+                      :placeholder         "Select a status"
+                      :on-select-existing! #(handlers/update-task-status parent-block-uid %)
+                      :set-by-uid!         #(handlers/set-status-by-uid! parent-block-uid %)}]]))
+
+
 (defn task-priority-view
   [parent-block-uid priority-block-uid]
   (let [priority-id        (str (random-uuid))
         priority-block     (reactive/get-reactive-block-document [:block/uid priority-block-uid])
         allowed-priorities (shared/find-allowed-priorities)
         priority-string    (:block/string priority-block "(())")
-        priority-uid       (subs priority-string 2 (- (count priority-string) 2))]
+        priority-uid       (subs priority-string 2 (- (count priority-string) 2))
+        priority-label     (some #(when (= (:block/uid %) priority-uid) (:block/string %)) allowed-priorities)]
     [:> (.-Root Field) {:display "contents"}
      [:> (.-Label Field) {:html-for priority-id}
       "Priority"]
-     [:> Box [:> NativeSelectRoot
-              [:> NativeSelectField {:id          priority-id
-                                     :value       priority-uid
-                                     :size        "sm"
-                                     :placeholder "Select a priority"
-                                     :onChange    (fn [e]
-                                                    (let [new-priority (-> e .-target .-value)
-                                                          priority-ref (str "((" new-priority "))")]
-                                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/priority"]
-                                                                    (fn [db uid] [(graph-ops/build-block-save-op db uid priority-ref)])])))}
-               (doall
-                 (for [{:block/keys [uid string]} allowed-priorities]
-                   ^{:key uid}
-                   [:option {:value uid}
-                    string]))]]]]))
+     [enum-picker-el {:id                  priority-id
+                      :label               priority-label
+                      :options             allowed-priorities
+                      :property-title      ":task/priority"
+                      :placeholder         "Select a priority"
+                      :on-select-existing! #(handlers/update-task-priority parent-block-uid %)
+                      :set-by-uid!         #(handlers/set-priority-by-uid! parent-block-uid %)}]]))
 
 
 (defn task-assignee-view
@@ -243,6 +279,7 @@
                       :color     "foreground.secondary"}
              title]]
            [:> Separator {:gridColumn "1 / -1"}]
+           [task-status-picker-view block-uid status-uid]
            [task-priority-view block-uid priority-uid]
            [task-assignee-view block-uid assignee-uid]
            ;; Making assumption that for now we can add due date manually without date-picker.
