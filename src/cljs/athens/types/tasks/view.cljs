@@ -31,6 +31,7 @@
     [athens.types.dispatcher                    :as dispatcher]
     [athens.types.tasks.handlers                :as handlers]
     [athens.types.tasks.shared                  :as shared]
+    [athens.types.tasks.view.generic-textarea   :as generic-textarea]
     [athens.types.tasks.view.inline-task-title  :as inline-task-title]
     [athens.views.blocks.editor                 :as editor]
     [clojure.string                             :as str]
@@ -186,7 +187,7 @@
             title-uid        (-> props (get ":task/title") :block/uid)
             assignee-uid     (-> props (get ":task/assignee") :block/uid)
             priority-uid     (-> props (get ":task/priority") :block/uid)
-            _description-uid (-> props (get ":task/description") :block/uid)
+            description-uid  (-> props (get ":task/description") :block/uid)
             _creator-uid     (-> props (get ":task/creator") :block/uid)
             due-date-uid     (-> props (get ":task/due-date") :block/uid)
             creator          (-> (:block/create block) :event/auth :presence/id)
@@ -216,10 +217,10 @@
                                  (common-db/strip-markup "[[" "]]"))
             due-date         (some-> due-date-raw shared/format-due-date-for-display)
             show-assignee?     true
-            show-description?  false
+            show-description?  true
             show-priority?     true
-            show-creator?      false
-            show-created-date? false
+            show-creator?      true
+            show-created-date? true
             _show-status?      true
             show-due-date?     true]
         [:> HStack {:gap                      1
@@ -304,6 +305,7 @@
            [task-priority-view block-uid priority-uid]
            [task-assignee-view block-uid assignee-uid]
            [task-due-date-view block-uid due-date-uid]
+           [generic-textarea/generic-textarea-view-for-task-props block-uid description-uid ":task/description" "Description" false true]
            [:> Separator {:gridColumn "1 / -1"}]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created by"]
            [:> Flex {:align "center"} [:> SimpleAvatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
