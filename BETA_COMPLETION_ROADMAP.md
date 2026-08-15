@@ -40,7 +40,7 @@ a deliberate, documented call to cut it.
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
 | **Comments** | Mostly complete | Low-Medium — mentions/auth already fixed elsewhere; multi-thread scope decision remains |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
-| **Tasks** | Substantial, real gaps | Medium-High — keyboard nav never finished |
+| **Tasks** | Graduated | Done — creatable status/priority, real date-picker, description, keyboard nav all fixed |
 | **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
 | **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
@@ -219,32 +219,52 @@ behavior; (2) delete the dead `useNotifications.tsx` or wire it in properly;
 ### Tasks
 `src/cljs/athens/types/tasks/`, `src/js/components/Block/Taskbox.tsx`, `src/cljs/athens/views/left_sidebar/tasks.cljs`
 
-The block-type protocol, status badge/menu (6 statuses), sidebar "Assigned to
-Me" widget (real reactive DataScript queries, not sample data), "Convert to
-Task" creation flow, and assignment notifications are all genuinely built and
-working.
+**Graduated - rebuilt from a product spec, not just patched.** The block-type
+protocol, sidebar "Assigned to Me" widget, "Convert to Task" flow, and
+assignment notifications were already genuinely built. What changed:
 
-**What's missing is exactly what the changelog's own commit title admits**:
-"Navigate tasks with keyboard part 1" — there was no part 2. Every
-field-to-field keyboard handler is a literal no-op:
-- `types/tasks/view/generic_textarea.cljs:58-66` — `;; TODO dispatch save and jump to next input` / `;; TODO implement focus on next input`, both just call the base update function and stop.
-- `types/tasks/view.cljs:298-301` — same TODO, plus a stray `(println "TODO dispatch save and jump to next input")` left in.
-- `types/tasks/view/inline_task_title.cljs:120-128` — a *more complete* version of this handling exists, but it's `#_`-commented out with a note referencing a Discord conversation ("Stuart's comment") that was apparently never resolved and re-enabled.
+- **Status and priority are now user-extensible** (`TaskEnumPicker.tsx`, a
+  shared Gmail-labels-style creatable combobox over Chakra's `Combobox`) -
+  type an existing value or a new one; new values append a real
+  `:property/enum` child (`shared/create-enum-value!`) that Kanban board
+  columns pick up automatically, closing a gap a prior, abandoned attempt
+  in `kanban.cljs` left open (it wrote to a key nothing ever read). The
+  "Stalled vs. canonical list" mismatch this section used to flag is moot
+  now - anyone can add whatever status label they want; the seed seed list
+  stays the 5 originals.
+- **Due date is a real date-picker** (`TaskDatePicker.tsx`, Chakra's
+  `DatePicker`), storing ISO dates; legacy freeform values degrade
+  gracefully via `shared/format-due-date-for-display` rather than breaking.
+- **Description, creator, and created-date are all live** -
+  `show-description?`/`show-creator?`/`show-created-date?` were hardcoded
+  off despite the data already being computed; all flipped on, and
+  description finally has a real editor.
+- **Keyboard navigation actually works now.** Confirmed live before the
+  fix: Enter in the inline title created a real, spurious child block -
+  the title is a genuine block-editor instance under the hood. All three
+  stub sites (`inline_task_title.cljs`, `view.cljs`'s `zoomed-in-view-el`,
+  `generic_textarea.cljs`) now save and blur correctly. The
+  `#_`-commented-out "more complete" version this section used to point at
+  in `inline_task_title.cljs` turned out to be the identical unfinished
+  stub with missing imports - not reusable, just dead reference material.
+- Two crash bugs found and fixed along the way, invisible until the flag
+  was actually turned on: `task-priority-view`/`task-assignee-view` used a
+  raw Chakra `Select` (a compound object, not renderable directly - same
+  bug class as the Checkbox/Switch fixes elsewhere in this doc), and
+  `BlockFormInput` (shared with Query/Kanban) relied on a v1/v2-only `as`
+  override that v3 doesn't support.
+- Sidebar: the per-page task count now matches what's actually shown
+  (was counting done/cancelled tasks the list itself excluded); the
+  ref-click TODO was stale - already handled correctly by existing
+  `stopPropagation`, verified live, no fix needed there.
 
-Other real gaps: the task popover hardcodes `show-description? false`,
-`show-creator? false`, `show-created-date? false` (`view.cljs:125-130`) even
-though the data for all three is already fetched — someone disabled the UI,
-not the feature. `Taskbox.tsx`'s status list includes "Stalled"
-(`Taskbox.tsx:73-78`) which doesn't exist in the canonical ClojureScript
-status list (`shared.cljs:11-17`) — a real data-model mismatch. Two more
-TODOs in the sidebar widget (`left_sidebar/tasks.cljs:50,140`) around
-ref-click navigation and filtering.
-
-**To graduate**: (1) implement real field-to-field keyboard navigation
-(there's a half-finished version in commented-out code to start from); (2)
-re-enable or formally cut the disabled description/creator/created-date
-fields; (3) fix the Stalled status mismatch; (4) resolve the two sidebar
-TODOs; (5) tests.
+Also surfaced and fixed, unrelated to Tasks specifically but found while
+building this: clicking any autocomplete suggestion (`/`, `[[`, `#`, `::`,
+`;;`) silently did nothing, anywhere in the editor - the click blurred the
+target textarea before the handler's `document.querySelector` and
+`execCommand`-based replace could act on it. Refactored off `execCommand`
+entirely onto the block's own controlled-value update, the pattern this
+codebase had already proven out elsewhere for the identical class of bug.
 
 ---
 
@@ -342,11 +362,13 @@ time, along with its now-dead requires (`cljs-http.client`,
    fixed by separate identity-hardening work (`5fd0ac43`, `79d5a511`) before
    this document caught up to it — Comments' remaining gap is now a genuine
    scope decision (multi-thread support), not a quick fix.
-4. **Finish Tasks' keyboard navigation** — the largest well-scoped remaining
-   gap in an otherwise-complete feature. Next up.
+4. ~~Finish Tasks' keyboard navigation~~ **Done** — and expanded well beyond
+   just keyboard nav (creatable status/priority, a real date-picker,
+   description, keyboard nav, plus an unrelated editor-wide autocomplete-
+   click bug found and fixed along the way).
 5. **Decide Queries' actual scope**, then build the missing creation entry
    point — without it the feature is unreachable regardless of how much
-   engine work happens underneath.
+   engine work happens underneath. Next up.
 6. ~~Decide REST API and Remote Backups as product calls~~ **Both resolved.**
    REST API shipped as `/api/v1` (always-on, PAT auth, OpenAPI docs) across
    two rounds of unification work; Remote Backups was formally cut (removed,
