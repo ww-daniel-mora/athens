@@ -326,5 +326,5 @@
                                 :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}])
           [parse-and-render @read-value (or original-uid uid)]]
          [autocomplete-search/inline-search-el block state-hooks last-event]
-         [autocomplete-slash/slash-menu-el block last-event]]))))
+         [autocomplete-slash/slash-menu-el block state-hooks last-event]]))))
 

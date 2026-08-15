@@ -17,29 +17,29 @@
   document.querySelector for it can then return null or a stale node (see
   athens.autosize's own docstring: this exact race is why :editing/focus
   moved off querySelector already). Use the synchronous node registry
-  instead, so this always resolves the actually-current textarea."
-  [block item]
+  instead, so this always resolves the actually-current textarea.
+
+  auto-complete-slash itself now writes through the block's own controlled
+  :value (state-hooks' update-fn, see textarea-keydown/replace-range!)
+  rather than document.execCommand, so unlike before, this doesn't strictly
+  need focus to work correctly - kept anyway so the user can keep typing
+  right where they left off instead of needing to click back in."
+  [block state-hooks item]
   (let [block-uid (:block/uid block)
         target    (autosize/registered-node (str "editable-uid-" block-uid))]
     (when target
-      ;; replace-selection-with uses document.execCommand("insertText", ...),
-      ;; which only acts on the currently-focused element - the click that
-      ;; got us here already blurred this textarea, so without refocusing
-      ;; first, the command silently targets nothing (or wherever focus
-      ;; landed instead), and the selection set below never actually
-      ;; replaces the "/command" text it's meant to.
       (.focus target)
-      (textarea-keydown/auto-complete-slash block-uid target item))))
+      (textarea-keydown/auto-complete-slash block-uid state-hooks target item))))
 
 
 (defn slash-menu-el
-  [block last-event]
+  [block _state-hooks last-event]
   (let [block-uid             (:block/uid block)
         inline-search-type    (rf/subscribe [::inline-search.subs/type block-uid])
         inline-search-index   (rf/subscribe [::inline-search.subs/index block-uid])
         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
         open?                 (ratom/reaction (= @inline-search-type :slash))]
-    (fn [block _last-event _state]
+    (fn [block state-hooks _last-event _state]
       [:> Autocomplete {:event   @last-event
                         :isOpen  @open?
                         :onClose #(when @open?
@@ -51,7 +51,7 @@
                                      :id       (str "dropdown-item-" i)
                                      :command  kbd
                                      :isActive (when (= i @inline-search-index) "isActive")
-                                     :onClick  (fn [_] (slash-item-click block item))}
+                                     :onClick  (fn [_] (slash-item-click block state-hooks item))}
               [:<>
                [(r/adapt-react-class icon) {:boxSize 6 :mr 3 :ml 0}]
                text]])))])))

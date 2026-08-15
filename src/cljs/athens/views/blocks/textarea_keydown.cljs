@@ -213,23 +213,42 @@
     (.click input)))
 
 
+(defn replace-range!
+  "Splices `new-text` into `value` between `start` and `end`, driving the
+  change through the block's own controlled :value (update-fn) instead of
+  document.execCommand. This is the same pattern handle-pair-char already
+  established (see its own docstring above) after execCommand +
+  requestAnimationFrame caused real, chased-for-a-while cursor-placement
+  bugs there - every auto-complete-* function below used to use
+  set-selection + replace-selection-with (execCommand) instead, which also
+  only works while `target` is actually focused (clicking an autocomplete
+  suggestion blurs it first), unlike a plain controlled-value update.
+  cursor-pos is applied via r/after-render, Reagent's synchronous
+  next-commit hook (React's useLayoutEffect equivalent) - it can't race the
+  controlled re-render the way execCommand's immediate DOM mutation could."
+  [{:keys [update-fn]} target value start end new-text cursor-pos]
+  (update-fn (str (subs value 0 start) new-text (subs value end)))
+  (when cursor-pos
+    (r/after-render #(set-cursor-position target cursor-pos))))
+
+
 ;; 1- if no results, just hide slash commands so this doesnt get triggered
 ;; 2- if results, do find and replace properly
 (defn auto-complete-slash
   ;; this signature is called to process keyboard events.
-  ([block-uid e]
+  ([block-uid state-hooks e]
    (let [target (.. e -target)
          inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
          inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
          item (nth @inline-search-results @inline-search-index)]
-     (auto-complete-slash block-uid target item)))
+     (auto-complete-slash block-uid state-hooks target item)))
   ;; here comes the autocompletion logic itself,
   ;; independent of the input method the user used.
   ;; `expansion` is the identifier of the page or block
   ;; (i.e., UID of block or title of page) that shall be
   ;; inserted.
-  ([block-uid target item]
-   (let [{:keys [start head]} (destruct-target target)
+  ([block-uid state-hooks target item]
+   (let [{:keys [start head value]} (destruct-target target)
          [caption _ expansion _ pos] item
          ;; the regex is evaluated greedily, yielding the last
          ;; occurrence in head (head = text up to cursor)
@@ -242,19 +261,20 @@
          ;; nothing else about this command can complete synchronously
          ;; (opens a native file picker, then uploads over the network),
          ;; unlike every other slash command below.
-         (set-selection target start-idx start)
-         (replace-selection-with "")
+         (replace-range! state-hooks target value start-idx start "" start-idx)
          (open-attachment-picker! block-uid target start-idx))
-       (let [expand (if (fn? expansion) (expansion) expansion)]
-         (set-selection target start-idx start)
-         (replace-selection-with expand)
+       (let [expand (if (fn? expansion) (expansion) expansion)
+             ;; When `pos` isn't given, this matches where native
+             ;; execCommand insertion used to leave the cursor for free -
+             ;; right after the inserted text - since a controlled-value
+             ;; update doesn't move the cursor on its own.
+             new-idx (+ start-idx (count expand) (- (or pos 0)))]
+         (replace-range! state-hooks target value start-idx start expand new-idx)
          (when pos
-           (let [new-idx (+ start-idx (count expand) (- pos))]
-             (set-cursor-position target new-idx)
-             (when (= caption "Block Embed")
-               (rf/dispatch [::inline-search.events/set-type! block-uid :block])
-               (rf/dispatch [::inline-search.events/clear-results! block-uid])
-               (rf/dispatch [::inline-search.events/clear-query! block-uid]))))
+           (when (= caption "Block Embed")
+             (rf/dispatch [::inline-search.events/set-type! block-uid :block])
+             (rf/dispatch [::inline-search.events/clear-results! block-uid])
+             (rf/dispatch [::inline-search.events/clear-query! block-uid])))
          (when (= caption "Template")
            (rf/dispatch [::inline-search.events/set-type! block-uid :template])
            (rf/dispatch [::inline-search.events/clear-results! block-uid])
@@ -276,21 +296,20 @@
          expansion (or title uid)]
      (auto-complete-hashtag block-uid state-hooks target expansion)))
 
-  ([block-uid {:as _state-hooks} target expansion]
-   (let [{:keys [start head]} (destruct-target target)
+  ([block-uid state-hooks target expansion]
+   (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s).*#" head))]
      (if (nil? expansion)
        (rf/dispatch [::inline-search.events/close! block-uid])
-       (do
-         (set-selection target start-idx start)
-         (replace-selection-with (str "[[" expansion "]]"))
+       (let [expand (str "[[" expansion "]]")]
+         (replace-range! state-hooks target value start-idx start expand (+ start-idx (count expand)))
          (rf/dispatch [::inline-search.events/close! block-uid]))))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded
 ;; function is used.
 (defn auto-complete-inline
-  ([block-uid _state-hooks e]
+  ([block-uid state-hooks e]
    (let [inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
          inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
          ;; (nth results (or index 0) nil) returns the index-th result
@@ -299,27 +318,25 @@
          {:keys [node/title block/uid]} (nth @inline-search-results (or @inline-search-index 0) nil)
          target (.. e -target)
          expansion    (or title uid)]
-     (auto-complete-inline block-uid _state-hooks target expansion)))
+     (auto-complete-inline block-uid state-hooks target expansion)))
 
-  ([block-uid _state-hooks target expansion]
+  ([block-uid state-hooks target expansion]
    (let [query @(rf/subscribe [::inline-search.subs/query block-uid])
-         {:keys [end]} (destruct-target target)
-         query        (patterns/escape-str query)]
+         {:keys [end value]} (destruct-target target)
+         query        (patterns/escape-str query)
+         new-cursor-pos (+ end
+                           (- (count query))
+                           ;; Add the expansion count if we have it, but if we
+                           ;; don't just add back the query itself so the cursor
+                           ;; doesn't move back.
+                           (count (or expansion
+                                      query))
+                           2)]
 
      ;; assumption: cursor or selection is immediately before the closing brackets
-
-     (when (not (nil? expansion))
-       (set-selection target (- end (count query)) end)
-       (replace-selection-with expansion))
-     (let [new-cursor-pos (+ end
-                             (- (count query))
-                             ;; Add the expansion count if we have it, but if we
-                             ;; don't just add back the query itself so the cursor
-                             ;; doesn't move back.
-                             (count (or expansion
-                                        query))
-                             2)]
-       (set-cursor-position target new-cursor-pos))
+     (if (not (nil? expansion))
+       (replace-range! state-hooks target value (- end (count query)) end expansion new-cursor-pos)
+       (r/after-render #(set-cursor-position target new-cursor-pos)))
      (rf/dispatch [::inline-search.events/close! block-uid]))))
 
 
@@ -334,8 +351,8 @@
          expansion uid]
      (auto-complete-template block-uid state-hooks target expansion)))
 
-  ([block-uid {:keys [read-value] :as _state-hooks} target expansion]
-   (let [{:keys [start head]} (destruct-target target)
+  ([block-uid {:keys [read-value] :as state-hooks} target expansion]
+   (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s).*;;" head))
          source-ir (->> [:block/uid expansion]
                         (common-db/get-internal-representation @db/dsdb)
@@ -348,8 +365,7 @@
              (nil? target-ir))
        (rf/dispatch [::inline-search.events/close! block-uid])
        (do
-         (set-selection target (- start-idx 2) start)
-         (replace-selection-with "")
+         (replace-range! state-hooks target value (- start-idx 2) start "" (- start-idx 2))
          (rf/dispatch [:paste-internal block-uid @read-value target-ir])
          (rf/dispatch [::inline-search.events/close! block-uid]))))))
 
@@ -365,10 +381,9 @@
          expansion uid]
      (auto-complete-property block-uid state-hooks target expansion)))
 
-  ([block-uid {:keys [read-value] :as _state-hooks} target expansion]
-   (let [{:keys [start head]} (destruct-target target)
+  ([block-uid {:keys [read-value] :as state-hooks} target expansion]
+   (let [{:keys [start head end value]} (destruct-target target)
          start-idx (count (re-find #"(?s)[^:]*::" head))
-         {:keys [end]} (destruct-target target)
          parent-uid (->> [:block/uid block-uid]
                          (common-db/get-parent @db/dsdb)
                          :block/uid)
@@ -378,8 +393,7 @@
              (nil? parent-uid))
        (rf/dispatch [::inline-search.events/close! block-uid])
        (do
-         (set-selection target (- start-idx 2) start)
-         (replace-selection-with "")
+         (replace-range! state-hooks target value (- start-idx 2) start "" (- start-idx 2))
          (rf/dispatch [:block/move {:source-uid block-uid
                                  :target-uid parent-uid
                                  :target-rel {:page/title title}
@@ -593,7 +607,7 @@
     (.. e preventDefault)
     (cond
       type                      (case type
-                                  :slash    (auto-complete-slash uid e)
+                                  :slash    (auto-complete-slash uid state-hooks e)
                                   :page     (auto-complete-inline uid state-hooks e)
                                   :block    (auto-complete-inline uid state-hooks e)
                                   :hashtag  (auto-complete-hashtag uid state-hooks e)

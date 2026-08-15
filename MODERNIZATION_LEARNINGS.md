@@ -2830,3 +2830,62 @@ reactions Playwright tests re-run clean (regression check on
 walkthrough of the actual failure path: enable `tasks`, convert a block,
 open its popover - confirmed crash-free and all three fields (priority,
 assignee, due date) rendering.
+
+## Clicking an autocomplete option did nothing - a patch, then the real fix
+
+Reported live (a real user, not a test): type `/`, `[[`, `#`, `::`, or `;;`
+in a block, click a suggestion with the mouse - nothing happens. No e2e
+coverage existed for this at all, which is exactly how it went unnoticed.
+
+**First pass (a real fix, but a patch on the existing mechanism)**: the
+click handlers (`slash-item-click`, `inline-item-click`) resolved the
+target textarea via a raw `document.querySelector` at click time. Clicking
+blurs the textarea first (mousedown moves focus before click fires), and
+that blur's `save-fn` can re-render the textarea before the click handler
+runs - `querySelector` can then return null or a stale node, the exact race
+`athens.autosize`'s own docstring already documents (it's why `:editing/
+focus` moved off `querySelector` to a synchronous ref registry already).
+Switched to `autosize/registered-node`. Second bug on top: even with the
+right target, the actual text replacement used `document.execCommand
+("insertText", ...)`, which only acts on the focused element - so without
+also refocusing first, the selection set beforehand never got replaced.
+Both fixed and verified live.
+
+**Pushback: "not just a patch - what's the React 19 way?"** Grepping for
+every `document.querySelector` in the codebase surfaced the real answer
+already sitting in the same file: `handle-pair-char`'s docstring (bracket/
+quote auto-pairing) explicitly says its own move away from `execCommand` +
+`requestAnimationFrame` "is what actually fixes the cursor bugs" that
+approach caused - because every block's textarea is already a **controlled
+React input** (`editor.cljs`'s `autosize/textarea`, `:value @read-value`).
+`execCommand` mutates the DOM directly and only works while focused - a
+patch that makes a legacy mechanism function again, not the pattern this
+codebase already proved out for exactly this class of problem elsewhere.
+
+Refactored all five completion functions (`auto-complete-slash/-inline/
+-hashtag/-template/-property`) off `set-selection` + `replace-selection-
+with` (execCommand) onto a new shared `replace-range!`: splice the new text
+into the current string in Clojure, call the block's own `update-fn` (the
+same controlled-value path every real keystroke already goes through), and
+place the cursor via `r/after-render` - Reagent's synchronous next-commit
+hook, React's `useLayoutEffect` equivalent - so it can't race the
+controlled re-render the way `execCommand`'s immediate DOM mutation could.
+This needed `state-hooks` (carrying `update-fn`) threaded through two call
+sites that didn't have it yet: `auto-complete-slash`'s keyboard arity (`handle-
+enter`'s `:slash` case) and `slash-menu-el`/`slash-item-click`'s whole chain
+down from `editor.cljs`. The registry-based target lookup from the first
+pass stays - still needed to find the right node to read/splice/position -
+but `execCommand`'s focus dependency, and the `.focus()` call written to
+satisfy it, are no longer load-bearing for correctness (kept only so the
+user can keep typing where they left off).
+
+Verified live and in isolation (a temporary `js/console.log` inside
+`replace-range!`, removed before commit): exactly one call per completion,
+correct start/end/text, for both the keyboard path (`Enter`) and the mouse
+path (click), across slash commands, page-ref, and hashtag completion - an
+earlier multi-step verification script had appeared to show text being
+inserted twice, which looked alarming, but turned out to be the test
+script's own state bleeding across un-isolated sub-tests, not a real bug;
+confirmed by isolating each case as its own clean page. Added permanent
+regression coverage, `test/e2e/autocomplete_click.spec.ts` (no prior
+coverage existed for this feature at all) - 2/2 passing, run twice clean.

@@ -13,9 +13,11 @@
 (defn inline-item-click
   "See athens.views.blocks.autocomplete-slash/slash-item-click's docstring -
   same stale-target race (fixed the same way, via the node registry
-  instead of a raw querySelector) and same need to refocus before
-  replace-selection-with's execCommand runs, since the click that got us
-  here already blurred the textarea."
+  instead of a raw querySelector). The completion functions below write
+  through the block's own controlled :value now (textarea-keydown/
+  replace-range!), not document.execCommand, so refocusing isn't strictly
+  required for correctness anymore - kept so the user can keep typing
+  right where they left off."
   [state-hooks uid expansion]
   (let [target (autosize/registered-node (str "editable-uid-" uid))
         type   (rf/subscribe [::inline-search.subs/type uid])
