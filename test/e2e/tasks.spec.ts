@@ -328,3 +328,21 @@ test('the tags suggestion dropdown is not clipped by an ancestor', async ({ page
 
   expect(clippedPx).toBeLessThanOrEqual(1);
 });
+
+test('the tags input has real horizontal padding, not variant="flushed"\'s zeroed px', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('padding test', { delay: 10 });
+  await page.keyboard.press('Tab'); // title -> assignee
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Tab'); // assignee -> tags
+  await page.waitForTimeout(200);
+
+  const tagsInput = page.locator('[id^="task-creating-tags-"]').locator('input');
+  await tagsInput.waitFor();
+  const paddingLeft = await tagsInput.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+  // Chakra's own "flushed" Input variant recipe sets px: "0" explicitly -
+  // confirmed by reading @chakra-ui/react's input.js recipe directly - so
+  // an un-overridden flushed Input has exactly 0px here, which is what
+  // put the first typed character right against the field's own edge.
+  expect(paddingLeft).toBeGreaterThan(4);
+});

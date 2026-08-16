@@ -159,6 +159,15 @@ export const TaskTagsInput = (props: TaskTagsInputProps) => {
           size="sm"
           flex="1 1 6em"
           minWidth="6em"
+          // variant="flushed" zeroes px in Chakra's own recipe (confirmed by
+          // reading input.js directly) - fine for its usual standalone
+          // context, but here it put the first typed character right
+          // against this field's own edge. px=2 matches Combobox.Input's
+          // own sm-size horizontal padding (--combobox-input-padding-x:
+          // spacing.2) - the assignee/status/priority fields next to this
+          // one all get that for free from Combobox's recipe; this
+          // hand-rolled Input needs it set explicitly.
+          px={2}
           {...inputProps}
         />
       </Flex>
