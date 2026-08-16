@@ -40,7 +40,7 @@ a deliberate, documented call to cut it.
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
 | **Comments** | Mostly complete | Low-Medium — mentions/auth already fixed elsewhere; multi-thread scope decision remains |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
-| **Tasks** | Graduated | Done — creatable status/priority, real date-picker, description, keyboard nav all fixed |
+| **Tasks** | Rebuilt, not graduated | Medium — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening, but zero automated test coverage and marked "Graduated" once before this exact rebuild - not repeating that call without tests |
 | **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
 | **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
@@ -219,9 +219,55 @@ behavior; (2) delete the dead `useNotifications.tsx` or wire it in properly;
 ### Tasks
 `src/cljs/athens/types/tasks/`, `src/js/components/Block/Taskbox.tsx`, `src/cljs/athens/views/left_sidebar/tasks.cljs`
 
-**Graduated - rebuilt from a product spec, not just patched.** The block-type
-protocol, sidebar "Assigned to Me" widget, "Convert to Task" flow, and
-assignment notifications were already genuinely built. What changed:
+**Rebuilt a second time, not graduated yet.** This section previously said
+"Graduated" after the work described below - that call was premature. Live
+use immediately after that surfaced UX problems severe enough to trigger a
+full redesign: creation was a buried right-click menu item with no
+feature-flag gate on the action itself, converting a `{{[[TODO]]}}` block
+copied its raw unparsed markup into the title, and Task/Todo were two
+separate, never-reconciled pieces of machinery. That redesign (a
+`/grill-with-docs` session, then implementation) landed: **Task and Todo
+are now one concept** - every todo is a real `[[athens/task]]` entity
+assigned to self with no due date, not a parallel data model; flag off
+renders/behaves exactly like the old checkbox todo, flag on unlocks
+assignee/tags/due-date/priority; `/task` and `/todo` trigger an inline
+"madlibs" creation flow (Tab-sequenced fields, Enter submits with defaults,
+Esc cancels) instead of the buried menu item; a new Tags field; a one-time
+legacy `{{[[TODO]]}}`/`{{[[DONE]]}}` migration (left unassigned, not
+guessed); and the raw-markup-copy bug is fixed.
+
+Getting *that* rebuild working live then took a long, iterative hardening
+pass - each of these was a real, separate bug found and fixed only through
+manual live testing, not caught by REPL checks or `shadow-cljs compile`
+being clean: backspace on an empty task title silently no-op'd instead of
+deleting it (twice - two different generic-event guards both fold task
+property-children in with real children); Enter after a saved task did
+nothing instead of starting a sibling block (same underlying issue, a third
+time); the title's focus registration used the wrong block uid, so
+Tab/typing into a freshly-created task never landed anywhere; tags rendered
+as empty chips (a shallow reactive-pull read `:block/string` off children
+that were never fetched with it); the checkbox exposed the full status
+dropdown regardless of the feature flag; the legacy migration would have
+silently guessed an "owner" from whoever happened to be logged in when it
+ran; a vestigial WS handshake password field produced a misleading "your
+password ain't right" alert on ordinary session expiry, now replaced by one
+consolidated auth guard instead of three independent dispatch sites; and,
+last, two separate instances of a documented Chakra v3/framer-motion prop
+collision silently dropped the "active field" outline's styling entirely
+(root-caused, not just patched - see `TaskCreationField.tsx`,
+`AnimatedTaskRow.tsx`, and the athens-clojure skill's write-up).
+
+**Not graduating again until there's automated coverage.** None exists for
+any of this - every fix above was verified by hand against a live instance,
+the same process that let the *previous* "Graduated" call turn out to be
+wrong. Needed before this line changes again: Playwright coverage of the
+`/task` tab sequence, Enter-anytime submission with defaults, Esc-cancel,
+and the legacy migration against a fixture graph.
+
+Everything below this point describes the *prior* round of Tasks work
+(status/priority extensibility, the date-picker, description/creator/
+created-date, keyboard-nav stub fixes) - still accurate, just superseded as
+the reason for "Graduated" by the rebuild described above.
 
 - **Status and priority are now user-extensible** (`TaskEnumPicker.tsx`, a
   shared Gmail-labels-style creatable combobox over Chakra's `Combobox`) -
