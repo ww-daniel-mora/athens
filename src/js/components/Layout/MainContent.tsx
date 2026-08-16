@@ -53,6 +53,9 @@ export const MainContent = ({ children, isRightSidebarOpen }) => {
         css={{
           "--app-header-height": toolbarHeight,
         }}
+        // `transition` must stay nested inside `animate` here, never a
+        // top-level prop on this Flex (as={motion.div} above) - see
+        // useLayoutState.tsx's layoutAnimationProps comment for why.
         animate={{
           paddingRight: isRightSidebarOpen ? unsavedRightSidebarWidth + "vw" : 0,
           transition: isResizingLayout ? {

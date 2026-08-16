@@ -40,6 +40,9 @@ export const RightSidebar = (props: RightSidebarProps) => {
     }
   }, [inView, setIsScrolledPastTitle]);
 
+  // `transition` here must stay nested inside `animate`, never a top-level
+  // prop on the Box below (Box uses as={motion.div}) - see
+  // useLayoutState.tsx's layoutAnimationProps comment for why.
   const layoutAnimation = {
     ...layoutAnimationProps(unsavedRightSidebarWidth + "vw"),
     animate: {

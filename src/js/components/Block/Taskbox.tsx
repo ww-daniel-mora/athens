@@ -19,6 +19,14 @@ interface TaskboxProps extends FlexProps {
   showStatusMenu?: boolean;
 }
 
+// Safe today only because this object has no top-level `transition` key -
+// Chakra's style layer treats `transition` as a CSS style prop and
+// silently corrupts the rest of the style resolution when it collides with
+// framer-motion's own `transition` (confirmed live twice this project, see
+// TaskCreationField.tsx/AnimatedTaskRow.tsx and
+// chakra-ui/chakra-ui#2538/#5883/#7062). Don't add one here - if this needs
+// its own transition timing later, switch to a plain motion.div instead of
+// adding `transition=` to a Chakra `as={motion.div}` element.
 const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
   as: motion.div,
   position: 'absolute',

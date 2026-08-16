@@ -19,6 +19,14 @@ export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
     </MenuItemGroup>
   })
 
+  // Safe today only because none of these props include a top-level
+  // `transition` key - that specific combination (Chakra `as={motion.div}`
+  // + a top-level `transition` prop) is a documented Chakra/framer-motion
+  // conflict that silently corrupts style resolution (confirmed live
+  // twice this project, see TaskCreationField.tsx/AnimatedTaskRow.tsx and
+  // chakra-ui/chakra-ui#2538/#5883/#7062). If this card needs its own
+  // transition timing later, switch to a plain motion.div instead of
+  // adding `transition=` here.
   return <Box
     ref={boxRef}
     as={motion.div}
