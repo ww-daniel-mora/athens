@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { DatePicker, Portal } from '@chakra-ui/react';
+import { DatePicker, IconButton, Portal } from '@chakra-ui/react';
 import { parseDate, CalendarDate } from '@internationalized/date';
+import { CalendarIcon } from '@/Icons/Icons';
 
 export interface TaskDatePickerProps {
   value: string;
@@ -41,7 +42,19 @@ export const TaskDatePicker = (props: TaskDatePickerProps) => {
     >
       <DatePicker.Control>
         <DatePicker.Input placeholder={placeholder} />
-        <DatePicker.Trigger />
+        {/* No children/icon here rendered as an empty, still-clickable
+            button - confirmed live, a small blank box sitting next to the
+            input. asChild + a real IconButton, the same pattern every
+            other *Trigger in this codebase already needs (see the
+            chakra-v3-migration memory: a Trigger without asChild renders
+            its own wrapper element, which is also why this couldn't just
+            be `<DatePicker.Trigger><CalendarIcon /></DatePicker.Trigger>`
+            - that nests a real button inside Trigger's own <button>). */}
+        <DatePicker.Trigger asChild>
+          <IconButton aria-label="Open calendar" size="xs" variant="ghost">
+            <CalendarIcon />
+          </IconButton>
+        </DatePicker.Trigger>
       </DatePicker.Control>
       <Portal>
         <DatePicker.Positioner>
