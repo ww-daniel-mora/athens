@@ -54,3 +54,15 @@
   ;; rather than dropped - a self-healing display fallback, not a crash.
   (t/is (= "not a date" (shared/format-due-date-for-display "not a date")))
   (t/is (= "[[Month Day, Year]]" (shared/format-due-date-for-display "[[Month Day, Year]]"))))
+
+
+(t/deftest internal-representation-allowed-priorities-test
+  ;; find-allowed-priorities (this file) seeds a task's :property/enum
+  ;; children from this exact list the first time it's read on a graph
+  ;; that doesn't have one yet - this is the actual, single source of
+  ;; truth for what a fresh graph's default priorities are.
+  (t/is (= [{:block/string "Low"}
+            {:block/string "Medium"}
+            {:block/string "High"}
+            {:block/string "Critical"}]
+           (shared/internal-representation-allowed-priorities))))

@@ -56,11 +56,10 @@
 
 (defn internal-representation-allowed-priorities
   []
-  [{:block/string "Expedite"}
-   {:block/string "P1"}
-   {:block/string "P2"}
-   {:block/string "P3"}
-   {:block/string "Nice to have"}])
+  [{:block/string "Low"}
+   {:block/string "Medium"}
+   {:block/string "High"}
+   {:block/string "Critical"}])
 
 
 (defn find-allowed-priorities
