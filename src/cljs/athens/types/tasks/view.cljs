@@ -306,8 +306,42 @@
                status-uid   (-> props (get ":task/status") :block/string (common-db/strip-markup "((" "))"))
                last-step?   (= @step-idx (dec (count creation-steps)))
                next-step    (when-not last-step? (nth creation-steps (inc @step-idx)))
-               finish!      #(rf/dispatch [:tasks.creation/finish! block-uid])
-               cancel!      #(do (handlers/cancel-task-creation! block-uid) (finish!))
+               clear-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid])
+               ;; Enter/Tab-to-finish should leave the cursor somewhere
+               ;; real once the row collapses, the same as Enter on any
+               ;; other block does - re-dispatching :editing/uid re-mounts
+               ;; the now-collapsed title's own block-editor instance in
+               ;; edit mode (same mechanism as focus-step!'s step
+               ;; navigation) and fires :editing/focus's retrying focus
+               ;; effect. Without this, a second Enter right after
+               ;; submitting had nothing focused to act on, so
+               ;; inline-task-title's create-sibling-after-task! path -
+               ;; already correct for an *existing* saved task - never got
+               ;; a chance to fire. Not used by cancel! below: cancelling
+               ;; deletes title-uid along with every other :task/*
+               ;; property, so focusing it here would just retry against a
+               ;; node that will never mount.
+               finish!      (fn []
+                              (clear-creation-state!)
+                              ;; Deferred: dispatched immediately (and
+                              ;; still deferred only to r/after-render,
+                              ;; Reagent's own render-queue callback), this
+                              ;; was silently losing every time -
+                              ;; activeElement stayed <body> indefinitely,
+                              ;; confirmed live, even though a manual click
+                              ;; on the same freshly-collapsed title focuses
+                              ;; it correctly. re-frame's own event queue
+                              ;; (processing :tasks.creation/finish! itself,
+                              ;; which is what actually swaps the rendered
+                              ;; component from this one to task-el) and
+                              ;; Reagent's render-queue are two separate
+                              ;; schedulers - r/after-render alone isn't
+                              ;; guaranteed to run after re-frame has
+                              ;; actually processed the collapse. A short
+                              ;; setTimeout gives both queues real wall-clock
+                              ;; time to fully settle first.
+                              (js/setTimeout #(rf/dispatch [:editing/uid title-uid]) 50))
+               cancel!      #(do (handlers/cancel-task-creation! block-uid) (clear-creation-state!))
                advance!     (fn []
                               (if (< @step-idx (dec (count creation-steps)))
                                 (do (swap! step-idx inc)
