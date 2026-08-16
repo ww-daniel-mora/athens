@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.10](https://github.com/athensresearch/athens/compare/v2.1.0-beta.9...v2.1.0-beta.10) (2026-08-16)
+
+
+### Bug Fixes
+
+* **tasks:** guard convert-block-to-task! against a live data-corrupting race ([228c3aa](https://github.com/athensresearch/athens/commit/228c3aa9097810bdab83ce440aec106e06bb0bd4))
+
+
+* **deploy:** bump live image to v2.1.0-beta.9 ([dc76d3b](https://github.com/athensresearch/athens/commit/dc76d3bb70f9970edea60db97183d1d79e088a56))
+
 ## [2.1.0-beta.9](https://github.com/athensresearch/athens/compare/v2.1.0-beta.8...v2.1.0-beta.9) (2026-08-16)
 
 
