@@ -24,7 +24,6 @@
                                                         Text
                                                         VStack]]
     ["framer-motion"                            :refer [AnimatePresence]]
-    [athens.autosize                            :as autosize]
     [athens.common-db                           :as common-db]
     [athens.common-events.graph.ops             :as graph-ops]
     [athens.common.utils                        :as common.utils]
@@ -248,15 +247,26 @@
 
 
 (defn- focus-step!
-  "Title is a real block-editor textarea, looked up the same way
-  auto-complete-slash's own item-click already does (see
-  athens.views.blocks.autocomplete-slash/slash-item-click) - not a Chakra
-  component, so it gets its own path. Registered under the *title child
-  block's own* uid, not the parent task's - confirmed live this was wrong
-  (registered-node was called with block-uid, the task's own uid, which
-  was never registered as an editable node at all - inline-task-title
-  registers under the :task/title child's uid instead), so focus silently
-  never landed on anything, Tab/typing never reached the title at all.
+  "Title is a real block-editor textarea - inline-task-title's own nested
+  editor/block-editor instance, keyed by the :task/title child's uid, not
+  the parent task's. A raw autosize/registered-node lookup + .focus (the
+  same path auto-complete-slash/slash-item-click uses) doesn't work here
+  the way it does there: that call site's target block is already being
+  edited (the user was just typing in it), so its textarea is already
+  mounted and registered. The title's textarea has never existed at all -
+  editor/block-editor only renders a <textarea> when
+  [:editing/is-editing title-uid] is true, and nothing here was ever
+  making that true, so registered-node could never find a real node to
+  focus (confirmed live: the row rendered with zero height and no content
+  whatsoever - not even the read-only span - until some unrelated
+  interaction like a mouse-enter happened to trigger a re-render that
+  mounted it by accident). Dispatching :editing/uid is the actual fix, not
+  a substitute for the direct-focus approach: it flips :editing/is-editing
+  true (mounting the textarea) *and* fires the :editing/focus effect,
+  which already retries across animation frames until the now-mounting
+  node actually exists (see athens.effects/focus-editing-target!) - the
+  same two-part job focus-step! was trying to do by hand, worse, with no
+  retry at all.
   Every other step is a plain Chakra input/select somewhere inside its own
   wrapper div; rather than assume which exact DOM node Zag/Ark-UI hangs its
   own id on internally (unverified without a live browser), just grab the
@@ -266,7 +276,8 @@
   (if (= step :title)
     (let [title-uid (-> (common-db/get-block-document @db/dsdb [:block/uid block-uid])
                         :block/properties (get ":task/title") :block/uid)]
-      (some-> (autosize/registered-node (str "editable-uid-" title-uid)) .focus))
+      (when title-uid
+        (rf/dispatch [:editing/uid title-uid])))
     (some-> (.getElementById js/document (step-wrapper-id block-uid step))
             (.querySelector "input, select")
             .focus)))
