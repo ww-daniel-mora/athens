@@ -67,10 +67,18 @@ export const TaskCreationField = (props: TaskCreationFieldProps) => {
       <div
         style={{
           width: '100%',
+          boxSizing: 'border-box',
+          // Only the title (wide) renders its own bare textarea with no
+          // padding of its own - give it real breathing room so the active
+          // treatment reads as a considered input, not a hairline drawn
+          // tight around the text. The other steps wrap an already-padded
+          // Chakra control (select/date-picker/etc) - adding more here
+          // would just double it up.
+          padding: wide ? '3px 8px' : '0',
           lineHeight: wide ? lineHeightModerate : 'normal',
           cursor: wide ? 'text' : 'default',
           outline: active ? `1.5px dashed ${brand}` : 'none',
-          outlineOffset: active ? '2px' : '0',
+          outlineOffset: active ? '3px' : '0',
           borderRadius: active ? radiusSm : '0',
           backgroundColor: active ? surfaceBg : 'transparent',
         }}
