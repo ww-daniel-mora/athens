@@ -50,6 +50,12 @@
        (run! io/delete-file)))
 
 
+(defn clear!
+  "Deletes every persisted DataScript snapshot under persist-base-path."
+  [persist-base-path]
+  (run! io/delete-file (list persist-base-path)))
+
+
 (defn save!
   [persist-base-path db id]
   (let [path (id->path persist-base-path id)]

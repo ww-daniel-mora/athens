@@ -31,6 +31,17 @@
   datoms/welcome-events)
 
 
+(def missing-starting-id-error
+  ::missing-starting-id)
+
+
+(defn missing-starting-id?
+  "True when an event stream cannot resume because its checkpoint is absent."
+  [exception]
+  (= missing-starting-id-error
+     (:event-log/error (ex-data exception))))
+
+
 (defn serialize
   [id data]
   (assert (uuid? id))
@@ -100,7 +111,8 @@
                        since-order    since-order
                        since-event-id (or (event-id->order db since-event-id)
                                           (throw (ex-info "Cannot find starting id"
-                                                          {:since-event-id since-event-id})))
+                                                          {:event-log/error missing-starting-id-error
+                                                           :since-event-id  since-event-id})))
                        :else          nil)
         step         (partial events-page db since-order' 100)]
     ;; New core fn added in Clojure 11.

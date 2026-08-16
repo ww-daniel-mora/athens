@@ -47,6 +47,10 @@ delay.
 12. A structural key action consumes its native event and applies optimistic
     graph state plus the next editing owner before returning; Backspace cannot
     remain attached to a task title that it just removed.
+13. A persisted DataScript snapshot is a disposable materialized view, not a
+    second source of truth. Startup installs it only when its checkpoint exists
+    in the authoritative Fluree log; a lineage mismatch invalidates the view
+    and deterministically rebuilds and checkpoints it from that log.
 
 ## New graph-write primitives
 
@@ -97,6 +101,12 @@ timer was removed.
   `/o`, leaving the slash menu query and textarea value inconsistent; Enter
   could execute a different command. Native draft ownership removes that
   split-brain state for the command source as well as task titles.
+- The first live deployment exposed an unrelated startup assumption: a
+  DataScript checkpoint from an earlier event-log lineage was loaded before
+  its cursor was validated. Increasing the health timeout would not help—the
+  JVM had exited. Startup now validates first, clears only the incompatible
+  derived snapshot, replays the durable log, and persists the rebuilt view;
+  unexpected event-log failures remain fatal.
 
 These were design defects, not flaky tests. The final regression coverage types
 without coordination sleeps, submits, immediately edits/deletes, and rapidly
@@ -108,8 +118,11 @@ Completed on 2026-08-16:
 
 - CLJS unit suite: 177/177 passing, including creation state and the
   latest-wins in-flight serializer.
-- Backend suite: 239 tests / 1,453 assertions passing; source clj-kondo lint
+- Backend suite: 241 tests / 1,460 assertions passing; source clj-kondo lint
   clean (zero warnings/errors).
+- Materialized-view recovery: 2 focused tests / 7 assertions verify that a
+  missing cursor rebuilds and checkpoints from the authoritative log while an
+  unrelated event-log error still aborts startup.
 - Fresh Shadow application rebuild: 4,097 files compiled; only the four
   documented third-party compiler warnings remained.
 - Production Shadow release: successful. Agentation is absent from both the

@@ -23,6 +23,29 @@
     :api-token/revoke})
 
 
+(defn- replay-source
+  "Selects the graph state and event stream from one consistent log lineage.
+
+  A persisted DataScript database is a disposable materialized view. Its event
+  id is valid only while that id still exists in the authoritative event log.
+  If the log was restored or replaced, discard the view and replay that log
+  from its beginning instead of combining state from two lineages."
+  [fluree persisted-db persisted-id]
+  (if (and persisted-db persisted-id)
+    (try
+      {:db     persisted-db
+       :events (event-log/events fluree :since-event-id persisted-id)}
+      (catch ExceptionInfo exception
+        (if (event-log/missing-starting-id? exception)
+          (do
+            (log/warn "Persisted DataScript checkpoint is absent from the event log; rebuilding the materialized view"
+                      (pr-str persisted-id))
+            {:discarded-checkpoint persisted-id
+             :events               (event-log/events fluree)})
+          (throw exception))))
+    {:events (event-log/events fluree)}))
+
+
 (defrecord Datascript
   [config fluree conn]
 
@@ -33,23 +56,25 @@
     (let [in-memory? (-> config :config :in-memory?)
           conn      (common-db/create-conn)
           persist-base-path (-> config :config :datascript :persist-base-path)
-          [db id]  (when persist-base-path
-                     (persistence/load persist-base-path))]
-      (when (and db id)
+          [persisted-db persisted-id] (when persist-base-path
+                                        (persistence/load persist-base-path))
+          {:keys [db events discarded-checkpoint]}
+          (if in-memory?
+            {:events event-log/initial-events}
+            (replay-source fluree persisted-db persisted-id))]
+      (when discarded-checkpoint
+        ;; Remove the invalid view before rebuilding so a failed replay cannot
+        ;; make the next process trust the same incompatible checkpoint.
+        (persistence/clear! persist-base-path))
+      (when db
         (common-db/reset-conn! conn db)
-        (log/info "Loaded persisted DataScript db as of event id" id))
+        (log/info "Loaded persisted DataScript db as of event id" persisted-id))
       (log/info "Lazily replaying events into DataScript conn...")
       (let [total   (atom 0)
             last-id (atom nil)]
         ;; NB: don't hold a ref to the lazy event seq, otherwise they
         ;; can't be GC'd as we go and are all kept in memory at once.
-        (doseq [[id data] (cond
-                            ;; In-memory setups don't use stored events at all
-                            in-memory? event-log/initial-events
-                            ;; If we have the last id for persisted db, we can skip all events up to that one.
-                            id         (event-log/events fluree :since-event-id id)
-                            ;; Otherwise just load all events.
-                            :else      (event-log/events fluree))]
+        (doseq [[id data] events]
           (let [op-type (common-events/find-event-or-atomic-op-type data)]
             (log/info "Processing" (pr-str id) "with" op-type)
             (try
@@ -75,6 +100,11 @@
                           (with-out-str
                             (pp/pprint data)))
                 (log/error ex "Exception during processing" (pr-str id))))))
+        (when (and discarded-checkpoint @last-id)
+          ;; The normal checkpoint cadence may not be reached by a small log.
+          ;; Persist the completed rebuild so future starts resume normally.
+          (persistence/save! persist-base-path @conn @last-id)
+          (log/info "Persisted rebuilt DataScript db as of event id" @last-id))
         (log/info "✅ Replayed" @total "events.")
         (common-db/health-check conn))
       (assoc component :conn conn)))
