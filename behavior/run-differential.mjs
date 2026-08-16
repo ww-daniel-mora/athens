@@ -271,8 +271,8 @@ async function renderedContract(page, title) {
 
 async function geometrySanity(page, label) {
   if (!manifest.geometry?.enabled) return [];
-  const { maxIconPx, overflowTolerancePx } = manifest.geometry;
-  return page.evaluate(({ label, maxIconPx, overflowTolerancePx }) => {
+  const { maxIconPx, overflowTolerancePx, clippedOutlineTolerancePx } = manifest.geometry;
+  return page.evaluate(({ label, maxIconPx, overflowTolerancePx, clippedOutlineTolerancePx }) => {
     const violations = [];
     const describe = element => {
       const id = element.id ? `#${element.id}` : '';
@@ -531,8 +531,71 @@ async function geometrySanity(page, label) {
       }
     }
 
+    // Outline clipped by an ancestor's overflow: a CSS `outline` (with or
+    // without `outline-offset`) paints outside the element's own box, and
+    // an ancestor with `overflow: hidden/clip/scroll/auto` clips anything
+    // that escapes ITS box - including a descendant's outline, which
+    // isn't "sticking out of the viewport" (the overflow check above
+    // wouldn't catch it) and doesn't change the element's own rendered
+    // size (nothing here is zero-size or icon-oversized either). Confirmed
+    // as a real bug: TaskCreationField.tsx's active-field dashed outline
+    // sat inside a generic, unrelated block-content wrapper whose own
+    // `overflow: hidden` boundary coincided almost exactly with the
+    // field's own top edge, silently clipping the outline's top line with
+    // zero margin to spare - found only by manually walking the ancestor
+    // chain by hand (see the athens-clojure skill's debugging trail).
+    // Only elements with a real, currently-visible outline are checked
+    // (outlineStyle !== 'none'), and only the amount that escapes past
+    // clippedOutlineTolerancePx is reported, to avoid flagging ordinary
+    // sub-pixel rounding.
+    const outlinePaintExpansion = element => {
+      const style = getComputedStyle(element);
+      if (style.outlineStyle === 'none') return 0;
+      const width = Number.parseFloat(style.outlineWidth) || 0;
+      const offset = Number.parseFloat(style.outlineOffset) || 0;
+      return width + offset;
+    };
+    const clipOverflowValues = new Set(['hidden', 'clip', 'scroll', 'auto']);
+    for (const element of document.querySelectorAll('body *')) {
+      const expansion = outlinePaintExpansion(element);
+      if (expansion <= 0) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      const paintRect = {
+        top: rect.top - expansion,
+        right: rect.right + expansion,
+        bottom: rect.bottom + expansion,
+        left: rect.left - expansion,
+      };
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const ancestorStyle = getComputedStyle(ancestor);
+        const clipsY = clipOverflowValues.has(ancestorStyle.overflowY);
+        const clipsX = clipOverflowValues.has(ancestorStyle.overflowX);
+        if (!clipsX && !clipsY) continue;
+        const ancestorRect = ancestor.getBoundingClientRect();
+        const edges = {
+          top: clipsY ? ancestorRect.top - paintRect.top : 0,
+          bottom: clipsY ? paintRect.bottom - ancestorRect.bottom : 0,
+          left: clipsX ? ancestorRect.left - paintRect.left : 0,
+          right: clipsX ? paintRect.right - ancestorRect.right : 0,
+        };
+        for (const [edge, amount] of Object.entries(edges)) {
+          if (amount > clippedOutlineTolerancePx) {
+            violations.push({
+              type: 'clipped-outline',
+              page: label,
+              selector: describe(element),
+              ancestorSelector: describe(ancestor),
+              edge,
+              clippedByPx: Math.round(amount * 10) / 10,
+            });
+          }
+        }
+      }
+    }
+
     return violations;
-  }, { label, maxIconPx, overflowTolerancePx });
+  }, { label, maxIconPx, overflowTolerancePx, clippedOutlineTolerancePx });
 }
 
 async function geometrySweep(target) {
