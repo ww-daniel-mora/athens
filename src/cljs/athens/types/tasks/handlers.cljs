@@ -66,8 +66,44 @@
     (str "[[@" username "]]")))
 
 
+(defn already-a-task?
+  [db uid]
+  (= "[[athens/task]]" (common-db/get-entity-type db [:block/uid uid])))
+
+
+;; already-a-task? alone isn't enough to guard convert-block-to-task! - it
+;; reads @db/dsdb, but every write below goes through rf/dispatch, which is
+;; ASYNC (queued, not applied within the same call). Confirmed live: a
+;; second call for the same uid, arriving before the first call's writes
+;; have actually processed, still sees "not a task yet" and proceeds
+;; anyway, producing conflicting property children at the same position -
+;; corrupts the block badly enough that a later queued op targeting it
+;; fails outright ("Location uid does not exist"). This set is a plain,
+;; synchronous flag - conj'd the instant convert-block-to-task! is called,
+;; with no dependency on any dispatch having processed yet, closing
+;; exactly the gap already-a-task? can't see. Never removed from: once a
+;; uid is really converted, already-a-task? takes over as the permanent,
+;; correct guard, so there's nothing to clean up (and removing early would
+;; just reopen the same race).
+(defonce ^:private converting-uids (atom #{}))
+
+
+(defn conversion-in-progress?
+  [uid]
+  (contains? @converting-uids uid))
+
+
 (defn convert-block-to-task!
-  "Turns any block into a real [[athens/task]] entity in place. Strips a
+  "Turns any block into a real [[athens/task]] entity in place. No-ops if
+  the block already is one, or is already being converted (see
+  conversion-in-progress? above) - confirmed live this matters, not just
+  theoretical: finish!'s own deferred (setTimeout) refocus after
+  submitting a task (view.cljs) can lose a race against fast follow-up
+  typing (a real user typing quickly, or a second /task before that
+  timeout fires) - the *next* /task then lands on the SAME, already-
+  converted task's own title instead of a fresh block.
+
+  Strips a
   legacy {{[[TODO]]}}/{{[[DONE]]}} marker from the block's own string if
   present - fixing the original bug where converting a TODO block copied
   its raw string verbatim into the title (see the Tasks-unification plan)
@@ -91,20 +127,23 @@
   {{[[TODO]]}} markup rendered as a second, old-style checkbox, layering
   exactly the two-UIs-at-once state this whole redesign exists to remove."
   [{:block/keys [uid string]} assignee-ref]
-  (let [{:keys [title status]} (shared/strip-todo-markup (or string ""))]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [":entity/type"]
-                  (fn [db entity-type-uid]
-                    [(graph-ops/build-block-save-op db entity-type-uid "[[athens/task]]")])])
-    (rf/dispatch [:graph/update-in [:block/uid uid] [":task/title"]
-                  (fn [db task-title-uid]
-                    [(graph-ops/build-block-save-op db task-title-uid title)])])
-    (update-task-status uid status)
-    (when assignee-ref
-      (rf/dispatch [:graph/update-in [:block/uid uid] [":task/assignee"]
-                    (fn [db assignee-uid]
-                      [(graph-ops/build-block-save-op db assignee-uid assignee-ref)])]))
-    (when-not (str/blank? string)
-      (rf/dispatch [:block/save {:uid uid :string ""}]))))
+  (when (and (not (already-a-task? @db/dsdb uid))
+             (not (conversion-in-progress? uid)))
+    (swap! converting-uids conj uid)
+    (let [{:keys [title status]} (shared/strip-todo-markup (or string ""))]
+      (rf/dispatch [:graph/update-in [:block/uid uid] [":entity/type"]
+                    (fn [db entity-type-uid]
+                      [(graph-ops/build-block-save-op db entity-type-uid "[[athens/task]]")])])
+      (rf/dispatch [:graph/update-in [:block/uid uid] [":task/title"]
+                    (fn [db task-title-uid]
+                      [(graph-ops/build-block-save-op db task-title-uid title)])])
+      (update-task-status uid status)
+      (when assignee-ref
+        (rf/dispatch [:graph/update-in [:block/uid uid] [":task/assignee"]
+                      (fn [db assignee-uid]
+                        [(graph-ops/build-block-save-op db assignee-uid assignee-ref)])]))
+      (when-not (str/blank? string)
+        (rf/dispatch [:block/save {:uid uid :string ""}])))))
 
 
 (defn delete-task-via-backspace!
