@@ -44,8 +44,18 @@ TAG="v${VERSION}"
 IMAGE="athens-lan-party:${TAG}"
 echo "    version -> ${VERSION}"
 
-echo "==> [2/7] Release build (npm run prod)"
-npm run prod
+echo "==> [2/7] Release build (npm run prod, forcing a fresh shadow-cljs process)"
+# Not a plain `npm run prod`: shadow-cljs's release/compile/watch CLI
+# invocations are thin clients that hand off to an already-running
+# background server (kept warm across the whole dev session, e.g. by
+# `client:watch`) - confirmed live that #shadow/env reads THAT server's own
+# environment, fixed at whenever it originally started, not this script's
+# just-exported ATHENS_VERSION. --force-spawn spawns a standalone JVM for
+# this one build instead of connecting to the shared server, so the version
+# just bumped above actually makes it into the bundle. Slower (no shared
+# compile cache) but only paid here, not on every plain `npm run prod`.
+yarn components
+npx shadow-cljs release app --force-spawn
 
 echo "==> [3/7] Verifying release build + packaging uberjar (npm run server:uberjar)"
 npm run server:uberjar
