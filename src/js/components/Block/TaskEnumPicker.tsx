@@ -6,33 +6,61 @@ export interface TaskEnumPickerProps {
   value: string;
   options: string[];
   onSelectExisting: (label: string) => void;
-  onCreateNew: (label: string) => void;
+  onCreateNew?: (label: string) => void;
   placeholder?: string;
   id?: string;
+  // Status/priority (the original use of this component) let you type a
+  // new value that doesn't exist yet and creates it - a real, useful
+  // Gmail-labels-style affordance for those. Assignee reuses the same
+  // combobox for its filtering/keyboard handling but must NOT do this:
+  // there's no such thing as "create a new user" from a task's assignee
+  // field. Default true keeps status/priority's existing behavior
+  // unchanged; assignee passes false.
+  creatable?: boolean;
 }
 
 // Shared by status and priority (see athens.types.tasks.shared - both go
 // through the identical :property/enum mechanism, just a different
 // property key) - a Gmail-labels-style "pick an existing value or type a
-// new one to create it" combobox.
+// new one to create it" combobox. Also reused (creatable=false) by the
+// assignee field, which needs the same search-as-you-type filtering over
+// a fixed list but must never let a typed value that isn't a real user
+// become the selection.
 export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
-  const { value, options, onSelectExisting, onCreateNew, placeholder, id } = props;
+  const { value, options, onSelectExisting, onCreateNew, placeholder, id, creatable = true } = props;
   const [inputValue, setInputValue] = React.useState(value ?? '');
 
   React.useEffect(() => {
     setInputValue(value ?? '');
   }, [value]);
 
+  // Ark/Zag's combobox machine manages selection and keyboard state only -
+  // confirmed against @zag-js/combobox's own type definitions, it has no
+  // filter option at all. It renders whatever `collection` it's given
+  // as-is; narrowing that collection by the typed input is entirely the
+  // consumer's job. Without this, "search-as-you-type" was never actually
+  // filtering anything - confirmed live: every option (including
+  // "Unassigned") stayed visible regardless of what was typed.
+  const filteredOptions = React.useMemo(() => {
+    const needle = inputValue.trim().toLowerCase();
+    if (!needle) return options;
+    return options.filter((option) => option.toLowerCase().includes(needle));
+  }, [options, inputValue]);
+
   const collection = React.useMemo(
-    () => createListCollection({ items: options }),
-    [options]
+    () => createListCollection({ items: filteredOptions }),
+    [filteredOptions]
   );
 
   const api = useCombobox({
     collection,
     value: value ? [value] : [],
     inputValue,
-    allowCustomValue: true,
+    // Only status/priority may keep a typed value that matches nothing -
+    // that's what "create new" means. Assignee (creatable=false) must
+    // revert to the last real selection if the input doesn't match a
+    // real user when the field closes.
+    allowCustomValue: creatable,
     // Default false - clicking the field should show existing options
     // immediately, like a normal picker, not require typing first.
     openOnClick: true,
@@ -42,8 +70,8 @@ export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
       if (selected == null) return;
       if (options.includes(selected)) {
         onSelectExisting(selected);
-      } else {
-        onCreateNew(selected);
+      } else if (creatable) {
+        onCreateNew?.(selected);
       }
     },
   });
@@ -55,7 +83,11 @@ export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
   // is a no-op without a highlighted item). Commit it ourselves via the
   // exposed imperative API, capture-phase so this runs before Zag's own
   // Enter handling, and stop propagation so the two paths don't double-fire.
+  // Not creatable: skip this entirely - Enter with nothing highlighted
+  // should do nothing, not force-commit unmatched typed text as if it were
+  // a real user.
   const handleKeyDownCapture = (e: React.KeyboardEvent) => {
+    if (!creatable) return;
     if (e.key !== 'Enter' || api.highlightedValue) return;
     const trimmed = inputValue.trim();
     if (!trimmed) return;
@@ -72,9 +104,11 @@ export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
         <Combobox.Positioner>
           <Combobox.Content>
             <Combobox.Empty>
-              {inputValue.trim() ? `Create "${inputValue.trim()}"` : 'No options'}
+              {creatable
+                ? (inputValue.trim() ? `Create "${inputValue.trim()}"` : 'No options')
+                : 'No matching users'}
             </Combobox.Empty>
-            {options.map((option) => (
+            {filteredOptions.map((option) => (
               <Combobox.Item key={option} item={option}>
                 <Combobox.ItemText>{option}</Combobox.ItemText>
               </Combobox.Item>

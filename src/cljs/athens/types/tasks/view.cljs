@@ -19,8 +19,6 @@
                                                         Flex
                                                         Field
                                                         HStack
-                                                        NativeSelectRoot
-                                                        NativeSelectField
                                                         Text
                                                         VStack]]
     ["framer-motion"                            :refer [AnimatePresence]]
@@ -113,42 +111,45 @@
 
 
 (defn task-assignee-view
-  "A picker against the real user directory (see athens.events.users),
-  replacing free-text assignment - the previous version let anyone type
-  any string, with no connection to a real account (or even a real
-  person). Storage format is unchanged: assignee is still a [[@DisplayName]]
-  page-ref string, same as :task/assignee has always used and the same
-  convention @mentions use - only the *input mechanism* changed."
+  "A search-as-you-type picker against the real user directory (see
+  athens.events.users), replacing both the original free-text assignment
+  (which let anyone type any string, with no connection to a real account)
+  and a later plain-<select> version (which had no filtering and, from
+  combining NativeSelectField's :placeholder with a manual value=\"\"
+  option, silently rendered two identical blank \"Unassigned\" entries -
+  confirmed live). Reuses TaskEnumPicker (creatable? false - there's no
+  such thing as \"create a new user\" from a task's assignee field) rather
+  than building a second combobox from scratch. Storage format is
+  unchanged: assignee is still a [[@DisplayName]] page-ref string, same as
+  :task/assignee has always used and the same convention @mentions use -
+  only the *input mechanism* changed, again."
   [parent-block-uid assignee-block-uid]
   (let [assignee-id     (str (random-uuid))
         assignee-block  (reactive/get-reactive-block-document [:block/uid assignee-block-uid])
         directory       @(rf/subscribe [:users/directory])
         assignee-string (:block/string assignee-block "")
-        assignee-uid    (some (fn [{:user/keys [uid display-name]}]
-                                (when (= assignee-string (str "[[@" display-name "]]"))
-                                  uid))
-                               directory)]
+        assignee-label  (or (common-db/strip-markup assignee-string "[[@" "]]") "")]
     [:> (.-Root Field) {:display "contents"}
      [:> (.-Label Field) {:html-for assignee-id}
       "Assignee"]
-     [:> Box [:> NativeSelectRoot
-              [:> NativeSelectField {:id          assignee-id
-                                     :value       (or assignee-uid "")
-                                     :size        "sm"
-                                     :placeholder "Unassigned"
-                                     :onChange    (fn [e]
-                                                    (let [new-uid      (-> e .-target .-value)
-                                                          display-name (some #(when (= new-uid (:user/uid %)) (:user/display-name %))
-                                                                             directory)
-                                                          assignee-ref (if (str/blank? new-uid) "" (str "[[@" display-name "]]"))]
-                                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
-                                                                    (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
-                                                      (when-not (str/blank? new-uid)
-                                                        (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}
-               [:option {:value ""} "Unassigned"]
-               (doall
-                 (for [{:user/keys [uid display-name]} directory]
-                   ^{:key uid} [:option {:value uid} display-name]))]]]]))
+     ;; "Unassigned" is a real, selectable option (not just the empty-state
+     ;; placeholder) - the combobox has no built-in "clear" gesture, and a
+     ;; task that's already assigned needs an explicit, discoverable way
+     ;; back to unassigned, the same as the old <select>'s blank option
+     ;; gave. Guarded against colliding with a real display name below.
+     [:> TaskEnumPicker
+      {:id               assignee-id
+       :value            assignee-label
+       :options          (into (if (some #{"Unassigned"} (map :user/display-name directory)) [] ["Unassigned"])
+                                (mapv :user/display-name directory))
+       :placeholder      "Unassigned"
+       :creatable        false
+       :onSelectExisting (fn [display-name]
+                           (let [assignee-ref (if (= display-name "Unassigned") "" (str "[[@" display-name "]]"))]
+                             (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
+                                           (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
+                             (when-not (str/blank? assignee-ref)
+                               (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}]]))
 
 
 (defn task-tags-view
