@@ -230,3 +230,77 @@ test('a legacy {{[[TODO]]}} block becomes a real task on the next boot', async (
   await expect(savedTitle(page, 'buy milk', true)).toBeVisible();
   await expect(page.locator('main').getByText('{{[[TODO]]}}')).not.toBeVisible();
 });
+
+test('the tags suggestion dropdown is not clipped by an ancestor', async ({ page }) => {
+  // Seed a known tag on its own page first (find-all-known-tags/
+  // TaskTagsInput's own knownTags prop needs a real existing tag to
+  // suggest against - it's graph-wide, not page-scoped, so this doesn't
+  // need to be the same page the repro happens on). Two separate pages
+  // (not two tasks stacked on one page via sibling-creation) - simpler,
+  // and avoids task-el's hidden tmp-description-uid placeholder editor
+  // (also block-input-textarea-classed) making `last()` ambiguous once a
+  // second task exists on the same page.
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('seed task', { delay: 10 });
+  await page.keyboard.press('Tab'); // title -> assignee
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Tab'); // assignee -> tags
+  await page.waitForTimeout(200);
+  await page.keyboard.type('google,', { delay: 20 });
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Enter');
+  await expect(taskStatusButton(page)).toBeVisible();
+
+  // finish! left the seed task's title refocused (its own deliberate
+  // design - see the second-Enter test's comment) - confirmed live this
+  // silently broke createPage's own search-input fill below (the field
+  // never actually got the typed text while an unrelated textarea still
+  // held focus, so it never navigated: the "repro task" typing that
+  // follows landed back on THIS page instead). Blur it first, same as
+  // deleteCurrentPage's own "dismiss lingering UI state before the next
+  // navigation" precedent.
+  await page.keyboard.press('Escape');
+  await createPage(page, 'tags-clip-repro-' + Date.now());
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('repro task', { delay: 10 });
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Tab'); // to tags
+  await page.waitForTimeout(200);
+  await page.keyboard.type('go', { delay: 30 });
+
+  // Not scoped to `main` - the fix portals the suggestion box to
+  // document.body specifically so it's no longer a descendant of main's
+  // own clipping ancestor at all.
+  const suggestion = page.locator('div', { hasText: 'google' }).last();
+  await suggestion.waitFor();
+
+  // Same ancestor-walk clipping check behavior/run-differential.mjs's own
+  // geometrySanity() uses for its "clipped-outline" category (see
+  // clippedOutlineTolerancePx there) - generalized here to the
+  // suggestion's own box rather than an outline's paint expansion, since
+  // TaskTagsInput's dropdown is a plain position:absolute Box nested
+  // inside the block's own DOM tree (not a portal), so it's just as
+  // exposed to a clipping ancestor as an outline is.
+  const clippedPx = await suggestion.evaluate((el) => {
+    const clipOverflowValues = new Set(['hidden', 'clip', 'scroll', 'auto']);
+    const rect = el.getBoundingClientRect();
+    let maxClip = 0;
+    for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      const clipsY = clipOverflowValues.has(style.overflowY);
+      const clipsX = clipOverflowValues.has(style.overflowX);
+      if (!clipsX && !clipsY) continue;
+      const ancestorRect = ancestor.getBoundingClientRect();
+      if (clipsY) {
+        maxClip = Math.max(maxClip, rect.bottom - ancestorRect.bottom, ancestorRect.top - rect.top);
+      }
+      if (clipsX) {
+        maxClip = Math.max(maxClip, rect.right - ancestorRect.right, ancestorRect.left - rect.left);
+      }
+    }
+    return maxClip;
+  });
+
+  expect(clippedPx).toBeLessThanOrEqual(1);
+});
