@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.9](https://github.com/athensresearch/athens/compare/v2.1.0-beta.8...v2.1.0-beta.9) (2026-08-16)
+
+
+### Features
+
+* **tasks:** change default priorities to Low/Medium/High/Critical ([60c0d9c](https://github.com/athensresearch/athens/commit/60c0d9cef4581ce9a2ec2b78458d2c908b35652c))
+
+
+### Bug Fixes
+
+* **tasks:** give the tags input real horizontal padding ([4a1c5e6](https://github.com/athensresearch/athens/commit/4a1c5e64a96c9ed22106a2a14a3e7068417e900f))
+* **tasks:** shift+tab now steps backward through the creation flow ([11c04b4](https://github.com/athensresearch/athens/commit/11c04b456acf45f55feac3a6bfcecec05a49620a))
+
+
+* **deploy:** bump live image to v2.1.0-beta.8 ([508084a](https://github.com/athensresearch/athens/commit/508084a88cd98870138103e552728e4b10662d4f))
+
 ## [2.1.0-beta.8](https://github.com/athensresearch/athens/compare/v2.1.0-beta.7...v2.1.0-beta.8) (2026-08-16)
 
 
