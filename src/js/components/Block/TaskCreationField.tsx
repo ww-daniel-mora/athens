@@ -38,13 +38,23 @@ export interface TaskCreationFieldProps {
 // (bugzilla.mozilla.org/show_bug.cgi?id=944291), and `outline` specifically
 // having repaint bugs when its style is set via JavaScript rather than a
 // static CSS class (bugzilla.mozilla.org/show_bug.cgi?id=1364338) - exactly
-// what framer-motion does. Rather than chase the precise mechanism, this
-// splits the previously-single element in two: an outer motion.div that
-// owns ONLY the transform-driven entrance animation (opacity/x) and never
-// has an outline, and an inner plain div that owns the static outline/
-// background/sizing and never has a transform applied to it. Neither
-// element does both at once, which sidesteps this whole bug class by
-// construction regardless of which exact Firefox quirk was at play.
+// what framer-motion does. Split the previously-single element in two: an
+// outer motion.div owning only the transform-driven entrance animation,
+// and an inner plain div owning the static outline/background/sizing.
+//
+// Rewritten a FOURTH time (2026-08-15) after the *top* edge specifically
+// turned out to be clipped, in every browser, unrelated to the Firefox bug
+// above. Root cause: `outline` paints outside the element's own box
+// (further out again with outline-offset), and this field sits inside a
+// generic, shared, not-ours block-content wrapper that clips overflow
+// (`overflow: hidden`) right at this field's own top edge, with no margin
+// to spare there - confirmed live by walking the ancestor chain and
+// finding that wrapper's own top coincides exactly with the field's top.
+// `border` doesn't have this problem - it's drawn as part of the box
+// itself (with box-sizing: border-box, it doesn't even change the box's
+// size), so it can never escape past an ancestor that already contains the
+// box. Switched outline -> border; kept a matching-width transparent
+// border when inactive so toggling active doesn't shift layout.
 export const TaskCreationField = (props: TaskCreationFieldProps) => {
   const { active, wide, id, children } = props;
   const [brand] = useToken('colors', ['brand']);
@@ -77,8 +87,8 @@ export const TaskCreationField = (props: TaskCreationFieldProps) => {
           padding: wide ? '3px 8px' : '0',
           lineHeight: wide ? lineHeightModerate : 'normal',
           cursor: wide ? 'text' : 'default',
-          outline: active ? `1.5px dashed ${brand}` : 'none',
-          outlineOffset: active ? '3px' : '0',
+          // Same width either way so toggling `active` never shifts layout.
+          border: active ? `1.5px dashed ${brand}` : '1.5px solid transparent',
           borderRadius: active ? radiusSm : '0',
           backgroundColor: active ? surfaceBg : 'transparent',
         }}
