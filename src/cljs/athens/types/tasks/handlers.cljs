@@ -180,12 +180,40 @@
                          common-events/build-atomic-event)]))))
 
 
+(defn- mark-tag-page!
+  "Marks tag's own page as a real [[athens/tag]] entity, the same
+  :entity/type convention convert-block-to-task! uses for tasks - except
+  rooted at the page itself ([:node/title tag]) rather than a block uid.
+  graph-ops/build-path (via its private new-prop) already auto-creates a
+  nonexistent page the same way it does for :task/priority's own
+  [:node/title \":task/priority\"] root (confirmed by reading new-prop: for
+  a [:node/title v] lookup with no existing entity, it falls back to
+  {:page/title v} as the new property block's position, which
+  build-block-new-op creates the page for) - so this is safe to call
+  whether tag's page already exists or not, and idempotent to re-call on an
+  already-marked page (build-block-save-op just rewrites the same value).
+  This is what lets find-all-known-tags query real tag pages directly
+  instead of scanning every task's tag usage."
+  [tag]
+  (rf/dispatch [:graph/update-in [:node/title tag] [":entity/type"]
+                (fn [db entity-type-uid]
+                  [(graph-ops/build-block-save-op db entity-type-uid "[[athens/tag]]")])]))
+
+
 (defn update-task-tags
   "Replaces a task's :task/tags children wholesale with new-tags (a vector
   of plain tag-name strings, e.g. \"roadmap\" not \"[[roadmap]]\"). The
   Tags tab stop commits its whole set at once when left, not incrementally
   per keystroke, so there's no old-vs-new diff to compute - just remove
   whatever's there and recreate in the new order.
+
+  Tag names are sanitized here too (comma-stripped, trimmed, deduped) -
+  TaskTagsInput.tsx already does the same at the UI level since a comma is
+  its chip-delimiter character, but a tag's *page title* can't contain one
+  either (that page is looked up by exact title everywhere - the
+  autocomplete list, click-to-navigate, Linked References), so this is a
+  real invariant on the stored title, not just incidental input-widget
+  behavior, and holds for any other future caller of this function too.
 
   Each child's own :block/string is written as a real [[page]] reference,
   not bare text - internal-representation->atomic-ops routes every save
@@ -196,17 +224,32 @@
   :block/refs once the page entity already exists, confirmed by reading
   both). So wrapping the string here is sufficient on its own: a brand new
   tag becomes a real page automatically, with genuine Linked References
-  back to every task that tags it, the same as any other [[link]]."
+  back to every task that tags it, the same as any other [[link]].
+
+  mark-tag-page! is dispatched per tag before the :task/tags write itself -
+  re-frame processes dispatched events strictly in order, each reading
+  @db/dsdb fresh when it actually runs (not when dispatch was called), so
+  by the time the :task/tags write's own page-creation diff
+  (build-block-save-op) runs, every tag page already exists and it's a
+  no-op there, avoiding a duplicate :page/new race."
   [task-uid new-tags]
-  (rf/dispatch [:graph/update-in [:block/uid task-uid] [":task/tags"]
-                (fn [db tags-uid]
-                  (let [existing-uids (->> (common-db/get-block-document db [:block/uid tags-uid])
-                                           :block/children
-                                           (mapv :block/uid))
-                        remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
-                        create-ops    (when (seq new-tags)
-                                        (bfs/internal-representation->atomic-ops
-                                          db
-                                          (mapv (fn [tag] {:block/string (str "[[" tag "]]") :block/uid (common.utils/gen-block-uid)}) new-tags)
-                                          {:block/uid tags-uid :relation :last}))]
-                    (vec (concat remove-ops create-ops))))]))
+  (let [clean-tags (->> new-tags
+                        (map #(str/replace % "," ""))
+                        (map str/trim)
+                        (remove str/blank?)
+                        distinct
+                        vec)]
+    (doseq [tag clean-tags]
+      (mark-tag-page! tag))
+    (rf/dispatch [:graph/update-in [:block/uid task-uid] [":task/tags"]
+                  (fn [db tags-uid]
+                    (let [existing-uids (->> (common-db/get-block-document db [:block/uid tags-uid])
+                                             :block/children
+                                             (mapv :block/uid))
+                          remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
+                          create-ops    (when (seq clean-tags)
+                                          (bfs/internal-representation->atomic-ops
+                                            db
+                                            (mapv (fn [tag] {:block/string (str "[[" tag "]]") :block/uid (common.utils/gen-block-uid)}) clean-tags)
+                                            {:block/uid tags-uid :relation :last}))]
+                      (vec (concat remove-ops create-ops))))])))
