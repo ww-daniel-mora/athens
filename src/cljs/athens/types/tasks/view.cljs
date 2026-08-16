@@ -5,6 +5,7 @@
     ["/components/Block/TaskCreationField"      :refer [TaskCreationField]]
     ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
     ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
+    ["/components/Block/TaskSurface"            :refer [TaskSurface]]
     ["/components/Block/TaskTagsInput"          :refer [TaskTagsInput]]
     ["/components/Icons/Icons"                  :refer [PencilIcon]]
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
@@ -19,8 +20,7 @@
                                                         Flex
                                                         Field
                                                         HStack
-                                                        Text
-                                                        VStack]]
+                                                        Text]]
     ["framer-motion"                            :refer [AnimatePresence]]
     [athens.common-db                           :as common-db]
     [athens.common-events.graph.ops             :as graph-ops]
@@ -361,15 +361,13 @@
     (r/create-class
       {:display-name "task-creating-el"
 
-       :component-did-mount
-       (fn [_] (r/after-render #(focus-step! block-uid :title)))
-
        :reagent-render
        (fn [_this _block-data callbacks]
          (let [mode          @(rf/subscribe [:tasks.creation/mode block-uid])
                creation-steps (creation-steps-for-mode mode)
                props        (-> [:block/uid block-uid] reactive/get-reactive-block-document :block/properties)
-               title-uid    (-> props (get ":task/title") :block/uid)
+               title-uid    (or (-> props (get ":task/title") :block/uid)
+                                @(rf/subscribe [:tasks.creation/title-uid block-uid]))
                assignee-uid (-> props (get ":task/assignee") :block/uid)
                due-date-uid (-> props (get ":task/due-date") :block/uid)
                priority-uid (-> props (get ":task/priority") :block/uid)
@@ -383,7 +381,14 @@
                tags             (shared/find-task-tags block-uid)
                last-step?   (= @step-idx (dec (count creation-steps)))
                next-step    (when-not last-step? (nth creation-steps (inc @step-idx)))
-               clear-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid])
+               clear-creation-state!  #(rf/dispatch [:tasks.creation/finish! block-uid])
+               finish-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid title-uid])
+               submit-title!          (fn [value]
+                                        (rf/dispatch
+                                          [:graph/update-in [:block/uid block-uid] [":task/title"]
+                                           (fn [db uid]
+                                             [(graph-ops/build-block-save-op db uid value)])
+                                           {:on-success [[:tasks.creation/finish! block-uid title-uid]]}]))
                ;; Enter/Tab-to-finish should leave the cursor somewhere
                ;; real once the row collapses, the same as Enter on any
                ;; other block does - re-dispatching :editing/uid re-mounts
@@ -398,26 +403,7 @@
                ;; deletes title-uid along with every other :task/*
                ;; property, so focusing it here would just retry against a
                ;; node that will never mount.
-               finish!      (fn []
-                              (clear-creation-state!)
-                              ;; Deferred: dispatched immediately (and
-                              ;; still deferred only to r/after-render,
-                              ;; Reagent's own render-queue callback), this
-                              ;; was silently losing every time -
-                              ;; activeElement stayed <body> indefinitely,
-                              ;; confirmed live, even though a manual click
-                              ;; on the same freshly-collapsed title focuses
-                              ;; it correctly. re-frame's own event queue
-                              ;; (processing :tasks.creation/finish! itself,
-                              ;; which is what actually swaps the rendered
-                              ;; component from this one to task-el) and
-                              ;; Reagent's render-queue are two separate
-                              ;; schedulers - r/after-render alone isn't
-                              ;; guaranteed to run after re-frame has
-                              ;; actually processed the collapse. A short
-                              ;; setTimeout gives both queues real wall-clock
-                              ;; time to fully settle first.
-                              (js/setTimeout #(rf/dispatch [:editing/uid title-uid]) 50))
+               finish!      finish-creation-state!
                cancel!      #(do (handlers/cancel-task-creation! block-uid) (clear-creation-state!))
                advance!     (fn []
                               (if (< @step-idx (dec (count creation-steps)))
@@ -449,21 +435,30 @@
                    ;; plain Tab, so Shift+Tab moved forward instead of back.
                    "Tab"     (do (.preventDefault e) (.stopPropagation e) (blur-current!)
                                  (if (.-shiftKey e) (retreat!) (advance!)))
-                   "Enter"   (do (.preventDefault e) (.stopPropagation e) (blur-current!) (finish!))
+                   ;; The title owns Enter submission so its exact controlled
+                   ;; value is committed and creation closes only from that
+                   ;; graph transaction's success event. Other steps already
+                   ;; commit on selection/blur before reaching this branch.
+                   "Enter"   (when-not (= @step-idx 0)
+                               (.preventDefault e) (.stopPropagation e) (blur-current!) (finish!))
                    "Escape"  (do (.preventDefault e) (.stopPropagation e) (cancel!))
                    nil))]
-           [:> VStack {:gridArea "content" :align "stretch" :gap "0.5"}
-            [:> HStack {:gap              2
-                        :borderRadius     "md"
-                        :align            "center"
-                        :flexWrap         "wrap"
-                        :onKeyDownCapture on-key-down-capture}
-             [task-status-view-v2 block-uid status-uid]
-             [:> AnimatePresence {:initial false}
+           [:> TaskSurface
+            {:creating true
+             :status (r/as-element [task-status-view-v2 block-uid status-uid])
+             :title (r/as-element
+                      [:> HStack {:gap 2
+                                  :align "center"
+                                  :flexWrap "wrap"
+                                  :onKeyDownCapture on-key-down-capture}
+                       [:> AnimatePresence {:initial false}
               ^{:key "title"}
               [animated-field {:wide? true}
                (= @step-idx 0)
-               [inline-task-title/inline-task-title callbacks block-uid title-uid ":task/title" "Title" true false]]
+               [inline-task-title/inline-task-title (assoc callbacks
+                                                      :submit-fn submit-title!
+                                                      :auto-focus? true)
+                block-uid title-uid ":task/title" "Title" true false]]
               ;; Once step-idx has moved past a field, it collapses to a
               ;; compact pill (field-pill/*-pill above) instead of staying
               ;; at full size - matching task-madlibs-mockup.html, where
@@ -493,10 +488,9 @@
               (when (>= @step-idx 4)
                 ^{:key "priority"}
                 [animated-field {:id (step-wrapper-id block-uid :priority)} true
-                 [task-priority-view block-uid priority-uid :show-label? false]])]]
-            [:> Text {:fontSize "2xs" :color "foreground.tertiary" :whiteSpace "nowrap"}
-             (str (if next-step (str "Tab → " (name next-step) " · ") "")
-                  "Enter to save · Esc to cancel")]]))})))
+                 [task-priority-view block-uid priority-uid :show-label? false]])]])
+             :helper (str (if next-step (str "Tab → " (name next-step) " · ") "")
+                          "Enter to save · Esc to cancel")}]))})))
 
 
 (defn task-el
@@ -553,30 +547,22 @@
             show-created-date? tasks-enabled?
             _show-status?      true
             show-due-date?     tasks-enabled?
-            show-tags?         tasks-enabled?]
-        [:> HStack {:gap                      1
-                    :gridArea                 "content"
-                    :borderRadius             "md"
-                    :alignItems               "baseline"
-                    :transitionProperty       "colors"
-                    :transitionDuration       "fast"
-                    :transitionTimingFunction "ease-in-out"
-                    :overflow                 "hidden"
-                    :align                    "stretch"}
-         [task-status-view-v2 block-uid status-uid]
-         [:> Box {:flex       "1 1 100%"
-                  :lineHeight "base"
-                  :cursor     "text"}
-          [inline-task-title/inline-task-title
-           callbacks
-           block-uid
-           title-uid
-           ":task/title"
-           "Title"
-           true
-           false]]
-         (when tasks-enabled?
-         [:> ModalInput {:placement "left-start"
+            show-tags?         tasks-enabled?
+            focus-title?       @(rf/subscribe [:tasks.creation/pending-focus? block-uid title-uid])
+            title-callbacks    (cond-> callbacks
+                                 focus-title?
+                                 (assoc :auto-focus? true
+                                        :on-focus #(rf/dispatch-sync [:tasks.creation/focus-complete! block-uid title-uid])))]
+        [:> TaskSurface
+         {:density "inline"
+          :status (r/as-element [task-status-view-v2 block-uid status-uid])
+          :title (r/as-element
+                   [:> Box {:lineHeight "base" :cursor "text"}
+                    [inline-task-title/inline-task-title
+                     title-callbacks block-uid title-uid ":task/title" "Title" true false]])
+          :action (when tasks-enabled?
+                    (r/as-element
+                     [:> ModalInput {:placement "left-start"
                          :isLazy    true}
           [:> ModalInputTrigger
            [:> Button {:size       "xs"
@@ -654,7 +640,7 @@
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created by"]
            [:> Flex {:align "center"} [:> SimpleAvatar {:size "2xs" :marginInlineEnd 1 :name creator}] [:> Text {:fontSize "sm" :noOfLines 0} creator]]
            [:> Text {:color "foreground.secondary" :fontSize "sm"} "Created"]
-           [:> Text {:fontSize "sm"} created-date]]])])))))
+           [:> Text {:fontSize "sm"} created-date]]]))}])))))
 
 
 (defn task-ref-el
@@ -667,43 +653,26 @@
                                        (get ":task/status")
                                        :block/string
                                        (common-db/strip-markup "((" "))"))]
-    [:> Flex {:display   "inline-flex"
-              :align     "baseline"
-              :bg        "transparent"
-              :transitionProperty "colors"
-              :transitionDuration "fast"
-              :borderRadius "2px"
-              :transitionTimingFunction "ease-in-out"
-              :css        {"WebkitBoxDecorationBreak" "clone"
-                          "&:has(.task-title:hover)"
-                          {:textDecoration    "none"
-                           :borderBottomColor "transparent"
-                           :bg                "ref.background"}}
-              :alignSelf "baseline"
-              :gap       1}
-     [task-status-view-v2 ref-uid status-uid]
-     [:> Button {:variant "unstyled"
-                 :className "task-title"
-                 :fontWeight "normal"
-                 :whiteSpace "normal"
-                 :minWidth "0"
-                 :display "inline"
-                 :css {"WebkitBoxDecorationBreak" "clone"
-                      ".block" {"WebkitBoxDecorationBreak" "clone",
-                                :borderBottomWidth "1px"
-                                :borderBottomStyle "solid"
-                                :borderBottomColor "ref.foreground"}
-                      ":hover .block" {:borderBottomColor "transparent"}}
-                 :textAlign "start"
-                 :justifyContent "start"
-                 :height "auto"
-                 :borderRadius "none"
-                 :lineHeight        "1.4"
-                 :cursor            "alias"
-                 :onClick           (fn [e]
+    [:> TaskSurface
+     {:density "reference"
+      :status (r/as-element [task-status-view-v2 ref-uid status-uid])
+      :title (r/as-element
+               [:> Button {:variant "unstyled"
+                           :className "task-title"
+                           :fontWeight "normal"
+                           :whiteSpace "normal"
+                           :minWidth "0"
+                           :display "inline"
+                           :textAlign "start"
+                           :justifyContent "start"
+                           :height "auto"
+                           :borderRadius "none"
+                           :lineHeight "1.4"
+                           :cursor "alias"
+                           :onClick (fn [e]
                                       (.. e stopPropagation)
                                       (router/navigate-uid ref-uid e))}
-      [parser/parse-and-render title]]]))
+                [parser/parse-and-render title]])}]))
 
 
 (defn zoomed-in-view-el

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Athens UI Design Loop"
+  short_description: "Design, implement, and verify Athens UI changes"
+  default_prompt: "Use $athens-ui-design-loop to iterate on this Athens interface from design artifact through verified implementation."

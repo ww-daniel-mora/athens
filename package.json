@@ -47,6 +47,7 @@
     "client:e2e:only:debug": "yarn client:e2e --debug --grep",
     "client:e2e:only:verbose": "DEBUG=pw:api yarn client:e2e --grep",
     "client:e2e:new": "cp test/e2e/new-test.template.ts test/e2e/new-test.spec.ts && yarn client:e2e:only:debug new-test-template",
+    "client:e2e:tasks:cross-browser": "scripts/preflight-check.sh && xvfb-maybe playwright test tasks.spec.ts --config=playwright.tasks.config.ts",
     "client:e2e:server": "ATHENS_DEBUG=true CONFIG_EDN='{:http {:port 3000} :nrepl {:port 8300} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}' clojure -M:athens",
     "client:visual": "scripts/preflight-check.sh && xvfb-maybe playwright test --config=playwright.visual.config.ts",
     "client:visual:update": "yarn client:visual --update-snapshots",
@@ -103,6 +104,7 @@
     "turndown": "^7.2.4"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@babel/cli": "^7.29.7",
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-class-properties": "^7.29.7",
@@ -114,7 +116,10 @@
     "@commitlint/cli": "^21.2.2",
     "@commitlint/config-conventional": "^21.2.2",
     "@ladle/react": "^5.1.1",
+    "@pen.dev/cli": "^0.3.3",
+    "@playwright/mcp": "^0.0.79",
     "@playwright/test": "^1.62.1",
+    "agentation": "^3.0.2",
     "babel-plugin-module-resolver": "^5.0.3",
     "babel-plugin-styled-components": "^2.3.0",
     "babel-plugin-transform-imports": "^2.0.0",

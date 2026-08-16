@@ -1,0 +1,248 @@
+{
+  "version": "2.17",
+  "themes": {
+    "mode": ["light", "dark"]
+  },
+  "variables": {
+    "color.floor": {"type": "color", "value": [{"value": "#F6F6F6", "theme": {"mode": "light"}}, {"value": "#1A1A1A", "theme": {"mode": "dark"}}]},
+    "color.surface": {"type": "color", "value": [{"value": "#FFFFFF", "theme": {"mode": "light"}}, {"value": "#222222", "theme": {"mode": "dark"}}]},
+    "color.raised": {"type": "color", "value": [{"value": "#FBFBFB", "theme": {"mode": "light"}}, {"value": "#333333", "theme": {"mode": "dark"}}]},
+    "color.text": {"type": "color", "value": [{"value": "#212121", "theme": {"mode": "light"}}, {"value": "#E8E8E8", "theme": {"mode": "dark"}}]},
+    "color.muted": {"type": "color", "value": [{"value": "#6E6E6E", "theme": {"mode": "light"}}, {"value": "#A5A5A5", "theme": {"mode": "dark"}}]},
+    "color.border": {"type": "color", "value": [{"value": "#D8D8D8", "theme": {"mode": "light"}}, {"value": "#444444", "theme": {"mode": "dark"}}]},
+    "color.hover": {"type": "color", "value": [{"value": "#0000000A", "theme": {"mode": "light"}}, {"value": "#FFFFFF0A", "theme": {"mode": "dark"}}]},
+    "color.brand": {"type": "color", "value": [{"value": "#0071DB", "theme": {"mode": "light"}}, {"value": "#498EDA", "theme": {"mode": "dark"}}]},
+    "color.brandSoft": {"type": "color", "value": [{"value": "#E8F2FC", "theme": {"mode": "light"}}, {"value": "#22364A", "theme": {"mode": "dark"}}]},
+    "color.warning": {"type": "color", "value": "#F9A132"},
+    "font.body": {"type": "string", "value": "Inter, system-ui, sans-serif"}
+  },
+  "children": [
+    {
+      "id": "creation-page",
+      "name": "Task creation — expanded metadata rail",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 768,
+      "layout": "horizontal",
+      "clip": true,
+      "fill": "$color.floor",
+      "children": [
+        {
+          "id": "creation-sidebar",
+          "type": "frame",
+          "width": 232,
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 18,
+          "padding": [28, 20],
+          "fill": "$color.surface",
+          "stroke": "$color.border",
+          "strokeWidth": {"right": 1},
+          "children": [
+            {"id": "creation-logo", "type": "text", "content": "ATHENS", "fontFamily": "$font.body", "fontSize": 12, "fontWeight": "700", "letterSpacing": 2, "fill": "$color.muted"},
+            {"id": "creation-search", "type": "frame", "width": "fill_container", "height": 38, "layout": "horizontal", "alignItems": "center", "gap": 10, "padding": [0, 12], "cornerRadius": 8, "fill": "$color.raised", "stroke": "$color.border", "strokeWidth": 1, "children": [
+              {"id": "creation-search-glyph", "type": "text", "content": "⌕", "fontFamily": "$font.body", "fontSize": 18, "fill": "$color.muted"},
+              {"id": "creation-search-copy", "type": "text", "content": "Find or create a page", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"}
+            ]},
+            {"id": "creation-nav", "type": "frame", "width": "fill_container", "layout": "vertical", "gap": 12, "children": [
+              {"id": "creation-nav-1", "type": "text", "content": "Today", "fontFamily": "$font.body", "fontSize": 14, "fontWeight": "600", "fill": "$color.text"},
+              {"id": "creation-nav-2", "type": "text", "content": "All pages", "fontFamily": "$font.body", "fontSize": 14, "fill": "$color.text"},
+              {"id": "creation-nav-3", "type": "text", "content": "Graph", "fontFamily": "$font.body", "fontSize": 14, "fill": "$color.text"}
+            ]},
+            {"id": "creation-tasks-label", "type": "text", "content": "TASKS · 6", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1, "fill": "$color.muted"},
+            {"id": "creation-task-preview", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 8, "alignItems": "center", "padding": 8, "cornerRadius": 6, "fill": "$color.hover", "children": [
+              {"id": "creation-side-box", "type": "rectangle", "width": 15, "height": 15, "cornerRadius": 4, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5},
+              {"id": "creation-side-title", "type": "text", "content": "Review roadmap", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"}
+            ]}
+          ]
+        },
+        {
+          "id": "creation-content",
+          "type": "frame",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 30,
+          "padding": [54, 64],
+          "fill": "$color.surface",
+          "children": [
+            {"id": "creation-kicker", "type": "text", "content": "DAILY NOTE · AUGUST 16, 2026", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1.3, "fill": "$color.muted"},
+            {"id": "creation-title", "type": "text", "content": "August 16, 2026", "fontFamily": "$font.body", "fontSize": 30, "fontWeight": "700", "fill": "$color.text"},
+            {
+              "id": "creation-task",
+              "name": "Inline composer",
+              "type": "frame",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "padding": [10, 12, 11, 10],
+              "cornerRadius": 10,
+              "fill": "$color.raised",
+              "stroke": "$color.brand",
+              "strokeWidth": 1,
+              "effect": {"type": "shadow", "shadowType": "outer", "offset": {"x": 0, "y": 0}, "spread": 2, "blur": 0, "color": "#0071DB33"},
+              "children": [
+                {"id": "creation-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "center", "children": [
+                  {"id": "creation-status", "type": "rectangle", "width": 19, "height": 19, "cornerRadius": 5, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5},
+                  {"id": "creation-input", "type": "frame", "width": "fill_container", "height": 34, "layout": "horizontal", "alignItems": "center", "padding": [0, 8], "cornerRadius": 5, "fill": "$color.surface", "children": [
+                    {"id": "creation-input-copy", "type": "text", "content": "Follow up with Sarah on the Q3 roadmap", "fontFamily": "$font.body", "fontSize": 16, "fill": "$color.text"}
+                  ]},
+                  {"id": "creation-save", "type": "frame", "height": 30, "layout": "horizontal", "alignItems": "center", "padding": [0, 12], "cornerRadius": 6, "fill": "$color.brand", "children": [
+                    {"id": "creation-save-copy", "type": "text", "content": "Save", "fontFamily": "$font.body", "fontSize": 12, "fontWeight": "700", "fill": "#FFFFFF"}
+                  ]}
+                ]},
+                {"id": "creation-meta", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 7, "alignItems": "center", "padding": [0, 0, 0, 29], "children": [
+                  {"id": "creation-assignee", "type": "frame", "layout": "horizontal", "gap": 6, "alignItems": "center", "padding": [5, 9], "cornerRadius": 6, "fill": "$color.brandSoft", "children": [
+                    {"id": "creation-assignee-avatar", "type": "ellipse", "width": 18, "height": 18, "fill": "$color.brand"},
+                    {"id": "creation-assignee-copy", "type": "text", "content": "Sarah", "fontFamily": "$font.body", "fontSize": 12, "fontWeight": "600", "fill": "$color.text"}
+                  ]},
+                  {"id": "creation-due", "type": "frame", "layout": "horizontal", "gap": 6, "alignItems": "center", "padding": [5, 9], "cornerRadius": 6, "fill": "$color.hover", "children": [
+                    {"id": "creation-due-copy", "type": "text", "content": "◷  Fri, Aug 21", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"}
+                  ]},
+                  {"id": "creation-priority", "type": "frame", "layout": "horizontal", "gap": 6, "alignItems": "center", "padding": [5, 9], "cornerRadius": 6, "fill": "$color.hover", "children": [
+                    {"id": "creation-priority-dot", "type": "ellipse", "width": 7, "height": 7, "fill": "$color.warning"},
+                    {"id": "creation-priority-copy", "type": "text", "content": "High", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"}
+                  ]},
+                  {"id": "creation-tags", "type": "frame", "layout": "horizontal", "alignItems": "center", "padding": [5, 9], "cornerRadius": 6, "stroke": "$color.border", "strokeWidth": 1, "children": [
+                    {"id": "creation-tags-copy", "type": "text", "content": "+ Add tags", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"}
+                  ]}
+                ]},
+                {"id": "creation-help", "type": "text", "content": "Tab through details  ·  Enter saves and continues  ·  Esc cancels", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.muted"}
+              ]
+            },
+            {"id": "creation-note", "type": "note", "width": 650, "height": 80, "content": "Creation keeps the title and optional metadata in one spatial unit. The common path is one line; Tab reveals structure without turning the block into a wizard.", "fontFamily": "$font.body", "fontSize": 14, "lineHeight": 1.45}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "saved-page",
+      "name": "Saved task with anchored details",
+      "type": "frame",
+      "x": 1080,
+      "y": 0,
+      "width": 1024,
+      "height": 768,
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [54, 64],
+      "fill": "$color.surface",
+      "children": [
+        {"id": "saved-kicker", "type": "text", "content": "PROJECT · LAUNCH", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1.3, "fill": "$color.muted"},
+        {"id": "saved-heading", "type": "text", "content": "Q3 roadmap", "fontFamily": "$font.body", "fontSize": 30, "fontWeight": "700", "fill": "$color.text"},
+        {"id": "saved-stage", "type": "frame", "width": "fill_container", "height": 500, "layout": "none", "fill": "$color.surface", "children": [
+          {"id": "saved-row", "name": "Inline saved task", "type": "frame", "x": 0, "y": 18, "width": 650, "layout": "vertical", "gap": 5, "padding": [7, 8], "cornerRadius": 8, "fill": "$color.hover", "children": [
+            {"id": "saved-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "center", "children": [
+              {"id": "saved-status", "type": "rectangle", "width": 19, "height": 19, "cornerRadius": 5, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5},
+              {"id": "saved-copy", "type": "text", "content": "Follow up with Sarah on the Q3 roadmap", "fontFamily": "$font.body", "fontSize": 16, "fill": "$color.text"},
+              {"id": "saved-details-button", "type": "frame", "layout": "horizontal", "alignItems": "center", "padding": [4, 8], "cornerRadius": 5, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
+                {"id": "saved-details-copy", "type": "text", "content": "Details", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "600", "fill": "$color.muted"}
+              ]}
+            ]},
+            {"id": "saved-summary", "type": "frame", "layout": "horizontal", "gap": 12, "padding": [0, 0, 0, 29], "alignItems": "center", "children": [
+              {"id": "saved-priority", "type": "text", "content": "●  High", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.warning"},
+              {"id": "saved-due", "type": "text", "content": "◷  Fri, Aug 21", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"},
+              {"id": "saved-person", "type": "text", "content": "Sarah", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"},
+              {"id": "saved-tag", "type": "text", "content": "#roadmap", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.brand"}
+            ]}
+          ]},
+          {"id": "saved-popover", "name": "Task details editor", "type": "frame", "x": 350, "y": 92, "width": 430, "layout": "vertical", "gap": 16, "padding": 20, "cornerRadius": 12, "fill": "$color.raised", "stroke": "$color.border", "strokeWidth": 1, "effect": {"type": "shadow", "shadowType": "outer", "offset": {"x": 0, "y": 8}, "blur": 24, "spread": 0, "color": "#0000002A"}, "children": [
+            {"id": "saved-popover-head", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "alignItems": "center", "children": [
+              {"id": "saved-popover-title", "type": "text", "content": "Task details", "fontFamily": "$font.body", "fontSize": 17, "fontWeight": "700", "fill": "$color.text"},
+              {"id": "saved-popover-close", "type": "text", "content": "×", "fontFamily": "$font.body", "fontSize": 20, "fill": "$color.muted"}
+            ]},
+            {"id": "saved-popover-desc", "type": "text", "width": "fill_container", "textGrowth": "fixed-width", "content": "Coordinate the revised milestones before Tuesday’s planning session.", "fontFamily": "$font.body", "fontSize": 14, "lineHeight": 1.45, "fill": "$color.text"},
+            {"id": "saved-fields", "type": "frame", "width": "fill_container", "layout": "vertical", "gap": 10, "children": [
+              {"id": "saved-field-1", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "children": [
+                {"id": "saved-label-1", "type": "text", "content": "Status", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"},
+                {"id": "saved-value-1", "type": "text", "content": "To do  ▾", "fontFamily": "$font.body", "fontSize": 13, "fontWeight": "600", "fill": "$color.text"}
+              ]},
+              {"id": "saved-field-2", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "children": [
+                {"id": "saved-label-2", "type": "text", "content": "Assignee", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"},
+                {"id": "saved-value-2", "type": "text", "content": "Sarah  ▾", "fontFamily": "$font.body", "fontSize": 13, "fontWeight": "600", "fill": "$color.text"}
+              ]},
+              {"id": "saved-field-3", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "children": [
+                {"id": "saved-label-3", "type": "text", "content": "Due", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"},
+                {"id": "saved-value-3", "type": "text", "content": "Fri, Aug 21", "fontFamily": "$font.body", "fontSize": 13, "fontWeight": "600", "fill": "$color.text"}
+              ]},
+              {"id": "saved-field-4", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "children": [
+                {"id": "saved-label-4", "type": "text", "content": "Priority", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"},
+                {"id": "saved-value-4", "type": "text", "content": "●  High  ▾", "fontFamily": "$font.body", "fontSize": 13, "fontWeight": "600", "fill": "$color.warning"}
+              ]}
+            ]},
+            {"id": "saved-provenance", "type": "text", "content": "Created by Taylor · Aug 16", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.muted"}
+          ]}
+        ]}
+      ]
+    },
+    {
+      "id": "contexts-page",
+      "name": "Task density across contexts",
+      "type": "frame",
+      "x": 0,
+      "y": 830,
+      "width": 1400,
+      "height": 720,
+      "layout": "vertical",
+      "gap": 28,
+      "padding": 48,
+      "fill": "$color.floor",
+      "children": [
+        {"id": "contexts-title", "type": "text", "content": "One task grammar, four densities", "fontFamily": "$font.body", "fontSize": 28, "fontWeight": "700", "fill": "$color.text"},
+        {"id": "contexts-columns", "type": "frame", "width": "fill_container", "height": "fill_container", "layout": "horizontal", "gap": 24, "children": [
+          {"id": "contexts-left", "type": "frame", "width": 300, "height": "fill_container", "layout": "vertical", "gap": 16, "padding": 20, "cornerRadius": 12, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
+            {"id": "compact-title", "type": "text", "content": "COMPACT · SIDEBAR", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1, "fill": "$color.muted"},
+            {"id": "compact-row-1", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 8, "alignItems": "center", "padding": 8, "cornerRadius": 6, "fill": "$color.hover", "children": [
+              {"id": "compact-box-1", "type": "rectangle", "width": 16, "height": 16, "cornerRadius": 4, "stroke": "$color.brand", "strokeWidth": 1.5},
+              {"id": "compact-copy-1", "type": "text", "content": "Review roadmap", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"},
+              {"id": "compact-due-1", "type": "text", "content": "Fri", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.warning"}
+            ]},
+            {"id": "compact-row-2", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 8, "alignItems": "center", "padding": 8, "cornerRadius": 6, "children": [
+              {"id": "compact-box-2", "type": "rectangle", "width": 16, "height": 16, "cornerRadius": 4, "stroke": "$color.border", "strokeWidth": 1.5},
+              {"id": "compact-copy-2", "type": "text", "content": "Send meeting notes", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"}
+            ]},
+            {"id": "ref-title", "type": "text", "content": "REFERENCE", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1, "fill": "$color.muted"},
+            {"id": "ref-sentence", "type": "text", "width": "fill_container", "textGrowth": "fixed-width", "content": "The launch depends on  □ Review roadmap  before the planning call.", "fontFamily": "$font.body", "fontSize": 14, "lineHeight": 1.5, "fill": "$color.text"}
+          ]},
+          {"id": "contexts-table", "type": "frame", "width": 520, "height": "fill_container", "layout": "vertical", "gap": 0, "cornerRadius": 12, "clip": true, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
+            {"id": "table-label", "type": "text", "content": "TABLE · COLUMNS OWN METADATA", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1, "fill": "$color.muted", "x": 18, "y": 18},
+            {"id": "table-header", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 14, "padding": [14, 16], "fill": "$color.raised", "children": [
+              {"id": "table-head-task", "type": "text", "width": 230, "content": "Task", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "fill": "$color.muted"},
+              {"id": "table-head-assignee", "type": "text", "width": 95, "content": "Assignee", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "fill": "$color.muted"},
+              {"id": "table-head-due", "type": "text", "content": "Due", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "fill": "$color.muted"}
+            ]},
+            {"id": "table-row-1", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 14, "alignItems": "center", "padding": [14, 16], "stroke": "$color.border", "strokeWidth": {"bottom": 1}, "children": [
+              {"id": "table-task-1", "type": "text", "width": 230, "content": "□  Review roadmap", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"},
+              {"id": "table-person-1", "type": "text", "width": 95, "content": "Sarah", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"},
+              {"id": "table-due-1", "type": "text", "content": "Aug 21", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.warning"}
+            ]},
+            {"id": "table-row-2", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 14, "alignItems": "center", "padding": [14, 16], "children": [
+              {"id": "table-task-2", "type": "text", "width": 230, "content": "□  Send meeting notes", "fontFamily": "$font.body", "fontSize": 13, "fill": "$color.text"},
+              {"id": "table-person-2", "type": "text", "width": 95, "content": "Taylor", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"},
+              {"id": "table-due-2", "type": "text", "content": "Aug 24", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.text"}
+            ]}
+          ]},
+          {"id": "contexts-board", "type": "frame", "width": 420, "height": "fill_container", "layout": "vertical", "gap": 14, "padding": 18, "cornerRadius": 12, "fill": "$color.raised", "stroke": "$color.border", "strokeWidth": 1, "children": [
+            {"id": "board-title", "type": "text", "content": "BOARD · STATUS IS THE COLUMN", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "700", "letterSpacing": 1, "fill": "$color.muted"},
+            {"id": "board-column", "type": "frame", "width": "fill_container", "layout": "vertical", "gap": 10, "children": [
+              {"id": "board-column-title", "type": "text", "content": "IN PROGRESS  2", "fontFamily": "$font.body", "fontSize": 12, "fontWeight": "700", "fill": "$color.text"},
+              {"id": "board-card-1", "type": "frame", "width": "fill_container", "layout": "vertical", "gap": 12, "padding": 14, "cornerRadius": 9, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
+                {"id": "board-card-title-1", "type": "text", "width": "fill_container", "textGrowth": "fixed-width", "content": "Review Q3 roadmap with Sarah", "fontFamily": "$font.body", "fontSize": 14, "fontWeight": "600", "lineHeight": 1.35, "fill": "$color.text"},
+                {"id": "board-card-meta-1", "type": "frame", "width": "fill_container", "layout": "horizontal", "justifyContent": "space_between", "children": [
+                  {"id": "board-card-priority-1", "type": "text", "content": "●  High", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.warning"},
+                  {"id": "board-card-due-1", "type": "text", "content": "Aug 21 · Sarah", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.muted"}
+                ]}
+              ]},
+              {"id": "board-card-2", "type": "frame", "width": "fill_container", "layout": "vertical", "gap": 12, "padding": 14, "cornerRadius": 9, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
+                {"id": "board-card-title-2", "type": "text", "content": "Send meeting notes", "fontFamily": "$font.body", "fontSize": 14, "fontWeight": "600", "fill": "$color.text"},
+                {"id": "board-card-meta-2", "type": "text", "content": "Aug 24 · Taylor", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.muted"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  ]
+}

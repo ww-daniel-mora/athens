@@ -2,6 +2,7 @@
   "Views for Athens Tasks"
   (:require
     ["/components/Block/BlockFormInput" :refer [BlockFormInput]]
+    ["/components/Block/TaskSurface" :refer [TaskSurface]]
     ["/components/DnD/DndContext" :refer [DragAndDropContext]]
     ["/components/DnD/Droppable" :refer [Droppable]]
     ["/components/DnD/Sortable" :refer [Sortable]]
@@ -36,6 +37,7 @@
     [athens.reactive :as reactive]
     [athens.self-hosted.presence.views          :as presence]
     [athens.types.query.shared :as shared]
+    [athens.utils.in-flight :as in-flight]
     [clojure.string :refer []]
     [re-frame.core :as rf]
     [reagent.core :as r]))
@@ -84,6 +86,13 @@
 
 
 (defn update-card-container
+  "Dragging a card can change its swimlane (:task/assignee), its column
+  (:task/status), or both at once (a diagonal drag). Both changes are one
+  :task/move-card semantic event built from one db snapshot, so no observer
+  can see a card in a half-moved state and no caller has to infer ordering
+  from render timing. Rapid moves for the same card are serialized and
+  coalesced to the latest destination; they cannot interleave or silently
+  discard the user's final drag."
   [id active-container-context over-container-context]
   (let [{active-swimlane-id :swimlane-id active-column-id :column-id} active-container-context
         {over-swimlane-id :swimlane-id over-column-id :column-id} over-container-context
@@ -91,19 +100,36 @@
         diff-swimlane? (not= active-swimlane-id over-swimlane-id)
         nil-swimlane?  (= over-swimlane-id "None")
         nil-column?    (= over-column-id "None")
-        new-column     (str "((" over-column-id "))")]
-    (when diff-swimlane?
-      (rf/dispatch [:graph/update-in [:block/uid id] [":task/assignee"]
-                    (fn [db prop-uid]
-                      [(if nil-swimlane?
-                         (graph-ops/build-block-remove-op db prop-uid)
-                         (graph-ops/build-block-save-op db prop-uid over-swimlane-id))])]))
-    (when diff-column?
-      (rf/dispatch [:graph/update-in [:block/uid id] [":task/status"]
-                    (fn [db prop-uid]
-                      [(if nil-column?
-                         (graph-ops/build-block-remove-op db prop-uid)
-                         (graph-ops/build-block-save-op db prop-uid new-column))])]))))
+        new-column     (str "((" over-column-id "))")
+        updates        (cond-> []
+                         diff-swimlane?
+                         (conj [[:block/uid id] [":task/assignee"]
+                                (fn [db prop-uid]
+                                  [(if nil-swimlane?
+                                     (graph-ops/build-block-remove-op db prop-uid)
+                                     (graph-ops/build-block-save-op db prop-uid over-swimlane-id))])])
+                         diff-column?
+                         (conj [[:block/uid id] [":task/status"]
+                                (fn [db prop-uid]
+                                  [(if nil-column?
+                                     (graph-ops/build-block-remove-op db prop-uid)
+                                     (graph-ops/build-block-save-op db prop-uid new-column))])]))]
+    (when (seq updates)
+      (let [operation-id [:task-move id]]
+        (in-flight/run-or-queue-latest!
+          operation-id
+          (fn []
+            (let [complete [[:in-flight/complete operation-id]]]
+              (rf/dispatch
+                [:graph/transact
+                 :task/move-card
+                 (fn [db]
+                   (mapcat (fn [[eid ks f]]
+                             (let [[prop-uid path-ops] (graph-ops/build-path db eid ks)]
+                               (concat path-ops (f db prop-uid))))
+                           updates))
+                 {:on-success complete
+                  :on-failure complete}]))))))))
 
 
 (defn- find-container-id
@@ -151,7 +177,9 @@
      [:> KanbanCard {:isOver over?}
       [:> VStack {:gap   0
                   :align "stretch"}
-       [:> ModalInput {:autoFocus true}
+       [:> TaskSurface {:density "board"
+                        :title (r/as-element
+                                 [:> ModalInput {:autoFocus true}
         [:> ModalInputTrigger
          ;; TODO show something if empty title
          [:> Text {:fontWeight    "medium"
@@ -162,13 +190,13 @@
                              :isMultiline true
                              :onPointerDown #(.stopPropagation %)}
           [shared/title-editor uid title]
-          [presence/inline-presence-el uid]]]]
-       [:> HStack {:justifyContent "space-between"
+          [presence/inline-presence-el uid]]]])
+                        :metadata (r/as-element
+                                    [:<> (when priority-value [:> Text priority-value])
+                                     (when assignee-value [:> Text assignee-value])])}]
+       [:> HStack {:justifyContent "flex-end"
                    :fontSize       "sm"
                    :color          "foreground.secondary"}
-        [:> HStack
-         [:> Text assignee-value]
-         [:> Text priority-value]]
         [:> ButtonGroup {:justifyContent "space-between"
                          :size           "xs"
                          :variant        "ghost"

@@ -9,15 +9,28 @@
     [athens.common.utils                        :as common.utils]
     [athens.db                                  :as db]
     [athens.types.tasks.shared                  :as shared]
+    [athens.utils.in-flight                     :as in-flight]
     [clojure.string                             :as str]
     [re-frame.core :as rf]))
 
 
+(defn- enum-ref-update
+  "A [eid ks f] :graph/update-in triple (not a dispatch) pointing task-uid's
+  prop-name at uid, formatted as the \"((uid))\" block-ref string every
+  enum property (:task/status, :task/priority) uses. Returned rather than
+  dispatched so a caller can compose it into either an atomic transaction
+  or a genuinely dependent sequence; set-enum-ref! below is the plain
+  single-write case."
+  [task-uid prop-name uid]
+  [[:block/uid task-uid] [prop-name]
+   (fn [db block-uid]
+     [(graph-ops/build-block-save-op db block-uid (str "((" uid "))"))])])
+
+
 (defn- set-enum-ref!
   [task-uid prop-name uid]
-  (rf/dispatch [:graph/update-in [:block/uid task-uid] [prop-name]
-                (fn [db block-uid]
-                  [(graph-ops/build-block-save-op db block-uid (str "((" uid "))"))])]))
+  (let [[eid ks f] (enum-ref-update task-uid prop-name uid)]
+    (rf/dispatch [:graph/update-in eid ks f])))
 
 
 (defn update-task-status
@@ -71,37 +84,36 @@
   (= "[[athens/task]]" (common-db/get-entity-type db [:block/uid uid])))
 
 
-;; already-a-task? alone isn't enough to guard convert-block-to-task! - it
-;; reads @db/dsdb, but every write below goes through rf/dispatch, which is
-;; ASYNC (queued, not applied within the same call). Confirmed live: a
-;; second call for the same uid, arriving before the first call's writes
-;; have actually processed, still sees "not a task yet" and proceeds
-;; anyway, producing conflicting property children at the same position -
-;; corrupts the block badly enough that a later queued op targeting it
-;; fails outright ("Location uid does not exist"). This set is a plain,
-;; synchronous flag - conj'd the instant convert-block-to-task! is called,
-;; with no dependency on any dispatch having processed yet, closing
-;; exactly the gap already-a-task? can't see. Never removed from: once a
-;; uid is really converted, already-a-task? takes over as the permanent,
-;; correct guard, so there's nothing to clean up (and removing early would
-;; just reopen the same race).
-(defonce ^:private converting-uids (atom #{}))
+(defn- task-property-uid
+  [db task-uid prop-name]
+  (or (-> (common-db/get-block-document db [:block/uid task-uid])
+          :block/properties (get prop-name) :block/uid)
+      (common.utils/gen-block-uid)))
 
 
-(defn conversion-in-progress?
-  [uid]
-  (contains? @converting-uids uid))
+(defn- save-property-ops
+  [db task-uid prop-name prop-uid value]
+  (cond-> []
+    (not (common-db/block-exists? db [:block/uid prop-uid]))
+    (conj (graph-ops/build-block-new-op
+            db prop-uid {:block/uid task-uid :relation {:page/title prop-name}}))
+    true
+    (conj (graph-ops/build-block-save-op db prop-uid value))))
 
 
 (defn convert-block-to-task!
   "Turns any block into a real [[athens/task]] entity in place. No-ops if
-  the block already is one, or is already being converted (see
-  conversion-in-progress? above) - confirmed live this matters, not just
-  theoretical: finish!'s own deferred (setTimeout) refocus after
-  submitting a task (view.cljs) can lose a race against fast follow-up
-  typing (a real user typing quickly, or a second /task before that
-  timeout fires) - the *next* /task then lands on the SAME, already-
-  converted task's own title instead of a fresh block.
+  the block already is one, or the same input transition is already in
+  progress (athens.utils.in-flight/reserve!). The reservation establishes
+  one owner before any re-frame work begins; the conversion itself is one
+  atomic event applied synchronously at the DOM input boundary. Therefore
+  the function cannot return while the obsolete plain-block editor is still
+  the authoritative target for the user's next keystroke.
+
+  All properties and the source-string cleanup are consequences of one
+  :task/convert semantic event. They become visible atomically and expose
+  one success/failure boundary; callers never have to infer completion from
+  render timing or coordinate several fire-and-forget writes.
 
   Strips a
   legacy {{[[TODO]]}}/{{[[DONE]]}} marker from the block's own string if
@@ -112,9 +124,8 @@
   assignee-ref is an already-formatted \"[[@DisplayName]]\" string (see
   self-assignee-ref above), or nil to leave the task unassigned.
 
-  Shared by the \"Convert to Task\" menu item, the /task slash command, and
-  the one-time legacy-content migration (athens.types.tasks.migrate) - one
-  implementation, so none of the three can drift on what \"convert\" means.
+  Shared by the \"Convert to Task\" menu item and the /task slash command, so
+  both entry points have one definition of what \"convert\" means.
 
   Also blanks the block's own :block/string once the title is safely
   copied into :task/title. Without this, a converted block ends up with
@@ -126,24 +137,43 @@
   own string - so a converted TODO whose string still held the raw
   {{[[TODO]]}} markup rendered as a second, old-style checkbox, layering
   exactly the two-UIs-at-once state this whole redesign exists to remove."
-  [{:block/keys [uid string]} assignee-ref]
-  (when (and (not (already-a-task? @db/dsdb uid))
-             (not (conversion-in-progress? uid)))
-    (swap! converting-uids conj uid)
-    (let [{:keys [title status]} (shared/strip-todo-markup (or string ""))]
-      (rf/dispatch [:graph/update-in [:block/uid uid] [":entity/type"]
-                    (fn [db entity-type-uid]
-                      [(graph-ops/build-block-save-op db entity-type-uid "[[athens/task]]")])])
-      (rf/dispatch [:graph/update-in [:block/uid uid] [":task/title"]
-                    (fn [db task-title-uid]
-                      [(graph-ops/build-block-save-op db task-title-uid title)])])
-      (update-task-status uid status)
-      (when assignee-ref
-        (rf/dispatch [:graph/update-in [:block/uid uid] [":task/assignee"]
-                      (fn [db assignee-uid]
-                        [(graph-ops/build-block-save-op db assignee-uid assignee-ref)])]))
-      (when-not (str/blank? string)
-        (rf/dispatch [:block/save {:uid uid :string ""}])))))
+  ([block assignee-ref]
+   (convert-block-to-task! block assignee-ref []))
+  ([{:block/keys [uid string]} assignee-ref on-success]
+   (let [snapshot @db/dsdb]
+    (when (and (not (already-a-task? snapshot uid))
+              (in-flight/reserve! [:task-convert uid]))
+     (let [{:keys [title status]} (shared/strip-todo-markup (or string ""))
+           status-uid             (shared/find-status-uid status)
+           entity-type-prop-uid   (task-property-uid snapshot uid ":entity/type")
+           title-prop-uid         (task-property-uid snapshot uid ":task/title")
+           status-prop-uid        (task-property-uid snapshot uid ":task/status")
+           assignee-prop-uid      (when assignee-ref (task-property-uid snapshot uid ":task/assignee"))
+           ops                    (cond-> (into [] cat [(save-property-ops snapshot uid ":entity/type" entity-type-prop-uid "[[athens/task]]")
+                                                        (save-property-ops snapshot uid ":task/title" title-prop-uid title)
+                                                        (save-property-ops snapshot uid ":task/status" status-prop-uid (str "((" status-uid "))"))])
+                                    assignee-ref (into (save-property-ops snapshot uid ":task/assignee" assignee-prop-uid assignee-ref))
+                                    (not (str/blank? string)) (conj (graph-ops/build-block-save-op snapshot uid "")))
+           event                  (->> ops
+                                       (composite-ops/make-consequence-op {:op/type :task/convert})
+                                       common-events/build-atomic-event)]
+       ;; Conversion is an input-mode transition: apply its single atomic
+       ;; optimistic event before returning to the browser event loop so the
+       ;; next keystroke cannot land in the obsolete plain-block editor.
+       (rf/dispatch-sync [:resolve-transact-forward event])
+       (if (already-a-task? @db/dsdb uid)
+         (do
+           ;; The optimistic graph is now the input authority. Transport is
+           ;; ordered and retried separately; do not make browser ownership
+           ;; wait for a server echo.
+           (in-flight/release! [:task-convert uid])
+           (doseq [success-event on-success]
+             (rf/dispatch success-event))
+           title-prop-uid)
+         (do
+           (in-flight/release! [:task-convert uid])
+           (rf/dispatch [:tasks.creation/conversion-failed! uid])
+           nil)))))))
 
 
 (defn delete-task-via-backspace!
@@ -160,19 +190,22 @@
   neighbors, then couldn't delete the next one over. This checks *real*
   children only (common-db/get-children-uids) and does the deletion
   directly rather than trying to patch that shared guard, which plenty of
-  other call sites still legitimately rely on folding properties in."
+  other call sites still legitimately rely on folding properties in. Task
+  deletion is an input-mode transition, so its optimistic event and next
+  editing owner are applied synchronously before the Backspace handler
+  returns; the native event cannot keep targeting a removed title editor."
   [task-uid title-value]
   (when (str/blank? title-value)
     (let [db            @db/dsdb
           real-children (common-db/get-children-uids db [:block/uid task-uid])]
       (when (empty? real-children)
         (let [prev-uid (db/prev-block-uid task-uid)]
-          (rf/dispatch [:resolve-transact-forward
-                        (->> [(graph-ops/build-block-remove-op db task-uid)]
-                             (composite-ops/make-consequence-op {:op/type :task/backspace-delete})
-                             common-events/build-atomic-event)])
+          (rf/dispatch-sync [:resolve-transact-forward
+                             (->> [(graph-ops/build-block-remove-op db task-uid)]
+                                  (composite-ops/make-consequence-op {:op/type :task/backspace-delete})
+                                  common-events/build-atomic-event)])
           (when prev-uid
-            (rf/dispatch [:editing/uid prev-uid])))))))
+            (rf/dispatch-sync [:editing/uid prev-uid])))))))
 
 
 (defn create-sibling-after-task!
@@ -184,16 +217,18 @@
   has-children? check uses common-db/sorted-prop+children-uids, which
   folds a task's *property* children in, so it always looks like the task
   \"has children\" and creates a new child instead - confirmed live.
-  Builds the plain create-sibling op directly (the same one :enter/new-block
-  builds for the ordinary case), skipping that check entirely."
-  [task-uid]
-  (let [new-uid (common.utils/gen-block-uid)
-        op      (atomic-graph-ops/make-block-new-op new-uid {:block/uid task-uid :relation :after})]
-    (rf/dispatch [:resolve-transact-forward
-                  (->> [op]
-                       (composite-ops/make-consequence-op {:op/type :task/enter-sibling})
-                       common-events/build-atomic-event)])
-    (rf/dispatch [:editing/uid new-uid])))
+  The current title save and sibling creation are consequences of one event;
+  the new sibling becomes editing owner before this DOM key handler returns."
+  [task-uid title-uid title-value]
+  (let [snapshot @db/dsdb
+        new-uid  (common.utils/gen-block-uid)
+        ops      [(graph-ops/build-block-save-op snapshot title-uid title-value)
+                  (atomic-graph-ops/make-block-new-op new-uid {:block/uid task-uid :relation :after})]
+        event    (->> ops
+                      (composite-ops/make-consequence-op {:op/type :task/enter-sibling})
+                      common-events/build-atomic-event)]
+    (rf/dispatch-sync [:resolve-transact-forward event])
+    (rf/dispatch-sync [:editing/uid new-uid])))
 
 
 (defn cancel-task-creation!
@@ -219,24 +254,24 @@
                          common-events/build-atomic-event)]))))
 
 
-(defn- mark-tag-page!
-  "Marks tag's own page as a real [[athens/tag]] entity, the same
-  :entity/type convention convert-block-to-task! uses for tasks - except
-  rooted at the page itself ([:node/title tag]) rather than a block uid.
-  graph-ops/build-path (via its private new-prop) already auto-creates a
-  nonexistent page the same way it does for :task/priority's own
-  [:node/title \":task/priority\"] root (confirmed by reading new-prop: for
-  a [:node/title v] lookup with no existing entity, it falls back to
-  {:page/title v} as the new property block's position, which
-  build-block-new-op creates the page for) - so this is safe to call
-  whether tag's page already exists or not, and idempotent to re-call on an
-  already-marked page (build-block-save-op just rewrites the same value).
-  This is what lets find-all-known-tags query real tag pages directly
-  instead of scanning every task's tag usage."
+(defn- mark-tag-page-update
+  "A [eid ks f] :graph/update-in triple (not a dispatch) marking tag's own
+  page as a real [[athens/tag]] entity, the same :entity/type convention
+  convert-block-to-task! uses for tasks - except rooted at the page itself
+  ([:node/title tag]) rather than a block uid. graph-ops/build-path (via
+  its private new-prop) already auto-creates a nonexistent page the same
+  way it does for :task/priority's own [:node/title \":task/priority\"]
+  root (confirmed by reading new-prop: for a [:node/title v] lookup with no
+  existing entity, it falls back to {:page/title v} as the new property
+  block's position, which build-block-new-op creates the page for) - so
+  this is safe whether tag's page already exists or not, and idempotent to
+  re-run against an already-marked page (build-block-save-op just rewrites
+  the same value). This is what lets find-all-known-tags query real tag
+  pages directly instead of scanning every task's tag usage."
   [tag]
-  (rf/dispatch [:graph/update-in [:node/title tag] [":entity/type"]
-                (fn [db entity-type-uid]
-                  [(graph-ops/build-block-save-op db entity-type-uid "[[athens/tag]]")])]))
+  [[:node/title tag] [":entity/type"]
+   (fn [db entity-type-uid]
+     [(graph-ops/build-block-save-op db entity-type-uid "[[athens/tag]]")])])
 
 
 (defn update-task-tags
@@ -265,30 +300,40 @@
   tag becomes a real page automatically, with genuine Linked References
   back to every task that tags it, the same as any other [[link]].
 
-  mark-tag-page! is dispatched per tag before the :task/tags write itself -
-  re-frame processes dispatched events strictly in order, each reading
-  @db/dsdb fresh when it actually runs (not when dispatch was called), so
-  by the time the :task/tags write's own page-creation diff
-  (build-block-save-op) runs, every tag page already exists and it's a
-  no-op there, avoiding a duplicate :page/new race."
+  Every mark-tag-page-update is sequenced (:graph/update-in-seq,
+  athens.events) strictly before the :task/tags write itself, each only
+  starting once the previous has actually landed - by the time the
+  :task/tags write's own page-creation diff (build-block-save-op) runs,
+  every tag page genuinely exists already and it's a no-op there, avoiding
+  a duplicate :page/new race.
+
+  Repeatable writes use athens.utils.in-flight/run-or-queue-latest!: one
+  sequence owns [:task-tags task-uid] at a time, and edits arriving while it
+  runs coalesce to the newest complete tag set. Thus remove/create operations
+  cannot interleave and valid rapid input is never silently discarded."
   [task-uid new-tags]
   (let [clean-tags (->> new-tags
                         (map #(str/replace % "," ""))
                         (map str/trim)
                         (remove str/blank?)
                         distinct
-                        vec)]
-    (doseq [tag clean-tags]
-      (mark-tag-page! tag))
-    (rf/dispatch [:graph/update-in [:block/uid task-uid] [":task/tags"]
-                  (fn [db tags-uid]
-                    (let [existing-uids (->> (common-db/get-block-document db [:block/uid tags-uid])
-                                             :block/children
-                                             (mapv :block/uid))
-                          remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
-                          create-ops    (when (seq clean-tags)
-                                          (bfs/internal-representation->atomic-ops
-                                            db
-                                            (mapv (fn [tag] {:block/string (str "[[" tag "]]") :block/uid (common.utils/gen-block-uid)}) clean-tags)
-                                            {:block/uid tags-uid :relation :last}))]
-                      (vec (concat remove-ops create-ops))))])))
+                        vec)
+        operation-id [:task-tags task-uid]]
+    (in-flight/run-or-queue-latest!
+      operation-id
+      (fn []
+        (let [tags-update [[:block/uid task-uid] [":task/tags"]
+                       (fn [db tags-uid]
+                         (let [existing-uids (->> (common-db/get-block-document db [:block/uid tags-uid])
+                                                  :block/children
+                                                  (mapv :block/uid))
+                               remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
+                               create-ops    (when (seq clean-tags)
+                                               (bfs/internal-representation->atomic-ops
+                                                 db
+                                                 (mapv (fn [tag] {:block/string (str "[[" tag "]]") :block/uid (common.utils/gen-block-uid)}) clean-tags)
+                                                 {:block/uid tags-uid :relation :last}))]
+                           (vec (concat remove-ops create-ops))))]
+              updates  (conj (mapv mark-tag-page-update clean-tags) tags-update)
+              complete [[:in-flight/complete operation-id]]]
+          (rf/dispatch [:graph/update-in-seq updates complete complete]))))))

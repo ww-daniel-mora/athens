@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useToken } from '@chakra-ui/react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 export interface TaskCreationFieldProps {
   // Whether this is the currently-active step in the /task madlibs
@@ -57,6 +57,7 @@ export interface TaskCreationFieldProps {
 // border when inactive so toggling active doesn't shift layout.
 export const TaskCreationField = (props: TaskCreationFieldProps) => {
   const { active, wide, id, children } = props;
+  const reduceMotion = useReducedMotion();
   const [brand] = useToken('colors', ['brand']);
   const [surfaceBg] = useToken('colors', ['interaction.surface']);
   const [radiusSm] = useToken('radii', ['sm']);
@@ -65,9 +66,9 @@ export const TaskCreationField = (props: TaskCreationFieldProps) => {
   return (
     <motion.div
       id={id}
-      initial={{ opacity: 0, x: -6 }}
+      initial={reduceMotion ? false : { opacity: 0, x: -6 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.15 }}
+      transition={{ duration: reduceMotion ? 0 : 0.15 }}
       style={{
         flex: wide ? '0 1 auto' : 'initial',
         minWidth: wide ? '8em' : 'auto',

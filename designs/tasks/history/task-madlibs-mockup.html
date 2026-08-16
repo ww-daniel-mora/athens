@@ -1,0 +1,485 @@
+<title>Task Madlibs</title>
+<style>
+  :root {
+    --bg-floor: #F6F6F6;
+    --bg-basement: #ffffff;
+    --bg-upper: #fbfbfb;
+    --bg-attic: #ffffff;
+    --fg-primary: hsla(0,0%,0%,0.87);
+    --fg-secondary: hsla(0,0%,0%,0.57);
+    --fg-tertiary: hsla(0,0%,0%,0.2);
+    --sep-divider: #00000022;
+    --sep-border: #00000033;
+    --accent: #0071DB;
+    --accent-soft: #0071DB1a;
+    --accent-soft-strong: #0071DB33;
+    --highlight: #F9A132;
+    --highlight-soft: #F9A13222;
+    --int-surface: hsla(0,0%,0%,0.04);
+    --int-surface-hover: hsla(0,0%,0%,0.08);
+    --success: #4CBB17;
+    --shadow-menu: 0 0.25rem 1rem #00000022;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg-floor: #1A1A1A;
+      --bg-basement: #141414;
+      --bg-upper: #222222;
+      --bg-attic: #333333;
+      --fg-primary: hsla(0,0%,100%,0.83);
+      --fg-secondary: hsla(0,0%,100%,0.5);
+      --fg-tertiary: hsla(0,0%,100%,0.2);
+      --sep-divider: #ffffff11;
+      --sep-border: #ffffff22;
+      --accent: #498eda;
+      --accent-soft: #498eda22;
+      --accent-soft-strong: #498eda3d;
+      --highlight: #FBBE63;
+      --highlight-soft: #FBBE6322;
+      --int-surface: hsla(0,0%,100%,0.04);
+      --int-surface-hover: hsla(0,0%,100%,0.08);
+      --success: #498eda;
+      --shadow-menu: 0 0.25rem 1rem #00000088;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg-floor: #1A1A1A;
+    --bg-basement: #141414;
+    --bg-upper: #222222;
+    --bg-attic: #333333;
+    --fg-primary: hsla(0,0%,100%,0.83);
+    --fg-secondary: hsla(0,0%,100%,0.5);
+    --fg-tertiary: hsla(0,0%,100%,0.2);
+    --sep-divider: #ffffff11;
+    --sep-border: #ffffff22;
+    --accent: #498eda;
+    --accent-soft: #498eda22;
+    --accent-soft-strong: #498eda3d;
+    --highlight: #FBBE63;
+    --highlight-soft: #FBBE6322;
+    --int-surface: hsla(0,0%,100%,0.04);
+    --int-surface-hover: hsla(0,0%,100%,0.08);
+    --success: #498eda;
+    --shadow-menu: 0 0.25rem 1rem #00000088;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg-floor);
+    color: var(--fg-primary);
+    font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    margin: 0;
+    padding: 2.5rem 1.25rem 5rem;
+  }
+  .page {
+    max-width: 700px;
+    margin: 0 auto;
+  }
+
+  /* ---- header ---- */
+  header h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0 0 0.35rem;
+    letter-spacing: -0.01em;
+  }
+  header p {
+    color: var(--fg-secondary);
+    font-size: 0.9rem;
+    margin: 0 0 1.25rem;
+    max-width: 56ch;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .legend .item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--bg-upper);
+    border: 1px solid var(--sep-divider);
+    border-radius: 999px;
+    padding: 0.3rem 0.7rem 0.3rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--fg-secondary);
+  }
+  kbd {
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: var(--int-surface-hover);
+    border: 1px solid var(--sep-border);
+    border-radius: 4px;
+    padding: 0.08rem 0.4rem;
+    color: var(--fg-primary);
+  }
+
+  /* ---- flow ---- */
+  .flow {
+    display: flex;
+    flex-direction: column;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 2.25rem 1fr;
+    column-gap: 0.85rem;
+  }
+  .step .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .step .num {
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--bg-upper);
+    border: 1px solid var(--sep-border);
+    color: var(--fg-secondary);
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .step.active .num {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .step .line {
+    width: 1.5px;
+    flex: 1;
+    background: var(--sep-border);
+    margin: 0.15rem 0;
+  }
+  .step:last-of-type .line { display: none; }
+
+  .step-body {
+    padding-bottom: 1.6rem;
+  }
+  .step-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-tertiary);
+    margin: 0.15rem 0 0.55rem;
+  }
+
+  /* ---- the block row mockup ---- */
+  .block-row {
+    background: var(--bg-upper);
+    border: 1px solid var(--sep-divider);
+    border-radius: 8px;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .bullet {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--fg-tertiary);
+    margin-top: 0.55rem;
+    flex: none;
+  }
+  .row-content {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 1.6rem;
+  }
+  .checkbox {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1.5px solid var(--sep-border);
+    flex: none;
+    margin-right: 0.15rem;
+  }
+  .field {
+    font-size: 0.9rem;
+    padding: 0.05rem 0.3rem;
+    border-radius: 4px;
+  }
+  .field.committed { color: var(--fg-primary); }
+  .field.ghost { color: var(--fg-tertiary); }
+  .field.active {
+    outline: 1.5px dashed var(--accent);
+    outline-offset: 2px;
+    background: var(--accent-soft);
+    color: var(--fg-primary);
+    border-right: 1.5px solid var(--accent);
+    animation: blink-caret 1s step-end infinite;
+  }
+  @keyframes blink-caret { 50% { border-right-color: transparent; } }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--int-surface);
+    border: 1px solid var(--sep-divider);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    font-size: 0.75rem;
+    color: var(--fg-secondary);
+    white-space: nowrap;
+  }
+  .pill .avatar {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--highlight);
+    color: #000;
+    font-size: 0.55rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .pill.dashed {
+    border-style: dashed;
+    color: var(--fg-tertiary);
+  }
+
+  .caption {
+    font-size: 0.8rem;
+    color: var(--fg-secondary);
+    margin-top: 0.55rem;
+    padding-left: 0.1rem;
+  }
+  .caption b { color: var(--fg-primary); font-weight: 600; }
+
+  /* slash menu */
+  .slash-menu {
+    margin-top: 0.4rem;
+    background: var(--bg-attic);
+    border: 1px solid var(--sep-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-menu);
+    padding: 0.3rem;
+    max-width: 220px;
+  }
+  .slash-menu .opt {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    color: var(--fg-secondary);
+  }
+  .slash-menu .opt.sel {
+    background: var(--accent-soft-strong);
+    color: var(--fg-primary);
+  }
+  .slash-menu .opt .ico {
+    width: 16px; height: 16px;
+    border-radius: 4px;
+    background: var(--int-surface-hover);
+    flex: none;
+  }
+
+  /* branch card (early-submit demo) */
+  .branch {
+    margin-top: 0.75rem;
+    margin-left: 0.5rem;
+    padding-left: 0.9rem;
+    border-left: 1.5px dashed var(--sep-border);
+  }
+  .branch-label {
+    font-size: 0.72rem;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .branch .block-row { background: var(--bg-basement); }
+
+  /* result frame */
+  .result .block-row {
+    border: 1.5px solid var(--accent);
+    background: var(--bg-basement);
+  }
+
+  /* defaults table */
+  .defaults {
+    margin-top: 2.75rem;
+    border-top: 1px solid var(--sep-divider);
+    padding-top: 1.5rem;
+  }
+  .defaults h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--fg-tertiary);
+    margin: 0 0 0.85rem;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--sep-divider); }
+  th { color: var(--fg-tertiary); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  td:first-child, th:first-child { padding-left: 0; }
+  td.field-name { color: var(--fg-primary); font-weight: 600; }
+  td.default-val { color: var(--fg-secondary); }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Task Madlibs</h1>
+    <p>Proposed replacement for the buried right-click "Convert to Task" menu: type <b style="color:var(--fg-primary)">/task</b> inline, fill fields left-to-right, submit whenever. No popover, no modal — the block itself is the form.</p>
+    <div class="legend">
+      <span class="item"><kbd>Tab</kbd> next field</span>
+      <span class="item"><kbd>Enter</kbd> save now, defaults fill the rest</span>
+      <span class="item"><kbd>Esc</kbd> cancel back to plain text</span>
+    </div>
+  </header>
+
+  <div class="flow">
+
+    <!-- Step 1: trigger -->
+    <div class="step">
+      <div class="rail"><div class="num">1</div><div class="line"></div></div>
+      <div class="step-body">
+        <div class="step-label">Trigger</div>
+        <div class="block-row">
+          <div class="bullet"></div>
+          <div class="row-content">
+            <span class="field active">/task</span>
+          </div>
+        </div>
+        <div class="slash-menu">
+          <div class="opt sel"><div class="ico"></div> Task — create inline</div>
+        </div>
+        <div class="caption">Same slash-command surface as <b>/page</b>, <b>/query</b>, etc. — not a new hidden mechanism.</div>
+      </div>
+    </div>
+
+    <!-- Step 2: title -->
+    <div class="step active">
+      <div class="rail"><div class="num">2</div><div class="line"></div></div>
+      <div class="step-body">
+        <div class="step-label">Title</div>
+        <div class="block-row">
+          <div class="row-content">
+            <div class="checkbox"></div>
+            <span class="field active">Follow up with Sarah on Q3 roadmap</span>
+          </div>
+        </div>
+        <div class="caption"><b>/task</b> is replaced by the checkbox. Everything typed next <i>is</i> the title — the block's own text, nothing separate to keep in sync.</div>
+
+        <div class="branch">
+          <div class="branch-label">⏎ if Enter is hit right here</div>
+          <div class="block-row">
+            <div class="row-content">
+              <div class="checkbox"></div>
+              <span class="field committed">Follow up with Sarah on Q3 roadmap</span>
+              <span class="pill dashed"><span class="avatar">D</span> You</span>
+              <span class="pill dashed">No due date</span>
+            </div>
+          </div>
+          <div class="caption">Saved immediately. Title is the only required field — this is the full "todo" case.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: assignee -->
+    <div class="step active">
+      <div class="rail"><div class="num">3</div><div class="line"></div></div>
+      <div class="step-body">
+        <div class="step-label">Assignee &nbsp;<kbd>Tab</kbd></div>
+        <div class="block-row">
+          <div class="row-content">
+            <div class="checkbox"></div>
+            <span class="field committed">Follow up with Sarah on Q3 roadmap</span>
+            <span class="field active">@daniel</span>
+          </div>
+        </div>
+        <div class="caption">Starts prefilled with <b>@you</b> — typing replaces it. Autocompletes against real users, same as the existing assignee picker.</div>
+      </div>
+    </div>
+
+    <!-- Step 4: due date -->
+    <div class="step active">
+      <div class="rail"><div class="num">4</div><div class="line"></div></div>
+      <div class="step-body">
+        <div class="step-label">Due date &nbsp;<kbd>Tab</kbd></div>
+        <div class="block-row">
+          <div class="row-content">
+            <div class="checkbox"></div>
+            <span class="field committed">Follow up with Sarah on Q3 roadmap</span>
+            <span class="pill"><span class="avatar">D</span> @daniel</span>
+            <span class="field active">Fri, Aug 21</span>
+          </div>
+        </div>
+        <div class="caption">Quick-pick chips (Today / Tomorrow / Next week) plus free typing — the real date-picker, inline instead of in a popover.</div>
+      </div>
+    </div>
+
+    <!-- Step 5: labels -->
+    <div class="step active">
+      <div class="rail"><div class="num">5</div><div class="line"></div></div>
+      <div class="step-body">
+        <div class="step-label">Labels &nbsp;<kbd>Tab</kbd></div>
+        <div class="block-row">
+          <div class="row-content">
+            <div class="checkbox"></div>
+            <span class="field committed">Follow up with Sarah on Q3 roadmap</span>
+            <span class="pill"><span class="avatar">D</span> @daniel</span>
+            <span class="pill">Fri, Aug 21</span>
+            <span class="field active">roadmap</span>
+          </div>
+        </div>
+        <div class="caption">Last stop. <kbd>Enter</kbd> here saves with everything filled in.</div>
+      </div>
+    </div>
+
+    <!-- Step 6: result -->
+    <div class="step result">
+      <div class="rail"><div class="num">✓</div></div>
+      <div class="step-body">
+        <div class="step-label">Saved</div>
+        <div class="block-row">
+          <div class="row-content">
+            <div class="checkbox"></div>
+            <span class="field committed">Follow up with Sarah on Q3 roadmap</span>
+            <span class="pill"><span class="avatar">D</span> @daniel</span>
+            <span class="pill">Fri, Aug 21</span>
+            <span class="pill">roadmap</span>
+          </div>
+        </div>
+        <div class="caption">A normal outline block now — click any pill to edit later, click the checkbox to mark done. Because it's a real task underneath, it also shows up in "Assigned to Me" and any Kanban board grouped by status.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="defaults">
+    <h2>Fields &amp; defaults</h2>
+    <table>
+      <thead>
+        <tr><th>Field</th><th>Required</th><th>Default if skipped</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="field-name">Title</td><td>Yes — everything after <kbd>/task</kbd></td><td class="default-val">—</td></tr>
+        <tr><td class="field-name">Assignee</td><td>No</td><td class="default-val">Self</td></tr>
+        <tr><td class="field-name">Due date</td><td>No</td><td class="default-val">None</td></tr>
+        <tr><td class="field-name">Labels</td><td>No</td><td class="default-val">None</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+

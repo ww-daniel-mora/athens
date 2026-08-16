@@ -71,10 +71,13 @@
   [:> TextareaAutosize
    (-> props
        (set/rename-keys {:on-change      :onChange
-                          :on-paste       :onPaste
+                         :on-focus       :onFocus
+                         :on-paste       :onPaste
                           :on-key-down    :onKeyDown
                           :on-blur        :onBlur
                           :on-click       :onClick
                           :on-mouse-enter :onMouseEnter
-                          :on-mouse-down  :onMouseDown})
+                         :on-mouse-down  :onMouseDown
+                         :auto-focus     :autoFocus
+                         :default-value  :defaultValue})
        (assoc :ref (fn [el] (register-ref! id el))))])

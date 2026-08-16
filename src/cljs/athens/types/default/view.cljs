@@ -17,8 +17,7 @@
     [clojure.string             :as    str]
     [goog.functions             :as    gfns]
     [re-frame.core              :as    rf]
-    [reagent.core               :as    r]
-    [reagent.ratom              :as    ratom]))
+    [reagent.core               :as    r]))
 
 
 (defn- block-breadcrumb-string
@@ -137,23 +136,30 @@
   [_this block-data callbacks]
   (let [{:block/keys [uid
                       original-uid]} block-data
-        local-value                  (r/atom nil)
-        old-value                    (r/atom nil)
+        ;; Native textarea input owns the live draft. Plain atoms mirror it
+        ;; for command/save handlers without scheduling a Reagent render for
+        ;; every character; a controlled ratom was able to replay the older
+        ;; graph value between consecutive key events and lose characters.
+        initial-value                (:block/string block-data "")
+        local-value                  (atom initial-value)
+        old-value                    (atom initial-value)
+        last-graph-value             (atom initial-value)
         savep-fn                     (partial db/transact-state-for-uid (or original-uid uid))
         save-fn                      #(savep-fn @local-value :block-save)
         idle-fn                      (gfns/debounce #(savep-fn @local-value :autosave)
                                                     2000)
         update-fn                    #(reset! local-value %)
         update-old-fn                #(reset! old-value %)
-        read-value                   (ratom/reaction @local-value)
-        read-old-value               (ratom/reaction @old-value)
+        read-value                   local-value
+        read-old-value               old-value
         state-hooks                  (merge callbacks
                                             {:save-fn        save-fn
                                              :idle-fn        idle-fn
                                              :update-fn      update-fn
-                                             :update-old-fn  update-old-fn
-                                             :read-value     read-value
-                                             :read-old-value read-old-value})]
+                                            :update-old-fn  update-old-fn
+                                            :read-value     read-value
+                                            :read-old-value read-old-value
+                                            :uncontrolled?  true})]
     (fn render-block
       [_this block _callbacks]
       (let [ident                 [:block/uid (or original-uid uid)]
@@ -161,12 +167,16 @@
             {:block/keys [string
                           _refs]} (merge block-o block)]
 
-        ;; (prn uid is-selected)
-
-        ;; If datascript string value does not equal local value, overwrite local value.
-        ;; Write on initialization
-        ;; Write also from backspace, which can join bottom block's contents to top the block.
-        (update-fn string)
+        ;; Adopt a graph change only while the editor is clean. A local draft
+        ;; that has diverged from the previous graph value is authoritative
+        ;; until its own save lands; blindly resetting on every render was the
+        ;; split-brain path that turned a typed "/todo" back into "/o".
+        (let [previous-graph-value @last-graph-value]
+          (when (not= previous-graph-value string)
+            (reset! last-graph-value string)
+            (update-old-fn string)
+            (when (= @local-value previous-graph-value)
+              (update-fn string))))
 
         [editor/block-editor block state-hooks]))))
 

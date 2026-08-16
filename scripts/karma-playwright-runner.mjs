@@ -1,15 +1,29 @@
 #!/usr/bin/env node
 
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const karmaBin = path.join(repoRoot, 'node_modules', '.bin', 'karma');
-const karmaUrl = 'http://127.0.0.1:9876/';
 
-const karma = spawn(karmaBin, ['start', '--single-run'], {
+async function findAvailablePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
+const karmaPort = await findAvailablePort();
+const karmaUrl = `http://127.0.0.1:${karmaPort}/`;
+
+const karma = spawn(karmaBin, ['start', '--single-run', '--port', String(karmaPort)], {
   cwd: repoRoot,
   env: process.env,
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -40,7 +54,7 @@ async function waitForKarma() {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error('Timed out waiting for Karma to listen on 127.0.0.1:9876');
+  throw new Error(`Timed out waiting for Karma to listen at ${karmaUrl}`);
 }
 
 let browser;

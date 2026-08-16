@@ -20,7 +20,7 @@
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
-    [re-frame.core :as rf :refer [dispatch-sync]]
+    [re-frame.core :as rf]
     [reagent.core :as r])
   (:import
     (goog.events
@@ -186,11 +186,10 @@
         new-query       (str (subs head query-start-idx) key)
         results         (query-fn new-query)]
     (if (and (= type :slash) (empty? results))
-      (rf/dispatch [::inline-search.events/close! block-uid])
-      (do
-        (rf/dispatch [::inline-search.events/set-index! block-uid 0])
-        (rf/dispatch [::inline-search.events/set-results! block-uid results])
-        (rf/dispatch [::inline-search.events/set-query! block-uid new-query])))))
+      (rf/dispatch-sync [::inline-search.events/set-state! block-uid
+                         {:type nil :index 0 :results [] :query new-query}])
+      (rf/dispatch-sync [::inline-search.events/set-state! block-uid
+                         {:type type :index 0 :results results :query new-query}]))))
 
 
 ;; https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
@@ -231,21 +230,19 @@
 
 (defn replace-range!
   "Splices `new-text` into `value` between `start` and `end`, driving the
-  change through the block's own controlled :value (update-fn) instead of
-  document.execCommand. This is the same pattern handle-pair-char already
-  established (see its own docstring above) after execCommand +
-  requestAnimationFrame caused real, chased-for-a-while cursor-placement
-  bugs there - every auto-complete-* function below used to use
-  set-selection + replace-selection-with (execCommand) instead, which also
-  only works while `target` is actually focused (clicking an autocomplete
-  suggestion blurs it first), unlike a plain controlled-value update.
-  cursor-pos is applied via r/after-render, Reagent's synchronous
-  next-commit hook (React's useLayoutEffect equivalent) - it can't race the
-  controlled re-render the way execCommand's immediate DOM mutation could."
+  block's native textarea and mirrors that exact value through update-fn.
+  Native input owns ordinary editor drafts, so changing only a Reagent atom
+  would leave autocomplete and the visible field with different values.
+  Conversely, changing only the DOM would leave save/command handlers stale.
+  Updating both at this boundary keeps one explicit value transition without
+  relying on deprecated document.execCommand or a later render to reconcile
+  the two."
   [{:keys [update-fn]} target value start end new-text cursor-pos]
-  (update-fn (str (subs value 0 start) new-text (subs value end)))
-  (when cursor-pos
-    (r/after-render #(set-cursor-position target cursor-pos))))
+  (let [next-value (str (subs value 0 start) new-text (subs value end))]
+    (set! (.-value target) next-value)
+    (update-fn next-value)
+    (when cursor-pos
+      (set-cursor-position target cursor-pos))))
 
 
 ;; 1- if no results, just hide slash commands so this doesnt get triggered
@@ -294,10 +291,14 @@
          ;; vs :minimal title-only), see athens.types.tasks.creation and
          ;; task-creating-el in types/tasks/view.cljs.
          (replace-range! state-hooks target value start-idx start "" start-idx)
-         (task-handlers/convert-block-to-task!
-           {:block/uid block-uid :block/string ""}
-           (task-handlers/self-assignee-ref))
-         (rf/dispatch [:tasks.creation/start! block-uid (if (= expansion :create-task) :full :minimal)]))
+         (when-let [title-uid
+                    (task-handlers/convert-block-to-task!
+                      {:block/uid block-uid :block/string ""}
+                      (task-handlers/self-assignee-ref))]
+           (rf/dispatch-sync [:tasks.creation/start!
+                              block-uid
+                              (if (= expansion :create-task) :full :minimal)
+                              title-uid])))
 
        :else
        (let [expand (if (fn? expansion) (expansion) expansion)
@@ -553,7 +554,7 @@
                                      container-el (getElement "dropdown-menu")
                                      target-el    (getElement (str "dropdown-item-" next-index))]
                                  (.. e preventDefault)
-                                 (rf/dispatch [::inline-search.events/set-index! uid next-index])
+                                 (rf/dispatch-sync [::inline-search.events/set-index! uid next-index])
                                  (scroll-if-needed target-el container-el)))
 
       selection? nil
@@ -629,7 +630,7 @@
 
 
 (def throttled-dispatch-sync
-  (throttle #(dispatch-sync %) 50))
+  (throttle #(rf/dispatch-sync %) 50))
 
 
 (defn handle-enter
@@ -957,7 +958,14 @@
 
     (cond
       (and (block-start? e) no-selection?) (if (fn? backspace-handler)
-                                             (backspace-handler uid value)
+                                             (do
+                                               ;; A custom handler owns this
+                                               ;; structural input transition;
+                                               ;; the browser must not apply a
+                                               ;; second native deletion after
+                                               ;; it changes editor ownership.
+                                               (.. e preventDefault)
+                                               (backspace-handler uid value))
                                              (rf/dispatch [:backspace uid value]))
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
@@ -999,11 +1007,9 @@
       (and (= key " ") (= type :hashtag)) (do
                                             (rf/dispatch [::inline-search.events/close! uid])
                                             (rf/dispatch [::inline-search.events/clear-results! uid]))
-      (and (= key "/") (nil? type)) (do
-                                      (rf/dispatch [::inline-search.events/set-type! uid :slash])
-                                      (rf/dispatch [::inline-search.events/set-index! uid 0])
-                                      (rf/dispatch [::inline-search.events/set-results! uid (slash-options)])
-                                      (rf/dispatch [::inline-search.events/clear-query! uid]))
+      (and (= key "/") (nil? type)) (rf/dispatch-sync
+                                      [::inline-search.events/set-state! uid
+                                       {:type :slash :index 0 :results (slash-options) :query ""}])
       (and (= key "#") (nil? type)) (do
                                       (rf/dispatch [::inline-search.events/set-type! uid :hashtag])
                                       (rf/dispatch [::inline-search.events/set-index! uid 0])
@@ -1049,8 +1055,12 @@
 
 (defn textarea-key-down
   [e uid {:as state-hooks} caret-position last-key-w-shift? last-event]
-  ;; don't process key events from block that lost focus (quick Enter & Tab)
-  (when @(rf/subscribe [:editing/is-editing uid])
+  ;; The focused DOM textarea is the sole owner of its native key event.
+  ;; A second, asynchronously-maintained editing flag can legitimately lag
+  ;; a React mount/unmount boundary and must not veto an event the browser
+  ;; delivered to the active element. editor/block-editor synchronizes that
+  ;; app state on focus for navigation and presence consumers.
+  (when (identical? (.-target e) (.-activeElement js/document))
     (let [d-event (destruct-key-down e)
           {:keys [meta ctrl shift key-code]} d-event]
 
@@ -1076,4 +1086,3 @@
           (= key-code KeyCodes.ESC)       (handle-escape e uid state-hooks)
           (shortcut-key? meta ctrl)       (handle-shortcuts e uid state-hooks)
           (is-character-key? e)           (write-char e uid))))))
-

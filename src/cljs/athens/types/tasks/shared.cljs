@@ -184,7 +184,7 @@
   "Every real tag page's title, sorted - the vocabulary TaskTagsInput
   searches against while typing. Tags are marked with their own
   :entity/type \"[[athens/tag]]\" property (see
-  athens.types.tasks.handlers/mark-tag-page!), the same convention tasks
+  athens.types.tasks.handlers/mark-tag-page-update), the same convention tasks
   use for themselves, so this queries pages directly
   (reactive/get-reactive-instances-of-key-value, the same pattern
   left_sidebar/tasks.cljs's my-tasks uses for tasks) rather than scanning

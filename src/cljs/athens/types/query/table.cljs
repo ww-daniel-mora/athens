@@ -3,6 +3,7 @@
   (:require
     ["/components/Block/BlockFormInput" :refer [BlockFormInput]]
     ["/components/Block/Taskbox" :refer [Taskbox]]
+    ["/components/Block/TaskSurface" :refer [TaskSurface]]
     ["/components/Icons/Icons" :refer [PencilIcon GraphChildIcon]]
     ["/components/ModalInput/ModalInput" :refer [ModalInput]]
     ["/components/ModalInput/ModalInputAnchor" :refer [ModalInputAnchor]]
@@ -20,7 +21,8 @@
     [athens.db :as db]
     [athens.reactive :as reactive]
     [athens.types.query.shared :as shared]
-    [clojure.string :refer []]))
+    [clojure.string :refer []]
+    [reagent.core :as r]))
 
 
 (def header-row-cell-style
@@ -114,21 +116,20 @@
          [:> ModalInput {:placement "right-start"
                          :autoFocus true}
           [:> ModalInputAnchor
-           [:> Flex {:alignSelf "inline-flex"
-                     :flex "1 1 100%"
-                     :align "center"
-                     :gap 0.5}
-            (if status-value
-              [:> Taskbox {:status status-value}]
-              [:> Taskbox {}])
-            [:> Text {:pl 1
-                      :as "span"
-                      :color (if is-root "foreground.secondary" "foreground.primary")} title]
-            (when (seq children)
-              [:> HStack {:gap 0
-                          :color "foreground.tertiary"}
-               [:> GraphChildIcon]
-               [:> Text {:as "span"} (count children)]])]]
+           [:> TaskSurface
+            {:density "table"
+             :status (r/as-element
+                       (if status-value
+                         [:> Taskbox {:status status-value}]
+                         [:> Taskbox {}]))
+             :title (r/as-element
+                      [:> HStack {:gap 1 :minWidth 0}
+                       [:> Text {:as "span"
+                                 :color (if is-root "foreground.secondary" "foreground.primary")} title]
+                       (when (seq children)
+                         [:> HStack {:gap 0 :color "foreground.tertiary"}
+                          [:> GraphChildIcon]
+                          [:> Text {:as "span"} (count children)]])])}]]
           [:> ModalInputTrigger
            ;; v3's IconButton has no `icon` prop (v2-only) - it spreads props
            ;; straight onto Button, so the icon is a child, same as any other

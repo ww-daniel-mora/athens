@@ -107,6 +107,10 @@ export const Taskbox = (props: TaskboxProps) => {
 
   const [status, setStatus] = React.useState(initialStatus || "To Do");
 
+  React.useEffect(() => {
+    setStatus(initialStatus || 'To Do');
+  }, [initialStatus]);
+
   const isEditable = options?.length > 1;
   const menuAvailable = isEditable && showStatusMenu;
 
@@ -214,6 +218,7 @@ export const Taskbox = (props: TaskboxProps) => {
           }
         }
       }}
+      aria-label={`Mark task ${statusInfo(status).isDone ? 'to do' : 'done'}; current status ${status}`}
     >
       <AnimatePresence initial={false}>
         <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>

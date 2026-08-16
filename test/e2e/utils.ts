@@ -202,8 +202,17 @@ export const deleteCurrentPage = async (page: Page) => {
     // consumed by Ark UI's outside-interaction handler and teardown waits for
     // an item in a menu that never opened.
     await page.keyboard.press('Escape');
-    await page.locator('h1.page-title').getByRole('button', { name: 'Page menu' }).click();
+    const currentTitle = page.locator('h1.page-title').first();
+    const previousTitle = (await currentTitle.innerText()).trim();
+    await currentTitle.getByRole('button', { name: 'Page menu' }).click();
     await page.getByRole('menuitem', { name: 'Delete Page' }).click();
+    // Deletion dispatches a graph transaction and then navigates away. Do
+    // not let the next test start writing to the shared e2e backend while
+    // that transaction is still in flight.
+    await page.waitForFunction((title) =>
+        document.querySelector('h1.page-title')?.textContent?.trim() !== title,
+    previousTitle);
+    await waitForRemoteIdle(page);
 }
 
 export const todaysDate = () => {

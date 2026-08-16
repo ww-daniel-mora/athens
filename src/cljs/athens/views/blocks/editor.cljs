@@ -145,9 +145,14 @@
         items               (array-seq (.. e -clipboardData -items))
         {:keys [head tail]} (athens.views.blocks.textarea-keydown/destruct-target (.-target e))
         img-regex           #"(?i)^image/(p?jpeg|gif|png)$"
+        ;; Called from :paste-image/success (events.cljs), itself only
+        ;; reached once the :http fx's upload has actually resolved (the
+        ;; asset hash is already in hand) - update-fn's write is already
+        ;; correctly sequenced after the real async work, so no additional
+        ;; delay does anything here; a setTimeout used to wrap this for no
+        ;; observable reason.
         callback            (fn [new-str]
-                              (js/setTimeout #(update-fn new-str)
-                                             50))
+                              (update-fn new-str))
 
         ;; External to internal representation
         text-to-inter (cond
@@ -293,8 +298,8 @@
   The CSS class is-editing is used for many things, such as block selection.
   Opacity is 0 when block is selected, so that the block is entirely blue, rather than darkened like normal editing.
   is-editing can be used for shift up/down, so it is used in both editing and selection."
-  [block {:keys [save-fn read-value show-edit? placeholder style] :as state-hooks}]
-  (let [{:block/keys [uid original-uid]} block
+  [block _state-hooks]
+  (let [{:block/keys [uid]} block
         is-editing?            (rf/subscribe [:editing/is-editing uid])
         selected-items         (rf/subscribe [::select-subs/items])
         inline-search-type     (rf/subscribe [::inline-search.subs/type uid])
@@ -302,8 +307,9 @@
         last-key-w-shift?      (r/atom nil)
         last-event             (r/atom nil)]
     (fn block-editor-render
-      [_block _state-hooks]
-      (let [editing? (or @show-edit?
+      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus uncontrolled? aria-label] :as state-hooks}]
+      (let [{:block/keys [uid original-uid]} block
+            editing? (or @show-edit?
                          @is-editing?
                          @inline-search-type)]
         [:<>
@@ -311,20 +317,31 @@
           ;; NOTE: athens.autosize forces reflow, likely a performance bottle neck
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?
-            [autosize/textarea {:value          @read-value
-                                :placeholder    (or placeholder "")
-                                :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
-                                :style          style
-                                ;; :auto-focus  true
-                                :id             (str "editable-uid-" uid)
-                                :on-change      (fn [e] (textarea-change e uid state-hooks))
-                                :on-paste       (fn [e] (textarea-paste e uid state-hooks last-key-w-shift?))
-                                :on-key-down    (fn [e] (textarea-keydown/textarea-key-down e uid state-hooks caret-position last-key-w-shift? last-event))
-                                :on-blur        save-fn
-                                :on-click       (fn [e] (textarea-click e uid))
-                                :on-mouse-enter (fn [e] (textarea-mouse-enter e uid))
-                                :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}])
+            [autosize/textarea
+             (cond-> {:placeholder    (or placeholder "")
+                      :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
+                      :style          style
+                      :auto-focus     auto-focus?
+                      :aria-label     aria-label
+                      :id             (str "editable-uid-" uid)
+                      :on-focus       (fn [e]
+                                        ;; Native focus is the ownership
+                                        ;; boundary for keyboard input. Keep
+                                        ;; re-frame's navigation/presence
+                                        ;; state in lockstep with it before
+                                        ;; the browser can deliver a keydown.
+                                        (when-not @is-editing?
+                                          (rf/dispatch-sync [:editing/uid uid]))
+                                        (when on-focus (on-focus e)))
+                      :on-change      (fn [e] (textarea-change e uid state-hooks))
+                      :on-paste       (fn [e] (textarea-paste e uid state-hooks last-key-w-shift?))
+                      :on-key-down    (fn [e] (textarea-keydown/textarea-key-down e uid state-hooks caret-position last-key-w-shift? last-event))
+                      :on-blur        save-fn
+                      :on-click       (fn [e] (textarea-click e uid))
+                      :on-mouse-enter (fn [e] (textarea-mouse-enter e uid))
+                      :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}
+               uncontrolled? (assoc :default-value @read-value)
+               (not uncontrolled?) (assoc :value @read-value))])
           [parse-and-render @read-value (or original-uid uid)]]
          [autocomplete-search/inline-search-el block state-hooks last-event]
          [autocomplete-slash/slash-menu-el block state-hooks last-event]]))))
-

@@ -1,0 +1,83 @@
+# Athens design language
+
+Athens should feel like a calm, precise thinking surface: the graph and the
+user's words are primary; application chrome stays quiet until it is useful.
+This document records durable interface decisions. The Chakra semantic tokens
+in `src/js/components/theme/rawSemanticTokens.ts` remain the implementation
+source of truth.
+
+## Principles
+
+1. **Content first.** A block remains recognizable as a block when it becomes a
+   task, comment, query, or other typed object. Metadata supports the sentence;
+   it does not pull the sentence apart or occupy a distant second column.
+2. **Progressive disclosure.** Keep the common action inline and immediate.
+   Reveal optional structure in a compact secondary rail or an anchored editor.
+3. **Keyboard continuity.** Commands enter a flow, Tab traverses its meaningful
+   controls, Shift+Tab reverses, Enter commits, and Escape backs out. Completing
+   a flow leaves focus at a useful, predictable graph location.
+4. **One object, many densities.** Inline blocks, references, sidebars, tables,
+   and boards share components and semantics. Context changes density and which
+   metadata is visible, not the identity of the object.
+5. **Visible state, quiet chrome.** Hover may reveal convenience actions, but
+   status, focus, selection, validation, and saved values must never depend on
+   hover alone.
+6. **Motion explains.** Animate spatial or state continuity, not decoration.
+   Motion is interruptible, never coordinates correctness, and collapses under
+   `prefers-reduced-motion`.
+
+## Foundations
+
+- Use the system font stack and existing type scale. Task titles inherit block
+  typography; metadata uses `sm` or `xs`, never illegibly faint helper text.
+- Use the existing 4/8px rhythm and `sm`/`md` radii. Fully round shapes are for
+  avatars, status dots, and true pills—not every piece of metadata.
+- Use `background.*`, `foreground.*`, `separator.*`, `interaction.*`, `brand`,
+  and status semantic tokens. Do not embed light-mode grays in components.
+- The three-pixel semantic `focus`/`focusInset` shadow is the canonical keyboard
+  focus treatment. Dashed borders communicate empty/additive slots, not focus.
+- Rows align to the text baseline and wrap locally. Avoid pushing related task
+  metadata to the far edge of a wide page.
+
+## Task grammar
+
+A task has three presentation layers:
+
+1. **Core:** status control plus editable title. This is present everywhere.
+2. **Summary:** priority, due date, assignee, and tags in a compact metadata rail
+   directly under or after the title. Empty values are omitted in saved views.
+3. **Details:** description, all editable properties, provenance, and destructive
+   actions in an anchored details surface.
+
+Creation starts with the core and exposes optional summary fields without
+turning the block into a multi-page form. A user can enter a title and commit
+immediately. Saved tasks must visibly show the values they contain; the details
+surface edits them without making the read view look like a form.
+
+Density variants:
+
+- `inline`: title plus wrapping summary rail; full details affordance.
+- `reference`: status and title, with only urgent due/priority signals.
+- `compact`: sidebar and narrow contexts; one-line title, essential signals.
+- `table`: column-owned values; no duplicate metadata rail.
+- `board`: card title, status implied by column, priority/due/assignee summary.
+- `zoom`: inline grammar with room for description and provenance.
+
+## Interaction and accessibility
+
+- Every icon-only action has a stable accessible name and tooltip.
+- Status is not conveyed by color alone. Controls expose the current state in
+  their accessible name.
+- Metadata editors have visible labels or correctly associated visually hidden
+  labels. Validation appears beside the field and is announced.
+- Menus and popovers restore focus to their trigger. Saving task creation moves
+  focus according to the surrounding block-editor contract, not a timer.
+- Narrow layouts wrap the summary below the title. They do not horizontally
+  scroll the task row or shrink targets below a usable size.
+
+## Design-to-code evidence
+
+Feature design sources live in `designs/<feature>/`. Each redesign keeps its
+Pencil source, review exports, historical inputs, and a short decision log.
+Controlled TSX components expose the reviewed state matrix in Ladle. The running
+app and Playwright tests remain the behavioral proof.

@@ -2,6 +2,7 @@
   (:require
     ["/components/Block/AnimatedTaskRow" :refer [AnimatedTaskRow]]
     ["/components/Block/Taskbox"    :refer [Taskbox]]
+    ["/components/Block/TaskSurface" :refer [TaskSurface]]
     ["/components/Empty/Empty"      :refer [Empty
                                             EmptyIcon
                                             EmptyTitle
@@ -17,7 +18,8 @@
     [athens.types.tasks.handlers    :as task-handlers]
     [athens.types.tasks.shared      :as shared]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
-    [re-frame.core                  :as rf]))
+    [re-frame.core                  :as rf]
+    [reagent.core                   :as r]))
 
 
 (defn sidebar-task-el
@@ -36,20 +38,19 @@
     ;; documented-broken combination (chakra-ui/chakra-ui#7062), the same
     ;; root cause behind TaskCreationField.tsx's outline bug.
     [:> AnimatedTaskRow {}
-     [:> Taskbox {:position "relative"
-                  :top      "3px"
-                  :options status-options
-                  :onChange #(task-handlers/update-task-status task-uid %)
-                  :status   status-string}]
-     [:> Link {:fontSize  "sm"
-               :py 1
-               :noOfLines 1
-               ;; A [[nested ref]] inside task-title already stops its own
-               ;; click from bubbling here (parse-renderer's render-page-link
-               ;; calls stopPropagation) - verified live: clicking an
-               ;; embedded ref navigates to the ref, not this task.
-               :onClick   #(router/navigate-uid task-uid %)}
-      [parse-renderer/parse-and-render task-title task-uid]]]))
+     [:> TaskSurface
+      {:density "compact"
+       :status (r/as-element
+                 [:> Taskbox {:options status-options
+                              :onChange #(task-handlers/update-task-status task-uid %)
+                              :status status-string}])
+       :title (r/as-element
+                [:> Link {:fontSize  "sm"
+                          :py 1
+                          :noOfLines 1
+                          ;; Nested refs stop propagation in parse-renderer.
+                          :onClick #(router/navigate-uid task-uid %)}
+                 [parse-renderer/parse-and-render task-title task-uid]])}]]))
 
 
 (defn sort-tasks-list

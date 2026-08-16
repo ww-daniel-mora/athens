@@ -20,6 +20,7 @@
     [athens.interceptors                  :as interceptors]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
+    [athens.utils.in-flight                :as in-flight]
     [athens.utils.sentry                  :as sentry]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
@@ -709,11 +710,11 @@
   React 19's different effect timing (which changed how close together
   rapid dispatches land), confirmed by querying DataScript directly rather
   than just watching the DOM - see DEPENDENCY_MODERNIZATION_PLAN.md Phase F."
-  [event sentry-tx success-dispatch-n]
+  [event sentry-tx success-dispatch-n failure-dispatch-n]
   (let [event-id (:event/id event)]
     [{:when       :seen?
       :events     (matches-event-id? :fail-resolve-forward-transact event-id)
-      :dispatch   [:sentry/end-tx sentry-tx]
+      :dispatch-n (into [[:sentry/end-tx sentry-tx]] failure-dispatch-n)
       :halt?      true}
      {:when       :seen?
       :events     (matches-event-id? :success-resolve-forward-transact event-id)
@@ -745,15 +746,17 @@
 
 
 (defn- transact-async-flow
-  [id-kw event sentry-tx success-dispatch-n]
+  ([id-kw event sentry-tx success-dispatch-n]
+   (transact-async-flow id-kw event sentry-tx success-dispatch-n []))
+  ([id-kw event sentry-tx success-dispatch-n failure-dispatch-n]
   ;; :id/:db-path include the event's own unique :event/id so concurrent
   ;; same-type operations (e.g. two :enter/split-block calls in a row) get
   ;; independent async-flow-fx tracking instead of clobbering each other's -
   ;; see wait-for-rft's docstring for the full story.
-  [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
-                :db-path        [:async-flow id-kw (:event/id event)]
-                :first-dispatch [:resolve-transact-forward event]
-                :rules          (wait-for-rft event sentry-tx success-dispatch-n)}])
+   [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
+                 :db-path        [:async-flow id-kw (:event/id event)]
+                 :first-dispatch [:resolve-transact-forward event]
+                 :rules          (wait-for-rft event sentry-tx success-dispatch-n failure-dispatch-n)}]))
 
 
 (defn- close-and-get-sentry-tx
@@ -775,6 +778,18 @@
     (str uid (when embed-id
                (str "-embed-" embed-id)))
     idx]))
+
+
+;; Thin event wrapper around the :set-cursor-position effect (effects.cljs)
+;; so it can be included in a transact-async-flow's success-dispatch-n
+;; (which dispatches events, not raw effects) instead of being fired
+;; independently alongside it, as :indent/:unindent used to - a blind
+;; :set-cursor-position timer racing the real write instead of running only
+;; once it's actually landed.
+(reg-event-fx
+  :cursor/set-position
+  (fn [_ [_ uid start end]]
+    {:set-cursor-position [uid start end]}))
 
 
 (reg-event-fx
@@ -1222,8 +1237,8 @@
                  ", first-block?" first-block?)
       (when (and prev-block-uid
                  (not first-block?))
-        {:fx [(transact-async-flow :indent event sentry-tx [])
-              [:set-cursor-position [(or editing-uid uid) start end]]]}))))
+        {:fx [(transact-async-flow :indent event sentry-tx
+                                    [[:cursor/set-position (or editing-uid uid) start end]])]}))))
 
 
 (reg-event-fx
@@ -1282,8 +1297,9 @@
           event                    (common-events/build-atomic-event block-save-block-move-op)]
       (log/debug ":unindent do-nothing?" do-nothing?)
       (when-not do-nothing?
-        {:fx [(transact-async-flow :unindent event sentry-tx [(focus-on-uid (or editing-uid uid) embed-id)])
-              [:set-cursor-position [(or editing-uid uid) start end]]]}))))
+        {:fx [(transact-async-flow :unindent event sentry-tx
+                                    [(focus-on-uid (or editing-uid uid) embed-id)
+                                     [:cursor/set-position (or editing-uid uid) start end]])]}))))
 
 
 (reg-event-fx
@@ -1545,19 +1561,107 @@
 ;; Works like clojure's update-in.
 ;; Calls (f db uid), where uid is the existing block uid, or a uid that will be created in ks property path.
 ;; (f db uid) should return a seq of operations to perform. If no operations are returned, nothing is transacted.
+;;
+;; Optional 4th arg {:keys [on-success on-failure]} - vectors of events to
+;; dispatch at the local transaction's terminal boundary. Remote graphs use
+;; an ordered optimistic event log; transport retry/promotion is deliberately
+;; not a second UI lifecycle gate.
+;; Without this, callers had no way to know when a write finished:
+;; rf/dispatch is fire-and-forget, so several sequential :graph/update-in
+;; calls (e.g. writing :entity/type then :task/title on the same block)
+;; could interleave with an unrelated caller's own writes before any of
+;; them had actually applied - confirmed live this corrupted real data
+;; (athens.types.tasks.handlers/convert-block-to-task!). Backward
+;; compatible: every existing 3-arg caller is unaffected. Built on
+;; transact-async-flow/wait-for-rft below, the same completion-tracking
+;; machinery :enter/new-block, :indent, :backspace/delete-only-child, etc.
+;; already use - not a new mechanism, just extended to this one.
 (reg-event-fx
   :graph/update-in
   [(interceptors/sentry-span-no-new-tx "graph/update-in")]
-  (fn [_ [_ eid ks f]]
+  (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]
     (log/debug ":graph/update-in args" eid ks)
     (when (seq ks)
       (let [db                  @db/dsdb
             [prop-uid path-ops] (graph-ops/build-path db eid ks)
             f-ops               (f db prop-uid)]
-        (when (seq f-ops)
-          {:fx [[:dispatch-n [[:resolve-transact-forward (->> (into path-ops f-ops)
-                                                              (composite-ops/make-consequence-op {:op/type :graph/update-in})
-                                                              common-events/build-atomic-event)]]]]})))))
+        (if (seq f-ops)
+          (let [event (->> (into path-ops f-ops)
+                           (composite-ops/make-consequence-op {:op/type :graph/update-in})
+                           common-events/build-atomic-event)]
+            (if (or (seq on-success) (seq on-failure))
+              (let [sentry-tx (close-and-get-sentry-tx "graph/update-in")]
+                {:fx [(transact-async-flow
+                      :graph-update-in event sentry-tx
+                        (or on-success [])
+                        (or on-failure []))]})
+              {:fx [[:dispatch [:resolve-transact-forward event]]]}))
+          ;; A builder that finds the desired state already present is a
+          ;; successful no-op, not an unfinished transaction.
+          {:fx [[:dispatch-n (or on-success [])]]})))))
+
+
+;; Runs a caller-supplied collection of graph operations as one atomic
+;; semantic event. Use this for one logical state transition whose operations
+;; must become visible together; `:graph/update-in-seq` remains the tool for
+;; genuinely dependent transactions that must be built from each previous
+;; transaction's resulting db.
+(reg-event-fx
+  :graph/transact
+  [(interceptors/sentry-span-no-new-tx "graph/transact")]
+  (fn [_ [_ op-type build-ops & [{:keys [on-success on-failure]}]]]
+    (let [ops (->> (build-ops @db/dsdb) (remove nil?) distinct vec)]
+      (if (seq ops)
+        (let [event (->> ops
+                         (composite-ops/make-consequence-op {:op/type op-type})
+                         common-events/build-atomic-event)]
+          (if (or (seq on-success) (seq on-failure))
+            (let [sentry-tx (close-and-get-sentry-tx (name op-type))]
+              {:fx [(transact-async-flow
+                      :graph-transact event sentry-tx
+                      (or on-success [])
+                      (or on-failure []))]})
+            {:fx [[:dispatch [:resolve-transact-forward event]]]}))
+        {:fx [[:dispatch-n (or on-success [])]]}))))
+
+
+;; Chains N [eid ks f] :graph/update-in triples so each one only starts
+;; once the previous has actually landed. This is only for genuinely
+;; dependent transactions, such as creating tag pages before writing block
+;; references to them. A logical transition whose operations can be built
+;; from one snapshot belongs in :graph/transact instead.
+;;
+;; Both terminal chains are explicit so a guarded caller cannot leak an
+;; in-flight reservation when any intermediate transaction fails.
+(reg-event-fx
+  :graph/update-in-seq
+  (fn [_ [_ updates final-on-success final-on-failure]]
+    (if-let [[[eid ks f] & more] (seq updates)]
+      {:fx [[:dispatch [:graph/update-in eid ks f
+                        {:on-success [[:graph/update-in-seq more final-on-success final-on-failure]]
+                         :on-failure final-on-failure}]]]}
+      {:fx [[:dispatch-n (or final-on-success [])]]})))
+
+
+;; Releases an athens.utils.in-flight reservation from inside a
+;; an operation's terminal chain once the guarded writes have either landed
+;; or failed - see in-flight/release! for why the boundary matters. A plain
+;; event keeps completion chains declarative.
+(reg-event-fx
+  :in-flight/release
+  (fn [_ [_ id]]
+    (in-flight/release! id)
+    {}))
+
+
+;; Terminal boundary for repeatable latest-wins work. Unlike release!, this
+;; immediately hands the still-held reservation to the newest queued intent
+;; when one arrived during the active transaction.
+(reg-event-fx
+  :in-flight/complete
+  (fn [_ [_ id]]
+    (in-flight/complete! id)
+    {}))
 
 
 ;; Add internal representation to graph, using default-position for blocks without pages.
