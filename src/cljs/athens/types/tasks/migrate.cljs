@@ -28,6 +28,24 @@
     [re-frame.core                   :as rf]))
 
 
+(defn- effective-entity-uid
+  "A property child's own entity-type is never [[athens/task]] - only its
+  *parent* is (see common-db's :block/property-of schema comment: it's a
+  direct ref from the child to the owning entity). A block matching the
+  legacy-markup query below could be a :task/title child rather than a
+  top-level block - e.g. an already-migrated task whose title was later
+  hand-edited to literally contain \"{{[[TODO]]}}\" text again (titles are
+  freewheeling editable text, nothing stops that). Checking that child's
+  own uid against get-entity-type never finds \"[[athens/task]]\" (its
+  parent's type, not its own), so without this indirection it would slip
+  past the already-a-task exclusion below and get offered as a second,
+  spurious migration candidate on every boot. Resolves to the property
+  parent's uid when there is one, else the block's own uid unchanged."
+  [db uid]
+  (let [parent-uid (-> (d/entity db [:block/uid uid]) :block/property-of :block/uid)]
+    (or parent-uid uid)))
+
+
 (defn find-legacy-todo-blocks
   "All blocks in the given db value whose string contains legacy TODO/DONE
   markup and aren't already a real task - the actual migration candidates."
@@ -42,7 +60,7 @@
             db
             shared/legacy-todo-string?)
        (remove (fn [{:block/keys [uid]}]
-                 (= "[[athens/task]]" (common-db/get-entity-type db [:block/uid uid]))))))
+                 (= "[[athens/task]]" (common-db/get-entity-type db [:block/uid (effective-entity-uid db uid)]))))))
 
 
 (defn migrate-legacy-todos!
