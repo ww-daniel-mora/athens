@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.11](https://github.com/athensresearch/athens/compare/v2.1.0-beta.10...v2.1.0-beta.11) (2026-08-16)
+
+
+### Features
+
+* **tasks:** rebuild task creation interactions ([93fc7d3](https://github.com/athensresearch/athens/commit/93fc7d34730eee2e1e506c66cba0e6c6491fc0c9))
+
+
+* **deploy:** bump live image to v2.1.0-beta.10 ([42028ec](https://github.com/athensresearch/athens/commit/42028ec344f3476ca393ea6a1238f53b89a43793))
+
 ## [2.1.0-beta.10](https://github.com/athensresearch/athens/compare/v2.1.0-beta.9...v2.1.0-beta.10) (2026-08-16)
 
 
