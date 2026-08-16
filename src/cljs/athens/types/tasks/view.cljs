@@ -156,16 +156,19 @@
   "Tags have no shared :property/enum vocabulary the way status/priority do
   (see shared/find-task-tags) - each task's tags are just that task's own
   children, so this reads/writes directly against parent-block-uid rather
-  than going through enum-picker-el."
+  than going through enum-picker-el. knownTags (shared/find-all-known-tags,
+  every distinct tag used anywhere in the graph) drives TaskTagsInput's own
+  search-as-you-type suggestion dropdown."
   [parent-block-uid]
   (let [tags-id (str (random-uuid))
         tags    (shared/find-task-tags parent-block-uid)]
     [:> (.-Root Field) {:display "contents"}
      [:> (.-Label Field) {:html-for tags-id}
       "Tags"]
-     [:> TaskTagsInput {:id       tags-id
-                        :value    tags
-                        :onChange #(handlers/update-task-tags parent-block-uid %)}]]))
+     [:> TaskTagsInput {:id        tags-id
+                        :value     tags
+                        :knownTags (shared/find-all-known-tags)
+                        :onChange  #(handlers/update-task-tags parent-block-uid %)}]]))
 
 
 (defn task-due-date-view

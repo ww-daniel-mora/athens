@@ -168,6 +168,23 @@
       [])))
 
 
+(defn find-all-known-tags
+  "Every distinct tag string used across every task in the graph, sorted -
+  the vocabulary TaskTagsInput searches against while typing. Unlike
+  status/priority (a single shared :property/enum list read by
+  find-allowed-statuses/-priorities), tags have no such seeded vocabulary
+  node - this derives one on the fly from every task instance's own
+  find-task-tags, the same reactive/get-reactive-instances-of-key-value
+  pattern left_sidebar/tasks.cljs's my-tasks already uses to find every
+  task in the first place."
+  []
+  (->> (reactive/get-reactive-instances-of-key-value ":entity/type" "[[athens/task]]")
+       (mapcat (fn [task] (find-task-tags (:block/uid task))))
+       distinct
+       sort
+       vec))
+
+
 (defn format-due-date-for-display
   "Best-effort formatting for :task/due-date. New values (written via
   TaskDatePicker) are always a plain ISO date string and parse/format
