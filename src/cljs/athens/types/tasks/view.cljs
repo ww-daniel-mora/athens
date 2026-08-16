@@ -424,6 +424,15 @@
                                 (do (swap! step-idx inc)
                                     (r/after-render #(focus-step! block-uid (nth creation-steps @step-idx))))
                                 (finish!)))
+               ;; Symmetric with advance! - steps back to the previous field
+               ;; instead of forward, matching every other Tab-sequenced form
+               ;; on the web. No-op at step 0 (title): there's nothing before
+               ;; it to go back to, same as advance! has nowhere to go from
+               ;; the last step but finish!.
+               retreat!     (fn []
+                              (when (pos? @step-idx)
+                                (swap! step-idx dec)
+                                (r/after-render #(focus-step! block-uid (nth creation-steps @step-idx)))))
                ;; Blurring the currently-focused field first triggers each
                ;; field's own existing blur-driven save/commit (Title and
                ;; Tags both already save on blur; the rest already dispatch
@@ -434,7 +443,12 @@
                on-key-down-capture
                (fn [e]
                  (case (.-key e)
-                   "Tab"     (do (.preventDefault e) (.stopPropagation e) (blur-current!) (advance!))
+                   ;; The browser reports Shift+Tab as key "Tab" too (only
+                   ;; .shiftKey distinguishes it) - confirmed live this was
+                   ;; silently falling into the same advance! branch as a
+                   ;; plain Tab, so Shift+Tab moved forward instead of back.
+                   "Tab"     (do (.preventDefault e) (.stopPropagation e) (blur-current!)
+                                 (if (.-shiftKey e) (retreat!) (advance!)))
                    "Enter"   (do (.preventDefault e) (.stopPropagation e) (blur-current!) (finish!))
                    "Escape"  (do (.preventDefault e) (.stopPropagation e) (cancel!))
                    nil))]

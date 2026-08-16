@@ -113,6 +113,30 @@ test('task creation tabs through Title -> Assignee -> Tags -> Due date -> Priori
   await focusedTitleHasValue(page, 'write the roadmap doc');
 });
 
+test('Shift+Tab steps backward through the creation flow', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('shift tab test', { delay: 10 });
+
+  await page.keyboard.press('Tab'); // title -> assignee
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Tab'); // assignee -> tags
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Tab'); // tags -> due date
+  await page.waitForTimeout(200);
+
+  // step-wrapper-id (view.cljs) is "task-creating-<step>-<uid>" - only the
+  // currently-*active* step renders with this id; a step tabbed past
+  // collapses to a pill instead (no such id at all). due-date should be
+  // active here, tags should not.
+  await expect(page.locator('[id^="task-creating-due-date-"]')).toBeVisible();
+
+  await page.keyboard.press('Shift+Tab'); // due date -> back to tags
+  await page.waitForTimeout(200);
+
+  await expect(page.locator('[id^="task-creating-tags-"]')).toBeVisible();
+  await expect(page.locator('[id^="task-creating-due-date-"]')).toHaveCount(0);
+});
+
 test('Enter at the very first step submits immediately with defaults for every field not yet visited', async ({ page }) => {
   await openTaskCreation(page, 'task');
   await page.keyboard.type('ship it now', { delay: 10 });
