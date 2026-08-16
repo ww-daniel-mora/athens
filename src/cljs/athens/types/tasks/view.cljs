@@ -48,6 +48,25 @@
 
 ;; View
 
+(def ^:private sr-only-style
+  "Standard visually-hidden-but-still-in-the-accessibility-tree pattern -
+  keeps a real <label for=...> association (screen readers, click-to-focus)
+  without rendering visible text. Used instead of dropping Field.Label
+  outright in task-creating-el's inline row (see field-label below): the
+  task-madlibs-mockup.html row never shows a field label as visible text,
+  but these same view fns are also reused by the saved-task edit popover
+  (a real two-column form, task-el's ModalInputPopover below), where the
+  visible label stays - show-label? on each fn picks which one renders."
+  {:position "absolute" :width "1px" :height "1px" :padding 0 :margin "-1px"
+   :overflow "hidden" :clip "rect(0,0,0,0)" :whiteSpace "nowrap" :border 0})
+
+
+(defn- field-label
+  [{:keys [show? html-for text]}]
+  [:> (.-Label Field) (merge {:html-for html-for} (when-not show? sr-only-style))
+   text])
+
+
 (defn- enum-picker-el
   "Shared by priority/status popover rows - a creatable combobox (pick an
   existing value or type a new one to create it) over a task's
@@ -91,7 +110,7 @@
 
 
 (defn task-priority-view
-  [parent-block-uid priority-block-uid]
+  [parent-block-uid priority-block-uid & {:keys [show-label?] :or {show-label? true}}]
   (let [priority-id        (str (random-uuid))
         priority-block     (reactive/get-reactive-block-document [:block/uid priority-block-uid])
         allowed-priorities (shared/find-allowed-priorities)
@@ -99,8 +118,7 @@
         priority-uid       (subs priority-string 2 (- (count priority-string) 2))
         priority-label     (some #(when (= (:block/uid %) priority-uid) (:block/string %)) allowed-priorities)]
     [:> (.-Root Field) {:display "contents"}
-     [:> (.-Label Field) {:html-for priority-id}
-      "Priority"]
+     [field-label {:show? show-label? :html-for priority-id :text "Priority"}]
      [enum-picker-el {:id                  priority-id
                       :label               priority-label
                       :options             allowed-priorities
@@ -123,15 +141,14 @@
   unchanged: assignee is still a [[@DisplayName]] page-ref string, same as
   :task/assignee has always used and the same convention @mentions use -
   only the *input mechanism* changed, again."
-  [parent-block-uid assignee-block-uid]
+  [parent-block-uid assignee-block-uid & {:keys [show-label?] :or {show-label? true}}]
   (let [assignee-id     (str (random-uuid))
         assignee-block  (reactive/get-reactive-block-document [:block/uid assignee-block-uid])
         directory       @(rf/subscribe [:users/directory])
         assignee-string (:block/string assignee-block "")
         assignee-label  (or (common-db/strip-markup assignee-string "[[@" "]]") "")]
     [:> (.-Root Field) {:display "contents"}
-     [:> (.-Label Field) {:html-for assignee-id}
-      "Assignee"]
+     [field-label {:show? show-label? :html-for assignee-id :text "Assignee"}]
      ;; "Unassigned" is a real, selectable option (not just the empty-state
      ;; placeholder) - the combobox has no built-in "clear" gesture, and a
      ;; task that's already assigned needs an explicit, discoverable way
@@ -159,12 +176,11 @@
   than going through enum-picker-el. knownTags (shared/find-all-known-tags,
   every distinct tag used anywhere in the graph) drives TaskTagsInput's own
   search-as-you-type suggestion dropdown."
-  [parent-block-uid]
+  [parent-block-uid & {:keys [show-label?] :or {show-label? true}}]
   (let [tags-id (str (random-uuid))
         tags    (shared/find-task-tags parent-block-uid)]
     [:> (.-Root Field) {:display "contents"}
-     [:> (.-Label Field) {:html-for tags-id}
-      "Tags"]
+     [field-label {:show? show-label? :html-for tags-id :text "Tags"}]
      [:> TaskTagsInput {:id        tags-id
                         :value     tags
                         :knownTags (shared/find-all-known-tags)
@@ -172,13 +188,12 @@
 
 
 (defn task-due-date-view
-  [parent-block-uid due-date-block-uid]
+  [parent-block-uid due-date-block-uid & {:keys [show-label?] :or {show-label? true}}]
   (let [due-date-id    (str (random-uuid))
         due-date-block (reactive/get-reactive-block-document [:block/uid due-date-block-uid])
         due-date-str   (:block/string due-date-block "")]
     [:> (.-Root Field) {:display "contents"}
-     [:> (.-Label Field) {:html-for due-date-id}
-      "Due Date"]
+     [field-label {:show? show-label? :html-for due-date-id :text "Due Date"}]
      [:> TaskDatePicker {:id       due-date-id
                          :value    due-date-str
                          :onChange (fn [new-iso]
@@ -287,6 +302,51 @@
             .focus)))
 
 
+(defn- field-pill
+  "Compact, already-tabbed-past field display for task-creating-el - the
+  task-madlibs-mockup.html row shows every committed field as a small
+  pill inline in the row (assignee/due-date/tags/priority), not left as
+  full-size form controls once you've moved on from them. Reuses the same
+  Badge look task-el's own collapsed/saved row already uses for tags and
+  priority (see task-el below) rather than inventing a third visual
+  language for the same kind of chip. dashed+muted for an unset default
+  (\"Unassigned\", \"No due date\", ...), matching the mockup's own
+  .pill.dashed treatment for defaults."
+  [{:keys [empty? content]}]
+  [:> Badge {:size        "sm"
+             :variant     (if empty? "outline" "subtle")
+             :borderStyle (when empty? "dashed")
+             :color       (when empty? "foreground.tertiary")
+             :whiteSpace  "nowrap"}
+   content])
+
+
+(defn- assignee-pill
+  [assignee-label]
+  (if (str/blank? assignee-label)
+    [field-pill {:empty? true :content "Unassigned"}]
+    [:> HStack {:gap 1}
+     [:> AvatarGroup [:> SimpleAvatar {:size "2xs" :name assignee-label}]]
+     [field-pill {:content assignee-label}]]))
+
+
+(defn- due-date-pill
+  [due-date-display]
+  (if (str/blank? due-date-display)
+    [field-pill {:empty? true :content "No due date"}]
+    [field-pill {:content due-date-display}]))
+
+
+(defn- tags-pill
+  [tags]
+  (if (empty? tags)
+    [field-pill {:empty? true :content "No tags"}]
+    [:> HStack {:gap 1 :flexWrap "wrap"}
+     (doall
+       (for [tag tags]
+         ^{:key tag} [field-pill {:content tag}]))]))
+
+
 (defn- task-creating-el
   [_this block-data _callbacks]
   (let [block-uid (:block/uid block-data)
@@ -307,6 +367,13 @@
                due-date-uid (-> props (get ":task/due-date") :block/uid)
                priority-uid (-> props (get ":task/priority") :block/uid)
                status-uid   (-> props (get ":task/status") :block/string (common-db/strip-markup "((" "))"))
+               ;; Resolved display strings for the pill views below - same
+               ;; derivation task-el uses for its own saved/collapsed row.
+               assignee-label   (-> props (get ":task/assignee") :block/string (common-db/strip-markup "[[@" "]]"))
+               due-date-display (some-> (-> props (get ":task/due-date") :block/string)
+                                        (common-db/strip-markup "[[" "]]")
+                                        shared/format-due-date-for-display)
+               tags             (shared/find-task-tags block-uid)
                last-step?   (= @step-idx (dec (count creation-steps)))
                next-step    (when-not last-step? (nth creation-steps (inc @step-idx)))
                clear-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid])
@@ -376,22 +443,36 @@
               [animated-field {:wide? true}
                (= @step-idx 0)
                [inline-task-title/inline-task-title callbacks block-uid title-uid ":task/title" "Title" true false]]
+              ;; Once step-idx has moved past a field, it collapses to a
+              ;; compact pill (field-pill/*-pill above) instead of staying
+              ;; at full size - matching task-madlibs-mockup.html, where
+              ;; every committed field in the row is a small pill, not a
+              ;; form control left open. No visible Field.Label either
+              ;; (:show-label? false) - the mockup's real block row never
+              ;; shows one, only its illustrative step-by-step scaffolding
+              ;; does.
               (when (>= @step-idx 1)
                 ^{:key "assignee"}
-                [animated-field {:id (step-wrapper-id block-uid :assignee)} (= @step-idx 1)
-                 [task-assignee-view block-uid assignee-uid]])
+                (if (> @step-idx 1)
+                  [assignee-pill assignee-label]
+                  [animated-field {:id (step-wrapper-id block-uid :assignee)} true
+                   [task-assignee-view block-uid assignee-uid :show-label? false]]))
               (when (>= @step-idx 2)
                 ^{:key "tags"}
-                [animated-field {:id (step-wrapper-id block-uid :tags)} (= @step-idx 2)
-                 [task-tags-view block-uid]])
+                (if (> @step-idx 2)
+                  [tags-pill tags]
+                  [animated-field {:id (step-wrapper-id block-uid :tags)} true
+                   [task-tags-view block-uid :show-label? false]]))
               (when (>= @step-idx 3)
                 ^{:key "due-date"}
-                [animated-field {:id (step-wrapper-id block-uid :due-date)} (= @step-idx 3)
-                 [task-due-date-view block-uid due-date-uid]])
+                (if (> @step-idx 3)
+                  [due-date-pill due-date-display]
+                  [animated-field {:id (step-wrapper-id block-uid :due-date)} true
+                   [task-due-date-view block-uid due-date-uid :show-label? false]]))
               (when (>= @step-idx 4)
                 ^{:key "priority"}
-                [animated-field {:id (step-wrapper-id block-uid :priority)} (= @step-idx 4)
-                 [task-priority-view block-uid priority-uid]])]]
+                [animated-field {:id (step-wrapper-id block-uid :priority)} true
+                 [task-priority-view block-uid priority-uid :show-label? false]])]]
             [:> Text {:fontSize "2xs" :color "foreground.tertiary" :whiteSpace "nowrap"}
              (str (if next-step (str "Tab → " (name next-step) " · ") "")
                   "Enter to save · Esc to cancel")]]))})))
