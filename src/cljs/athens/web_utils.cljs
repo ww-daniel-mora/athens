@@ -5,7 +5,10 @@
     [clojure.string :as str]))
 
 
-(goog-define VERSION "2.1.0-beta.5")
+;; Overridden at build time via shadow-cljs.edn's :closure-defines, sourced
+;; from package.json's version (see scripts/deploy.sh). "dev" is what shows
+;; for any build outside deploy.sh's own release path, not a stale semver.
+(goog-define VERSION "dev")
 
 
 (defn version

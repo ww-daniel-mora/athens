@@ -1,44 +1,59 @@
 #!/usr/bin/env bash
-# Builds a release, packages the uberjar, builds an immutable Docker image,
-# bumps docker-compose.yml to it, deploys via `docker compose up -d --no-deps
+# Local convenience script for shipping a build while iterating on features -
+# not a replacement for real CI/CD. Bumps the version, builds a release,
+# packages the uberjar, builds an immutable Docker image, bumps
+# docker-compose.yml to it, deploys via `docker compose up -d --no-deps
 # athens`, waits for health, and commits the tag bump - the exact manual
 # pipeline this repo's history was built with, scripted once so it's
 # deterministic and repeatable without re-deriving each step by hand. Never
-# touches the fluree service or its volume.
+# touches the fluree service or its volume. Expected to eventually be
+# replaced by a real GitHub Actions pipeline; this exists for the meantime.
 #
 # Usage:
-#   scripts/deploy.sh <slug>
-#   scripts/deploy.sh tasks-graduated
+#   scripts/deploy.sh
 #
-# <slug> becomes part of the image tag: modernized-YYYY-MM-DD-<slug> (matches
-# this repo's existing tag history - keep it short and descriptive). Fails
-# fast (set -e) on any step, including a stuck/unhealthy container, so a
-# broken deploy never gets silently reported as successful.
+# No arguments - the version is computed automatically by `npm run update`
+# (standard-version, wired up by d2063df but never previously called from
+# here), not hand-picked. It reads git log since the last tag and bumps
+# package.json's version as a beta prerelease (see BETA_COMPLETION_ROADMAP.md
+# for why still-beta: Tasks/Queries aren't graduated yet - promoting out of
+# beta is `npm run release:stable`, a deliberate, separate, human decision,
+# never called from here). The resulting version becomes both the Docker
+# image tag and (via ATHENS_VERSION) the version the frontend actually
+# displays - one number, computed once, used everywhere. Fails fast (set -e)
+# on any step, including a stuck/unhealthy container, so a broken deploy
+# never gets silently reported as successful.
 #
 # What this deliberately does NOT do: push to any remote, touch fluree, or
-# amend/force anything. The only commit it makes is the one-line
-# docker-compose.yml image bump, as its own commit.
+# amend/force anything. It makes two commits: the version bump itself
+# (package.json + CHANGELOG.md, via standard-version) and the
+# docker-compose.yml image bump, kept separate so each stays atomic.
 
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-SLUG="${1:?Usage: scripts/deploy.sh <slug>  (e.g. tasks-graduated)}"
-TAG="modernized-$(date +%Y-%m-%d)-${SLUG}"
-IMAGE="athens-lan-party:${TAG}"
 COMPOSE_FILE="docker-compose.yml"
 CONTAINER="athens-athens-1"
 
-echo "==> [1/6] Release build (npm run prod)"
+echo "==> [1/7] Bumping version (npm run update)"
+npm run update
+VERSION="$(node -p "require('./package.json').version")"
+export ATHENS_VERSION="${VERSION}"
+TAG="v${VERSION}"
+IMAGE="athens-lan-party:${TAG}"
+echo "    version -> ${VERSION}"
+
+echo "==> [2/7] Release build (npm run prod)"
 npm run prod
 
-echo "==> [2/6] Verifying release build + packaging uberjar (npm run server:uberjar)"
+echo "==> [3/7] Verifying release build + packaging uberjar (npm run server:uberjar)"
 npm run server:uberjar
 
-echo "==> [3/6] Building Docker image: ${IMAGE}"
+echo "==> [4/7] Building Docker image: ${IMAGE}"
 docker build -t "${IMAGE}" -f athens.dockerfile .
 
-echo "==> [4/6] Bumping ${COMPOSE_FILE} to ${IMAGE}"
+echo "==> [5/7] Bumping ${COMPOSE_FILE} to ${IMAGE}"
 if ! grep -qE '^ {4}image: athens-lan-party:' "${COMPOSE_FILE}"; then
   echo "ERROR: could not find the athens service's 'image: athens-lan-party:...' line in ${COMPOSE_FILE} - refusing to guess, aborting." >&2
   exit 1
@@ -46,7 +61,7 @@ fi
 sed -i.bak -E "s|^ {4}image: athens-lan-party:.*|    image: ${IMAGE}|" "${COMPOSE_FILE}"
 rm -f "${COMPOSE_FILE}.bak"
 
-echo "==> [5/6] Deploying (docker compose up -d --no-deps athens) - fluree untouched"
+echo "==> [6/7] Deploying (docker compose up -d --no-deps athens) - fluree untouched"
 docker compose up -d --no-deps athens
 
 echo "==> Waiting for container health"
@@ -68,7 +83,7 @@ echo "==> Confirming /health-check"
 curl -sf localhost:3010/health-check > /dev/null
 echo "OK"
 
-echo "==> [6/6] Committing the compose bump"
+echo "==> [7/7] Committing the compose bump"
 git add "${COMPOSE_FILE}"
 git commit -m "chore(deploy): bump live image to ${TAG}"
 

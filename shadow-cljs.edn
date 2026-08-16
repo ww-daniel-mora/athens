@@ -27,7 +27,16 @@
                                                          :file   "src/js/cldrDataUnavailable.js"}}}
                 :compiler-options {:closure-warnings   {:global-this :off}
                                    :infer-externs      :auto
-                                   :closure-defines    {re-frame.trace.trace-enabled? true}
+                                   ;; athens.web-utils/VERSION - baked from package.json's
+                                   ;; version at deploy time (see scripts/deploy.sh's
+                                   ;; ATHENS_VERSION export), mirroring how the backend
+                                   ;; bakes its own version.clj/athens-version.txt.
+                                   ;; "dev" when unset (any build outside deploy.sh) -
+                                   ;; same "dev when not baked" convention version.clj
+                                   ;; already uses, rather than a hardcoded semver
+                                   ;; nobody remembers to keep in sync.
+                                   :closure-defines    {re-frame.trace.trace-enabled? true
+                                                        athens.web-utils/VERSION      #shadow/env ["ATHENS_VERSION" "dev"]}
                                    :output-feature-set :es-next
                                    :external-config {:devtools/config {:features-to-install [:formatters :hints]}}}
                 :dev              {:compiler-options {:closure-defines {re-frame.trace.trace-enabled?        true
