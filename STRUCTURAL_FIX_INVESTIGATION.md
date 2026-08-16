@@ -123,6 +123,11 @@ Completed on 2026-08-16:
 - Materialized-view recovery: 2 focused tests / 7 assertions verify that a
   missing cursor rebuilds and checkpoints from the authoritative log while an
   unrelated event-log error still aborts startup.
+- Live deployment: `v2.1.0-beta.12` became healthy with zero restarts. Startup
+  rejected the stale checkpoint, replayed all 29 durable events, persisted the
+  rebuilt view, passed the graph health check, and opened the web server. The
+  health endpoint returned `ok`, and a headless Chromium load rendered the
+  provisioned instance's login UI.
 - Fresh Shadow application rebuild: 4,097 files compiled; only the four
   documented third-party compiler warnings remained.
 - Production Shadow release: successful. Agentation is absent from both the
