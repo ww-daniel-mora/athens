@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.8](https://github.com/athensresearch/athens/compare/v2.1.0-beta.7...v2.1.0-beta.8) (2026-08-16)
+
+
+### Bug Fixes
+
+* **router:** make page-by-title's existence check reactive ([523b02a](https://github.com/athensresearch/athens/commit/523b02a78c6612d1ed287fd9cad619d34dba688e))
+* **tasks:** portal the tags suggestion dropdown so it isn't clipped ([d69f7d2](https://github.com/athensresearch/athens/commit/d69f7d26f91c259a2f21478eaacc0e91c9e18f99))
+
+
+* **deploy:** bump live image to v2.1.0-beta.7 ([c9c4465](https://github.com/athensresearch/athens/commit/c9c44653922e84ab81641f23bd39b286da9153e6))
+
 ## [2.1.0-beta.7](https://github.com/athensresearch/athens/compare/v2.1.0-beta.6...v2.1.0-beta.7) (2026-08-16)
 
 
