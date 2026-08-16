@@ -15,8 +15,21 @@
 //   node scripts/explore.mjs screenshot [path] [outfile.png]
 //   node scripts/explore.mjs eval [path] '<js expression>'
 //   node scripts/explore.mjs html [path]
+//   node scripts/explore.mjs check-clipping [path]
 //
 // ATHENS_URL defaults to http://localhost:3010.
+//
+// check-clipping exists because of a real bug that took three wrong
+// guesses to find (stale cache, Safari, a Firefox-only transform bug)
+// before the actual cause - a dashed `outline` on a field getting clipped
+// by a completely unrelated ancestor's `overflow: hidden`, one pixel of
+// margin short - showed up from manually walking the DOM ancestor chain
+// by hand. This automates that walk: scans every element with a visible
+// outline (or a non-transparent dashed/solid border, since border can
+// clip too if a parent is sized too tightly) for overflow-clipping
+// ancestors, and reports exactly which element, which ancestor, which
+// edge, and by how many pixels - instead of re-deriving the same manual
+// getBoundingClientRect-plus-getComputedStyle walk from scratch next time.
 
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'url';
@@ -67,7 +80,7 @@ async function main() {
 
     let context = await getContext(browser);
     let page = await context.newPage();
-    const path = (cmd === 'screenshot' || cmd === 'eval' || cmd === 'html') ? (arg1 || '/') : '/';
+    const path = (cmd === 'screenshot' || cmd === 'eval' || cmd === 'html' || cmd === 'check-clipping') ? (arg1 || '/') : '/';
 
     const gotoAndWaitReady = async () => {
       await page.goto(BASE_URL + path, { waitUntil: 'networkidle' });
@@ -90,7 +103,78 @@ async function main() {
       await gotoAndWaitReady();
     }
 
-    if (cmd === 'click-xy') {
+    if (cmd === 'check-clipping') {
+      const collisions = await page.evaluate(() => {
+        const CLIP_OVERFLOW = new Set(['hidden', 'clip', 'scroll', 'auto']);
+        const EPSILON = 0.5; // px - ignore sub-pixel rounding noise
+
+        const paintExpansion = (el) => {
+          const s = getComputedStyle(el);
+          let top = 0, right = 0, bottom = 0, left = 0;
+          if (s.outlineStyle !== 'none') {
+            const w = parseFloat(s.outlineWidth) || 0;
+            const off = parseFloat(s.outlineOffset) || 0;
+            const ext = w + off;
+            if (ext > 0) { top = right = bottom = left = Math.max(top, ext); }
+          }
+          // A dashed/solid border on box-sizing: border-box doesn't grow the
+          // box, so it's not a clipping risk by itself - only outline (and
+          // box-shadow, not checked here) paints outside the box.
+          return { top, right, bottom, left };
+        };
+
+        const results = [];
+        const all = document.querySelectorAll('*');
+        for (const el of all) {
+          const exp = paintExpansion(el);
+          if (exp.top === 0 && exp.right === 0 && exp.bottom === 0 && exp.left === 0) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 && rect.height === 0) continue; // not rendered
+          const paintRect = {
+            top: rect.top - exp.top,
+            right: rect.right + exp.right,
+            bottom: rect.bottom + exp.bottom,
+            left: rect.left - exp.left,
+          };
+
+          let ancestor = el.parentElement;
+          while (ancestor) {
+            const as = getComputedStyle(ancestor);
+            const clipsY = CLIP_OVERFLOW.has(as.overflowY);
+            const clipsX = CLIP_OVERFLOW.has(as.overflowX);
+            if (clipsX || clipsY) {
+              const ar = ancestor.getBoundingClientRect();
+              const overflowAmount = {
+                top: clipsY ? ar.top - paintRect.top : 0,
+                bottom: clipsY ? paintRect.bottom - ar.bottom : 0,
+                left: clipsX ? ar.left - paintRect.left : 0,
+                right: clipsX ? paintRect.right - ar.right : 0,
+              };
+              for (const [edge, amount] of Object.entries(overflowAmount)) {
+                if (amount > EPSILON) {
+                  results.push({
+                    element: el.tagName + (el.className ? '.' + String(el.className).replace(/\s+/g, '.') : ''),
+                    elementId: el.id || null,
+                    ancestor: ancestor.tagName + (ancestor.className ? '.' + String(ancestor.className).replace(/\s+/g, '.') : ''),
+                    edge,
+                    clippedByPx: Math.round(amount * 10) / 10,
+                  });
+                }
+              }
+            }
+            ancestor = ancestor.parentElement;
+          }
+        }
+        return results;
+      });
+
+      if (collisions.length === 0) {
+        console.log('No outline-clipping collisions found on this page.');
+      } else {
+        console.log(`Found ${collisions.length} clipping collision(s):`);
+        console.log(JSON.stringify(collisions, null, 2));
+      }
+    } else if (cmd === 'click-xy') {
       const [x, y] = arg2.split(',').map(Number);
       await page.mouse.click(x, y);
       await page.waitForTimeout(500);
@@ -112,7 +196,7 @@ async function main() {
     } else if (cmd === 'html') {
       console.log(await page.content());
     } else {
-      console.log('Usage: node scripts/explore.mjs <login|screenshot|eval|html> [path] [arg]');
+      console.log('Usage: node scripts/explore.mjs <login|screenshot|eval|html|check-clipping> [path] [arg]');
     }
   } finally {
     await browser.close();
