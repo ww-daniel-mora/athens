@@ -14,6 +14,15 @@ export interface TaskTagsInputProps {
   // none so this component still works standalone (e.g. in a Ladle story)
   // without a live graph to query.
   knownTags?: string[];
+  // Tags are real Athens pages (see update-task-tags), not disconnected
+  // text - this makes an already-committed chip navigate to its real page
+  // on click, same as clicking any other [[link]] would (the click event
+  // is forwarded so shift-click-to-open-in-right-sidebar, athens.router/
+  // navigate-page's own 2-arity, keeps working the same as every other
+  // link in the app). Optional: a tag written before this became a real
+  // page reference has nowhere real to navigate to yet, so callers with
+  // no live router (e.g. a Ladle story) can simply omit this.
+  onTagClick?: (tag: string, e: React.MouseEvent) => void;
 }
 
 // Comma-delimited chip entry (unchanged): typing "," commits the current
@@ -31,7 +40,7 @@ export interface TaskTagsInputProps {
 // one single value, not this input's multi-chip "commit and keep typing
 // the next one" shape.
 export const TaskTagsInput = (props: TaskTagsInputProps) => {
-  const { value, onChange, placeholder, id, inputProps, knownTags = [] } = props;
+  const { value, onChange, placeholder, id, inputProps, knownTags = [], onTagClick } = props;
   const [draft, setDraft] = React.useState('');
   const [highlightedIndex, setHighlightedIndex] = React.useState(-1);
 
@@ -91,7 +100,14 @@ export const TaskTagsInput = (props: TaskTagsInputProps) => {
       <Flex wrap="wrap" align="center" gap={1}>
         {value.map((tag) => (
           <Badge key={tag} size="sm" variant="subtle" display="inline-flex" alignItems="center" gap={1}>
-            {tag}
+            <Box
+              as="span"
+              cursor={onTagClick ? 'pointer' : undefined}
+              _hover={onTagClick ? { textDecoration: 'underline' } : undefined}
+              onClick={onTagClick ? (e) => onTagClick(tag, e) : undefined}
+            >
+              {tag}
+            </Box>
             <XmarkVariableIcon
               boxSize={3}
               cursor="pointer"

@@ -182,9 +182,21 @@
 
 (defn update-task-tags
   "Replaces a task's :task/tags children wholesale with new-tags (a vector
-  of plain strings). The Tags tab stop commits its whole set at once when
-  left, not incrementally per keystroke, so there's no old-vs-new diff to
-  compute - just remove whatever's there and recreate in the new order."
+  of plain tag-name strings, e.g. \"roadmap\" not \"[[roadmap]]\"). The
+  Tags tab stop commits its whole set at once when left, not incrementally
+  per keystroke, so there's no old-vs-new diff to compute - just remove
+  whatever's there and recreate in the new order.
+
+  Each child's own :block/string is written as a real [[page]] reference,
+  not bare text - internal-representation->atomic-ops routes every save
+  through graph-ops/build-block-save-op (see bfs.cljc's
+  enhanced-internal-representation->atomic-ops), which is what actually
+  diffs a block's :page-link AST nodes and creates the target page if it
+  doesn't exist yet (linkmaker alone never creates pages - it only wires
+  :block/refs once the page entity already exists, confirmed by reading
+  both). So wrapping the string here is sufficient on its own: a brand new
+  tag becomes a real page automatically, with genuine Linked References
+  back to every task that tags it, the same as any other [[link]]."
   [task-uid new-tags]
   (rf/dispatch [:graph/update-in [:block/uid task-uid] [":task/tags"]
                 (fn [db tags-uid]
@@ -195,6 +207,6 @@
                         create-ops    (when (seq new-tags)
                                         (bfs/internal-representation->atomic-ops
                                           db
-                                          (mapv (fn [tag] {:block/string tag :block/uid (common.utils/gen-block-uid)}) new-tags)
+                                          (mapv (fn [tag] {:block/string (str "[[" tag "]]") :block/uid (common.utils/gen-block-uid)}) new-tags)
                                           {:block/uid tags-uid :relation :last}))]
                     (vec (concat remove-ops create-ops))))]))

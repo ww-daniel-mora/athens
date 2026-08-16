@@ -146,9 +146,15 @@
 
 (defn find-task-tags
   "Reads a task's :task/tags children (one child block per tag, in order)
-  as a plain vector of tag strings. Unlike status/priority, tags have no
-  shared :property/enum vocabulary to seed or discover globally - each
-  task's tags are just that task's own children.
+  as a plain vector of tag strings. Each child's own :block/string is a
+  real [[page]] reference (e.g. \"[[roadmap]]\"), not bare text - tags are
+  real Athens pages, not disconnected strings, so a tag has an actual page
+  with genuine Linked References showing every task (or anything else)
+  that references it, discoverable via All Pages like any other page, the
+  same way [[links]] and #hashtags already work everywhere else in this
+  app. Unlike status/priority, tags still have no shared :property/enum
+  vocabulary to seed centrally - each task's tags are just that task's own
+  children, each one independently a real page reference.
 
   reactive/get-reactive-block-document's own :block/children pull is
   deliberately shallow ([:block/uid :block/order] only, no :block/string -
@@ -164,7 +170,14 @@
       (->> (reactive/get-reactive-block-document [:block/uid tags-uid])
            :block/children
            (mapv (fn [{:block/keys [uid]}]
-                   (:block/string (reactive/get-reactive-block-document [:block/uid uid])))))
+                   (let [raw (:block/string (reactive/get-reactive-block-document [:block/uid uid]))]
+                     ;; Falls back to the raw string for tags written
+                     ;; before this change (plain text, no [[]] wrapper) -
+                     ;; strip-markup returns nil rather than the original
+                     ;; when the wrapper isn't present, and a real tag
+                     ;; still needs to display (just without navigation)
+                     ;; rather than silently vanishing.
+                     (or (common-db/strip-markup raw "[[" "]]") raw)))))
       [])))
 
 

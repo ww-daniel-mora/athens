@@ -175,7 +175,9 @@
   children, so this reads/writes directly against parent-block-uid rather
   than going through enum-picker-el. knownTags (shared/find-all-known-tags,
   every distinct tag used anywhere in the graph) drives TaskTagsInput's own
-  search-as-you-type suggestion dropdown."
+  search-as-you-type suggestion dropdown. Each tag is a real Athens page
+  (see handlers/update-task-tags) - onTagClick navigates there, same as
+  clicking any other [[link]]."
   [parent-block-uid & {:keys [show-label?] :or {show-label? true}}]
   (let [tags-id (str (random-uuid))
         tags    (shared/find-task-tags parent-block-uid)]
@@ -184,7 +186,8 @@
      [:> TaskTagsInput {:id        tags-id
                         :value     tags
                         :knownTags (shared/find-all-known-tags)
-                        :onChange  #(handlers/update-task-tags parent-block-uid %)}]]))
+                        :onChange  #(handlers/update-task-tags parent-block-uid %)
+                        :onTagClick (fn [tag e] (router/navigate-page tag e))}]]))
 
 
 (defn task-due-date-view
@@ -311,13 +314,17 @@
   priority (see task-el below) rather than inventing a third visual
   language for the same kind of chip. dashed+muted for an unset default
   (\"Unassigned\", \"No due date\", ...), matching the mockup's own
-  .pill.dashed treatment for defaults."
-  [{:keys [empty? content]}]
+  .pill.dashed treatment for defaults. on-click (2-arity, matching
+  athens.router/navigate-page's own signature) is for tags specifically -
+  a real page to navigate to; other field kinds pass nothing."
+  [{:keys [empty? content on-click]}]
   [:> Badge {:size        "sm"
              :variant     (if empty? "outline" "subtle")
              :borderStyle (when empty? "dashed")
              :color       (when empty? "foreground.tertiary")
-             :whiteSpace  "nowrap"}
+             :whiteSpace  "nowrap"
+             :cursor      (when on-click "pointer")
+             :onClick     on-click}
    content])
 
 
@@ -344,7 +351,7 @@
     [:> HStack {:gap 1 :flexWrap "wrap"}
      (doall
        (for [tag tags]
-         ^{:key tag} [field-pill {:content tag}]))]))
+         ^{:key tag} [field-pill {:content tag :on-click #(router/navigate-page tag %)}]))]))
 
 
 (defn- task-creating-el
@@ -581,7 +588,13 @@
               [:> Flex {:gap 1 :flexWrap "wrap"}
                (doall
                  (for [tag tags]
-                   ^{:key tag} [:> Badge {:size "sm" :variant "subtle"} tag]))])
+                   ;; Tags are real pages (see handlers/update-task-tags) -
+                   ;; stopPropagation first, this whole row is the
+                   ;; ModalInputPopover's own click-to-open trigger
+                   ;; (its Button above already does the same for itself).
+                   ^{:key tag} [:> Badge {:size "sm" :variant "subtle" :cursor "pointer"
+                                          :onClick (fn [e] (.stopPropagation e) (router/navigate-page tag e))}
+                                tag]))])
             (when (or due-date assignee)
               [:> Flex {:gap 1 :align "center"}
                (when (and show-assignee? assignee)
