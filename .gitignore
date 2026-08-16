@@ -72,3 +72,6 @@ vercel-release/*
 # never commit either
 scripts/.explore-auth.json
 scripts/.explore-screenshots/
+
+# Ladle's static build output (yarn ladle:build) - regenerated, never committed
+/build/
