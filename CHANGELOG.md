@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.12](https://github.com/athensresearch/athens/compare/v2.1.0-beta.11...v2.1.0-beta.12) (2026-08-16)
+
+
+### Bug Fixes
+
+* **startup:** validate DataScript cache lineage ([5fac952](https://github.com/athensresearch/athens/commit/5fac95273194db931f28e0d5128776818a8b6064))
+
 ## [2.1.0-beta.11](https://github.com/athensresearch/athens/compare/v2.1.0-beta.10...v2.1.0-beta.11) (2026-08-16)
 
 
