@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.13](https://github.com/athensresearch/athens/compare/v2.1.0-beta.12...v2.1.0-beta.13) (2026-08-17)
+
+
+### Bug Fixes
+
+* **tasks:** align status control with title ([fce94bd](https://github.com/athensresearch/athens/commit/fce94bddebceaa2653b40fcdf0f70ab06069f8e9))
+
+
+* **deploy:** bump live image to v2.1.0-beta.12 ([7249982](https://github.com/athensresearch/athens/commit/7249982bfd25bb11fd609026419670edd2d1f94d))
+
+
+### Documentation
+
+* **tasks:** record live verification ([9fe47e3](https://github.com/athensresearch/athens/commit/9fe47e334c9bab0408badc6f73fcb842f5f418be))
+
 ## [2.1.0-beta.12](https://github.com/athensresearch/athens/compare/v2.1.0-beta.11...v2.1.0-beta.12) (2026-08-16)
 
 
