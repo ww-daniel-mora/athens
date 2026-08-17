@@ -147,3 +147,21 @@ Completed on 2026-08-16:
   90-second runner budget (including a zero-wait `locator.count()`); isolated
   reruns distinguished that host/browser stall from an application-state
   timeout.
+
+## Follow-up visual polish
+
+Live review on 2026-08-16 found that the status checkbox and task title did not
+share a convincing alignment and that the persistent keyboard-hint sentence
+added clutter. The shared task surface now aligns the compact 16px status glyph
+to the title's first line—even when the title wraps—inside a 24px interaction
+target. The adapter-specific second offset and the hint rendering path were
+removed rather than restyled.
+
+The creating and saved geometry invariant passes in Chromium, Firefox, and
+WebKit; the target is at least 24×24 and the glyph center remains within 2px of
+the computed first-line center. A focused visual baseline and a wrapped-title
+Ladle story cover the appearance. Ladle and the production build pass, and the
+production bundle booted cleanly in three isolated browser runs. The host-level
+Playwright protocol stall documented above remains reproducible in unrelated
+long/stress runs before an application event is dispatched; no timeout or retry
+was added to application code or tests.

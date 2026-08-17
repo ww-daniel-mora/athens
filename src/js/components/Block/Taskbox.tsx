@@ -161,7 +161,7 @@ export const Taskbox = (props: TaskboxProps) => {
     gap={0.5}
     borderRadius="sm"
     alignItems="center"
-    height={4}
+    height={6}
     bg={isMenuOpen ? "interaction.surface.hover" : "interaction.surface"}
     justifyContent="center"
     onContextMenu={(event) => {
@@ -176,35 +176,17 @@ export const Taskbox = (props: TaskboxProps) => {
       disabled={!isEditable}
       opacity={1}
       borderRadius="sm"
-      variant="outline"
-      overflow="hidden"
+      variant="ghost"
       p={0}
-      minWidth={0}
-      boxSize={4}
+      minWidth={6}
+      boxSize={6}
       flex="0 0 auto"
-      borderWidth="2px"
       justifyContent="center"
-      position="relative"
       _disabled={{
-        borderWidth: "0",
         cursor: "default"
       }}
       _hover={{}}
       _active={{}}
-      {...statusInfo(status).isDone ? {
-        bg: statusInfo(status).color,
-        color: "background.floor",
-      } : {
-        borderColor: statusInfo(status).color,
-        color: statusInfo(status).color,
-        _after: {
-          content: "''",
-          position: "absolute",
-          inset: 0,
-          opacity: 0.3,
-          bg: "currentColor"
-        }
-      }}
       onClick={() => {
         {
           if (isEditable) {
@@ -220,17 +202,42 @@ export const Taskbox = (props: TaskboxProps) => {
       }}
       aria-label={`Mark task ${statusInfo(status).isDone ? 'to do' : 'done'}; current status ${status}`}
     >
-      <AnimatePresence initial={false}>
-        <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>
-      </AnimatePresence>
+      <Flex
+        data-task-status-indicator
+        boxSize={4}
+        flex="0 0 auto"
+        overflow="hidden"
+        borderRadius="sm"
+        borderWidth="2px"
+        borderColor={statusInfo(status).color}
+        justifyContent="center"
+        position="relative"
+        {...statusInfo(status).isDone ? {
+          bg: statusInfo(status).color,
+          color: "background.floor",
+        } : {
+          color: statusInfo(status).color,
+          _after: {
+            content: "''",
+            position: "absolute",
+            inset: 0,
+            opacity: 0.3,
+            bg: "currentColor"
+          }
+        }}
+      >
+        <AnimatePresence initial={false}>
+          <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>
+        </AnimatePresence>
+      </Flex>
     </Button>
     {menuAvailable && (
       <Menu.Root>
         <Menu.Trigger asChild>
           <IconButton
             size="sm"
-            minWidth={4}
-            height={4}
+            minWidth={6}
+            height={6}
             bg="transparent"
             borderRadius="sm"
             aria-label="Edit status"

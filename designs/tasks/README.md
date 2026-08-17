@@ -13,6 +13,12 @@ The reviewed grammar is implemented by the controlled `TaskSurface` TSX
 component and CLJS adapters for inline, reference, sidebar, query-table, and
 board densities. Its state matrix is executable in Ladle.
 
+The status control keeps a compact 16px visual square inside a 24px pointer and
+keyboard target. The shared surface centers that target against the task's
+title line; adapters must not add per-surface vertical offsets. Creation keeps
+Tab, Enter, and Escape as keyboard accelerators without displaying a persistent
+shortcut sentence below every task being created.
+
 Agentation is mounted from a Shadow development preload and is deliberately
 opt-in so its interaction-blocking review mode cannot change ordinary
 development or e2e behavior. Because the preload is outside the application

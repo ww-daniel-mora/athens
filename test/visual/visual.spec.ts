@@ -226,3 +226,38 @@ test.describe('Settings', () => {
     await expect(settingsDialog).toHaveScreenshot('settings-dialog-light.png');
   });
 });
+
+test.describe('Task creation', () => {
+  test.beforeEach(async ({ page }) => {
+    await waitForBoot(page);
+    const response = await page.request.patch('/api/v1/admin/features', {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: { tasks: true },
+    });
+    expect(response.ok()).toBeTruthy();
+    await createPage(page, 'zzz-visual-task-creation');
+  });
+
+  test.afterEach(async ({ page }) => {
+    await deleteCurrentPage(page);
+  });
+
+  test('keeps the status target and title aligned without instructional clutter', async ({ page }) => {
+    const editor = page.locator('main textarea.block-input-textarea:focus');
+    await editor.pressSequentially('/task');
+    await page.getByText('Task', { exact: true }).last().waitFor();
+    const sourceId = await editor.getAttribute('id');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction((oldId) => {
+      const active = document.activeElement as HTMLTextAreaElement | null;
+      return active?.classList.contains('block-input-textarea')
+        && active.id !== oldId
+        && active.closest('[data-task-state="creating"]') !== null;
+    }, sourceId);
+    await page.keyboard.type('Review the Q3 roadmap with Sarah');
+
+    const surface = page.locator('main [data-task-state="creating"]');
+    await expect(surface).toHaveScreenshot('task-creation-aligned-light.png');
+  });
+});

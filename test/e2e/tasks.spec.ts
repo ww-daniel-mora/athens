@@ -96,13 +96,65 @@ const openTaskCreation = async (page: Page, slash: 'task' | 'todo') => {
       && active.id !== oldId
       && active.closest('[data-task-state="creating"]') !== null;
   }, sourceId);
-  const surface = page.locator('main [data-task-state="creating"]');
-  if (slash === 'task') {
-    await expect(surface).toContainText('Tab → assignee');
-  } else {
-    await expect(surface).not.toContainText('Tab →');
-  }
+  await expect(page.locator('main [data-task-state="creating"]')).toBeVisible();
 };
+
+test('status target and task title are aligned without persistent shortcut instructions', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('Review the Q3 roadmap with Sarah and confirm every milestone');
+
+  const surface = page.locator('main [data-task-state="creating"]');
+  const statusTarget = surface.getByRole('button', { name: /Mark task/ });
+  const statusIndicator = surface.locator('[data-task-status-indicator]');
+  const titleInput = surface.locator('textarea.block-input-textarea');
+  const [targetBox, indicatorBox, firstLineCenter] = await Promise.all([
+    statusTarget.boundingBox(),
+    statusIndicator.boundingBox(),
+    titleInput.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return rect.y
+        + parseFloat(style.borderTopWidth)
+        + parseFloat(style.paddingTop)
+        + parseFloat(style.lineHeight) / 2;
+    }),
+  ]);
+
+  expect(targetBox).not.toBeNull();
+  expect(indicatorBox).not.toBeNull();
+  expect(targetBox!.width).toBeGreaterThanOrEqual(24);
+  expect(targetBox!.height).toBeGreaterThanOrEqual(24);
+  expect(Math.abs(
+    (indicatorBox!.y + indicatorBox!.height / 2) - firstLineCenter,
+  )).toBeLessThanOrEqual(2);
+  await expect(surface).not.toContainText(/Enter to save|Esc to cancel|Tab →/);
+
+  await page.keyboard.press('Enter');
+  const savedSurface = page.locator('main [data-task-state="saved"]');
+  const savedTarget = savedSurface.getByRole('button', { name: /Mark task/ });
+  const savedIndicator = savedSurface.locator('[data-task-status-indicator]');
+  const savedTitle = savedSurface.locator('textarea.block-input-textarea');
+  const [savedTargetBox, savedIndicatorBox, savedFirstLineCenter] = await Promise.all([
+    savedTarget.boundingBox(),
+    savedIndicator.boundingBox(),
+    savedTitle.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return rect.y
+        + parseFloat(style.borderTopWidth)
+        + parseFloat(style.paddingTop)
+        + parseFloat(style.lineHeight) / 2;
+    }),
+  ]);
+
+  expect(savedTargetBox).not.toBeNull();
+  expect(savedIndicatorBox).not.toBeNull();
+  expect(savedTargetBox!.width).toBeGreaterThanOrEqual(24);
+  expect(savedTargetBox!.height).toBeGreaterThanOrEqual(24);
+  expect(Math.abs(
+    (savedIndicatorBox!.y + savedIndicatorBox!.height / 2) - savedFirstLineCenter,
+  )).toBeLessThanOrEqual(2);
+});
 
 test('task creation tabs through Title -> Assignee -> Tags -> Due date -> Priority, each field collapsing to a pill once tabbed past', async ({ page }) => {
   await openTaskCreation(page, 'task');

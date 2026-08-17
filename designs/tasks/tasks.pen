@@ -84,8 +84,10 @@
               "strokeWidth": 1,
               "effect": {"type": "shadow", "shadowType": "outer", "offset": {"x": 0, "y": 0}, "spread": 2, "blur": 0, "color": "#0071DB33"},
               "children": [
-                {"id": "creation-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "center", "children": [
-                  {"id": "creation-status", "type": "rectangle", "width": 19, "height": 19, "cornerRadius": 5, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5},
+                {"id": "creation-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "start", "children": [
+                  {"id": "creation-status-target", "name": "24px status hit target aligned to title line", "type": "frame", "width": 24, "height": 28, "layout": "horizontal", "justifyContent": "center", "alignItems": "start", "padding": [4, 0, 0, 0], "children": [
+                    {"id": "creation-status", "type": "rectangle", "width": 16, "height": 16, "cornerRadius": 4, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5}
+                  ]},
                   {"id": "creation-input", "type": "frame", "width": "fill_container", "height": 34, "layout": "horizontal", "alignItems": "center", "padding": [0, 8], "cornerRadius": 5, "fill": "$color.surface", "children": [
                     {"id": "creation-input-copy", "type": "text", "content": "Follow up with Sarah on the Q3 roadmap", "fontFamily": "$font.body", "fontSize": 16, "fill": "$color.text"}
                   ]},
@@ -108,11 +110,10 @@
                   {"id": "creation-tags", "type": "frame", "layout": "horizontal", "alignItems": "center", "padding": [5, 9], "cornerRadius": 6, "stroke": "$color.border", "strokeWidth": 1, "children": [
                     {"id": "creation-tags-copy", "type": "text", "content": "+ Add tags", "fontFamily": "$font.body", "fontSize": 12, "fill": "$color.muted"}
                   ]}
-                ]},
-                {"id": "creation-help", "type": "text", "content": "Tab through details  ·  Enter saves and continues  ·  Esc cancels", "fontFamily": "$font.body", "fontSize": 11, "fill": "$color.muted"}
+                ]}
               ]
             },
-            {"id": "creation-note", "type": "note", "width": 650, "height": 80, "content": "Creation keeps the title and optional metadata in one spatial unit. The common path is one line; Tab reveals structure without turning the block into a wizard.", "fontFamily": "$font.body", "fontSize": 14, "lineHeight": 1.45}
+            {"id": "creation-note", "type": "note", "width": 650, "height": 96, "content": "Creation keeps the title and optional metadata in one spatial unit. Checkbox and title share one visual center; the 16px glyph sits inside a 24px target. Tab remains an accelerator, not persistent instructional copy.", "fontFamily": "$font.body", "fontSize": 14, "lineHeight": 1.45}
           ]
         }
       ]
@@ -134,8 +135,10 @@
         {"id": "saved-heading", "type": "text", "content": "Q3 roadmap", "fontFamily": "$font.body", "fontSize": 30, "fontWeight": "700", "fill": "$color.text"},
         {"id": "saved-stage", "type": "frame", "width": "fill_container", "height": 500, "layout": "none", "fill": "$color.surface", "children": [
           {"id": "saved-row", "name": "Inline saved task", "type": "frame", "x": 0, "y": 18, "width": 650, "layout": "vertical", "gap": 5, "padding": [7, 8], "cornerRadius": 8, "fill": "$color.hover", "children": [
-            {"id": "saved-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "center", "children": [
-              {"id": "saved-status", "type": "rectangle", "width": 19, "height": 19, "cornerRadius": 5, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5},
+            {"id": "saved-core", "type": "frame", "width": "fill_container", "layout": "horizontal", "gap": 10, "alignItems": "start", "children": [
+              {"id": "saved-status-target", "name": "24px status hit target", "type": "frame", "width": 24, "height": 24, "layout": "horizontal", "justifyContent": "center", "alignItems": "center", "children": [
+                {"id": "saved-status", "type": "rectangle", "width": 16, "height": 16, "cornerRadius": 4, "fill": "$color.brandSoft", "stroke": "$color.brand", "strokeWidth": 1.5}
+              ]},
               {"id": "saved-copy", "type": "text", "content": "Follow up with Sarah on the Q3 roadmap", "fontFamily": "$font.body", "fontSize": 16, "fill": "$color.text"},
               {"id": "saved-details-button", "type": "frame", "layout": "horizontal", "alignItems": "center", "padding": [4, 8], "cornerRadius": 5, "fill": "$color.surface", "stroke": "$color.border", "strokeWidth": 1, "children": [
                 {"id": "saved-details-copy", "type": "text", "content": "Details", "fontFamily": "$font.body", "fontSize": 11, "fontWeight": "600", "fill": "$color.muted"}

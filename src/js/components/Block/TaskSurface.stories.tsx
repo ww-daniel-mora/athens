@@ -7,7 +7,9 @@ import { Taskbox } from './Taskbox';
 
 const statuses = ['To Do', 'Doing', 'Blocked', 'Done', 'Cancelled'];
 
-const Example = ({ density = 'inline', creating = false }: { density?: TaskDensity; creating?: boolean }) => {
+const Example = ({
+  density = 'inline', creating = false, title = 'Write the launch notes',
+}: { density?: TaskDensity; creating?: boolean; title?: string }) => {
   const [status, setStatus] = React.useState('To Do');
   return (
     <ChakraProvider value={theme}>
@@ -16,10 +18,9 @@ const Example = ({ density = 'inline', creating = false }: { density?: TaskDensi
           density={density}
           creating={creating}
           status={<Taskbox status={status} options={statuses} onChange={setStatus} />}
-          title={<Text fontWeight="medium">Write the launch notes</Text>}
+          title={<Text fontWeight="medium" lineHeight="base">{title}</Text>}
           metadata={<><Badge>High</Badge><Text>Tomorrow</Text><Badge>product</Badge><Text>@Daniel</Text></>}
           action={<Button size="xs" variant="ghost">Details</Button>}
-          helper={creating ? 'Tab through details · Enter to save · Esc to cancel' : undefined}
         />
       </div>
     </ChakraProvider>
@@ -31,3 +32,6 @@ export const CreatingInline: Story = () => <Example creating />;
 export const CompactSidebar: Story = () => <Example density="compact" />;
 export const Reference: Story = () => <Example density="reference" />;
 export const BoardCard: Story = () => <Example density="board" />;
+export const WrappedInlineTitle: Story = () => (
+  <Example title="Write the launch notes and confirm every milestone with the product and engineering teams" />
+);

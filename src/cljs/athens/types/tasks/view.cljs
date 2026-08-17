@@ -225,8 +225,6 @@
         [:> Taskbox {:status         @status
                      :options        status-options
                      :showStatusMenu tasks-enabled?
-                     :position       "relative"
-                     :top            "0.2em"
                      :onClick        #(.stopPropagation %)
                      :onChange       #(handlers/update-task-status task-uid %)}]))))
 
@@ -379,8 +377,6 @@
                                         (common-db/strip-markup "[[" "]]")
                                         shared/format-due-date-for-display)
                tags             (shared/find-task-tags block-uid)
-               last-step?   (= @step-idx (dec (count creation-steps)))
-               next-step    (when-not last-step? (nth creation-steps (inc @step-idx)))
                clear-creation-state!  #(rf/dispatch [:tasks.creation/finish! block-uid])
                finish-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid title-uid])
                submit-title!          (fn [value]
@@ -488,9 +484,7 @@
               (when (>= @step-idx 4)
                 ^{:key "priority"}
                 [animated-field {:id (step-wrapper-id block-uid :priority)} true
-                 [task-priority-view block-uid priority-uid :show-label? false]])]])
-             :helper (str (if next-step (str "Tab → " (name next-step) " · ") "")
-                          "Enter to save · Esc to cancel")}]))})))
+                 [task-priority-view block-uid priority-uid :show-label? false]])]])}]))})))
 
 
 (defn task-el

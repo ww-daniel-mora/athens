@@ -38,6 +38,9 @@ source of truth.
   focus treatment. Dashed borders communicate empty/additive slots, not focus.
 - Rows align to the text baseline and wrap locally. Avoid pushing related task
   metadata to the far edge of a wide page.
+- Compact task status glyphs remain 16px visually but sit inside at least a
+  24px pointer/keyboard target. Align the glyph with the title's first line,
+  never with the full height of a wrapped title.
 
 ## Task grammar
 
@@ -72,6 +75,8 @@ Density variants:
   labels. Validation appears beside the field and is announced.
 - Menus and popovers restore focus to their trigger. Saving task creation moves
   focus according to the surrounding block-editor contract, not a timer.
+- Tab, Enter, and Escape remain predictable creation accelerators; do not make
+  every in-progress task carry a persistent sentence explaining standard keys.
 - Narrow layouts wrap the summary below the title. They do not horizontally
   scroll the task row or shrink targets below a usable size.
 
