@@ -7,6 +7,7 @@ export interface TaskEnumPickerProps {
   options: string[];
   onSelectExisting: (label: string) => void;
   onCreateNew?: (label: string) => void;
+  onCommit?: () => void;
   placeholder?: string;
   id?: string;
   // Status/priority (the original use of this component) let you type a
@@ -27,7 +28,7 @@ export interface TaskEnumPickerProps {
 // a fixed list but must never let a typed value that isn't a real user
 // become the selection.
 export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
-  const { value, options, onSelectExisting, onCreateNew, placeholder, id, creatable = true } = props;
+  const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true } = props;
   const [inputValue, setInputValue] = React.useState(value ?? '');
 
   React.useEffect(() => {
@@ -73,6 +74,7 @@ export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
       } else if (creatable) {
         onCreateNew?.(selected);
       }
+      onCommit?.();
     },
   });
 

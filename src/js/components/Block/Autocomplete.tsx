@@ -140,6 +140,17 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
       <Portal>
         <PopoverPositioner>
           <PopoverContent
+            // athens.listeners/unfocus (a raw document mousedown listener,
+            // independent of React) only spares a click from clearing
+            // :editing/uid when it lands inside a known allowlist of
+            // selectors - this menu is Portal-rendered, so without its own
+            // entry in that allowlist a mouse click here reads as "outside
+            // the block" and force-blurs whatever was just focused
+            // (confirmed live: selecting "Task" from the /task menu via
+            // mouse click left focus on <body> instead of the new task's
+            // title). Give the popover a stable class so listeners.cljs can
+            // recognize it, the same way .app-context-menu already is.
+            className="autocomplete-popover"
             shadow="menu"
             bg="background.vibrancy"
             borderColor="separator.divider"

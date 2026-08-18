@@ -51,10 +51,16 @@ const taskStatusButton = (page: Page) => page.locator('main').getByRole('button'
 // so the only reliable, unambiguous check right after submission is the
 // live focused textarea's own value.
 const focusedTitleHasValue = (page: Page, text: string) =>
-  expect(page.locator('textarea.block-input-textarea:focus')).toHaveValue(text);
+  // The creation and saved editors use the same property uid, so focus and
+  // value alone do not prove the graph transaction has crossed into the
+  // persisted row. Scope to the saved surface before sending the next key.
+  expect(page.locator('main [data-task-state="saved"] textarea.block-input-textarea:focus')).toHaveValue(text);
 
 const creationStepInput = (page: Page, step: string) =>
   page.locator(`[id^="task-creating-${step}-"]`).locator('input');
+
+const savedStepInput = (page: Page, step: string) =>
+  page.locator(`[id^="task-editing-${step}-"]`).locator('input');
 
 const tabToCreationStep = async (page: Page, step: string) => {
   await page.keyboard.press('Tab');
@@ -156,6 +162,138 @@ test('status target and task title are aligned without persistent shortcut instr
   )).toBeLessThanOrEqual(2);
 });
 
+test('saved task exposes To Do and the current-user assignee without a details popover', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('defaulted native row');
+  await page.keyboard.press('Enter');
+
+  const surface = page.locator('main [data-task-state="saved"]');
+  await expect(surface.getByRole('button', { name: /current status To Do/ })).toBeVisible();
+  await expect(surface.getByText('E2E Test', { exact: true })).toBeVisible();
+  await expect(surface.getByRole('button', { name: /Details|Edit task/i })).toHaveCount(0);
+  await expect(page.getByText('Task details', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Description', { exact: true })).toHaveCount(0);
+
+  await surface.locator('[data-task-title-slot]').click();
+  await expect(page.getByText('Task details', { exact: true })).toHaveCount(0);
+});
+
+test('saved title tabs through inline properties and Shift+Tab reverses the path', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('edit properties in place');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+  await focusedTitleHasValue(page, 'edit properties in place');
+
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'assignee')).toBeFocused();
+  await expect(savedStepInput(page, 'assignee')).toHaveValue('E2E Test');
+
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'tags')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'due-date')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(savedStepInput(page, 'tags')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(savedStepInput(page, 'assignee')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await focusedTitleHasValue(page, 'edit properties in place');
+});
+
+test('saved inline editors commit optional tags and priority without creating empty saved fields', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('commit compact metadata');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+  await focusedTitleHasValue(page, 'commit compact metadata');
+
+  const savedSurface = page.locator('main [data-task-surface="inline"]');
+  await expect(savedSurface.getByText('No tags', { exact: true })).toHaveCount(0);
+  await expect(savedSurface.getByText('No due date', { exact: true })).toHaveCount(0);
+
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'assignee')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'tags')).toBeFocused();
+  await page.keyboard.type('native,');
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'due-date')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'priority')).toBeFocused();
+  await savedStepInput(page, 'priority').pressSequentially('Critical', { delay: 5 });
+  await expect(savedStepInput(page, 'priority')).toHaveValue('Critical');
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('main [data-task-state="saved"]').getByText('native', { exact: true })).toBeVisible();
+  await expect(page.locator('main [data-task-state="saved"]').getByText('Critical', { exact: true }))
+    .toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Task details', { exact: true })).toHaveCount(0);
+});
+
+test('ordinary indented child blocks provide parsed and editable task notes', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('task with native notes');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+  await focusedTitleHasValue(page, 'task with native notes');
+
+  const taskSurface = page.locator('main [data-task-surface="inline"]');
+  const titleInput = page.locator('textarea.block-input-textarea:focus');
+  const titleId = await titleInput.getAttribute('id');
+  await titleInput.press('Enter');
+  await page.waitForFunction((oldId) => {
+    const active = document.activeElement as HTMLTextAreaElement | null;
+    return active?.classList.contains('block-input-textarea')
+      && active.id !== oldId
+      && active.value === '';
+  }, titleId);
+  const noteInput = page.locator('main textarea.block-input-textarea:focus');
+  await page.keyboard.press('Tab');
+  // Indenting reparents the block and therefore remounts its editor. Resolve
+  // the focused textarea again instead of retaining the detached sibling DOM
+  // node that existed before Tab.
+  const indentedNoteInput = page.locator('main textarea.block-input-textarea:focus');
+  await expect(indentedNoteInput).toBeFocused();
+  await expect.poll(async () => {
+    const [taskRect, noteRect] = await Promise.all([
+      taskSurface.boundingBox(),
+      indentedNoteInput.boundingBox(),
+    ]);
+    return taskRect && noteRect ? noteRect.x - taskRect.x : 0;
+  }).toBeGreaterThan(16);
+  const noteEditorId = await indentedNoteInput.getAttribute('id');
+  const noteUid = noteEditorId?.replace(/^editable-uid-/, '');
+  expect(noteUid).toBeTruthy();
+  // Set the complete Athens source in one input event. Character-by-character
+  // `[[` entry intentionally opens the global page-link autocomplete, which
+  // is a separate interaction and can replace the editor while Playwright is
+  // still emitting the remaining synthetic keys.
+  await indentedNoteInput.fill('Coordinate [[Launch planning]] before Tuesday');
+  await expect(indentedNoteInput).toHaveValue('Coordinate [[Launch planning]] before Tuesday');
+  const [taskBox, noteBox] = await Promise.all([taskSurface.boundingBox(), indentedNoteInput.boundingBox()]);
+  expect(taskBox).not.toBeNull();
+  expect(noteBox).not.toBeNull();
+  await taskSurface.locator('[data-task-title-slot]').click();
+
+  const noteContainer = page.locator(`main [data-uid="${noteUid}"]`).last();
+  const renderedNote = noteContainer.locator('span.block:visible').filter({ hasText: 'Coordinate' }).first();
+  await expect(renderedNote).toBeVisible({ timeout: 15_000 });
+  await expect(noteContainer.getByText('Launch planning', { exact: true }).last())
+    .toBeVisible({ timeout: 15_000 });
+
+  // Firefox keeps the non-focused editor mounted transparently over its
+  // parsed span. Click the block at its visible row coordinates: that hits
+  // the transparent native textarea in Firefox and the parsed block in the
+  // other engines, exactly as a user's pointer does.
+  await page.mouse.click(noteBox!.x + 8, noteBox!.y + noteBox!.height / 2);
+  const editingNote = noteContainer.locator('textarea.block-input-textarea:focus');
+  await editingNote.fill('Coordinate [[Launch planning]] before Wednesday');
+  await taskSurface.locator('[data-task-title-slot]').click();
+  await expect(noteContainer.locator('span.block:visible').filter({ hasText: 'before Wednesday' }))
+    .toBeVisible({ timeout: 15_000 });
+});
+
 test('task creation tabs through Title -> Assignee -> Tags -> Due date -> Priority, each field collapsing to a pill once tabbed past', async ({ page }) => {
   await openTaskCreation(page, 'task');
   await page.keyboard.type('write the roadmap doc', { delay: 10 });
@@ -228,6 +366,117 @@ test('/todo opens the minimal, title-only flow (no tab-through)', async ({ page 
 
   await expect(taskStatusButton(page)).toBeVisible();
   await focusedTitleHasValue(page, 'buy milk');
+});
+
+// athens.listeners/unfocus is a raw document mousedown listener,
+// independent of React - confirmed live it was treating a mouse click
+// inside the slash-menu popover as "outside the block" (the popover's own
+// Portal-rendered content matched none of its allowlisted selectors),
+// clobbering :editing/uid back to nil and force-blurring the just-created
+// task's title. Keyboard selection (openTaskCreation's own ArrowDown+Enter)
+// never fires mousedown, so it never exercised this path - this test
+// specifically drives the menu with a real mouse click instead.
+test('mouse-clicking the slash-menu option focuses the new task title, same as keyboard selection', async ({ page }) => {
+  const focusedMainEditor = page.locator('main textarea.block-input-textarea:focus');
+  if (await focusedMainEditor.count() === 0) {
+    await page.locator('main textarea.block-input-textarea:visible').last().click();
+  }
+  await focusedMainEditor.pressSequentially('/task');
+  const sourceId = await focusedMainEditor.getAttribute('id');
+  await page.getByText('Task', { exact: true }).last().click();
+
+  await page.waitForFunction((oldId) => {
+    const active = document.activeElement as HTMLTextAreaElement | null;
+    return active?.classList.contains('block-input-textarea')
+      && active.id !== oldId
+      && active.closest('[data-task-state="creating"]') !== null;
+  }, sourceId, { timeout: 5_000 });
+  await expect(page.locator('main [data-task-state="creating"]')).toBeVisible();
+
+  await page.keyboard.type('typed right after a mouse click', { delay: 10 });
+  await expect(page.locator('main [data-task-state="creating"] textarea.block-input-textarea'))
+    .toHaveValue('typed right after a mouse click');
+});
+
+// TaskDatePicker wraps @zag-js/date-picker, whose own default (fixOnBlur:
+// true) "fixes" an un-parseable/empty typed value on blur by falling back
+// to its internal focusedValue cursor - which defaults to today the
+// moment the field mounts with no real selection. This app's own Tab
+// handling force-blurs the active field on every Tab press (to trigger
+// other fields' blur-driven commits), which was silently promoting that
+// internal today-cursor into a real, saved due date - confirmed live, an
+// untouched due-date field (still showing the empty mm/dd/yyyy
+// placeholder right up until Tab) produced a saved task due today.
+test('tabbing past an untouched due-date field leaves the task with no due date', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('no due date should stick', { delay: 10 });
+
+  await tabToCreationStep(page, 'assignee');
+  await tabToCreationStep(page, 'tags');
+  await tabToCreationStep(page, 'due-date');
+  await expect(creationStepInput(page, 'due-date')).toHaveValue('');
+
+  await tabToCreationStep(page, 'priority'); // due date never touched, tabbed straight past
+  await page.keyboard.press('Tab'); // priority is the last step - submits
+  await expect(taskStatusButton(page)).toBeVisible();
+
+  // The saved view only ever shows a pill for a field with a real value
+  // (see the "commit optional tags and priority" test above - "No due
+  // date"/"No tags" are never rendered once saved, only during creation),
+  // so absence of due-date text there doesn't by itself prove the
+  // underlying property is unset. Tab into the real saved editor and read
+  // its actual value directly instead.
+  await focusedTitleHasValue(page, 'no due date should stick');
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'assignee')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'tags')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(savedStepInput(page, 'due-date')).toBeFocused();
+  await expect(savedStepInput(page, 'due-date')).toHaveValue('');
+});
+
+// task-creating-el used to bundle the title AND every completed-field
+// pill into TaskSurface's single, non-wrapping :title slot instead of the
+// purpose-built, wrap-aware :metadata slot task-el (the saved/editing
+// side) already used - confirmed live, by the Priority step (the widest
+// accumulation of pills) the row visibly overflowed onto a second line
+// instead of wrapping cleanly like every earlier step did. Comparing the
+// row's own bounding-box height at Due-date (known single-line) against
+// Priority (previously broken) catches a regression without hardcoding a
+// pixel threshold that would drift with font/theme changes.
+test('the creation row stays a single line through every step, including the last (Priority)', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('row should never wrap', { delay: 10 });
+
+  const surface = page.locator('main [data-task-state="creating"]');
+
+  await tabToCreationStep(page, 'assignee');
+  await tabToCreationStep(page, 'tags');
+  await tabToCreationStep(page, 'due-date');
+  const dueDateHeight = (await surface.boundingBox())!.height;
+
+  await tabToCreationStep(page, 'priority');
+  const priorityHeight = (await surface.boundingBox())!.height;
+
+  expect(priorityHeight).toBeLessThanOrEqual(dueDateHeight + 4);
+});
+
+// assignee-pill used to render a SimpleAvatar (an initials circle)
+// directly beside a separate name Badge, 1px apart with no truncation
+// handling - confirmed live this read as two garbled/overlapping elements
+// under width pressure. Now plain text, matching TaskSurface.stories.tsx's
+// own documented metadata-rail design (no avatar).
+test('the assignee pill renders as plain text, not a separate avatar element', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('assignee pill should be plain text', { delay: 10 });
+  await tabToCreationStep(page, 'assignee');
+  await expectDefaultAssignee(page);
+  await tabToCreationStep(page, 'tags'); // assignee collapses to its pill
+
+  const surface = page.locator('main [data-task-state="creating"]');
+  await expect(surface.getByText('E2E Test', { exact: true })).toBeVisible();
+  await expect(surface.locator('.chakra-avatar')).toHaveCount(0);
 });
 
 test('Enter on an already-saved task creates a real sibling block, not a child', async ({ page }) => {

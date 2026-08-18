@@ -40,7 +40,7 @@
                                  ;; converge here. A value is requested once,
                                  ;; so a React unmount blur cannot enqueue a
                                  ;; duplicate transaction behind Enter.
-                                 (when (and (#{":task/title" ":task/description" ":task/due-date"} prop-name)
+                                 (when (and (#{":task/title" ":task/due-date"} prop-name)
                                             (not= value @last-saved-value))
                                    (reset! last-saved-value value)
                                    (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [prop-name]

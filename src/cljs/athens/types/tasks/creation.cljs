@@ -1,6 +1,6 @@
 (ns athens.types.tasks.creation
-  "Ephemeral, local-only UI state for the inline task creation flow - which
-  task-uid (if any) is currently mid-creation, and in which mode:
+  "Ephemeral, local-only UI state for inline task creation and saved-row
+  property traversal. Creation tracks which task uid is active and its mode:
 
   :minimal - the /todo entry point. Title only, no tab-through - a todo is
   just a task assigned to yourself with no due date (see the
@@ -14,8 +14,10 @@
   no point offering fields that the collapsed view won't even show
   afterward with the flag off.
 
-  Deliberately plain app-db state, not a graph write: this is about which
-  component renders on this browser, not data other users need to see."
+  Saved rows also keep their active property-step index here so the cursor
+  survives block-editor remounts. All of this is deliberately plain app-db
+  state, not a graph write: it controls what this browser renders, not data
+  other users need to see."
   (:require
     [athens.common-db :as common-db]
     [athens.db        :as graph-db]
@@ -97,3 +99,22 @@
   :tasks.creation/pending-focus?
   (fn [db [_ task-uid title-uid]]
     (= title-uid (get-in db [:tasks/pending-focus task-uid]))))
+
+
+;; Persisted task rows use the same title-led property sequence as full
+;; creation. Keep its cursor in app-db rather than component-local state:
+;; moving focus away from the title changes Athens' editing owner and can
+;; remount the surrounding block view. This state is still ephemeral UI
+;; state only; optional properties are not written until their editors do so.
+(rf/reg-event-db
+  :tasks.editing/set-step!
+  (fn [db [_ task-uid step-idx]]
+    (if (some? step-idx)
+      (assoc-in db [:tasks/editing task-uid] step-idx)
+      (update db :tasks/editing dissoc task-uid))))
+
+
+(rf/reg-sub
+  :tasks.editing/step
+  (fn [db [_ task-uid]]
+    (get-in db [:tasks/editing task-uid])))

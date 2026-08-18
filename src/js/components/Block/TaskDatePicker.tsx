@@ -35,6 +35,19 @@ export const TaskDatePicker = (props: TaskDatePickerProps) => {
     <DatePicker.Root
       id={id}
       value={toDateValue(value)}
+      // @zag-js/date-picker's own default is fixOnBlur: true - on blur it
+      // "fixes" an un-parseable typed value by falling back to the
+      // picker's internal focusedValue cursor, which itself defaults to
+      // today the moment the field mounts with no real selection. This
+      // field's own callers (task-creating-el/task-el, view.cljs) force a
+      // blur on every Tab press to trigger *other* fields' blur-driven
+      // commits - confirmed live, that forced blur was silently "fixing"
+      // an untouched due-date field into a real today selection, even
+      // though the input still showed the empty placeholder right up
+      // until that Tab press. Disabling fixOnBlur here means blur simply
+      // leaves an unparsed/empty input as no selection, which is what an
+      // untouched field should mean.
+      fixOnBlur={false}
       onValueChange={(details) => {
         const picked = details.value[0];
         onChange(picked ? picked.toString() : '');

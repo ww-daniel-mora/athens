@@ -6,10 +6,10 @@ export type TaskDensity = 'inline' | 'reference' | 'compact' | 'table' | 'board'
 export interface TaskSurfaceProps {
   density?: TaskDensity;
   creating?: boolean;
+  editing?: boolean;
   status?: React.ReactNode;
   title: React.ReactNode;
   metadata?: React.ReactNode;
-  action?: React.ReactNode;
   className?: string;
 }
 
@@ -20,7 +20,7 @@ export interface TaskSurfaceProps {
  * without hiding application state inside a second React model.
  */
 export const TaskSurface = ({
-  density = 'inline', creating = false, status, title, metadata, action, className,
+  density = 'inline', creating = false, editing = false, status, title, metadata, className,
 }: TaskSurfaceProps) => {
   const compact = density === 'compact' || density === 'reference' || density === 'table';
   const card = density === 'board';
@@ -29,18 +29,18 @@ export const TaskSurface = ({
     <Box
       className={className}
       data-task-surface={density}
-      data-task-state={creating ? 'creating' : 'saved'}
+      data-task-state={creating ? 'creating' : editing ? 'editing' : 'saved'}
       width="100%"
       minWidth={0}
       borderRadius="md"
       px={card ? 3 : 1}
       py={card ? 2.5 : 0.5}
-      bg={creating ? 'interaction.surface' : 'transparent'}
+      bg={creating || editing ? 'interaction.surface' : 'transparent'}
       borderWidth="1px"
-      borderColor={creating ? 'separator.border' : 'transparent'}
+      borderColor={creating || editing ? 'separator.border' : 'transparent'}
       transitionProperty="background-color, border-color, box-shadow"
       transitionDuration="fast"
-      _hover={{ bg: creating ? 'interaction.surface' : 'interaction.surface.hover' }}
+      _hover={{ bg: creating || editing ? 'interaction.surface' : 'interaction.surface.hover' }}
       _focusWithin={{ boxShadow: 'focusInset', borderColor: 'brand' }}
     >
       <Flex align="flex-start" gap={2} minWidth={0}>
@@ -59,7 +59,7 @@ export const TaskSurface = ({
           </Flex>
         )}
         <Box flex="1 1 auto" minWidth={0}>
-          <Box lineHeight="base" minWidth={0}>{title}</Box>
+          <Box data-task-title-slot lineHeight="base" minWidth={0}>{title}</Box>
           {!compact && metadata && (
             <Flex
               data-task-metadata
@@ -75,7 +75,6 @@ export const TaskSurface = ({
             </Flex>
           )}
         </Box>
-        {action && <Box flex="0 0 auto">{action}</Box>}
       </Flex>
     </Box>
   );

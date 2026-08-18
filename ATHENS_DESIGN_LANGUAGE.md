@@ -49,22 +49,24 @@ A task has three presentation layers:
 1. **Core:** status control plus editable title. This is present everywhere.
 2. **Summary:** priority, due date, assignee, and tags in a compact metadata rail
    directly under or after the title. Empty values are omitted in saved views.
-3. **Details:** description, all editable properties, provenance, and destructive
-   actions in an anchored details surface.
+3. **Notes:** ordinary indented child blocks using the same parser and block
+   editor as the rest of the outline. Tasks do not introduce a parallel
+   description editor.
 
 Creation starts with the core and exposes optional summary fields without
 turning the block into a multi-page form. A user can enter a title and commit
-immediately. Saved tasks must visibly show the values they contain; the details
-surface edits them without making the read view look like a form.
+immediately. Editing the title is the entry point for a compact inline keyboard
+path through assignee, tags, due date, and priority. Empty optional fields only
+appear while active in that path; saved tasks show only values they contain.
 
 Density variants:
 
-- `inline`: title plus wrapping summary rail; full details affordance.
+- `inline`: title plus wrapping summary rail; title-led inline property editing.
 - `reference`: status and title, with only urgent due/priority signals.
 - `compact`: sidebar and narrow contexts; one-line title, essential signals.
 - `table`: column-owned values; no duplicate metadata rail.
 - `board`: card title, status implied by column, priority/due/assignee summary.
-- `zoom`: inline grammar with room for description and provenance.
+- `zoom`: the same core/summary grammar with ordinary outline children for notes.
 
 ## Interaction and accessibility
 

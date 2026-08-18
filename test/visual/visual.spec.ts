@@ -227,7 +227,7 @@ test.describe('Settings', () => {
   });
 });
 
-test.describe('Task creation', () => {
+test.describe('Native task row', () => {
   test.beforeEach(async ({ page }) => {
     await waitForBoot(page);
     const response = await page.request.patch('/api/v1/admin/features', {
@@ -242,7 +242,7 @@ test.describe('Task creation', () => {
     await deleteCurrentPage(page);
   });
 
-  test('keeps the status target and title aligned without instructional clutter', async ({ page }) => {
+  test('reads as one coherent Athens block in page context', async ({ page }) => {
     const editor = page.locator('main textarea.block-input-textarea:focus');
     await editor.pressSequentially('/task');
     await page.getByText('Task', { exact: true }).last().waitFor();
@@ -257,7 +257,8 @@ test.describe('Task creation', () => {
     }, sourceId);
     await page.keyboard.type('Review the Q3 roadmap with Sarah');
 
-    const surface = page.locator('main [data-task-state="creating"]');
-    await expect(surface).toHaveScreenshot('task-creation-aligned-light.png');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+    await expect(page.locator('main')).toHaveScreenshot('task-row-in-context-light.png');
   });
 });

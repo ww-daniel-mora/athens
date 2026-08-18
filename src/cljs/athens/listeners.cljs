@@ -67,7 +67,18 @@
         closest-block-header (.. e -target (closest ".block-header"))
         closest-page-header  (.. e -target (closest ".page-header"))
         closest-bullet       (.. e -target (closest ".anchor"))
-        closest-dropdown     (.. e -target (closest "#dropdown-menu"))
+        ;; The slash-command menu (/task, /todo, ...) and the [[/# inline
+        ;; search menu share this one Portal-rendered popover
+        ;; (components/Block/Autocomplete.tsx) - #dropdown-menu was a stale
+        ;; id nothing renders anymore (confirmed by grep: the only other
+        ;; reference, textarea_keydown.cljs's own dropdown-item lookup, is
+        ;; itself dead for the same reason), so a mouse click inside the
+        ;; menu was being treated as "outside the block" and force-blurring
+        ;; whatever had just been focused - confirmed live, selecting
+        ;; "Task" via mouse click left focus on <body> instead of the new
+        ;; task's title, while keyboard selection (never firing mousedown)
+        ;; worked fine.
+        closest-dropdown     (.. e -target (closest ".autocomplete-popover"))
         closest-context-menu (.. e -target (closest ".app-context-menu"))
         closest              (or closest-block closest-block-header closest-page-header closest-dropdown closest-context-menu)]
     (when (and selected-items?
