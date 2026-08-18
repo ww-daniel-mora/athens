@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.14](https://github.com/athensresearch/athens/compare/v2.1.0-beta.13...v2.1.0-beta.14) (2026-08-18)
+
+
+### Features
+
+* **tasks:** move saved-task editing to native inline rail; fix creation-flow UX bugs ([2f2026e](https://github.com/athensresearch/athens/commit/2f2026ef8508be63c35db04cccf545e60b1f9e43))
+
+
+* **deploy:** bump live image to v2.1.0-beta.13 ([ad58ef4](https://github.com/athensresearch/athens/commit/ad58ef4e937de98217f739966ad4dfffa89180f9))
+
 ## [2.1.0-beta.13](https://github.com/athensresearch/athens/compare/v2.1.0-beta.12...v2.1.0-beta.13) (2026-08-17)
 
 
