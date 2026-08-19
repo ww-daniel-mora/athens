@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.15](https://github.com/athensresearch/athens/compare/v2.1.0-beta.14...v2.1.0-beta.15) (2026-08-19)
+
+
+### Bug Fixes
+
+* **tasks:** ctrl+enter status toggle, and real fallback when the tasks flag is off ([6c69f39](https://github.com/athensresearch/athens/commit/6c69f39b5b819e1d34e61be268236d9331f80039))
+
+
+* **deploy:** bump live image to v2.1.0-beta.14 ([1bad45a](https://github.com/athensresearch/athens/commit/1bad45a3fb0c89d7ecf768774038aea231794de5))
+
 ## [2.1.0-beta.14](https://github.com/athensresearch/athens/compare/v2.1.0-beta.13...v2.1.0-beta.14) (2026-08-18)
 
 
