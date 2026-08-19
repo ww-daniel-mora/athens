@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageNavigation, pageTitleLocator } from './utils';
 
 // BETA_COMPLETION_ROADMAP.md's Tasks entry was marked "Graduated" once
 // already; live use immediately surfaced a UX rebuild, and it now
@@ -199,6 +199,27 @@ test('saved title tabs through inline properties and Shift+Tab reverses the path
   await expect(savedStepInput(page, 'assignee')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await focusedTitleHasValue(page, 'edit properties in place');
+});
+
+// cmd-enter-handler (inline_task_title.cljs) used to blur the title after
+// toggling status - confirmed live this left nothing focused for a second
+// ctrl+enter to route through, so the very first toggle (To Do -> Done)
+// worked but flipping back silently did nothing. The second press below
+// is the actual regression check.
+test('ctrl+enter toggles task status back and forth on repeated presses', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('toggle me twice');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+  await focusedTitleHasValue(page, 'toggle me twice');
+
+  const surface = page.locator('main [data-task-state="saved"]');
+  await page.keyboard.press('Control+Enter');
+  await expect(surface.getByRole('button', { name: /current status Done/ })).toBeVisible();
+  await focusedTitleHasValue(page, 'toggle me twice'); // still focused - the fix
+
+  await page.keyboard.press('Control+Enter');
+  await expect(surface.getByRole('button', { name: /current status To Do/ })).toBeVisible();
 });
 
 test('saved inline editors commit optional tags and priority without creating empty saved fields', async ({ page }) => {
@@ -652,4 +673,92 @@ test('the tags input has real horizontal padding, not variant="flushed"\'s zeroe
   // an un-overridden flushed Input has exactly 0px here, which is what
   // put the first typed character right against the field's own edge.
   expect(paddingLeft).toBeGreaterThan(4);
+});
+
+// A real task's own :block/string is deliberately blank (title/status
+// live in properties instead) - turning the :tasks flag off used to fall
+// through to the plain :default renderer, which only ever reads
+// :block/string, so a real task simply disappeared instead of degrading
+// to the old pre-Tasks checkbox experience. athens.types.dispatcher now
+// routes a disabled task block to a dedicated legacy fallback
+// (athens.types.tasks.view.legacy) that reads the real properties
+// instead. The dispatch is driven by a re-frame subscription
+// (:feature-flags) already keyed for remount on every renderer call site,
+// so no code-side reactivity gap should be at play once :auth/instance-
+// features itself actually changes in this page's app-db - the wrinkle
+// is getting it to change at all, see below.
+test('turning the tasks flag off shows the legacy checkbox for a real task, not a blank block', async ({ page }) => {
+  await openTaskCreation(page, 'todo');
+  await page.keyboard.type('survives flag off');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
+  const pageTitle = await page.locator(pageTitleLocator).innerText();
+
+  const reopenPage = async () => {
+    // :auth/instance-features only updates in an already-booted page via
+    // the :on-success handler of an in-app dispatch (e.g. the Settings
+    // toggle) - a bare page.request.patch bypasses re-frame entirely,
+    // confirmed live this leaves an already-open page's app-db unaware of
+    // the flip. A full page.reload() does pick up the new server value
+    // (a fresh boot re-fetches it) but confirmed live that re-navigating
+    // to this page's own uid-based URL before the WS handshake + graph
+    // rehydration finish can transiently 404 - the router resolves once,
+    // early, not reactively as the graph fills back in. Going back through
+    // waitForBoot + a real search navigation (the same path createPage
+    // itself already uses) sidesteps this entirely - by the time the
+    // search result is clickable, the graph is genuinely ready.
+    await waitForBoot(page);
+    await inputInAthena(page, pageTitle);
+    await Promise.all([
+      page.press('[placeholder="Find or Create Page"]', 'Enter'),
+      page.waitForNavigation(),
+    ]);
+    await waitForPageNavigation(page, pageTitle);
+    // The search dialog's own backdrop can still be mid-close here and
+    // intercept the next click - confirmed live (other specs never hit
+    // this because none of them re-navigate via search mid-test the way
+    // this one does). Wait for it to actually leave the DOM.
+    await page.locator('[data-part="backdrop"]').waitFor({ state: 'hidden' }).catch(() => {});
+  };
+
+  const offResponse = await page.request.patch('/api/v1/admin/features', {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    data: { tasks: false },
+  });
+  expect(offResponse.ok()).toBeTruthy();
+  await reopenPage();
+
+  // The rich task surface is gone entirely (no more "Edit status" menu
+  // trigger, no more [data-task-state] surface), but the real content
+  // survives as plain text plus a bare checkbox - not a blank block.
+  await expect(page.locator('main [data-task-state]')).toHaveCount(0);
+  await expect(page.locator('main').getByRole('button', { name: 'Edit status' })).toHaveCount(0);
+  await expect(page.locator('main').getByText('survives flag off', { exact: true })).toBeVisible();
+  const legacyCheckbox = page.locator('main').getByRole('checkbox');
+  await expect(legacyCheckbox).toBeVisible();
+  await expect(legacyCheckbox).not.toBeChecked();
+
+  // The legacy checkbox writes to the same real :task/status property the
+  // rich UI reads - not a parallel/dead state - and flipping the flag
+  // back on shows exactly one status control, not a duplicate (the exact
+  // stale-string double-render regression this design exists to avoid).
+  // Chakra's checkbox is a visually-hidden 1x1px real <input> (sr-only
+  // technique) plus a separate visible control div - Ark UI's own
+  // interaction state machine is wired to that visible control/label, not
+  // the raw input (confirmed live: a forced click directly on the input
+  // never flipped state at all). Click the visible control, the same
+  // element a real user's mouse actually lands on; keep assertions on the
+  // semantic checkbox role.
+  await page.locator('main [data-part="control"]').first().click();
+  await expect(legacyCheckbox).toBeChecked();
+
+  const onResponse = await page.request.patch('/api/v1/admin/features', {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    data: { tasks: true },
+  });
+  expect(onResponse.ok()).toBeTruthy();
+  await reopenPage();
+
+  await expect(page.locator('main').getByRole('button', { name: /current status Done/ })).toBeVisible();
+  await expect(page.locator('main').getByRole('checkbox')).toHaveCount(0);
 });

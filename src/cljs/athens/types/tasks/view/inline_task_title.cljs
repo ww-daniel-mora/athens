@@ -133,10 +133,17 @@
             ;; straight into a task's title. Toggle the task's real status
             ;; instead - the same Done<->To Do flip the checkbox itself
             ;; does - which is what cmd-enter has always meant for a todo.
-            cmd-enter-handler  (fn [_uid d-key-down]
+            ;; Deliberately does not blur afterward (an earlier version
+            ;; did) - confirmed live that blurring left nothing focused
+            ;; for a second cmd-enter to route through, so pressing it
+            ;; again to flip back (Done -> To Do) silently did nothing.
+            ;; toggle-task-status! only ever writes :task/status, never
+            ;; :task/title, so staying focused here can't cause any title
+            ;; staleness, and the checkbox itself re-renders from its own
+            ;; reactive status read regardless of where focus sits.
+            cmd-enter-handler  (fn [_uid _d-key-down]
                                  (when (= ":task/title" prop-name)
-                                   (handlers/toggle-task-status! parent-block-uid))
-                                 (some-> (:target d-key-down) .blur))
+                                   (handlers/toggle-task-status! parent-block-uid)))
             state-hooks        (merge {:save-fn                 save-fn
                                        :idle-fn                 idle-fn
                                        :update-fn               update-fn

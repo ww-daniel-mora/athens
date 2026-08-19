@@ -107,6 +107,19 @@
        :block/uid))
 
 
+(def done-statuses
+  "The two statuses a plain checkbox (old-style TODO, and the new legacy
+  flag-off fallback alike) shows as checked/done - handlers/toggle-task-
+  status! and tasks.view.legacy/task-legacy-el both need this exact same
+  set, kept here once so their notion of \"done\" can't drift apart."
+  #{"Done" "Cancelled"})
+
+
+(defn done-status?
+  [status-label]
+  (contains? done-statuses status-label))
+
+
 (defn find-priority-uid
   [priority]
   (->> (filter (fn [allowed-priority]

@@ -60,6 +60,9 @@
     [athens.types.tasks.handlers               :as task-handlers]
     ;; need to require it for multimethod participation
     [athens.types.tasks.view]
+    ;; need to require it for multimethod participation (the flag-off
+    ;; fallback for a real task entity - see its own docstring)
+    [athens.types.tasks.view.legacy]
     [athens.util                               :as util]
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]

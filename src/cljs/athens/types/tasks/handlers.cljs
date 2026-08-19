@@ -53,7 +53,7 @@
         props        (:block/properties (common-db/get-block-document db [:block/uid task-uid]))
         status-uid   (-> props (get ":task/status") :block/string (common-db/strip-markup "((" "))"))
         status-label (:block/string (common-db/get-block-document db [:block/uid status-uid]))
-        done?        (contains? #{"Done" "Cancelled"} status-label)]
+        done?        (shared/done-status? status-label)]
     (update-task-status task-uid (if done? "To Do" "Done"))))
 
 
