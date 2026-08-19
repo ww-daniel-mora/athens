@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.17](https://github.com/athensresearch/athens/compare/v2.1.0-beta.16...v2.1.0-beta.17) (2026-08-19)
+
+
+### Features
+
+* **board:** add generic /board slash command alongside /query ([fdf68b0](https://github.com/athensresearch/athens/commit/fdf68b0f844ff3097dd01888ea2361af1849d578))
+
+
+* **deploy:** bump live image to v2.1.0-beta.16 ([3c0b5b3](https://github.com/athensresearch/athens/commit/3c0b5b35f09b3943dd9f1a650d8198d3cfeb3683))
+
 ## [2.1.0-beta.16](https://github.com/athensresearch/athens/compare/v2.1.0-beta.15...v2.1.0-beta.16) (2026-08-19)
 
 
