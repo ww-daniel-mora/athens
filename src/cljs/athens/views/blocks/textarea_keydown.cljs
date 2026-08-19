@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.dates :as dates]
@@ -11,6 +11,7 @@
     [athens.router :as router]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
+    [athens.types.query.handlers :as query-handlers]
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers :as task-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
@@ -111,6 +112,14 @@
 
     (:tasks @(rf/subscribe [:feature-flags]))
     (conj ["Task" CheckboxIcon :create-task "cmd-enter" nil])
+
+    ;; A query block only ever needed :entity/type set - every other
+    ;; config property already has a working default (see
+    ;; athens.types.query.handlers/convert-block-to-query!'s docstring) -
+    ;; so unlike Task there's no tab-through creation mode to enter here,
+    ;; just a direct conversion.
+    (:queries @(rf/subscribe [:feature-flags]))
+    (conj ["Query" FilterIcon :create-query nil nil])
 
     true
     (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
@@ -299,6 +308,17 @@
                               block-uid
                               (if (= expansion :create-task) :full :minimal)
                               title-uid])))
+
+       (= expansion :create-query)
+       (do
+         ;; Clear the "/query" trigger text now, synchronously - same
+         ;; reasoning as :create-task/:create-todo above. Unlike those,
+         ;; there's no creation-mode UI to hand off to afterward (see
+         ;; athens.types.query.handlers/convert-block-to-query!'s
+         ;; docstring - every other config property already has a
+         ;; working default), so this is just the direct conversion.
+         (replace-range! state-hooks target value start-idx start "" start-idx)
+         (query-handlers/convert-block-to-query! {:block/uid block-uid}))
 
        :else
        (let [expand (if (fn? expansion) (expansion) expansion)

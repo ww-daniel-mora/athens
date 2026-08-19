@@ -29,8 +29,19 @@
   {"[[athens/task]]"           (concat [":task/title" ":task/page" ":task/status" ":task/assignee" ":task/priority" ":task/due-date"] base-schema)})
 
 
-(def AUTHORS
-  ["None" "Sid" "Jeff" "Stuart" "Filipe" "Alex"])
+(defn authors
+  "[\"None\", then every real account's display name] - :create/auth is
+  stored as the author's :user/display-name (confirmed by reading
+  self-hosted.web.presence/valid-session, which sets a session's own
+  :username to exactly that, and self-hosted.components.web, which
+  rejects any event whose presence-id doesn't match that username), so
+  this is a direct, working replacement for the hardcoded five-name list
+  this used to be (leftover from the original team) - the same fix
+  already applied once to Comments' own mention list
+  (athens.views.comments.core/athens-users), reading the same real
+  @(rf/subscribe [:users/directory])."
+  []
+  (into ["None"] (map :user/display-name @(rf/subscribe [:users/directory]))))
 
 
 (def LAYOUTS
@@ -52,7 +63,17 @@
 (def DEFAULT-PROPS
   {":entity/type"                   "[[athens/query]]"
    "athens/query/layout"            "table"
-   "athens/query/select"            "[[athens/comment-thread]]"
+   ;; "[[athens/comment-thread]]" used to be the default here, but SCHEMA
+   ;; only ever had a working "[[athens/task]]" entry (the comment-thread
+   ;; support was scoped in a schema comment and never finished, see
+   ;; SCHEMA's own comment above) - confirmed live, a freshly-created
+   ;; query rendered fine in "table" layout only because query-el's own
+   ;; table branch hardcodes :entity/type "[[athens/task]]" and ignores
+   ;; this value entirely, but switching to "board" layout (which DOES
+   ;; read this) rendered silently empty. ENTITY_TYPES (below) already
+   ;; only ever offered "[[athens/task]]" as a real option, so defaulting
+   ;; to it here just matches what was already the only working choice.
+   "athens/query/select"            "[[athens/task]]"
    "athens/query/filter/author"     "None"
    "athens/query/filter/special"    "None"
    "athens/query/sort/by"           ":create/time"
@@ -195,7 +216,7 @@
                      :onChange #(update-query-property uid "layout" %)
                      :value    layout}
                     {:heading  "Filter By Author"
-                     :options  AUTHORS
+                     :options  (authors)
                      :onChange #(update-query-property uid "filter/author" %)
                      :value    f-author}
                     {:heading  "Special Filters"

@@ -207,6 +207,21 @@
           [:> ArrowRightOnBoxIcon]]]]]]]))
 
 
+(defn- humanize-group-by
+  "\":task/status\" -&gt; \"Status\", \":create/auth\" -&gt; \"Author\" - just
+  enough to turn one of GROUP_BY_OPTIONS' raw keyword-like strings
+  (view.cljs) into a real board-heading word, replacing the literal
+  \"TODO: Create title handler for queries\" string that used to render
+  here unconditionally."
+  [group-by]
+  (case group-by
+    ":create/auth" "Author"
+    (some-> group-by
+            (clojure.string/replace #"^:[a-z]+/" "")
+            (clojure.string/replace "-" " ")
+            clojure.string/capitalize)))
+
+
 (defn DragAndDropKanbanBoard
   [_props]
   (let [active-id (r/atom nil)
@@ -229,7 +244,7 @@
                                                  (reset! over-id nil)))}
 
          [:> KanbanBoard
-          [:> Heading {:size "md"} "TODO: Create title handler for queries"]
+          [:> Heading {:size "md"} (str "Grouped by " (humanize-group-by groupBy))]
           (doall
             (for [swimlanes boardData]
               (let [[swimlane-id swimlane-columns] swimlanes

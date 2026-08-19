@@ -4,6 +4,7 @@ import {
   Menu,
   MenuRadioItemGroup,
   MenuRadioItem,
+  Portal,
   VStack,
   Text
 } from "@chakra-ui/react";
@@ -68,25 +69,25 @@ export const QueryRadioMenu = (props) => {
           <ChevronDownIcon gridArea="icon" />
         </Button>
       </Menu.Trigger>
-      <Menu.Positioner>
-        <Menu.Content>
-          <MenuRadioItemGroup value={value} onValueChange={(details) => onChange(details.value)}>
-            {options.map(x =>
-              <MenuRadioItem key={x} value={x}>
-                {x}
-              </MenuRadioItem>
-            )}
-          </MenuRadioItemGroup>
-        </Menu.Content>
-      </Menu.Positioner>
+      {/* Un-portaled, this menu rendered in normal document flow - confirmed
+          live it could get stacked behind other content in the same query
+          block (e.g. QueryTableV2's own sticky, z-indexed column headers,
+          header-row-cell-style in table.cljs), silently blocking clicks on
+          menu items underneath. Portal (the same fix Autocomplete.tsx's
+          popover already uses) renders it at the document root instead. */}
+      <Portal>
+        <Menu.Positioner>
+          <Menu.Content>
+            <MenuRadioItemGroup value={value} onValueChange={(details) => onChange(details.value)}>
+              {options.map(x =>
+                <MenuRadioItem key={x} value={x}>
+                  {x}
+                </MenuRadioItem>
+              )}
+            </MenuRadioItemGroup>
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
     </Menu.Root>
   );
-}
-
-export const AuthorFilter = (props) => {
-  return 1
-}
-
-export const ThisPageFilter = (props) => {
-  return 1
 }
