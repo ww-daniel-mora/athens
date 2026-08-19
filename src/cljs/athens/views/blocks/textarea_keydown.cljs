@@ -11,6 +11,7 @@
     [athens.router :as router]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
+    [athens.types.board.handlers :as board-handlers]
     [athens.types.query.handlers :as query-handlers]
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers :as task-handlers]
@@ -120,6 +121,16 @@
     ;; just a direct conversion.
     (:queries @(rf/subscribe [:feature-flags]))
     (conj ["Query" FilterIcon :create-query nil nil])
+
+    ;; A second, generic query/board type alongside Query - same
+    ;; :entity/type-only conversion, no tab-through mode. Deliberately
+    ;; parallel rather than replacing Query (see
+    ;; athens.types.board.handlers/convert-block-to-board!'s docstring) -
+    ;; shares the :queries flag for now (single-user instance, no real
+    ;; audience to gate the experiment separately from the shipped
+    ;; feature).
+    (:queries @(rf/subscribe [:feature-flags]))
+    (conj ["Board" FilterIcon :create-board nil nil])
 
     true
     (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
@@ -319,6 +330,13 @@
          ;; working default), so this is just the direct conversion.
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (query-handlers/convert-block-to-query! {:block/uid block-uid}))
+
+       (= expansion :create-board)
+       (do
+         ;; Clear the "/board" trigger text now, synchronously - same
+         ;; reasoning as :create-query above.
+         (replace-range! state-hooks target value start-idx start "" start-idx)
+         (board-handlers/convert-block-to-board! {:block/uid block-uid}))
 
        :else
        (let [expand (if (fn? expansion) (expansion) expansion)

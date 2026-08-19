@@ -225,3 +225,20 @@
              [?eid :block/property-of ?parent]]
            db/dsdb k v)
        (mapv get-reactive-block-document)))
+
+
+(defn get-reactive-distinct-values
+  "All distinct :block/string values currently set for property key `k`
+  anywhere in the graph, reactively - e.g. every :entity/type value that
+  exists right now, for populating a dynamic entity-type picker
+  (athens.types.board.view) instead of a hardcoded list.
+  get-reactive-instances-of-key-value (above) only matches a value
+  already known in advance; this enumerates them."
+  [k]
+  @(q '[:find [?v ...]
+        :in $ ?key
+        :where
+        [?k :node/title ?key]
+        [?eid :block/key ?k]
+        [?eid :block/string ?v]]
+      db/dsdb k))
