@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.16](https://github.com/athensresearch/athens/compare/v2.1.0-beta.15...v2.1.0-beta.16) (2026-08-19)
+
+
+### Features
+
+* **queries:** give Queries a real creation entry point (/query) ([063dc03](https://github.com/athensresearch/athens/commit/063dc03c14c699d51e36e9bab013416f1baea22b))
+
+
+* **deploy:** bump live image to v2.1.0-beta.15 ([8936053](https://github.com/athensresearch/athens/commit/893605302f0df1cfaa48d450c3e1f772e834d6b8))
+
 ## [2.1.0-beta.15](https://github.com/athensresearch/athens/compare/v2.1.0-beta.14...v2.1.0-beta.15) (2026-08-19)
 
 
