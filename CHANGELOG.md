@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.19](https://github.com/athensresearch/athens/compare/v2.1.0-beta.18...v2.1.0-beta.19) (2026-08-19)
+
+
+### Bug Fixes
+
+* **reframe:** part 2 - remaining rf/subscribe-outside-reactive-context sites ([a0a3d47](https://github.com/athensresearch/athens/commit/a0a3d472d67a0b8189ea52cd831d2f6873e36330))
+
+
+* **deploy:** bump live image to v2.1.0-beta.18 ([a136a52](https://github.com/athensresearch/athens/commit/a136a52142231f39b2e1b6cd2db393ac3db3d3ff))
+
 ## [2.1.0-beta.18](https://github.com/athensresearch/athens/compare/v2.1.0-beta.17...v2.1.0-beta.18) (2026-08-19)
 
 
