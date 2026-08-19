@@ -6,6 +6,7 @@
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core :as rf]
+    [re-frame.db :as rf-db]
     [reagent.core :as r]
     [reagent.ratom :as ratom]))
 
@@ -29,7 +30,13 @@
         target    (autosize/registered-node (str "editable-uid-" block-uid))]
     (when target
       (.focus target)
-      (textarea-keydown/auto-complete-slash block-uid state-hooks target item))))
+      ;; A plain, one-off deref, not rf/subscribe - this onClick handler
+      ;; only fires later, imperatively, outside any Reagent render pass,
+      ;; same reasoning as textarea-keydown/textarea-key-down's own db
+      ;; deref (see that function's docstring). auto-complete-slash's
+      ;; 5-arg arity ignores it (kept only to disambiguate cljs's
+      ;; arity-by-count dispatch from its 4-arg keyboard-event arity).
+      (textarea-keydown/auto-complete-slash @rf-db/app-db block-uid state-hooks target item))))
 
 
 (defn slash-menu-el

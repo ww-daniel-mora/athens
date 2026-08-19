@@ -11,12 +11,21 @@
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
     [athens.self-hosted.presence.events]
+    [athens.subs :as subs]
     [athens.util :as util]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
     [reagent.core :as r]))
 
 
 ;; re-frame
+
+(defn feature-flag-enabled?
+  "Plain equivalent of the :feature-flags/enabled? sub - see
+  athens.subs/feature-flags-value's docstring for why a non-subscribing
+  twin exists."
+  [db flag]
+  (get (subs/feature-flags-value db) flag))
+
 
 (rf/reg-sub
   :feature-flags/enabled?

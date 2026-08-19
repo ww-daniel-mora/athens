@@ -1,23 +1,45 @@
 (ns athens.self-hosted.presence.subs
   (:require
+    [athens.boot  :as boot]
     [athens.dates :as dates]
-    [athens.db :as db]
+    [athens.db    :as db]
     [re-frame.core :as rf]))
+
+
+(defn users-value
+  "Plain equivalent of the :presence/users sub - see
+  athens.subs/feature-flags-value's docstring for why a non-subscribing
+  twin exists."
+  [db]
+  (-> db :presence :users))
 
 
 (rf/reg-sub
   :presence/users
   (fn [db _]
-    (-> db :presence :users)))
+    (users-value db)))
+
+
+(defn session-id-value
+  [db]
+  (-> db :presence :session-id))
 
 
 (rf/reg-sub
   :presence/session-id
   (fn [db _]
-    (-> db :presence :session-id)))
+    (session-id-value db)))
 
 
 ;; "From :block/uid, derive :page/uid and :page/title. If no :block/uid, give nil"
+(defn users-with-page-data-value
+  [db]
+  (into {} (mapv (fn [[session-id {:keys [block-uid] :as user}]]
+                   (let [{page-title :node/title page-uid :block/uid} (db/get-root-parent-page block-uid)]
+                     [session-id (assoc user :page/uid page-uid :page/title page-title :block/uid block-uid)]))
+                 (users-value db))))
+
+
 (rf/reg-sub
   :presence/users-with-page-data
   :<- [:presence/users]
@@ -26,6 +48,17 @@
                      (let [{page-title :node/title page-uid :block/uid} (db/get-root-parent-page block-uid)]
                        [session-id (assoc user :page/uid page-uid :page/title page-title :block/uid block-uid)]))
                    users))))
+
+
+(defn current-user-value
+  [db]
+  (if (boot/remote-db? db)
+    (-> (filter (fn [[_ user]]
+                  (= (session-id-value db) (:session-id user)))
+                (users-with-page-data-value db))
+        first
+        second)
+    {:username "You"}))
 
 
 (rf/reg-sub

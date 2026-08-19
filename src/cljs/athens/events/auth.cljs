@@ -84,10 +84,19 @@
     (boolean (:auth/smtp-enabled? db))))
 
 
+(defn instance-features-value
+  "Plain equivalent of the :auth/instance-features sub, for imperative
+  callers (event handlers, DOM callbacks) that only need a one-off read
+  of the current value, not a live subscription - see
+  athens.subs/feature-flags-value's own docstring for why this matters."
+  [db]
+  (:auth/instance-features db))
+
+
 (rf/reg-sub
   :auth/instance-features
   (fn [db _]
-    (:auth/instance-features db)))
+    (instance-features-value db)))
 
 
 (rf/reg-sub

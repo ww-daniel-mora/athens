@@ -7,7 +7,8 @@
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [clojure.string :as string]
-    [re-frame.core :as rf]))
+    [re-frame.core :as rf]
+    [re-frame.db :as rf-db]))
 
 
 (defn inline-item-click
@@ -20,15 +21,20 @@
   right where they left off."
   [state-hooks uid expansion]
   (let [target (autosize/registered-node (str "editable-uid-" uid))
-        type   (rf/subscribe [::inline-search.subs/type uid])
-        f      (case @type
+        ;; A plain, one-off deref, not rf/subscribe - this onClick handler
+        ;; only fires later, imperatively, outside any Reagent render
+        ;; pass, same reasoning as textarea-keydown/textarea-key-down's
+        ;; own db deref (see that function's docstring).
+        db     @rf-db/app-db
+        type   (inline-search.subs/type-value db uid)
+        f      (case type
                  :hashtag  textarea-keydown/auto-complete-hashtag
                  :template textarea-keydown/auto-complete-template
                  :property textarea-keydown/auto-complete-property
                  textarea-keydown/auto-complete-inline)]
     (when target
       (.focus target)
-      (f uid state-hooks target expansion))))
+      (f db uid state-hooks target expansion))))
 
 
 (defn inline-search-el

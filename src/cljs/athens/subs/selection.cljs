@@ -3,10 +3,17 @@
     [re-frame.core :as rf]))
 
 
+(defn items-value
+  "Plain equivalent of the ::items sub - see athens.subs/feature-flags-value's
+  docstring for why a non-subscribing twin exists."
+  [db]
+  (get-in db [:selection :items]))
+
+
 (rf/reg-sub
   ::items
   (fn [db _]
-    (get-in db [:selection :items])))
+    (items-value db)))
 
 
 (rf/reg-sub

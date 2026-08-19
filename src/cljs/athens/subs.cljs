@@ -1,5 +1,6 @@
 (ns athens.subs
   (:require
+    [athens.events.auth    :as events.auth]
     [day8.re-frame.tracing :refer-macros [fn-traced]]
     [re-frame.core         :as rf]))
 
@@ -100,10 +101,37 @@
              (:athena/recent-items db)))
 
 
+(defn settings-value
+  "Plain equivalent of the :settings sub - see feature-flags-value's
+  docstring for why a non-subscribing twin exists."
+  [db]
+  (-> db :athens/persist :settings))
+
+
 (rf/reg-sub
   :settings
   (fn [db _]
-    (-> db :athens/persist :settings)))
+    (settings-value db)))
+
+
+(defn feature-flags-value
+  "Plain equivalent of the :feature-flags sub, composed the same way
+  (settings' own :feature-flags merged under server-provided flags) but
+  taking db directly instead of re-frame's :<- input-signal machinery -
+  for imperative callers (DOM event handlers, onClick callbacks) that
+  only need a one-off read of the current value.
+
+  Calling rf/subscribe outside a Reagent render/reaction context (as
+  several call sites in athens.views.blocks.textarea-keydown used to)
+  creates a subscription re-frame has no way to safely dispose of - see
+  https://github.com/day8/re-frame/blob/master/docs/FAQs/UseASubscriptionInAnEventHandler.md.
+  The :feature-flags reg-sub below is left as-is (still :<--composed) so
+  its existing reactive callers elsewhere in the app keep proper
+  dependency-graph caching; this is a parallel, independently-correct
+  computation for the imperative case only."
+  [db]
+  (merge (get (settings-value db) :feature-flags {})
+         (events.auth/instance-features-value db)))
 
 
 (rf/reg-sub

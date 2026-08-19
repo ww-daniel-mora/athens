@@ -22,10 +22,18 @@
     (-> db :current-route)))
 
 
+(defn current-route-uid-value
+  "Plain equivalent of the :current-route/uid sub - see
+  athens.subs/feature-flags-value's docstring for why a non-subscribing
+  twin exists."
+  [db]
+  (-> db :current-route :path-params :id))
+
+
 (reg-sub
   :current-route/uid
   (fn [db]
-    (-> db :current-route :path-params :id)))
+    (current-route-uid-value db)))
 
 
 (reg-sub

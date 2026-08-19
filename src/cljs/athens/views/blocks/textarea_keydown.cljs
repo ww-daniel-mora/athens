@@ -1,6 +1,7 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
     ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon]]
+    [athens.boot :as boot]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.dates :as dates]
@@ -9,6 +10,8 @@
     [athens.events.selection :as select-events]
     [athens.patterns :as patterns]
     [athens.router :as router]
+    [athens.self-hosted.presence.subs :as presence.subs]
+    [athens.subs :as app-subs]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
     [athens.types.board.handlers :as board-handlers]
@@ -17,12 +20,14 @@
     [athens.types.tasks.handlers :as task-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
+    [athens.views.pages.settings :as settings]
     [clojure.string :refer [replace-first blank? includes? lower-case]]
     [goog.dom :refer [getElement]]
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
     [re-frame.core :as rf]
+    [re-frame.db :as rf-db]
     [reagent.core :as r])
   (:import
     (goog.events
@@ -99,7 +104,12 @@
 ;; Dropdown: inline-search and slash commands
 ;; TODO: some expansions require caret placement after
 (defn slash-options
-  []
+  "Takes db explicitly (a plain value, not a subscription) because this
+  is only ever called from the imperative DOM-keydown chain rooted at
+  textarea-key-down, never from a Reagent render pass - see that
+  function's own docstring, and athens.subs/feature-flags-value's, for
+  why calling rf/subscribe here would warn (and leak)."
+  [db]
   (cond->
     ;; Same data model either way (see the Tasks-unification plan - a todo
     ;; is just a task assigned to yourself with no due date), but two real
@@ -111,7 +121,7 @@
     ;; it off (see task-el's show-*? bindings in types/tasks/view.cljs).
     [["Todo"          CheckboxIcon :create-todo "cmd-enter" nil]]
 
-    (:tasks @(rf/subscribe [:feature-flags]))
+    (:tasks (app-subs/feature-flags-value db))
     (conj ["Task" CheckboxIcon :create-task "cmd-enter" nil])
 
     ;; A query block only ever needed :entity/type set - every other
@@ -119,7 +129,7 @@
     ;; athens.types.query.handlers/convert-block-to-query!'s docstring) -
     ;; so unlike Task there's no tab-through creation mode to enter here,
     ;; just a direct conversion.
-    (:queries @(rf/subscribe [:feature-flags]))
+    (:queries (app-subs/feature-flags-value db))
     (conj ["Query" FilterIcon :create-query nil nil])
 
     ;; A second, generic query/board type alongside Query - same
@@ -129,7 +139,7 @@
     ;; shares the :queries flag for now (single-user instance, no real
     ;; audience to gate the experiment separately from the shipped
     ;; feature).
-    (:queries @(rf/subscribe [:feature-flags]))
+    (:queries (app-subs/feature-flags-value db))
     (conj ["Board" FilterIcon :create-board nil nil])
 
     true
@@ -143,8 +153,8 @@
            ["Template"      TemplateIcon ";;" nil nil]
            ["Property"      TemplateIcon "::" nil nil]])
 
-    @(rf/subscribe [:db-picker/remote-db?])
-    (into [(let [username (:username @(rf/subscribe [:presence/current-user]))]
+    (boot/remote-db? db)
+    (into [(let [username (:username (presence.subs/current-user-value db))]
              [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in
@@ -163,12 +173,12 @@
 
 
 (defn filter-slash-options
-  [query]
+  [db query]
   (if (blank? query)
-    (slash-options)
+    (slash-options db)
     (filterv (fn [[text]]
                (includes? (lower-case text) (lower-case query)))
-             (slash-options))))
+             (slash-options db))))
 
 
 (defn search-or-create-node-title
@@ -186,14 +196,14 @@
   write-char appends key character. Pass empty string during backspace.
   query-start is determined by doing a greedy regex find up to head.
   Head goes up to the text caret position."
-  [block-uid head key type]
+  [db block-uid head key type]
   (let [query-fn        (case type
                           :block db/search-in-block-content
                           :page db/search-in-node-title
                           :hashtag db/search-in-node-title
                           :template db/search-in-block-content
                           :property search-or-create-node-title
-                          :slash filter-slash-options)
+                          :slash #(filter-slash-options db %))
         regex           (case type
                           :block #"(?s).*\(\("
                           :page #"(?s).*\[\["
@@ -269,18 +279,20 @@
 ;; 2- if results, do find and replace properly
 (defn auto-complete-slash
   ;; this signature is called to process keyboard events.
-  ([block-uid state-hooks e]
+  ([db block-uid state-hooks e]
    (let [target (.. e -target)
-         inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
-         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
-         item (nth @inline-search-results @inline-search-index)]
-     (auto-complete-slash block-uid state-hooks target item)))
+         inline-search-index (inline-search.subs/index-value db block-uid)
+         inline-search-results (inline-search.subs/results-value db block-uid)
+         item (nth inline-search-results inline-search-index)]
+     (auto-complete-slash db block-uid state-hooks target item)))
   ;; here comes the autocompletion logic itself,
   ;; independent of the input method the user used.
   ;; `expansion` is the identifier of the page or block
   ;; (i.e., UID of block or title of page) that shall be
-  ;; inserted.
-  ([block-uid state-hooks target item]
+  ;; inserted. db is unused here (this arity never needs derived state),
+  ;; but is threaded through anyway - both arities take 4 positional args
+  ;; otherwise, which cljs's arity dispatch can't disambiguate.
+  ([_db block-uid state-hooks target item]
    (let [{:keys [start head value]} (destruct-target target)
          [caption _ expansion _ pos] item
          ;; the regex is evaluated greedily, yielding the last
@@ -364,15 +376,18 @@
 ;; see `auto-complete-slash` for how this arity-overloaded
 ;; function is used.
 (defn auto-complete-hashtag
-  ([block-uid state-hooks e]
-   (let [inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
-         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
+  ([db block-uid state-hooks e]
+   (let [inline-search-index (inline-search.subs/index-value db block-uid)
+         inline-search-results (inline-search.subs/results-value db block-uid)
          target (.. e -target)
-         {:keys [node/title block/uid]} (nth @inline-search-results @inline-search-index nil)
+         {:keys [node/title block/uid]} (nth inline-search-results inline-search-index nil)
          expansion (or title uid)]
-     (auto-complete-hashtag block-uid state-hooks target expansion)))
+     (auto-complete-hashtag db block-uid state-hooks target expansion)))
 
-  ([block-uid state-hooks target expansion]
+  ;; db unused - threaded through only to disambiguate arity dispatch
+  ;; from the 4-arg keyboard-event arity above, same reasoning as
+  ;; auto-complete-slash's second arity.
+  ([_db block-uid state-hooks target expansion]
    (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s).*#" head))]
      (if (nil? expansion)
@@ -385,19 +400,19 @@
 ;; see `auto-complete-slash` for how this arity-overloaded
 ;; function is used.
 (defn auto-complete-inline
-  ([block-uid state-hooks e]
-   (let [inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
-         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
+  ([db block-uid state-hooks e]
+   (let [inline-search-index (inline-search.subs/index-value db block-uid)
+         inline-search-results (inline-search.subs/results-value db block-uid)
          ;; (nth results (or index 0) nil) returns the index-th result
          ;; If (= index nil) or index is out of bounds, returns nil
          ;; For example, index can be nil if (= results [])
-         {:keys [node/title block/uid]} (nth @inline-search-results (or @inline-search-index 0) nil)
+         {:keys [node/title block/uid]} (nth inline-search-results (or inline-search-index 0) nil)
          target (.. e -target)
          expansion    (or title uid)]
-     (auto-complete-inline block-uid state-hooks target expansion)))
+     (auto-complete-inline db block-uid state-hooks target expansion)))
 
-  ([block-uid state-hooks target expansion]
-   (let [query @(rf/subscribe [::inline-search.subs/query block-uid])
+  ([db block-uid state-hooks target expansion]
+   (let [query (inline-search.subs/query-value db block-uid)
          {:keys [end value]} (destruct-target target)
          query        (patterns/escape-str query)
          new-cursor-pos (+ end
@@ -419,15 +434,17 @@
 ;; see `auto-complete-slash` for how this arity-overloaded
 ;; function is used.
 (defn auto-complete-template
-  ([block-uid {:as state-hooks} e]
-   (let [inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
-         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
+  ([db block-uid {:as state-hooks} e]
+   (let [inline-search-index (inline-search.subs/index-value db block-uid)
+         inline-search-results (inline-search.subs/results-value db block-uid)
          target (.. e -target)
-         {:keys [block/uid]} (nth @inline-search-results @inline-search-index nil)
+         {:keys [block/uid]} (nth inline-search-results inline-search-index nil)
          expansion uid]
-     (auto-complete-template block-uid state-hooks target expansion)))
+     (auto-complete-template db block-uid state-hooks target expansion)))
 
-  ([block-uid {:keys [read-value] :as state-hooks} target expansion]
+  ;; db unused - threaded through only to disambiguate arity dispatch,
+  ;; same reasoning as auto-complete-slash's second arity.
+  ([_db block-uid {:keys [read-value] :as state-hooks} target expansion]
    (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s).*;;" head))
          source-ir (->> [:block/uid expansion]
@@ -449,21 +466,21 @@
 ;; see `auto-complete-slash` for how this arity-overloaded
 ;; function is used.
 (defn auto-complete-property
-  ([block-uid {:as state-hooks} e]
-   (let [inline-search-index (rf/subscribe [::inline-search.subs/index block-uid])
-         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
+  ([db block-uid {:as state-hooks} e]
+   (let [inline-search-index (inline-search.subs/index-value db block-uid)
+         inline-search-results (inline-search.subs/results-value db block-uid)
          target (.. e -target)
-         {:keys [block/uid]} (nth @inline-search-results @inline-search-index nil)
+         {:keys [block/uid]} (nth inline-search-results inline-search-index nil)
          expansion uid]
-     (auto-complete-property block-uid state-hooks target expansion)))
+     (auto-complete-property db block-uid state-hooks target expansion)))
 
-  ([block-uid {:keys [read-value] :as state-hooks} target expansion]
+  ([db block-uid {:keys [read-value] :as state-hooks} target expansion]
    (let [{:keys [start head end value]} (destruct-target target)
          start-idx (count (re-find #"(?s)[^:]*::" head))
          parent-uid (->> [:block/uid block-uid]
                          (common-db/get-parent @db/dsdb)
                          :block/uid)
-         query @(rf/subscribe [::inline-search.subs/query block-uid])
+         query (inline-search.subs/query-value db block-uid)
          title (or (common-db/get-page-title @db/dsdb expansion) query)]
      (if (or (empty? title)
              (nil? parent-uid))
@@ -525,10 +542,10 @@
 
 
 (defn handle-arrow-key
-  [e uid {:keys [keyboard-navigation?
-                 navigation-uid]
-          :or   {keyboard-navigation? true}
-          :as   _state-hooks}
+  [db e uid {:keys [keyboard-navigation?
+                    navigation-uid]
+             :or   {keyboard-navigation? true}
+             :as   _state-hooks}
    caret-position]
   (let [{:keys [key-code
                 shift
@@ -539,9 +556,9 @@
         selection?          (not (blank? selection))
         start?              (block-start? e)
         end?                (block-end? e)
-        type                @(rf/subscribe [::inline-search.subs/type uid])
-        results             @(rf/subscribe [::inline-search.subs/results uid])
-        index               @(rf/subscribe [::inline-search.subs/index uid])
+        type                (inline-search.subs/type-value db uid)
+        results             (inline-search.subs/results-value db uid)
+        index               (inline-search.subs/index-value db uid)
         textarea-height      (.. target -offsetHeight) ; this height is accurate, but caret-position height is not updating
         {:keys [top height]} @caret-position
         rows                 (js/Math.round (/ textarea-height height))
@@ -633,11 +650,11 @@
 (defn handle-tab
   "Bug: indenting sets the cursor position to 0, likely because a new textarea element is created on the DOM. Set selection appropriately.
   See :indent event for why value must be passed as well."
-  [e uid {:keys [read-value tab-handler navigation-uid] :as _state-hooks}]
+  [db e uid {:keys [read-value tab-handler navigation-uid] :as _state-hooks}]
   (.. e preventDefault)
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
-        selected-items                 @(rf/subscribe [::select-subs/items])
-        current-root-uid               @(rf/subscribe [:current-route/uid])
+        selected-items                 (select-subs/items-value db)
+        current-root-uid               (router/current-route-uid-value db)
         [uid embed-id]                 (db/uid-and-embed-id uid)
         local-string                   @read-value]
     (when (empty? selected-items)
@@ -658,11 +675,11 @@
 
 (defn handle-escape
   "BUG: escape is fired 24 times for some reason."
-  [e uid {:keys [esc-handler] :as _state-hooks}]
+  [db e uid {:keys [esc-handler] :as _state-hooks}]
   (.. e preventDefault)
   (if (fn? esc-handler)
     (esc-handler e uid)
-    (if @(rf/subscribe [::inline-search.subs/type uid])
+    (if (inline-search.subs/type-value db uid)
       (rf/dispatch [::inline-search.events/close! uid])
       (rf/dispatch [:editing/uid nil]))))
 
@@ -672,23 +689,23 @@
 
 
 (defn handle-enter
-  [e uid {:keys [enter-handler navigation-uid cmd-enter-handler] :as state-hooks}]
+  [db e uid {:keys [enter-handler navigation-uid cmd-enter-handler] :as state-hooks}]
   (let [{:keys [shift
                 ctrl
                 meta
                 value
                 start]
          :as   d-key-down} (destruct-key-down e)
-        type               @(rf/subscribe [::inline-search.subs/type uid])]
+        type               (inline-search.subs/type-value db uid)]
     (.. e preventDefault)
     (cond
       type                      (case type
-                                  :slash    (auto-complete-slash uid state-hooks e)
-                                  :page     (auto-complete-inline uid state-hooks e)
-                                  :block    (auto-complete-inline uid state-hooks e)
-                                  :hashtag  (auto-complete-hashtag uid state-hooks e)
-                                  :template (auto-complete-template uid state-hooks e)
-                                  :property (auto-complete-property uid state-hooks e))
+                                  :slash    (auto-complete-slash db uid state-hooks e)
+                                  :page     (auto-complete-inline db uid state-hooks e)
+                                  :block    (auto-complete-inline db uid state-hooks e)
+                                  :hashtag  (auto-complete-hashtag db uid state-hooks e)
+                                  :template (auto-complete-template db uid state-hooks e)
+                                  :property (auto-complete-property db uid state-hooks e))
       ;; shift-enter: add line break to textarea and move cursor to the next line.
       shift                     (replace-selection-with "\n")
 
@@ -768,7 +785,7 @@
 
 ;; TODO: put text caret in correct position
 (defn handle-shortcuts
-  [e uid {:keys [save-fn] :as _state-hooks}]
+  [db e uid {:keys [save-fn] :as _state-hooks}]
   (let [{:keys [key-code head tail selection target value shift alt]} (destruct-key-down e)]
     (cond
       (and (= key-code KeyCodes.A) (= selection value)) (let [closest-node-page  (.. target (closest ".node-page"))
@@ -811,7 +828,7 @@
 
                                 (cond
                                   alt
-                                  (when-let [parent-uid (->> [:block/uid @(rf/subscribe [:current-route/uid])]
+                                  (when-let [parent-uid (->> [:block/uid (router/current-route-uid-value db)]
                                                              (common-db/get-parent-eid @db/dsdb)
                                                              second)]
                                     (router/navigate-uid parent-uid e))
@@ -985,13 +1002,13 @@
 ;; Backspace
 
 (defn handle-backspace
-  [e uid {:keys [backspace-handler] :as _state-hooks}]
+  [db e uid {:keys [backspace-handler] :as _state-hooks}]
   (let [{:keys [start value target end]} (destruct-key-down e)
         no-selection? (= start end)
         sub-str (subs value (dec start) (inc start))
         possible-pair (#{"[]" "{}" "()"} sub-str)
         head    (subs value 0 (dec start))
-        type @(rf/subscribe [::inline-search.subs/type uid])
+        type (inline-search.subs/type-value db uid)
         look-behind-char (nth value (dec start) nil)]
 
     (cond
@@ -1021,7 +1038,7 @@
       ;; colon: close dropdown
       (and (= ":" look-behind-char) (= type :property)) (rf/dispatch [::inline-search.events/close! uid])
       ;; dropdown is open: update query
-      type (update-query uid head "" type))))
+      type (update-query db uid head "" type))))
 
 
 ;; Character: for queries
@@ -1037,9 +1054,9 @@
 (defn write-char
   "When user types /, trigger slash menu.
   If user writes a character while there is a slash/type, update query and results."
-  [e uid]
+  [db e uid]
   (let [{:keys [head key value start]} (destruct-key-down e)
-        type @(rf/subscribe [::inline-search.subs/type uid])
+        type (inline-search.subs/type-value db uid)
         look-behind-char (nth value (dec start) nil)]
     (cond
       (and (= key " ") (= type :hashtag)) (do
@@ -1047,7 +1064,7 @@
                                             (rf/dispatch [::inline-search.events/clear-results! uid]))
       (and (= key "/") (nil? type)) (rf/dispatch-sync
                                       [::inline-search.events/set-state! uid
-                                       {:type :slash :index 0 :results (slash-options) :query ""}])
+                                       {:type :slash :index 0 :results (slash-options db) :query ""}])
       (and (= key "#") (nil? type)) (do
                                       (rf/dispatch [::inline-search.events/set-type! uid :hashtag])
                                       (rf/dispatch [::inline-search.events/set-index! uid 0])
@@ -1059,7 +1076,7 @@
                                       (rf/dispatch [::inline-search.events/set-index! uid 0])
                                       (rf/dispatch [::inline-search.events/clear-results! uid])
                                       (rf/dispatch [::inline-search.events/clear-query! uid]))
-      (and @(rf/subscribe [:feature-flags/enabled? :properties])
+      (and (settings/feature-flag-enabled? db :properties)
            (= key ":" look-behind-char)
            (nil? type))             (do
                                       (rf/dispatch [::inline-search.events/set-type! uid :property])
@@ -1067,7 +1084,7 @@
                                       (rf/dispatch [::inline-search.events/clear-results! uid])
                                       (rf/dispatch [::inline-search.events/clear-query! uid]))
 
-      type (update-query uid head key type))))
+      type (update-query db uid head key type))))
 
 
 (defn handle-delete
@@ -1100,27 +1117,39 @@
   ;; app state on focus for navigation and presence consumers.
   (when (identical? (.-target e) (.-activeElement js/document))
     (let [d-event (destruct-key-down e)
-          {:keys [meta ctrl shift key-code]} d-event]
+          {:keys [meta ctrl shift key-code]} d-event
+          ;; A plain, one-off deref of the whole app-db value - not
+          ;; rf/subscribe. This whole function (and everything it calls)
+          ;; runs imperatively off a native DOM keydown event, never from
+          ;; a Reagent render pass, so there is no reactive context for
+          ;; subscribe to attach a disposable reaction to - calling it here
+          ;; used to warn ("Subscribe was called outside of a reactive
+          ;; context") and leak. db is threaded through as a plain value
+          ;; instead; every handler below reads derived state from it via
+          ;; the matching plain calculation-helper fn (e.g.
+          ;; athens.subs/feature-flags-value) rather than subscribing
+          ;; itself. See https://github.com/day8/re-frame/blob/master/docs/FAQs/UseASubscriptionInAnEventHandler.md.
+          db     @rf-db/app-db]
 
       (reset! last-event e)
       (reset! last-key-w-shift? shift)
 
       ;; update caret position for search dropdowns and for up/down
-      (when (nil? @(rf/subscribe [::inline-search.subs/type uid]))
+      (when (nil? (inline-search.subs/type-value db uid))
         (let [caret-pos (get-caret-position (.. e -target))]
           (reset! caret-position caret-pos)))
 
       ;; dispatch center
       ;; only when nothing is selected or duplicate/events dispatched
       ;; after some ops(like delete) can cause errors
-      (when (empty? @(rf/subscribe [::select-subs/items]))
+      (when (empty? (select-subs/items-value db))
         (cond
-          (arrow-key-direction e)         (handle-arrow-key e uid state-hooks caret-position)
+          (arrow-key-direction e)         (handle-arrow-key db e uid state-hooks caret-position)
           (intercept-pair-char? e)        (handle-pair-char e uid state-hooks)
-          (= key-code KeyCodes.TAB)       (handle-tab e uid state-hooks)
-          (= key-code KeyCodes.ENTER)     (handle-enter e uid state-hooks)
-          (= key-code KeyCodes.BACKSPACE) (handle-backspace e uid state-hooks)
+          (= key-code KeyCodes.TAB)       (handle-tab db e uid state-hooks)
+          (= key-code KeyCodes.ENTER)     (handle-enter db e uid state-hooks)
+          (= key-code KeyCodes.BACKSPACE) (handle-backspace db e uid state-hooks)
           (= key-code KeyCodes.DELETE)    (handle-delete e uid state-hooks)
-          (= key-code KeyCodes.ESC)       (handle-escape e uid state-hooks)
-          (shortcut-key? meta ctrl)       (handle-shortcuts e uid state-hooks)
-          (is-character-key? e)           (write-char e uid))))))
+          (= key-code KeyCodes.ESC)       (handle-escape db e uid state-hooks)
+          (shortcut-key? meta ctrl)       (handle-shortcuts db e uid state-hooks)
+          (is-character-key? e)           (write-char db e uid))))))
