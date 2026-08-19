@@ -16,6 +16,11 @@
     (items-value db)))
 
 
+(defn selected?-value
+  [db uid]
+  (contains? (set (items-value db)) uid))
+
+
 (rf/reg-sub
   ::selected?
   :<- [::items]

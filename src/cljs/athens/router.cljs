@@ -9,6 +9,7 @@
     [athens.utils.sentry         :as sentry]
     [day8.re-frame.tracing       :refer-macros [fn-traced]]
     [re-frame.core               :as rf :refer [reg-sub]]
+    [re-frame.db                 :as rf-db]
     [reitit.coercion.spec        :as rss]
     [reitit.frontend             :as rfe]
     [reitit.frontend.controllers :as rfc]
@@ -36,10 +37,22 @@
     (current-route-uid-value db)))
 
 
+(defn current-route-page-title-value
+  [db]
+  (-> db :current-route :path-params :title))
+
+
 (reg-sub
   :current-route/page-title
   (fn [db]
-    (-> db :current-route :path-params :title)))
+    (current-route-page-title-value db)))
+
+
+(defn current-route-uid-compat-value
+  [db]
+  (or (current-route-uid-value db)
+      (when-let [title (current-route-page-title-value db)]
+        (common-db/get-page-uid @db/dsdb title))))
 
 
 (reg-sub
@@ -52,10 +65,15 @@
           (common-db/get-page-uid @db/dsdb title)))))
 
 
+(defn current-route-name-value
+  [db]
+  (-> db :current-route :data :name))
+
+
 (reg-sub
   :current-route/name
   (fn [db]
-    (-> db :current-route :data :name)))
+    (current-route-name-value db)))
 
 
 ;; events
@@ -166,7 +184,12 @@
 (defn nav-daily-notes
   "When user is already on a date node-page, clicking on daily notes goes to that date and allows scrolling."
   []
-  (let [route-uid @(rf/subscribe [:current-route/uid])]
+  ;; A plain, one-off deref, not rf/subscribe - this is called from
+  ;; onClick handlers throughout the app, never from a Reagent render
+  ;; pass, so there's no reaction for subscribe to attach to. See
+  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; docstring for the full reasoning (first fixed there).
+  (let [route-uid (current-route-uid-value @rf-db/app-db)]
     (if (dates/is-daily-note route-uid)
       (rf/dispatch [:daily-note/reset [route-uid]])
       (rf/dispatch [:daily-note/reset []]))
@@ -176,7 +199,8 @@
 (defn navigate-page
   "Navigate to page by it's title"
   ([title]
-   (let [current-route-page-title @(rf/subscribe [:current-route/page-title])]
+   ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
+   (let [current-route-page-title (current-route-page-title-value @rf-db/app-db)]
      (when-not (sentry/tx-running?)
        ;; NOTE: this name here "router/navigate" is used to close this transaction, check `:navigated` event above
        (sentry/transaction-start "router/navigate"))
@@ -197,8 +221,9 @@
 (defn navigate-uid
   "Don't navigate if already on the page."
   ([uid]
+   ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
    (let [[uid _embed-id]   (db/uid-and-embed-id uid)
-         current-route-uid @(rf/subscribe [:current-route/uid])]
+         current-route-uid (current-route-uid-value @rf-db/app-db)]
      (when-not (sentry/tx-running?)
        ;; NOTE: this name here "router/navigate" is used to close this transaction, check `:navigated` event above
        (sentry/transaction-start "router/navigate"))

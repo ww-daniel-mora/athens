@@ -76,11 +76,21 @@
       {:username "You"})))
 
 
+(defn current-username-value
+  [db]
+  (:username (current-user-value db)))
+
+
 (rf/reg-sub
   :presence/current-username
   :<- [:presence/current-user]
   (fn [current-user _]
     (:username current-user)))
+
+
+(defn user-page-value
+  [db]
+  (str "@" (current-username-value db)))
 
 
 (rf/reg-sub

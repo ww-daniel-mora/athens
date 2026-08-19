@@ -74,6 +74,7 @@
     [athens.views.notifications.actions        :as actions]
     [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
+    [re-frame.db                               :as rf-db]
     [reagent.core                              :as r]))
 
 
@@ -88,7 +89,13 @@
   [e block]
   (.. e preventDefault)
   (.. e stopPropagation)
-  (let [{:block/keys [children
+  ;; A plain, one-off deref, not rf/subscribe - block-drag-over is wired
+  ;; as a single imperative :onDragOver handler prop, never a Reagent
+  ;; render pass, so there's no reaction for subscribe to attach to. See
+  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; docstring for the full reasoning (first fixed there).
+  (let [app-db               @rf-db/app-db
+        {:block/keys [children
                       uid
                       open]} block
         closest-container    (.. e -target (closest ".block-container"))
@@ -96,7 +103,7 @@
         middle-y             (util/vertical-center closest-container)
         dragging-ancestor    (.. e -target (closest ".dragging"))
         dragging?            dragging-ancestor
-        is-selected?         @(rf/subscribe [::select-subs/selected? uid])
+        is-selected?         (select-subs/selected?-value app-db uid)
         target               (cond
                                dragging?           nil
                                is-selected?        nil
@@ -107,7 +114,7 @@
                                (or (not open)
                                    (and (empty? children)
                                         (< 50 x))) :first)
-        prev-target          @(rf/subscribe [::drag.subs/drag-target uid])]
+        prev-target          (drag.subs/drag-target-value app-db uid)]
     (when (and target
                (not= prev-target target))
       (rf/dispatch [::drag.events/set-drag-target! uid target]))))
@@ -177,9 +184,11 @@
 
   [e block]
   (.. e stopPropagation)
-  (let [{target-uid :block/uid} block
+  ;; Plain deref, not rf/subscribe - see block-drag-over above.
+  (let [app-db                  @rf-db/app-db
+        {target-uid :block/uid} block
         [target-uid _]          (db/uid-and-embed-id target-uid)
-        drag-target             @(rf/subscribe [::drag.subs/drag-target target-uid])
+        drag-target             (drag.subs/drag-target-value app-db target-uid)
         source-uid              (.. e -dataTransfer (getData "text/plain"))
         effect-allowed          (.. e -dataTransfer -effectAllowed)
         items                   (array-seq (.. e -dataTransfer -items))
@@ -189,7 +198,7 @@
                                      (not= source-uid target-uid)
                                      (or (= effect-allowed "link")
                                          (= effect-allowed "move")))
-        selected-items          @(rf/subscribe [::select-subs/items])]
+        selected-items          (select-subs/items-value app-db)]
 
     (cond
       (re-find #"text/plain" datatype) (when valid-text-drop

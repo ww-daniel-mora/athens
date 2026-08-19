@@ -18,6 +18,9 @@
     [athens.events.remote                 :as events-remote]
     [athens.events.sentry]
     [athens.interceptors                  :as interceptors]
+    [athens.router                        :as router]
+    [athens.self-hosted.presence.subs     :as presence.subs]
+    [athens.subs                          :as subs]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
@@ -32,7 +35,7 @@
     [goog.dom                             :refer [getElement]]
     [malli.core                           :as m]
     [malli.error                          :as me]
-    [re-frame.core                        :as rf :refer [reg-event-db reg-event-fx subscribe]]))
+    [re-frame.core                        :as rf :refer [reg-event-db reg-event-fx]]))
 
 
 ;; -- re-frame app-db events ---------------------------------------------
@@ -159,14 +162,22 @@
 
 
 (defn select-up
-  [selected-items]
+  "db is threaded in from :selected/up's own reg-event-db cofx below - its
+  sole caller - rather than subscribed here directly. rf/subscribe is
+  only safe to call from a Reagent render pass; a plain event-handler-adjacent
+  fn like this one has no reaction for it to attach to, so calling it here
+  used to warn (\"Subscribe was called outside of a reactive context\") and
+  leak - see the fuller writeup on
+  athens.views.blocks.textarea-keydown/textarea-key-down, fixed the same
+  way first."
+  [app-db selected-items]
   (let [first-item       (first selected-items)
         [_ o-embed]      (db/uid-and-embed-id first-item)
         prev-block-uid   (db/prev-block-uid first-item)
         prev-block-o-uid (-> prev-block-uid db/uid-and-embed-id first)
         prev-block       (db/get-block [:block/uid prev-block-o-uid])
         parent           (db/get-parent [:block/uid (-> first-item db/uid-and-embed-id first)])
-        editing-uid      @(subscribe [:editing/uid])
+        editing-uid      (subs/editing-uid-value app-db)
         editing-idx      (first (keep-indexed (fn [idx x]
                                                 (when (= x editing-uid)
                                                   idx))
@@ -200,7 +211,7 @@
   :selected/up
   [(interceptors/sentry-span-no-new-tx "selected/up")]
   (fn [db [_ selected-items]]
-    (assoc-in db [:selection :items] (select-up selected-items))))
+    (assoc-in db [:selection :items] (select-up db selected-items))))
 
 
 ;; using a set or a hash map, we would need a secondary editing/uid to maintain the head/tail position
@@ -322,8 +333,8 @@
 
 (reg-event-fx
   :daily-note/scroll
-  (fn [_ [_]]
-    (let [daily-notes @(subscribe [:daily-notes/items])
+  (fn [{:keys [db]} [_]]
+    (let [daily-notes (subs/daily-notes-items-value db)
           el          (getElement "daily-notes")]
       (when el
         (let [offset-top   (.. el -offsetTop)
@@ -450,7 +461,7 @@
           valid?      (schema/valid-event? event)
           dsdb        @db/dsdb
           undo?       (undo-resolver/undo? event)
-          presence-id (-> (subscribe [:presence/current-user]) deref :username)
+          presence-id (:username (presence.subs/current-user-value db))
           event       (if (and remote? presence-id)
                         (common-events/add-presence event presence-id)
                         event)]
@@ -569,19 +580,20 @@
 
 (defn window-uid?
   "Returns true if uid matches the toplevel window.
-  Only works for the main window."
-  [uid]
+  Only works for the main window. app-db is threaded in from the caller's
+  own reg-event-fx :db cofx - see select-up's docstring above for why."
+  [app-db uid]
   (let [[uid _]    (db/uid-and-embed-id uid)
-        window-uid @(subscribe [:current-route/uid-compat])]
+        window-uid (router/current-route-uid-compat-value app-db)]
     (and uid window-uid (= uid window-uid))))
 
 
 (reg-event-fx
   :up
   [(interceptors/sentry-span-no-new-tx "up")]
-  (fn [_ [_ uid target-pos]]
+  (fn [{:keys [db]} [_ uid target-pos]]
     (let [prev-block-uid  (db/prev-block-uid uid)
-          prev-block-uid' (when-not (window-uid? prev-block-uid)
+          prev-block-uid' (when-not (window-uid? db prev-block-uid)
                             prev-block-uid)]
       {:dispatch [:editing/uid (or prev-block-uid' uid) target-pos]})))
 
@@ -816,14 +828,14 @@
 
 (reg-event-fx
   :check-for-mentions
-  (fn [_ [_ uid string]]
-    (let [username          (subscribe [:username])
-          mentions          (comments/get-all-mentions string @username)
+  (fn [{app-db :db} [_ uid string]]
+    (let [username          (subs/username-value app-db)
+          mentions          (comments/get-all-mentions app-db string username)
           mention-op        (when (not-empty mentions)
                               (comments/create-notification-op-for-users {:db                     @db/dsdb
                                                                           :parent-block-uid       uid
                                                                           :notification-for-users mentions
-                                                                          :author                 @username
+                                                                          :author                 username
                                                                           :trigger-block-uid      uid
                                                                           :notification-type      "athens/notification/type/mention"}))
           event             (common-events/build-atomic-event  (composite-ops/make-consequence-op {:op/type :mention-notifications}

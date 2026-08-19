@@ -6,6 +6,7 @@
     [athens.db                                   :as db]
     [athens.events.selection                     :as select-events]
     [athens.parse-renderer                       :refer [parse-and-render]]
+    [athens.subs                                 :as subs]
     [athens.subs.inline-search                   :as inline-search.subs]
     [athens.subs.selection                       :as select-subs]
     [athens.util                                 :as util]
@@ -19,6 +20,7 @@
     [clojure.string                              :as str]
     [goog.events                                 :as goog-events]
     [re-frame.core                               :as rf]
+    [re-frame.db                                 :as rf-db]
     [reagent.core                                :as r])
   (:import
     (goog.events
@@ -44,8 +46,15 @@
   • 1
   • 2
    • 3
-  Because of this bug, add additional exit cases to prevent stack overflow."
-  [e source-uid target-uid]
+  Because of this bug, add additional exit cases to prevent stack overflow.
+
+  app-db is threaded in from the caller's own deref (textarea-click /
+  textarea-mouse-enter below) rather than subscribed here directly -
+  neither of those is a Reagent render pass, so rf/subscribe has no
+  reaction to attach to there - see the fuller writeup on
+  athens.views.blocks.textarea-keydown/textarea-key-down, fixed the same
+  way first."
+  [app-db e source-uid target-uid]
   (let [target              (.. e -target)
         page                (or (.. target (closest ".node-page"))
                                 (.. target (closest ".block-page")))
@@ -67,7 +76,7 @@
                                  (filter (fn [[_idx uid]]
                                            (= target-uid uid)))
                                  ffirst)
-        selected-uids       (set @(rf/subscribe [::select-subs/items]))
+        selected-uids       (set (select-subs/items-value app-db))
         candidate-uids      (->> indexed-uids
                                  (filter (fn [[idx _uid]]
                                            (<= (min start-index end-index)
@@ -249,14 +258,18 @@
 (defn textarea-click
   "If shift key is held when user clicks across multiple blocks, select the blocks."
   [e target-uid]
-  (let [[target-uid _] (db/uid-and-embed-id target-uid)
-        source-uid     @(rf/subscribe [:editing/uid])
+  ;; Plain deref, not rf/subscribe - :on-click below wires this as a
+  ;; single imperative DOM handler prop, never a Reagent render pass -
+  ;; see find-selected-items' own docstring.
+  (let [app-db         @rf-db/app-db
+        [target-uid _] (db/uid-and-embed-id target-uid)
+        source-uid     (subs/editing-uid-value app-db)
         shift?         (.-shiftKey e)]
     (if (and shift?
              source-uid
              target-uid
              (not= source-uid target-uid))
-      (find-selected-items e source-uid target-uid)
+      (find-selected-items app-db e source-uid target-uid)
       (rf/dispatch [::select-events/clear]))))
 
 
@@ -274,7 +287,8 @@
   (.. e stopPropagation)
   (when (false? (.. e -shiftKey))
     (rf/dispatch [:editing/target (.. e -target)])
-    (let [mouse-down @(rf/subscribe [:mouse-down])]
+    ;; Plain deref, not rf/subscribe - see textarea-click above.
+    (let [mouse-down (subs/mouse-down-value @rf-db/app-db)]
       (when (false? mouse-down)
         (rf/dispatch [:mouse-down/set])
         (goog-events/listen js/document EventType.MOUSEUP global-mouseup)))))
@@ -284,11 +298,13 @@
   "When mouse-down, user is selecting multiple blocks with click+drag.
   Use same algorithm as shift-enter, only updating the source and target."
   [e target-uid]
-  (let [source-uid @(rf/subscribe [:editing/uid])
-        mouse-down @(rf/subscribe [:mouse-down])]
+  ;; Plain deref, not rf/subscribe - see textarea-click above.
+  (let [app-db     @rf-db/app-db
+        source-uid (subs/editing-uid-value app-db)
+        mouse-down (subs/mouse-down-value app-db)]
     (when mouse-down
       (rf/dispatch [::select-events/clear])
-      (find-selected-items e source-uid target-uid))))
+      (find-selected-items app-db e source-uid target-uid))))
 
 
 ;; View

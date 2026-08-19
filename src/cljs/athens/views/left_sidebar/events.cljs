@@ -7,6 +7,7 @@
     [athens.common.logging :as log]
     [athens.db :as db]
     [athens.interceptors :as interceptors]
+    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.left-sidebar.shared :as shared]
     [re-frame.core :as rf]))
 
@@ -16,8 +17,8 @@
 (rf/reg-event-fx
   :left-sidebar/toggle
   [(interceptors/sentry-span-no-new-tx "left-sidebar/toggle")]
-  (fn [_ _]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} _]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/closed?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
@@ -63,8 +64,8 @@
 (rf/reg-event-fx
   :left-sidebar.tasks/set-max-tasks
   [(interceptors/sentry-span-no-new-tx "left-sidebar/tasks/set-max-tasks")]
-  (fn [_ [_ max-tasks]]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} [_ max-tasks]]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/tasks/max-tasks")]
                         (fn [db uid]
                           ;; todo: good place to be using a number primitive type
@@ -76,8 +77,8 @@
 (rf/reg-event-fx
   :left-sidebar.widgets/toggle-widget
   [(interceptors/sentry-span-no-new-tx "left-sidebar/widgets/toggle")]
-  (fn [_ [_ widget-id]]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} [_ widget-id]]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/widgets/" widget-id "/closed?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
@@ -89,8 +90,8 @@
 (rf/reg-event-fx
   :left-sidebar.tasks.section/toggle
   [(interceptors/sentry-span-no-new-tx "left-sidebar/tasks/section/toggle")]
-  (fn [_ [_ page-id]]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} [_ page-id]]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/tasks/" page-id "/closed?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]

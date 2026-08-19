@@ -16,6 +16,7 @@
    [clojure.set :as set]
    [datascript.core :as d]
    [re-frame.core :as rf :refer [subscribe]]
+   [re-frame.db :as rf-db]
    [reagent.core :as r]))
 
 
@@ -42,10 +43,15 @@
 ;; --- read comments at top of file for more ---
 
 
+(defn graph-conf-value
+  [db]
+  (-> db :athens/persist :graph-conf))
+
+
 (rf/reg-sub
   :graph/conf
   (fn [db _]
-    (-> db :athens/persist :graph-conf)))
+    (graph-conf-value db)))
 
 
 (rf/reg-event-fx
@@ -309,7 +315,14 @@
                 measured   (if local-node-eid
                              (.. dom-node (closest ".graph-page") -parentNode)
                              (.. dom-node (closest ".main-content")))
-                graph-conf @(subscribe [:graph/conf])
+                ;; A plain, one-off deref, not rf/subscribe -
+                ;; :component-did-mount is a React lifecycle hook, not a
+                ;; Reagent render pass and not re-invoked per render, so
+                ;; there's no reaction for subscribe to attach to. See
+                ;; athens.views.blocks.textarea-keydown/textarea-key-down's
+                ;; own docstring for the full reasoning (first fixed
+                ;; there).
+                graph-conf (graph-conf-value @rf-db/app-db)
                 graph-ref  (get @graph-ref-map (or local-node-eid :global))]
             ;; Publish the measured size in a single reactive update. Two
             ;; successive swaps sent two distinct graphData objects through
@@ -458,7 +471,12 @@
               :onNodeClick (fn [^js node ^js event]
                              (router/navigate-page (.. node -label) event))
               :onNodeHover (fn [^js node]
-                             (let [graph-conf @(subscribe [:graph/conf])
+                             ;; Plain deref, not rf/subscribe - this is a
+                             ;; third-party (react-force-graph-2d) interop
+                             ;; callback, fired on every canvas hover
+                             ;; entirely outside Reagent's render cycle -
+                             ;; see :component-did-mount above.
+                             (let [graph-conf (graph-conf-value @rf-db/app-db)
                                    next-highlight
                                    (if-let [node-id (some-> node (.. -id))]
                                      (n-level-linked all-links node-id (:hlt-link-levels graph-conf))

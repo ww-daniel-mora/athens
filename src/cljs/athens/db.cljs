@@ -5,12 +5,14 @@
     [athens.common.logging               :as log]
     [athens.common.sentry                :refer-macros [defntrace]]
     [athens.patterns                     :as patterns]
+    [athens.subs                         :as subs]
     [athens.types.tasks.db               :as tasks-db]
     [athens.web-utils                    :as web-utils]
     [clojure.edn                         :as edn]
     [clojure.string                      :as string]
     [datascript.core                     :as d]
-    [re-frame.core                       :as rf]))
+    [re-frame.core                       :as rf]
+    [re-frame.db                         :as rf-db]))
 
 
 ;; -- Example Roam DBs ---------------------------------------------------
@@ -323,11 +325,17 @@
 
 (defntrace deepest-child-block
   [id]
-  (let [db @dsdb]
+  ;; A plain, one-off deref, not rf/subscribe - callers of this fn are
+  ;; imperative (never a Reagent render pass), so there's no reaction for
+  ;; subscribe to attach to. See
+  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; docstring for the full reasoning (first fixed there). Hoisted outside
+  ;; the loop below too - the flag can't change mid-recursion.
+  (let [db     @dsdb
+        props? (subs/feature-flag-enabled? @rf-db/app-db :properties)]
     (loop [uid (common-db/get-block-uid db id)]
       (let [eid      [:block/uid uid]
             open     (-> db (d/entity eid) :block/open)
-            props?   @(rf/subscribe [:feature-flags/enabled? :properties])
             children (if props?
                        (common-db/sorted-prop+children-uids db eid)
                        (common-db/get-children-uids db eid))]
@@ -410,7 +418,8 @@
 
 (defn sibling-uids
   [uid]
-  (let [props-enabled? @(rf/subscribe [:feature-flags/enabled? :properties])
+  ;; Plain deref, not rf/subscribe - see deepest-child-block above.
+  (let [props-enabled? (subs/feature-flag-enabled? @rf-db/app-db :properties)
         eid            (->> [:block/uid uid]
                             get-parent
                             :block/uid
@@ -494,8 +503,9 @@
   2-arity:
     used for multi-block-selection; ignores child blocks"
   ([uid]
+   ;; Plain deref, not rf/subscribe - see deepest-child-block above.
    (let [[uid embed-id]            (uid-and-embed-id uid)
-         props-enabled?            @(rf/subscribe [:feature-flags/enabled? :properties])
+         props-enabled?            (subs/feature-flag-enabled? @rf-db/app-db :properties)
          props+children            (if props-enabled?
                                      (common-db/sorted-prop+children-uids @dsdb [:block/uid uid])
                                      (common-db/get-children-uids @dsdb [:block/uid uid]))

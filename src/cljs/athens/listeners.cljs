@@ -1,15 +1,17 @@
 (ns athens.listeners
   (:require
+    [athens.boot :as boot]
     [athens.common-db :as common-db]
     [athens.db :as db]
     [athens.events.selection :as select-events]
     [athens.router :as router]
+    [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
     [athens.util :as util]
-    [athens.web-utils :as web-utils]
     [clojure.string :as string]
     [goog.events :as events]
-    [re-frame.core :as rf :refer [dispatch dispatch-sync subscribe]])
+    [re-frame.core :as rf :refer [dispatch dispatch-sync]]
+    [re-frame.db :as rf-db])
   (:import
     (goog.events
       EventType
@@ -25,7 +27,12 @@
   - tab: indent/unindent blocks
   Can't use textarea-key-down from keybindings.cljs because textarea is no longer focused."
   [e]
-  (let [selected-items @(subscribe [::select-subs/items])]
+  ;; A plain, one-off deref, not rf/subscribe - every handler in this
+  ;; file is a goog.events/listen registration (see init below), never a
+  ;; Reagent render pass, so there's no reaction for subscribe to attach
+  ;; to. See athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; docstring for the full reasoning (first fixed there).
+  (let [selected-items (select-subs/items-value @rf-db/app-db)]
     (when (not-empty selected-items)
       (let [shift    (.. e -shiftKey)
             key-code (.. e -keyCode)
@@ -61,8 +68,10 @@
   "Clears editing/uid when user clicks anywhere besides bullets, header, or on a block.
   Clears selected/items when user clicks somewhere besides a bullet point."
   [e]
-  (let [selected-items?      (not-empty @(subscribe [::select-subs/items]))
-        editing-uid          @(subscribe [:editing/uid])
+  ;; Plain deref, not rf/subscribe - see multi-block-selection above.
+  (let [db                   @rf-db/app-db
+        selected-items?      (not-empty (select-subs/items-value db))
+        editing-uid          (subs/editing-uid-value db)
         closest-block        (.. e -target (closest ".block-content"))
         closest-block-header (.. e -target (closest ".block-header"))
         closest-page-header  (.. e -target (closest ".page-header"))
@@ -94,17 +103,19 @@
 
 (defn key-down!
   [e]
-  (let [{:keys [key-code
+  ;; Plain deref, not rf/subscribe - see multi-block-selection above.
+  (let [db                    @rf-db/app-db
+        {:keys [key-code
                 ctrl
                 meta
                 shift
                 alt]
          :as   destruct-keys} (util/destruct-key-down e)
-        editing-uid           @(subscribe [:editing/uid])
-        window-uid            (or @(subscribe [:current-route/uid-compat])
-                                  (when (= @(subscribe [:current-route/name]) :home)
+        editing-uid           (subs/editing-uid-value db)
+        window-uid            (or (router/current-route-uid-compat-value db)
+                                  (when (= (router/current-route-name-value db) :home)
                                     ;; On daily notes, assume you're on the first note.
-                                    (-> @(subscribe [:daily-notes/items])
+                                    (-> (subs/daily-notes-items-value db)
                                         first)))]
     (cond
       (and (nil? editing-uid)
@@ -143,7 +154,7 @@
                                                                 (.. e preventDefault)
                                                                 (when alt
                                                                   ;; When alt is also pressed, zoom out of current block page
-                                                                  (when-let [parent-uid (->> [:block/uid @(subscribe [:current-route/uid])]
+                                                                  (when-let [parent-uid (->> [:block/uid (router/current-route-uid-value db)]
                                                                                              (common-db/get-parent-eid @db/dsdb)
                                                                                              second)]
                                                                     (router/navigate-uid parent-uid e))))
@@ -220,7 +231,8 @@
   "If blocks are selected, copy blocks as markdown list.
   Use -event_ because goog events quirk "
   [^js e]
-  (let [uids @(subscribe [::select-subs/items])]
+  ;; Plain deref, not rf/subscribe - see multi-block-selection above.
+  (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (not-empty uids)
       (let [uids           (mapv (comp first db/uid-and-embed-id) uids)
             copy-data      (->> uids
@@ -242,7 +254,8 @@
 (defn cut
   "Cut is essentially copy AND delete selected blocks"
   [^js e]
-  (let [uids @(subscribe [::select-subs/items])]
+  ;; Plain deref, not rf/subscribe - see multi-block-selection above.
+  (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (not-empty uids)
       (copy e)
       (dispatch [::select-events/delete]))))
@@ -260,10 +273,12 @@
   (js/window.addEventListener
     EventType.BEFOREUNLOAD
     (fn [e]
-      (let [synced? @(subscribe [:db/synced])
+      ;; Plain deref, not rf/subscribe - see multi-block-selection above.
+      (let [db                @rf-db/app-db
+            synced?           (subs/synced-value db)
             ;; See test/e2e/web-test.ts for details about this flag.
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")
-            remote? (web-utils/remote-db? @(subscribe [:db-picker/selected-db]))]
+            remote? (boot/remote-db? db)]
         (cond
           (and (not synced?)
                (not @force-leave)

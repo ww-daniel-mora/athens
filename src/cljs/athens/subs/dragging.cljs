@@ -3,10 +3,15 @@
     [re-frame.core :as rf]))
 
 
+(defn drag-target-value
+  [db uid]
+  (get-in db [:dragging uid :drag-target]))
+
+
 (rf/reg-sub
   ::drag-target
   (fn [db [_ uid]]
-    (get-in db [:dragging uid :drag-target])))
+    (drag-target-value db uid)))
 
 
 (rf/reg-sub

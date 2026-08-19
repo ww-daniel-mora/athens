@@ -19,12 +19,11 @@
 
 ;; re-frame
 
-(defn feature-flag-enabled?
+(def feature-flag-enabled?
   "Plain equivalent of the :feature-flags/enabled? sub - see
-  athens.subs/feature-flags-value's docstring for why a non-subscribing
-  twin exists."
-  [db flag]
-  (get (subs/feature-flags-value db) flag))
+  athens.subs/feature-flag-enabled?'s docstring for why it lives there
+  (athens.db needs it too, and can't require this ns without a cycle)."
+  subs/feature-flag-enabled?)
 
 
 (rf/reg-sub

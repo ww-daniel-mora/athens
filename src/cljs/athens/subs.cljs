@@ -5,22 +5,39 @@
     [re-frame.core         :as rf]))
 
 
+(defn username-value
+  "Plain equivalent of the :username sub - see feature-flags-value's
+  docstring for why a non-subscribing twin exists."
+  [db]
+  (-> db :athens/persist :settings :username))
+
+
 (rf/reg-sub
   :username
   (fn [db _]
-    (-> db :athens/persist :settings :username)))
+    (username-value db)))
+
+
+(defn color-value
+  [db]
+  (-> db :athens/persist :settings :color))
 
 
 (rf/reg-sub
   :color
   (fn [db _]
-    (-> db :athens/persist :settings :color)))
+    (color-value db)))
+
+
+(defn synced-value
+  [db]
+  (:db/synced db))
 
 
 (rf/reg-sub
   :db/synced
   (fn [db _]
-    (:db/synced db)))
+    (synced-value db)))
 
 
 (rf/reg-sub
@@ -59,10 +76,15 @@
              (:athena/open db)))
 
 
+(defn mouse-down-value
+  [db]
+  (:mouse-down db))
+
+
 (rf/reg-sub
   :mouse-down
   (fn [db _]
-    (:mouse-down db)))
+    (mouse-down-value db)))
 
 
 (rf/reg-sub
@@ -75,10 +97,15 @@
 ;; :editing/uid with a manual check.
 ;; If you check manually, the component around the subscription will
 ;; re-render every time :editing/uid changes (aka very often.)
+(defn editing-uid-value
+  [db]
+  (:editing/uid db))
+
+
 (rf/reg-sub
   :editing/uid
   (fn-traced [db _]
-             (:editing/uid db)))
+             (editing-uid-value db)))
 
 
 (rf/reg-sub
@@ -89,10 +116,15 @@
     (= editing-uid uid)))
 
 
+(defn daily-notes-items-value
+  [db]
+  (:daily-notes/items db))
+
+
 (rf/reg-sub
   :daily-notes/items
   (fn-traced [db _]
-             (:daily-notes/items db)))
+             (daily-notes-items-value db)))
 
 
 (rf/reg-sub
@@ -140,6 +172,17 @@
   :<- [:auth/instance-features]
   (fn [[settings server-flags] _]
     (merge (get settings :feature-flags {}) server-flags)))
+
+
+(defn feature-flag-enabled?
+  "Plain equivalent of the :feature-flags/enabled? sub
+  (athens.views.pages.settings, which delegates here rather than
+  duplicating this). Lives here rather than in settings.cljs because
+  athens.db needs it (deepest-child-block, sibling-uids, next-block-uid)
+  and settings.cljs already requires athens.db - putting it there would
+  be circular."
+  [db flag]
+  (get (feature-flags-value db) flag))
 
 
 (rf/reg-sub

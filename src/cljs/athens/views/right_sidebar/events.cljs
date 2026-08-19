@@ -6,6 +6,7 @@
     [athens.common-events.graph.ops :as graph-ops]
     [athens.db :as db]
     [athens.interceptors :as interceptors]
+    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.right-sidebar.shared :as shared]
     [re-frame.core :as rf :refer [reg-event-fx]]))
 
@@ -15,8 +16,8 @@
 (reg-event-fx
   :right-sidebar/toggle
   [(interceptors/sentry-span-no-new-tx "right-sidebar/toggle")]
-  (fn [_ _]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} _]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/open?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
@@ -28,8 +29,8 @@
 (reg-event-fx
   :right-sidebar/set-width
   [(interceptors/sentry-span-no-new-tx "right-sidebar/set-width")]
-  (fn [_ [_ width]]
-    (let [user-page @(rf/subscribe [:presence/user-page])]
+  (fn [{app-db :db} [_ width]]
+    (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/width")]
                         (fn [db uid]
                           ;; todo: good place to be using a number primitive type
@@ -48,8 +49,8 @@
 (reg-event-fx
   :right-sidebar/open-item
   [(interceptors/sentry-span-no-new-tx "right-sidebar/open-item")]
-  (fn [_ [_ eid is-graph?]]
-    (let [user-page   @(rf/subscribe [:presence/user-page])
+  (fn [{app-db :db} [_ eid is-graph?]]
+    (let [user-page   (presence.subs/user-page-value app-db)
           name        (second eid)
           type        (cond
                         is-graph? "graph"
@@ -75,8 +76,8 @@
 (reg-event-fx
   :right-sidebar/close-item
   [(interceptors/sentry-span-no-new-tx "right-sidebar/close-item")]
-  (fn [_ [_ uid]]
-    (let [items (shared/get-items)
+  (fn [{app-db :db} [_ uid]]
+    (let [items (shared/get-items-value app-db)
           num-items (count items)]
       {:fx [[:dispatch [:resolve-transact-forward (common-events/build-atomic-event
                                                     (graph-ops/build-block-remove-op @db/dsdb uid))]]
@@ -98,10 +99,10 @@
 (reg-event-fx
   :right-sidebar/navigate-item
   [(interceptors/sentry-span-no-new-tx "right-sidebar/navigate-item")]
-  (fn [_ [_ block-page-uid breadcrumb-eid]]
+  (fn [{app-db :db} [_ block-page-uid breadcrumb-eid]]
     (let [[_attr value] breadcrumb-eid
           type (shared/eid->type breadcrumb-eid)
-          update-uid (->> (shared/get-items)
+          update-uid (->> (shared/get-items-value app-db)
                           (filter #(= (:name %) block-page-uid))
                           first
                           :source-uid)]

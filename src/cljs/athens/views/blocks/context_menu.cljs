@@ -5,12 +5,18 @@
     [athens.subs.selection :as select-subs]
     [athens.util :refer [toast copy-to-clipboard!]]
     [clojure.string :as string]
-    [re-frame.core :as rf]))
+    [re-frame.core :as rf]
+    [re-frame.db :as rf-db]))
 
 
 (defn handle-copy-refs
+  "Plain deref, not rf/subscribe - this is wired as a single imperative
+  :onClick handler (block-menu in blocks/core.cljs), never a Reagent
+  render pass, so there's no reaction for subscribe to attach to. See
+  athens.views.blocks.textarea-keydown/textarea-key-down's own docstring
+  for the full reasoning (first fixed there)."
   [_ uid]
-  (let [selected-items @(rf/subscribe [::select-subs/items])
+  (let [selected-items (select-subs/items-value @rf-db/app-db)
         ;; use this when using datascript-transit
         ;; uids (map (fn [x] [:block/uid x]) selected-items)
         ;; blocks (d/pull-many @db/dsdb '[*] ids)
@@ -27,7 +33,8 @@
 (defn handle-copy-unformatted
   "If copying only a single block, dissoc children to not copy subtree."
   [^js uid]
-  (let [uids @(rf/subscribe [::select-subs/items])]
+  ;; Plain deref, not rf/subscribe - see handle-copy-refs above.
+  (let [uids (select-subs/items-value @rf-db/app-db)]
     (if (empty? uids)
       (let [block (dissoc (db/get-block [:block/uid uid]) :block/children)
             data  (listeners/blocks-to-clipboard-data 0 block true)]

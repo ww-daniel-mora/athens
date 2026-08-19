@@ -5,8 +5,10 @@
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common-events.schema       :as schema]
     [athens.common.logging             :as log]
+    [athens.subs                       :as subs]
     [com.stuartsierra.component        :as component]
-    [re-frame.core                     :as rf]))
+    [re-frame.core                     :as rf]
+    [re-frame.db                       :as rf-db]))
 
 
 (defonce ^:private ws-connection (atom nil))
@@ -154,9 +156,15 @@
 (defn- open-handler
   [event]
   (log/info "WSClient Connected")
-  (let [connection             (.-target event)
-        username               @(rf/subscribe [:username])
-        color                  @(rf/subscribe [:color])
+  ;; A plain, one-off deref, not rf/subscribe - this is a WebSocket "open"
+  ;; event listener, never a Reagent render pass, so there's no reaction
+  ;; for subscribe to attach to. See
+  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; docstring for the full reasoning (first fixed there).
+  (let [app-db                 @rf-db/app-db
+        connection             (.-target event)
+        username               (subs/username-value app-db)
+        color                  (subs/color-value app-db)
         session-intro          {:username username
                                 :color    color}
         {event-id :event/id

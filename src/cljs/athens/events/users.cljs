@@ -13,10 +13,15 @@
     [re-frame.core          :as rf]))
 
 
+(defn directory-value
+  [db]
+  (:users/directory db []))
+
+
 (rf/reg-sub
   :users/directory
   (fn [db _]
-    (:users/directory db [])))
+    (directory-value db)))
 
 
 (rf/reg-event-fx

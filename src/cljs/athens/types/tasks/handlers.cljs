@@ -8,10 +8,12 @@
     [athens.common-events.graph.ops             :as graph-ops]
     [athens.common.utils                        :as common.utils]
     [athens.db                                  :as db]
+    [athens.self-hosted.presence.subs           :as presence.subs]
     [athens.types.tasks.shared                  :as shared]
     [athens.utils.in-flight                     :as in-flight]
     [clojure.string                             :as str]
-    [re-frame.core :as rf]))
+    [re-frame.core :as rf]
+    [re-frame.db :as rf-db]))
 
 
 (defn- enum-ref-update
@@ -73,9 +75,16 @@
   "The current user, formatted as the \"[[@DisplayName]]\" page-ref string
   :task/assignee has always used (see
   athens.types.tasks.view/task-assignee-view). nil if presence info isn't
-  available yet."
+  available yet.
+
+  A plain, one-off deref, not rf/subscribe - every caller of this fn
+  (the /task and /todo slash commands, the \"Convert to Task\" context-menu
+  item) is imperative, never a Reagent render pass, so there's no
+  reaction for subscribe to attach to. See
+  athens.views.blocks.textarea-keydown/textarea-key-down's own docstring
+  for the full reasoning (first fixed there)."
   []
-  (when-let [username (:username @(rf/subscribe [:presence/current-user]))]
+  (when-let [username (:username (presence.subs/current-user-value @rf-db/app-db))]
     (str "[[@" username "]]")))
 
 

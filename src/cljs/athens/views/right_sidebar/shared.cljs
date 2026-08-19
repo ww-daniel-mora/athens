@@ -5,6 +5,7 @@
     [athens.parse-renderer :as parse-renderer]
     [athens.reactive :as reactive]
     [athens.router :as router]
+    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.blocks.core :as blocks]
     [athens.views.pages.graph :as graph]
     [athens.views.pages.node-page :as node-page]
@@ -60,6 +61,38 @@
     (cond
       (= attr :node/title) "page"
       :else "block")))
+
+
+(defn get-items-value
+  "Same computation as get-items below, but takes app-db explicitly
+  instead of subscribing to :presence/user-page - for the imperative
+  reg-event-fx callers in right_sidebar/events.cljs (:right-sidebar/close-item,
+  :right-sidebar/navigate-item), which have no reaction for rf/subscribe
+  to attach to. See athens.views.blocks.textarea-keydown/textarea-key-down's
+  own docstring for the full reasoning (first fixed there). get-items
+  itself is untouched and still subscribes, for its legitimate render-context
+  callers."
+  [app-db]
+  (let [user-page    (presence.subs/user-page-value app-db)
+        props        (-> (reactive/get-reactive-node-document [:node/title user-page])
+                         :block/properties)
+        filter-fn    (fn [x]
+                       (common-db/block-exists? @db/dsdb (get-eid x)))
+        map-props-fn (fn [{:block/keys [uid string properties]}]
+                       (let [type  (or (-> (get properties (ns-str "/items/type"))
+                                           :block/string)
+                                       "block")
+                             open? (-> (get properties (ns-str "/items/open?"))
+                                       boolean)]
+                         {:source-uid uid
+                          :name       string
+                          :type       type
+                          :open?      open?}))]
+    (->> (get props (ns-str "/items"))
+         :block/children
+         (sort-by :block/order)
+         (mapv map-props-fn)
+         (filter filter-fn))))
 
 
 (defn get-items

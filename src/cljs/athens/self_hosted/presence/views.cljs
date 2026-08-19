@@ -4,6 +4,7 @@
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [AvatarGroup]]
+    [athens.boot :as boot]
     [athens.router :as router]
     [athens.self-hosted.presence.events]
     [athens.self-hosted.presence.fx]
@@ -11,6 +12,7 @@
     [athens.util :as util]
     [clojure.string :as str]
     [re-frame.core :as rf]
+    [re-frame.db :as rf-db]
     [reagent.core :as r]))
 
 
@@ -33,8 +35,14 @@
 
 
 (defn copy-permalink
+  "A plain, one-off deref, not rf/subscribe - this is assigned once as an
+  imperative click-handler prop (:handle-copy-permalink in
+  toolbar-presence-el below), never itself a Reagent render pass, so
+  there's no reaction for subscribe to attach to. See
+  athens.views.blocks.textarea-keydown/textarea-key-down's own docstring
+  for the full reasoning (first fixed there)."
   []
-  (let [{:keys [name url]} @(rf/subscribe [:db-picker/selected-db])
+  (let [{:keys [name url]} (boot/selected-db @rf-db/app-db)
         created-url (router/create-url-with-graph-params name url)]
     (util/copy-to-clipboard! created-url)
     (util/toast (clj->js {:status "info"

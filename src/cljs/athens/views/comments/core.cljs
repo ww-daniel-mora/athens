@@ -7,6 +7,7 @@
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
+    [athens.events.users :as users]
     [athens.views.notifications.core  :refer [get-userpage-data new-notification]]
     [re-frame.core :as rf]))
 
@@ -225,43 +226,54 @@
   athens.events.users - fetched once per session, covers every real
   account, not a hardcoded guess). Accounts are mandatory as of this
   session's identity work, so there's no anonymous/no-accounts-configured
-  mode to fall back to here."
-  []
+  mode to fall back to here.
+
+  app-db is threaded in by every caller rather than subscribed here -
+  this and get-all-mentions below are only ever called from imperative
+  event-handler code (:comment/write-comment in this file,
+  :check-for-mentions in athens.events), never a Reagent render pass, so
+  rf/subscribe has no reaction to attach to here - see the fuller
+  writeup on athens.views.blocks.textarea-keydown/textarea-key-down,
+  fixed the same way first."
+  [app-db]
   (mapv #(str "[[@" (:user/display-name %) "]]")
-        @(rf/subscribe [:users/directory])))
+        (users/directory-value app-db)))
 
 
 (defn get-all-mentions
-  [block-string exclude]
+  [app-db block-string exclude]
   (filter
     #(when (and (clojure.string/includes? block-string %)
                 (not (= exclude (common-db/strip-markup % "[[@" "]]"))))
        %)
-    (athens-users)))
+    (athens-users app-db)))
 
 
 (defn add-mentioned-users-as-member-and-subscriber
-  [db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author]
+  "db here is the DataScript value (as everywhere else in this file);
+  app-db is re-frame's app-db, threaded in separately for
+  get-all-mentions - see its own docstring for why."
+  [db app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author]
   (if thread-exists?
     (mapcat
       #(add-user-as-member-or-subscriber? @db/dsdb thread-uid %)
-      (get-all-mentions comment-string author))
+      (get-all-mentions app-db comment-string author))
     (mapcat
       #(concat []
                (add-new-member-or-subscriber-to-prop-uid db thread-members-uid %)
                (add-new-member-or-subscriber-to-prop-uid db thread-subs-uid %))
-      (get-all-mentions comment-string author))))
+      (get-all-mentions app-db comment-string author))))
 
 
 (defn create-notification-op-for-comment
   ;; Find all the subscribed members to the thread
   ;; Find the uid of the inbox for these notifications for all the subscribers
   ;; Create a notification for all the subscribers, apart from the subscriber who wrote the comment.
-  [db parent-block-uid thread-uid author comment-string comment-block-uid]
-  (let [subscribers (if (empty? (get-all-mentions comment-string author))
+  [db app-db parent-block-uid thread-uid author comment-string comment-block-uid]
+  (let [subscribers (if (empty? (get-all-mentions app-db comment-string author))
                       (get-subscribers-for-notifying db thread-uid author)
                       (set (concat (get-subscribers-for-notifying db thread-uid author)
-                                   (get-all-mentions comment-string author))))]
+                                   (get-all-mentions app-db comment-string author))))]
     (when subscribers
       (create-notification-op-for-users {:db                     @db/dsdb
                                          :parent-block-uid       parent-block-uid
@@ -281,7 +293,7 @@
   ;; - If this is not the first comment on the thread then add the author of comment as subscriber and member to the thread.
   ;; - Create notifications for the subscribed members.
 
-  (fn [{_db :db} [_ uid comment-string author]]
+  (fn [{app-db :db} [_ uid comment-string author]]
     (let [thread-exists?                             (get-comment-thread-uid @db/dsdb uid)
           thread-uid                                 (or thread-exists?
                                                          (common.utils/gen-block-uid))
@@ -300,7 +312,7 @@
                                                                                                             :relation  {:page/title ":comment/threads"}})])
           {comment-uid :comment-uid
            comment-op  :comment-op}                  (new-comment @db/dsdb thread-uid comment-string)
-          add-mentions-in-str-as-mem-subs-op         (add-mentioned-users-as-member-and-subscriber @db/dsdb thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author)
+          add-mentions-in-str-as-mem-subs-op         (add-mentioned-users-as-member-and-subscriber @db/dsdb app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author)
           add-author-as-mem-or-subs                  (when thread-exists?
                                                        (add-user-as-member-or-subscriber? @db/dsdb thread-uid (str "[[@" author "]]")))
           [add-block-author-as-sub-and-mem
@@ -316,7 +328,7 @@
                                                                                            :author                 author
                                                                                            :trigger-block-uid      comment-uid
                                                                                            :notification-type      "athens/notification/type/comment"})])
-          notification-op                            (create-notification-op-for-comment @db/dsdb uid thread-uid author comment-string comment-uid)
+          notification-op                            (create-notification-op-for-comment @db/dsdb app-db uid thread-uid author comment-string comment-uid)
           ops                                        (concat add-author-as-mem-or-subs
                                                              new-thread-op
                                                              [comment-op]

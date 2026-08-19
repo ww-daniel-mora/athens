@@ -26,6 +26,7 @@
     [clojure.string :as str]
     [datascript.core :as d]
     [re-frame.core :as rf :refer [dispatch subscribe]]
+    [re-frame.db :as rf-db]
     [reagent.core :as r])
   (:import
     (goog.events
@@ -270,10 +271,17 @@
                                      ;; if page being deleted is in right sidebar, remove from right sidebar
                                      (when @contains-item?
                                        (dispatch [:right-sidebar/close-item [:node/title title]]))
-                                     ;; if page being deleted is open, navigate to back
-                                     (when (or (= @(subscribe [:current-route/page-title]) title)
-                                               (= @(subscribe [:current-route/uid]) uid))
-                                       (.back js/window.history))
+                                     ;; if page being deleted is open, navigate to back. A
+                                     ;; plain, one-off deref, not rf/subscribe - this onClick
+                                     ;; handler only fires later, imperatively, outside any
+                                     ;; Reagent render pass - see
+                                     ;; athens.views.blocks.textarea-keydown/textarea-key-down's
+                                     ;; own docstring for the full reasoning (first fixed
+                                     ;; there).
+                                     (let [app-db @rf-db/app-db]
+                                       (when (or (= (router/current-route-page-title-value app-db) title)
+                                                 (= (router/current-route-uid-value app-db) uid))
+                                         (.back js/window.history)))
                                      ;; if daily note, delete page and remove from daily notes, otherwise just delete page
                                      (if daily-note?
                                        (dispatch [:daily-note/delete uid title])
