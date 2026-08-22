@@ -38,7 +38,7 @@ a deliberate, documented call to cut it.
 | **Time Controls** | Functionally complete | Low — same |
 | **Properties** | Graduated | Done — toggle button now gated on the correct flag |
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
-| **Comments** | Mostly complete | Low-Medium — mentions/auth already fixed elsewhere; multi-thread scope decision remains |
+| **Comments** | Multi-thread shipped, design-reviewed | Low — graduation is a product call away |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Rebuilt, coverage complete | Low — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening; the automated-coverage bar this doc set (tab sequence, Enter-anytime, Esc-cancel, legacy-migration fixture) is now fully met - graduation is a deliberate call away, not blocked on missing tests anymore |
 | **Queries** | Creation entry point shipped; scope still narrow | Medium — `/query` and a second, generic `/board` type both exist now (real creation UI, no longer unreachable); single-entity-type scope, Kanban column editing, and the list layout are still open product decisions |
@@ -174,14 +174,32 @@ no longer the whole story: `datascript.clj`'s `comment-authorized?` (~line
 author server-side before allowing an edit/delete op through, the same
 pattern `reaction-authorized?` uses.
 
-**What's still actually open**: `;; TODO Multiple threads` (`core.cljs:90-91`)
-— only one thread per block is supported, by design-never-finished. This is
-now the real remaining gap, not a quick fix (an actual data-model/UI change,
-not a bug fix) — needs a scope decision (build it, or explicitly cut it) more
-than an obvious implementation.
+**The multi-thread gap is closed.** `;; TODO Multiple threads` (the old
+`core.cljs:90-91`) is resolved: `:comment/threads` is now a container
+property whose children are real threads, instead of the property slot
+directly being the one thread. Existing pre-change data (a thread sitting
+straight in the property slot) reshapes on demand the first time a second
+thread is requested, rather than a bulk migration — mirroring how Tasks'
+own legacy `{{[[TODO]]}}` conversion works. UI renders threads as a
+stacked, independently-expandable list with a "+ Start new thread" action,
+reusing the existing compose-box flow via a client-generated stable thread
+uid. Covered by `test/athens/views/comments/core_test.cljs` (including the
+legacy-reshape path against a real fixture graph) and
+`test/e2e/comments.spec.ts`.
 
-**To graduate**: (1) decide and either build or formally cut multi-thread
-support; (2) tests.
+A follow-up `/design-review` pass (a new Claude Code skill installed this
+session, `Dammyjay93/interface-design` — 5.5k GitHub stars, actively
+maintained) then audited the shipped UI against craft/hierarchy/
+accessibility standards and found — then closed — 9 real gaps: collapsed
+threads being indistinguishable from each other (a snippet preview now
+fixed that), a comment-menu button wrongly announcing itself as "Block
+anchor" to screen readers, a dead hover state on the disclosure toggle
+(root-caused to Chakra's literal-prop-vs-CSS-layer behavior, not guessed
+at), "1 comments" grammar, inconsistent thread-row borders, missing
+expand/collapse motion (reduced-motion-aware), a dead "0 comments" header
+on a fresh compose box, and two smaller dead-code/typo bugs.
+
+**To graduate**: a product call — the flag can be turned on as-is.
 
 ### Notifications
 `src/cljs/athens/views/notifications/{core,actions,popover}.cljs`
@@ -447,7 +465,12 @@ time, along with its now-dead requires (`cljs-http.client`,
    REST API shipped as `/api/v1` (always-on, PAT auth, OpenAPI docs) across
    two rounds of unification work; Remote Backups was formally cut (removed,
    no paid tier to justify it).
-8. **Next up**: the `/query` vs. `/board` scope decision (Queries' own
-   biggest remaining open question), Comments' multi-thread scope decision,
-   and Notifications' remaining three items (single-player delivery
-   decision, dead `useNotifications.tsx` cleanup, minimal preferences).
+8. ~~Decide and build Comments' multi-thread support~~ **Done** —
+   `:comment/threads` is a real container of independent threads now, with
+   an on-demand legacy-data reshape (not a bulk migration), a stacked
+   independently-expandable UI, and a `/design-review` pass that found and
+   closed 9 real craft/accessibility gaps in the shipped result.
+9. **Next up**: the `/query` vs. `/board` scope decision (Queries' own
+   biggest remaining open question), and Notifications' remaining three
+   items (single-player delivery decision, dead `useNotifications.tsx`
+   cleanup, minimal preferences).
