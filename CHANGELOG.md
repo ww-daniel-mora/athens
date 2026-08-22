@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.23](https://github.com/athensresearch/athens/compare/v2.1.0-beta.22...v2.1.0-beta.23) (2026-08-22)
+
+
+### Bug Fixes
+
+* **comments:** drop the disclosure button's redundant :_expanded bg ([04bb25b](https://github.com/athensresearch/athens/commit/04bb25b8c92db65f45d2202b68cbcae3a256f6be))
+* **comments:** grow the disclosure button for its second snippet line ([b8b92f7](https://github.com/athensresearch/athens/commit/b8b92f76426e9c0f90f7f1533a3ae87e79011c9e))
+
+
+* **deploy:** bump live image to v2.1.0-beta.22 ([2196e5d](https://github.com/athensresearch/athens/commit/2196e5df9400c9f304bb94ae3108b4190adf5363))
+
 ## [2.1.0-beta.22](https://github.com/athensresearch/athens/compare/v2.1.0-beta.21...v2.1.0-beta.22) (2026-08-22)
 
 
