@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.25](https://github.com/athensresearch/athens/compare/v2.1.0-beta.24...v2.1.0-beta.25) (2026-08-22)
+
+
+### Features
+
+* **telemetry:** self-hosted client warn/error telemetry, no third party ([96ea04b](https://github.com/athensresearch/athens/commit/96ea04b0ef9e139331a901282deb3a333728ece3))
+
+
+* **deploy:** bump live image to v2.1.0-beta.24 ([12728be](https://github.com/athensresearch/athens/commit/12728bee67610018f63e97abd56d2d32a0319f37))
+
 ## [2.1.0-beta.24](https://github.com/athensresearch/athens/compare/v2.1.0-beta.23...v2.1.0-beta.24) (2026-08-22)
 
 
