@@ -862,7 +862,7 @@
 
 (reg-event-fx
   :block/save
-  (fn [{:keys [db]} [_ {:keys [uid string] :as args}]]
+  (fn [_ [_ {:keys [uid string] :as args}]]
     (log/debug ":block/save args" (pr-str args))
     (let [block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
           old-string  (->> block-eid

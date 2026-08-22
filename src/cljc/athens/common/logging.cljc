@@ -1,14 +1,32 @@
 (ns athens.common.logging
-  "Athens logging for both clj & cljs."
+  "Athens logging for both clj & cljs.
+
+  The :cljs side delegates to Telemere (taoensso.telemere) rather than
+  raw js/console.* - Telemere auto-registers a :default/console handler
+  at namespace load (see its own impl/on-init), so console output keeps
+  working with no extra wiring, while every OTHER handler registered
+  against it (athens.telemetry's breadcrumb buffer and HTTP-telemetry
+  handler, see docs/adr/0006) also receives the exact same signal for
+  free - warn/error/debug/info call sites across the codebase are
+  unchanged, only this namespace's own implementation changed."
   #?(:clj
      (:require
-       [clojure.tools.logging :as log])))
+       [clojure.tools.logging :as log])
+     :cljs
+     (:require
+       [clojure.string      :as str]
+       [taoensso.telemere   :as tel])))
 
 
 #?(:cljs
-   (defn apply-clj->js
-     [f args]
-     (apply f (map clj->js args))))
+   (defn- args->msg
+     "Telemere's :msg is a single value, not N variadic args the way
+     js/console.* took them - joins heterogeneous args (strings kept
+     as-is, everything else pr-str'd) into one line, matching what
+     console output already looked like for most existing multi-arg
+     call sites."
+     [args]
+     (str/join " " (map #(if (string? %) % (pr-str %)) args))))
 
 
 #?(:clj (defmacro error
@@ -16,7 +34,7 @@
           `(log/error ~@args))
    :cljs (defn error
            [& args]
-           (apply-clj->js js/console.error args)))
+           (tel/log! :error (args->msg args))))
 
 
 #?(:clj (defmacro warn
@@ -24,7 +42,7 @@
           `(log/warn ~@args))
    :cljs (defn warn
            [& args]
-           (apply-clj->js js/console.warn args)))
+           (tel/log! :warn (args->msg args))))
 
 
 #?(:clj (defmacro info
@@ -32,7 +50,7 @@
           `(log/info ~@args))
    :cljs (defn info
            [& args]
-           (apply-clj->js js/console.log args)))
+           (tel/log! :info (args->msg args))))
 
 
 #?(:clj (defmacro debug
@@ -40,4 +58,4 @@
           `(log/debug ~@args))
    :cljs (defn debug
            [& args]
-           (apply-clj->js js/console.debug args)))
+           (tel/log! :debug (args->msg args))))

@@ -46,6 +46,7 @@
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
     [athens.self-hosted.web.api-v1.problem  :as problem]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
+    [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
     [athens.self-hosted.web.api-v1.users    :as v1-users]
     [athens.self-hosted.web.assets          :as web.assets]
@@ -224,6 +225,7 @@
         (v1-admin/routes secure-store invitation-mailer datascript fluree config)
         (v1-instance-features/routes secure-store)
         (v1-users/routes secure-store)
+        (v1-telemetry/routes)
         (v1-assets/routes datascript asset-store api
                           (or (-> config :config :assets :max-upload-bytes)
                               web.assets/default-max-upload-bytes))]])))

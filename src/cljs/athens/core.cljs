@@ -10,11 +10,13 @@
     [athens.db :refer [dsdb]]
     [athens.effects]
     [athens.events]
+    [athens.events.telemetry]
     [athens.interceptors]
     [athens.listeners :as listeners]
     [athens.router :as router]
     [athens.style :as style]
     [athens.subs]
+    [athens.telemetry :as telemetry]
     [athens.util :as util]
     [athens.views :as views]
     [datalog-console.integrations.datascript :as datalog-console]
@@ -63,12 +65,21 @@
                           :tracesSampleRate 1.0})))
 
 
-(defn set-global-alert!
-  "Alerts user if there's an uncaught error.
-  https://developer.mozilla.org/en-US/docs/Web/API/GlobalEventHandlers/onerror "
+(defn set-global-error-handler!
+  "Was a raw js/alert(...) dialog on every uncaught error - a debug-era
+  leftover, disconnected from any real error reporting. Ships the error
+  via athens.telemetry instead (see docs/adr/0006) and logs-and-continues
+  silently; a full in-app crash-reporting UI is out of scope for v1.
+  Returning false lets the browser's own default console error reporting
+  continue - https://developer.mozilla.org/en-US/docs/Web/API/GlobalEventHandlers/onerror"
   []
-  (set! js/window.onerror (fn [message, source, lineno, colno, error]
-                            (js/alert (str "message=" message "\nsource=" source "\nlineno=" lineno "\ncolno=" colno "\nerror=" error)))))
+  (set! js/window.onerror
+        (fn [message source lineno colno error]
+          (try
+            (telemetry/report-uncaught! message {:source source :lineno lineno :colno colno}
+                                         (some-> error .-stack))
+            (catch :default _ nil))
+          false)))
 
 
 (defn init-styles
@@ -78,7 +89,8 @@
 
 (defn init
   []
-  (set-global-alert!)
+  (set-global-error-handler!)
+  (telemetry/init!)
   (init-sentry)
   (style/init)
   (init-styles)

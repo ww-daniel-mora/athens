@@ -322,6 +322,29 @@
   [:map [:hash :string]])
 
 
+(def telemetry-entry
+  "One client-side warn/error signal, see docs/adr/0006 - bounded string
+  lengths are the actual payload-size protection here, since this
+  codebase has no global body-size middleware to fall back on."
+  [:map
+   [:level [:enum "warn" "error"]]
+   [:message [:string {:max 2000}]]
+   [:stack {:optional true} [:maybe [:string {:max 8000}]]]
+   [:route {:optional true} [:maybe [:string {:max 200}]]]
+   [:app-version {:optional true} [:maybe [:string {:max 100}]]]
+   [:client-time {:optional true} [:maybe [:string {:max 64}]]]
+   [:user-agent {:optional true} [:maybe [:string {:max 300}]]]
+   [:breadcrumbs {:optional true} [:vector {:max 30} [:string {:max 300}]]]])
+
+
+(def telemetry-body
+  [:map [:entries [:vector {:min 1 :max 20} telemetry-entry]]])
+
+
+(def telemetry-accepted
+  [:map [:ok :boolean] [:accepted :int]])
+
+
 (def page-summary
   "The lighter shape GET /pages actually returns (common-db/get-all-pages,
   all-pages-pull-vector) - a raw pull, not get-internal-representation, so

@@ -1,0 +1,65 @@
+(ns athens.telemetry-test
+  (:require
+    [athens.telemetry :as telemetry]
+    [cljs.test         :refer-macros [deftest is testing use-fixtures]]))
+
+
+(defn- reset-state!
+  []
+  (reset! telemetry/breadcrumbs [])
+  (reset! telemetry/pending []))
+
+
+(use-fixtures :each {:before reset-state! :after reset-state!})
+
+
+(deftest safe-str-never-throws-test
+  (testing "strings pass through unchanged"
+    (is (= "hello" (telemetry/safe-str "hello"))))
+  (testing "non-strings are pr-str'd"
+    (is (= "42" (telemetry/safe-str 42)))
+    (is (= "{:a 1}" (telemetry/safe-str {:a 1}))))
+  (testing "a value whose printing throws still returns a string, not an exception"
+    (let [poison (reify IPrintWithWriter
+                   (-pr-writer [_ _ _] (throw (js/Error. "boom"))))]
+      (is (= "<unstringifiable>" (telemetry/safe-str poison))))))
+
+
+(deftest breadcrumb-ring-buffer-bounds-test
+  (testing "stays within max-breadcrumbs, dropping the oldest first"
+    (dotimes [i (+ telemetry/max-breadcrumbs 5)]
+      (telemetry/breadcrumb-handler {:level :debug :msg_ (delay (str "line " i))}))
+    (is (= telemetry/max-breadcrumbs (count @telemetry/breadcrumbs)))
+    (is (= "debug: line 5" (first @telemetry/breadcrumbs))
+        "the oldest 5 were pushed out, first surviving one is line 5")
+    (is (= (str "debug: line " (dec (+ telemetry/max-breadcrumbs 5))) (last @telemetry/breadcrumbs)))))
+
+
+(deftest breadcrumb-handler-never-throws-on-a-bad-signal-test
+  (testing "a signal whose :msg_ itself throws when forced doesn't crash the handler"
+    (telemetry/breadcrumb-handler {:level :warn :msg_ (delay (throw (js/Error. "forced failure")))})
+    (is (empty? @telemetry/breadcrumbs)
+        "the handler caught its own failure rather than adding a broken entry")))
+
+
+(deftest http-handler-accumulates-into-pending-test
+  (testing "warn/error signals accumulate into the pending batch"
+    (telemetry/http-telemetry-handler {:level :error :msg_ (delay "first")})
+    (telemetry/http-telemetry-handler {:level :warn :msg_ (delay "second")})
+    (is (= 2 (count @telemetry/pending)))
+    (is (= "first" (:message (first @telemetry/pending))))
+    (is (= "error" (:level (first @telemetry/pending))))))
+
+
+(deftest http-handler-batch-is-bounded-test
+  (testing "the pending batch never exceeds max-batch-size, even under a burst"
+    (dotimes [i (+ telemetry/max-batch-size 10)]
+      (telemetry/http-telemetry-handler {:level :error :msg_ (delay (str "e" i))}))
+    (is (= telemetry/max-batch-size (count @telemetry/pending)))))
+
+
+(deftest http-handler-entry-includes-current-breadcrumbs-test
+  (testing "an entry captures whatever breadcrumbs exist at the moment it's built"
+    (telemetry/breadcrumb-handler {:level :debug :msg_ (delay "context line")})
+    (telemetry/http-telemetry-handler {:level :error :msg_ (delay "boom")})
+    (is (= ["debug: context line"] (:breadcrumbs (first @telemetry/pending))))))
