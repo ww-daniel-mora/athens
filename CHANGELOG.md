@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.26](https://github.com/athensresearch/athens/compare/v2.1.0-beta.25...v2.1.0-beta.26) (2026-08-22)
+
+
+### Bug Fixes
+
+* **logging:** route every remaining call site through common.logging ([2ac8e72](https://github.com/athensresearch/athens/commit/2ac8e72f4e3376c5ea0071a29c22ab7586af3f80))
+
+
+* **deploy:** bump live image to v2.1.0-beta.25 ([4d220c5](https://github.com/athensresearch/athens/commit/4d220c5116fa7329a67a3058c68a661944555b36))
+
 ## [2.1.0-beta.25](https://github.com/athensresearch/athens/compare/v2.1.0-beta.24...v2.1.0-beta.25) (2026-08-22)
 
 
