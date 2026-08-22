@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.24](https://github.com/athensresearch/athens/compare/v2.1.0-beta.23...v2.1.0-beta.24) (2026-08-22)
+
+
+* **deploy:** bump live image to v2.1.0-beta.23 ([4e1f4a8](https://github.com/athensresearch/athens/commit/4e1f4a8398b54e255efe15bbefc262e7a65e3bfd))
+
+
+### Documentation
+
+* sync roadmap - Comments multi-thread + design-review gaps done ([bfaf256](https://github.com/athensresearch/athens/commit/bfaf25635bf2a274b3ea1c1ad05a45fd197cfb44))
+
+
+### Refactors
+
+* remove the vestigial remote-db? predicate ([ecedba1](https://github.com/athensresearch/athens/commit/ecedba195600137502d29e619f3eca2f5b6cc5b5))
+
 ## [2.1.0-beta.23](https://github.com/athensresearch/athens/compare/v2.1.0-beta.22...v2.1.0-beta.23) (2026-08-22)
 
 
