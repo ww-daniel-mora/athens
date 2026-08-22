@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.20](https://github.com/athensresearch/athens/compare/v2.1.0-beta.19...v2.1.0-beta.20) (2026-08-22)
+
+
+### Features
+
+* **comments:** support multiple independent threads per block ([8c198f5](https://github.com/athensresearch/athens/commit/8c198f5f5090c810092c852ee190934086d0eb85))
+
+
+* **deploy:** bump live image to v2.1.0-beta.19 ([247da32](https://github.com/athensresearch/athens/commit/247da327f40fe626791e8dc4585c89c04c598657))
+* **tasks:** cover the legacy TODO/DONE migration; docs: sync roadmap ([b4fd033](https://github.com/athensresearch/athens/commit/b4fd033a4312f7882b381b5d539ca0ee94135ff8))
+
 ## [2.1.0-beta.19](https://github.com/athensresearch/athens/compare/v2.1.0-beta.18...v2.1.0-beta.19) (2026-08-19)
 
 
