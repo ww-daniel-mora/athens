@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.22](https://github.com/athensresearch/athens/compare/v2.1.0-beta.21...v2.1.0-beta.22) (2026-08-22)
+
+
+### Bug Fixes
+
+* **comments:** close design-review gaps in the multi-thread UI ([a29e957](https://github.com/athensresearch/athens/commit/a29e95736b5d93afdc60c9d3073ee725f0aea3a9))
+
+
+* **deploy:** bump live image to v2.1.0-beta.21 ([b8fb66e](https://github.com/athensresearch/athens/commit/b8fb66ee9f3c55a19066e9962a8d615f016b571f))
+
 ## [2.1.0-beta.21](https://github.com/athensresearch/athens/compare/v2.1.0-beta.20...v2.1.0-beta.21) (2026-08-22)
 
 
