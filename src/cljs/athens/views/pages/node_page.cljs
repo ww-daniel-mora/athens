@@ -11,7 +11,6 @@
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.logging :as log]
-    [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
     [athens.common.utils :as utils]
     [athens.dates :as dates]
     [athens.db :as db :refer [get-unlinked-references]]
@@ -23,7 +22,6 @@
     [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
-    [athens.views.hoc.perf-mon :as perf-mon]
     [clojure.string :as str]
     [datascript.core :as d]
     [re-frame.core :as rf :refer [dispatch subscribe]]
@@ -363,23 +361,19 @@
 
 (defn linked-ref-el
   [title]
-  (let [linked-refs (wrap-span-no-new-tx "get-reactive-linked-references"
-                                         (reactive/get-reactive-linked-references [:node/title title]))]
-
+  (let [linked-refs (reactive/get-reactive-linked-references [:node/title title])]
     (linked-blocks "Linked References" linked-refs false)))
 
 
 (defn linked-prop-el
   [title]
-  (let [linked-props (wrap-span-no-new-tx "get-reactive-linked-properties"
-                                          (reactive/get-reactive-linked-properties [:node/title title]))]
+  (let [linked-props (reactive/get-reactive-linked-properties [:node/title title])]
     (linked-blocks "Linked Properties" linked-props false)))
 
 
 (defn edited-on-el
   [title]
-  (let [edited-blocks (wrap-span-no-new-tx "get-reactive-linked-properties"
-                                           (reactive/get-reactive-edited-on-day-blocks title))]
+  (let [edited-blocks (reactive/get-reactive-edited-on-day-blocks title)]
     (linked-blocks "Edited on this day" edited-blocks true)))
 
 
@@ -499,8 +493,7 @@
              ;; empty word break to keep span on full height else it will collapse to 0 height (weird ui)
              (if (str/blank? (:title/local @state))
                [:wbr]
-               [perf-mon/hoc-perfmon {:span-name "parse-and-render"}
-                [parse-and-render (:title/local @state) uid]])
+               [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
              [menu-dropdown node daily-note? on-daily-notes?]]]
@@ -553,27 +546,21 @@
           [:<>
            (for [{:block/keys [uid] :as child} children]
              ^{:key uid}
-             [perf-mon/hoc-perfmon {:span-name "block-el"}
-              [:f> blocks/block-el child]])]]
+             [:f> blocks/block-el child])]]
 
          ;; References
          [:> PageFooter
           [:> VStack {:gap 2 :py 4 :align "stretch"}
-           [perf-mon/hoc-perfmon-no-new-tx {:span-name "linked-ref-el"}
-            [linked-ref-el title]]
-           [perf-mon/hoc-perfmon-no-new-tx {:span-name "linked-prop-el"}
-            [linked-prop-el title]]
+           [linked-ref-el title]
+           [linked-prop-el title]
            (when (and daily-note?
                       (not on-daily-notes?))
-             [perf-mon/hoc-perfmon-no-new-tx {:span-name "edited-on-el"}
-              [edited-on-el title]])
+             [edited-on-el title])
            (when-not on-daily-notes?
-             [perf-mon/hoc-perfmon-no-new-tx {:span-name "unlinked-ref-el"}
-              [unlinked-ref-el state unlinked-refs title]])]]]))))
+             [unlinked-ref-el state unlinked-refs title])]]]))))
 
 
 (defn page
   [ident opts]
-  (let [node (wrap-span-no-new-tx "db/get-reactive-node-document"
-                                  (reactive/get-reactive-node-document ident))]
+  (let [node (reactive/get-reactive-node-document ident)]
     [node-page-el node opts]))

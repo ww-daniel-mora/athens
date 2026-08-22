@@ -124,9 +124,7 @@ jobs:
        - uses: ./.github/custom-actions/node-env
 
        - name: Compile JS Assets for production
-         run: yarn prod --config-merge "{:closure-defines {athens.core/SENTRY_DSN \"${SENTRY_DSN}\"}}"
-         env:
-           SENTRY_DSN: ${{ secrets.sentry_dsn }}
+         run: yarn prod
 
       #  - name: Run client e2e tests over the prod build
       #    run: yarn client:e2e

@@ -7,7 +7,6 @@
     [athens.common.logging                :as log]
     [athens.common.utils                  :as utils]
     [athens.db                            :as db]
-    [athens.interceptors                  :as interceptors]
     [athens.undo                          :as undo]
     [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
@@ -221,7 +220,6 @@
 
 (rf/reg-event-db
   :remote/start-event-sync
-  [(interceptors/sentry-span-no-new-tx ":remote/start-event-sync")]
   (fn [db _]
     (assoc db
            :remote/event-sync (event-sync/create-state :athens [:memory :server])
@@ -230,14 +228,12 @@
 
 (rf/reg-event-db
   :remote/stop-event-sync
-  [(interceptors/sentry-span-no-new-tx ":remote/stop-event-sync")]
   (fn [db _]
     (dissoc db :remote/event-sync :remote/rollback-tx-data)))
 
 
 (rf/reg-event-fx
   :remote/clear-server-event
-  [(interceptors/sentry-span-no-new-tx ":remote/clear-server-event")]
   (fn [{db :db} [_ event]]
     {:db (update db :remote/event-sync
                  #(event-sync/remove % :server
@@ -247,7 +243,6 @@
 
 (rf/reg-event-fx
   :remote/reject-forwarded-event
-  [(interceptors/sentry-span ":remote/reject-forwarded-event")]
   (fn [{db :db} [_ event]]
     (log/debug ":remote/reject-forwarded-event event:" (pr-str event))
     (let [[db']      (-> [db db/dsdb]
@@ -279,7 +274,6 @@
 
 (rf/reg-event-fx
   :remote/apply-forwarded-event
-  [(interceptors/sentry-span ":remote/apply-forwarded-event")]
   (fn [{db :db} [_ event]]
     (log/debug ":remote/apply-forwarded-event event:" (pr-str event))
     (let [;; Check if the current page will be removed before processing the event.

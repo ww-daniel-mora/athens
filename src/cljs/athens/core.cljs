@@ -1,6 +1,5 @@
 (ns athens.core
   (:require
-    ["@sentry/react" :as Sentry]
     [athens.behavior-harness :as behavior-harness]
     [athens.boot]
     [athens.coeffects]
@@ -25,9 +24,6 @@
     [reagent.dom.client :as r-dom]))
 
 
-(goog-define SENTRY_DSN "")
-
-
 (defn dev-setup
   []
   (when config/debug?
@@ -47,22 +43,6 @@
   (when-not first-boot?
     (router/init-routes!))
   (r-dom/render react-root [views/main]))
-
-
-(defn init-sentry
-  "Configuring SENTRY_DSN (a deployment choice, not a browser preference) is
-  the only gate - the Sentry SDK itself no-ops when the dsn is empty, so
-  there's no separate on/off check to make here."
-  []
-  (.init Sentry (clj->js {:dsn              SENTRY_DSN
-                          :release          (str "athens@" (util/athens-version))
-                          :integrations     [(Sentry/browserTracingIntegration)
-                                             (Sentry/breadcrumbsIntegration (clj->js {:console false}))
-                                             ;; NOTE This configuration is not working, we're not capturing these levels
-                                             (Sentry/captureConsoleIntegration (clj->js {:levels ["warn" "error" "assert"]}))
-                                             (Sentry/reportingObserverIntegration (clj->js {:types ["crash"]}))]
-                          :environment      (if config/debug? "development" "production")
-                          :tracesSampleRate 1.0})))
 
 
 (defn set-global-error-handler!
@@ -91,7 +71,6 @@
   []
   (set-global-error-handler!)
   (telemetry/init!)
-  (init-sentry)
   (style/init)
   (init-styles)
   (listeners/init)

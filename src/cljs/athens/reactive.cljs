@@ -24,7 +24,6 @@
   that happens to return an unchanged result is cheap, not a redraw."
   (:require
     [athens.common-db :as common-db]
-    [athens.common.sentry :refer-macros [defntrace]]
     [athens.dates :as dates]
     [athens.db :as db]
     [datascript.core :as d]
@@ -148,7 +147,7 @@
                recursive-properties-document-pull-vector)))
 
 
-(defntrace get-reactive-node-document
+(defn get-reactive-node-document
   [id]
   (->> @(pull db/dsdb node-document-pull-vector id)
        common-db/sort-block-children
@@ -165,19 +164,19 @@
                recursive-properties-document-pull-vector)))
 
 
-(defntrace get-reactive-block-document
+(defn get-reactive-block-document
   [id]
   (->> @(pull db/dsdb block-document-pull-vector id)
        common-db/sort-block-children
        common-db/add-property-map))
 
 
-(defntrace get-reactive-right-sidebar-item
+(defn get-reactive-right-sidebar-item
   [id]
   (->> @(pull db/dsdb '[:db/id :block/uid :block/string :node/title] id)))
 
 
-(defntrace get-reactive-parents-recursively
+(defn get-reactive-parents-recursively
   [id]
   (->> @(pull db/dsdb '[:db/id :node/title :block/uid :block/string
                         {:block/edits [{:event/time [:time/ts]}]}
@@ -187,7 +186,7 @@
        db/shape-parent-query))
 
 
-(defntrace get-reactive-shortcuts
+(defn get-reactive-shortcuts
   []
   (->> @(q '[:find ?order ?title
              :where
@@ -197,12 +196,12 @@
        (sort-by first)))
 
 
-(defntrace get-reactive-block-or-page-by-uid
+(defn get-reactive-block-or-page-by-uid
   [uid]
   @(pull db/dsdb '[:node/title :block/string :db/id] [:block/uid uid]))
 
 
-(defntrace reactive-get-entity-type
+(defn reactive-get-entity-type
   "Reactive version of athens.common-db/get-entity-type."
   [eid]
   (->> @(pull db/dsdb '[{:block/_property-of [:block/string {:block/key [:node/title]}]}] eid)

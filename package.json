@@ -83,7 +83,6 @@
     "@js-joda/locale": "5.2.0",
     "@js-joda/locale_en-us": "5.2.0",
     "@js-joda/timezone": "2.25.2",
-    "@sentry/react": "^10.69.0",
     "cldrjs": "0.5.5",
     "emoji-picker-element": "^1.29.1",
     "framer-motion": "^12.43.0",

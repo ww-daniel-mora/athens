@@ -3,7 +3,6 @@
     [athens.common-db                    :as common-db]
     [athens.common-events.resolver.order :as order]
     [athens.common.logging               :as log]
-    [athens.common.sentry                :refer-macros [defntrace]]
     [athens.patterns                     :as patterns]
     [athens.subs                         :as subs]
     [athens.types.tasks.db               :as tasks-db]
@@ -269,7 +268,7 @@
     block))
 
 
-(defntrace shape-parent-query
+(defn shape-parent-query
   "Normalize path from deeply nested block to root node."
   [pull-results]
   (->> (loop [b   pull-results
@@ -290,7 +289,7 @@
        vec))
 
 
-(defntrace get-parents-recursively
+(defn get-parents-recursively
   [id]
   (when (d/entity @dsdb id)
     (->> (d/pull @dsdb '[:db/id :node/title :block/uid :block/string
@@ -301,7 +300,7 @@
          shape-parent-query)))
 
 
-(defntrace get-root-parent-page
+(defn get-root-parent-page
   "Returns the root parent page or returns the block because this block is a page."
   [uid]
   ;; make sure block first exists
@@ -310,18 +309,18 @@
       (or opt1 block))))
 
 
-(defntrace get-block
+(defn get-block
   [id]
   (common-db/get-block @dsdb id))
 
 
-(defntrace get-parent
+(defn get-parent
   [id]
   (-> (common-db/get-parent-eid @dsdb id)
       get-block))
 
 
-(defntrace deepest-child-block
+(defn deepest-child-block
   [id]
   ;; A plain, one-off deref, not rf/subscribe - callers of this fn are
   ;; imperative (never a Reagent render pass), so there's no reaction for
@@ -343,7 +342,7 @@
           (recur (last children)))))))
 
 
-(defntrace search-exact-node-title
+(defn search-exact-node-title
   [query]
   (d/entity @dsdb [:node/title query]))
 
@@ -442,7 +441,7 @@
        get-block)))
 
 
-(defntrace prev-block-uid
+(defn prev-block-uid
   "If first sibling, go to parent (if not a page).
    If block is closed, go to prev sibling.
    If block is OPEN, go to prev sibling's deepest child."
@@ -481,7 +480,7 @@
         embed-id (str "-embed-" embed-id)))))
 
 
-(defntrace next-sibling-recursively
+(defn next-sibling-recursively
   "Search for next sibling. If not there (i.e. is last child), find sibling of parent.
   If parent is root, go to next sibling."
   [uid]
@@ -549,7 +548,7 @@
      (next-block-uid uid))))
 
 
-(defntrace get-sorted-children
+(defn get-sorted-children
   [uid db]
   (when uid
     (try
@@ -577,7 +576,7 @@
 
 ;; -- Linked & Unlinked References ----------
 
-(defntrace get-ref-ids
+(defn get-ref-ids
   [unlinked-f]
   (d/q '[:find [?e ...]
          :in $ ?unlinked-f
@@ -621,7 +620,7 @@
        rseq))
 
 
-(defntrace get-unlinked-references
+(defn get-unlinked-references
   "For node-page references UI."
   [title]
   (-> (partial patterns/contains-unlinked? title) get-ref-ids merge-parents-and-block group-by-parent seq))

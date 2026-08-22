@@ -9,20 +9,16 @@
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.common-events.schema          :as schema]
     [athens.common.logging                :as log]
-    [athens.common.sentry                 :refer-macros [wrap-span-no-new-tx]]
     [athens.common.utils                  :as common.utils]
     [athens.dates                         :as dates]
     [athens.db                            :as db]
     [athens.events.remote                 :as events-remote]
-    [athens.events.sentry]
-    [athens.interceptors                  :as interceptors]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
-    [athens.utils.sentry                  :as sentry]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
     [clojure.pprint                       :as pp]
@@ -60,35 +56,30 @@
 
 (reg-event-db
   :init-rfdb
-  [(interceptors/sentry-span-no-new-tx "init-rfdb")]
   (fn [_ _]
     db/rfdb))
 
 
 (reg-event-db
   :db/sync
-  [(interceptors/sentry-span-no-new-tx "db/sync")]
   (fn [db [_]]
     (assoc db :db/synced true)))
 
 
 (reg-event-db
   :db/not-synced
-  [(interceptors/sentry-span-no-new-tx "db/not-synced")]
   (fn [db [_]]
     (assoc db :db/synced false)))
 
 
 (reg-event-fx
   :athena/toggle
-  [(interceptors/sentry-span-no-new-tx "athena/toggle")]
   (fn [{:keys [db]} _]
     {:db (update db :athena/open not)}))
 
 
 (reg-event-db
   :athena/update-recent-items
-  [(interceptors/sentry-span-no-new-tx "athena/undate-recent-items")]
   (fn-traced [db [_ selected-page]]
              (when (nil? ((set (:athena/recent-items db)) selected-page))
                (update db :athena/recent-items conj selected-page))))
@@ -96,7 +87,6 @@
 
 (reg-event-fx
   :help/toggle
-  [(interceptors/sentry-span-no-new-tx "help/toggle")]
   (fn [{:keys [db]} _]
     {:db (update db :help/open? not)}))
 
@@ -124,7 +114,6 @@
 
 (reg-event-fx
   :editing/uid
-  [(interceptors/sentry-span-no-new-tx "editing/uid")]
   (fn [{:keys [db]} [_ uid index]]
     {:db            (assoc db :editing/uid uid)
      :editing/focus [uid index]
@@ -134,7 +123,6 @@
 
 (reg-event-fx
   :editing/target
-  [(interceptors/sentry-span-no-new-tx "editing/target")]
   (fn [_ [_ target]]
     (let [uid (-> (.. target -id)
                   (string/split "editable-uid-")
@@ -144,7 +132,6 @@
 
 (reg-event-fx
   :editing/first-child
-  [(interceptors/sentry-span-no-new-tx "editing/first-child")]
   (fn [_ [_ uid]]
     (when-let [first-block-uid (db/get-first-child-uid uid @db/dsdb)]
       {:dispatch [:editing/uid first-block-uid]})))
@@ -152,7 +139,6 @@
 
 (reg-event-fx
   :editing/last-child
-  [(interceptors/sentry-span-no-new-tx "editing/last-child")]
   (fn [_ [_ uid]]
     (when-let [last-block-uid (db/get-last-child-uid uid @db/dsdb)]
       {:dispatch [:editing/uid last-block-uid]})))
@@ -206,7 +192,6 @@
 
 (reg-event-db
   :selected/up
-  [(interceptors/sentry-span-no-new-tx "selected/up")]
   (fn [db [_ selected-items]]
     (assoc-in db [:selection :items] (select-up db selected-items))))
 
@@ -215,7 +200,6 @@
 ;; this would let us know if the operation is additive or subtractive
 (reg-event-db
   :selected/down
-  [(interceptors/sentry-span-no-new-tx "selected/down")]
   (fn [db [_ selected-items]]
     (let [last-item         (last selected-items)
           next-block-uid    (db/next-block-uid last-item true)
@@ -354,7 +338,6 @@
 
 (reg-event-fx
   :http-success/get-db
-  [(interceptors/sentry-span-no-new-tx "http-success/get-db")]
   (fn [_ [_ json-str]]
     (let [datoms (db/str-to-db-tx json-str)
           new-db (d/db-with common-db/empty-db datoms)]
@@ -363,7 +346,6 @@
 
 (reg-event-fx
   :theme/set
-  [(interceptors/sentry-span-no-new-tx "theme/set")]
   (fn [{:keys [db]} _]
     (util/switch-body-classes (if (-> db :athens/persist :theme/dark)
                                 ["is-theme-light" "is-theme-dark"]
@@ -373,7 +355,6 @@
 
 (reg-event-fx
   :theme/toggle
-  [(interceptors/sentry-span-no-new-tx "theme/toggle")]
   (fn [{:keys [db]} _]
     {:db       (update-in db [:athens/persist :theme/dark] not)
      :dispatch [:theme/set]}))
@@ -399,7 +380,6 @@
 
 (reg-event-fx
   :reset-conn
-  [(interceptors/sentry-span-no-new-tx "reset-conn")]
   (fn-traced [_ [_ db skip-health-check?]]
              {:reset-conn! [db skip-health-check?]}))
 
@@ -422,15 +402,9 @@
 (reg-event-fx
   :db-dump-handler
   (fn-traced [{:keys [db]} [_ datoms]]
-             (let [existing-tx     (sentry/transaction-get-current)
-                   sentry-tx       (if existing-tx
-                                     existing-tx
-                                     (sentry/transaction-start "db-dump-handler"))
-                   conversion-span (sentry/span-start sentry-tx "convert-datoms")
-                   ;; TODO: this new-db should be derived from an internal representation transact event instead.
-                   new-db          (d/db-with common-db/empty-db
-                                              (into [] (map datom->tx-entry) datoms))]
-               (sentry/span-finish conversion-span)
+             (let [;; TODO: this new-db should be derived from an internal representation transact event instead.
+                   new-db (d/db-with common-db/empty-db
+                                    (into [] (map datom->tx-entry) datoms))]
                {:db         db
                 :async-flow {:id             :db-dump-handler-async-flow ; NOTE do not ever use id that is defined event
                              :db-path        [:async-flow :db-dump-handler]
@@ -445,14 +419,12 @@
                                                             :remote/start-event-sync
                                                             :db/sync
                                                             :remote/connected]
-                                               :dispatch-n (cond-> [[:stage/success-db-load]]
-                                                             (not existing-tx) (conj [:sentry/end-tx sentry-tx]))
+                                               :dispatch-n [[:stage/success-db-load]]
                                                :halt?      true}]}})))
 
 
 (reg-event-fx
   :resolve-transact-forward
-  [(interceptors/sentry-span "resolve-transact-forward")]
   (fn [{:keys [db]} [_ event]]
     (let [valid?      (schema/valid-event? event)
           dsdb        @db/dsdb
@@ -507,7 +479,6 @@
 
 (reg-event-fx
   :page/delete
-  [(interceptors/sentry-span "page/delete")]
   (fn [_ [_ title]]
     (log/debug ":page/delete:" title)
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-remove-op title))]
@@ -516,7 +487,6 @@
 
 (reg-event-fx
   :undo
-  [(interceptors/sentry-span-no-new-tx "undo")]
   (fn [{:keys [db]} _]
     (try
       (log/debug ":undo count" (undo/count-undo db))
@@ -539,7 +509,6 @@
 
 (reg-event-fx
   :redo
-  [(interceptors/sentry-span-no-new-tx "redo")]
   (fn [{:keys [db]} _]
     (log/debug ":redo")
     (try
@@ -563,7 +532,6 @@
 
 (reg-event-fx
   :reset-undo-redo
-  [(interceptors/sentry-span-no-new-tx "reset-undo-redo")]
   (fn [{:keys [db]} _]
     {:db (undo/reset db)}))
 
@@ -580,7 +548,6 @@
 
 (reg-event-fx
   :up
-  [(interceptors/sentry-span-no-new-tx "up")]
   (fn [{:keys [db]} [_ uid target-pos]]
     (let [prev-block-uid  (db/prev-block-uid uid)
           prev-block-uid' (when-not (window-uid? db prev-block-uid)
@@ -590,7 +557,6 @@
 
 (reg-event-fx
   :down
-  [(interceptors/sentry-span-no-new-tx "down")]
   (fn [_ [_ uid target-pos]]
     (let [next-block-uid (db/next-block-uid uid)]
       #_(log/debug ::down (pr-str {:uid uid :target-pos target-pos :next-block-uid next-block-uid}))
@@ -664,7 +630,6 @@
 ;; which might not be same as blur is not yet called
 (reg-event-fx
   :backspace
-  [(interceptors/sentry-span-no-new-tx "backspace")]
   (fn [_ [_ uid value maybe-local-updates]]
     (backspace uid value maybe-local-updates)))
 
@@ -712,15 +677,15 @@
   React 19's different effect timing (which changed how close together
   rapid dispatches land), confirmed by querying DataScript directly rather
   than just watching the DOM - see DEPENDENCY_MODERNIZATION_PLAN.md Phase F."
-  [event sentry-tx success-dispatch-n failure-dispatch-n]
+  [event success-dispatch-n failure-dispatch-n]
   (let [event-id (:event/id event)]
     [{:when       :seen?
       :events     (matches-event-id? :fail-resolve-forward-transact event-id)
-      :dispatch-n (into [[:sentry/end-tx sentry-tx]] failure-dispatch-n)
+      :dispatch-n failure-dispatch-n
       :halt?      true}
      {:when       :seen?
       :events     (matches-event-id? :success-resolve-forward-transact event-id)
-      :dispatch-n (into [[:sentry/end-tx sentry-tx]] success-dispatch-n)
+      :dispatch-n success-dispatch-n
       :halt?      true}]))
 
 
@@ -736,21 +701,20 @@
   the confirmed repro this fix addresses. TODO: thread the atomic-op through
   from the caller (like transact-async-flow's other callers do) so these can
   use the exact-match version too."
-  [sentry-tx success-dispatch-n]
+  [success-dispatch-n]
   [{:when       :seen?
     :events     :fail-resolve-forward-transact
-    :dispatch   [:sentry/end-tx sentry-tx]
     :halt?      true}
    {:when       :seen?
     :events     :success-resolve-forward-transact
-    :dispatch-n (into [[:sentry/end-tx sentry-tx]] success-dispatch-n)
+    :dispatch-n success-dispatch-n
     :halt?      true}])
 
 
 (defn- transact-async-flow
-  ([id-kw event sentry-tx success-dispatch-n]
-   (transact-async-flow id-kw event sentry-tx success-dispatch-n []))
-  ([id-kw event sentry-tx success-dispatch-n failure-dispatch-n]
+  ([id-kw event success-dispatch-n]
+   (transact-async-flow id-kw event success-dispatch-n []))
+  ([id-kw event success-dispatch-n failure-dispatch-n]
   ;; :id/:db-path include the event's own unique :event/id so concurrent
   ;; same-type operations (e.g. two :enter/split-block calls in a row) get
   ;; independent async-flow-fx tracking instead of clobbering each other's -
@@ -758,16 +722,7 @@
    [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
                  :db-path        [:async-flow id-kw (:event/id event)]
                  :first-dispatch [:resolve-transact-forward event]
-                 :rules          (wait-for-rft event sentry-tx success-dispatch-n failure-dispatch-n)}]))
-
-
-(defn- close-and-get-sentry-tx
-  "Always closes old running transaction and starts new one"
-  [name]
-  (let [running-tx? (sentry/tx-running?)]
-    (when running-tx?
-      (sentry/transaction-finish (sentry/transaction-get-current)))
-    (sentry/transaction-start name)))
+                 :rules          (wait-for-rft event success-dispatch-n failure-dispatch-n)}]))
 
 
 (defn- focus-on-uid
@@ -798,22 +753,19 @@
   :backspace/delete-only-child
   (fn [_ [_ uid]]
     (log/debug ":backspace/delete-only-child:" (pr-str uid))
-    (let [sentry-tx   (close-and-get-sentry-tx "backspace/delete-only-child")
-          op          (wrap-span-no-new-tx "build-block-remove-op"
-                                           (graph-ops/build-block-remove-op @db/dsdb uid))
+    (let [op          (graph-ops/build-block-remove-op @db/dsdb uid)
           event       (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :backspace-delete-only-child event sentry-tx [[:editing/uid nil]])]})))
+      {:fx [(transact-async-flow :backspace-delete-only-child event [[:editing/uid nil]])]})))
 
 
 (reg-event-fx
   :enter/new-block
   (fn [_ [_ {:keys [block parent new-uid embed-id]}]]
     (log/debug ":enter/new-block" (pr-str block) (pr-str parent) (pr-str new-uid))
-    (let [sentry-tx   (close-and-get-sentry-tx "enter/new-block")
-          op          (atomic-graph-ops/make-block-new-op new-uid {:block/uid (:block/uid block)
+    (let [op          (atomic-graph-ops/make-block-new-op new-uid {:block/uid (:block/uid block)
                                                                    :relation  :after})
           event       (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :enter-new-block event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
+      {:fx [(transact-async-flow :enter-new-block event [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -928,14 +880,12 @@
   :backspace/delete-merge-block
   (fn [_ [_ {:keys [uid value prev-block-uid embed-id prev-block] :as args}]]
     (log/debug ":backspace/delete-merge-block args:" (pr-str args))
-    (let [sentry-tx  (close-and-get-sentry-tx "backspace/delete-merge-block")
-          op         (wrap-span-no-new-tx "build-block-remove-merge-op"
-                                          (graph-ops/build-block-remove-merge-op @db/dsdb
-                                                                                 uid
-                                                                                 prev-block-uid
-                                                                                 value))
+    (let [op         (graph-ops/build-block-remove-merge-op @db/dsdb
+                                                             uid
+                                                             prev-block-uid
+                                                             value)
           event      (common-events/build-atomic-event  op)]
-      {:fx [(transact-async-flow :backspace-delete-merge-block event sentry-tx
+      {:fx [(transact-async-flow :backspace-delete-merge-block event
                                  [(focus-on-uid prev-block-uid embed-id
                                                 (count (:block/string prev-block)))])]})))
 
@@ -944,15 +894,13 @@
   :backspace/delete-merge-block-with-save
   (fn [_ [_ {:keys [uid value prev-block-uid embed-id local-update] :as args}]]
     (log/debug ":backspace/delete-merge-block-with-save args:" (pr-str args))
-    (let [sentry-tx  (close-and-get-sentry-tx "backspace/delete-merge-block-with-save")
-          op         (wrap-span-no-new-tx "build-block-merge-with-updated-op"
-                                          (graph-ops/build-block-merge-with-updated-op @db/dsdb
-                                                                                       uid
-                                                                                       prev-block-uid
-                                                                                       value
-                                                                                       local-update))
+    (let [op         (graph-ops/build-block-merge-with-updated-op @db/dsdb
+                                                                   uid
+                                                                   prev-block-uid
+                                                                   value
+                                                                   local-update)
           event      (common-events/build-atomic-event  op)]
-      {:fx [(transact-async-flow :backspace-delete-merge-block-with-save event sentry-tx
+      {:fx [(transact-async-flow :backspace-delete-merge-block-with-save event
                                  [(focus-on-uid prev-block-uid embed-id (count local-update))])]})))
 
 
@@ -963,30 +911,26 @@
   :enter/add-child
   (fn [_ [_ {:keys [block new-uid embed-id navigation-uid] :as args}]]
     (log/debug ":enter/add-child args:" (pr-str args))
-    (let [sentry-tx   (close-and-get-sentry-tx "enter/add-child")
-          position    (wrap-span-no-new-tx "compat-position"
-                                           (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
-                                                                                               (:block/uid block))
-                                                                                :relation  :first}))
+    (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
+                                                                          (:block/uid block))
+                                                            :relation  :first})
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
+      {:fx [(transact-async-flow :enter-add-child event [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
   :enter/split-block
   (fn [_ [_ {:keys [uid new-uid value index embed-id navigation-uid relation] :as args}]]
     (log/debug ":enter/split-block" (pr-str args))
-    (let [sentry-tx  (close-and-get-sentry-tx "enter/split-block")
-          op         (wrap-span-no-new-tx "build-block-split-op"
-                                          (graph-ops/build-block-split-op @db/dsdb
-                                                                          {:old-block-uid  uid
-                                                                           :new-block-uid  new-uid
-                                                                           :string         value
-                                                                           :index          index
-                                                                           :navigation-uid navigation-uid
-                                                                           :relation       relation}))
+    (let [op         (graph-ops/build-block-split-op @db/dsdb
+                                                      {:old-block-uid  uid
+                                                       :new-block-uid  new-uid
+                                                       :string         value
+                                                       :index          index
+                                                       :navigation-uid navigation-uid
+                                                       :relation       relation})
           event      (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :enter-split-block event sentry-tx [(focus-on-uid new-uid embed-id)])
+      {:fx [(transact-async-flow :enter-split-block event [(focus-on-uid new-uid embed-id)])
             [:dispatch [:check-for-mentions uid value]]]})))
 
 
@@ -994,12 +938,10 @@
   :enter/bump-up
   (fn [_ [_ {:keys [uid new-uid embed-id navigation-uid] :as args}]]
     (log/debug ":enter/bump-up args" (pr-str args))
-    (let [sentry-tx   (close-and-get-sentry-tx "enter/bump-up")
-          position    (wrap-span-no-new-tx "compat-position"
-                                           (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid uid)
-                                                                                :relation  :before}))
+    (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid uid)
+                                                            :relation  :before})
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-bump-up event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
+      {:fx [(transact-async-flow :enter-bump-up event [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -1008,20 +950,18 @@
     ;; Triggered when there is a closed embeded block with no content in the top level block
     ;; and then one presses enter in the embeded block.
     (log/debug ":enter/open-block-add-child" (pr-str block) (pr-str new-uid))
-    (let [sentry-tx               (close-and-get-sentry-tx "enter/open-block-add-child")
-          block-uid               (:block/uid block)
+    (let [block-uid               (:block/uid block)
           block-open-op           (atomic-graph-ops/make-block-open-op block-uid
                                                                        true)
-          position                (wrap-span-no-new-tx "compat-position"
-                                                       (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
-                                                                                                           (:block/uid block))
-                                                                                            :relation  :first}))
+          position                (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
+                                                                                       (:block/uid block))
+                                                                        :relation  :first})
           add-child-op            (atomic-graph-ops/make-block-new-op new-uid position)
           open-block-add-child-op (composite-ops/make-consequence-op {:op/type :open-block-add-child}
                                                                      [block-open-op
                                                                       add-child-op])
           event                   (common-events/build-atomic-event open-block-add-child-op)]
-      {:fx [(transact-async-flow :enter-open-block-add-child event sentry-tx [(focus-on-uid new-uid embed-id)])]})))
+      {:fx [(transact-async-flow :enter-open-block-add-child event [(focus-on-uid new-uid embed-id)])]})))
 
 
 (defn enter
@@ -1168,7 +1108,6 @@
 
 (reg-event-fx
   :enter
-  [(interceptors/sentry-span-no-new-tx "enter")]
   (fn [{rfdb :db} [_ uid d-event navigation-uid]]
     (enter rfdb uid d-event navigation-uid)))
 
@@ -1208,13 +1147,10 @@
     ;; - `value`     : The current string inside the block being indented. Otherwise, if user changes block string and indents,
     ;;                 the local string  is reset to original value, since it has not been unfocused yet (which is currently the
     ;;                 transaction that updates the string).
-    (let [sentry-tx                 (close-and-get-sentry-tx "indent")
-          first-block?              (= uid (first (db/sibling-uids uid)))
+    (let [first-block?              (= uid (first (db/sibling-uids uid)))
           [prev-block-uid
-           target-rel]              (wrap-span-no-new-tx "get-prev-block-uid-and-target-rel"
-                                                         (get-prev-block-uid-and-target-rel uid))
-          sib-block                 (wrap-span-no-new-tx "get-block-sib-block"
-                                                         (common-db/get-block @db/dsdb [:block/uid prev-block-uid]))
+           target-rel]              (get-prev-block-uid-and-target-rel uid)
+          sib-block                 (common-db/get-block @db/dsdb [:block/uid prev-block-uid])
           ;; if sibling block is closed with children, open
           {sib-open     :block/open
            sib-uid      :block/uid} sib-block
@@ -1237,7 +1173,7 @@
                  ", first-block?" first-block?)
       (when (and prev-block-uid
                  (not first-block?))
-        {:fx [(transact-async-flow :indent event sentry-tx
+        {:fx [(transact-async-flow :indent event
                                     [[:cursor/set-position (or editing-uid uid) start end]])]}))))
 
 
@@ -1245,15 +1181,12 @@
   :indent/multi
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
-    (let [sentry-tx                (close-and-get-sentry-tx "indent/multi")
-          sanitized-selected-uids  (mapv (comp first common-db/uid-and-embed-id) uids)
+    (let [sanitized-selected-uids  (mapv (comp first common-db/uid-and-embed-id) uids)
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
           [prev-block-uid
-           target-rel]             (wrap-span-no-new-tx "get-prev-block-uid-and-target-rel"
-                                                        (get-prev-block-uid-and-target-rel f-uid))
-          same-parent?             (wrap-span-no-new-tx "same-parent"
-                                                        (common-db/same-parent? dsdb sanitized-selected-uids))
+           target-rel]             (get-prev-block-uid-and-target-rel f-uid)
+          same-parent?             (common-db/same-parent? dsdb sanitized-selected-uids)
           first-block?             (= f-uid (first (db/sibling-uids f-uid)))]
       (log/debug ":indent/multi same-parent?" same-parent?
                  ", not first-block?" (not  first-block?))
@@ -1263,18 +1196,16 @@
                             :first-dispatch [:drop-multi/sibling {:source-uids sanitized-selected-uids
                                                                   :target-uid  prev-block-uid
                                                                   :drag-target target-rel}]
-                            :rules          (wait-for-rft-any-event sentry-tx [])}]]}))))
+                            :rules          (wait-for-rft-any-event [])}]]}))))
 
 
 (reg-event-fx
   :unindent
   (fn [{:keys [_db]} [_ {:keys [uid d-key-down context-root-uid embed-id local-string editing-uid] :as args}]]
     (log/debug ":unindent args" (pr-str args))
-    (let [sentry-tx                (close-and-get-sentry-tx "unindent")
-          db                       @db/dsdb
+    (let [db                       @db/dsdb
           property-key             (common-db/property-key db [:block/uid uid])
-          parent                   (wrap-span-no-new-tx "parent"
-                                                        (common-db/get-parent db (common-db/e-by-av db :block/uid uid)))
+          parent                   (common-db/get-parent db (common-db/e-by-av db :block/uid uid))
           is-parent-property?      (:block/key parent)
           parent-of-parent         (->> parent
                                         :db/id
@@ -1297,7 +1228,7 @@
           event                    (common-events/build-atomic-event block-save-block-move-op)]
       (log/debug ":unindent do-nothing?" do-nothing?)
       (when-not do-nothing?
-        {:fx [(transact-async-flow :unindent event sentry-tx
+        {:fx [(transact-async-flow :unindent event
                                     [(focus-on-uid (or editing-uid uid) embed-id)
                                      [:cursor/set-position (or editing-uid uid) start end]])]}))))
 
@@ -1306,17 +1237,13 @@
   :unindent/multi
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
-    (let [sentry-tx                   (close-and-get-sentry-tx "unindent/multi")
-          [f-uid f-embed-id]          (wrap-span-no-new-tx "uid-and-embed-id"
-                                                           (common-db/uid-and-embed-id (first uids)))
+    (let [[f-uid f-embed-id]          (common-db/uid-and-embed-id (first uids))
           sanitized-selected-uids     (mapv (comp
                                               first
                                               common-db/uid-and-embed-id) uids)
           {parent-title :node/title
-           parent-uid   :block/uid}   (wrap-span-no-new-tx "get-parent"
-                                                           (common-db/get-parent @db/dsdb [:block/uid f-uid]))
-          same-parent?                (wrap-span-no-new-tx "same-parent"
-                                                           (common-db/same-parent? @db/dsdb sanitized-selected-uids))
+           parent-uid   :block/uid}   (common-db/get-parent @db/dsdb [:block/uid f-uid])
+          same-parent?                (common-db/same-parent? @db/dsdb sanitized-selected-uids)
           is-parent-root-embed?       (when same-parent?
                                         (some-> "#editable-uid-"
                                                 (str f-uid "-embed-" f-embed-id)
@@ -1337,19 +1264,18 @@
                             :first-dispatch [:drop-multi/sibling {:source-uids  sanitized-selected-uids
                                                                   :target-uid   parent-uid
                                                                   :drag-target  :after}]
-                            :rules          (wait-for-rft-any-event sentry-tx [])}]]}))))
+                            :rules          (wait-for-rft-any-event [])}]]}))))
 
 
 (reg-event-fx
   :block/move
   (fn [_ [_ {:keys [source-uid target-uid target-rel local-string] :as args}]]
     (log/debug ":block/move args" (pr-str args))
-    (let [sentry-tx (close-and-get-sentry-tx "block/move")
-          local-string (or local-string
+    (let [local-string (or local-string
                            (:block/string (common-db/get-block-document @db/dsdb [:block/uid source-uid])))
           event     (-> (block-save-block-move-composite-op source-uid target-uid target-rel local-string)
                         common-events/build-atomic-event)]
-      {:fx [(transact-async-flow :block-move event sentry-tx [(focus-on-uid source-uid nil)])]})))
+      {:fx [(transact-async-flow :block-move event [(focus-on-uid source-uid nil)])]})))
 
 
 (reg-event-fx
@@ -1390,7 +1316,6 @@
 
 (reg-event-fx
   :paste-internal
-  [(interceptors/sentry-span-no-new-tx "paste-internal")]
   (fn [_ [_ uid local-str internal-representation]]
     (when (seq internal-representation)
       (let [[uid]      (db/uid-and-embed-id uid)
@@ -1426,7 +1351,6 @@
 
 (reg-event-fx
   :paste-image
-  [(interceptors/sentry-span-no-new-tx "paste-image")]
   (fn [_ [_ items head tail callback]]
     (if-let [file (some-> (first (filter #(re-find image-mime-type-regex (.-type %)) items))
                           .getAsFile)]
@@ -1442,7 +1366,6 @@
 
 (reg-event-fx
   :paste-image/success
-  [(interceptors/sentry-span-no-new-tx "paste-image/success")]
   (fn [_ [_ head tail callback {:asset/keys [hash]}]]
     (callback (str head "![](/api/v1/assets/" hash ")" tail))
     {}))
@@ -1450,7 +1373,6 @@
 
 (reg-event-fx
   :paste-image/failure
-  [(interceptors/sentry-span-no-new-tx "paste-image/failure")]
   (fn [_ _]
     {:fx (util/toast (clj->js {:status "error"
                                :title "Couldn't paste"
@@ -1459,7 +1381,6 @@
 
 (reg-event-fx
   :upload-attachment
-  [(interceptors/sentry-span-no-new-tx "upload-attachment")]
   (fn [_ [_ file target idx]]
     {:http {:url        "/api/v1/assets"
             :method     :post
@@ -1470,7 +1391,6 @@
 
 (reg-event-fx
   :upload-attachment/success
-  [(interceptors/sentry-span-no-new-tx "upload-attachment/success")]
   (fn [_ [_ target idx {:asset/keys [hash filename content-type]}]]
     ;; execCommand("insertText", ...) (textarea-keydown/replace-selection-with)
     ;; operates on whatever element currently has DOM focus/selection - the
@@ -1489,7 +1409,6 @@
 
 (reg-event-fx
   :upload-attachment/failure
-  [(interceptors/sentry-span-no-new-tx "upload-attachment/failure")]
   (fn [_ _]
     {:fx (util/toast (clj->js {:status "error"
                                :title "Couldn't upload"
@@ -1498,7 +1417,6 @@
 
 (reg-event-fx
   :paste-verbatim
-  [(interceptors/sentry-span-no-new-tx "paste-verbatim")]
   (fn [_ [_ uid text]]
     ;; NOTE: use of `value` is questionable, it's the DOM so it's what users sees,
     ;; but what users sees should taken from DB. How would `value` behave with multiple editors?
@@ -1578,7 +1496,6 @@
 ;; already use - not a new mechanism, just extended to this one.
 (reg-event-fx
   :graph/update-in
-  [(interceptors/sentry-span-no-new-tx "graph/update-in")]
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]
     (log/debug ":graph/update-in args" eid ks)
     (when (seq ks)
@@ -1590,11 +1507,10 @@
                            (composite-ops/make-consequence-op {:op/type :graph/update-in})
                            common-events/build-atomic-event)]
             (if (or (seq on-success) (seq on-failure))
-              (let [sentry-tx (close-and-get-sentry-tx "graph/update-in")]
-                {:fx [(transact-async-flow
-                      :graph-update-in event sentry-tx
-                        (or on-success [])
-                        (or on-failure []))]})
+              {:fx [(transact-async-flow
+                    :graph-update-in event
+                      (or on-success [])
+                      (or on-failure []))]}
               {:fx [[:dispatch [:resolve-transact-forward event]]]}))
           ;; A builder that finds the desired state already present is a
           ;; successful no-op, not an unfinished transaction.
@@ -1608,7 +1524,6 @@
 ;; transaction's resulting db.
 (reg-event-fx
   :graph/transact
-  [(interceptors/sentry-span-no-new-tx "graph/transact")]
   (fn [_ [_ op-type build-ops & [{:keys [on-success on-failure]}]]]
     (let [ops (->> (build-ops @db/dsdb) (remove nil?) distinct vec)]
       (if (seq ops)
@@ -1616,11 +1531,10 @@
                          (composite-ops/make-consequence-op {:op/type op-type})
                          common-events/build-atomic-event)]
           (if (or (seq on-success) (seq on-failure))
-            (let [sentry-tx (close-and-get-sentry-tx (name op-type))]
-              {:fx [(transact-async-flow
-                      :graph-transact event sentry-tx
-                      (or on-success [])
-                      (or on-failure []))]})
+            {:fx [(transact-async-flow
+                    :graph-transact event
+                    (or on-success [])
+                    (or on-failure []))]}
             {:fx [[:dispatch [:resolve-transact-forward event]]]}))
         {:fx [[:dispatch-n (or on-success [])]]}))))
 
@@ -1667,7 +1581,6 @@
 ;; Add internal representation to graph, using default-position for blocks without pages.
 (reg-event-fx
   :graph/add-internal-representation
-  [(interceptors/sentry-span-no-new-tx "graph/add-internal-representation")]
   (fn [_ [_ internal-representation default-position]]
     (log/debug ":graph/add-internal-representation args" internal-representation default-position)
     (when (seq internal-representation)

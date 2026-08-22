@@ -2,11 +2,8 @@
   (:require
     [athens.common-db            :as common-db]
     [athens.common.logging       :as log]
-    [athens.common.sentry        :refer-macros [wrap-span-no-new-tx]]
     [athens.dates                :as dates]
     [athens.db                   :as db]
-    [athens.interceptors         :as interceptors]
-    [athens.utils.sentry         :as sentry]
     [day8.re-frame.tracing       :refer-macros [fn-traced]]
     [re-frame.core               :as rf :refer [reg-sub]]
     [re-frame.db                 :as rf-db]
@@ -79,7 +76,6 @@
 ;; events
 (rf/reg-event-fx
   :navigate
-  [(interceptors/sentry-span-no-new-tx "navigate")]
   (fn [{:keys [db]} [_ & route]]
     (log/debug ":navigate route:" (pr-str route))
     {:navigate! route
@@ -88,12 +84,9 @@
 
 (rf/reg-event-fx
   :navigated
-  [(interceptors/sentry-span "navigated")]
   (fn [{:keys [db]} [_ new-match]]
     (log/debug "navigated, new-match:" (pr-str new-match))
-    (let [sentry-tx      (sentry/transaction-get-current)
-          sentry-tx-name (sentry/transaction-get-current-name)
-          old-match      (:current-route db)
+    (let [old-match      (:current-route db)
           route-name     (-> new-match :data :name)
           nav-page?      (= :page-by-title route-name)
           controllers    (rfc/apply-controllers (:controllers old-match) new-match)
@@ -108,9 +101,7 @@
                            (dissoc :merge-prompt))
            :timeout    {:action :clear
                         :id     :merge-prompt}
-           :dispatch-n [[:editing/first-child (:block/uid page-block)]
-                        (when (= "router/navigate" sentry-tx-name)
-                          [:sentry/end-tx sentry-tx])]})
+           :dispatch-n [[:editing/first-child (:block/uid page-block)]]})
         (let [uid               (-> new-match :path-params :id)
               ;; TODO make the page title query work when zoomed in on a block
               node-title        (common-db/get-page-title @db/dsdb uid)
@@ -135,9 +126,7 @@
                                                    (or uid
                                                        (and home?
                                                             (:uid today))))]
-                          [:editing/first-child parent-uid])
-                        (when (= "router/navigate" sentry-tx-name)
-                          [:sentry/end-tx sentry-tx])]})))))
+                          [:editing/first-child parent-uid])]})))))
 
 
 ;; effects
@@ -145,8 +134,7 @@
 (rf/reg-fx
   :navigate!
   (fn-traced [route]
-             (wrap-span-no-new-tx "push-state"
-                                  (apply rfee/push-state route))))
+             (apply rfee/push-state route)))
 
 
 ;; router definition
@@ -176,8 +164,6 @@
 (defn navigate
   [page]
   (log/debug "navigate:" (pr-str page))
-  (when-not (sentry/tx-running?)
-    (sentry/transaction-start "router/navigate"))
   (rf/dispatch [:navigate page]))
 
 
@@ -201,9 +187,6 @@
   ([title]
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
    (let [current-route-page-title (current-route-page-title-value @rf-db/app-db)]
-     (when-not (sentry/tx-running?)
-       ;; NOTE: this name here "router/navigate" is used to close this transaction, check `:navigated` event above
-       (sentry/transaction-start "router/navigate"))
      (log/debug "navigate-page:" (pr-str {:title                    title
                                           :current-route-page-title current-route-page-title}))
      (when-not (= current-route-page-title title)
@@ -224,9 +207,6 @@
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
    (let [[uid _embed-id]   (db/uid-and-embed-id uid)
          current-route-uid (current-route-uid-value @rf-db/app-db)]
-     (when-not (sentry/tx-running?)
-       ;; NOTE: this name here "router/navigate" is used to close this transaction, check `:navigated` event above
-       (sentry/transaction-start "router/navigate"))
      (when (not= current-route-uid uid)
        (rf/dispatch [:navigate :page {:id uid}]))))
   ([uid e]

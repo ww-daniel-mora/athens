@@ -4,12 +4,10 @@
   persisted \"which graph\" state. The only override is a `?graph=...` URL
   param, used to share a link to a specific remote graph."
   (:require
-    [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
     [athens.db            :as db]
     [athens.events.auth]
     [athens.events.users]
     [athens.router        :as router]
-    [athens.utils.sentry  :as sentry]
     [athens.web-utils     :as web-utils]
     [re-frame.core        :as rf]))
 
@@ -44,11 +42,10 @@
   :boot
   [(rf/inject-cofx :local-storage :athens/persist)]
   (fn [{:keys [local-storage]} [_ first-boot?]]
-    (let [boot-tx     (sentry/transaction-start "boot-sequence")
-          param-db    (when-let [graph-params (router/consume-graph-params)]
+    (let [param-db    (when-let [graph-params (router/consume-graph-params)]
                         (apply web-utils/self-hosted-db graph-params))
           selected-db (or param-db (self-hosted-web-default-db))
-          init-app-db (-> (wrap-span-no-new-tx "db/init-app-db" (db/init-app-db local-storage))
+          init-app-db (-> (db/init-app-db local-storage)
                           (assoc :selected-db selected-db
                                  :boot/ready? false))]
 
@@ -78,13 +75,11 @@
                                       :events   [[:db/sync]
                                                  [:reset-undo-redo]
                                                  [:loading/unset]]
-                                      :dispatch-n [[:boot/ready]
-                                                   [:sentry/end-tx boot-tx]]
+                                      :dispatch-n [[:boot/ready]]
                                       :halt?    true}
 
                                      ;; halt when connecting to remote fails
                                      {:when       :seen?
                                       :events     [:stage/fail-db-load]
-                                      :dispatch-n [[:loading/unset]
-                                                   [:sentry/end-tx boot-tx]]
+                                      :dispatch-n [[:loading/unset]]
                                       :halt?      true}]}})))

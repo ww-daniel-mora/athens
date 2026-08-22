@@ -5,7 +5,6 @@
     [athens.common-events.bfs             :as bfs]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.db :as db]
-    [athens.interceptors :as interceptors]
     [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.right-sidebar.shared :as shared]
     [re-frame.core :as rf :refer [reg-event-fx]]))
@@ -15,7 +14,6 @@
 
 (reg-event-fx
   :right-sidebar/toggle
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/toggle")]
   (fn [{app-db :db} _]
     (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/open?")]
@@ -28,7 +26,6 @@
 
 (reg-event-fx
   :right-sidebar/set-width
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/set-width")]
   (fn [{app-db :db} [_ width]]
     (let [user-page (presence.subs/user-page-value app-db)]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/width")]
@@ -39,7 +36,6 @@
 
 (reg-event-fx
   :right-sidebar/scroll-top
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/scroll-top")]
   (fn []
     {:right-sidebar/scroll-top nil}))
 
@@ -48,7 +44,6 @@
 
 (reg-event-fx
   :right-sidebar/open-item
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/open-item")]
   (fn [{app-db :db} [_ eid is-graph?]]
     (let [user-page   (presence.subs/user-page-value app-db)
           name        (second eid)
@@ -75,7 +70,6 @@
 
 (reg-event-fx
   :right-sidebar/close-item
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/close-item")]
   (fn [{app-db :db} [_ uid]]
     (let [items (shared/get-items-value app-db)
           num-items (count items)]
@@ -87,7 +81,6 @@
 
 (reg-event-fx
   :right-sidebar/toggle-item
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/toggle-item")]
   (fn [_ [_ uid]]
     {:fx [[:dispatch [:graph/update-in [:block/uid uid] ["athens/right-sidebar/items/open?"]
                       (fn [db uid]
@@ -98,7 +91,6 @@
 
 (reg-event-fx
   :right-sidebar/navigate-item
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/navigate-item")]
   (fn [{app-db :db} [_ block-page-uid breadcrumb-eid]]
     (let [[_attr value] breadcrumb-eid
           type (shared/eid->type breadcrumb-eid)
@@ -116,7 +108,6 @@
 
 (reg-event-fx
   :right-sidebar/reorder
-  [(interceptors/sentry-span-no-new-tx "right-sidebar/navigate-item")]
   (fn [_ [_ source-uid target-uid old-index new-index]]
     (let [before-after (cond
                          (< old-index new-index) :after

@@ -121,9 +121,9 @@
 
 (defn init!
   "Registers both handlers - called once from core.cljs's init, matching
-  how init-sentry/init-styles/etc. are all explicit, sequenced calls
-  rather than namespace-load-time side effects (keeps this trivially
-  disable-able in tests)."
+  how init-styles/etc. are all explicit, sequenced calls rather than
+  namespace-load-time side effects (keeps this trivially disable-able
+  in tests)."
   []
   (tel/add-handler! :athens/breadcrumbs breadcrumb-handler {:async nil})
   (tel/add-handler! :athens/http-telemetry http-telemetry-handler
