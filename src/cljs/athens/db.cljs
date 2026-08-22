@@ -106,10 +106,8 @@
   carry from before that field was retired (see web-utils/self-hosted-db) -
   self-hosted-db's current 2-arity shape naturally excludes it."
   [dbs]
-  (into {} (map (fn [[k {:keys [name url] :as db}]]
-                  [k (if (web-utils/remote-db? db)
-                       (web-utils/self-hosted-db name url)
-                       db)])
+  (into {} (map (fn [[k {:keys [name url]}]]
+                  [k (web-utils/self-hosted-db name url)])
                 dbs)))
 
 

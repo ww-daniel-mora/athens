@@ -10,7 +10,6 @@
     [athens.views.comments.core          :as comments]
     [athens.views.notifications.core     :as notifications]
     [athens.views.notifications.popover  :refer [notifications-popover]]
-    [athens.web-utils                    :as web-utils]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -49,7 +48,6 @@
         route-name             (rf/subscribe [:current-route/name])
         route-uid              (rf/subscribe [:current-route/uid])
         theme-dark             (rf/subscribe [:theme/dark])
-        selected-db            (rf/subscribe [:db-picker/selected-db])
         notificationsPopoverOpen? (rf/subscribe [:notification/show-popover?])
         ;; The :page-by-title route (navigating via a [[title]] link) fills
         ;; current-page-title directly; the :page route (e.g. a freshly
@@ -95,8 +93,7 @@
         :onPressRightSidebarToggle on-right-sidebar
         :currentPageTitle          (or resolved-page-title nil)
         :locationActions           (location-actions resolved-page-title @current-page-in-sidebar?)
-        :presenceDetails           (when (web-utils/remote-db? @selected-db)
-                                     (r/as-element [toolbar-presence-el]))}
+        :presenceDetails           (r/as-element [toolbar-presence-el])}
        (when (notifications/enabled?)
          {:notificationPopover (r/as-element [:f> notifications-popover])
           :isNotificationsPopoverOpen @notificationsPopoverOpen?})

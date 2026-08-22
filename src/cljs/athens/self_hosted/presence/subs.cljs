@@ -1,6 +1,5 @@
 (ns athens.self-hosted.presence.subs
   (:require
-    [athens.boot  :as boot]
     [athens.dates :as dates]
     [athens.db    :as db]
     [re-frame.core :as rf]))
@@ -52,28 +51,23 @@
 
 (defn current-user-value
   [db]
-  (if (boot/remote-db? db)
-    (-> (filter (fn [[_ user]]
-                  (= (session-id-value db) (:session-id user)))
-                (users-with-page-data-value db))
-        first
-        second)
-    {:username "You"}))
+  (-> (filter (fn [[_ user]]
+                (= (session-id-value db) (:session-id user)))
+              (users-with-page-data-value db))
+      first
+      second))
 
 
 (rf/reg-sub
   :presence/current-user
   :<- [:presence/users-with-page-data]
   :<- [:presence/session-id]
-  :<- [:db-picker/remote-db?]
-  (fn [[users session-id remote-db?] [_]]
-    (if remote-db?
-      (-> (filter (fn [[_ user]]
-                    (= session-id (:session-id user)))
-                  users)
-          first
-          second)
-      {:username "You"})))
+  (fn [[users session-id] [_]]
+    (-> (filter (fn [[_ user]]
+                  (= session-id (:session-id user)))
+                users)
+        first
+        second)))
 
 
 (defn current-username-value

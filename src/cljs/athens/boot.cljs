@@ -34,21 +34,10 @@
   (:selected-db db))
 
 
-(defn remote-db?
-  [db]
-  (-> db selected-db web-utils/remote-db?))
-
-
 (rf/reg-sub
   :db-picker/selected-db
   (fn [db _]
     (selected-db db)))
-
-
-(rf/reg-sub
-  :db-picker/remote-db?
-  (fn [db _]
-    (remote-db? db)))
 
 
 (rf/reg-event-fx

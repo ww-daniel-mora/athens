@@ -52,8 +52,3 @@
    :url      url
    :http-url (resolve-http-url url)
    :ws-url   (resolve-ws-url url)})
-
-
-(defn remote-db?
-  [db]
-  (-> db :type (= :self-hosted)))

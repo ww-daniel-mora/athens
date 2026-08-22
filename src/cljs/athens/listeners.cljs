@@ -1,6 +1,5 @@
 (ns athens.listeners
   (:require
-    [athens.boot :as boot]
     [athens.common-db :as common-db]
     [athens.db :as db]
     [athens.events.selection :as select-events]
@@ -277,8 +276,7 @@
       (let [db                @rf-db/app-db
             synced?           (subs/synced-value db)
             ;; See test/e2e/web-test.ts for details about this flag.
-            e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")
-            remote? (boot/remote-db? db)]
+            e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")]
         (cond
           (and (not synced?)
                (not @force-leave)
@@ -299,7 +297,7 @@
             (set! (.. e -returnValue) "Setting e.returnValue to string prevents exit for some browsers.")
             "Returning a string also prevents exit on other browsers.")
 
-          remote?
+          :else
           (dispatch-sync [:remote/disconnect!]))))))
 
 

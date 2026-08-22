@@ -1,7 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
     ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon]]
-    [athens.boot :as boot]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.dates :as dates]
@@ -151,19 +150,15 @@
            ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
            ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
            ["Template"      TemplateIcon ";;" nil nil]
-           ["Property"      TemplateIcon "::" nil nil]])
-
-    (boot/remote-db? db)
-    (into [(let [username (:username (presence.subs/current-user-value db))]
+           ["Property"      TemplateIcon "::" nil nil]
+           (let [username (:username (presence.subs/current-user-value db))]
              [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in
            ;; auto-complete-slash, since a file upload is inherently async
            ;; (opens a native file picker, then a network round-trip) and
            ;; can't produce a string synchronously the way every other
-           ;; slash command does. Same reason this is gated on
-           ;; :db-picker/remote-db? as "Me (username)" above - uploading
-           ;; needs a real backend to upload to, not local-only mode.
+           ;; slash command does.
            ["Attachment" LinkIcon :upload-attachment nil nil]])))
 
 

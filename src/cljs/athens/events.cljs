@@ -1,13 +1,11 @@
 (ns athens.events
   (:require
-    [athens.boot                          :as boot]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
-    [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.common-events.schema          :as schema]
     [athens.common.logging                :as log]
@@ -128,11 +126,10 @@
   :editing/uid
   [(interceptors/sentry-span-no-new-tx "editing/uid")]
   (fn [{:keys [db]} [_ uid index]]
-    (let [remote? (boot/remote-db? db)]
-      {:db            (assoc db :editing/uid uid)
-       :editing/focus [uid index]
-       :dispatch-n    [(when (and uid remote?)
-                         [:presence/send-update {:block-uid (util/embed-uid->original-uid uid)}])]})))
+    {:db            (assoc db :editing/uid uid)
+     :editing/focus [uid index]
+     :dispatch-n    [(when uid
+                       [:presence/send-update {:block-uid (util/embed-uid->original-uid uid)}])]}))
 
 
 (reg-event-fx
@@ -457,16 +454,14 @@
   :resolve-transact-forward
   [(interceptors/sentry-span "resolve-transact-forward")]
   (fn [{:keys [db]} [_ event]]
-    (let [remote?     (boot/remote-db? db)
-          valid?      (schema/valid-event? event)
+    (let [valid?      (schema/valid-event? event)
           dsdb        @db/dsdb
           undo?       (undo-resolver/undo? event)
           presence-id (:username (presence.subs/current-user-value db))
-          event       (if (and remote? presence-id)
+          event       (if presence-id
                         (common-events/add-presence event presence-id)
                         event)]
       (log/debug ":resolve-transact-forward event:" (pr-str event)
-                 "remote?" (pr-str remote?)
                  "valid?" (pr-str valid?)
                  "undo?" (pr-str undo?))
       (if-not valid?
@@ -481,14 +476,9 @@
 
         (try
           ;; Seems valid, lets process it.
-          (let [;; First, resolve it into dsdb.
-                db' (if remote?
-                      ;; Remote db events have to be managed via the synchronizer in events.remote.
-                      (first (events-remote/add-memory-event! [db db/dsdb] event))
-                      (do
-                        ;; For local dbs, just transact it directly into dsdb.
-                        (atomic-resolver/resolve-transact! db/dsdb event)
-                        db))
+          (let [;; First, resolve it into dsdb. Events have to be managed via
+                ;; the synchronizer in events.remote.
+                db' (first (events-remote/add-memory-event! [db db/dsdb] event))
 
                 ;; Then figure out the undo situation.
                 db'' (if undo?
@@ -502,12 +492,12 @@
             ;; Wrap it up.
             (merge
               {:db db''
-               :fx [;; Remote dbs just wait for the event to be confirmed by the server.
-                    (when remote?     [:dispatch [:db/not-synced]])
+               :fx [;; Wait for the event to be confirmed by the server.
+                    [:dispatch [:db/not-synced]]
                     ;; Processing has finished successfully at this point, signal the async flows.
                     [:dispatch [:success-resolve-forward-transact event]]]}
-              ;; Remote dbs need to actually send the event via the network.
-              (when remote? {:remote/send-event-fx! event})))
+              ;; Actually send the event via the network.
+              {:remote/send-event-fx! event}))
 
           ;; Bork bork, still need to clean up.
           (catch :default e
@@ -874,8 +864,7 @@
   :block/save
   (fn [{:keys [db]} [_ {:keys [uid string] :as args}]]
     (log/debug ":block/save args" (pr-str args))
-    (let [local?      (not (boot/remote-db? db))
-          block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
+    (let [block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
           old-string  (->> block-eid
                            (d/entity @db/dsdb)
                            :block/string)
@@ -883,8 +872,7 @@
                           (= old-string string))
           op          (graph-ops/build-block-save-op @db/dsdb uid string)
           event       (common-events/build-atomic-event op)]
-      (log/debug ":block/save local?" local?
-                 ", do-nothing?" do-nothing?)
+      (log/debug ":block/save do-nothing?" do-nothing?)
       (when-not do-nothing?
         {:fx [[:dispatch-n [[:resolve-transact-forward event]
                             [:check-for-mentions uid string]]]]}))))
