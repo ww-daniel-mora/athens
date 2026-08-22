@@ -200,9 +200,15 @@
   built-in :_hover background) inside a CSS @layer; a bare :bg/:borderColor
   passed as a literal prop lands unlayered and always wins regardless of
   selector specificity - that's what was silently killing hover feedback
-  here. :_expanded is a real Chakra condition prop (maps to
-  &[aria-expanded=true]) that gets merged through the same layered
-  pipeline as :_hover, so the two now coexist correctly."
+  here. Deliberately no :_expanded bg override: condition props like
+  :_expanded are ALSO literal props under the hood, subject to the exact
+  same unlayered-beats-layered problem - live-verified via a hover
+  before/after computed-style diff, which showed hover still dead
+  specifically in the expanded state once :_expanded {:bg ...} was added.
+  It's redundant anyway: the outer card VStack already carries the
+  expanded/collapsed bg distinction, and ghost's own recipe bg is already
+  transparent, so leaving this button's bg alone renders identically
+  while letting the recipe's own layered :_hover work unconditionally."
   [hide? num-comments last-comment]
   [:> Button {:justifyContent "flex-start"
               :alignItems     "flex-start"
@@ -222,8 +228,10 @@
               :py             1
               :flex           "1 0 auto"
               :borderRadius   "none"
+              ;; A real ARIA disclosure-button attribute (was entirely
+              ;; absent before) - kept for its own sake even though bg no
+              ;; longer keys off it.
               :aria-expanded  (not @hide?)
-              :_expanded      {:bg "background.upper"}
               :css {;; Both keys need a leading `&` to be recognized as a
                     ;; selector at all under Chakra v3's css prop (see
                     ;; AllPagesTable.tsx's columnWidthCss) - without it
