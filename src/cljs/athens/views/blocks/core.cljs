@@ -580,13 +580,14 @@
                              :currentUser      user-id
                              :onToggleReaction (partial block-reaction/toggle-reaction [:block/uid uid])}])
 
-            ;; Show comments when the toggle is on
+            ;; Show comments when the toggle is on. threads read off the
+            ;; already-reactive `properties` map destructured above
+            ;; (comments/threads-from-properties) instead of a fresh
+            ;; @db/dsdb snapshot read - see that function's own docstring.
             (when (and @show-comments?
                        (or @show-textarea?
-                           (comments/get-comment-thread-uid @db/dsdb uid)))
-              (cond
-                @show-textarea? [inline-comments/inline-comments (comments/get-comments-in-thread @db/dsdb (comments/get-comment-thread-uid @db/dsdb uid)) uid false]
-                :else           [inline-comments/inline-comments (comments/get-comments-in-thread @db/dsdb (comments/get-comment-thread-uid @db/dsdb uid)) uid true]))
+                           (seq (comments/threads-from-properties properties))))
+              [inline-comments/inline-comments-panel uid (comments/threads-from-properties properties)])
 
             (when (and in-view?
                        (> (count _refs) 0)
@@ -703,8 +704,10 @@
                           uid
                           properties]
              :db/keys [id]}            block
-            thread-uid                 (comments/get-comment-thread-uid @db/dsdb uid)
-            comments-data              (comments/get-comments-in-thread @db/dsdb thread-uid)
+            ;; Read off the already-reactive `properties` (see
+            ;; comments/threads-from-properties' own docstring) instead
+            ;; of a fresh @db/dsdb snapshot read.
+            threads                    (comments/threads-from-properties properties)
             block-type                 (reactive/reactive-get-entity-type [:block/uid uid])
             ff                         @(rf/subscribe [:feature-flags])
             renderer-k                 (block-type-dispatcher/block-type->protocol-k block-type ff)
@@ -733,9 +736,9 @@
          [:> PageBody
           (when (or @show-textarea?
                     (and @show-comments?
-                         thread-uid))
+                         (seq threads)))
             ^{:key uid}
-            [inline-comments/inline-comments comments-data  uid false])
+            [inline-comments/inline-comments-panel uid threads])
 
           ;; Properties
           (when (and @properties-enabled?

@@ -226,92 +226,160 @@
      (timeAgo (:time last-comment))]]])
 
 
-(defn inline-comments
-  [_data _comment-block-uid hide?]
+(defn inline-thread
+  "One thread's disclosure + comment list + reply compose box - the
+  per-thread unit, stacked N times (plus, sometimes, one more not-yet-
+  persisted instance for composing a brand-new thread) by
+  inline-comments-panel below. thread-uid nil is that brand-new-thread
+  case: no existing thread/comments yet, data is empty, submitting
+  dispatches :comment/write-comment with thread-uid nil, which itself
+  creates the real thread (see athens.views.comments.core's docstring on
+  that event) - the exact same compose-box code path serves both the
+  very-first-ever-thread-on-this-block case and the explicit
+  \"+ Start new thread\" action, so there's exactly one implementation
+  for both, not two."
+  [block-uid thread-uid _data]
+  (let [force-open?     @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])
+        hide?           (r/atom (not force-open?))
+        compose-uid     (common.utils/gen-block-uid)
+        value-atom      (r/atom "")
+        show-edit-atom? (r/atom true)]
+    (fn [block-uid thread-uid data]
+      (let [num-comments (count data)
+            username     (rf/subscribe [:username])
+            last-comment (last data)
+            ;; hacky way to detect if user just wanted to start a new
+            ;; thread, but the compose box's own uid isn't accessible
+            ;; globally
+            focus-textarea-if-opening-first-time #(when (zero? num-comments)
+                                                    (rf/dispatch [:editing/uid compose-uid]))]
+
+        [:> VStack (merge
+                     ;; No :gridArea here - inline-comments-panel's own
+                     ;; outer VStack owns "comments" now, since several
+                     ;; of these can be stacked as its ordinary children.
+                     ;; Every instance claiming the same named grid area
+                     ;; used to be harmless when only one ever exsted at
+                     ;; once (the pre-multi-thread design) - with several
+                     ;; live side by side, it collapsed them all into the
+                     ;; same overlapping cell instead of stacking.
+                     {:color "foreground.secondary"
+                      :flex "1 0 auto"
+                      :bg "background.upper"
+                      :my 2
+                      :borderWidth "1px"
+                      :borderStyle "solid"
+                      :borderColor "separator.border"
+                      :overflow "hidden"
+                      :gap 0
+                      :borderRadius "md"
+                      :align "stretch"}
+                     (when @hide?
+                       {:bg "transparent"
+                        :borderColor "separator.divider"}))
+
+         [comments-disclosure hide? num-comments last-comment]
+
+         (when-not @hide?
+           [:> Box {:p 2}
+            (for [item data]
+              ^{:key item}
+              [comment-el item])
+
+            (let [block-o           {:block/uid      compose-uid
+                                     :block/children []}
+                  save-fn           #(when (not (seq @value-atom))
+                                       (rf/dispatch [:comment/hide-editor]))
+                  update-fn         #(reset! value-atom %)
+                  idle-fn           #(println "idle-fn" (pr-str %))
+                  enter-handler     (fn jetsam-enter-handler
+                                      [_uid _d-key-down]
+                                      (when (not (str/blank? @value-atom))
+                                        ;; Passing username because we need the username for other ops before the block is created.
+                                        (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
+                                        (reset! value-atom "")
+                                        (rf/dispatch [:editing/uid compose-uid])))
+                  tab-handler       (fn jetsam-tab-handler
+                                      [_uid _embed-id _d-key-down])
+                  backspace-handler (fn jetsam-backspace-handler
+                                      [_uid _value])
+                  delete-handler    (fn jetsam-delete-handler
+                                      [_uid _d-key-down])
+                  state-hooks       {:save-fn                 save-fn
+                                     :update-fn               update-fn
+                                     :idle-fn                 idle-fn
+                                     :read-value              value-atom
+                                     :show-edit?              show-edit-atom?
+                                     :enter-handler           enter-handler
+                                     :tab-handler             tab-handler
+                                     :backspace-handler       backspace-handler
+                                     :delete-handler          delete-handler
+                                     :default-verbatim-paste? true
+                                     :keyboard-navigation?    false
+                                     :style                   {:opacity 1}
+                                     :placeholder             "Write your comment here"}]
+              (focus-textarea-if-opening-first-time)
+              [:> Box {:px                       2
+                       :pl                       2
+                       :ml                       8
+                       :mt                       4
+                       :borderRadius             "sm"
+                       :bg                       "background.attic"
+                       :cursor                   "text"
+                       :transitionTimingFunction "ease-in-out"
+                       :transitionProperty       "common"
+                       :transitionDuration       "fast"
+                       :css                       {".block-content" {:p 1}}
+                       :shadow                   "focusPlaceholder"
+                       :_focusWithin             {:shadow "focus"}}
+               [editor/block-editor block-o state-hooks]])])]))))
+
+
+(defn start-new-thread-button
+  [block-uid]
+  [:> Button {:size     "xs"
+              :variant  "ghost"
+              :justifyContent "flex-start"
+              :color    "foreground.secondary"
+              ;; A fresh uid, generated here, client-side, rather than a
+              ;; nil sentinel - see athens.views.comments.core's
+              ;; :comment/show-editor docstring for why.
+              :onClick  #(rf/dispatch [:comment/show-editor block-uid (common.utils/gen-block-uid)])}
+   "+ Start new thread"])
+
+
+(defn inline-comments-panel
+  "Stacked, independently-expandable list of every real thread on
+  block-uid (threads - a vector of {:block/uid ...} thread maps from
+  athens.views.comments.core/get-comment-threads), plus a bare compose
+  box for a not-yet-real \"pending\" thread whenever :comment/show-editor
+  is currently open for this block at a uid that isn't a real thread yet
+  (reached either via the very first \"Add comment\" on this block, or
+  \"+ Start new thread\" on a block that already has real threads) - see
+  :comment/show-editor's own docstring for why that pending uid is
+  stable and client-generated rather than learned after the fact: once
+  :comment/write-comment actually creates the real thread at that same
+  uid, it starts appearing in threads too, and this pending instance
+  naturally stops rendering (avoiding a duplicate) since pending-uid no
+  longer satisfies \"not already real.\" Otherwise, once at least one
+  real thread already exists and none is pending, a \"+ Start new
+  thread\" button."
+  [block-uid threads]
   (when (comments.core/enabled?)
-    (let [hide?           (r/atom hide?)
-          block-uid       (common.utils/gen-block-uid)
-          value-atom      (r/atom "")
-          show-edit-atom? (r/atom true)]
-      (fn [data comment-block-uid _hide?]
-        (let [num-comments (count data)
-              username     (rf/subscribe [:username])
-              last-comment  (last data)
-              ;; hacky way to detect if user just wanted to start the first comment, but the block-uid of the textarea
-              ;; isn't accessible globally
-              focus-textarea-if-opening-first-time #(when (zero? num-comments)
-                                                      (rf/dispatch [:editing/uid block-uid]))]
+    (let [show-editor  @(rf/subscribe [:comment/show-editor])
+          real-uids    (set (map :block/uid threads))
+          pending-uid  (when (= block-uid (:block-uid show-editor))
+                         (:thread-uid show-editor))
+          pending?     (and pending-uid (not (contains? real-uids pending-uid)))]
+      [:> VStack {:gridArea "comments" :align "stretch" :gap 0}
+       (doall
+         (for [{thread-uid :block/uid} threads]
+           ^{:key thread-uid}
+           [inline-thread block-uid thread-uid (comments.core/get-comments-in-thread @db/dsdb thread-uid)]))
+       (cond
+         pending?
+         ^{:key pending-uid}
+         [inline-thread block-uid pending-uid []]
 
-          [:> VStack (merge
-                       {:gridArea "comments"
-                        :color "foreground.secondary"
-                        :flex "1 0 auto"
-                        :bg "background.upper"
-                        :my 2
-                        :borderWidth "1px"
-                        :borderStyle "solid"
-                        :borderColor "separator.border"
-                        :overflow "hidden"
-                        :gap 0
-                        :borderRadius "md"
-                        :align "stretch"}
-                       (when @hide?
-                         {:bg "transparent"
-                          :borderColor "separator.divider"}))
-
-           [comments-disclosure hide? num-comments last-comment]
-
-           (when-not @hide?
-             [:> Box {:p 2}
-              (for [item data]
-                ^{:key item}
-                [comment-el item])
-
-              (let [block-o           {:block/uid      block-uid
-                                       ;; :block/string   @value-atom
-                                       :block/children []}
-                    save-fn           #(when (not (seq @value-atom))
-                                         (rf/dispatch [:comment/hide-editor]))
-                    update-fn         #(reset! value-atom %)
-                    idle-fn           #(println "idle-fn" (pr-str %))
-                    enter-handler     (fn jetsam-enter-handler
-                                        [_uid _d-key-down]
-                                        (when (not (str/blank? @value-atom))
-                                          ;; Passing username because we need the username for other ops before the block is created.
-                                          (rf/dispatch [:comment/write-comment comment-block-uid @value-atom @username])
-                                          (reset! value-atom "")
-                                          (rf/dispatch [:editing/uid block-uid])))
-                    tab-handler       (fn jetsam-tab-handler
-                                        [_uid _embed-id _d-key-down])
-                    backspace-handler (fn jetsam-backspace-handler
-                                        [_uid _value])
-                    delete-handler    (fn jetsam-delete-handler
-                                        [_uid _d-key-down])
-                    state-hooks       {:save-fn                 save-fn
-                                       :update-fn               update-fn
-                                       :idle-fn                 idle-fn
-                                       :read-value              value-atom
-                                       :show-edit?              show-edit-atom?
-                                       :enter-handler           enter-handler
-                                       :tab-handler             tab-handler
-                                       :backspace-handler       backspace-handler
-                                       :delete-handler          delete-handler
-                                       :default-verbatim-paste? true
-                                       :keyboard-navigation?    false
-                                       :style                   {:opacity 1}
-                                       :placeholder             "Write your comment here"}]
-                (focus-textarea-if-opening-first-time)
-                [:> Box {:px                       2
-                         :pl                       2
-                         :ml                       8
-                         :mt                       4
-                         :borderRadius             "sm"
-                         :bg                       "background.attic"
-                         :cursor                   "text"
-                         :transitionTimingFunction "ease-in-out"
-                         :transitionProperty       "common"
-                         :transitionDuration       "fast"
-                         :css                       {".block-content" {:p 1}}
-                         :shadow                   "focusPlaceholder"
-                         :_focusWithin             {:shadow "focus"}}
-                 [editor/block-editor block-o state-hooks]])])])))))
+         (seq threads)
+         [start-new-thread-button block-uid])])))

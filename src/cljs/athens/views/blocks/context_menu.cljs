@@ -1,5 +1,6 @@
 (ns athens.views.blocks.context-menu
   (:require
+    [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.listeners :as listeners]
     [athens.subs.selection :as select-subs]
@@ -47,8 +48,13 @@
 
 
 (defn handle-click-comment
+  ;; Always a "start a brand-new thread" entry point (the context menu
+  ;; has no notion of an existing thread to reply to) - generates the new
+  ;; thread's uid here, client-side, rather than passing a nil sentinel -
+  ;; see athens.views.comments.core's :comment/show-editor docstring for
+  ;; why.
   [e uid]
-  (rf/dispatch [:comment/show-editor uid])
+  (rf/dispatch [:comment/show-editor uid (common.utils/gen-block-uid)])
   (.. e preventDefault))
 
 
