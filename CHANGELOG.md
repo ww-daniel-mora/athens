@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.27](https://github.com/athensresearch/athens/compare/v2.1.0-beta.26...v2.1.0-beta.27) (2026-08-22)
+
+
+* **deploy:** bump live image to v2.1.0-beta.26 ([07749a6](https://github.com/athensresearch/athens/commit/07749a6024041685fe259fd5a2177e41a297f3f9))
+
+
+### Refactors
+
+* remove Sentry entirely ([fca114a](https://github.com/athensresearch/athens/commit/fca114ad8d1fc443b5fea64b628c773cf47b1e17))
+
 ## [2.1.0-beta.26](https://github.com/athensresearch/athens/compare/v2.1.0-beta.25...v2.1.0-beta.26) (2026-08-22)
 
 
