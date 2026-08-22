@@ -209,7 +209,17 @@
               :color          "foreground.secondary"
               :variant        "ghost"
               :size           "xs"
+              ;; xs's recipe forces a fixed h:8 (32px), a real height not
+              ;; a floor - it doesn't grow for the second snippet line
+              ;; below, which then gets clipped by the card VStack's own
+              ;; :overflow "hidden". A literal :height here beats the
+              ;; recipe's h token the same unlayered-prop-wins way the
+              ;; hover fix above does, letting the button grow to fit
+              ;; both lines; :minHeight keeps the single-line (no
+              ;; last-comment) case at its original height.
+              :height         "auto"
               :minHeight      7
+              :py             1
               :flex           "1 0 auto"
               :borderRadius   "none"
               :aria-expanded  (not @hide?)
