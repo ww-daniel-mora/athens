@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageNavigation, pageTitleLocator } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageNavigation, pageTitleLocator, saveLastBlockAndEnter } from './utils';
 
 // BETA_COMPLETION_ROADMAP.md's Tasks entry was marked "Graduated" once
 // already; live use immediately surfaced a UX rebuild, and it now
@@ -761,4 +761,51 @@ test('turning the tasks flag off shows the legacy checkbox for a real task, not 
 
   await expect(page.locator('main').getByRole('button', { name: /current status Done/ })).toBeVisible();
   await expect(page.locator('main').getByRole('checkbox')).toHaveCount(0);
+});
+
+// The one remaining gap BETA_COMPLETION_ROADMAP.md's Tasks entry calls out
+// by name: "the legacy migration against a fixture graph" - a real,
+// pre-existing {{[[TODO]]}}/{{[[DONE]]}} block, converted to a task via the
+// "Convert to Task" block-context-menu item
+// (athens.types.tasks.handlers/convert-block-to-task!, shared with /task and
+// /todo but exercised here through its other real entry point), must strip
+// the raw markup into a clean title and set the matching status - not copy
+// the markup verbatim into the title (the original bug this whole
+// conversion path exists to prevent, per convert-block-to-task!'s own
+// docstring).
+const openBlockContextMenu = async (page: Page) => {
+  await page.click('.block-body >> nth=0 >> [aria-label="Block anchor"]', { button: 'right' });
+  await page.getByText('Convert to Task', { exact: true }).waitFor();
+};
+
+test('converting a legacy {{[[TODO]]}} block strips the markup and sets To Do status', async ({ page }) => {
+  await saveLastBlockAndEnter(page, '{{[[TODO]]}} water the plants');
+  await openBlockContextMenu(page);
+  await page.getByText('Convert to Task', { exact: true }).click();
+
+  const surface = page.locator('main [data-task-state="saved"]');
+  await expect(surface.getByRole('button', { name: /current status To Do/ })).toBeVisible();
+  await expect(surface.getByText('water the plants', { exact: true })).toBeVisible();
+  await expect(surface.getByText('TODO', { exact: false })).toHaveCount(0);
+});
+
+test('converting a legacy {{[[DONE]]}} block strips the markup and sets Done status', async ({ page }) => {
+  await saveLastBlockAndEnter(page, '{{[[DONE]]}} pay rent');
+  await openBlockContextMenu(page);
+  await page.getByText('Convert to Task', { exact: true }).click();
+
+  const surface = page.locator('main [data-task-state="saved"]');
+  await expect(surface.getByRole('button', { name: /current status Done/ })).toBeVisible();
+  await expect(surface.getByText('pay rent', { exact: true })).toBeVisible();
+  await expect(surface.getByText('DONE', { exact: false })).toHaveCount(0);
+});
+
+test('converting a plain block with no legacy marker defaults to To Do, titled with its own text', async ({ page }) => {
+  await saveLastBlockAndEnter(page, 'ordinary block, never a checkbox');
+  await openBlockContextMenu(page);
+  await page.getByText('Convert to Task', { exact: true }).click();
+
+  const surface = page.locator('main [data-task-state="saved"]');
+  await expect(surface.getByRole('button', { name: /current status To Do/ })).toBeVisible();
+  await expect(surface.getByText('ordinary block, never a checkbox', { exact: true })).toBeVisible();
 });

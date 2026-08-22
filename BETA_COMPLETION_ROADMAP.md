@@ -40,8 +40,8 @@ a deliberate, documented call to cut it.
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
 | **Comments** | Mostly complete | Low-Medium — mentions/auth already fixed elsewhere; multi-thread scope decision remains |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
-| **Tasks** | Rebuilt, not graduated | Medium — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening, but zero automated test coverage and marked "Graduated" once before this exact rebuild - not repeating that call without tests |
-| **Queries** | Real engine, narrow scope | High — no creation UI, single entity type, list view unbuilt |
+| **Tasks** | Rebuilt, coverage complete | Low — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening; the automated-coverage bar this doc set (tab sequence, Enter-anytime, Esc-cancel, legacy-migration fixture) is now fully met - graduation is a deliberate call away, not blocked on missing tests anymore |
+| **Queries** | Creation entry point shipped; scope still narrow | Medium — `/query` and a second, generic `/board` type both exist now (real creation UI, no longer unreachable); single-entity-type scope, Kanban column editing, and the list layout are still open product decisions |
 | **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
 
@@ -219,9 +219,10 @@ behavior; (2) delete the dead `useNotifications.tsx` or wire it in properly;
 ### Tasks
 `src/cljs/athens/types/tasks/`, `src/js/components/Block/Taskbox.tsx`, `src/cljs/athens/views/left_sidebar/tasks.cljs`
 
-**Rebuilt a second time, not graduated yet.** This section previously said
-"Graduated" after the work described below - that call was premature. Live
-use immediately after that surfaced UX problems severe enough to trigger a
+**Rebuilt a second time; automated-coverage bar now met (see below) - graduation
+is a product call, not a code gap.** This section previously said "Graduated"
+after an earlier round of work - that call was premature. Live use
+immediately after that surfaced UX problems severe enough to trigger a
 full redesign: creation was a buried right-click menu item with no
 feature-flag gate on the action itself, converting a `{{[[TODO]]}}` block
 copied its raw unparsed markup into the title, and Task/Todo were two
@@ -257,12 +258,18 @@ collision silently dropped the "active field" outline's styling entirely
 (root-caused, not just patched - see `TaskCreationField.tsx`,
 `AnimatedTaskRow.tsx`, and the athens-clojure skill's write-up).
 
-**Not graduating again until there's automated coverage.** None exists for
-any of this - every fix above was verified by hand against a live instance,
-the same process that let the *previous* "Graduated" call turn out to be
-wrong. Needed before this line changes again: Playwright coverage of the
-`/task` tab sequence, Enter-anytime submission with defaults, Esc-cancel,
-and the legacy migration against a fixture graph.
+**Coverage bar now met.** At the time this line was written, none existed -
+every fix above was verified by hand against a live instance, the same
+process that let the *previous* "Graduated" call turn out to be wrong.
+`test/e2e/tasks.spec.ts` now covers all four things this doc named as
+required: the `/task` tab-through sequence (forward and Shift+Tab reverse),
+Enter-anytime submission with defaults for unvisited fields, Esc-cancel
+reverting to a plain block, and the legacy `{{[[TODO]]}}`/`{{[[DONE]]}}`
+migration against a real fixture block (via the "Convert to Task"
+context-menu entry point, plus a no-marker control case) - 26 tests total,
+also covering flag-off legacy rendering, accessibility, and reduced-motion.
+Graduating this line is now a product decision, not something blocked on
+missing tests.
 
 Everything below this point describes the *prior* round of Tasks work
 (status/priority extensibility, the date-picker, description/creator/
@@ -324,42 +331,52 @@ queries (`reactive/get-reactive-instances-of-key-value`), and the Kanban
 board is a fully working drag-and-drop board (`@dnd-kit`) that writes status/
 assignee changes straight back into the graph. This is not vaporware.
 
-But its scope is much narrower than the Settings toggle implies, and it has
-a hard usability gap:
+Its scope used to be much narrower than the Settings toggle implies, with a
+hard usability gap on top - **fixed**: `/query` is now a real slash-command
+creation entry point (`athens.types.query.handlers/convert-block-to-query!`),
+covered by `test/e2e/queries.spec.ts`. Several bugs that entry point exposed
+(only reachable once creation existed at all) are fixed too:
+`DEFAULT-PROPS`' broken default entity type (used to default to the
+never-built `"[[athens/comment-thread]]"`, now `"[[athens/task]]"`, the only
+type that ever actually worked); the hardcoded five-name author-filter list
+(now the real user directory); the literal `"TODO: Create title handler for
+queries"` string that rendered as a live Kanban heading; an un-portaled
+filter dropdown that got click-intercepted by the table's sticky headers;
+and the dead `AuthorFilter`/`ThisPageFilter` stub components plus the
+entirely-unused `Table.tsx` (confirmed zero references anywhere) were
+removed outright.
 
-- **There is no way to create a query block from the UI at all.** No
-  command, no context-menu entry, nothing in `views/athena.cljs` (the
-  command palette) or `views/blocks/core.cljs`. A `[[athens/query]]` block
-  can only be created by hand-editing a block property — normal users can't
-  discover this feature exists.
-- It supports exactly **one entity type**, tasks. A second, comment-thread
-  entity type is scoped in the schema comments and then commented out
-  (`view.cljs:28`) — abandoned mid-build. Because of this, `DEFAULT-PROPS`
-  still defaults a new query block to the now-nonexistent
-  `"[[athens/comment-thread]]"` type (`view.cljs:55`), which would silently
-  fall back to a broken/undefined state if a query block *could* be created.
-- The `"list"` layout is a real, enumerated option
-  (`LAYOUTS`, `view.cljs:36-37`) that renders `[:div "TODO"]`
-  (`view.cljs:272`) — not built.
-- A hidden-properties toggle is `#_`-commented dead code containing
-  `(js/alert "not implemented")` (`view.cljs:120-123`).
+Rather than resolve the "is this Queries or Task Boards" scope question by
+picking one, a second, deliberately parallel type was built instead:
+**`/board`** (`athens.types.board.*`, `test/e2e/board.spec.ts`) - same
+creation-and-config shape as `/query`, but with nothing hardcoded to Task:
+its entity-type picker is populated from whatever `:entity/type` values
+actually exist in the graph, and its group-by/columns are computed from
+whatever properties the live result set actually has. Both `/query` and
+`/board` ship side by side now, sharing the `:queries` flag, so which model
+(or whether both stay) can be decided from real usage rather than upfront.
+
+**Still open**:
+- The `"list"` layout is a real, enumerated option in both `/query` and
+  `/board` that renders as an empty stub — not built for either.
 - Kanban **column** editing (renaming/adding columns, as opposed to editing
-  cards) was attempted and abandoned — three whole functions are
-  commented out with the explicit note "the kanban board doesn't trigger a
-  re-render because it isn't aware of property/values yet" (`kanban.cljs:267-307`).
-- A literal `"TODO: Create title handler for queries"` string currently
-  renders as a real heading in the live Kanban board UI (`kanban.cljs:204`).
-- Table view's "+ New" button does nothing but `console.log` (`Table.tsx:75`).
+  cards) was attempted and abandoned in `/query`'s own kanban.cljs — three
+  whole functions are commented out with the explicit note "the kanban
+  board doesn't trigger a re-render because it isn't aware of
+  property/values yet". `/board`'s columns are derived live from data, so
+  this gap doesn't apply there the same way, but `/board` has no
+  column-editing story of its own yet either (its columns just are
+  whatever the data says).
+- A hidden-properties toggle is still `#_`-commented dead code containing
+  `(js/alert "not implemented")` in `/query`'s view.cljs.
+- The `/query` vs. `/board` question itself: pick one, keep both as
+  permanently different tools, or let one supersede the other once there's
+  enough real usage to judge by.
 
-**To graduate, in order of impact**: (1) add a real creation entry point —
-without this, nothing else matters, since users can't reach the feature;
-(2) fix `DEFAULT-PROPS`' broken default entity type; (3) explicitly decide
-the scope — either build out more entity types to match what "Queries" as a
-concept implies, or rename/reposition this as "Task Boards" and stop
-implying general querying; (4) finish or remove the `"list"` layout option;
-(5) remove the dead `AuthorFilter`/`ThisPageFilter` stub components in
-`Query.tsx:86-92`; (6) fix the shipped TODO string in the Kanban heading;
-(7) tests.
+**To graduate, in order of impact**: (1) decide the `/query`/`/board`
+question above; (2) finish or remove the `"list"` layout option on whichever
+type(s) survive that decision; (3) decide column editing's scope for
+whichever board-layout type(s) survive.
 
 ### REST API — GRADUATED (as `/api/v1`, `src/clj/athens/self_hosted/web/api.clj` removed)
 
@@ -412,10 +429,25 @@ time, along with its now-dead requires (`cljs-http.client`,
    just keyboard nav (creatable status/priority, a real date-picker,
    description, keyboard nav, plus an unrelated editor-wide autocomplete-
    click bug found and fixed along the way).
-5. **Decide Queries' actual scope**, then build the missing creation entry
-   point — without it the feature is unreachable regardless of how much
-   engine work happens underneath. Next up.
-6. ~~Decide REST API and Remote Backups as product calls~~ **Both resolved.**
+5. ~~Build Queries' missing creation entry point~~ **Done** — `/query`
+   shipped, plus a second, deliberately parallel, fully-generic `/board`
+   type (any entity, any property as columns) built alongside it rather
+   than resolving the scope question upfront. Several latent bugs the new
+   entry point exposed (broken default entity type, hardcoded author list,
+   a shipped TODO string, an un-portaled dropdown, dead stub components)
+   fixed along the way. **Still open**: decide `/query` vs. `/board`
+   (keep both, merge, or let one supersede), the unbuilt list layout, and
+   Kanban column editing.
+6. ~~Build Tasks' missing automated coverage~~ **Done** — tab sequence,
+   Enter-anytime, Esc-cancel, and the legacy `{{[[TODO]]}}`/`{{[[DONE]]}}`
+   migration (via "Convert to Task", the entry point that exercises it)
+   are all covered now. Graduating Tasks is a product call away, not
+   blocked on tests.
+7. ~~Decide REST API and Remote Backups as product calls~~ **Both resolved.**
    REST API shipped as `/api/v1` (always-on, PAT auth, OpenAPI docs) across
    two rounds of unification work; Remote Backups was formally cut (removed,
    no paid tier to justify it).
+8. **Next up**: the `/query` vs. `/board` scope decision (Queries' own
+   biggest remaining open question), Comments' multi-thread scope decision,
+   and Notifications' remaining three items (single-player delivery
+   decision, dead `useNotifications.tsx` cleanup, minimal preferences).
