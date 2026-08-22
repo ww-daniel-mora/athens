@@ -41,7 +41,7 @@
 (reg-event-db
   :stage/success-db-load
   (fn [db]
-    (js/console.debug ":stage/success-db-load")
+    (log/debug ":stage/success-db-load")
     db))
 
 
@@ -54,7 +54,7 @@
 (reg-event-db
   :stage/fail-db-load
   (fn [db]
-    (js/console.debug ":stage/fail-db-load")
+    (log/debug ":stage/fail-db-load")
     db))
 
 
@@ -407,7 +407,7 @@
 (reg-event-fx
   :success-reset-conn
   (fn [_ _]
-    (js/console.debug ":success-reset-conn")
+    (log/debug ":success-reset-conn")
     {}))
 
 

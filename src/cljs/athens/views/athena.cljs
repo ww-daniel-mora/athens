@@ -2,6 +2,7 @@
   (:require
     ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
     ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
+    [athens.common.logging :as log]
     [athens.common.utils :as utils]
     [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
     [athens.patterns     :as patterns]
@@ -68,8 +69,8 @@
                                (and (zero? index) (nil? item))
                                (let [block-uid (utils/gen-block-uid)]
                                  (dispatch [:athena/toggle])
-                                 (js/console.debug "athena key down" (pr-str {:block-uid block-uid
-                                                                              :title     query}))
+                                 (log/debug "athena key down" (pr-str {:block-uid block-uid
+                                                                       :title     query}))
                                  (dispatch [:page/new {:title     query
                                                        :block-uid block-uid
                                                        :shift?    shift?

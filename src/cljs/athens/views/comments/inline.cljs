@@ -153,7 +153,7 @@
             (let [block-o           {:block/uid      uid
                                      :block/string   string
                                      :block/children []}
-                  blur-fn           #(prn "blur-fn")
+                  blur-fn           #(log/debug "blur-fn")
                   save-fn           #(reset! value-atom %)
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
@@ -166,7 +166,7 @@
                                       [_uid _d-key-down])
                   state-hooks       {:save-fn                 blur-fn
                                      :update-fn               #(save-fn %)
-                                     :idle-fn                 #(println "idle-fn" (pr-str %))
+                                     :idle-fn                 #(log/debug "idle-fn" (pr-str %))
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
@@ -360,7 +360,7 @@
                   save-fn           #(when (not (seq @value-atom))
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
-                  idle-fn           #(println "idle-fn" (pr-str %))
+                  idle-fn           #(log/debug "idle-fn" (pr-str %))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
                                       (when (not (str/blank? @value-atom))

@@ -24,7 +24,6 @@
 (rf/reg-event-fx
   :notification/toggle-popover
   (fn [{:keys [db]} [_]]
-    (println "toggle notification popover")
     (let [current-state (:notification/show-popover db)]
       {:db (assoc db :notification/show-popover (not current-state))})))
 

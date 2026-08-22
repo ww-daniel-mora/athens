@@ -10,6 +10,7 @@
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
+    [athens.common.logging :as log]
     [athens.common.sentry :refer-macros [wrap-span-no-new-tx]]
     [athens.common.utils :as utils]
     [athens.dates :as dates]
@@ -136,14 +137,14 @@
         {:title/keys [initial
                       local]} @state
         do-nothing?           (= initial local)]
-    (js/console.debug "handle-blur: do-nothing?" do-nothing?
-                      ", local:" (pr-str local)
-                      ", page-uid:" page-uid)
+    (log/debug "handle-blur: do-nothing?" do-nothing?
+              ", local:" (pr-str local)
+              ", page-uid:" page-uid)
     (when-not do-nothing?
       (let [existing-page-uid (common-db/get-page-uid @db/dsdb local)
             merge?            (not (nil?  existing-page-uid))]
-        (js/console.debug "new-page-name:" (pr-str local)
-                          ", existing-page-uid:" (pr-str existing-page-uid))
+        (log/debug "new-page-name:" (pr-str local)
+                  ", existing-page-uid:" (pr-str existing-page-uid))
         (if-not merge?
           (dispatch [:page/rename {:page-uid page-uid
                                    :old-name initial

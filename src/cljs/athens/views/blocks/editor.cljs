@@ -2,6 +2,7 @@
   (:require
     ["/components/Block/Content"                 :refer [Content]]
     [athens.autosize                             :as autosize]
+    [athens.common.logging                       :as log]
     [athens.config                               :as config]
     [athens.db                                   :as db]
     [athens.events.selection                     :as select-events]
@@ -103,14 +104,14 @@
                                            (contains? new-selected-uids v)))
                                  (mapv second))]
     (when config/debug?
-      (js/console.debug (str "selection: " (pr-str selected-uids)
-                             ", candidates: " (pr-str candidate-uids)
-                             ", descendants: " (pr-str descendants-uids)
-                             ", rm: " (pr-str to-remove-uids)
-                             ", add: " (pr-str selection-new-uids)))
-      (js/console.debug :find-selected-items (pr-str {:source-uid      source-uid
-                                                      :target-uid      target-uid
-                                                      :selection-order selection-order})))
+      (log/debug (str "selection: " (pr-str selected-uids)
+                      ", candidates: " (pr-str candidate-uids)
+                      ", descendants: " (pr-str descendants-uids)
+                      ", rm: " (pr-str to-remove-uids)
+                      ", add: " (pr-str selection-new-uids)))
+      (log/debug :find-selected-items (pr-str {:source-uid      source-uid
+                                               :target-uid      target-uid
+                                               :selection-order selection-order})))
     (when (and start-index end-index)
       (rf/dispatch [::select-events/set-items selection-order]))))
 

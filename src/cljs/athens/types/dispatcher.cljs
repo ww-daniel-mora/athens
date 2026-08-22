@@ -43,5 +43,4 @@
   Thus Reagent/React components will not re-render because the comp arguments did not change.
   Setting the key metadata is a workaround for this problem, see https://stackoverflow.com/a/33461346/2116927"
   (fn [k _args-map]
-    #_(println "block-type->protocol:" (pr-str k))
     k))

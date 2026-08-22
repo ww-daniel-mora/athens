@@ -66,8 +66,6 @@
                                        last-edit-auth-and-time
                                        {":task/status" (parse-for-uid (get props-map ":task/status"))}
                                        {":task/assignee" (parse-for-title (get props-map ":task/assignee"))})]
-    #_(when children
-        (prn (get merged-map ":task/title") uid children))
     merged-map))
 
 

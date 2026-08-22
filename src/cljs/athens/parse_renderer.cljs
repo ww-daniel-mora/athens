@@ -4,6 +4,7 @@
    ["@chakra-ui/react"      :refer [Link Button Text Box]]
    ["katex"                 :as katex]
    ["katex/contrib/mhchem"]
+   [athens.common.logging   :as log]
    [athens.config           :as config]
    [athens.parser.impl      :as parser-impl]
    [athens.reactive         :as reactive]
@@ -280,9 +281,9 @@
                              (let [mode (or lang "javascript")
                                    text (second code-text)]
                                (when config/debug?
-                                 (js/console.log "Block code, original-mode:" lang
-                                                 ", mode:" mode
-                                                 ", text:" text))
+                                 (log/debug "Block code, original-mode:" lang
+                                            ", mode:" mode
+                                            ", text:" text))
                                [:pre
                                 [:code text]]
                                ;; TODO: Followup issue: #989 "Integrate with CodeMirror for code blocks"
@@ -323,7 +324,7 @@
                                    (katex/render text el (clj->js
                                                            {:throwOnError false}))
                                    (catch :default e
-                                     (js/console.warn "Unexpected KaTeX error" e)
+                                     (log/warn "Unexpected KaTeX error" e)
                                      (aset el "innerHTML" text)))))}])
      :newline (fn [_]
                 [:br])}
@@ -415,7 +416,7 @@
           pt-n-2     (js/performance.now)
           pt-n-total (- pt-n-2 pt-n-1)]
       (when config/measure-parser?
-        (js/console.log "parsing time:" pt-n-total))
+        (log/debug "parsing time:" pt-n-total))
       (if (insta/failure? result)
         (do
           (when config/measure-parser?
@@ -428,7 +429,7 @@
               vt-2     (js/performance.now)
               vt-total (- vt-2 vt-1)]
           (when config/measure-parser?
-            (js/console.log "view creation:" vt-total)
+            (log/debug "view creation:" vt-total)
             (js/console.groupEnd))
           view)))))
 
