@@ -44,6 +44,16 @@ const openAddComment = async (page: Page) => {
   await addComment.click();
 };
 
+// A collapsed thread's disclosure now previews the last comment's text
+// (finding #1 of the design review - collapsed threads used to be
+// indistinguishable from each other), so a short comment's exact text
+// can appear twice: once as that preview, once as the real rendered
+// comment. Scope to the actual parsed-comment markup (span.block, the
+// same convention tasks.spec.ts already uses for note content) so
+// assertions target the real comment, not its disclosure preview.
+const commentContent = (page: Page, text: string) =>
+  page.locator('main span.block:visible').filter({ hasText: text });
+
 const writeComment = async (page: Page, text: string) => {
   const composeBox = page.locator('main textarea.block-input-textarea:focus');
   await composeBox.waitFor();
@@ -61,8 +71,8 @@ test('"Add comment" starts a real first thread', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'first thread, first comment');
 
-  await expect(page.locator('main').getByText('1 comments', { exact: true })).toBeVisible();
-  await expect(page.locator('main').getByText('first thread, first comment', { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toBeVisible();
+  await expect(commentContent(page, 'first thread, first comment')).toBeVisible();
   // Only one thread exists yet - the "+ Start new thread" affordance
   // only appears once a real thread already does.
   await expect(page.locator('main').getByText('+ Start new thread', { exact: true })).toBeVisible();
@@ -75,17 +85,17 @@ test('"+ Start new thread" creates a real, independent second thread', async ({ 
   await page.locator('main').getByText('+ Start new thread', { exact: true }).click();
   await writeComment(page, 'thread two, comment one');
 
-  // Two separate "1 comments" disclosures - not one thread with two
+  // Two separate "1 comment" disclosures - not one thread with two
   // comments merged together.
-  await expect(page.locator('main').getByText('1 comments', { exact: true })).toHaveCount(2);
-  await expect(page.locator('main').getByText('thread one, comment one', { exact: true })).toBeVisible();
-  await expect(page.locator('main').getByText('thread two, comment one', { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(2);
+  await expect(commentContent(page, 'thread one, comment one')).toBeVisible();
+  await expect(commentContent(page, 'thread two, comment one')).toBeVisible();
 
   // Collapsing thread one leaves thread two's own comment still visible -
   // proves they're independently expandable, not one shared panel.
-  await page.locator('main').getByText('1 comments', { exact: true }).first().click();
-  await expect(page.locator('main').getByText('thread one, comment one', { exact: true })).not.toBeVisible();
-  await expect(page.locator('main').getByText('thread two, comment one', { exact: true })).toBeVisible();
+  await page.locator('main').getByText('1 comment', { exact: true }).first().click();
+  await expect(commentContent(page, 'thread one, comment one')).not.toBeVisible();
+  await expect(commentContent(page, 'thread two, comment one')).toBeVisible();
 });
 
 test('a second thread survives a page reload as a real, persisted, independent thread', async ({ page }) => {
@@ -110,5 +120,5 @@ test('a second thread survives a page reload as a real, persisted, independent t
   ]);
   await waitForPageNavigation(page, pageTitle);
 
-  await expect(page.locator('main').getByText('1 comments', { exact: true })).toHaveCount(2);
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(2);
 });

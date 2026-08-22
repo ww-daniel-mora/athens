@@ -111,14 +111,20 @@
             [:<>
              [:> SimpleAvatar {:name author :color "#fff" :size "xs"}]
              [:> Text {:fontWeight "bold"
-                       :fontSize   "sm"
-                       :noOfLines  0}
+                       :fontSize   "sm"}
               author]
              [:> Text {:fontSize "xs"
                        :color    "foreground.secondary"}
               human-timestamp]]])
 
          [:> CommentAnchor {:menu menu
+                            ;; Anchor.tsx hardcodes aria-label="Block
+                            ;; anchor" as its default; this override
+                            ;; (passed through CommentAnchor's boxProps
+                            ;; spread) is what makes this button announce
+                            ;; itself correctly as a comment's action
+                            ;; menu instead, not a block bullet.
+                            :aria-label "Comment actions"
                             :w 4
                             :mx 1
                             :mb "auto"
@@ -190,40 +196,63 @@
 
 
 (defn comments-disclosure
+  "Chakra layers a recipe's own resolved styles (including ghost's
+  built-in :_hover background) inside a CSS @layer; a bare :bg/:borderColor
+  passed as a literal prop lands unlayered and always wins regardless of
+  selector specificity - that's what was silently killing hover feedback
+  here. :_expanded is a real Chakra condition prop (maps to
+  &[aria-expanded=true]) that gets merged through the same layered
+  pipeline as :_hover, so the two now coexist correctly."
   [hide? num-comments last-comment]
-  [:> Button (merge
-               {:justifyContent "flex-start"
-                :color          "foreground.secondary"
-                :variant        "ghost"
-                :size           "xs"
-                :minHeight      7
-                :flex           "1 0 auto"
-                :bg             "background.upper"
-                :borderRadius "none"
-                :css {":after" {:content "''"
-                               :opacity (if @hide? 0 0)
-                               :position "absolute"
-                               :bottom 0
-                               :transition "inherit"
-                               :left 9
-                               :right 0
-                               :borderBottom "1px solid"
-                               :borderBottomColor "separator.divider"}
-                     ":hover:after" {:opacity 0}}
-                :onClick        #(reset! hide? (not @hide?))}
-               (when @hide?
-                 {:bg "transparent"
-                  :borderColor        "transparent"}))
+  [:> Button {:justifyContent "flex-start"
+              :alignItems     "flex-start"
+              :color          "foreground.secondary"
+              :variant        "ghost"
+              :size           "xs"
+              :minHeight      7
+              :flex           "1 0 auto"
+              :borderRadius   "none"
+              :aria-expanded  (not @hide?)
+              :_expanded      {:bg "background.upper"}
+              :css {;; Both keys need a leading `&` to be recognized as a
+                    ;; selector at all under Chakra v3's css prop (see
+                    ;; AllPagesTable.tsx's columnWidthCss) - without it
+                    ;; these silently generated no rules, on top of the
+                    ;; opacity itself being (if @hide? 0 0), i.e. always
+                    ;; 0 regardless of state, so this divider never
+                    ;; rendered in either state.
+                    "&::after" {:content "''"
+                                :opacity (if @hide? 0 1)
+                                :position "absolute"
+                                :bottom 0
+                                :transition "inherit"
+                                :left 9
+                                :right 0
+                                :borderBottom "1px solid"
+                                :borderBottomColor "separator.divider"}
+                    "&:hover::after" {:opacity 0}}
+              :onClick        #(reset! hide? (not @hide?))}
    ;; v3's Button has no leftIcon prop (v2-only) - a leading child achieves
    ;; the same look.
    (if @hide?
-     [:> ChevronRightIcon {:ml 1}]
-     [:> ChevronDownIcon {:ml 1}])
-   [:> HStack
-    [:> AvatarGroup [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]]
-    [:> Text (str num-comments " comments")]
-    [:> Text {:color "foreground.tertiary"}
-     (timeAgo (:time last-comment))]]])
+     [:> ChevronRightIcon {:ml 1 :mt "2px"}]
+     [:> ChevronDownIcon {:ml 1 :mt "2px"}])
+   [:> VStack {:align "flex-start" :gap 0 :flex "1" :minWidth 0}
+    [:> HStack
+     [:> AvatarGroup [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]]
+     [:> Text (str num-comments " comment" (when (not= num-comments 1) "s"))]
+     [:> Text {:color "foreground.tertiary"}
+      (timeAgo (:time last-comment))]]
+    ;; Collapsed threads used to be indistinguishable from each other -
+    ;; same avatar, same count, same timestamp. last-comment's :string was
+    ;; already being passed in and just never rendered.
+    (when last-comment
+      [:> Text {:fontSize   "xs"
+                :color      "foreground.tertiary"
+                :lineClamp  1
+                :maxWidth   "100%"
+                :textAlign  "left"}
+       (:string last-comment)])]])
 
 
 (defn inline-thread
@@ -273,12 +302,34 @@
                       :overflow "hidden"
                       :gap 0
                       :borderRadius "md"
-                      :align "stretch"}
-                     (when @hide?
+                      :align "stretch"
+                      ;; The bg/borderColor swap between expanded and
+                      ;; collapsed now animates instead of snapping -
+                      ;; ATHENS_DESIGN_LANGUAGE.md's motion principle
+                      ;; ("animate spatial or state continuity"), gated
+                      ;; correctly under reduced motion via Chakra's own
+                      ;; :_motionReduce condition prop rather than
+                      ;; pulling in framer-motion (nothing else in this
+                      ;; file uses it - useReducedMotion is the right
+                      ;; tool only where framer-motion is already in
+                      ;; play, e.g. TaskCreationField.tsx).
+                      :transitionProperty "common"
+                      :transitionTimingFunction "ease-in-out"
+                      :transitionDuration "fast"
+                      :_motionReduce {:transitionDuration "0s"}}
+                     (when (and @hide? (pos? num-comments))
                        {:bg "transparent"
                         :borderColor "separator.divider"}))
 
-         [comments-disclosure hide? num-comments last-comment]
+         ;; A pending/not-yet-real thread (num-comments zero, only
+         ;; possible for the brand-new-thread case - a real thread always
+         ;; has >=1 comment by construction, see :comment/write-comment)
+         ;; has no disclosure to show or hide - showing "0 comments" plus
+         ;; a nobody-avatar directly above the box you're about to type
+         ;; your first-ever comment into was dead chrome at the one
+         ;; moment it should be quietest.
+         (when (pos? num-comments)
+           [comments-disclosure hide? num-comments last-comment])
 
          (when-not @hide?
            [:> Box {:p 2}
@@ -341,6 +392,17 @@
               :variant  "ghost"
               :justifyContent "flex-start"
               :color    "foreground.secondary"
+              :my 2
+              :minHeight 7
+              ;; Matches a collapsed thread row's own border treatment -
+              ;; it used to sit borderless directly on the page while its
+              ;; sibling thread rows above it were bordered cards, making
+              ;; the two read as different kinds of thing rather than
+              ;; peers in one list.
+              :borderWidth "1px"
+              :borderStyle "solid"
+              :borderColor "separator.divider"
+              :borderRadius "md"
               ;; A fresh uid, generated here, client-side, rather than a
               ;; nil sentinel - see athens.views.comments.core's
               ;; :comment/show-editor docstring for why.

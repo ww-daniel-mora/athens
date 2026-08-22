@@ -77,7 +77,7 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
 
   return <Box
     ref={ref}
-    bg={isMenuOpen ? "interaction.surface.hover" : "undefined"}
+    bg={isMenuOpen ? "interaction.surface.hover" : undefined}
     borderRadius="sm"
     transitionProperty="colors"
     transitionDuration="fastest"
