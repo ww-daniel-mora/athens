@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.21](https://github.com/athensresearch/athens/compare/v2.1.0-beta.20...v2.1.0-beta.21) (2026-08-22)
+
+
+* **deploy:** bump live image to v2.1.0-beta.20 ([4cbae15](https://github.com/athensresearch/athens/commit/4cbae15610a9ef19da266e77c07ef1b6a9206b9a))
+
 ## [2.1.0-beta.20](https://github.com/athensresearch/athens/compare/v2.1.0-beta.19...v2.1.0-beta.20) (2026-08-22)
 
 
