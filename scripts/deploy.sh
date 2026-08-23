@@ -25,9 +25,17 @@
 # never gets silently reported as successful.
 #
 # What this deliberately does NOT do: push to any remote, touch fluree, or
-# amend/force anything. It makes two commits: the version bump itself
-# (package.json + CHANGELOG.md, via standard-version) and the
-# docker-compose.yml image bump, kept separate so each stays atomic.
+# amend/force anything. It makes exactly one commit, covering the version
+# bump (package.json + CHANGELOG.md) and the docker-compose.yml image bump
+# together - standard-version runs with --skip.commit --skip.tag so it only
+# writes the files, and this script commits + tags once at the end, after
+# the image has actually been built and deployed successfully. That
+# ordering is also a correctness fix, not just a cosmetic squash: the old
+# two-commit version committed and tagged the bump in step 1, before the
+# build/deploy even ran - a failure in steps 2-6 left a committed, tagged
+# version with no image ever built for it. Now a mid-pipeline failure just
+# leaves package.json/CHANGELOG.md as uncommitted working-tree changes,
+# which is the accurate state to be in.
 
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,8 +44,8 @@ cd "$REPO_ROOT"
 COMPOSE_FILE="docker-compose.yml"
 CONTAINER="athens-athens-1"
 
-echo "==> [1/7] Bumping version (npm run update)"
-npm run update
+echo "==> [1/7] Bumping version (npm run update, not committing/tagging yet)"
+npm run update -- --skip.commit --skip.tag
 VERSION="$(node -p "require('./package.json').version")"
 export ATHENS_VERSION="${VERSION}"
 TAG="v${VERSION}"
@@ -93,9 +101,10 @@ echo "==> Confirming /health-check"
 curl -sf localhost:3010/health-check > /dev/null
 echo "OK"
 
-echo "==> [7/7] Committing the compose bump"
-git add "${COMPOSE_FILE}"
-git commit -m "chore(deploy): bump live image to ${TAG}"
+echo "==> [7/7] Committing the version + compose bump together, tagging ${TAG}"
+git add package.json CHANGELOG.md "${COMPOSE_FILE}"
+git commit -m "$(printf '%s\n\nchore(deploy): bump live image to %s' "${TAG}" "${TAG}")"
+git tag "${TAG}"
 
 echo ""
 echo "Deployed and committed: ${IMAGE}"
