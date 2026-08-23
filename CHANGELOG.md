@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.31](https://github.com/athensresearch/athens/compare/v2.1.0-beta.30...v2.1.0-beta.31) (2026-08-23)
+
+
+### Features
+
+* **board:** delightful kanban cards via BlockTypeProtocol dispatch ([b6cea9b](https://github.com/athensresearch/athens/commit/b6cea9bff42cd5d97c289dc20ab76d31ee2a04dc))
+
+
+* **deploy:** bump live image to v2.1.0-beta.30 ([ac4ae84](https://github.com/athensresearch/athens/commit/ac4ae847410ce01fa5b878c93a5179dc8439d07c))
+
 ## [2.1.0-beta.30](https://github.com/athensresearch/athens/compare/v2.1.0-beta.29...v2.1.0-beta.30) (2026-08-23)
 
 
