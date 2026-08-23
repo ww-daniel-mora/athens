@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.29](https://github.com/athensresearch/athens/compare/v2.1.0-beta.28...v2.1.0-beta.29) (2026-08-23)
+
+
+### Features
+
+* **tracing:** wire up Telemere spans, targeted at troubleshooting Board ([cfcfdb5](https://github.com/athensresearch/athens/commit/cfcfdb519ed67a11025b303cbb1f7f3609d4ceea))
+
+
+* **deploy:** bump live image to v2.1.0-beta.28 ([8443e1e](https://github.com/athensresearch/athens/commit/8443e1ee5be395d82c9873bd7ac83afbbdf06481))
+
+
+### Documentation
+
+* note the :fail-resolve-forward-transact naming-mismatch bug for later ([87db7d6](https://github.com/athensresearch/athens/commit/87db7d6b3e4dc52e0cdb26183fbd1c34db7c1f37))
+
 ## [2.1.0-beta.28](https://github.com/athensresearch/athens/compare/v2.1.0-beta.27...v2.1.0-beta.28) (2026-08-23)
 
 
