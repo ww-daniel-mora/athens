@@ -22,6 +22,7 @@
     [athens.reactive :as reactive]
     [athens.types.query.shared :as shared]
     [clojure.string :refer []]
+    [re-frame.core :as rf]
     [reagent.core :as r]))
 
 
@@ -169,8 +170,17 @@
 
 
 (defn QueryTableV2
+  "Below md, narrower minimums than the desktop defaults - a 20em title
+  column plus four 9em property columns (56em/896px minimum, per
+  MOBILE_READINESS_ROADMAP.md's audit) left almost nothing visible
+  before overflowX (already present) kicked in. A layout decision, so
+  viewport width per doc/adr/0028-mobile-responsive-web.md's Rule 1 -
+  same treatment as athens.types.board.view/table-el."
   [{:keys [data columns] :as _props}]
-  (let [grid-template-cols "minmax(20em, 1fr) 9em 9em 9em 9em"]
+  (let [narrow? @(rf/subscribe [:viewport/narrow?])
+        grid-template-cols (if narrow?
+                             "minmax(8em, 1fr) 6em 6em 6em 6em"
+                             "minmax(20em, 1fr) 9em 9em 9em 9em")]
     [:> Flex {:flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
      [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
       (for [column columns]

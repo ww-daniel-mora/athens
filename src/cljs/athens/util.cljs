@@ -9,6 +9,7 @@
     [cognitect.transit :as tr]
     [com.rpl.specter :as s]
     [goog.dom :refer [getElement setProperties]]
+    [re-frame.core :as rf]
     [reagent.core :as r])
   (:require-macros
     [com.rpl.specter :refer [recursive-path]])
@@ -404,4 +405,38 @@
   k is coerced to string, v is read as json-verbose transit."
   [k]
   (tr/read (tr/reader :json-verbose) (.getItem js/localStorage (str k))))
+
+
+;; Narrow-viewport detection for CLJS call sites that can't reach a React
+;; hook (useBreakpointValue is TSX-only) - a layout decision (does a
+;; multi-column row have room), so viewport width is the correct signal
+;; per doc/adr/0028-mobile-responsive-web.md's Rule 1, matching Chakra's
+;; own `md` breakpoint (48em) so this agrees with every TSX call site
+;; already using useBreakpointValue({base: true, md: false}). Same
+;; matchMedia-listener-backed-sub shape as
+;; athens.madlibs.stepper/:madlibs.pointer/coarse? - see that namespace's
+;; own comment for why a sub, not a hook, is the CLJS-side equivalent.
+(defonce ^:private narrow-viewport-mql
+  (when (exists? js/window)
+    (.matchMedia js/window "(max-width: 47.9375em)")))
+
+
+(rf/reg-event-db
+  :viewport/set-narrow!
+  (fn [db [_ narrow?]]
+    (assoc db :viewport/narrow? narrow?)))
+
+
+(rf/reg-sub
+  :viewport/narrow?
+  (fn [db _]
+    (if (contains? db :viewport/narrow?)
+      (:viewport/narrow? db)
+      (boolean (some-> narrow-viewport-mql .-matches)))))
+
+
+(defonce narrow-viewport-listener
+  (when narrow-viewport-mql
+    (.addEventListener narrow-viewport-mql "change"
+      (fn [e] (rf/dispatch [:viewport/set-narrow! (.-matches e)])))))
 

@@ -7,18 +7,16 @@ import { baseConfig } from './playwright.config';
 // Playwright's built-in mobile device presets (hasTouch/isMobile/coarse
 // matchMedia set automatically - do not hand-roll viewport objects here).
 //
-// Pilot scope, deliberate: tasks.spec.ts and board.spec.ts only, not the
-// full e2e suite. Both specs are self-contained (each enables its own
-// instance flag in beforeEach, no shared seeded state) and are the
-// flagship Madlibs surfaces this device pass exists for. workers: 1 (see
-// playwright.config.ts's own comment on this machine's memory pressure)
-// means every additional device project or spec file here is a real
-// serial-runtime cost - expand this list only once this pilot has proven
-// itself, not preemptively.
+// Originally piloted against tasks.spec.ts/board.spec.ts only (the
+// flagship Madlibs surfaces) - expanded to the full test/e2e suite once
+// that pilot proved itself (2 real bugs found and fixed: the left/right
+// sidebar not collapsing below md, and AllPagesTable.tsx's fixed-column
+// overflow). workers: 1 (see playwright.config.ts's own comment on this
+// machine's memory pressure) means the full suite x 3 device projects is
+// a genuinely long serial run - expected, not a bug in the config.
 const config: PlaywrightTestConfig = {
   ...baseConfig,
   testDir: './test/e2e',
-  testMatch: ['tasks.spec.ts', 'board.spec.ts'],
   workers: 1,
   retries: process.env.CI ? 2 : 0,
   webServer: {

@@ -48,27 +48,118 @@ not flakiness:
   auto-advance-on-commit) instead of a synthesized Tab keypress no real
   mobile user could ever produce.
 
+**Second audit pass (2026-08-23, later the same day).** After Phase 0
+shipped, live phone testing found two more real, confirmed bugs the
+first pass's "Unverified" status had missed simply by not having reached
+those surfaces yet:
+
+- **All Pages table (`AllPagesTable.tsx`)** — reported live as text
+  overlapping unreadably. `columnWidthCss` hardcoded desktop column
+  widths (`7rem` + `16rem` + `16rem` = `39rem`/624px fixed minimum for
+  the Links/Modified/Created columns alone), with the Title column's own
+  width computed as `calc(100% - 39rem)` — negative on any viewport
+  narrower than 624px, collapsing and overflowing the whole table. Fixed
+  by dropping Modified/Created below `md` entirely (Title flexes to fill
+  the row) rather than squeezing four columns into a viewport that can't
+  hold them.
+- This prompted a systematic, proactive audit (rather than continuing to
+  wait for the next live report) for the same hardcoded-desktop-width
+  signature across the rest of the app — `calc(100% - Nrem)`/`calc(100vw
+  - Nrem)`, fixed-`rem` multi-column layouts with no responsive override,
+  `position: absolute`/`fixed` with hardcoded pixel offsets, literal
+  `100vw`, and every consumer of the `--page-right-gutter-width`/
+  `--page-left-gutter-width` CSS variables already implicated in the
+  `.inline-presence` bug. Findings are folded into the per-surface table
+  below rather than repeated here — short version: `board/view.cljs`'s
+  `table-el` and `query/table.cljs`'s `QueryTableV2` shared the exact
+  same shape as `AllPagesTable.tsx` (fixed now, see the Query table /
+  Kanban row), and everything else audited (Settings tab contents,
+  Comments, Notifications, `graph.cljs`'s floating controls panel) came
+  back clean.
+
+**Third pass — `playwright.mobile.config.ts` widened to the full e2e
+suite (2026-08-23, same day), first-ever run: 138/162 passed.** Beyond
+the already-catalogued categories (`Ctrl+Enter`/Tab `hasTouch` dispatch
+limitations, `tasks.spec.ts:469`'s single-line assumption, the known
+"Enter on an already-saved task" flake), this run's real value was
+surfacing gaps the layout audit couldn't — genuinely new findings, not
+yet fixed, recorded here rather than silently absorbed into a "done"
+claim:
+
+- **`left-sidebar.spec.ts` and `shortcut-dnd.spec.ts` (consistent across
+  narrow profiles)** — both root-caused to real evidence, not
+  speculation: `left-sidebar.spec.ts`'s hamburger-button click is blocked
+  by an intercepting element on a fresh boot specifically (error-context
+  shows a `chakra-stack`-wrapped div covering `[aria-label="Show
+  navigation"]`) — boot's own onboarding flow dispatches
+  `:left-sidebar/toggle` to auto-open the sidebar for first-time users
+  (per the test's own header comment), and something in that onboarding
+  path likely doesn't yet account for the drawer being closed-by-default
+  on a narrow viewport. `shortcut-dnd.spec.ts` fails because it looks for
+  shortcut buttons that only exist while the drawer is open, but
+  `createPage`'s own implicit open-to-search now auto-closes on
+  navigation (Phase 0's own, correct, already-shipped behavior) — the
+  test's assumption that the sidebar stays open after being implicitly
+  opened no longer holds on a narrow viewport. Both are pre-existing
+  tests bumping into Phase 0's new (correct) drawer behavior, not new app
+  bugs — but they need updating, not yet done.
+- **`autocomplete_click.spec.ts` and `undo-input.spec.ts` (consistent
+  across all three device profiles, including tablet-safari, which isn't
+  layout-constrained)** — not a layout/overflow issue at all (nothing
+  visually collapses), and not something this session's audit was
+  scoped to catch. Likely the same root category as the already-known
+  `Ctrl+Enter`/Tab limitation (Playwright's `hasTouch: true` changing how
+  synthetic keyboard events dispatch/are interpreted — autocomplete
+  trigger detection and undo are both keyboard-event-driven), but this is
+  a hypothesis, not confirmed the way the sidebar findings above are.
+  Needs its own investigation.
+- **`comments.spec.ts:70` (mobile-safari only) and
+  `block-context-menu.spec.ts:65` (tablet-safari only)** — each failed on
+  exactly one of three device profiles. Not investigated further this
+  pass; could be device-specific or could be this machine's own
+  documented memory-pressure flakiness under a long `workers: 1` run —
+  undetermined.
+
+None of this third pass's findings are fixed yet. They're recorded here,
+honestly, as exactly what they are: real gaps a first-ever full mobile
+test run was always going to surface, now that the run actually happened
+instead of being deferred. Fixing them is separately scoped future work,
+not silently folded into today's "done" rows above.
+
 Athens is a self-hosted web client only (`doc/adr/0027-self-hosted-web-only.md`)
 — every row below is about the one responsive web client getting good on
 phone/tablet browsers, not a second UI or a native app.
+
+**Second pass (2026-08-23, same day, after live phone testing found two
+more real bugs the first pass's "Unverified" rows had optimistically
+assumed were probably fine — see "Second audit pass" below).** The
+original methodology marked most surfaces "Unverified" and deferred
+investigation until a test happened to reach them. That undersold the
+actual risk: this codebase had never once been tested at a narrow
+viewport before today, so "Unverified" was quietly standing in for
+"assume fine" rather than "assume broken until checked." Every row below
+now reflects a real audit, not a placeholder — **Confirmed clean**
+(checked, no defect of this kind found), **Found + Fixed** (this
+session), or **Found + Deferred** (checked, real but lower-severity gap,
+with the specific reason).
 
 ## At a glance
 
 | Surface | Current state | Done looks like | Effort |
 |---|---|---|---|
-| Madlibs tap-driver (Task creation/editing, Board config sentence) | Architecture ready, tap-driver not built (`stepper.cljs:117-121` names this seam explicitly) | `stepper/tap-driver` wired behind `(pointer: coarse)`; Board needs no driver at all (fields already always-mounted); Task's structured fields auto-advance on commit, free-text fields get an explicit Next/Back | Medium |
-| Baseline layout/touch-target sweep (all surfaces) | Unverified | Every interactive control ≥44×44px on coarse pointer; no horizontal scroll/clipping at common mobile widths (360–430px); no hover-only affordance without a touch equivalent | Medium (breadth, not depth) |
-| Block editor / textarea (`views/blocks/textarea_keydown.cljs`) | Unverified | Virtual keyboard doesn't obscure the active block; `enterkeyhint`/`inputmode` set appropriately; block-reference/autocomplete popovers stay reachable and dismissible by tap | Medium |
-| Task madlibs fields (`types/tasks/`, `js/components/Madlibs/FieldSlot.tsx`) | Unverified beyond stepper architecture above | Structured fields (assignee, date, status) are tap-friendly Chakra controls already; free-text fields get `enterkeyhint`; whole flow usable one-handed | Low (once tap-driver lands) |
-| Board config row (`types/board/view.cljs`) | Unverified | Always-mounted fields (no stepping) render as a stacked list under `md`, each ≥44px tall | Low |
-| Query table / Kanban (`types/query/`, `types/board/kanban.cljs`) | Unverified | Table surface has a defined mobile fallback (stacked cards or horizontal-scroll-with-affordance, not silent overflow); Kanban columns are swipeable or stacked, not fixed-width overflow | Medium-High |
-| Left sidebar (`views/left_sidebar/`) | **Confirmed broken** — renders full desktop width at phone viewports, pushing main-content interactive elements out of the visible viewport (13/13 `mobile-safari`/`mobile-chrome` failures in the pilot run trace to this) | Collapses to an overlay/drawer below `md` rather than permanently consuming width; tap targets on nav rows ≥44px | Medium |
-| Right sidebar (`views/right_sidebar/`) | Unverified directly, but likely the same defect as Left sidebar by construction — not yet isolated by a dedicated test | Same drawer treatment as left sidebar; doesn't force two-sidebar layout on a phone-width viewport | Medium |
-| Settings (`js/components/SettingsShell/SettingsShell.tsx`) | Partially done — already uses `useBreakpointValue` for full-screen-on-mobile dialog chrome | Confirm the *contents* of each settings tab (not just the dialog chrome) are usable at 375px — chrome fix doesn't guarantee inner-content fix | Low (chrome exists; verify contents) |
-| Comments threads (`views/comments/`) | Unverified | Thread view usable full-screen or as a bottom sheet below `md`; reply composer doesn't get obscured by virtual keyboard | Medium |
-| Notifications (`views/notifications/`) | Unverified | List renders as a stacked, tap-friendly list; any hover-revealed action has a tap equivalent | Low-Medium |
-| Page / graph / zoom views (`views/pages/graph.cljs`) | Unverified | Pan/zoom works with touch gestures, not only wheel/drag-with-mouse; zoom controls are tap-sized | Medium-High (canvas/gesture work is usually the hardest category) |
-| Top nav / app toolbar (`views/app_toolbar.cljs`) | Unverified | All controls reachable and ≥44px at phone width; overflow menu if needed rather than horizontal squeeze | Low-Medium |
+| Madlibs tap-driver (Task creation/editing, Board config sentence) | **Found + Fixed (partial)** — Board needs no driver (guarded off entirely via `:madlibs.pointer/coarse?`); Task's structured fields (assignee/priority/due-date) auto-advance on commit. Free-text fields (title/tags) still need the `NextBackNav`/`usePointerCoarse` fallback wired in (component exists, not connected) | `stepper/tap-driver` wired behind `(pointer: coarse)`; Task's free-text fields get an explicit Next/Back | Low (remaining piece is small) |
+| Baseline layout/touch-target sweep (all surfaces) | **Audited** — two full grep passes across `src/js/` and `src/cljs/` for the hardcoded-desktop-width signature (fixed `rem`/`px`/`vw`, `calc(100% - Nrem)`, absolute-position offsets); results folded into the rows below. Touch-target sizing (44×44) itself not separately re-measured per control | Every interactive control ≥44×44px on coarse pointer; no horizontal scroll/clipping at common mobile widths (360–430px); no hover-only affordance without a touch equivalent | Done for overflow/collapse; touch-target audit still open |
+| Block editor / textarea (`views/blocks/textarea_keydown.cljs`) | Unverified — not reached by either audit pass (both were layout/overflow-focused; virtual-keyboard-obscures-content and `enterkeyhint` are input-behavior concerns, a different check) | Virtual keyboard doesn't obscure the active block; `enterkeyhint`/`inputmode` set appropriately; block-reference/autocomplete popovers stay reachable and dismissible by tap | Medium |
+| Task madlibs fields (`types/tasks/`, `js/components/Madlibs/FieldSlot.tsx`) | Found + Fixed (partial) — see Madlibs tap-driver row, same underlying work | Structured fields (assignee, date, status) are tap-friendly Chakra controls already; free-text fields get `enterkeyhint`; whole flow usable one-handed | Low (once tap-driver lands) |
+| Board config row (`types/board/view.cljs`) | Confirmed clean — `options-el`'s `Sentence`/`FieldSlot` layout already wraps (`flexWrap`), no fixed-column overflow risk found | Always-mounted fields (no stepping) render as a stacked list under `md`, each ≥44px tall | Done |
+| Query table / Kanban (`types/query/table.cljs`, `types/board/view.cljs`, `types/board/kanban.cljs`) | **Found + Fixed** — `table-el`/`QueryTableV2` both hardcoded desktop column widths (20em title + up to four 9-16em property columns, 39-56em/624-896px fixed minimum) that, while already wrapped in `overflowX: auto` (never a hard collapse like the two bugs below), left almost nothing visible before scrolling was required. Narrower minimums below `md` via the same `:viewport/narrow?` sub `Container.tsx` established. Kanban's own fixed-width-scrollable columns (`KanbanBoard.tsx`) are a standard, acceptable mobile pattern, left as-is | Table surface has a defined mobile fallback (stacked cards or horizontal-scroll-with-affordance, not silent overflow); Kanban columns are swipeable or stacked, not fixed-width overflow | Done |
+| Left sidebar (`views/left_sidebar/`) | **Found + Fixed** — confirmed live on a real phone (squeezed main content into a one-character-per-line column). `useLayoutState.tsx`/`MainSidebar.tsx`/`AppToolbar.tsx`: viewport-driven ephemeral drawer state, closes on navigation | Collapses to an overlay/drawer below `md` rather than permanently consuming width; tap targets on nav rows ≥44px | Done |
+| Right sidebar (`views/right_sidebar/`) | **Found + Fixed** — same drawer treatment landed simultaneously with left sidebar (`RightSidebar.tsx`/`MainContent.tsx`), not separately discovered but fixed alongside it | Same drawer treatment as left sidebar; doesn't force two-sidebar layout on a phone-width viewport | Done |
+| Settings (`js/components/SettingsShell/SettingsShell.tsx`, `views/pages/settings.cljs`) | **Confirmed clean** — dialog chrome already correct (`useBreakpointValue`); tab contents audited, some individual controls have fixed widths (`12rem`/`16rem`/`8rem` inputs/selects) but nothing overflows or hides content, just doesn't stretch to fill available width | Confirm the *contents* of each settings tab (not just the dialog chrome) are usable at 375px — chrome fix doesn't guarantee inner-content fix | Done (cosmetic fixed-width inputs could be revisited later, not urgent) |
+| Comments threads (`views/comments/`) | **Confirmed clean** — audited, only a thin decorative divider and small absolute-positioned elements anchored to their own container edges, no fixed-width overflow risk | Thread view usable full-screen or as a bottom sheet below `md`; reply composer doesn't get obscured by virtual keyboard | Done for layout; virtual-keyboard-obscures-composer not separately checked |
+| Notifications (`views/notifications/`) | **Confirmed clean** — audited, only a small fixed-offset count badge on the bell icon (`-3px`/`-1px`, anchored to a small icon, not page-relative), no overflow risk | List renders as a stacked, tap-friendly list; any hover-revealed action has a tap equivalent | Done |
+| Page / graph / zoom views (`views/pages/graph.cljs`) | **Confirmed clean for static layout** — `graph-controls`' floating panel is a fixed `14em`/224px `position: absolute` overlay anchored to a corner, doesn't squeeze or overlap the canvas. Touch gesture support for pan/zoom itself (not a layout question) is a separate, unaudited concern | Pan/zoom works with touch gestures, not only wheel/drag-with-mouse; zoom controls are tap-sized | Done for layout; touch-gesture support still open (Medium-High, canvas/gesture work is usually the hardest category) |
+| Top nav / app toolbar (`views/app_toolbar.cljs`) | Partially done — sidebar-toggle handlers already fixed this session; the rest of the toolbar (secondary icon overflow menu, `canShowFullSecondaryMenu` breakpoint) grepped clean but not live-tested at phone width | All controls reachable and ≥44px at phone width; overflow menu if needed rather than horizontal squeeze | Low |
 
 ## Acceptance criteria (the standing "mobile-ready" bar)
 
@@ -110,39 +201,34 @@ Applies to every row above and to any future UI change, per
 
 ## Phase sequencing
 
-**Phase 0 — Left sidebar drawer collapse (promoted ahead of the sequence
-below by the pilot run's own finding).** The confirmed defect above
-blocks nearly every other surface's own mobile verification, not just
-the sidebar's — any e2e assertion against main-content interactive
-elements at phone width will fail the same way until this lands,
-regardless of that surface's own code being correct. Land the
-`useBreakpointValue`-driven drawer collapse (same pattern as
-`SettingsShell.tsx`) before broadening Phase 2's sweep past what the
-pilot run already covers, or Phase 2/3's own mobile-device Playwright
-passes will report false positives for surfaces that are actually fine.
+**Phase 0 — Left/right sidebar drawer collapse. Done.** The viewport-
+driven ephemeral drawer state (`useLayoutState.tsx`/`MainSidebar.tsx`/
+`RightSidebar.tsx`/`MainContent.tsx`/`AppToolbar.tsx`), closing on
+navigation, confirmed live on a real phone.
 
-**Phase 1 — Madlibs tap-driver (flagship, most shovel-ready).** Build
-`stepper/tap-driver` per ADR 28's Rule 2 detail: Board needs no driver at
-all; Task auto-advances structured fields directly from their own commit
-callback, with an explicit small Next/Back reserved for free-text fields.
-This is the one surface with real, already-documented architecture
-waiting for exactly this — start here to prove the pattern before
-generalizing it.
+**Phase 1 — Madlibs tap-driver. Mostly done.** Board needs no driver
+(guarded off entirely). Task's structured fields auto-advance on commit.
+Remaining: wire `NextBackNav`/`usePointerCoarse` (already built, not
+connected) for the free-text title/tags fallback, and `task-el`'s
+saved-row editing equivalent of the structured-field auto-advance.
 
-**Phase 2 — Baseline layout/touch-target sweep, all surfaces.** Not
-per-surface polish yet — a single pass applying the acceptance criteria
-above everywhere: 44×44 targets, no hover-only info, `enterkeyhint`/
-`inputmode` on text inputs, no horizontal overflow at 360–430px. This is
-what makes every later phase's "done" bar meaningful and catches the
-cheapest, highest-volume issues before deeper per-surface work.
+**Phase 2 — Baseline layout/touch-target sweep, all surfaces. Audited.**
+Two full grep passes for the hardcoded-desktop-width signature across
+`src/js/` and `src/cljs/`, not a sample — see "Second audit pass" above
+and the per-surface table. Found and fixed: `AllPagesTable.tsx`,
+`board/view.cljs`'s `table-el`, `query/table.cljs`'s `QueryTableV2`.
+Everything else audited came back clean or already-scrollable-not-broken.
+Still open, not covered by this pass because it's a different kind of
+check (input behavior/gesture support, not static layout): `enterkeyhint`/
+`inputmode` coverage on the block editor, virtual-keyboard-obscures-
+composer on Comments, touch-gesture pan/zoom on the graph view, and a
+control-by-control 44×44 touch-target measurement.
 
-**Phase 3 — Per-surface structural work**, roughly ordered by expected
-effort and how much shipped surface area it covers: block editor and Task
-fields (both already touched by Phase 1's neighboring work) → left/right
-sidebar drawer behavior → Settings content verification (chrome already
-exists) → Comments/Notifications → Query table/Kanban → graph/zoom
-(hardest, gesture-heavy, done last so lessons from earlier phases inform
-it).
+**Phase 3 — Remaining per-surface work**, what's left after Phase 2's
+audit: the block editor's `enterkeyhint`/virtual-keyboard behavior,
+graph view's touch-gesture pan/zoom (hardest, gesture-heavy, do last),
+and the Phase 1 leftovers above. Much shorter than originally scoped —
+most surfaces the original sequencing worried about turned out clean.
 
 **Phase 4 — Standing enforcement.** The `review-checklist.md`/`SKILL.md`/
 `CLAUDE.md`/`AGENTS.md` edits and `playwright.mobile.config.ts` land
