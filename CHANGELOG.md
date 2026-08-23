@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.28](https://github.com/athensresearch/athens/compare/v2.1.0-beta.27...v2.1.0-beta.28) (2026-08-23)
+
+
+### Features
+
+* **telemetry:** unify client/backend logging via :event/id correlation ([9dfd915](https://github.com/athensresearch/athens/commit/9dfd915e8ec956da61bd1c4c1f20806ced88f723))
+
+
+* **deploy:** bump live image to v2.1.0-beta.27 ([dc5ac05](https://github.com/athensresearch/athens/commit/dc5ac056a0bf0abed53709feb9f2dda26d87f5c7))
+
 ## [2.1.0-beta.27](https://github.com/athensresearch/athens/compare/v2.1.0-beta.26...v2.1.0-beta.27) (2026-08-22)
 
 
