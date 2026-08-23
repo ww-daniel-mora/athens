@@ -1,13 +1,18 @@
 # Client telemetry stays self-hosted, never a third-party sink
 
-Sentry is already fully wired into the client (`core.cljs`'s `init-sentry`,
-spans throughout `events.cljs` via `interceptors/sentry-span`) but
-deliberately inert — `SENTRY_DSN` defaults to `""`, and the SDK no-ops when
-the DSN is empty. Turning it on, even pointed at a self-hosted
-Sentry-compatible instance (GlitchTip, self-hosted Sentry itself), was
-explicitly rejected: this app already runs as a single Docker container
-plus Fluree, and standing up a whole second service just to receive some
-client logs contradicts that design, not just the letter of "self-hosted."
+Sentry was fully wired into the client (`core.cljs`'s `init-sentry`, spans
+throughout `events.cljs` via `interceptors/sentry-span`) at the point this
+ADR was first written, but only ever deliberately inert — `SENTRY_DSN`
+defaulted to `""`, and the SDK no-ops when the DSN is empty. Turning it on,
+even pointed at a self-hosted Sentry-compatible instance (GlitchTip,
+self-hosted Sentry itself), was explicitly rejected: this app already runs
+as a single Docker container plus Fluree, and standing up a whole second
+service just to receive some client logs contradicts that design, not just
+the letter of "self-hosted." Once this telemetry system existed as the real
+replacement, the Sentry wiring itself was removed outright rather than left
+inert indefinitely — see
+[ADR-0007](./0007-event-id-as-correlation-id.md) for what replaced its
+transaction-tracking role.
 
 Instead, client-side warn/error events are forwarded to this app's own
 existing backend and land in the exact same place every other server log

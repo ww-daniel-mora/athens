@@ -117,6 +117,36 @@
             (is (re-find #"debug one" message) "breadcrumbs are included")))))))
 
 
+(deftest event-id-is-included-when-present-and-omitted-gracefully-when-absent
+  (testing "event-id is the first, most grep-friendly token in the formatted
+            line when the client sent one - see docs/adr/0007 - and its
+            absence (e.g. a raw window.onerror capture with no in-flight
+            op) doesn't break formatting"
+    (let [conn    (common-db/create-conn)
+          handler (test-handler conn)
+          logged  (atom [])
+          spy-logger  (reify log.impl/Logger
+                        (enabled? [_ _] true)
+                        (write! [_ level throwable message] (swap! logged conj [level throwable message])))
+          spy-factory (reify log.impl/LoggerFactory
+                        (name [_] "spy")
+                        (get-logger [_ _] spy-logger))]
+      (active-user! "telemetry-uid")
+      (binding [log/*logger-factory* spy-factory]
+        (let [with-id    (assoc-in valid-body [:entries 0 :event-id] "abc-123")
+              result     (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} with-id))
+              [_ _ msg]  (first @logged)]
+          (is (= 200 (:status result)))
+          (is (re-find #"^event-id=abc-123 actor=telemetry-uid" msg))))
+      (reset! logged [])
+      (binding [log/*logger-factory* spy-factory]
+        (let [result    (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} valid-body))
+              [_ _ msg] (first @logged)]
+          (is (= 200 (:status result)))
+          (is (re-find #"^event-id= actor=telemetry-uid" msg)
+              "no event-id in the request body - formats as blank, not nil/an exception"))))))
+
+
 (deftest oversized-payload-is-rejected
   (testing "malli coercion rejects a message beyond the configured bound -
             the actual protection against an unbounded payload, since this

@@ -4,7 +4,16 @@ Date: 2022-03-02
 
 ## Status
 
-Proposed
+Superseded by
+[docs/adr/0006](../../docs/adr/0006-self-hosted-only-client-telemetry.md) and
+[docs/adr/0007](../../docs/adr/0007-event-id-as-correlation-id.md). The
+Sentry integration this ADR proposed was implemented but never turned on in
+production (`SENTRY_DSN` always defaulted to empty), and was removed
+outright once self-hosted telemetry (ADR-0006) and an `:event/id`-based
+correlation id (ADR-0007) replaced the two things it was meant to provide:
+error/performance visibility and cross-boundary correlation, respectively —
+without standing up a second service, which contradicts this project's
+self-hosted design. Kept here as a historical record, not deleted.
 
 ## Context
 

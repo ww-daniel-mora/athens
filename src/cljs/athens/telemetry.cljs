@@ -11,6 +11,7 @@
   or tel/log! - otherwise a telemetry-send failure would re-enter the
   exact handler pipeline it just failed in."
   (:require
+    [athens.event-correlation :as event-correlation]
     [athens.router  :as router]
     [athens.util    :as util]
     [re-frame.core  :as rf]
@@ -63,6 +64,7 @@
    :app-version  (try (util/athens-version) (catch :default _ nil))
    :client-time  (.toISOString (js/Date.))
    :user-agent   (try js/navigator.userAgent (catch :default _ nil))
+   :event-id     (try (some-> (event-correlation/current) str) (catch :default _ nil))
    :breadcrumbs  @breadcrumbs})
 
 

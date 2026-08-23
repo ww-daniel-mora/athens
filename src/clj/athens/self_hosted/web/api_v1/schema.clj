@@ -334,6 +334,7 @@
    [:app-version {:optional true} [:maybe [:string {:max 100}]]]
    [:client-time {:optional true} [:maybe [:string {:max 64}]]]
    [:user-agent {:optional true} [:maybe [:string {:max 300}]]]
+   [:event-id {:optional true} [:maybe [:string {:max 100}]]]
    [:breadcrumbs {:optional true} [:vector {:max 30} [:string {:max 300}]]]])
 
 

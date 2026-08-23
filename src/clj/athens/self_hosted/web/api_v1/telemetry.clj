@@ -22,8 +22,13 @@
 
 
 (defn- format-entry
-  [actor {:keys [message route app-version client-time user-agent stack breadcrumbs]}]
-  (str "actor=" (:user/uid actor)
+  "event-id comes first - it's the token both this line and the backend's
+  own MDC-tagged log lines for the same op (see components/web.clj's
+  receive-handler) share, so a single `grep event-id=<id>` across the log
+  stream surfaces both sides of one operation."
+  [actor {:keys [message route app-version client-time user-agent stack breadcrumbs event-id]}]
+  (str "event-id=" event-id
+       " actor=" (:user/uid actor)
        " route=" route
        " app-version=" app-version
        " client-time=" client-time

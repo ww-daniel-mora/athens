@@ -22,7 +22,9 @@
     [ring.middleware.resource              :as ring.resource]
     [ring.middleware.session               :as ring.session]
     [ring.middleware.session.memory        :as ring.session.memory]
-    [ring.util.response                    :as ring.response]))
+    [ring.util.response                    :as ring.response])
+  (:import
+    (org.slf4j MDC)))
 
 
 ;; WebSocket handlers
@@ -89,40 +91,52 @@
     [channel msg]
     (let [username (clients/get-client-username channel)
           data     (common-events/deserialize msg)
-          errors   (common-events/validate-serialized-event msg)]
-      (cond
-        ;; TODO: we should be able to validate the serialized event without deserializing it, but
-        ;; we also need to build a rejected event to pass back to the client, and to do that we need
-        ;; the :event/id, which we only get after deserializing the event.
-        ;; I think this means that we should separate the :event/id from the payload itself.
-        errors
-        (do
-          (log/warn "username:" username "Invalid serialized event received, errors:" errors)
-          (clients/send! channel (common-events/build-event-rejected (:event/id data)
-                                                                     "Invalid serialized event"
-                                                                     errors)))
+          errors   (common-events/validate-serialized-event msg)
+          ;; Bound for the whole cond below, not just the :else branch's own
+          ;; log calls - every log/* call anywhere in this call tree
+          ;; (valid-event-handler, presence-handler, atomic-op-handler, the
+          ;; shared .cljc resolver) picks it up automatically via SLF4J MDC
+          ;; and src/clj/logback.xml's %X{event-id} pattern token, without
+          ;; each call site needing to pass it explicitly. See
+          ;; docs/adr/0007-event-id-as-correlation-id.md.
+          event-id (:event/id data)]
+      (when event-id (MDC/put "event-id" (str event-id)))
+      (try
+        (cond
+          ;; TODO: we should be able to validate the serialized event without deserializing it, but
+          ;; we also need to build a rejected event to pass back to the client, and to do that we need
+          ;; the :event/id, which we only get after deserializing the event.
+          ;; I think this means that we should separate the :event/id from the payload itself.
+          errors
+          (do
+            (log/warn "username:" username "Invalid serialized event received, errors:" errors)
+            (clients/send! channel (common-events/build-event-rejected (:event/id data)
+                                                                       "Invalid serialized event"
+                                                                       errors)))
 
-        (not (schema/valid-event? data))
-        (let [explanation (schema/explain-event data)]
-          (log/warn "username:" username "Invalid event received, explanation:" explanation)
-          (clients/send! channel (common-events/build-event-rejected (:event/id data)
-                                                                     (str "Invalid event: " (pr-str data))
-                                                                     explanation)))
+          (not (schema/valid-event? data))
+          (let [explanation (schema/explain-event data)]
+            (log/warn "username:" username "Invalid event received, explanation:" explanation)
+            (clients/send! channel (common-events/build-event-rejected (:event/id data)
+                                                                       (str "Invalid event: " (pr-str data))
+                                                                       explanation)))
 
-        :else
-        (let [{:event/keys [id type]} data]
-          (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
-          (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
-          (let [{:event/keys [status]
-                 :as         result} (valid-event-handler datascript fluree config secure-store channel username http-session data)]
-            (log/debug "username:" username ", event-id:" id ", processed with status:" status)
-            ;; forward to everyone if accepted
-            (when (and (= :accepted status)
-                       (contains? forwardable-events type))
-              (log/debug "Forwarding accepted event, event-id:" (pr-str id))
-              (clients/broadcast! data))
-            ;; acknowledge
-            (clients/send! channel result)))))))
+          :else
+          (let [{:event/keys [id type]} data]
+            (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
+            (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
+            (let [{:event/keys [status]
+                   :as         result} (valid-event-handler datascript fluree config secure-store channel username http-session data)]
+              (log/debug "username:" username ", event-id:" id ", processed with status:" status)
+              ;; forward to everyone if accepted
+              (when (and (= :accepted status)
+                         (contains? forwardable-events type))
+                (log/debug "Forwarding accepted event, event-id:" (pr-str id))
+                (clients/broadcast! data))
+              ;; acknowledge
+              (clients/send! channel result))))
+        (finally
+          (when event-id (MDC/remove "event-id")))))))
 
 
 (defn- make-websocket-handler

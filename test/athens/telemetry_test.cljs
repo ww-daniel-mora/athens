@@ -1,5 +1,6 @@
 (ns athens.telemetry-test
   (:require
+    [athens.event-correlation :as event-correlation]
     [athens.telemetry :as telemetry]
     [cljs.test         :refer-macros [deftest is testing use-fixtures]]))
 
@@ -7,7 +8,8 @@
 (defn- reset-state!
   []
   (reset! telemetry/breadcrumbs [])
-  (reset! telemetry/pending []))
+  (reset! telemetry/pending [])
+  (reset! event-correlation/in-flight []))
 
 
 (use-fixtures :each {:before reset-state! :after reset-state!})
@@ -63,3 +65,17 @@
     (telemetry/breadcrumb-handler {:level :debug :msg_ (delay "context line")})
     (telemetry/http-telemetry-handler {:level :error :msg_ (delay "boom")})
     (is (= ["debug: context line"] (:breadcrumbs (first @telemetry/pending))))))
+
+
+(deftest http-handler-entry-includes-in-flight-event-id-test
+  (testing "an entry captures (event-correlation/current) at build time, so a
+            warn/error fired while an :op/atomic is in flight can be
+            correlated with the backend's own MDC-tagged log lines for the
+            same event-id - see docs/adr/0007"
+    (event-correlation/track! "event-1")
+    (telemetry/http-telemetry-handler {:level :error :msg_ (delay "boom")})
+    (is (= "event-1" (:event-id (last @telemetry/pending))))
+    (event-correlation/untrack! "event-1"))
+  (testing "no event in flight - :event-id is absent, not an exception"
+    (telemetry/http-telemetry-handler {:level :error :msg_ (delay "boom")})
+    (is (nil? (:event-id (last @telemetry/pending))))))

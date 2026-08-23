@@ -12,6 +12,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.dates                         :as dates]
     [athens.db                            :as db]
+    [athens.event-correlation             :as event-correlation]
     [athens.events.remote                 :as events-remote]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
@@ -433,6 +434,7 @@
           event       (if presence-id
                         (common-events/add-presence event presence-id)
                         event)]
+      (event-correlation/track! (:event/id event))
       (log/debug ":resolve-transact-forward event:" (pr-str event)
                  "valid?" (pr-str valid?)
                  "undo?" (pr-str undo?))
@@ -443,6 +445,7 @@
                               (me/humanize))]
           (log/warn "Not sending invalid event. Error:" (with-out-str (pp/pprint explanation))
                     "\nInvalid event was:" (with-out-str (pp/pprint event)))
+          (event-correlation/untrack! (:event/id event))
           {:fx [[:dispatch [:fail-resolve-forward-transact event]]]})
 
 
@@ -461,6 +464,7 @@
                            undo/reset-redo
                            (undo/push-undo (:event/id event) [dsdb event])))]
 
+            (event-correlation/untrack! (:event/id event))
             ;; Wrap it up.
             (merge
               {:db db''
@@ -473,6 +477,7 @@
 
           ;; Bork bork, still need to clean up.
           (catch :default e
+            (event-correlation/untrack! (:event/id event))
             (log/error ":resolve-transact-forward failed with event " event " with error " e)
             {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}))))))
 
