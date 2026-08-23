@@ -64,7 +64,16 @@ export const QueryRadioMenu = (props) => {
             gridArea="main"
           >
             <Text>{heading}</Text>
-            <Text fontWeight="normal" color="foreground.secondary">{value}</Text>
+            {/* A genuinely empty child collapses this line's height instead
+                of reserving it (confirmed live: Board's Group By button,
+                whose value defaults to unset, renders one line shorter
+                than its siblings in the same ButtonGroup). A non-breaking
+                space keeps every button in the row the same height
+                regardless of whether a value is picked yet, without
+                putting judgment-call placeholder wording ("None"?
+                "Not set"?) in a component several different headings
+                share. */}
+            <Text fontWeight="normal" color="foreground.secondary">{value || ' '}</Text>
           </VStack>
           <ChevronDownIcon gridArea="icon" />
         </Button>
