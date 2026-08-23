@@ -2,23 +2,32 @@ import * as React from 'react';
 import { useToken } from '@chakra-ui/react';
 import { motion, useReducedMotion } from 'framer-motion';
 
-export interface TaskCreationFieldProps {
-  // Whether this is the currently-active step in the /task madlibs
+export interface FieldSlotProps {
+  // Whether this is the currently-active step in a mad-libs tab-through
   // sequence - draws the dashed "you are here" outline agreed on in the
-  // task-madlibs mockup.
+  // task-madlibs mockup (the pattern this component was originally built
+  // for, before being generalized to any mad-libs consumer).
   active?: boolean;
-  // Only the Title step needs a deliberate width band (wide enough to type
-  // a real title, capped so it doesn't run the whole row) - every other
-  // step sizes itself off its own control (select/input/date picker).
+  // Only a title-shaped field needs a deliberate width band (wide enough
+  // to type real content, capped so it doesn't run the whole row) - every
+  // other step sizes itself off its own control (select/input/date
+  // picker/combobox).
   wide?: boolean;
   id?: string;
   children?: React.ReactNode;
 }
 
-// Ported out of athens.types.tasks.view/animated-field (ClojureScript),
-// and rewritten a second time from a first TSX attempt that still used
-// Chakra style props/`css={{}}` on a Box - confirmed live neither worked:
-// the element's generated class only ever picked up `flex`/`cursor`, never
+// Originally athens.types.tasks.view/animated-field's TSX half (this file
+// was named TaskCreationField.tsx), generalized and moved here once a
+// second mad-libs consumer (Board's config sentence) confirmed it needed
+// the exact same field-slot treatment with zero Task-specific behavior -
+// it never had any to begin with (active/wide/children only). Relocation
+// only; the implementation below (including its own hard-won history) is
+// unchanged.
+//
+// Rewritten a second time from a first TSX attempt that still used Chakra
+// style props/`css={{}}` on a Box - confirmed live neither worked: the
+// element's generated class only ever picked up `flex`/`cursor`, never
 // minWidth/maxWidth/outline/outlineColor/outlineOffset/borderRadius/bg,
 // regardless of which of Chakra's three style APIs supplied them. Chakra's
 // token names (`"brand"`, `"interaction.surface"`, `"sm"`) also don't
@@ -55,7 +64,7 @@ export interface TaskCreationFieldProps {
 // size), so it can never escape past an ancestor that already contains the
 // box. Switched outline -> border; kept a matching-width transparent
 // border when inactive so toggling active doesn't shift layout.
-export const TaskCreationField = (props: TaskCreationFieldProps) => {
+export const FieldSlot = (props: FieldSlotProps) => {
   const { active, wide, id, children } = props;
   const reduceMotion = useReducedMotion();
   const [brand] = useToken('colors', ['brand']);
@@ -79,12 +88,12 @@ export const TaskCreationField = (props: TaskCreationFieldProps) => {
         style={{
           width: '100%',
           boxSizing: 'border-box',
-          // Only the title (wide) renders its own bare textarea with no
-          // padding of its own - give it real breathing room so the active
-          // treatment reads as a considered input, not a hairline drawn
-          // tight around the text. The other steps wrap an already-padded
-          // Chakra control (select/date-picker/etc) - adding more here
-          // would just double it up.
+          // Only a wide (title-shaped) field renders its own bare textarea
+          // with no padding of its own - give it real breathing room so
+          // the active treatment reads as a considered input, not a
+          // hairline drawn tight around the text. Other steps wrap an
+          // already-padded Chakra control (select/date-picker/combobox/
+          // etc) - adding more here would just double it up.
           padding: wide ? '3px 8px' : '0',
           lineHeight: wide ? lineHeightModerate : 'normal',
           cursor: wide ? 'text' : 'default',

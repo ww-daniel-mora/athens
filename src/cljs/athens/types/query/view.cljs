@@ -5,7 +5,6 @@
     ["@chakra-ui/react" :refer [Box,
                                 ButtonGroup
                                 VStack]]
-    [athens.common-events.graph.ops :as graph-ops]
     [athens.db :as db]
     [athens.reactive :as reactive]
     [athens.types.core :as types]
@@ -84,10 +83,7 @@
    "athens/query/properties/order"  nil})
 
 
-(defn get*
-  [hm ks]
-  (->> (map #(str "athens/query/" %) ks)
-       (map #(get hm %))))
+(def get* (shared/property-getter "athens/query/"))
 
 
 (defn get-schema
@@ -132,10 +128,7 @@
 
 (defn update-query-property
   [uid key new-value]
-  (let [namespaced-key (str "athens/query/" key)]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-save-op db prop-uid new-value)])])))
+  (shared/update-namespaced-property "athens/query/" uid key new-value))
 
 
 #_(defn toggle-hidden-property

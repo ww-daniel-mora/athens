@@ -36,7 +36,7 @@
     ;; `:as (.-div motion)` - see its own docstring for why: mixing a
     ;; Chakra-styled element with framer-motion on the same node is a
     ;; documented-broken combination (chakra-ui/chakra-ui#7062), the same
-    ;; root cause behind TaskCreationField.tsx's outline bug.
+    ;; root cause behind FieldSlot.tsx's outline bug.
     [:> AnimatedTaskRow {}
      [:> TaskSurface
       {:density "compact"

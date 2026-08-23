@@ -3,11 +3,11 @@
   (:require
     ["/components/Block/BlockFormInput"         :refer [BlockFormInput]]
     ["/components/Block/Taskbox"                :refer [Taskbox]]
-    ["/components/Block/TaskCreationField"      :refer [TaskCreationField]]
     ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
     ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
     ["/components/Block/TaskSurface"            :refer [TaskSurface]]
     ["/components/Block/TaskTagsInput"          :refer [TaskTagsInput]]
+    ["/components/Madlibs/FieldSlot"            :refer [FieldSlot]]
     ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
     ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
     ["/components/ModalInput/ModalInputTrigger" :refer [ModalInputTrigger]]
@@ -22,6 +22,7 @@
     [athens.common-events.graph.ops             :as graph-ops]
     [athens.common.utils                        :as common.utils]
     [athens.db                                  :as db]
+    [athens.madlibs.stepper                     :as stepper]
     [athens.parse-renderer                      :as parser]
     [athens.reactive                            :as reactive]
     [athens.router                              :as router]
@@ -230,14 +231,14 @@
   "Each newly-revealed step fades and slides in rather than just popping
   into place, and the active step gets the dashed-outline treatment agreed
   on in the task-madlibs mockup. The actual CSS lives in
-  TaskCreationField.tsx, not here - confirmed live that Chakra style props
+  Madlibs/FieldSlot.tsx, not here - confirmed live that Chakra style props
   merged together at runtime from a CLJS map (as this used to do directly
   on a Box) never became real CSS at all, even on an already-working
   motion.div-as-Chakra-component pattern (see sidebar-task-el's rows) -
   only literal, per-instance JSX props on a real component reliably
   resolve to CSS in this codebase."
   [{:keys [id wide?]} active? child]
-  [:> TaskCreationField {:id id :active active? :wide wide?}
+  [:> FieldSlot {:id id :active active? :wide wide?}
    child])
 
 
@@ -354,7 +355,7 @@
 (defn- task-creating-el
   [_this block-data _callbacks]
   (let [block-uid (:block/uid block-data)
-        step-idx  (r/atom 0)]
+        flow-id   [:madlibs.flow/task-create block-uid]]
     (r/create-class
       {:display-name "task-creating-el"
 
@@ -362,6 +363,16 @@
        (fn [_this _block-data callbacks]
          (let [mode          @(rf/subscribe [:tasks.creation/mode block-uid])
                creation-steps (creation-steps-for-mode mode)
+               ;; Title isn't tracked by the generic stepper at all - it's
+               ;; always live via inline-task-title's own :tab-handler/
+               ;; :esc-handler hooks, the same as task-el's saved-row
+               ;; editing below. metadata-steps is what actually gets
+               ;; passed to athens.madlibs.stepper as :steps - empty for
+               ;; :minimal mode (/todo), where Tab on the title finishes
+               ;; immediately instead of entering a (nonexistent) first
+               ;; metadata field.
+               metadata-steps (vec (rest creation-steps))
+               metadata-step-idx @(rf/subscribe [:madlibs.step/current flow-id])
                props        (-> [:block/uid block-uid] reactive/get-reactive-block-document :block/properties)
                title-uid    (or (-> props (get ":task/title") :block/uid)
                                 @(rf/subscribe [:tasks.creation/title-uid block-uid]))
@@ -376,44 +387,14 @@
                                         (common-db/strip-markup "[[" "]]")
                                         shared/format-due-date-for-display)
                tags             (shared/find-task-tags block-uid)
-               clear-creation-state!  #(rf/dispatch [:tasks.creation/finish! block-uid])
-               finish-creation-state! #(rf/dispatch [:tasks.creation/finish! block-uid title-uid])
-               submit-title!          (fn [value]
-                                        (rf/dispatch
-                                          [:graph/update-in [:block/uid block-uid] [":task/title"]
-                                           (fn [db uid]
-                                             [(graph-ops/build-block-save-op db uid value)])
-                                           {:on-success [[:tasks.creation/finish! block-uid title-uid]]}]))
-               ;; Enter/Tab-to-finish should leave the cursor somewhere
-               ;; real once the row collapses, the same as Enter on any
-               ;; other block does - re-dispatching :editing/uid re-mounts
-               ;; the now-collapsed title's own block-editor instance in
-               ;; edit mode (same mechanism as focus-step!'s step
-               ;; navigation) and fires :editing/focus's retrying focus
-               ;; effect. Without this, a second Enter right after
-               ;; submitting had nothing focused to act on, so
-               ;; inline-task-title's create-sibling-after-task! path -
-               ;; already correct for an *existing* saved task - never got
-               ;; a chance to fire. Not used by cancel! below: cancelling
-               ;; deletes title-uid along with every other :task/*
-               ;; property, so focusing it here would just retry against a
-               ;; node that will never mount.
-               finish!      finish-creation-state!
-               cancel!      #(do (handlers/cancel-task-creation! block-uid) (clear-creation-state!))
-               advance!     (fn []
-                              (if (< @step-idx (dec (count creation-steps)))
-                                (do (swap! step-idx inc)
-                                    (r/after-render #(focus-step! block-uid (nth creation-steps @step-idx))))
-                                (finish!)))
-               ;; Symmetric with advance! - steps back to the previous field
-               ;; instead of forward, matching every other Tab-sequenced form
-               ;; on the web. No-op at step 0 (title): there's nothing before
-               ;; it to go back to, same as advance! has nowhere to go from
-               ;; the last step but finish!.
-               retreat!     (fn []
-                              (when (pos? @step-idx)
-                                (swap! step-idx dec)
-                                (r/after-render #(focus-step! block-uid (nth creation-steps @step-idx)))))
+               on-finish [[:tasks.creation/finish! block-uid title-uid]]
+               on-cancel [[:tasks.creation/cancel! block-uid]]
+               submit-title!    (fn [value]
+                                  (rf/dispatch
+                                    [:graph/update-in [:block/uid block-uid] [":task/title"]
+                                     (fn [db uid]
+                                       [(graph-ops/build-block-save-op db uid value)])
+                                     {:on-success on-finish}]))
                ;; Blurring the currently-focused field first triggers each
                ;; field's own existing blur-driven save/commit (Title and
                ;; Tags both already save on blur; the rest already dispatch
@@ -434,32 +415,23 @@
                ;; :esc-handler hooks (handle-escape in textarea_keydown.cljs
                ;; already supports an :esc-handler override, the same
                ;; extension point :tab-handler/:cmd-enter-handler use), the
-               ;; rest via a plain bubble-phase onKeyDown on the :metadata
-               ;; HStack. This mirrors that split exactly.
+               ;; rest via athens.madlibs.stepper/keyboard-driver on the
+               ;; :metadata HStack. This mirrors that split exactly.
                title-tab-handler (fn [_uid _embed-id d-key-down]
                                    (blur-current!)
-                                   (if (:shift d-key-down)
-                                     (retreat!) ;; no-op at step 0, same as every other step's Shift+Tab-at-first-step
-                                     (advance!)))
-               title-esc-handler (fn [_e _uid] (cancel!))
-               on-metadata-key-down
-               (fn [e]
-                 (case (.-key e)
-                   ;; The browser reports Shift+Tab as key "Tab" too (only
-                   ;; .shiftKey distinguishes it) - confirmed live this was
-                   ;; silently falling into the same advance! branch as a
-                   ;; plain Tab, so Shift+Tab moved forward instead of back.
-                   "Tab"     (do (.preventDefault e) (.stopPropagation e) (blur-current!)
-                                 (if (.-shiftKey e) (retreat!) (advance!)))
-                   "Enter"   (do (.preventDefault e) (.stopPropagation e) (blur-current!) (finish!))
-                   "Escape"  (do (.preventDefault e) (.stopPropagation e) (cancel!))
-                   nil))]
+                                   (when-not (:shift d-key-down) ;; no-op retreating from title - nothing before it
+                                     (if (seq metadata-steps)
+                                       (do (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
+                                           (r/after-render #(focus-step! block-uid (first metadata-steps))))
+                                       ;; :minimal mode (/todo) - no metadata steps to enter at all.
+                                       (doseq [ev on-finish] (rf/dispatch ev)))))
+               title-esc-handler (fn [_e _uid] (doseq [ev on-cancel] (rf/dispatch ev)))]
            [:> TaskSurface
             {:creating true
              :status (r/as-element [task-status-view-v2 block-uid status-uid])
              :title (r/as-element
                       [animated-field {:wide? true}
-                       (= @step-idx 0)
+                       (nil? metadata-step-idx)
                        [inline-task-title/inline-task-title
                         (assoc callbacks
                           :submit-fn submit-title!
@@ -467,7 +439,7 @@
                           :tab-handler title-tab-handler
                           :esc-handler title-esc-handler)
                         block-uid title-uid ":task/title" "Title" true false]])
-             ;; Once step-idx has moved past a field, it collapses to a
+             ;; Once a field's index has been passed, it collapses to a
              ;; compact pill (field-pill/*-pill above) instead of staying
              ;; at full size - matching task-madlibs-mockup.html, where
              ;; every committed field in the row is a small pill, not a
@@ -476,31 +448,39 @@
              ;; shows one, only its illustrative step-by-step scaffolding
              ;; does.
              :metadata
-             (when (>= @step-idx 1)
+             (when metadata-step-idx
                (r/as-element
                  [:> HStack {:gap 1.5
                              :align "center"
                              :flexWrap "wrap"
-                             :onKeyDown on-metadata-key-down}
+                             :onKeyDown (stepper/keyboard-driver
+                                          {:flow-id flow-id
+                                           :steps metadata-steps
+                                           :on-finish on-finish
+                                           :on-cancel on-cancel
+                                           :on-step-change
+                                           (fn []
+                                             (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                                               (focus-step! block-uid (nth metadata-steps idx))))})}
                   [:> AnimatePresence {:initial false}
                    ^{:key "assignee"}
-                   (if (> @step-idx 1)
+                   (if (> metadata-step-idx 0)
                      [assignee-pill assignee-label]
                      [animated-field {:id (step-wrapper-id block-uid :assignee)} true
                       [task-assignee-view block-uid assignee-uid :show-label? false]])
-                   (when (>= @step-idx 2)
+                   (when (>= metadata-step-idx 1)
                      ^{:key "tags"}
-                     (if (> @step-idx 2)
+                     (if (> metadata-step-idx 1)
                        [tags-pill tags]
                        [animated-field {:id (step-wrapper-id block-uid :tags)} true
                         [task-tags-view block-uid :show-label? false]]))
-                   (when (>= @step-idx 3)
+                   (when (>= metadata-step-idx 2)
                      ^{:key "due-date"}
-                     (if (> @step-idx 3)
+                     (if (> metadata-step-idx 2)
                        [due-date-pill due-date-display]
                        [animated-field {:id (step-wrapper-id block-uid :due-date)} true
                         [task-due-date-view block-uid due-date-uid :show-label? false]]))
-                   (when (>= @step-idx 4)
+                   (when (>= metadata-step-idx 3)
                      ^{:key "priority"}
                      [animated-field {:id (step-wrapper-id block-uid :priority)} true
                       [task-priority-view block-uid priority-uid :show-label? false]])]]))}]))})))
@@ -508,7 +488,8 @@
 
 (defn task-el
   [_this block-data _callbacks _is-ref?]
-  (let [block-uid (:block/uid block-data)]
+  (let [block-uid (:block/uid block-data)
+        flow-id   [:madlibs.flow/task-edit block-uid]]
     (fn [this block-data callbacks]
       (if @(rf/subscribe [:tasks.creation/creating? block-uid])
         [task-creating-el this block-data callbacks]
@@ -531,8 +512,13 @@
                                       shared/format-due-date-for-display)
               tags           (shared/find-task-tags block-uid)
               tasks-enabled? (:tasks @(rf/subscribe [:feature-flags]))
-              edit-step-idx  @(rf/subscribe [:tasks.editing/step block-uid])
-              editor-open?   (some? edit-step-idx)
+              ;; Only the metadata rail is tracked by the generic stepper -
+              ;; same title/metadata split as task-creating-el above (see
+              ;; its own comment on why): metadata-steps never includes
+              ;; :title, so idx 0 here is :assignee, not :title.
+              metadata-steps [:assignee :tags :due-date :priority]
+              metadata-step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+              editor-open?   (some? metadata-step-idx)
               metadata?      (and tasks-enabled?
                                   (or editor-open?
                                       (not (str/blank? assignee-label))
@@ -541,38 +527,33 @@
                                       priority))
               focus-title?   @(rf/subscribe [:tasks.creation/pending-focus? block-uid title-uid])
               blur-current!  #(some-> js/document.activeElement .blur)
-              open-step!     (fn [idx]
-                               (rf/dispatch-sync [:tasks.editing/set-step! block-uid idx])
-                               (r/after-render
-                                 #(focus-saved-step! block-uid (nth full-creation-steps idx))))
+              on-finish [[:down block-uid 0]]
+              ;; Enter always returns to the collapsed row with the title
+              ;; refocused - unlike Tab past the last field (on-finish
+              ;; above), which navigates away instead. This asymmetry is
+              ;; exactly why keyboard-driver takes a separate :on-enter.
+              on-enter  [[:tasks.editing/refocus-title! block-uid]]
+              ;; Escape, or Shift+Tab back past the first field, both mean
+              ;; "stop editing metadata", same target as :on-enter.
+              on-cancel [[:tasks.editing/refocus-title! block-uid]]
+              ;; A field committing a value directly (picking an assignee,
+              ;; picking a priority) also closes the editor - same
+              ;; destination as Enter, but reached imperatively from the
+              ;; picker's own :onCommit rather than a keydown.
               finish-editing! (fn []
-                                (rf/dispatch-sync [:tasks.editing/set-step! block-uid nil])
-                                (r/after-render #(focus-saved-step! block-uid :title)))
-              advance!       (fn []
-                               (if (< edit-step-idx (dec (count full-creation-steps)))
-                                 (open-step! (inc edit-step-idx))
-                                 (do
-                                   (rf/dispatch-sync [:tasks.editing/set-step! block-uid nil])
-                                   (rf/dispatch [:down block-uid 0]))))
-              retreat!       (fn []
-                               (if (> edit-step-idx 1)
-                                 (open-step! (dec edit-step-idx))
-                                 (finish-editing!)))
+                                 (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
+                                 (rf/dispatch [:tasks.editing/refocus-title! block-uid]))
               on-property-key-down
-              (fn [e]
-                (case (.-key e)
-                  "Tab" (do (.preventDefault e)
-                            (.stopPropagation e)
-                            (blur-current!)
-                            (if (.-shiftKey e) (retreat!) (advance!)))
-                  "Enter" (do (.preventDefault e)
-                              (.stopPropagation e)
-                              (blur-current!)
-                              (finish-editing!))
-                  "Escape" (do (.preventDefault e)
-                               (.stopPropagation e)
-                               (finish-editing!))
-                  nil))
+              (stepper/keyboard-driver
+                {:flow-id flow-id
+                 :steps metadata-steps
+                 :on-finish on-finish
+                 :on-cancel on-cancel
+                 :on-enter on-enter
+                 :on-step-change
+                 (fn []
+                   (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                     (focus-saved-step! block-uid (nth metadata-steps idx))))})
               title-callbacks
               (cond-> (assoc callbacks
                         :tab-handler
@@ -581,7 +562,9 @@
                             (do
                               (blur-current!)
                               (rf/dispatch [:up block-uid :end]))
-                            (open-step! 1))))
+                            (do
+                              (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
+                              (r/after-render #(focus-saved-step! block-uid (first metadata-steps)))))))
                 focus-title?
                 (assoc :auto-focus? true
                        :on-focus #(rf/dispatch-sync [:tasks.creation/focus-complete! block-uid title-uid])))]
@@ -601,23 +584,23 @@
                             :align "center"
                             :flexWrap "wrap"
                             :onKeyDown on-property-key-down}
-                 (if (= edit-step-idx 1)
+                 (if (= metadata-step-idx 0)
                    [animated-field {:id (saved-step-wrapper-id block-uid :assignee)} true
                     [task-assignee-view block-uid assignee-uid
                      :show-label? false :on-commit! finish-editing!]]
                    (when-not (str/blank? assignee-label)
                      [assignee-pill assignee-label]))
-                 (if (= edit-step-idx 2)
+                 (if (= metadata-step-idx 1)
                    [animated-field {:id (saved-step-wrapper-id block-uid :tags)} true
                     [task-tags-view block-uid :show-label? false]]
                    (when (seq tags)
                      [tags-pill tags]))
-                 (if (= edit-step-idx 3)
+                 (if (= metadata-step-idx 2)
                    [animated-field {:id (saved-step-wrapper-id block-uid :due-date)} true
                     [task-due-date-view block-uid due-date-uid :show-label? false]]
                    (when due-date
                      [due-date-pill due-date]))
-                 (if (= edit-step-idx 4)
+                 (if (= metadata-step-idx 3)
                    [animated-field {:id (saved-step-wrapper-id block-uid :priority)} true
                     [task-priority-view block-uid priority-uid
                      :show-label? false :on-commit! finish-editing!]]

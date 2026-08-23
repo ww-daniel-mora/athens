@@ -97,40 +97,57 @@ const createRealTask = async (page: Page, title: string) => {
   await waitForRemoteIdle(page);
 };
 
-const entityTypeMenuButton = (page: Page) => page.locator('main').getByRole('button').filter({ hasText: 'Entity Type' });
-const layoutMenuButton = (page: Page) => page.locator('main').getByRole('button').filter({ hasText: 'Layout' });
-const groupByMenuButton = (page: Page) => page.locator('main').getByRole('button').filter({ hasText: 'Group By' });
+// options-el is now a mad-libs Sentence of FieldSlot-wrapped TaskEnumPicker
+// comboboxes (athens.madlibs.stepper/FieldSlot/Sentence - see the
+// mad-libs-framework plan), not a ButtonGroup of QueryRadioMenu menu
+// buttons - each blank is located the same way tasks.spec.ts locates a
+// creation/editing step's own input, via the wrapping FieldSlot's id
+// prefix (athens.types.board.view/config-step-wrapper-id: "board-config-
+// <step>-<uid>").
+const entityTypeInput = (page: Page) => page.locator('[id^="board-config-entity-type-"]').locator('input');
+const layoutInput = (page: Page) => page.locator('[id^="board-config-layout-"]').locator('input');
+const sortByInput = (page: Page) => page.locator('[id^="board-config-sort-by-"]').locator('input');
+const groupByInput = (page: Page) => page.locator('[id^="board-config-group-by-"]').locator('input');
 
-// Opening one of options-el's Ark UI Menu.Root dropdowns and picking an
-// option intermittently doesn't register on the first click (confirmed
-// live via repeated reruns, same class of flake createRealTask's own
-// Enter-retry works around - unrelated to Board's own logic, since the
-// same button/option is provably present once given another attempt).
-// Retries the open+select+close cycle instead of trusting one pass.
-const selectMenuOption = async (page: Page, menuButton: (page: Page) => ReturnType<Page['locator']>, optionName: string) => {
+// Clicking a TaskEnumPicker (openOnClick: true) opens the dropdown, but
+// TaskEnumPicker.tsx's own filteredOptions still narrows by whatever the
+// field's *current* value is (confirmed live: clicking Layout, already
+// showing "table", only listed "table" - "board" was filtered out since
+// it doesn't contain "table" as a substring). Clearing the field first and
+// typing the target option's own text is what a real user would do to
+// change an already-set field to something else entirely, and guarantees
+// a match since an option's text always contains itself. Ark UI/Zag
+// renders each choice with role="option" (confirmed against
+// @zag-js/combobox's own connect.mjs), not "menuitemradio" like the old
+// QueryRadioMenu this replaces. Retries the open+select cycle for the same
+// reason board's old selectMenuOption did - opening a dropdown
+// intermittently doesn't register on the first click (confirmed live via
+// repeated reruns, unrelated to Board's own logic).
+const selectComboboxOption = async (page: Page, input: (page: Page) => ReturnType<Page['locator']>, optionName: string) => {
   for (let attempt = 0; attempt < 5; attempt++) {
-    await menuButton(page).click();
-    const option = page.getByRole('menuitemradio', { name: optionName, exact: true });
+    const field = input(page);
+    await field.click();
+    await field.fill('');
+    await field.pressSequentially(optionName, { delay: 5 });
+    const option = page.getByRole('option', { name: optionName, exact: true });
     const appeared = await option.waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
     if (appeared) {
       await option.click();
-      await page.keyboard.press('Escape');
-      await page.getByRole('menu').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       return;
     }
     await page.keyboard.press('Escape');
   }
-  throw new Error(`menu option "${optionName}" never appeared after retries`);
+  throw new Error(`combobox option "${optionName}" never appeared after retries`);
 };
 
 test('/board creates a real board block, not a blank/broken one', async ({ page }) => {
   await openBoardCreation(page);
 
-  // options-el (the Entity Type/Layout/Sort button row) is the reliable
-  // "a real board block exists here" signal - it always renders,
-  // regardless of whether an entity type has been picked yet.
-  await expect(entityTypeMenuButton(page)).toBeVisible();
-  await expect(layoutMenuButton(page)).toBeVisible();
+  // options-el's Entity Type and Layout blanks are the reliable "a real
+  // board block exists here" signal - they always render, regardless of
+  // whether an entity type has been picked yet.
+  await expect(entityTypeInput(page)).toBeVisible();
+  await expect(layoutInput(page)).toBeVisible();
   await expect(page.locator('main').getByText('Pick an entity type above to get started.')).toBeVisible();
 });
 
@@ -138,11 +155,11 @@ test('the entity-type picker lists real, currently-existing types, not a hardcod
   await createRealTask(page, 'a real task for board to discover');
   // createRealTask's own second Enter leaves a fresh empty sibling focused.
   await openBoardCreation(page);
-  await entityTypeMenuButton(page).click();
+  await entityTypeInput(page).click();
 
-  await expect(page.getByRole('menuitemradio', { name: '[[athens/task]]', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: '[[athens/task]]', exact: true })).toBeVisible();
   // Nothing this suite ever creates should show up as a hardcoded/fake type.
-  await expect(page.getByRole('menuitemradio', { name: '[[athens/comment-thread]]', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: '[[athens/comment-thread]]', exact: true })).toHaveCount(0);
 });
 
 test('picking a real entity type and board layout renders real per-property columns, not the empty-state prompt', async ({ page }) => {
@@ -150,16 +167,37 @@ test('picking a real entity type and board layout renders real per-property colu
   await createRealTask(page, 'a task with a real status property');
   await openBoardCreation(page);
 
-  await selectMenuOption(page, entityTypeMenuButton, '[[athens/task]]');
+  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
   await expect(page.locator('main').getByText('Pick an entity type above to get started.')).toHaveCount(0);
 
   // convert-block-to-task! always writes a default :task/status, so it's
   // guaranteed to be one of the properties board's group-by picker
   // discovers from the live result set.
-  await selectMenuOption(page, groupByMenuButton, ':task/status');
+  await selectComboboxOption(page, groupByInput, ':task/status');
 
-  await selectMenuOption(page, layoutMenuButton, 'board');
+  await selectComboboxOption(page, layoutInput, 'board');
 
   await expect(page.locator('main').getByText('No properties to group or list by yet.')).toHaveCount(0);
   await expect(page.locator('main .board-el')).toBeVisible();
+});
+
+test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with Task', async ({ page }) => {
+  await openBoardCreation(page);
+
+  // A plain click (not a Tab) is how focus first lands anywhere in the
+  // sentence - same as clicking straight into a specific saved-task field
+  // rather than tabbing there from the title. athens.madlibs.stepper's own
+  // current-defaults-to-0 semantics (see stepper_test.cljs) mean the very
+  // next Tab still advances correctly from here with no separate "enter
+  // the flow" step required, unlike Task's title -> metadata handoff.
+  await entityTypeInput(page).click();
+
+  await page.keyboard.press('Tab');
+  await expect(layoutInput(page)).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(sortByInput(page)).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(layoutInput(page)).toBeFocused();
 });

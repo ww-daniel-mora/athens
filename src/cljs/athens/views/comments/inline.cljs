@@ -330,7 +330,7 @@
                       ;; pulling in framer-motion (nothing else in this
                       ;; file uses it - useReducedMotion is the right
                       ;; tool only where framer-motion is already in
-                      ;; play, e.g. TaskCreationField.tsx).
+                      ;; play, e.g. FieldSlot.tsx).
                       :transitionProperty "common"
                       :transitionTimingFunction "ease-in-out"
                       :transitionDuration "fast"

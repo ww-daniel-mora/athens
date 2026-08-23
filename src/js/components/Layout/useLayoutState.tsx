@@ -19,7 +19,7 @@ export const layoutAnimationTransition = {
 // conflict when a *top-level* `transition` prop is also passed directly to
 // the component - Chakra's style layer treats `transition` as a CSS style
 // prop (expects a string) and silently corrupts the rest of that render's
-// style resolution (confirmed live: see TaskCreationField.tsx/
+// style resolution (confirmed live: see FieldSlot.tsx/
 // AnimatedTaskRow.tsx's own comments, and chakra-ui/chakra-ui#2538/#5883/
 // #7062). This helper is safe today only because `transition` here lives
 // *nested inside* the `animate` target object, never promoted to a

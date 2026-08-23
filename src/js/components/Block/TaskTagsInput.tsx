@@ -60,7 +60,7 @@ export const TaskTagsInput = (props: TaskTagsInputProps) => {
 
   // This field sits inside a generic, shared, not-ours block-content
   // wrapper that clips overflow (same class of ancestor documented in
-  // TaskCreationField.tsx's own outline-clipping history) - a plain
+  // FieldSlot.tsx's own outline-clipping history) - a plain
   // position:absolute dropdown, still a DOM descendant of that wrapper,
   // gets its bottom edge cut off by it (confirmed live: the box's own
   // bottom sat ~11px past the clipping ancestor's). position:absolute

@@ -76,6 +76,30 @@
                   [(graph-ops/build-block-save-op db prop-uid new-value)])]))
 
 
+(defn property-getter
+  "Board's and Query's own get* helpers were byte-for-byte identical aside
+  from a hardcoded \"athens/board/\" vs \"athens/query/\" prefix string -
+  this is that shared logic, parameterized by prefix (include the
+  trailing slash, e.g. \"athens/board/\") instead of duplicated per
+  namespace. Returns a `(fn [hm ks] ...)` matching each call site's
+  existing get* shape."
+  [prefix]
+  (fn [hm ks]
+    (->> (map #(str prefix %) ks)
+         (map #(get hm %)))))
+
+
+(defn update-namespaced-property
+  "Shared body of Board's update-board-property and Query's
+  update-query-property - same prefix parameterization as
+  property-getter above."
+  [prefix uid key new-value]
+  (let [namespaced-key (str prefix key)]
+    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
+                  (fn [db prop-uid]
+                    [(graph-ops/build-block-save-op db prop-uid new-value)])])))
+
+
 (defn title-editor
   [uid title]
   (let [value-atom      (r/atom (or title ""))

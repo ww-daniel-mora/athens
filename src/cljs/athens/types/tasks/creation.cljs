@@ -1,6 +1,6 @@
 (ns athens.types.tasks.creation
-  "Ephemeral, local-only UI state for inline task creation and saved-row
-  property traversal. Creation tracks which task uid is active and its mode:
+  "Ephemeral, local-only UI state for inline task creation. Tracks which
+  task uid is active and its mode:
 
   :minimal - the /todo entry point. Title only, no tab-through - a todo is
   just a task assigned to yourself with no due date (see the
@@ -14,14 +14,19 @@
   no point offering fields that the collapsed view won't even show
   afterward with the flag off.
 
-  Saved rows also keep their active property-step index here so the cursor
-  survives block-editor remounts. All of this is deliberately plain app-db
-  state, not a graph write: it controls what this browser renders, not data
-  other users need to see."
+  Which field is currently active (both here and for a saved row
+  re-entering the tab-through sequence) lives in
+  athens.madlibs.stepper instead of here now - a generic mechanism, not
+  Task-specific state. This namespace keeps only what's genuinely Task
+  domain logic: title-uid resolution, :editing/uid handoff, and presence
+  updates. All of it is deliberately plain app-db state, not a graph
+  write: it controls what this browser renders, not data other users
+  need to see."
   (:require
-    [athens.common-db :as common-db]
-    [athens.db        :as graph-db]
-    [re-frame.core :as rf]))
+    [athens.common-db             :as common-db]
+    [athens.db                    :as graph-db]
+    [athens.types.tasks.handlers  :as handlers]
+    [re-frame.core                :as rf]))
 
 
 (rf/reg-event-fx
@@ -63,6 +68,22 @@
            title-uid (assoc :editing/uid title-uid))}))
 
 
+;; The generic stepper's :on-cancel dispatch-vector target for
+;; task-creating-el's flow (see tasks/view.cljs) - Esc, or Shift+Tab past
+;; the first field, both mean "abandon this task shell entirely", unlike
+;; :tasks.creation/finish! above (which only ever clears local state, never
+;; touches graph data). A real graph write, so it can't be the generic
+;; stepper's own concern - it dispatches into this domain-specific event
+;; instead.
+(rf/reg-event-fx
+  :tasks.creation/cancel!
+  (fn [{:keys [db]} [_ task-uid]]
+    (handlers/cancel-task-creation! task-uid)
+    {:db (-> db
+             (update :tasks/creating dissoc task-uid)
+             (update :tasks/creating-title dissoc task-uid))}))
+
+
 (rf/reg-event-db
   :tasks.creation/focus-complete!
   (fn [db [_ task-uid title-uid]]
@@ -75,6 +96,23 @@
           (update :tasks/pending-focus dissoc task-uid)
           (assoc :editing/uid title-uid))
       db)))
+
+
+;; The generic stepper's :on-cancel/:on-enter dispatch-vector target for
+;; task-el's saved-row editing flow (see tasks/view.cljs) - Enter, Esc, or
+;; Shift+Tab past the first field all return to the collapsed row with the
+;; title refocused. Reuses the same :editing/uid dispatch focus-step!
+;; already established as the reliable mechanism (mounts the title's
+;; textarea and retries across animation frames via the existing
+;; :editing/focus effect) rather than the manual DOM-query-and-.focus()
+;; approach this replaces.
+(rf/reg-event-fx
+  :tasks.editing/refocus-title!
+  (fn [_ [_ task-uid]]
+    (let [title-uid (-> (common-db/get-block-document @graph-db/dsdb [:block/uid task-uid])
+                        :block/properties (get ":task/title") :block/uid)]
+      (when title-uid
+        {:dispatch [:editing/uid title-uid]}))))
 
 
 (rf/reg-sub
@@ -99,22 +137,3 @@
   :tasks.creation/pending-focus?
   (fn [db [_ task-uid title-uid]]
     (= title-uid (get-in db [:tasks/pending-focus task-uid]))))
-
-
-;; Persisted task rows use the same title-led property sequence as full
-;; creation. Keep its cursor in app-db rather than component-local state:
-;; moving focus away from the title changes Athens' editing owner and can
-;; remount the surrounding block view. This state is still ephemeral UI
-;; state only; optional properties are not written until their editors do so.
-(rf/reg-event-db
-  :tasks.editing/set-step!
-  (fn [db [_ task-uid step-idx]]
-    (if (some? step-idx)
-      (assoc-in db [:tasks/editing task-uid] step-idx)
-      (update db :tasks/editing dissoc task-uid))))
-
-
-(rf/reg-sub
-  :tasks.editing/step
-  (fn [db [_ task-uid]]
-    (get-in db [:tasks/editing task-uid])))

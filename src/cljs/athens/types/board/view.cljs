@@ -10,22 +10,25 @@
   every rendered column/property is computed client-side from whatever
   properties the current result set actually has."
   (:require
-    ["/components/Query/Query" :refer [QueryRadioMenu]]
+    ["/components/Block/TaskEnumPicker" :refer [TaskEnumPicker]]
+    ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
+    ["/components/Madlibs/Sentence"     :refer [Sentence]]
     ["@chakra-ui/react" :refer [Box
-                                ButtonGroup
                                 Flex
                                 Grid
                                 Heading
                                 Text
                                 VStack]]
-    [athens.common-events.graph.ops :as graph-ops]
+    [athens.madlibs.stepper :as stepper]
     [athens.reactive :as reactive]
     [athens.types.board.kanban :refer [DragAndDropBoard]]
     [athens.types.board.shared :as shared]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
+    [athens.types.query.shared :as query-shared]
     [clojure.string :as string]
-    [re-frame.core :as rf]))
+    [re-frame.core :as rf]
+    [reagent.core :as r]))
 
 
 ;; CONSTANTS
@@ -54,10 +57,7 @@
    "athens/board/group/by"     nil})
 
 
-(defn get*
-  [hm ks]
-  (->> (map #(str "athens/board/" %) ks)
-       (map #(get hm %))))
+(def get* (query-shared/property-getter "athens/board/"))
 
 
 ;; Helpers
@@ -65,10 +65,7 @@
 
 (defn update-board-property
   [uid key new-value]
-  (let [namespaced-key (str "athens/board/" key)]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-save-op db prop-uid new-value)])])))
+  (query-shared/update-namespaced-property "athens/board/" uid key new-value))
 
 
 (defn order-children
@@ -140,35 +137,90 @@
 ;; Views
 
 
+(def ^:private CONFIG-STEPS
+  "Order Tab/Shift+Tab traverses the sentence below - matches reading
+  order left to right, not the get* call's own argument order."
+  [:entity-type :layout :sort-by :sort-direction :group-by])
+
+
+(defn- config-step-wrapper-id
+  [uid step]
+  (str "board-config-" (name step) "-" uid))
+
+
+(defn- focus-config-step!
+  "Unlike Task's steps (swapped between a compact pill and a real widget,
+  so the target field's input is always freshly mounted right before this
+  runs), every one of Board's fields stays a live TaskEnumPicker/Zag
+  combobox at all times - confirmed live that focusing the next field
+  synchronously (or on the next r/after-render, the same timing Task's own
+  focus-step! uses successfully) lost focus to <body> here specifically,
+  a combobox-to-combobox transition Task's own tab sequence never hits
+  (its own assignee->tags step blurs a combobox into a non-combobox
+  field). Zag's combobox appears to run its own blur/close cleanup
+  asynchronously and steals focus back before a same-tick/rAF re-focus
+  lands; a macrotask (setTimeout 0) runs after that settles."
+  [uid step]
+  (js/setTimeout
+    #(some-> (.getElementById js/document (config-step-wrapper-id uid step))
+             (.querySelector "input, select")
+             .focus)
+    0))
+
+
 (defn options-el
+  "Board's config row as a mad-libs sentence (Sentence/FieldSlot/
+  TaskEnumPicker/athens.madlibs.stepper - same generic framework Task's
+  own creation/editing flow uses) instead of a ButtonGroup of
+  QueryRadioMenus - see the mad-libs-framework plan for why. Unlike
+  Task's flow, there's nothing to finish or cancel here: every field is
+  always live and commits independently the moment a value is picked
+  (update-board-property, unchanged), so the stepper is only used for
+  Tab/Shift-Tab traversal and the :active outline, not for gating what
+  renders."
   [{:keys [uid parsed-properties entity-types group-options]}]
-  (let [[layout select s-by s-direction g-by]
-        (get* parsed-properties ["layout" "select" "sort/by" "sort/direction" "group/by"])
-        menus-data [{:heading  "Entity Type"
-                     :options  entity-types
-                     :onChange #(update-board-property uid "select" %)
-                     :value    select}
-                    {:heading  "Layout"
-                     :options  LAYOUTS
-                     :onChange #(update-board-property uid "layout" %)
-                     :value    layout}
-                    {:heading  "Sort By"
-                     :options  (cons ":create/time" group-options)
-                     :onChange #(update-board-property uid "sort/by" %)
-                     :value    s-by}
-                    {:heading  "Sort Direction"
-                     :options  SORT_DIRECTIONS
-                     :onChange #(update-board-property uid "sort/direction" %)
-                     :value    s-direction}
-                    {:heading  "Group By (Board)"
-                     :options  group-options
-                     :onChange #(update-board-property uid "group/by" %)
-                     :value    g-by}]]
-    [:> ButtonGroup {:isAttached true :gap "1px" :size "xs"}
-     (for [menu menus-data]
-       ^{:key menu}
-       (let [{:keys [heading options onChange value]} menu]
-         [:> QueryRadioMenu {:key heading :heading heading :options options :onChange onChange :value value}]))]))
+  (let [[select layout s-by s-direction g-by]
+        (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
+        flow-id  [:madlibs.flow/board-config uid]
+        step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+        field    (fn [idx step {:keys [value options placeholder on-select!]}]
+                   [:> FieldSlot {:id (config-step-wrapper-id uid step) :active (= step-idx idx)}
+                    [:> TaskEnumPicker {:value            (or value "")
+                                        :options           options
+                                        :placeholder       placeholder
+                                        :creatable         false
+                                        :onSelectExisting  on-select!}]])]
+    [:> Sentence
+     {:onKeyDown (stepper/keyboard-driver
+                   {:flow-id flow-id
+                    :steps CONFIG-STEPS
+                    :on-step-change
+                    (fn []
+                      (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                        (focus-config-step! uid (nth CONFIG-STEPS idx))))})
+      :items
+      ["Show"
+       (r/as-element (field 0 :entity-type
+                            {:value select :options entity-types
+                             :placeholder "Pick a type…"
+                             :on-select! #(update-board-property uid "select" %)}))
+       "as a"
+       (r/as-element (field 1 :layout
+                            {:value layout :options LAYOUTS
+                             :on-select! #(update-board-property uid "layout" %)}))
+       ", sorted by"
+       (r/as-element (field 2 :sort-by
+                            {:value s-by :options (cons ":create/time" group-options)
+                             :on-select! #(update-board-property uid "sort/by" %)}))
+       (r/as-element (field 3 :sort-direction
+                            {:value s-direction :options SORT_DIRECTIONS
+                             :on-select! #(update-board-property uid "sort/direction" %)}))
+       ", grouped by"
+       (r/as-element (field 4 :group-by
+                            {:value g-by :options group-options
+                             :placeholder "Pick a property…"
+                             :on-select! #(update-board-property uid "group/by" %)}))
+       "."]}]))
 
 
 (defn table-el

@@ -1,0 +1,142 @@
+(ns athens.madlibs.stepper
+  "Generic step-index state machine for 'mad libs' style tab-through field
+  sequences - Task's /task creation and saved-row property editing, and
+  Board's config sentence, all drive Tab/Shift-Tab through a caller-
+  supplied ordered :steps vector via this one shared mechanism instead of
+  each hand-rolling its own (confirmed, before this existed: Task alone
+  had two independent hand-written copies of this exact logic - a local
+  Reagent atom for fresh creation, app-db for re-editing a saved row).
+
+  App-db-backed, not component-local state, unconditionally - moving
+  focus between fields can change Athens' :editing/uid and remount the
+  surrounding component; a local atom loses its place across that
+  remount. That's specifically why the saved-row copy this generalizes
+  was already app-db-backed; using the same mechanism for fresh creation
+  too closes a latent fragility gap that copy never had a reason to hit
+  in practice, not just deduplication.
+
+  Flow state is keyed by a caller-supplied `flow-id` (any value, by
+  convention a [namespaced-keyword uid] vector, e.g.
+  [:madlibs.flow/task-edit uid]) so multiple independent mad-libs flows
+  can be active at once without collision.
+
+  :on-finish/:on-cancel/:on-enter are re-frame dispatch-vectors (a
+  sequence of events to dispatch), matching this codebase's existing
+  :graph/update-in :on-success/:on-failure convention - not raw
+  functions, so events stay serializable/loggable. All optional: a flow
+  with nothing to finish or cancel (Board's sentence - each field commits
+  independently, no submit/cancel concept) omits them entirely.
+  :on-enter defaults to :on-finish when omitted - most flows treat
+  Enter-anytime the same as naturally completing the last step; only
+  one so far (task-el's saved-row editing) needs Enter to do something
+  different (refocus the title) from what completing the last field via
+  Tab does (navigate away)."
+  (:require
+    [re-frame.core :as rf]
+    [reagent.core  :as r]))
+
+
+(defn- clear-step
+  [db flow-id]
+  (update db :madlibs/step dissoc flow-id))
+
+
+(defn- finish-fx
+  [db flow-id on-finish]
+  (cond-> {:db (clear-step db flow-id)}
+    (seq on-finish) (assoc :dispatch-n on-finish)))
+
+
+(defn- cancel-fx
+  [db flow-id on-cancel]
+  (cond-> {:db (clear-step db flow-id)}
+    (seq on-cancel) (assoc :dispatch-n on-cancel)))
+
+
+(rf/reg-event-db
+  :madlibs.step/set!
+  (fn [db [_ flow-id step-idx]]
+    (if (some? step-idx)
+      (assoc-in db [:madlibs/step flow-id] step-idx)
+      (clear-step db flow-id))))
+
+
+(rf/reg-event-fx
+  :madlibs.step/advance!
+  (fn [{:keys [db]} [_ flow-id {:keys [steps on-finish]}]]
+    (let [current (get-in db [:madlibs/step flow-id] 0)
+          next    (inc current)]
+      (if (< next (count steps))
+        {:db (assoc-in db [:madlibs/step flow-id] next)}
+        (finish-fx db flow-id on-finish)))))
+
+
+(rf/reg-event-fx
+  :madlibs.step/retreat!
+  (fn [{:keys [db]} [_ flow-id {:keys [on-cancel]}]]
+    (let [current (get-in db [:madlibs/step flow-id] 0)]
+      (if (pos? current)
+        {:db (assoc-in db [:madlibs/step flow-id] (dec current))}
+        (cancel-fx db flow-id on-cancel)))))
+
+
+(rf/reg-event-fx
+  :madlibs.step/finish!
+  (fn [{:keys [db]} [_ flow-id {:keys [on-finish]}]]
+    (finish-fx db flow-id on-finish)))
+
+
+(rf/reg-event-fx
+  :madlibs.step/cancel!
+  (fn [{:keys [db]} [_ flow-id {:keys [on-cancel]}]]
+    (cancel-fx db flow-id on-cancel)))
+
+
+(rf/reg-sub
+  :madlibs.step/current
+  (fn [db [_ flow-id]]
+    (get-in db [:madlibs/step flow-id])))
+
+
+(defn keyboard-driver
+  "Returns an onKeyDown handler implementing the shared mad-libs Tab
+  contract: Tab advances, Shift+Tab retreats, Enter finishes immediately
+  regardless of current step, Escape cancels immediately.
+
+  :on-step-change (optional, a plain 0-arg fn, not a dispatch-vector - it
+  needs to run synchronously via r/after-render right after the
+  triggering dispatch, which a serializable event vector can't express)
+  fires after every successful Tab/Shift-Tab transition, for the
+  caller's own per-step DOM focus management - genuinely caller-specific
+  (each consumer generates its own step-wrapper element ids), so kept out
+  of this generic layer. Every dispatch here is dispatch-sync, matching
+  this mechanism's predecessor (tasks/view.cljs's open-step!) -
+  :on-step-change needs the new step index already committed to app-db
+  by the time it runs.
+
+  This is the one input-method-specific piece of the whole mechanism -
+  the mobile seam. A future stepper/tap-driver (Next/Back buttons, a
+  bottom-sheet) would dispatch the exact same :madlibs.step/advance!/
+  retreat!/finish!/cancel! events from a different trigger, without
+  touching anything above this function."
+  [{:keys [flow-id steps on-finish on-cancel on-enter on-step-change]}]
+  (fn [e]
+    (case (.-key e)
+      "Tab"
+      (do (.preventDefault e) (.stopPropagation e)
+          (some-> js/document.activeElement .blur)
+          (if (.-shiftKey e)
+            (rf/dispatch-sync [:madlibs.step/retreat! flow-id {:on-cancel on-cancel}])
+            (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}]))
+          (when on-step-change (r/after-render on-step-change)))
+
+      "Enter"
+      (do (.preventDefault e) (.stopPropagation e)
+          (some-> js/document.activeElement .blur)
+          (rf/dispatch-sync [:madlibs.step/finish! flow-id {:on-finish (or on-enter on-finish)}]))
+
+      "Escape"
+      (do (.preventDefault e) (.stopPropagation e)
+          (rf/dispatch-sync [:madlibs.step/cancel! flow-id {:on-cancel on-cancel}]))
+
+      nil)))
