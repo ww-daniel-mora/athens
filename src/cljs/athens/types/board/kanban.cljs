@@ -15,17 +15,11 @@
   (:require
     ["/components/DnD/DndContext" :refer [DragAndDropContext]]
     ["/components/DnD/Droppable" :refer [Droppable]]
-    ["/components/DnD/Sortable" :refer [Sortable]]
     ["/components/Query/KanbanBoard" :refer [KanbanBoard
-                                             KanbanCard
                                              KanbanSwimlane
                                              KanbanColumn]]
-    ["@chakra-ui/react" :refer [IconButton
-                                HStack
-                                Heading
-                                ButtonGroup
+    ["@chakra-ui/react" :refer [Heading
                                 Flex
-                                VStack
                                 Text]]
     ["@dnd-kit/core" :refer [closestCorners
                              DragOverlay]]
@@ -33,32 +27,28 @@
                                  verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.reactive :as reactive]
-    [athens.types.board.shared :as shared]
+    [athens.types.card-shell :as card-shell]
+    [athens.types.core :as types]
+    [athens.types.dispatcher :as dispatcher]
     [athens.utils.in-flight :as in-flight]
-    [clojure.string :as string]
     [re-frame.core :as rf]
     [reagent.core :as r]))
 
 
 (defn render-card
+  "Card content is dispatched per :entity/type via
+  athens.types.dispatcher/block-type->protocol + types/card-view - this
+  namespace has no entity-type awareness of its own, by design (Board is
+  generic; see this namespace's own docstring). group-by-key becomes the
+  card-view context's :hide-property hint, so a generic (default) card
+  doesn't redundantly list the property its own column already shows."
   [uid group-by-key over?]
-  (let [card  (-> (reactive/get-reactive-block-document [:block/uid uid])
-                  shared/block-to-flat-map)
-        title (or (get card ":block/string") "Untitled")
-        id    (str uid)]
-    [:> Sortable {:id id :key id}
-     [:> KanbanCard {:isOver over?}
-      [:> VStack {:gap 0 :align "stretch" :py 1}
-       [:> Text {:fontWeight "medium" :lineHeight "short"} title]
-       (for [[k v] (shared/visible-properties card group-by-key)]
-         ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                    (str (string/replace k #"^:" "") ": " v)])
-       [:> HStack {:justifyContent "flex-end" :fontSize "sm" :color "foreground.secondary"}
-        [:> ButtonGroup {:size "xs" :variant "ghost" :colorPalette "subtle"
-                         :onPointerDown #(.stopPropagation %)}
-         [:> IconButton {:aria-label "Open in right sidebar"
-                         :onClick #(rf/dispatch [:right-sidebar/open-item [:block/uid uid]])}
-          "→"]]]]]]))
+  (let [entity-type (reactive/reactive-get-entity-type [:block/uid uid])
+        ff          @(rf/subscribe [:feature-flags])
+        renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
+        renderer    (dispatcher/block-type->protocol renderer-k {})]
+    [card-shell/card-shell {:uid uid :over? over?}
+     [types/card-view renderer uid {:hide-property group-by-key}]]))
 
 
 (defn update-card-group!

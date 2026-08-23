@@ -417,7 +417,11 @@
 
 
   (breadcrumbs-view
-    [_this _block-data _callbacks _breadcrumb-style]))
+    [_this _block-data _callbacks _breadcrumb-style])
+
+
+  (card-view
+    [_this _uid _context]))
 
 
 (defmethod dispatcher/block-type->protocol "[[athens/query]]" [_k _args-map]

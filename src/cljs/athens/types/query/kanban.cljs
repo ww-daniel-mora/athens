@@ -1,25 +1,16 @@
 (ns athens.types.query.kanban
   "Views for Athens Tasks"
   (:require
-    ["/components/Block/BlockFormInput" :refer [BlockFormInput]]
-    ["/components/Block/TaskSurface" :refer [TaskSurface]]
     ["/components/DnD/DndContext" :refer [DragAndDropContext]]
     ["/components/DnD/Droppable" :refer [Droppable]]
-    ["/components/DnD/Sortable" :refer [Sortable]]
-    ["/components/Icons/Icons" :refer [ArrowRightOnBoxIcon PlusIcon]]
-    ["/components/ModalInput/ModalInput" :refer [ModalInput]]
-    ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
-    ["/components/ModalInput/ModalInputTrigger" :refer [ModalInputTrigger]]
+    ["/components/Icons/Icons" :refer [PlusIcon]]
     ["/components/Query/KanbanBoard" :refer [KanbanBoard
-                                             KanbanCard
                                              KanbanSwimlane
                                              KanbanColumn]]
     ["@chakra-ui/react" :refer [IconButton
-                                HStack
                                 Heading
                                 ButtonGroup
                                 Flex
-                                VStack
                                 Text]]
     ["@dnd-kit/core" :refer [closestCorners,
                              DragOverlay,]]
@@ -33,12 +24,11 @@
     [athens.common.utils :as utils]
     [athens.dates :as dates]
     [athens.db :as db]
-    [athens.parse-renderer :as parse-renderer]
     [athens.reactive :as reactive]
-    [athens.self-hosted.presence.views          :as presence]
-    [athens.types.query.shared :as shared]
+    [athens.types.card-shell :as card-shell]
+    [athens.types.core :as types]
+    [athens.types.dispatcher :as dispatcher]
     [athens.utils.in-flight :as in-flight]
-    [clojure.string :refer []]
     [re-frame.core :as rf]
     [reagent.core :as r]))
 
@@ -154,57 +144,25 @@
 
 
 (defn render-card
+  "Card content is dispatched per :entity/type via
+  athens.types.dispatcher/block-type->protocol + types/card-view - this
+  namespace has no entity-type-specific rendering of its own anymore
+  (previously duplicated athens.types.tasks.view's TaskSurface/pill
+  composition directly; now shares the one real implementation there).
+  open-uid stays parent-uid, not uid - unchanged from before this
+  consolidation: a task can appear as a card under more than one project,
+  so the sidebar opens the underlying task via its parent, not this
+  particular card instance (see the TODO below about a card's own id)."
   [uid over?]
-  (let [card           (-> (reactive/get-reactive-block-document [:block/uid uid])
-                           shared/block-to-flat-map
-                           shared/get-root-page)
-        title          (get card ":task/title")
-        status         (get card ":task/status")
-        priority       (get card ":task/priority")
-        assignee       (get card ":task/assignee")
-        _page          (get card ":task/page")
-        _due-date      (get card ":task/due-date")
-        assignee-value (shared/parse-for-title assignee)
-        status-uid     (shared/parse-for-uid status)
-        _status-value  (common-db/get-block-string @db/dsdb status-uid)
-        priority-uid   (shared/parse-for-uid priority)
-        priority-value (common-db/get-block-string @db/dsdb priority-uid)
-        parent-uid     (:block/uid (common-db/get-parent @db/dsdb [:block/uid uid]))
-        ;; TODO: figure out how to give unique id when one card can show up multiple times on a query, e.g. a card that belongs to multiple projects
-        ;; could use swimlane and column data for uniqueness
-        id             (str uid)]
-    [:> Sortable {:id id :key id}
-     [:> KanbanCard {:isOver over?}
-      [:> VStack {:gap   0
-                  :align "stretch"}
-       [:> TaskSurface {:density "board"
-                        :title (r/as-element
-                                 [:> ModalInput {:autoFocus true}
-        [:> ModalInputTrigger
-         ;; TODO show something if empty title
-         [:> Text {:fontWeight    "medium"
-                   :onPointerDown #(.stopPropagation %)
-                   :lineHeight    "short"} [parse-renderer/parse-and-render title uid]]]
-        [:> ModalInputPopover {:preventScroll false}
-         [:> BlockFormInput {:size "md"
-                             :isMultiline true
-                             :onPointerDown #(.stopPropagation %)}
-          [shared/title-editor uid title]
-          [presence/inline-presence-el uid]]]])
-                        :metadata (r/as-element
-                                    [:<> (when priority-value [:> Text priority-value])
-                                     (when assignee-value [:> Text assignee-value])])}]
-       [:> HStack {:justifyContent "flex-end"
-                   :fontSize       "sm"
-                   :color          "foreground.secondary"}
-        [:> ButtonGroup {:justifyContent "space-between"
-                         :size           "xs"
-                         :variant        "ghost"
-                         :colorPalette   "subtle"
-                         :onPointerDown  #(.stopPropagation %)}
-         [:> IconButton {:zIndex  1
-                         :onClick #(rf/dispatch [:right-sidebar/open-item [:block/uid parent-uid]])}
-          [:> ArrowRightOnBoxIcon]]]]]]]))
+  (let [entity-type (reactive/reactive-get-entity-type [:block/uid uid])
+        ff          @(rf/subscribe [:feature-flags])
+        renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
+        renderer    (dispatcher/block-type->protocol renderer-k {})
+        parent-uid  (:block/uid (common-db/get-parent @db/dsdb [:block/uid uid]))]
+    ;; TODO: figure out how to give unique id when one card can show up multiple times on a query, e.g. a card that belongs to multiple projects
+    ;; could use swimlane and column data for uniqueness
+    [card-shell/card-shell {:uid uid :open-uid parent-uid :over? over?}
+     [types/card-view renderer uid {}]]))
 
 
 (defn- humanize-group-by

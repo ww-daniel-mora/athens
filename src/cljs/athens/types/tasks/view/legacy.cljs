@@ -135,7 +135,19 @@
 
 
   (breadcrumbs-view
-    [_this _block-data _callbacks _breadcrumb-style]))
+    [_this _block-data _callbacks _breadcrumb-style])
+
+
+  (card-view
+    [_this uid _context]
+    ;; Same discipline as every other method here: the rich pill/inline-
+    ;; edit board card (athens.types.tasks.view/card-view-el) is exactly
+    ;; the :tasks-flag-gated behavior this fallback exists to hide -
+    ;; degrade to the same minimal checkbox+title treatment used
+    ;; everywhere else in this namespace, not a raw property dump (a real
+    ;; task's own :block/string is blank, so the :default card-view
+    ;; would show nothing useful either).
+    [task-legacy-el uid]))
 
 
 (defmethod dispatcher/block-type->protocol "[[athens/task]]-legacy" [_k _args-map]

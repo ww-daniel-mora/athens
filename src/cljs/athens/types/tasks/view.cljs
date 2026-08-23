@@ -1,17 +1,22 @@
 (ns athens.types.tasks.view
   "Views for Athens Tasks"
   (:require
+    ["/components/Block/BlockFormInput"         :refer [BlockFormInput]]
     ["/components/Block/Taskbox"                :refer [Taskbox]]
     ["/components/Block/TaskCreationField"      :refer [TaskCreationField]]
     ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
     ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
     ["/components/Block/TaskSurface"            :refer [TaskSurface]]
     ["/components/Block/TaskTagsInput"          :refer [TaskTagsInput]]
+    ["/components/ModalInput/ModalInput"        :refer [ModalInput]]
+    ["/components/ModalInput/ModalInputPopover" :refer [ModalInputPopover]]
+    ["/components/ModalInput/ModalInputTrigger" :refer [ModalInputTrigger]]
     ["@chakra-ui/react"                         :refer [Box
                                                         Button
                                                         Badge
                                                         Field
-                                                        HStack]]
+                                                        HStack
+                                                        Text]]
     ["framer-motion"                            :refer [AnimatePresence]]
     [athens.common-db                           :as common-db]
     [athens.common-events.graph.ops             :as graph-ops]
@@ -20,8 +25,10 @@
     [athens.parse-renderer                      :as parser]
     [athens.reactive                            :as reactive]
     [athens.router                              :as router]
+    [athens.self-hosted.presence.views          :as presence]
     [athens.types.core                          :as types]
     [athens.types.dispatcher                    :as dispatcher]
+    [athens.types.query.shared                  :as query-shared]
     ;; need to require it so its reg-event-db/reg-sub calls actually run
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers                :as handlers]
@@ -701,6 +708,57 @@
      state-hooks]))
 
 
+(defn- card-view-el
+  "Board/kanban card content for a task. No status shown - it's implied
+  by the kanban column, per ATHENS_DESIGN_LANGUAGE.md's board density.
+  Title is inline-editable via the same ModalInput popover pattern
+  query/kanban.cljs's own card already reviewed and shipped. The metadata
+  rail reuses the exact assignee/tags/due-date/priority pills the inline
+  density's saved (non-editing) metadata rail already renders (see above)
+  - only for set values, matching 'saved views omit empty optional
+  fields' from the design language doc. Previously (in
+  athens.types.query.kanban, before this consolidation) due-date and tags
+  weren't shown at all, and priority/assignee were plain text, not these
+  pills - this is the actual delight increment, made possible entirely by
+  components that already existed."
+  [uid _context]
+  (let [props          (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))
+        title          (or (-> props (get ":task/title") :block/string) "")
+        assignee-label (-> props (get ":task/assignee") :block/string
+                           (common-db/strip-markup "[[@" "]]"))
+        priority       (-> [:block/uid (-> props (get ":task/priority") :block/string
+                                         (common-db/strip-markup "((" "))"))]
+                           reactive/get-reactive-block-document
+                           :block/string)
+        due-date       (some-> (-> props (get ":task/due-date") :block/string
+                                    (common-db/strip-markup "[[" "]]"))
+                                shared/format-due-date-for-display)
+        tags           (shared/find-task-tags uid)
+        has-metadata?  (or (not (str/blank? assignee-label)) (seq tags) due-date priority)]
+    [:> TaskSurface
+     {:density "board"
+      :title (r/as-element
+               [:> ModalInput {:autoFocus true}
+                [:> ModalInputTrigger
+                 [:> Text {:fontWeight    "medium"
+                           :onPointerDown #(.stopPropagation %)
+                           :lineHeight    "short"} [parser/parse-and-render title uid]]]
+                [:> ModalInputPopover {:preventScroll false}
+                 [:> BlockFormInput {:size "md"
+                                     :isMultiline true
+                                     :onPointerDown #(.stopPropagation %)}
+                  [query-shared/title-editor uid title]
+                  [presence/inline-presence-el uid]]]])
+      :metadata
+      (when has-metadata?
+        (r/as-element
+          [:<>
+           (when-not (str/blank? assignee-label) [assignee-pill assignee-label])
+           (when (seq tags) [tags-pill tags])
+           (when due-date [due-date-pill due-date])
+           (when priority [priority-pill priority])]))}]))
+
+
 (defrecord TaskView
   []
 
@@ -749,7 +807,12 @@
 
 
   (breadcrumbs-view
-    [_this _block-data _callbacks _breadcrumb-style]))
+    [_this _block-data _callbacks _breadcrumb-style])
+
+
+  (card-view
+    [_this uid context]
+    [card-view-el uid context]))
 
 
 (defmethod dispatcher/block-type->protocol "[[athens/task]]" [_k _args-map]
