@@ -44,6 +44,11 @@ real hard blocker or exception.
 - Run the targeted Playwright/e2e test for an interaction change. Treat a
   single timeout on this resource-constrained machine as suspect; reproduce it
   in isolation before calling it a regression.
+- For any UI change with new or changed interaction (not pure layout), also
+  run the pilot spec(s) against `playwright.mobile.config.ts` (e.g. `yarn
+  playwright test tasks.spec.ts board.spec.ts
+  --config=playwright.mobile.config.ts`) — see
+  `doc/adr/0028-mobile-responsive-web.md`.
 
 A successful compile is not proof that browser runtime behavior works.
 

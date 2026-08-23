@@ -133,4 +133,7 @@ See `AGENTS.md`'s "Safety boundaries" and "Verification" sections — they
 apply identically here (don't touch `docker-compose.yml`/Fluree without
 approval, use `scripts/isolated-backend.sh` for local verification, run the
 targeted Playwright/e2e test for interaction changes, a successful compile
-is not proof of runtime behavior).
+is not proof of runtime behavior). Any UI change with new or changed
+interaction also needs the mobile-device Playwright pass
+(`playwright.mobile.config.ts`) — see `doc/adr/0028-mobile-responsive-web.md`
+and the `athens-ui-design-loop` skill's review checklist.
