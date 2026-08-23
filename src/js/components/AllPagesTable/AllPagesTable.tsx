@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
 import { List, RowComponentProps } from 'react-window';
-import { Button, Box, Table } from '@chakra-ui/react';
+import { Button, Box, Table, useBreakpointValue } from '@chakra-ui/react';
 
 // v3 restructured Table into a compound API: Table/Thead/Tbody/Tr/Th/Td (all flat, all removed)
 // -> Table.Root/.Header/.Body/.Row/.ColumnHeader/.Cell (still real <table>/<thead>/<tr>/<th>/
@@ -44,15 +44,33 @@ const DISPLAY_TITLES = {
 // body rows' [role=cell] cells (matched by `*`, either part); the
 // secondary text color/size is body-only (`[role=cell]` specifically) -
 // upstream keeps every header uniformly bold/blue regardless of column.
-const columnWidthCss = {
-  "& [role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
-  "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
-  "& [role=row] > *:nth-of-type(3)": { flex: "0 0 16rem" },
-  "& [role=row] > *:nth-of-type(4)": { flex: "0 0 16rem" },
-  "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
-  "& [role=row] > [role=cell]:nth-of-type(3)": { color: "foreground.secondary", fontSize: "sm" },
-  "& [role=row] > [role=cell]:nth-of-type(4)": { color: "foreground.secondary", fontSize: "sm" },
-};
+//
+// Below md there are only 2 columns (title, links-count - see
+// AllPagesTable's own `columns` below): modified/created are dropped
+// entirely rather than squeezed, per
+// doc/adr/0028-mobile-responsive-web.md's Rule 2 (graceful
+// degradation over a parallel mobile layout) - confirmed live on a real
+// phone that the desktop widths below (7rem + 16rem + 16rem = 39rem fixed
+// minimum for the last three columns alone, with the title column's own
+// width computed as `calc(100% - 39rem)`) go negative on any viewport
+// narrower than 39rem/624px, collapsing/overflowing the whole table.
+const getColumnWidthCss = (isNarrowViewport: boolean) => (
+  isNarrowViewport
+    ? {
+      "& [role=row] > *:nth-of-type(1)": { flex: "1 1 auto" },
+      "& [role=row] > *:nth-of-type(2)": { flex: "0 0 4rem" },
+      "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
+    }
+    : {
+      "& [role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
+      "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
+      "& [role=row] > *:nth-of-type(3)": { flex: "0 0 16rem" },
+      "& [role=row] > *:nth-of-type(4)": { flex: "0 0 16rem" },
+      "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
+      "& [role=row] > [role=cell]:nth-of-type(3)": { color: "foreground.secondary", fontSize: "sm" },
+      "& [role=row] > [role=cell]:nth-of-type(4)": { color: "foreground.secondary", fontSize: "sm" },
+    }
+);
 
 
 // react-window adds style props to the children, but
@@ -87,9 +105,9 @@ const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: strin
   )
 }
 
-type VirtualRowProps = { rows: any[] };
+type VirtualRowProps = { rows: any[]; isNarrowViewport: boolean };
 
-const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
+const Row = ({ index, rows, isNarrowViewport, style }: RowComponentProps<VirtualRowProps>) => {
 
   const item = rows[index];
 
@@ -134,8 +152,8 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
         </Button>
       </RowTd>
       <RowTd>{item[":block/_refs"]?.length || 0}</RowTd>
-      <RowTd>{renderDate(item[":time/modified"])}</RowTd>
-      <RowTd>{renderDate(item[":time/created"])}</RowTd>
+      {!isNarrowViewport && <RowTd>{renderDate(item[":time/modified"])}</RowTd>}
+      {!isNarrowViewport && <RowTd>{renderDate(item[":time/created"])}</RowTd>}
     </Tr>
   )
 };
@@ -151,7 +169,13 @@ const getHeight = (el) => {
 export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirection, onClickSort, dateFormatFn }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerHeight, setContainerHeight] = React.useState(500);
-  const columns = ['title', 'links-count', 'modified', 'created'];
+  // A layout decision (does the row have room for 4 fixed-width columns),
+  // so viewport width is the correct signal - see
+  // doc/adr/0028-mobile-responsive-web.md's Rule 1.
+  const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
+  const columns = isNarrowViewport
+    ? ['title', 'links-count']
+    : ['title', 'links-count', 'modified', 'created'];
   const rows = React.useMemo(() => sortedPages.map((row) => {
     return {
       ...row,
@@ -160,7 +184,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
       ":time/created": dateFormatFn(row[":time/created"]),
     }
   }), [sortedPages]);
-  const rowProps = React.useMemo(() => ({ rows }), [rows]);
+  const rowProps = React.useMemo(() => ({ rows, isNarrowViewport }), [rows, isNarrowViewport]);
 
   // Watch the window for resizing
   React.useLayoutEffect(() => {
@@ -184,7 +208,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
   >
     <TableRoot as="div" role="table" striped
       height="var(--app-height)"
-      css={columnWidthCss}
+      css={getColumnWidthCss(isNarrowViewport)}
     >
       <Thead as="div" role="rowgroup">
         <Tr
@@ -230,9 +254,9 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         ref={containerRef}
         css={{
           // target the container that renders the row items - `&` anchors
-          // this to Tbody itself (see columnWidthCss above for why the `&`
-          // matters: without it this key isn't recognized as a selector at
-          // all and silently generates no CSS)
+          // this to Tbody itself (see getColumnWidthCss above for why the
+          // `&` matters: without it this key isn't recognized as a
+          // selector at all and silently generates no CSS)
           "& > div > div": {
             display: "flex",
             justifyContent: "center",
