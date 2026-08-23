@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.32](https://github.com/athensresearch/athens/compare/v2.1.0-beta.31...v2.1.0-beta.32) (2026-08-23)
+
+
+### Bug Fixes
+
+* **query:** keep QueryRadioMenu buttons a consistent height when unset ([0737abf](https://github.com/athensresearch/athens/commit/0737abf2bd9c3fbde3cf048bfba1e3011a1ef46a))
+
+
+* **deploy:** bump live image to v2.1.0-beta.31 ([54198cd](https://github.com/athensresearch/athens/commit/54198cdfdc43183cde2e07bfea83faf7e5a7df39))
+
+
+### Refactors
+
+* **madlibs:** generalize Task's tab-through pattern; migrate Task and Board onto it ([4e98d51](https://github.com/athensresearch/athens/commit/4e98d514598a337afbc7bb6d59de1be11a9e9063))
+
 ## [2.1.0-beta.31](https://github.com/athensresearch/athens/compare/v2.1.0-beta.30...v2.1.0-beta.31) (2026-08-23)
 
 
