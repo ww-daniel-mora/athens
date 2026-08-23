@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.30](https://github.com/athensresearch/athens/compare/v2.1.0-beta.29...v2.1.0-beta.30) (2026-08-23)
+
+
+* **deploy:** bump live image to v2.1.0-beta.29 ([a171135](https://github.com/athensresearch/athens/commit/a171135bdd12d4f269017a517f1da9050660dae7))
+
+
+### Documentation
+
+* add CLAUDE.md - Claude Code tool-usage guide for this project ([d36ea3f](https://github.com/athensresearch/athens/commit/d36ea3f5ee06725ce711d2cb7ea6a8ae1112a6f2))
+
 ## [2.1.0-beta.29](https://github.com/athensresearch/athens/compare/v2.1.0-beta.28...v2.1.0-beta.29) (2026-08-23)
 
 
