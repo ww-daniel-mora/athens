@@ -433,6 +433,28 @@ time, along with its now-dead requires (`cljs-http.client`,
 
 ---
 
+## Known bugs found along the way (not yet fixed)
+
+Not tied to any single feature above — surfaced incidentally while removing
+Sentry and wiring up `:event/id` correlation (see
+`docs/adr/0007-event-id-as-correlation-id.md`), not fixed there since it was
+out of scope for that change.
+
+- **`events.cljs`'s `:resolve-transact-forward` dispatches a failure event
+  that's never registered.** Its catch/invalid-event branches dispatch
+  `:fail-resolve-forward-transact`, but only `:fail-resolve-transact-forward`
+  (word order swapped) is `reg-event-fx`'d — and that one is never
+  dispatched from anywhere. `wait-for-rft`'s async-flow rules do watch for
+  the correctly-named `:fail-resolve-forward-transact`, so the async-flow
+  itself still halts correctly on failure; the dead registration just means
+  a plain re-frame dispatch to an unhandled event id fires on every local
+  validation/exception failure, which is either silently swallowed or logs
+  a re-frame warning depending on build config. Worth a closer look at
+  whether the unhandled dispatch has any real side effect, and either
+  renaming the dead handler to match or deleting it.
+
+---
+
 ## Suggested order of work
 
 1. ~~Ship the Tier 1 items essentially as-is~~ **Done** — Reactions, Cover
