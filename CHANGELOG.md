@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.34](https://github.com/athensresearch/athens/compare/v2.1.0-beta.33...v2.1.0-beta.34) (2026-08-23)
+
+
+### Bug Fixes
+
+* **mobile:** collapse sidebars below md; wire the madlibs tap-driver seam ([9c83e6d](https://github.com/athensresearch/athens/commit/9c83e6d802e4a5fa2fb8f0a0207f6809bb52f50e))
+
 ## [2.1.0-beta.33](https://github.com/athensresearch/athens/compare/v2.1.0-beta.32...v2.1.0-beta.33) (2026-08-23)
 
 
