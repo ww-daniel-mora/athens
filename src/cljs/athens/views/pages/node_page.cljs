@@ -470,7 +470,7 @@
           (when daily-note?
             [:> PageOverline [:> CalendarIcon] "Daily Note"])
 
-          [:> HStack {:justifyContent "space-between" :flexGrow 1}
+          [:> HStack {:justifyContent "space-between" :flexGrow 1 :flexWrap "wrap"}
 
            [:> TitleContainer {:isEditing @(subscribe [:editing/is-editing uid])}
             ;; Prevent editable textarea if a node/title is a date

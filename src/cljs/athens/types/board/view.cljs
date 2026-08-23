@@ -177,12 +177,18 @@
   always live and commits independently the moment a value is picked
   (update-board-property, unchanged), so the stepper is only used for
   Tab/Shift-Tab traversal and the :active outline, not for gating what
-  renders."
+  renders.
+
+  On a coarse pointer (doc/adr/0028-mobile-responsive-web.md's Rule 2:
+  Board needs no tap-driver at all), Tab-interception is simply never
+  wired up - every field here is already always-mounted and independently
+  tappable, so there's nothing a mobile driver would need to add."
   [{:keys [uid parsed-properties entity-types group-options]}]
   (let [[select layout s-by s-direction g-by]
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
         flow-id  [:madlibs.flow/board-config uid]
         step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+        coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
                    [:> FieldSlot {:id (config-step-wrapper-id uid step) :active (= step-idx idx)}
                     [:> TaskEnumPicker {:value            (or value "")
@@ -191,13 +197,14 @@
                                         :creatable         false
                                         :onSelectExisting  on-select!}]])]
     [:> Sentence
-     {:onKeyDown (stepper/keyboard-driver
-                   {:flow-id flow-id
-                    :steps CONFIG-STEPS
-                    :on-step-change
-                    (fn []
-                      (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                        (focus-config-step! uid (nth CONFIG-STEPS idx))))})
+     {:onKeyDown (when-not coarse-pointer?
+                   (stepper/keyboard-driver
+                     {:flow-id flow-id
+                      :steps CONFIG-STEPS
+                      :on-step-change
+                      (fn []
+                        (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                          (focus-config-step! uid (nth CONFIG-STEPS idx))))}))
       :items
       ["Show"
        (r/as-element (field 0 :entity-type

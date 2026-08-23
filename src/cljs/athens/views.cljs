@@ -38,7 +38,8 @@
         auth-status    (rf/subscribe [:auth/status])
         right-sidebar-open? (rf/subscribe [:right-sidebar/open])
         right-sidebar-width (rf/subscribe [:right-sidebar/width])
-        settings-open? (rf/subscribe [:settings/open?])]
+        settings-open? (rf/subscribe [:settings/open?])
+        current-route  (rf/subscribe [:current-route])]
     (fn []
       [:div (merge {:style {:display "contents"}
                     :data-athens-ready (str (boolean @boot-ready?))}
@@ -52,7 +53,29 @@
          ;; only the visual rendering needs the provider now.
          [ToastContainer]
          [:> ContextMenuProvider
-          [:> LayoutProvider {:rightSidebarWidth @right-sidebar-width}
+          [:> LayoutProvider {:rightSidebarWidth @right-sidebar-width
+                             ;; A stable string identity for the current
+                             ;; route - closes the mobile drawer on
+                             ;; navigation (see useLayoutState.tsx), the
+                             ;; same standard nav-drawer UX every mobile
+                             ;; app uses. Without this, opening the
+                             ;; drawer to search-and-create a page (the
+                             ;; search box lives inside it) left it open
+                             ;; as a persistent overlay afterward -
+                             ;; confirmed live, this is what
+                             ;; playwright.mobile.config.ts's own pilot
+                             ;; run was actually hitting, not a fresh bug.
+                             ;; :path, not (str @current-route)/(pr-str
+                             ;; @current-route) - confirmed live that
+                             ;; plain `str` on a reitit.core.Match record
+                             ;; calls the default Object.toString, not
+                             ;; CLJS's pr-str print protocol, producing
+                             ;; the literal "[object Object]" for every
+                             ;; route - a dependency that never actually
+                             ;; changes never re-fires the close effect.
+                             ;; :path is already the real, distinct URL
+                             ;; path string this route resolves to.
+                             :currentRouteKey (:path @current-route)}
            [help-popup]
            [alert]
            [athena-component]

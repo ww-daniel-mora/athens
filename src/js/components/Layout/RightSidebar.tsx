@@ -17,14 +17,22 @@ interface RightSidebarProps extends BoxProps {
 }
 
 export const RightSidebar = (props: RightSidebarProps) => {
-  const { children, onResize, isOpen } = props;
+  const { children, onResize, isOpen: isPersistedOpen } = props;
   const {
     toolbarHeight,
     isScrolledPastTitle,
     setIsScrolledPastTitle,
     isResizingLayout,
-    unsavedRightSidebarWidth
+    unsavedRightSidebarWidth,
+    isNarrowViewport,
+    mobileRightDrawerOpen,
+    setMobileRightDrawerOpen
   } = React.useContext(LayoutContext);
+
+  // Same split as MainSidebar.tsx: the ephemeral mobile drawer state on a
+  // narrow viewport, the persisted cross-device preference otherwise - see
+  // doc/adr/0028-mobile-responsive-web.md.
+  const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 
@@ -58,10 +66,25 @@ export const RightSidebar = (props: RightSidebarProps) => {
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
-        <Box
+        <>
+          {isNarrowViewport && (
+            <Box
+              as={motion.div}
+              key="right sidebar backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              position="fixed"
+              inset={0}
+              bg="blackAlpha.500"
+              zIndex={1}
+              onClick={() => setMobileRightDrawerOpen(false)}
+            />
+          )}
+          <Box
           as={motion.div}
           {...layoutAnimation}
-          zIndex={1}
+          zIndex={isNarrowViewport ? 2 : 1}
           bg="background.floor"
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
@@ -95,7 +118,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
             />
             {children}
           </Box>
-        </Box>
+          </Box>
+        </>
       )}
     </AnimatePresence>
   );

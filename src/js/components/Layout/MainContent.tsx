@@ -5,15 +5,23 @@ import { LayoutContext, layoutAnimationTransition } from "./useLayoutState";
 import { useInView } from 'react-intersection-observer';
 
 /** Main Content */
-export const MainContent = ({ children, isRightSidebarOpen }) => {
+export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp }) => {
   const {
     toolbarHeight,
     mainContentRef,
     isResizingLayout,
     isScrolledPastTitle,
     setIsScrolledPastTitle,
-    unsavedRightSidebarWidth
+    unsavedRightSidebarWidth,
+    isNarrowViewport
   } = React.useContext(LayoutContext);
+
+  // On a narrow viewport the right sidebar floats over the content (see
+  // RightSidebar.tsx/doc/adr/0028-mobile-responsive-web.md) rather than
+  // pushing it - reserving padding for the persisted desktop preference
+  // here would squeeze the content even though nothing is actually
+  // pushing it aside.
+  const isRightSidebarOpen = isNarrowViewport ? false : isRightSidebarOpenProp;
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 

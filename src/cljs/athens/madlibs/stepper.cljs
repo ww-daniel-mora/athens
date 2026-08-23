@@ -36,6 +36,46 @@
     [reagent.core  :as r]))
 
 
+;; Input-mode detection - which driver a consumer wires up (this
+;; namespace's own keyboard-driver, or a coarse-pointer consumer's own
+;; tap-driven advance!/retreat! calls) is an interaction-mode decision,
+;; not a layout one, so it's gated on (pointer: coarse), never viewport
+;; width (doc/adr/0028-mobile-responsive-web.md's Rule 1). CLJS can't call
+;; a React hook directly (Reagent's own render wrapping doesn't guarantee
+;; the stable call-order hooks require, and this codebase's own
+;; convention keeps every React hook in TSX, CLJS only ever consuming
+;; via :> interop or, here, a plain matchMedia listener) - a sub backed by
+;; a change-listener registered once at namespace load is the CLJS-side
+;; equivalent of a TSX useMediaQuery hook, not a workaround for one.
+(defonce ^:private coarse-pointer-mql
+  (when (exists? js/window)
+    (.matchMedia js/window "(pointer: coarse)")))
+
+
+(rf/reg-event-db
+  :madlibs.pointer/set-coarse!
+  (fn [db [_ coarse?]]
+    (assoc db :madlibs/coarse-pointer? coarse?)))
+
+
+(rf/reg-sub
+  :madlibs.pointer/coarse?
+  (fn [db _]
+    (if (contains? db :madlibs/coarse-pointer?)
+      (:madlibs/coarse-pointer? db)
+      (boolean (some-> coarse-pointer-mql .-matches)))))
+
+
+;; Not ^:private - this defonce's only job is the .addEventListener side
+;; effect at namespace load, never read again; clj-kondo's
+;; unused-private-var check only fires on private vars, so this is the
+;; deliberate way to spell "yes, really never referenced."
+(defonce coarse-pointer-listener
+  (when coarse-pointer-mql
+    (.addEventListener coarse-pointer-mql "change"
+      (fn [e] (rf/dispatch [:madlibs.pointer/set-coarse! (.-matches e)])))))
+
+
 (defn- clear-step
   [db flow-id]
   (update db :madlibs/step dissoc flow-id))

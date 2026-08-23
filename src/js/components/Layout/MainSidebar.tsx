@@ -12,45 +12,71 @@ export const MainSidebar = (props) => {
   const {
     mainSidebarWidth,
     toolbarHeight,
-    isMainSidebarFloating
+    isNarrowViewport,
+    mobileLeftDrawerOpen,
+    setMobileLeftDrawerOpen
   } = React.useContext(LayoutContext);
+
+  // On a narrow viewport the sidebar floats over the content instead of
+  // docking beside it (see doc/adr/0028-mobile-responsive-web.md) - its
+  // visibility there is the ephemeral drawer state, not the persisted
+  // cross-device :left-sidebar/open preference, so opening it on a phone
+  // never touches what desktop sees.
+  const isOpen = isNarrowViewport ? mobileLeftDrawerOpen : isMainSidebarOpen;
 
   return (
     <AnimatePresence initial={false}>
-      {isMainSidebarOpen && (
-        <Box
-          as={motion.div}
-          userSelect="none"
-          key="main sidebar"
-          bg="background.upper"
-          transitionProperty="background"
-          transitionTimingFunction="ease-in-out"
-          transitionDuration="fast"
-          pt={toolbarHeight}
-          height="var(--app-height)"
-          position="sticky"
-          overflow="hidden"
-          overscrollBehavior="contain"
-          top={0}
-          bottom={0}
-          {...layoutAnimationProps(mainSidebarWidth + "px")}
-          {...(isMainSidebarFloating && {
-            position: "absolute",
-            inset: 0,
-            right: "auto"
-          })}
-        >
-          <Flex
-            flexDirection="column"
-            height="100%"
-            overflowY="auto"
+      {isOpen && (
+        <>
+          {isNarrowViewport && (
+            <Box
+              as={motion.div}
+              key="main sidebar backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              position="fixed"
+              inset={0}
+              bg="blackAlpha.500"
+              zIndex={1}
+              onClick={() => setMobileLeftDrawerOpen(false)}
+            />
+          )}
+          <Box
+            as={motion.div}
+            userSelect="none"
+            key="main sidebar"
+            bg="background.upper"
+            transitionProperty="background"
+            transitionTimingFunction="ease-in-out"
+            transitionDuration="fast"
+            pt={toolbarHeight}
+            height="var(--app-height)"
+            position="sticky"
+            overflow="hidden"
             overscrollBehavior="contain"
-            width={mainSidebarWidth + "px"}
-            pt={4}
+            top={0}
+            bottom={0}
+            {...layoutAnimationProps(mainSidebarWidth + "px")}
+            {...(isNarrowViewport && {
+              position: "fixed",
+              inset: 0,
+              right: "auto",
+              zIndex: 2
+            })}
           >
-            {children}
-          </Flex>
-        </Box>
+            <Flex
+              flexDirection="column"
+              height="100%"
+              overflowY="auto"
+              overscrollBehavior="contain"
+              width={mainSidebarWidth + "px"}
+              pt={4}
+            >
+              {children}
+            </Flex>
+          </Box>
+        </>
       )}
     </AnimatePresence>
   );

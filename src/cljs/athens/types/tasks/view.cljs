@@ -167,7 +167,7 @@
 
 
 (defn task-due-date-view
-  [parent-block-uid due-date-block-uid & {:keys [show-label?] :or {show-label? true}}]
+  [parent-block-uid due-date-block-uid & {:keys [show-label? on-commit!] :or {show-label? true}}]
   (let [due-date-id    (str (random-uuid))
         due-date-block (reactive/get-reactive-block-document [:block/uid due-date-block-uid])
         due-date-str   (:block/string due-date-block "")]
@@ -177,7 +177,8 @@
                          :value    due-date-str
                          :onChange (fn [new-iso]
                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/due-date"]
-                                                   (fn [db uid] [(graph-ops/build-block-save-op db uid new-iso)])]))}]]))
+                                                   (fn [db uid] [(graph-ops/build-block-save-op db uid new-iso)])])
+                                     (when on-commit! (on-commit!)))}]]))
 
 
 (defn- task-status-view-v2
@@ -373,6 +374,7 @@
                ;; metadata field.
                metadata-steps (vec (rest creation-steps))
                metadata-step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+               coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
                props        (-> [:block/uid block-uid] reactive/get-reactive-block-document :block/properties)
                title-uid    (or (-> props (get ":task/title") :block/uid)
                                 @(rf/subscribe [:tasks.creation/title-uid block-uid]))
@@ -402,6 +404,24 @@
                ;; reuses that instead of building a second, bespoke
                ;; force-commit path per field type.
                blur-current! #(some-> js/document.activeElement .blur)
+               focus-next-metadata-step! (fn []
+                                           (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                                             (focus-step! block-uid (nth metadata-steps idx))))
+               ;; The tap-driver's whole job: a structured field's own
+               ;; commit (a real selection, not a keystroke) IS the
+               ;; advance trigger on a coarse pointer, matching Typeform's
+               ;; mechanism per doc/adr/0028-mobile-responsive-web.md's
+               ;; Rule 2 - no Next/Back button needed for these fields at
+               ;; all. Desktop keyboard-driver's own Tab handling is
+               ;; untouched; this only fires in addition to it, and only
+               ;; on a coarse pointer, so a mouse+keyboard user picking a
+               ;; value with a click doesn't also get auto-advanced out
+               ;; from under them.
+               advance-on-commit! (fn []
+                                    (when coarse-pointer?
+                                      (rf/dispatch-sync [:madlibs.step/advance! flow-id
+                                                          {:steps metadata-steps :on-finish on-finish}])
+                                      (r/after-render focus-next-metadata-step!)))
                ;; Title used to share one capture-phase handler with every
                ;; other step, wrapping them all in a single HStack under
                ;; TaskSurface's :title slot - the reason that slot never
@@ -458,16 +478,13 @@
                                            :steps metadata-steps
                                            :on-finish on-finish
                                            :on-cancel on-cancel
-                                           :on-step-change
-                                           (fn []
-                                             (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                                               (focus-step! block-uid (nth metadata-steps idx))))})}
+                                           :on-step-change focus-next-metadata-step!})}
                   [:> AnimatePresence {:initial false}
                    ^{:key "assignee"}
                    (if (> metadata-step-idx 0)
                      [assignee-pill assignee-label]
                      [animated-field {:id (step-wrapper-id block-uid :assignee)} true
-                      [task-assignee-view block-uid assignee-uid :show-label? false]])
+                      [task-assignee-view block-uid assignee-uid :show-label? false :on-commit! advance-on-commit!]])
                    (when (>= metadata-step-idx 1)
                      ^{:key "tags"}
                      (if (> metadata-step-idx 1)
@@ -479,11 +496,11 @@
                      (if (> metadata-step-idx 2)
                        [due-date-pill due-date-display]
                        [animated-field {:id (step-wrapper-id block-uid :due-date)} true
-                        [task-due-date-view block-uid due-date-uid :show-label? false]]))
+                        [task-due-date-view block-uid due-date-uid :show-label? false :on-commit! advance-on-commit!]]))
                    (when (>= metadata-step-idx 3)
                      ^{:key "priority"}
                      [animated-field {:id (step-wrapper-id block-uid :priority)} true
-                      [task-priority-view block-uid priority-uid :show-label? false]])]]))}]))})))
+                      [task-priority-view block-uid priority-uid :show-label? false :on-commit! advance-on-commit!]])]]))}]))})))
 
 
 (defn task-el

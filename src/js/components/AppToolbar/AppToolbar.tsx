@@ -152,7 +152,24 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     toolbarHeight,
     mainSidebarWidth,
     isScrolledPastTitle,
+    isNarrowViewport,
+    mobileLeftDrawerOpen,
+    setMobileLeftDrawerOpen,
+    mobileRightDrawerOpen,
+    setMobileRightDrawerOpen,
   } = React.useContext(LayoutContext);
+
+  // On a narrow viewport each sidebar is an ephemeral overlay drawer, not
+  // the persisted cross-device preference these toggle handlers otherwise
+  // dispatch to - see MainSidebar.tsx/RightSidebar.tsx and
+  // doc/adr/0028-mobile-responsive-web.md. Tapping the hamburger on a
+  // phone must never flip what desktop sees next login.
+  const onPressLeftSidebarToggle = isNarrowViewport
+    ? () => setMobileLeftDrawerOpen(!mobileLeftDrawerOpen)
+    : handlePressLeftSidebarToggle;
+  const onPressRightSidebarToggle = isNarrowViewport
+    ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
+    : handlePressRightSidebarToggle;
   const commentsToggleToastRef = React.useRef(null);
   const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
 
@@ -194,7 +211,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     },
     {
       label: 'Show right sidebar',
-      onClick: handlePressRightSidebarToggle,
+      onClick: onPressRightSidebarToggle,
       icon: <RightSidebarIcon />
     }
   ];
@@ -220,7 +237,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
         >
           <IconButton
             aria-label="Show navigation"
-            onClick={handlePressLeftSidebarToggle}
+            onClick={onPressLeftSidebarToggle}
           >
             <MenuIcon />
           </IconButton>

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useBreakpointValue } from "@chakra-ui/react";
 
 export const LayoutContext = React.createContext(null);
 
@@ -45,7 +46,7 @@ export const layoutAnimationProps = (openWidth) => ({
  * Instantiate state for an app layout
  */
 export const useLayoutState = (props) => {
-  const { rightSidebarWidth } = props;
+  const { rightSidebarWidth, currentRouteKey } = props;
 
   const mainContentRef = React.useRef();
   const toolbarRef = React.useRef();
@@ -54,6 +55,43 @@ export const useLayoutState = (props) => {
   const [isResizingLayout, setIsResizingLayout] = React.useState(false);
   const [isScrolledPastTitle, setIsScrolledPastTitle] = React.useState({});
   const toolbarHeight = "3rem";
+
+  // A layout decision (does either sidebar have room to stay docked), so
+  // viewport width is the correct signal here - see
+  // doc/adr/0028-mobile-responsive-web.md's Rule 1. Same breakpoint tokens
+  // SettingsShell.tsx already uses for its own responsive dialog chrome.
+  const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
+
+  // Deliberately NOT persisted, unlike :left-sidebar/open and
+  // :right-sidebar/open (real graph properties on the user's own page,
+  // shared across every device that user logs into - see
+  // athens.views.left_sidebar/right_sidebar.subs). A docked panel's
+  // open/closed state is a durable cross-device preference; a mobile
+  // drawer's is a transient per-load session detail. Reinterpreting the
+  // same persisted boolean for both would mean opening the drawer on a
+  // phone silently closes the sidebar on desktop next login - keeping them
+  // as genuinely separate state is what avoids that, not a workaround for
+  // it. Always starts closed: a first mobile page load should show
+  // content, not an immediately-open overlay covering it.
+  const [mobileLeftDrawerOpen, setMobileLeftDrawerOpen] = React.useState(false);
+  const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = React.useState(false);
+
+  // Standard mobile-drawer UX: navigating closes it, the same as tapping
+  // the backdrop does. Without this, opening the drawer to reach the
+  // "Find or Create a Page" search (it lives inside the drawer content)
+  // left it open as a persistent overlay for the rest of the session -
+  // confirmed live, not a hypothetical. Skips the very first render
+  // (a route "changing" from nothing to the initial route on mount isn't
+  // a navigation to close anything for).
+  const isFirstRouteRender = React.useRef(true);
+  React.useEffect(() => {
+    if (isFirstRouteRender.current) {
+      isFirstRouteRender.current = false;
+      return;
+    }
+    setMobileLeftDrawerOpen(false);
+    setMobileRightDrawerOpen(false);
+  }, [currentRouteKey]);
 
   return {
     mainSidebarWidth,
@@ -67,6 +105,11 @@ export const useLayoutState = (props) => {
     toolbarHeight,
     mainContentRef,
     toolbarRef,
+    isNarrowViewport,
+    mobileLeftDrawerOpen,
+    setMobileLeftDrawerOpen,
+    mobileRightDrawerOpen,
+    setMobileRightDrawerOpen,
   };
 };
 

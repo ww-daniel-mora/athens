@@ -111,7 +111,21 @@ export const Container = forwardRef((props, ref) => {
         },
         "& .block-body > .inline-presence": {
           gridArea: "presence",
-          justifySelf: "flex-end"
+          justifySelf: "flex-end",
+          // The "presence" grid column is sized for desktop's wide
+          // content column (calc(var(--page-right-gutter-width) / 2), a
+          // sliver next to a wide 1fr content cell) - confirmed live via
+          // doc/adr/0028-mobile-responsive-web.md's own verification that
+          // this avatar overlaps real block content once the sidebar fix
+          // stops squeezing content to near-zero width (never visible
+          // before, since content had no real width to overlap). Hiding
+          // below md rather than reworking the grid: a collaborator's
+          // live-editing avatar is a nice-to-have presence cue, not core
+          // functionality - graceful degradation per the ADR's Rule 2,
+          // not a workaround for a fix that should exist instead.
+          "@media (max-width: 47.9375em)": {
+            display: "none"
+          }
         },
         "& .block-body > .block-toggle": {
           opacity: 0
