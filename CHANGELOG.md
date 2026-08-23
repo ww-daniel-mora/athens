@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.36](https://github.com/athensresearch/athens/compare/v2.1.0-beta.35...v2.1.0-beta.36) (2026-08-23)
+
+
+### Bug Fixes
+
+* **mobile:** audit and batch-fix hardcoded-desktop-width columns; widen mobile CI ([4eb991d](https://github.com/athensresearch/athens/commit/4eb991d0752c0bb6dc23a3635d3e82d413a70a72))
+
 ## [2.1.0-beta.35](https://github.com/athensresearch/athens/compare/v2.1.0-beta.34...v2.1.0-beta.35) (2026-08-23)
 
 
