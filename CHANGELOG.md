@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.35](https://github.com/athensresearch/athens/compare/v2.1.0-beta.34...v2.1.0-beta.35) (2026-08-23)
+
+
+### Bug Fixes
+
+* **mobile:** stop the All Pages table from overflowing at narrow widths ([9689ca6](https://github.com/athensresearch/athens/commit/9689ca6f11105ed3cb297888d007569b3a00c5b5))
+
 ## [2.1.0-beta.34](https://github.com/athensresearch/athens/compare/v2.1.0-beta.33...v2.1.0-beta.34) (2026-08-23)
 
 
