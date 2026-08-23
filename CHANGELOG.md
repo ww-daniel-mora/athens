@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.33](https://github.com/athensresearch/athens/compare/v2.1.0-beta.32...v2.1.0-beta.33) (2026-08-23)
+
+
+### Bug Fixes
+
+* **deploy:** squash the version and compose bumps into one commit ([5c779fd](https://github.com/athensresearch/athens/commit/5c779fdacfb36aeb137664a005f21cabd3595867))
+
+
+* **deploy:** bump live image to v2.1.0-beta.32 ([9c390b6](https://github.com/athensresearch/athens/commit/9c390b6a5cf1ff1b2b698fbbc0a7b73278240ab0))
+
+
+### Documentation
+
+* **mobile:** add adr 28, phased readiness roadmap, and standing review gates ([b1c132b](https://github.com/athensresearch/athens/commit/b1c132b5b3a7adf1f54a54ef693f5d5aa9fe76b2))
+
 ## [2.1.0-beta.32](https://github.com/athensresearch/athens/compare/v2.1.0-beta.31...v2.1.0-beta.32) (2026-08-23)
 
 
