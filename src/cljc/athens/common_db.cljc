@@ -5,6 +5,7 @@
   (:require
     [athens.common.logging    :as log]
     [athens.common.migrations :as migrations]
+    [athens.common.tracing    :as tracing]
     [athens.parser            :as parser]
     [clojure.data             :as data]
     [clojure.pprint           :as pp]
@@ -1201,18 +1202,21 @@
 
 (defn tx-with-middleware
   [db tx-data]
-  (->> tx-data
-       #_(block-uid-nil-eater db)
-       (linkmaker db)
-       (orderkeeper db)))
+  ;; Hasn't really found any problems in a while, and does a full index
+  ;; scan so it's pretty slow.
+  #_(block-uid-nil-eater db tx-data)
+  (let [linkmaker-txs (tracing/span :athens.db/linkmaker (linkmaker db tx-data))]
+    (tracing/span :athens.db/orderkeeper (orderkeeper db linkmaker-txs))))
 
 
 (defn transact-with-middleware!
   "Transact tx-data enriched with middleware txs into conn."
   [conn tx-data]
   ;; 🎶 Sia "Cheap Thrills"
-  (let [processed-tx-data (tx-with-middleware @conn tx-data)]
-    (d/transact! conn processed-tx-data)))
+  (let [processed-tx-data (tracing/span :athens.db/tx-with-middleware
+                             (tx-with-middleware @conn tx-data))]
+    (tracing/span :athens.db/ds-transact
+      (d/transact! conn processed-tx-data))))
 
 
 (defn health-check

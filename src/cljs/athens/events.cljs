@@ -9,6 +9,7 @@
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.common-events.schema          :as schema]
     [athens.common.logging                :as log]
+    [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as common.utils]
     [athens.dates                         :as dates]
     [athens.db                            :as db]
@@ -1504,22 +1505,23 @@
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]
     (log/debug ":graph/update-in args" eid ks)
     (when (seq ks)
-      (let [db                  @db/dsdb
-            [prop-uid path-ops] (graph-ops/build-path db eid ks)
-            f-ops               (f db prop-uid)]
-        (if (seq f-ops)
-          (let [event (->> (into path-ops f-ops)
-                           (composite-ops/make-consequence-op {:op/type :graph/update-in})
-                           common-events/build-atomic-event)]
-            (if (or (seq on-success) (seq on-failure))
-              {:fx [(transact-async-flow
-                    :graph-update-in event
-                      (or on-success [])
-                      (or on-failure []))]}
-              {:fx [[:dispatch [:resolve-transact-forward event]]]}))
-          ;; A builder that finds the desired state already present is a
-          ;; successful no-op, not an unfinished transaction.
-          {:fx [[:dispatch-n (or on-success [])]]})))))
+      (tracing/span :athens.events/graph-update-in
+        (let [db                  @db/dsdb
+              [prop-uid path-ops] (graph-ops/build-path db eid ks)
+              f-ops               (f db prop-uid)]
+          (if (seq f-ops)
+            (let [event (->> (into path-ops f-ops)
+                             (composite-ops/make-consequence-op {:op/type :graph/update-in})
+                             common-events/build-atomic-event)]
+              (if (or (seq on-success) (seq on-failure))
+                {:fx [(transact-async-flow
+                      :graph-update-in event
+                        (or on-success [])
+                        (or on-failure []))]}
+                {:fx [[:dispatch [:resolve-transact-forward event]]]}))
+            ;; A builder that finds the desired state already present is a
+            ;; successful no-op, not an unfinished transaction.
+            {:fx [[:dispatch-n (or on-success [])]]}))))))
 
 
 ;; Runs a caller-supplied collection of graph operations as one atomic
@@ -1530,18 +1532,19 @@
 (reg-event-fx
   :graph/transact
   (fn [_ [_ op-type build-ops & [{:keys [on-success on-failure]}]]]
-    (let [ops (->> (build-ops @db/dsdb) (remove nil?) distinct vec)]
-      (if (seq ops)
-        (let [event (->> ops
-                         (composite-ops/make-consequence-op {:op/type op-type})
-                         common-events/build-atomic-event)]
-          (if (or (seq on-success) (seq on-failure))
-            {:fx [(transact-async-flow
-                    :graph-transact event
-                    (or on-success [])
-                    (or on-failure []))]}
-            {:fx [[:dispatch [:resolve-transact-forward event]]]}))
-        {:fx [[:dispatch-n (or on-success [])]]}))))
+    (tracing/span :athens.events/graph-transact
+      (let [ops (->> (build-ops @db/dsdb) (remove nil?) distinct vec)]
+        (if (seq ops)
+          (let [event (->> ops
+                           (composite-ops/make-consequence-op {:op/type op-type})
+                           common-events/build-atomic-event)]
+            (if (or (seq on-success) (seq on-failure))
+              {:fx [(transact-async-flow
+                      :graph-transact event
+                      (or on-success [])
+                      (or on-failure []))]}
+              {:fx [[:dispatch [:resolve-transact-forward event]]]}))
+          {:fx [[:dispatch-n (or on-success [])]]})))))
 
 
 ;; Chains N [eid ks f] :graph/update-in triples so each one only starts

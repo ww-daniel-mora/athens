@@ -5,6 +5,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.logging                :as log]
+    [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as utils]
     [athens.db                            :as db]
     [athens.undo                          :as undo]
@@ -96,81 +97,84 @@
   "Revert all events in the :memory stage of event-sync via undo.
   Should only be used followed by rollforward."
   [[db conn]]
-  (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
-        rollback-tx-data       (-> db :remote/rollback-tx-data)
-        count-in-memory-events (count in-memory-events)
-        rolled-back-events     (atom #{})]
+  (tracing/span :athens.remote/rollback!
+    (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
+          rollback-tx-data       (-> db :remote/rollback-tx-data)
+          count-in-memory-events (count in-memory-events)
+          rolled-back-events     (atom #{})]
 
-    (if (= count-in-memory-events 0)
-      (log/debug "rollback skipped, nothing to rollback")
-      (do
-        (log/debug "rollback" count-in-memory-events "events")
-        ;; Undo events in the reverse order (e.g. first undo reverse last event).
-        (doseq [[id event]  (reverse in-memory-events)]
-          (let [id          (utils/uuid->string id)
-                tx          (rollback-tx-data id)
-                rollback-tx (undo-tx-data tx)]
-            (if (nil? tx)
-              (do
-                ;; It's very bad if this happens. It means we're not rolling back one of the events.
-                ;; It shouldn't ever happen, but we should keep an eye out for it in the beta console logs.
-                (log/warn "rollback no tx-data found for" id)
-                (log/warn "rollback in-memory-events ids" (keys in-memory-events))
-                (log/warn "rollback rollback-tx-data ids" (keys rollback-tx-data)))
-              (do
-                (log/debug "rollback event id" (pr-str id))
-                (log/debug "rollback event:")
-                (log/debug (with-out-str (pp/pprint event)))
-                (log/debug "rollback original tx:")
-                (log/debug (with-out-str (pp/pprint tx)))
-                (log/debug "rollback rollback tx:")
-                (log/debug (with-out-str (pp/pprint rollback-tx)))
-                (d/transact! conn rollback-tx)
-                (swap! rolled-back-events conj id)))))))
+      (if (= count-in-memory-events 0)
+        (log/debug "rollback skipped, nothing to rollback")
+        (do
+          (log/debug "rollback" count-in-memory-events "events")
+          ;; Undo events in the reverse order (e.g. first undo reverse last event).
+          (doseq [[id event]  (reverse in-memory-events)]
+            (let [id          (utils/uuid->string id)
+                  tx          (rollback-tx-data id)
+                  rollback-tx (undo-tx-data tx)]
+              (if (nil? tx)
+                (do
+                  ;; It's very bad if this happens. It means we're not rolling back one of the events.
+                  ;; It shouldn't ever happen, but we should keep an eye out for it in the beta console logs.
+                  (log/warn "rollback no tx-data found for" id)
+                  (log/warn "rollback in-memory-events ids" (keys in-memory-events))
+                  (log/warn "rollback rollback-tx-data ids" (keys rollback-tx-data)))
+                (do
+                  (log/debug "rollback event id" (pr-str id))
+                  (log/debug "rollback event:")
+                  (log/debug (with-out-str (pp/pprint event)))
+                  (log/debug "rollback original tx:")
+                  (log/debug (with-out-str (pp/pprint tx)))
+                  (log/debug "rollback rollback tx:")
+                  (log/debug (with-out-str (pp/pprint rollback-tx)))
+                  (d/transact! conn rollback-tx)
+                  (swap! rolled-back-events conj id)))))))
 
-    ;; Remove rolled back txs from rollback-tx-data.
-    (let [db' (update db :remote/rollback-tx-data #(apply dissoc % @rolled-back-events))]
-      [db' conn])))
+      ;; Remove rolled back txs from rollback-tx-data.
+      (let [db' (update db :remote/rollback-tx-data #(apply dissoc % @rolled-back-events))]
+        [db' conn]))))
 
 
 (defn- rollforward!
   "Apply all events in the :memory stage of event-sync via resolve.
   Should only be used preceded by rollback."
   [[db conn]]
-  (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
-        count-in-memory-events (count in-memory-events)
-        reapplied-tx-data      (atom {})]
+  (tracing/span :athens.remote/rollforward!
+    (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
+          count-in-memory-events (count in-memory-events)
+          reapplied-tx-data      (atom {})]
 
-    (if (= count-in-memory-events 0)
-      (do
-        (log/debug "rollforward skipped, nothing to rollforward")
-        [db conn])
-      (do
-        (log/debug "rollforward" count-in-memory-events "events")
+      (if (= count-in-memory-events 0)
+        (do
+          (log/debug "rollforward skipped, nothing to rollforward")
+          [db conn])
+        (do
+          (log/debug "rollforward" count-in-memory-events "events")
 
-        ;; Reapply the optimistic events.
-        (doseq [[id event] in-memory-events]
-          (log/debug "rollforward apply event id" (pr-str id))
-          (swap! reapplied-tx-data assoc
-                 (utils/uuid->string id)
-                 (atomic-resolver/resolve-transact! conn event)))
+          ;; Reapply the optimistic events.
+          (doseq [[id event] in-memory-events]
+            (log/debug "rollforward apply event id" (pr-str id))
+            (swap! reapplied-tx-data assoc
+                   (utils/uuid->string id)
+                   (atomic-resolver/resolve-transact! conn event)))
 
-        ;; Add new txs to rollback-tx-data.
-        (let [db' (update db :remote/rollback-tx-data merge @reapplied-tx-data)]
-          [db' conn])))))
+          ;; Add new txs to rollback-tx-data.
+          (let [db' (update db :remote/rollback-tx-data merge @reapplied-tx-data)]
+            [db' conn]))))))
 
 
 (defn add-memory-event!
   "Add an event to the memory stage."
   [[db conn] {:event/keys [id] :as event}]
-  ;; Apply the new event, store it in the memory stage, and save the tx-data for rollback.
-  (log/debug "add-memory-event apply event id" (pr-str id))
-  (let [id'     (utils/uuid->string id)
-        tx-data (atomic-resolver/resolve-transact! conn event)
-        db'     (-> db
-                    (update :remote/event-sync #(event-sync/add % :memory id' event))
-                    (update :remote/rollback-tx-data assoc id' tx-data))]
-    [db' conn]))
+  (tracing/span :athens.remote/add-memory-event!
+    ;; Apply the new event, store it in the memory stage, and save the tx-data for rollback.
+    (log/debug "add-memory-event apply event id" (pr-str id))
+    (let [id'     (utils/uuid->string id)
+          tx-data (atomic-resolver/resolve-transact! conn event)
+          db'     (-> db
+                      (update :remote/event-sync #(event-sync/add % :memory id' event))
+                      (update :remote/rollback-tx-data assoc id' tx-data))]
+      [db' conn])))
 
 
 (defn- add-server-event!

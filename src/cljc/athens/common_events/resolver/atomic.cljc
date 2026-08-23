@@ -5,6 +5,7 @@
     [athens.common-events.resolver.order    :as order]
     [athens.common-events.resolver.position :as position]
     [athens.common.logging                  :as log]
+    [athens.common.tracing                  :as tracing]
     [athens.common.utils                    :as utils]
     [athens.dates                           :as dates]
     [clojure.pprint                         :as pp]
@@ -384,11 +385,16 @@
        (do
          ;; Transact the event entity first.
          (transact-and-store! event-tx)
-         ;; Transact each atomic op, storing the tx-report.
+         ;; Transact each atomic op, storing the tx-report. A composite
+         ;; event (e.g. Board's :graph/update-in) decomposes into several
+         ;; of these in one doseq - spanning each individually surfaces a
+         ;; per-op timing/ordering breakdown, not just one number for the
+         ;; whole composite.
          (doseq [atomic (if (graph-ops/atomic-composite? event)
                           (graph-ops/extract-atomics event)
                           [event])
                  :let   [atomic-txs (resolve-to-tx @conn atomic event-ref)]]
-           (transact-and-store! atomic-txs))
+           (tracing/span (keyword "athens.resolve" (name (or (:op/type atomic) :unknown)))
+             (transact-and-store! atomic-txs)))
          ;; Return the concatenated tx-reports.
          @tx-data)))))
