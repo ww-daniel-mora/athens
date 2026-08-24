@@ -246,10 +246,12 @@
        ;; not necessarily plain text (same issue as board/kanban.cljs's
        ;; column heading and board/view.cljs's table-el cells - see
        ;; MOBILE_READINESS_ROADMAP.md/git history for the pattern).
-       ;; parse-to-text is this same file's own existing resolution
-       ;; mechanism (see text-view below), reused for consistency.
+       ;; Deliberately board-shared/resolve-property-label, not this
+       ;; file's own parser/parse-to-text (used by text-view below) -
+       ;; parse-to-text re-serializes a resolved ref back into literal
+       ;; "((resolved title))" text, which is wrong for a plain label.
        ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                  (str (str/replace k #"^:" "") ": " (parser/parse-to-text v))])]))
+                  (str (str/replace k #"^:" "") ": " (board-shared/resolve-property-label v))])]))
 
 
 (defrecord DefaultBlockRenderer

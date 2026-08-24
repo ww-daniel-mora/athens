@@ -26,8 +26,8 @@
     ["@dnd-kit/sortable" :refer [SortableContext
                                  verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
+    [athens.types.board.shared :as shared]
     [athens.types.card-shell :as card-shell]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
@@ -118,14 +118,8 @@
                          ;; group-by-key is - a ((block-ref)) for a
                          ;; :task/status-grouped board, a [[page-ref]] for
                          ;; an assignee-grouped one - not plain text.
-                         ;; parse-to-text resolves it to a plain label the
-                         ;; same way default/view.cljs and
-                         ;; right_sidebar/shared.cljs already do for a
-                         ;; heading/title context (no uid needed, unlike
-                         ;; parse-and-render - this is a label, not
-                         ;; clickable rich content).
                          [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
-                          (or (some-> value parser/parse-to-text) "None")]
+                          (or (shared/resolve-property-label value) "None")]
                          [:> Text {:fontWeight "medium" :fontSize "sm"} (str (count cards-here))]]
                         (doall
                           (for [card cards-here]

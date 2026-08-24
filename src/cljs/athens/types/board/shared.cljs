@@ -4,6 +4,8 @@
   :task/assignee-specific parsing, since Board's whole point is that it
   works for any entity type, not just Task."
   (:require
+    [athens.common-db :as common-db]
+    [athens.db :as db]
     [athens.types.query.shared :as query-shared]))
 
 
@@ -25,6 +27,33 @@
   (->> (dissoc entity extra-hidden-key)
        (remove (fn [[k _v]] (contains? hidden-property-keys k)))
        (remove (fn [[_k v]] (clojure.string/blank? v)))))
+
+
+(defn resolve-property-label
+  "A raw property value can be a ((block-ref)) or a [[page-ref]], not
+  plain text - Board can't assume any property has a curated
+  string-only shape. Resolves either down to a plain display label: a
+  block-ref becomes the referenced block's own :block/string, a
+  page-ref becomes its bare title, anything else (already plain text)
+  is returned as-is. For a label/heading context (a kanban column
+  title, a card's \"key: value\" property line) - not rich, clickable
+  content, see athens.parse-renderer/parse-and-render for that (used by
+  table-el's cells). Deliberately not athens.parse-renderer/parse-to-
+  text either - that function re-serializes a resolved ref back into
+  \"((resolved title))\" text (its own :block-ref transform re-wraps the
+  parens), which is correct for its own round-trip-to-markdown use
+  cases but wrong for a plain label."
+  [value]
+  (when-not (clojure.string/blank? value)
+    (cond
+      (re-find #"^\(\((.+)\)\)$" value)
+      (let [uid (query-shared/parse-for-uid value)]
+        (or (common-db/get-block-string @db/dsdb uid) value))
+
+      (re-find #"^\[\[(.+)\]\]$" value)
+      (query-shared/parse-for-title value)
+
+      :else value)))
 
 
 (defn block-to-flat-map
