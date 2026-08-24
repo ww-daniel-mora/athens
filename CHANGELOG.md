@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.48](https://github.com/athensresearch/athens/compare/v2.1.0-beta.47...v2.1.0-beta.48) (2026-08-24)
+
+
+### Bug Fixes
+
+* **layout:** stop navigation from permanently closing the right drawer ([ae79a3a](https://github.com/athensresearch/athens/commit/ae79a3add5c8a6aed727319dfc9377c9a6a6be6a))
+
 ## [2.1.0-beta.47](https://github.com/athensresearch/athens/compare/v2.1.0-beta.46...v2.1.0-beta.47) (2026-08-24)
 
 ## [2.1.0-beta.46](https://github.com/athensresearch/athens/compare/v2.1.0-beta.45...v2.1.0-beta.46) (2026-08-24)
