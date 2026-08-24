@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.47](https://github.com/athensresearch/athens/compare/v2.1.0-beta.46...v2.1.0-beta.47) (2026-08-24)
+
 ## [2.1.0-beta.46](https://github.com/athensresearch/athens/compare/v2.1.0-beta.45...v2.1.0-beta.46) (2026-08-24)
 
 
