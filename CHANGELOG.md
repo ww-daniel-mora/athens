@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.46](https://github.com/athensresearch/athens/compare/v2.1.0-beta.45...v2.1.0-beta.46) (2026-08-24)
+
+
+### Bug Fixes
+
+* **board:** stop TouchSensor from swallowing taps on the card's icon button ([b16a54f](https://github.com/athensresearch/athens/commit/b16a54f5bb4f9827cfaada018c9629f0d0fca5a3))
+
 ## [2.1.0-beta.45](https://github.com/athensresearch/athens/compare/v2.1.0-beta.44...v2.1.0-beta.45) (2026-08-24)
 
 
