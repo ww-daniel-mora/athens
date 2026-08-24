@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.39](https://github.com/athensresearch/athens/compare/v2.1.0-beta.38...v2.1.0-beta.39) (2026-08-24)
+
+
+### Bug Fixes
+
+* **help:** stack label/content below md instead of a fixed 12rem grid column ([c576116](https://github.com/athensresearch/athens/commit/c5761166aa481bddaed1e8a248e0430a7964fa02))
+
 ## [2.1.0-beta.38](https://github.com/athensresearch/athens/compare/v2.1.0-beta.37...v2.1.0-beta.38) (2026-08-24)
 
 
