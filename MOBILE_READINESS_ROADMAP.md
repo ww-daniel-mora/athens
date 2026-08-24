@@ -103,16 +103,65 @@ claim:
   opened no longer holds on a narrow viewport. Both are pre-existing
   tests bumping into Phase 0's new (correct) drawer behavior, not new app
   bugs — but they need updating, not yet done.
-- **`autocomplete_click.spec.ts` and `undo-input.spec.ts` (consistent
-  across all three device profiles, including tablet-safari, which isn't
-  layout-constrained)** — not a layout/overflow issue at all (nothing
-  visually collapses), and not something this session's audit was
-  scoped to catch. Likely the same root category as the already-known
-  `Ctrl+Enter`/Tab limitation (Playwright's `hasTouch: true` changing how
-  synthetic keyboard events dispatch/are interpreted — autocomplete
-  trigger detection and undo are both keyboard-event-driven), but this is
-  a hypothesis, not confirmed the way the sidebar findings above are.
-  Needs its own investigation.
+- **`autocomplete_click.spec.ts` and `undo-input.spec.ts` — root-caused
+  and fixed (2026-08-24), not a mobile/`hasTouch` limitation at all.**
+  Both reproduced identically on plain desktop Chromium via
+  `playwright.config.ts` — confirmed by running each spec against that
+  config directly, before touching any code — so the earlier "likely the
+  same `hasTouch` limitation" note above was wrong; these were real,
+  always-broken bugs that a first-ever full-suite run simply surfaced for
+  the first time, on every device. Two independent root causes, both
+  traced to the same underlying regression:
+  - `types/default/view.cljs`'s `outline-view-el` (the default block
+    renderer) switched to an uncontrolled textarea (`:uncontrolled?
+    true`, `:default-value` instead of `:value`) at some point, with a
+    plain (non-reactive) `atom` mirroring the draft for save/autosave.
+    `views/blocks/textarea_keydown.cljs`'s `auto-close-typed-pair!` (the
+    `[[`/`((` auto-close-and-open-inline-search mechanism) and
+    `handle-pair-char`'s wrap-selection branch never got updated for
+    that: both still called bare `update-fn`, which only resets the
+    plain atom and never touches the real DOM value on an uncontrolled
+    textarea — so typing `[[` correctly detected the pair (confirmed via
+    direct instrumentation: `pos`/`typed`/`close` all computed
+    correctly) but the close-bracket splice was invisible, and the
+    popover-open dispatch's own `double-pair-type` check then failed
+    against a value that never actually got the first bracket closed.
+    Fixed by writing `(set! (.-value target) new-value)` before
+    `update-fn` in both functions — the same pattern this file's own
+    `replace-range!` already established for every autocomplete-click
+    completion path, just never applied here.
+  - Separately, `undo`/`redo` were transacting correctly into DataScript
+    (confirmed by logging the actual tx-data: the retraction/assertion
+    datoms were exactly right) but the UI never repainted. Root cause:
+    `outline-view-el`'s outer, genuinely-reactive `render-block`
+    (subscribed to `get-reactive-block-document`) correctly recomputes
+    and calls `update-fn` on an external graph change, but passes an
+    unchanged `block` prop and a stable `state-hooks` map down to
+    `editor/block-editor` — so Reagent's default argv-equality check
+    skips re-invoking that child entirely, and it never re-reads the
+    plain atom that just changed. Only visible for changes that land
+    while a block *isn't* the one being actively typed into (undo/redo,
+    or another user's concurrent edit) — ordinary local typing is
+    unaffected since the textarea's own `on-change` drives the DOM
+    directly. Fixed by folding the freshly-reactive string into the
+    `block` map passed to `block-editor` (`(assoc block :block/string
+    string)`), giving Reagent's diff a real signal exactly when the
+    value actually changed, without turning the deliberately-plain
+    `local-value` back into a ratom (which reintroduced the original
+    character-loss bug this file's own comment describes).
+  - A third, genuinely separate and narrower issue surfaced only after
+    fixing the above: `undo-input.spec.ts` failed past the first undo on
+    `mobile-safari`/`tablet-safari` specifically (not `mobile-chrome`).
+    Root cause: `athens.util/get-os` detects "Mac" by substring-matching
+    `navigator.appVersion`, and Apple's WebKit UA says "like Mac OS X" on
+    iOS/iPadOS too, not just real macOS — so the app correctly-for-Apple-
+    platforms expects Cmd (matching how a real iPad with a hardware
+    keyboard behaves), but the test's `isMac` was `process.platform ===
+    'darwin'` on the *host* machine, always sending Ctrl regardless of
+    which browser engine was under test. Fixed in the test
+    (`undo-input.spec.ts`) by keying the modifier off the `browserName`
+    fixture instead — no app change needed, since the app's behavior is
+    actually correct for real users on real Apple hardware.
 - **`comments.spec.ts:70` (mobile-safari only) and
   `block-context-menu.spec.ts:65` (tablet-safari only)** — each failed on
   exactly one of three device profiles. Not investigated further this

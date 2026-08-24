@@ -1,12 +1,22 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, isMac, exactBlock} from "./utils";
+import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, exactBlock} from "./utils";
 
-const modifier = isMac ? 'Meta' : 'Control';
-const undoShortcut = `${modifier}+Z`;
-const redoShortcut = `${modifier}+Shift+Z`;
+test('undo input test', async ({ page, browserName }) => {
+    // athens.util/get-os picks Meta vs Ctrl from the browser's own UA
+    // string, not the host OS - and Apple's WebKit UA says "like Mac OS X"
+    // on iOS/iPadOS too, not just real macOS (Apple's own external-keyboard
+    // convention uses Cmd on both, so this is correct for real Apple-
+    // platform users). isMac (test/e2e/utils.ts) is process.platform on the
+    // machine running the test, which is a different question - matches a
+    // real desktop Safari-on-Mac run, but not a WebKit-engine mobile
+    // emulation profile running on a non-Mac CI host. Key off the actual
+    // browser engine under test so the shortcut this test sends matches
+    // what that engine's UA will make the app expect.
+    const modifier = browserName === 'webkit' ? 'Meta' : 'Control';
+    const undoShortcut = `${modifier}+Z`;
+    const redoShortcut = `${modifier}+Shift+Z`;
 
-test('undo input test', async ({ page }) => {
     // Setup.
     await waitForBoot(page);
     await createPage(page, 'undo input');

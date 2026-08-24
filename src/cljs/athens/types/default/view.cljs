@@ -179,7 +179,19 @@
             (when (= @local-value previous-graph-value)
               (update-fn string))))
 
-        [editor/block-editor block state-hooks]))))
+        ;; block-editor is a Form-2 component: Reagent skips re-invoking its
+        ;; render fn when this component's own argv is = to last time's,
+        ;; regardless of whether local-value/read-value (a plain, deliberately
+        ;; non-reactive atom - see initial-value above) changed underneath it.
+        ;; That's invisible for ordinary typing (block-editor's own on-change
+        ;; handler drives the DOM directly), but an external graph change
+        ;; landing here - undo/redo, or another user's concurrent edit -
+        ;; updates local-value from outside block-editor's own render, so
+        ;; Reagent needs a real argv change to notice. string is already the
+        ;; correct, freshly-reactive value computed above; folding it into
+        ;; the block map passed down costs nothing when it hasn't changed and
+        ;; is exactly the signal Reagent's diff needs when it has.
+        [editor/block-editor (assoc block :block/string string) state-hooks]))))
 
 
 (defn tranclusion-view-el

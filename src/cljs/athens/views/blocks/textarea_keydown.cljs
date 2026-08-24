@@ -933,16 +933,19 @@
                            (rf/dispatch [::inline-search.events/close! uid]))
 
       ;; selection active: wrap it in the pair instead of letting native
-      ;; typing delete it. Spliced through the same value the textarea's
-      ;; own controlled :value prop is driven from (not execCommand), so
-      ;; the eventual re-render just reasserts the value it's already
-      ;; showing - r/after-render runs the selection fix-up synchronously
-      ;; right after that render commits (Reagent's own "next commit"
-      ;; signal, the same guarantee React's useLayoutEffect gives - not a
+      ;; typing delete it. The block's own textarea is uncontrolled (see
+      ;; athens.types.default.view/outline-view-el's :uncontrolled? true -
+      ;; update-fn only mirrors the value into a plain, non-reactive atom
+      ;; for save/autosave, it does not touch the DOM), so the visible
+      ;; value has to be written directly here first, same pattern as
+      ;; replace-range! - not execCommand. r/after-render runs the
+      ;; selection fix-up synchronously right after Reagent's next commit
+      ;; (the same guarantee React's useLayoutEffect gives - not a
       ;; requestAnimationFrame guess at when paint happens), so there's no
       ;; window for anything else to land in between.
       (not= selection "") (let [surround-selection (surround selection key)
                                 new-value (str (subs value 0 start) surround-selection (subs value end))]
+                            (set! (.-value target) new-value)
                             (update-fn new-value)
                             (r/after-render #(set-selection target (inc start) (inc end)))
                             (when-let [type (double-pair-wrap-type new-value start end)]
@@ -974,7 +977,15 @@
 
   Scoped to genuine single-character typing via the DOM's own
   e.nativeEvent.inputType (\"insertText\"), so paste and other
-  programmatic value changes never trigger this."
+  programmatic value changes never trigger this.
+
+  The block's own textarea is uncontrolled (see
+  athens.types.default.view/outline-view-el's :uncontrolled? true -
+  update-fn only mirrors the value into a plain, non-reactive atom for
+  save/autosave, it does not touch the DOM), so the close-char has to be
+  written to target.value directly here, same pattern as replace-range!,
+  or it silently never appears - no error, no exception, just a value
+  that only ever changes in the bookkeeping atom nothing else reads."
   [e uid target value update-fn]
   (when (and (= "insertText" (.. e -nativeEvent -inputType))
              (= (.. target -selectionStart) (.. target -selectionEnd)))
@@ -983,6 +994,7 @@
           close (get PAIR-CHARS typed)]
       (when close
         (let [new-value (str (subs value 0 pos) close (subs value pos))]
+          (set! (.-value target) new-value)
           (update-fn new-value)
           (r/after-render #(set-selection target pos pos))
           (when-let [type (double-pair-type new-value pos)]
