@@ -275,44 +275,57 @@
 
 (defn help-section-group
   [title & children]
-  [:> Box {:display "grid"
-           :padding "1.5rem"
-           :gridTemplateColumns "12rem 1fr"
-           :columnGap "1rem"
-           :borderTop "1px solid"
-           :borderColor "separator.divider"}
-   [:> Heading {:fontSize "1.5em"
-                :as "h3"
-                :margin 0
-                :font-weight "bold"}
-    title]
-   [:div
-    (doall
-      (for [child children]
-        ^{:key (hash child)}
-        child))]])
+  ;; The dialog itself is already viewport-capped (help-popup's :maxWidth),
+  ;; but a fixed 12rem label column plus 1fr content doesn't shrink below
+  ;; the content's min-content width - CSS Grid's `1fr` track has an
+  ;; implicit `minmax(auto, 1fr)`, not `minmax(0, 1fr)`, so it overflows
+  ;; the dialog rather than wrapping. Below md, stack instead of a fixed
+  ;; two-column grid - same graceful-degradation call as AllPagesTable.tsx/
+  ;; board.view's table-el/query.table's QueryTableV2 per
+  ;; doc/adr/0028-mobile-responsive-web.md's Rule 1.
+  (let [narrow? @(subscribe [:viewport/narrow?])]
+    [:> Box {:display (if narrow? "flex" "grid")
+             :flexDirection (when narrow? "column")
+             :gap (when narrow? "0.5rem")
+             :padding "1.5rem"
+             :gridTemplateColumns (when-not narrow? "12rem 1fr")
+             :columnGap (when-not narrow? "1rem")
+             :borderTop "1px solid"
+             :borderColor "separator.divider"}
+     [:> Heading {:fontSize "1.5em"
+                  :as "h3"
+                  :margin 0
+                  :font-weight "bold"}
+      title]
+     [:div
+      (doall
+        (for [child children]
+          ^{:key (hash child)}
+          child))]]))
 
 
 (defn help-item
   [item]
-  [:> Box {:borderRadius "0.5rem"
-           :alignItems "center"
-           :display "grid"
-           :gap "1rem"
-           :gridTemplateColumns "12rem 1fr"
-           :padding "0.25rem 0.5rem"
-           :css {"&:nth-of-type(odd)"
-                {:bg "background.floor"}}}
-   [:> Text {:display "flex"
-             :justify-content "space-between"}
-    ;; Position of the example changes if there is a shortcut or not.
-    (:description item)
-    (when (contains? item :shortcut)
-      (:example item))]
-   (when (not (contains? item :shortcut))
-     (:example item))
-   (when (contains? item :shortcut)
-     [shortcut (:shortcut item)])])
+  (let [narrow? @(subscribe [:viewport/narrow?])]
+    [:> Box {:borderRadius "0.5rem"
+             :alignItems (if narrow? "flex-start" "center")
+             :display (if narrow? "flex" "grid")
+             :flexDirection (when narrow? "column")
+             :gap (if narrow? "0.25rem" "1rem")
+             :gridTemplateColumns (when-not narrow? "12rem 1fr")
+             :padding "0.25rem 0.5rem"
+             :css {"&:nth-of-type(odd)"
+                  {:bg "background.floor"}}}
+     [:> Text {:display "flex"
+               :justify-content "space-between"}
+      ;; Position of the example changes if there is a shortcut or not.
+      (:description item)
+      (when (contains? item :shortcut)
+        (:example item))]
+     (when (not (contains? item :shortcut))
+       (:example item))
+     (when (contains? item :shortcut)
+       [shortcut (:shortcut item)])]))
 
 
 (defn help-popup
