@@ -27,7 +27,22 @@
        content
        [:> HStack {:justifyContent "flex-end" :fontSize "sm" :color "foreground.secondary"}
         [:> ButtonGroup {:size "xs" :variant "ghost" :colorPalette "subtle"
-                         :onPointerDown #(.stopPropagation %)}
+                         ;; Sortable.tsx spreads dnd-kit's drag listeners
+                         ;; onto the whole card root, so this button needs
+                         ;; to escape them to stay clickable/tappable.
+                         ;; :onPointerDown alone covered PointerSensor, but
+                         ;; DndContext.tsx also registers a TouchSensor
+                         ;; (see its own comment) - Pointer Events and
+                         ;; legacy Touch Events are separate, parallel
+                         ;; event streams for the same physical touch, so
+                         ;; stopping one's propagation does nothing to the
+                         ;; other. Without this, TouchSensor's own
+                         ;; touchstart listener still saw every tap here as
+                         ;; a potential drag start on the card underneath -
+                         ;; confirmed live: this button stopped responding
+                         ;; to taps once TouchSensor was added.
+                         :onPointerDown #(.stopPropagation %)
+                         :onTouchStart #(.stopPropagation %)}
          [:> IconButton {:aria-label "Open in right sidebar"
                          :onClick #(rf/dispatch [:right-sidebar/open-item [:block/uid (or open-uid uid)]])}
           [:> ArrowRightOnBoxIcon]]]]]]]))
