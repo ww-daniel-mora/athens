@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.37](https://github.com/athensresearch/athens/compare/v2.1.0-beta.36...v2.1.0-beta.37) (2026-08-24)
+
+
+### Bug Fixes
+
+* **editor:** auto-close bracket pairs and external graph updates on uncontrolled textarea ([9a10562](https://github.com/athensresearch/athens/commit/9a10562ac85917c3f083fd87be078b46792c8446))
+
 ## [2.1.0-beta.36](https://github.com/athensresearch/athens/compare/v2.1.0-beta.35...v2.1.0-beta.36) (2026-08-23)
 
 
