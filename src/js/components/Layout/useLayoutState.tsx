@@ -46,7 +46,7 @@ export const layoutAnimationProps = (openWidth) => ({
  * Instantiate state for an app layout
  */
 export const useLayoutState = (props) => {
-  const { rightSidebarWidth, currentRouteKey } = props;
+  const { rightSidebarWidth, currentRouteKey, isRightSidebarPersistedOpen } = props;
 
   const mainContentRef = React.useRef();
   const toolbarRef = React.useRef();
@@ -92,6 +92,25 @@ export const useLayoutState = (props) => {
     setMobileLeftDrawerOpen(false);
     setMobileRightDrawerOpen(false);
   }, [currentRouteKey]);
+
+  // Every :right-sidebar/open-item caller (block-ref context menus, the
+  // kanban card shell's open-in-sidebar button, notifications, router.cljs
+  // navigation, etc.) only ever sets the persisted graph property, with no
+  // way to reach this ephemeral boolean - on a narrow viewport that left
+  // the drawer invisibly closed no matter what was opened underneath it
+  // (confirmed live: tapping a kanban card's open-in-sidebar icon appeared
+  // to do nothing). Mirroring the transition here means every existing and
+  // future caller gets narrow-viewport support for free, rather than each
+  // one needing its own isNarrowViewport branch the way AppToolbar.tsx's
+  // own toggle button already has. One-directional on purpose - closing
+  // the drawer (backdrop tap, navigation) must not write back to the
+  // persisted property, so this only ever opens, never closes, to avoid
+  // fighting whatever set isRightSidebarPersistedOpen false last.
+  React.useEffect(() => {
+    if (isNarrowViewport && isRightSidebarPersistedOpen) {
+      setMobileRightDrawerOpen(true);
+    }
+  }, [isNarrowViewport, isRightSidebarPersistedOpen]);
 
   return {
     mainSidebarWidth,
