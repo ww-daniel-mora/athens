@@ -240,7 +240,21 @@
   below md - a layout decision, so viewport width per
   doc/adr/0028-mobile-responsive-web.md's Rule 1, not a column count
   change (the columns themselves stay whatever this board's own
-  properties are)."
+  properties are).
+
+  Header and every row used to be their own separate Grid, each with its
+  own independently `position: sticky` title cell - structurally each
+  one computes its own sticky offset correctly, but N independent sticky
+  contexts stacked vertically inside one shared overflowX scroller is a
+  known rough edge for mobile compositors (confirmed live: reported as
+  visibly glitching/overlapping specifically during scroll, not present
+  in a static layout snapshot - a paint/compositing issue, not a layout
+  one, so it never showed up in getBoundingClientRect checks). One
+  continuous Grid for the whole table - header cells and every row's
+  cells as flat siblings, letting the column count wrap them into rows
+  automatically - is the standard, well-supported sticky-first-column
+  pattern and removes the N-sticky-contexts issue at the root rather
+  than working around it."
   [{:keys [query-data columns]}]
   (let [narrow?            @(rf/subscribe [:viewport/narrow?])
         title-col          (if narrow? "minmax(8em, 1fr)" "minmax(20em, 1fr)")
@@ -248,21 +262,25 @@
         grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))]
     [:> Flex {:flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
      [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
-      [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0} "Title"]
+      [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0 :bg "background.floor"} "Title"]
       (for [column columns]
         ^{:key column}
         [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary"}
-         (string/replace column #"^:" "")])]
-     (for [row query-data]
-       ^{:key (get row ":block/uid")}
-       [:> Grid {:templateColumns grid-template-cols
-                 :textAlign "start"
-                 :borderTop "1px solid"
-                 :borderColor "separator.border"}
-        [:> Text {:position "sticky" :left 0 :color "foreground.primary"} (or (get row ":block/string") "Untitled")]
-        (for [column columns]
-          ^{:key column}
-          [:> Text {:color "foreground.secondary"} (get row column)])])]))
+         (string/replace column #"^:" "")])
+      (for [row query-data]
+        ^{:key (get row ":block/uid")}
+        [:<>
+         [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
+                    :borderTop "1px solid" :borderColor "separator.border"}
+          ;; :block/string is blank for entities (e.g. a real Task) whose
+          ;; title lives in a property instead - :task/title is already
+          ;; excluded from `columns` (shared/hidden-property-keys) so it
+          ;; doesn't also show up a second time as an ordinary column.
+          (or (get row ":block/string") (get row ":task/title") "Untitled")]
+         (for [column columns]
+           ^{:key column}
+           [:> Text {:color "foreground.secondary" :borderTop "1px solid" :borderColor "separator.border"}
+            (get row column)])])]]))
 
 
 (defn board-el

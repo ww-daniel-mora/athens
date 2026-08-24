@@ -10,8 +10,13 @@
 (def hidden-property-keys
   "Never worth showing as one of a card/row's own listed properties -
   either already shown elsewhere (title, the group-by column) or
-  plumbing, not content."
-  #{":block/uid" ":block/string" ":create/auth" ":create/time"
+  plumbing, not content. :task/title is included alongside :block/string
+  because a Task entity's real title lives in :task/title, not
+  :block/string (which is blank for a real task) - the row/card title
+  resolution already falls back to it (see table-el/kanban's title
+  lookup), so it would otherwise show up a second time as an ordinary
+  scrollable column."
+  #{":block/uid" ":block/string" ":task/title" ":create/auth" ":create/time"
     ":last-edit/auth" ":last-edit/time" ":entity/type"})
 
 
