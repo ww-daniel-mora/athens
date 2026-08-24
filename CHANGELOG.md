@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.40](https://github.com/athensresearch/athens/compare/v2.1.0-beta.39...v2.1.0-beta.40) (2026-08-24)
+
+
+### Bug Fixes
+
+* **board:** fix table title column and sticky-column scroll glitch ([a57d9ae](https://github.com/athensresearch/athens/commit/a57d9ae083e19fcc394cd027118958feaa09cbd2))
+
 ## [2.1.0-beta.39](https://github.com/athensresearch/athens/compare/v2.1.0-beta.38...v2.1.0-beta.39) (2026-08-24)
 
 
