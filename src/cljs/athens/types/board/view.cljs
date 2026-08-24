@@ -20,6 +20,7 @@
                                 Text
                                 VStack]]
     [athens.madlibs.stepper :as stepper]
+    [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
     [athens.types.board.kanban :refer [DragAndDropBoard]]
     [athens.types.board.shared :as shared]
@@ -269,18 +270,33 @@
          (string/replace column #"^:" "")])
       (for [row query-data]
         ^{:key (get row ":block/uid")}
-        [:<>
-         [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
-                    :borderTop "1px solid" :borderColor "separator.border"}
-          ;; :block/string is blank for entities (e.g. a real Task) whose
-          ;; title lives in a property instead - :task/title is already
-          ;; excluded from `columns` (shared/hidden-property-keys) so it
-          ;; doesn't also show up a second time as an ordinary column.
-          (or (get row ":block/string") (get row ":task/title") "Untitled")]
-         (for [column columns]
-           ^{:key column}
-           [:> Text {:color "foreground.secondary" :borderTop "1px solid" :borderColor "separator.border"}
-            (get row column)])])]]))
+        (let [row-uid (get row ":block/uid")
+              ;; :block/string is blank for entities (e.g. a real Task)
+              ;; whose title lives in a property instead - :task/title is
+              ;; already excluded from `columns` (shared/hidden-property-
+              ;; keys) so it doesn't also show up a second time as an
+              ;; ordinary column.
+              title   (or (get row ":block/string") (get row ":task/title"))]
+          [:<>
+           [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
+                      :borderTop "1px solid" :borderColor "separator.border"}
+            (if (string/blank? title)
+              "Untitled"
+              [parser/parse-and-render title row-uid])]
+           (for [column columns]
+             ^{:key column}
+             ;; A property's raw :block/string value can itself be
+             ;; ordinary block syntax - a ((block-ref)) status/assignee
+             ;; property, a [[page-ref]] - not just plain text. Rendering
+             ;; it verbatim showed the literal, unresolved "((af6f20717))"
+             ;; syntax instead of what it actually refers to (reported
+             ;; live as "task status is broken looking"). parse-and-render
+             ;; is the same resolution every other block-content renderer
+             ;; in the app already goes through - generic, not a
+             ;; task-specific special case, matching this namespace's own
+             ;; "nothing hardcoded to one entity type" design.
+             [:> Text {:color "foreground.secondary" :borderTop "1px solid" :borderColor "separator.border"}
+              [parser/parse-and-render (get row column) row-uid]])]))]]))
 
 
 (defn board-el
