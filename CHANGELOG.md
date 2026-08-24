@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.38](https://github.com/athensresearch/athens/compare/v2.1.0-beta.37...v2.1.0-beta.38) (2026-08-24)
+
+
+* **blocks:** sort namespace require alphabetically in core.cljs ([d0665e6](https://github.com/athensresearch/athens/commit/d0665e6ae55aee45a1bfdeff26b784134ebf6ff3))
+
 ## [2.1.0-beta.37](https://github.com/athensresearch/athens/compare/v2.1.0-beta.36...v2.1.0-beta.37) (2026-08-24)
 
 
