@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.41](https://github.com/athensresearch/athens/compare/v2.1.0-beta.40...v2.1.0-beta.41) (2026-08-24)
+
+
+### Bug Fixes
+
+* **board:** resolve block/page-ref property values instead of showing raw syntax ([9d82f50](https://github.com/athensresearch/athens/commit/9d82f5008e7b8c8709f5e711e3de211c8b3ff6b6))
+
 ## [2.1.0-beta.40](https://github.com/athensresearch/athens/compare/v2.1.0-beta.39...v2.1.0-beta.40) (2026-08-24)
 
 
