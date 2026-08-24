@@ -76,13 +76,25 @@ export const useLayoutState = (props) => {
   const [mobileLeftDrawerOpen, setMobileLeftDrawerOpen] = React.useState(false);
   const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = React.useState(false);
 
-  // Standard mobile-drawer UX: navigating closes it, the same as tapping
-  // the backdrop does. Without this, opening the drawer to reach the
-  // "Find or Create a Page" search (it lives inside the drawer content)
-  // left it open as a persistent overlay for the rest of the session -
-  // confirmed live, not a hypothetical. Skips the very first render
-  // (a route "changing" from nothing to the initial route on mount isn't
-  // a navigation to close anything for).
+  // Standard mobile-drawer UX for the LEFT drawer specifically: navigating
+  // closes it, the same as tapping the backdrop does. Without this,
+  // opening the drawer to reach the "Find or Create a Page" search (it
+  // lives inside the drawer content) left it open as a persistent overlay
+  // for the rest of the session - confirmed live, not a hypothetical.
+  // Skips the very first render (a route "changing" from nothing to the
+  // initial route on mount isn't a navigation to close anything for).
+  //
+  // Deliberately NOT applied to the right drawer. It used to close both,
+  // but the right sidebar is a persistent reference panel (open-in-
+  // sidebar, block-ref context menus, notifications - see the effect
+  // below), not a navigation affordance like the left one - closing it on
+  // every navigation fought the very mechanism that's supposed to open
+  // it: isRightSidebarPersistedOpen only *transitions* false->true once,
+  // so once it's already true, a later navigation closed the drawer here
+  // with nothing left to re-trigger the watcher below and reopen it
+  // (confirmed live: opening a kanban card in the sidebar, then
+  // navigating anywhere, permanently closed it for the rest of the
+  // session even though the persisted flag stayed true the whole time).
   const isFirstRouteRender = React.useRef(true);
   React.useEffect(() => {
     if (isFirstRouteRender.current) {
@@ -90,7 +102,6 @@ export const useLayoutState = (props) => {
       return;
     }
     setMobileLeftDrawerOpen(false);
-    setMobileRightDrawerOpen(false);
   }, [currentRouteKey]);
 
   // Every :right-sidebar/open-item caller (block-ref context menus, the
@@ -103,9 +114,11 @@ export const useLayoutState = (props) => {
   // future caller gets narrow-viewport support for free, rather than each
   // one needing its own isNarrowViewport branch the way AppToolbar.tsx's
   // own toggle button already has. One-directional on purpose - closing
-  // the drawer (backdrop tap, navigation) must not write back to the
-  // persisted property, so this only ever opens, never closes, to avoid
-  // fighting whatever set isRightSidebarPersistedOpen false last.
+  // the drawer (backdrop tap) must not write back to the persisted
+  // property, so this only ever opens, never closes, to avoid fighting
+  // whatever set isRightSidebarPersistedOpen false last. Now that the
+  // route-change effect above no longer closes the right drawer either,
+  // this is the drawer's only close-fighting concern left.
   React.useEffect(() => {
     if (isNarrowViewport && isRightSidebarPersistedOpen) {
       setMobileRightDrawerOpen(true);
