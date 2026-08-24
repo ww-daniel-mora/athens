@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.43](https://github.com/athensresearch/athens/compare/v2.1.0-beta.42...v2.1.0-beta.43) (2026-08-24)
+
+
+### Bug Fixes
+
+* **board:** use a plain-text ref resolver instead of parse-to-text for labels ([1b8c781](https://github.com/athensresearch/athens/commit/1b8c781e4c144f89490d93fb6b535ba4169c5125))
+
 ## [2.1.0-beta.42](https://github.com/athensresearch/athens/compare/v2.1.0-beta.41...v2.1.0-beta.42) (2026-08-24)
 
 
