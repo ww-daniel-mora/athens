@@ -29,8 +29,20 @@ const pageStyles = {
     "--page-right-gutter-width": "3.5em",
   },
   header: {
-    pt: 8,
-    px: 8,
+    // Hardcoded px/pt (32px each) instead of the --page-padding custom
+    // property body/footer already key off of - fine at the width this
+    // was designed for (a full page view), but RightSidebar.tsx's
+    // SidebarItem deliberately sets --page-padding: 0rem for its own
+    // embedded block-page view (a much narrower container than a full
+    // page), and this component never participated: two fixed 32px
+    // paddings against a container that can be well under 100px wide
+    // left almost nothing for the title, wrapping every character onto
+    // its own line (confirmed live: a task's title in the right sidebar
+    // rendered as an unreadable single-character-per-line column -
+    // measured available width 67.8px minus 64px of fixed padding
+    // leaves 3.8px, exactly matching the observed collapse).
+    pt: "var(--page-padding, 2rem)",
+    px: "var(--page-padding, 2rem)",
     position: 'relative',
     pb: 4,
     alignItems: "center",
