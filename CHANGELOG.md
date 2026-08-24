@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.44](https://github.com/athensresearch/athens/compare/v2.1.0-beta.43...v2.1.0-beta.44) (2026-08-24)
+
+
+### Bug Fixes
+
+* **board:** fix kanban touch interactions and open-in-sidebar on mobile ([2a6906c](https://github.com/athensresearch/athens/commit/2a6906cc9566b6fb5ed72f5c5194eec240f86fdc))
+
 ## [2.1.0-beta.43](https://github.com/athensresearch/athens/compare/v2.1.0-beta.42...v2.1.0-beta.43) (2026-08-24)
 
 
