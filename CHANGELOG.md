@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.45](https://github.com/athensresearch/athens/compare/v2.1.0-beta.44...v2.1.0-beta.45) (2026-08-24)
+
+
+### Bug Fixes
+
+* **page:** stop header padding from collapsing a title in a narrow embed ([3cf9c7a](https://github.com/athensresearch/athens/commit/3cf9c7a6f22f2aa416e71257b74e6c8571c55453))
+
 ## [2.1.0-beta.44](https://github.com/athensresearch/athens/compare/v2.1.0-beta.43...v2.1.0-beta.44) (2026-08-24)
 
 
