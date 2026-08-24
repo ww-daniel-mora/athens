@@ -26,6 +26,7 @@
     ["@dnd-kit/sortable" :refer [SortableContext
                                  verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
+    [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
     [athens.types.card-shell :as card-shell]
     [athens.types.core :as types]
@@ -113,7 +114,18 @@
                                            :strategy verticalListSortingStrategy}
                        [:> KanbanColumn {:key id :isOver over?}
                         [:> Flex {:color "foreground.secondary" :gap 2 :px 4 :py 1 :alignItems "center"}
-                         [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"} (or value "None")]
+                         ;; value is the raw property string for whatever
+                         ;; group-by-key is - a ((block-ref)) for a
+                         ;; :task/status-grouped board, a [[page-ref]] for
+                         ;; an assignee-grouped one - not plain text.
+                         ;; parse-to-text resolves it to a plain label the
+                         ;; same way default/view.cljs and
+                         ;; right_sidebar/shared.cljs already do for a
+                         ;; heading/title context (no uid needed, unlike
+                         ;; parse-and-render - this is a label, not
+                         ;; clickable rich content).
+                         [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
+                          (or (some-> value parser/parse-to-text) "None")]
                          [:> Text {:fontWeight "medium" :fontSize "sm"} (str (count cards-here))]]
                         (doall
                           (for [card cards-here]

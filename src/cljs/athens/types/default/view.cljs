@@ -242,8 +242,14 @@
     [:<>
      [:> Text {:fontWeight "medium" :lineHeight "short"} title]
      (for [[k v] (board-shared/visible-properties card hide-property)]
+       ;; v is a raw property string - a ((block-ref)) or [[page-ref]],
+       ;; not necessarily plain text (same issue as board/kanban.cljs's
+       ;; column heading and board/view.cljs's table-el cells - see
+       ;; MOBILE_READINESS_ROADMAP.md/git history for the pattern).
+       ;; parse-to-text is this same file's own existing resolution
+       ;; mechanism (see text-view below), reused for consistency.
        ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                  (str (str/replace k #"^:" "") ": " v)])]))
+                  (str (str/replace k #"^:" "") ": " (parser/parse-to-text v))])]))
 
 
 (defrecord DefaultBlockRenderer
