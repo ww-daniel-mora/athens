@@ -201,3 +201,109 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
   await page.keyboard.press('Shift+Tab');
   await expect(layoutInput(page)).toBeFocused();
 });
+
+// Board's kanban columns are user-reorderable (drag a column's header) and
+// the order is durable - persisted to the graph via
+// athens.types.board.handlers/update-board-column-order!, not just
+// client-side render state (athens.types.board.view/board-columns takes a
+// custom-order argument read back from a "athens/board/column-order"
+// property's own children). Proving this needs real, distinct :task/status
+// values, which needs the Taskbox status chip (not the legacy checkbox
+// view this suite's beforeEach otherwise gets by only enabling `queries`).
+const editStatusButtons = (page: Page) => page.locator('main').getByRole('button', { name: 'Edit status' });
+
+const setTaskStatus = async (page: Page, taskIndex: number, statusName: string) => {
+  await editStatusButtons(page).nth(taskIndex).click();
+  const option = page.getByRole('menuitemradio', { name: statusName, exact: true });
+  await option.waitFor();
+  await option.click();
+};
+
+const boardColumnHeadings = (page: Page) => page.locator('main .board-el').getByRole('heading');
+
+test('dragging a column header reorders columns, and the order survives a reload', async ({ page }) => {
+  test.setTimeout(90000);
+  const tasksFlagResponse = await page.request.patch('/api/v1/admin/features', {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    data: { tasks: true },
+  });
+  expect(tasksFlagResponse.ok()).toBeTruthy();
+
+  await createRealTask(page, 'reorder task alpha');
+  await createRealTask(page, 'reorder task beta');
+  await createRealTask(page, 'reorder task gamma');
+
+  // Explicitly (re)selecting every status, including the already-default
+  // "To Do" for the first task - on a from-scratch graph the very first
+  // task's default status write can race the lazy creation of the
+  // :task/status options page (a pre-existing characteristic unrelated to
+  // column reordering); going through the same status menu every other
+  // change already uses sidesteps that race and keeps all three statuses
+  // on one consistent, known-working code path.
+  await setTaskStatus(page, 0, 'To Do');
+  await setTaskStatus(page, 1, 'Doing');
+  await setTaskStatus(page, 2, 'Blocked');
+
+  // The status-menu interactions above leave no block in edit mode (menu
+  // focus, then close, doesn't hand focus back to any block-input-
+  // textarea) - openBoardCreation's own first step assumes one is already
+  // visible/focused (true right after createRealTask, not true anymore
+  // here). Re-enter edit mode on the last real task, then make a fresh
+  // empty sibling for the board block itself, rather than typing "/board"
+  // into that task's own title.
+  await page.locator('main span.block:visible').last().click();
+  await page.locator('main textarea.block-input-textarea:focus').waitFor();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+
+  await openBoardCreation(page);
+  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
+  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, layoutInput, 'board');
+  await page.locator('main .board-el').waitFor();
+
+  const headings = boardColumnHeadings(page);
+  // Heading index 0 is "All" (the swimlane name, not a draggable column)
+  // - real columns start at index 1. All + 3 real columns + trailing None.
+  await expect(headings).toHaveCount(5);
+  const before = await headings.allTextContents();
+
+  const firstColumn = await headings.nth(1).boundingBox();
+  const thirdColumn = await headings.nth(3).boundingBox();
+  expect(firstColumn).toBeTruthy();
+  expect(thirdColumn).toBeTruthy();
+
+  await page.mouse.move(firstColumn!.x + firstColumn!.width / 2, firstColumn!.y + firstColumn!.height / 2);
+  await page.mouse.down();
+  // Exceed dnd-kit PointerSensor's activationConstraint distance (8px)
+  // with intermediate steps so the drag actually activates rather than
+  // registering as a click (see DndContext.tsx's own comment on why that
+  // constraint exists at all).
+  await page.mouse.move(firstColumn!.x + firstColumn!.width / 2 + 20, firstColumn!.y + firstColumn!.height / 2, { steps: 5 });
+  await page.mouse.move(thirdColumn!.x + thirdColumn!.width / 2, thirdColumn!.y + thirdColumn!.height / 2, { steps: 15 });
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+
+  await expect(async () => {
+    const after = await headings.allTextContents();
+    expect(after).not.toEqual(before);
+  }).toPass({ timeout: 5000 });
+  const afterDrag = await headings.allTextContents();
+  const pageTitle = await page.locator('h1.page-title .block').first().textContent();
+
+  await page.reload();
+  // A hard reload's WS reconnect + DataScript rehydration can briefly
+  // race the router into a transient 404 before the real page resolves -
+  // a pre-existing characteristic of this app's title-based routing,
+  // unrelated to Board's own persistence. Fall back to the sidebar link
+  // rather than assuming a fixed delay is always enough.
+  const pageResolved = await page.locator('main .board-el')
+    .waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+  if (!pageResolved && pageTitle) {
+    await page.getByText(pageTitle, { exact: false }).first().click();
+    await page.locator('main .board-el').waitFor({ timeout: 15000 });
+  }
+
+  const afterReload = await boardColumnHeadings(page).allTextContents();
+  expect(afterReload).toEqual(afterDrag);
+});

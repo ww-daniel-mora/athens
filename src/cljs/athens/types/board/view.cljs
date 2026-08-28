@@ -125,14 +125,28 @@
   "The distinct values `group-by-key` actually has across the current
   result set, plus a trailing None column for entities missing it -
   replaces /query's :property/enum-driven column list, since Board
-  can't assume any property has a curated enum page."
-  [query-data group-by-key]
-  (let [values (->> query-data
-                    (map #(get % group-by-key))
-                    distinct
-                    (remove nil?)
-                    sort)]
-    (vec (map-indexed (fn [i v] {:id (str "col-" i) :value v}) values))))
+  can't assume any property has a curated enum page.
+
+  `custom-order` is the user's own drag-reordered column-value sequence
+  (see athens.types.board.handlers/update-board-column-order!), or
+  nil/empty before anyone's ever reordered. When present: values already
+  in custom-order keep that relative order (any value that's dropped out
+  of the live data just drops out, no gap left behind); any value that's
+  newly appeared and isn't in custom-order yet is sorted and appended
+  after. When absent, falls back to plain alphabetical sort, matching
+  the original pre-reorder behavior."
+  [query-data group-by-key custom-order]
+  (let [present (->> query-data
+                     (map #(get % group-by-key))
+                     distinct
+                     (remove nil?)
+                     set)
+        ordered (if (seq custom-order)
+                  (let [known    (filter present custom-order)
+                        new-ones (->> present (remove (set custom-order)) sort)]
+                    (concat known new-ones))
+                  (sort present))]
+    (vec (map-indexed (fn [i v] {:id (str "col-" i) :value v}) ordered))))
 
 
 ;; Views
@@ -311,11 +325,14 @@
 
        (= layout "board")
        (let [group-by-key   (or g-by (first group-options))
-             columns        (conj (board-columns query-data group-by-key)
+             custom-order   (->> (first (get* parsed-properties ["column-order"]))
+                                 (mapv :block/string))
+             columns        (conj (board-columns query-data group-by-key custom-order)
                                   {:id "col-none" :value nil})
              cards-by-value (group-by #(get % group-by-key) query-data)
              id->value      (into {} (map (juxt :id :value) columns))]
-         [DragAndDropBoard {:group-by-key   group-by-key
+         [DragAndDropBoard {:board-uid      uid
+                            :group-by-key   group-by-key
                             :columns        columns
                             :id->value      id->value
                             :cards-by-value cards-by-value}])

@@ -6,6 +6,7 @@
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
+    [athens.common-events.bfs             :as bfs]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
@@ -59,3 +60,39 @@
                                       common-events/build-atomic-event)]
         (rf/dispatch-sync [:resolve-transact-forward event])
         (in-flight/release! [:board-convert uid])))))
+
+
+(defn update-board-column-order!
+  "Wholesale-replaces a board's \"athens/board/column-order\" property's
+  children with one child per value in `new-order` (the board's kanban
+  columns, reordered by the user via drag - see kanban.cljs's onDragEnd).
+  Same remove-then-recreate-in-new-order shape as
+  athens.types.tasks.handlers/update-task-tags, for the same reason: no
+  old-vs-new diff to compute, a reorder is a whole new order every time.
+  Each child's :block/string is the raw column value verbatim (a
+  ((block-ref)), a [[page-ref]], or plain text - whatever the group-by
+  property's own values already are), not re-encoded.
+
+  Repeatable writes use in-flight/run-or-queue-latest! - a drag gesture
+  that fires several onDragEnd-adjacent updates in quick succession
+  coalesces to the newest complete order instead of racing."
+  [board-uid new-order]
+  (let [operation-id [:board-column-order board-uid]]
+    (in-flight/run-or-queue-latest!
+      operation-id
+      (fn []
+        (let [complete [[:in-flight/complete operation-id]]]
+          (rf/dispatch
+            [:graph/update-in [:block/uid board-uid] ["athens/board/column-order"]
+             (fn [db order-uid]
+               (let [existing-uids (->> (common-db/get-block-document db [:block/uid order-uid])
+                                        :block/children
+                                        (mapv :block/uid))
+                     remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
+                     create-ops    (when (seq new-order)
+                                     (bfs/internal-representation->atomic-ops
+                                       db
+                                       (mapv (fn [v] {:block/string v :block/uid (common.utils/gen-block-uid)}) new-order)
+                                       {:block/uid order-uid :relation :last}))]
+                 (vec (concat remove-ops create-ops))))
+             {:on-success complete :on-failure complete}]))))))
