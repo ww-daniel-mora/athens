@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.50](https://github.com/athensresearch/athens/compare/v2.1.0-beta.49...v2.1.0-beta.50) (2026-08-28)
+
+
+### Features
+
+* **board:** let users drag-reorder kanban columns, durably ([9cb9d12](https://github.com/athensresearch/athens/commit/9cb9d12cba97cf006822ff8e1074957014e268e5))
+
 ## [2.1.0-beta.49](https://github.com/athensresearch/athens/compare/v2.1.0-beta.48...v2.1.0-beta.49) (2026-08-28)
 
 
