@@ -339,9 +339,14 @@
        (let [group-by-key   (or g-by (first group-options))
              custom-order   (->> (first (get* parsed-properties ["column-order"]))
                                  (mapv :block/string))
-             columns        (conj (board-columns query-data group-by-key custom-order)
-                                  {:id "col-none" :value nil})
              cards-by-value (group-by #(get % group-by-key) query-data)
+             real-columns   (board-columns query-data group-by-key custom-order)
+             ;; Only show the None column when at least one entity in the
+             ;; current result set actually lacks group-by-key - it used
+             ;; to be conj'd unconditionally, so it showed up (empty,
+             ;; count 0) even when every entity had the property set.
+             columns        (cond-> real-columns
+                              (seq (get cards-by-value nil)) (conj {:id "col-none" :value nil}))
              id->value      (into {} (map (juxt :id :value) columns))]
          [DragAndDropBoard {:board-uid      uid
                             :group-by-key   group-by-key

@@ -181,6 +181,24 @@ test('picking a real entity type and board layout renders real per-property colu
   await expect(page.locator('main .board-el')).toBeVisible();
 });
 
+test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
+  // board-columns used to conj a {:id "col-none" :value nil} column
+  // unconditionally, so it showed up (empty, count 0) even when nothing
+  // in the result set actually lacked the property - convert-block-to-
+  // task! always writes a default :task/status, so a single real task
+  // grouped by :task/status is exactly this case: nothing is missing
+  // the property, so no None column should render at all.
+  await createRealTask(page, 'a task that always has a status');
+  await openBoardCreation(page);
+
+  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
+  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, layoutInput, 'board');
+
+  await expect(page.locator('main .board-el')).toBeVisible();
+  await expect(page.locator('main .board-el').getByRole('heading', { name: 'None', exact: true })).toHaveCount(0);
+});
+
 test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with Task', async ({ page }) => {
   await openBoardCreation(page);
 
@@ -264,8 +282,11 @@ test('dragging a column header reorders columns, and the order survives a reload
 
   const headings = boardColumnHeadings(page);
   // Heading index 0 is "All" (the swimlane name, not a draggable column)
-  // - real columns start at index 1. All + 3 real columns + trailing None.
-  await expect(headings).toHaveCount(5);
+  // - real columns start at index 1. All + 3 real columns; no trailing
+  // None since every task here has a real :task/status set (board-
+  // columns only adds a None column when something actually lacks the
+  // group-by property).
+  await expect(headings).toHaveCount(4);
   const before = await headings.allTextContents();
 
   const firstColumn = await headings.nth(1).boundingBox();
