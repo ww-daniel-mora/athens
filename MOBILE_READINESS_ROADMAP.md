@@ -175,6 +175,86 @@ test run was always going to surface, now that the run actually happened
 instead of being deferred. Fixing them is separately scoped future work,
 not silently folded into today's "done" rows above.
 
+**Fourth pass — Board/kanban touch interactions, live-reported and fixed
+(2026-08-24).** Reported directly from a real phone, not surfaced by
+Playwright: "board interactions are broken on mobile — sliding cards
+renders them wrong, tapping does nothing or blanks the page, can't drag
+to change status, the open-in-sidebar icon does nothing." Four symptoms,
+traced to two root causes plus two follow-on regressions the first fix
+itself exposed:
+
+- **`DndContext.tsx` registered `PointerSensor` with no
+  `activationConstraint`.** `Sortable.tsx` spreads dnd-kit's own pointer
+  listeners onto a card's entire root div (the card is its own drag
+  handle), so on touch the sensor grabbed every gesture on first
+  movement — a swipe meant to scroll the board became a stray card drag
+  instead, and since browsers don't synthesize a `click` after a
+  `touchmove`, taps (a card, the open-in-sidebar icon) stopped firing
+  entirely. Fixed by adding a `TouchSensor` with the standard "hold
+  still to drag, a quick swipe scrolls" `{delay: 250, tolerance: 5}`
+  constraint, plus a small `{distance: 8}` constraint on `PointerSensor`
+  so mouse dragging stays snappy — dnd-kit's own documented fix for this
+  exact scroll-vs-drag-vs-tap ambiguity. Verified live with real CDP-
+  level touch events (not mouse-drag standing in for touch): a swipe
+  correctly scrolls the board (columns slide, cards stay put), a tap
+  doesn't crash or blank the page, and a held-then-dragged card
+  completes a real drop (dnd-kit's own accessibility announcement
+  confirmed "was dropped over droppable area", not "cancelled").
+- **The TouchSensor fix immediately regressed the open-in-sidebar
+  icon a second time.** `card-shell.cljs`'s icon button only stopped
+  propagation on `:onPointerDown`, guarding against `PointerSensor`
+  alone — Pointer Events and legacy Touch Events are separate, parallel
+  streams for the same physical touch, so stopping one's propagation
+  does nothing to the other. `TouchSensor`'s own `touchstart` listener
+  kept seeing every tap on the button as a potential drag start on the
+  card underneath. Fixed by adding the matching `:onTouchStart` stop.
+- **Separately, the door icon's own event
+  (`:right-sidebar/open-item`) only ever set the persisted
+  `:right-sidebar/open?` graph property, with no path to the ephemeral
+  `mobileRightDrawerOpen` boolean Phase 0 introduced for narrow
+  viewports** — so on a narrow viewport, opening a card in the sidebar
+  appeared to do nothing. `useLayoutState.tsx` now watches
+  `isRightSidebarPersistedOpen` (threaded through from `views.cljs`)
+  and opens the ephemeral drawer whenever it flips true while narrow —
+  fixes every caller of that event (block-ref context menus,
+  notifications, router.cljs navigation), not just this one. That fix
+  then exposed a fourth, subtler bug: the route-change effect closed
+  *both* drawers unconditionally on every navigation, but the new
+  watcher only fires on a false→true *transition* — once the persisted
+  flag was already true, navigating away closed the drawer with nothing
+  left to reopen it, permanently, for the rest of the session. Root-
+  caused via live diagnostic logging (confirmed the watcher's own
+  values at the moment of failure), not guessed. Fixed by scoping the
+  route-change auto-close to the left drawer only — the right sidebar
+  is a persistent reference panel, not a navigation affordance like the
+  left one, matching how it already behaves on desktop (never
+  auto-closes there either).
+- **A fifth, unrelated bug found as a side effect of verifying the
+  above**, not something the user reported: a task's title inside the
+  right sidebar's embedded block-page view rendered as unreadable
+  one-character-per-line text. Root cause: `Page.tsx`'s `PageHeader`
+  hardcoded `px: 8`/`pt: 8` (32px each) instead of the `--page-padding`
+  custom property `body`/`footer` already key off of, and
+  `RightSidebar.tsx`'s `SidebarItem` deliberately sets
+  `--page-padding: 0rem` for its own narrow embedded view — the header
+  never participated, so two fixed 32px paddings against a container
+  that can be well under 100px wide left almost nothing for the title.
+  Fixed by switching to `var(--page-padding, 2rem)` (the `2rem`
+  fallback exactly preserves the original look on a full page view,
+  where `--page-padding` is never set). Verified across all 24 items
+  live-open in the sidebar at the time (not just one sample), and
+  confirmed zero change to the main/full-page header (`348px` title
+  width on a `412px` page, matching pre-fix exactly).
+
+This pass also confirms something the earlier "likely `hasTouch`
+limitation" framing (see the `autocomplete_click.spec.ts`/
+`undo-input.spec.ts` writeup above) should have already established as
+a standing discipline: none of these four symptoms turned out to be
+untestable/emulation-only — every one was a real, live-reproducible
+bug with a concrete root cause, confirmed with direct evidence (real
+CDP touch events, live diagnostic logging, computed-style measurements)
+before being called fixed.
+
 Athens is a self-hosted web client only (`doc/adr/0027-self-hosted-web-only.md`)
 — every row below is about the one responsive web client getting good on
 phone/tablet browsers, not a second UI or a native app.
@@ -201,9 +281,9 @@ with the specific reason).
 | Block editor / textarea (`views/blocks/textarea_keydown.cljs`) | Unverified — not reached by either audit pass (both were layout/overflow-focused; virtual-keyboard-obscures-content and `enterkeyhint` are input-behavior concerns, a different check) | Virtual keyboard doesn't obscure the active block; `enterkeyhint`/`inputmode` set appropriately; block-reference/autocomplete popovers stay reachable and dismissible by tap | Medium |
 | Task madlibs fields (`types/tasks/`, `js/components/Madlibs/FieldSlot.tsx`) | Found + Fixed (partial) — see Madlibs tap-driver row, same underlying work | Structured fields (assignee, date, status) are tap-friendly Chakra controls already; free-text fields get `enterkeyhint`; whole flow usable one-handed | Low (once tap-driver lands) |
 | Board config row (`types/board/view.cljs`) | Confirmed clean — `options-el`'s `Sentence`/`FieldSlot` layout already wraps (`flexWrap`), no fixed-column overflow risk found | Always-mounted fields (no stepping) render as a stacked list under `md`, each ≥44px tall | Done |
-| Query table / Kanban (`types/query/table.cljs`, `types/board/view.cljs`, `types/board/kanban.cljs`) | **Found + Fixed** — `table-el`/`QueryTableV2` both hardcoded desktop column widths (20em title + up to four 9-16em property columns, 39-56em/624-896px fixed minimum) that, while already wrapped in `overflowX: auto` (never a hard collapse like the two bugs below), left almost nothing visible before scrolling was required. Narrower minimums below `md` via the same `:viewport/narrow?` sub `Container.tsx` established. Kanban's own fixed-width-scrollable columns (`KanbanBoard.tsx`) are a standard, acceptable mobile pattern, left as-is | Table surface has a defined mobile fallback (stacked cards or horizontal-scroll-with-affordance, not silent overflow); Kanban columns are swipeable or stacked, not fixed-width overflow | Done |
+| Query table / Kanban (`types/query/table.cljs`, `types/board/view.cljs`, `types/board/kanban.cljs`, `types/card_shell.cljs`, `js/components/DnD/DndContext.tsx`) | **Found + Fixed** — layout: `table-el`/`QueryTableV2` both hardcoded desktop column widths (20em title + up to four 9-16em property columns, 39-56em/624-896px fixed minimum) that, while already wrapped in `overflowX: auto` (never a hard collapse), left almost nothing visible before scrolling was required; narrower minimums below `md` via `:viewport/narrow?`. Raw `((block-ref))`/`[[page-ref]]` property values (status, assignee) also showed literal unresolved syntax instead of the referenced content in both the table and kanban column headings/cards - now resolved via `parse-and-render`/`board-shared/resolve-property-label`. Touch interaction (see "Fourth pass" above): `PointerSensor` had no activation threshold, so any touch-and-move on a card was grabbed as a drag before the browser could scroll or register a tap - swipe-to-scroll, tap-without-crashing, and drag-to-reorder are all now fixed and verified live with real touch events, not mouse-drag standing in for it | Table surface has a defined mobile fallback (stacked cards or horizontal-scroll-with-affordance, not silent overflow); Kanban columns are swipeable or stacked, not fixed-width overflow; a swipe scrolls, a tap doesn't crash, a held-drag reorders | Done |
 | Left sidebar (`views/left_sidebar/`) | **Found + Fixed** — confirmed live on a real phone (squeezed main content into a one-character-per-line column). `useLayoutState.tsx`/`MainSidebar.tsx`/`AppToolbar.tsx`: viewport-driven ephemeral drawer state, closes on navigation | Collapses to an overlay/drawer below `md` rather than permanently consuming width; tap targets on nav rows ≥44px | Done |
-| Right sidebar (`views/right_sidebar/`) | **Found + Fixed** — same drawer treatment landed simultaneously with left sidebar (`RightSidebar.tsx`/`MainContent.tsx`), not separately discovered but fixed alongside it | Same drawer treatment as left sidebar; doesn't force two-sidebar layout on a phone-width viewport | Done |
+| Right sidebar (`views/right_sidebar/`, `js/components/Page/Page.tsx`) | **Found + Fixed** — drawer treatment landed simultaneously with left sidebar (`RightSidebar.tsx`/`MainContent.tsx`); later found (Fourth pass) that navigation permanently closed the right drawer even though it's meant to persist as a reference panel (fixed by scoping the nav-closes-drawer effect to the left drawer only, matching desktop's own never-auto-closes behavior), and that any embedded block-page view inside it (a card opened via "open in sidebar", a block-ref context menu target) rendered its title as unreadable one-character-per-line text because `PageHeader`'s hardcoded padding didn't respect the sidebar's own narrower `--page-padding` override - fixed, verified across all 24 items open in the sidebar at the time, zero regression on the full-page header | Same drawer treatment as left sidebar; doesn't force two-sidebar layout on a phone-width viewport; stays open across navigation like desktop; any embedded content inside it is actually readable | Done |
 | Settings (`js/components/SettingsShell/SettingsShell.tsx`, `views/pages/settings.cljs`) | **Confirmed clean** — dialog chrome already correct (`useBreakpointValue`); tab contents audited, some individual controls have fixed widths (`12rem`/`16rem`/`8rem` inputs/selects) but nothing overflows or hides content, just doesn't stretch to fill available width | Confirm the *contents* of each settings tab (not just the dialog chrome) are usable at 375px — chrome fix doesn't guarantee inner-content fix | Done (cosmetic fixed-width inputs could be revisited later, not urgent) |
 | Comments threads (`views/comments/`) | **Confirmed clean** — audited, only a thin decorative divider and small absolute-positioned elements anchored to their own container edges, no fixed-width overflow risk | Thread view usable full-screen or as a bottom sheet below `md`; reply composer doesn't get obscured by virtual keyboard | Done for layout; virtual-keyboard-obscures-composer not separately checked |
 | Notifications (`views/notifications/`) | **Confirmed clean** — audited, only a small fixed-offset count badge on the bell icon (`-3px`/`-1px`, anchored to a small icon, not page-relative), no overflow risk | List renders as a stacked, tap-friendly list; any hover-revealed action has a tap equivalent | Done |
