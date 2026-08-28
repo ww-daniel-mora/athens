@@ -134,7 +134,19 @@
   of the live data just drops out, no gap left behind); any value that's
   newly appeared and isn't in custom-order yet is sorted and appended
   after. When absent, falls back to plain alphabetical sort, matching
-  the original pre-reorder behavior."
+  the original pre-reorder behavior.
+
+  :id is derived from the value itself (js/encodeURIComponent, prefixed
+  \"col-v-\" so it's still cheaply distinguishable from a real card's
+  block-uid id), not from its position in `ordered` - a positional
+  \"col-0\"/\"col-1\"/... id (the original shape here) is unstable
+  across a reorder: the same value gets a DIFFERENT id the moment its
+  index shifts, which is also this id's React key and its dnd-kit
+  sortable id, so a reorder was forcing every shifted column to fully
+  unmount/remount instead of smoothly reflowing (confirmed live via a
+  frame-by-frame recording of a drag+drop: a column's slot visibly went
+  blank for a frame before the whole board \"popped\" into its settled
+  layout, textbook React key-churn, not a missing-animation issue)."
   [query-data group-by-key custom-order]
   (let [present (->> query-data
                      (map #(get % group-by-key))
@@ -146,7 +158,7 @@
                         new-ones (->> present (remove (set custom-order)) sort)]
                     (concat known new-ones))
                   (sort present))]
-    (vec (map-indexed (fn [i v] {:id (str "col-" i) :value v}) ordered))))
+    (vec (map (fn [v] {:id (str "col-v-" (js/encodeURIComponent v)) :value v}) ordered))))
 
 
 ;; Views

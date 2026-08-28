@@ -92,8 +92,8 @@
 
 (defn- column-sortable-id
   "The column-drag Sortable needs its OWN id, distinct from the
-  card-cross-column Droppable's \"col-N\" id that already exists at the
-  same DOM position (one wraps the other) - registering both a Droppable
+  card-cross-column Droppable's own \"col-...\" id that already exists at
+  the same DOM position (one wraps the other) - registering both a Droppable
   and a Sortable under the identical dnd-kit id left collision detection
   ambiguous between them (confirmed live: the dragged column never got a
   live reorder-preview transform, while the unrelated card-drop-target
@@ -165,12 +165,38 @@
 
 (defn DragAndDropBoard
   [_props]
-  (let [active-id (r/atom nil)
-        over-id   (r/atom nil)]
+  (let [active-id   (r/atom nil)
+        over-id     (r/atom nil)
+        ;; Optimistic local override of column ORDER (a vector of ids),
+        ;; set synchronously the instant a column drop lands. Without
+        ;; this, the render immediately after drop still reflects the
+        ;; pre-drop graph order (the persisted write is async), so the
+        ;; whole board renders back at its OLD layout for one frame -
+        ;; then, once the write round-trips and the reactive
+        ;; subscription delivers the new order, it jumps again to the
+        ;; final layout. dnd-kit's own drag-time transform/transition
+        ;; only animates while a drag is actively in progress, so that
+        ;; second jump has nothing driving it and reads as a hard snap
+        ;; (confirmed via a frame-by-frame recording: the settle
+        ;; happened in a single un-animated jump between two adjacent
+        ;; frames). Setting this in the SAME onDragEnd tick that clears
+        ;; active-id means the very next render already shows the final
+        ;; order - continuing smoothly from wherever the live drag
+        ;; preview already had it, not snapping back first. Cleared once
+        ;; the graph confirms the same order, so a later external change
+        ;; (or the next drag) reads straight from the graph again.
+        local-order (r/atom nil)]
     (fn [props]
       (let [{:keys [board-uid group-by-key columns id->value cards-by-value]} props
-            real-columns    (vec (remove #(= (:id %) "col-none") columns))
+            graph-columns   (vec (remove #(= (:id %) "col-none") columns))
+            graph-ids       (mapv :id graph-columns)
             none-column     (first (filter #(= (:id %) "col-none") columns))
+            _               (when (and @local-order (= @local-order graph-ids))
+                              (reset! local-order nil))
+            real-columns    (if @local-order
+                              (let [by-id (into {} (map (juxt :id identity) graph-columns))]
+                                (vec (keep by-id @local-order)))
+                              graph-columns)
             column-sort-ids (mapv (comp column-sortable-id :id) real-columns)
             dragged-column  (when (column-id? @active-id)
                               (->> real-columns
@@ -186,9 +212,11 @@
                              (let [old-idx (.indexOf column-sort-ids @active-id)
                                    new-idx (.indexOf column-sort-ids @over-id)]
                                (when (and (>= old-idx 0) (>= new-idx 0) (not= old-idx new-idx))
-                                 (let [values    (mapv :value real-columns)
-                                       reordered (array-move values old-idx new-idx)]
-                                   (board-handlers/update-board-column-order! board-uid reordered)))))
+                                 (let [id->val       (into {} (map (juxt :id :value) real-columns))
+                                       ids-reordered (array-move (mapv :id real-columns) old-idx new-idx)]
+                                   (reset! local-order ids-reordered)
+                                   (board-handlers/update-board-column-order!
+                                     board-uid (mapv id->val ids-reordered))))))
                            (let [over-column-id (find-container-id e :over)
                                  new-value      (get id->value over-column-id)]
                              (update-card-group! @active-id group-by-key new-value)))
@@ -229,7 +257,17 @@
                      [:> KanbanColumn {:key id :isOver (and over? (not (column-id? @active-id)))}
                       (column-header value cards-here false)
                       (column-cards cards-here group-by-key over-id)]]))]))]
-          [:> DragOverlay
+          ;; dropAnimation nil: the overlay clone's own default glide-to-
+          ;; final-rect animation was fighting with local-order's
+          ;; already-correct instant reflow above (confirmed live: a
+          ;; stray stale-position frame right at drop, dnd-kit animating
+          ;; its clone toward a rect it computed a moment earlier while
+          ;; the real DOM had already settled into the true final
+          ;; layout). Cards already get their own appear/settle
+          ;; animation from KanbanCard's framer-motion AnimatePresence
+          ;; entry, so losing dnd-kit's own drop-animation here costs
+          ;; them nothing either.
+          [:> DragOverlay {:dropAnimation nil}
            (cond
              dragged-column
              (let [{:keys [id value]} dragged-column
