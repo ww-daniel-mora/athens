@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.55](https://github.com/athensresearch/athens/compare/v2.1.0-beta.54...v2.1.0-beta.55) (2026-08-28)
+
+
+### Features
+
+* **madlibs:** backspace clears entries, then deletes the block ([619e967](https://github.com/athensresearch/athens/commit/619e967c46e7d3a69af53540b68eb840cfbdef1c))
+
 ## [2.1.0-beta.54](https://github.com/athensresearch/athens/compare/v2.1.0-beta.53...v2.1.0-beta.54) (2026-08-28)
 
 
