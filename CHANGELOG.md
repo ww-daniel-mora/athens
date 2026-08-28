@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.51](https://github.com/athensresearch/athens/compare/v2.1.0-beta.50...v2.1.0-beta.51) (2026-08-28)
+
+
+### Bug Fixes
+
+* **board:** give column drag a real lift, fix reorder-preview and stray hover tint ([f2cb0d3](https://github.com/athensresearch/athens/commit/f2cb0d3224a9ea680b61569e63a8bdecafbf5cb6))
+
 ## [2.1.0-beta.50](https://github.com/athensresearch/athens/compare/v2.1.0-beta.49...v2.1.0-beta.50) (2026-08-28)
 
 
