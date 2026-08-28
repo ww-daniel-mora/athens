@@ -82,7 +82,7 @@ export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
 });
 
 export const KanbanColumn = forwardRef((props, ref) => {
-  const { children, isOver } = props;
+  const { children, isOver, style } = props;
 
   return (
     <VStack
@@ -94,6 +94,7 @@ export const KanbanColumn = forwardRef((props, ref) => {
       maxHeight="100%"
       width="30ch"
       overflowY="auto"
+      style={style}
       _after={{
         content: "''",
         position: "absolute",

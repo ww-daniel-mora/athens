@@ -19,7 +19,8 @@
     ["/components/Query/KanbanBoard" :refer [KanbanBoard
                                              KanbanSwimlane
                                              KanbanColumn]]
-    ["@chakra-ui/react" :refer [Heading
+    ["@chakra-ui/react" :refer [Box
+                                Heading
                                 Flex
                                 Text]]
     ["@dnd-kit/core" :refer [closestCorners
@@ -89,13 +90,25 @@
         :over (.. e -over -id)))))
 
 
-(defn- column-id?
-  "Column ids are always the synthetic \"col-N\"/\"col-none\" strings
-  board-columns/board-el generate, never a real card's
-  common.utils/gen-block-uid id - cheap, zero-new-plumbing way to tell a
-  column drag apart from a card drag in the one shared onDragEnd below."
+(defn- column-sortable-id
+  "The column-drag Sortable needs its OWN id, distinct from the
+  card-cross-column Droppable's \"col-N\" id that already exists at the
+  same DOM position (one wraps the other) - registering both a Droppable
+  and a Sortable under the identical dnd-kit id left collision detection
+  ambiguous between them (confirmed live: the dragged column never got a
+  live reorder-preview transform, while the unrelated card-drop-target
+  tint kept firing on whatever column the cursor passed over instead -
+  two different dnd-kit registries, same id, undefined which one won).
+  A \"colsort-\" prefix keeps both column-id? below and the collision
+  filter in DragAndDropBoard cheap string checks, no new event-data
+  plumbing."
   [id]
-  (str/starts-with? (str id) "col-"))
+  (str "colsort-" id))
+
+
+(defn- column-id?
+  [id]
+  (str/starts-with? (str id) "colsort-"))
 
 
 (defn- array-move
@@ -132,24 +145,46 @@
         ^{:key card-uid} [render-card card-uid group-by-key over?]))))
 
 
+(defn- column-drag-collision
+  "closestCorners, restricted to just the column-drag Sortable ids while a
+  column itself is being dragged. Without this, dnd-kit's collision
+  candidates for a column-header drag stay ambiguous between each
+  column's card-drop Droppable and its own column-drag Sortable (nearly
+  co-located, one wraps the other) - `over` could resolve to either, and
+  the horizontal SortableContext's own live reorder-preview transform
+  only fires when `over` lands on a member of ITS OWN items list. Card
+  drags are unaffected: unrestricted closestCorners, unchanged."
+  [args]
+  (let [active-id (some-> ^js args .-active .-id str)]
+    (if (column-id? active-id)
+      (let [filtered (.filter ^js (.-droppableContainers args)
+                               (fn [c] (column-id? (str (.-id c)))))]
+        (closestCorners (js/Object.assign #js {} args #js {:droppableContainers filtered})))
+      (closestCorners args))))
+
+
 (defn DragAndDropBoard
   [_props]
   (let [active-id (r/atom nil)
         over-id   (r/atom nil)]
     (fn [props]
       (let [{:keys [board-uid group-by-key columns id->value cards-by-value]} props
-            real-columns (vec (remove #(= (:id %) "col-none") columns))
-            none-column  (first (filter #(= (:id %) "col-none") columns))]
+            real-columns    (vec (remove #(= (:id %) "col-none") columns))
+            none-column     (first (filter #(= (:id %) "col-none") columns))
+            column-sort-ids (mapv (comp column-sortable-id :id) real-columns)
+            dragged-column  (when (column-id? @active-id)
+                              (->> real-columns
+                                   (filter #(= (column-sortable-id (:id %)) @active-id))
+                                   first))]
         [:> DragAndDropContext
-         {:collisionDetection closestCorners
+         {:collisionDetection column-drag-collision
           :onDragStart (fn [e] (reset! active-id (.. e -active -id)))
-          :onDragOver  (fn [e] (reset! over-id (.. e -over -id)))
+          :onDragOver  (fn [e] (reset! over-id (some-> (.. e -over) (.. -id))))
           :onDragEnd   (fn [e]
                          (if (column-id? @active-id)
                            (when @over-id
-                             (let [ids     (mapv :id real-columns)
-                                   old-idx (.indexOf ids @active-id)
-                                   new-idx (.indexOf ids @over-id)]
+                             (let [old-idx (.indexOf column-sort-ids @active-id)
+                                   new-idx (.indexOf column-sort-ids @over-id)]
                                (when (and (>= old-idx 0) (>= new-idx 0) (not= old-idx new-idx))
                                  (let [values    (mapv :value real-columns)
                                        reordered (array-move values old-idx new-idx)]
@@ -162,21 +197,24 @@
          [:> KanbanBoard
           [:> KanbanSwimlane {:name "All" :bg "background.basement"}
            [:> SortableContext {:id "board-columns"
-                                :items (mapv :id real-columns)
+                                :items column-sort-ids
                                 :strategy horizontalListSortingStrategy}
             (doall
               (for [{:keys [id value]} real-columns]
-                (let [cards-here (get cards-by-value value)]
+                (let [cards-here (get cards-by-value value)
+                      sort-id    (column-sortable-id id)]
                   [:> Droppable {:key id :id id}
                    (fn [over?]
                      (r/as-element
                        [:> SortableContext {:id id
                                             :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
                                             :strategy verticalListSortingStrategy}
-                        [:> Sortable {:id id :handle (r/as-element (column-header value cards-here true))}
-                         (fn [handle-el]
+                        [:> Sortable {:id sort-id :handle (r/as-element (column-header value cards-here true))}
+                         (fn [handle-el dragging?]
                            (r/as-element
-                             [:> KanbanColumn {:key id :isOver over?}
+                             [:> KanbanColumn {:key id
+                                               :isOver (and over? (not (column-id? @active-id)))
+                                               :style {:opacity (if dragging? 0.4 1)}}
                               handle-el
                               (column-cards cards-here group-by-key over-id)]))]]))])))]
            (when none-column
@@ -188,9 +226,18 @@
                     [:> SortableContext {:id id
                                          :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
                                          :strategy verticalListSortingStrategy}
-                     [:> KanbanColumn {:key id :isOver over?}
+                     [:> KanbanColumn {:key id :isOver (and over? (not (column-id? @active-id)))}
                       (column-header value cards-here false)
                       (column-cards cards-here group-by-key over-id)]]))]))]
           [:> DragOverlay
-           (when (and @active-id (not (column-id? @active-id)))
+           (cond
+             dragged-column
+             (let [{:keys [id value]} dragged-column
+                   cards-here (get cards-by-value value)]
+               [:> Box {:boxShadow "lg" :borderRadius "md" :opacity 0.95}
+                [:> KanbanColumn {:key id}
+                 (column-header value cards-here true)
+                 (column-cards cards-here group-by-key over-id)]])
+
+             (and @active-id (not (column-id? @active-id)))
              [:<> [render-card @active-id group-by-key false]])]]]))))

@@ -23,7 +23,8 @@ export function Sortable(props) {
     setNodeRef,
     setActivatorNodeRef,
     transform,
-    transition
+    transition,
+    isDragging
   } = useSortable({ id: props.id });
 
   const style = {
@@ -37,7 +38,11 @@ export function Sortable(props) {
       ...attributes,
       ...listeners
     });
-    return <div ref={setNodeRef} style={style}>{props.children(activatedHandle)}</div>;
+    // isDragging passed through so the caller can ghost/dim the original
+    // slot in place - the handle-mode caller (a column) also renders a
+    // DragOverlay clone elsewhere, same "ghosted original + floating
+    // clone follows the cursor" split every dnd-kit sortable demo uses.
+    return <div ref={setNodeRef} style={style}>{props.children(activatedHandle, isDragging)}</div>;
   }
 
   return (
