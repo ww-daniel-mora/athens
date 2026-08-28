@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.53](https://github.com/athensresearch/athens/compare/v2.1.0-beta.52...v2.1.0-beta.53) (2026-08-28)
+
+
+### Bug Fixes
+
+* **board:** make sibling columns actually animate out of the way while hovering ([554a1aa](https://github.com/athensresearch/athens/commit/554a1aad8551b08c083489837ef952a8fcbb20a9))
+
 ## [2.1.0-beta.52](https://github.com/athensresearch/athens/compare/v2.1.0-beta.51...v2.1.0-beta.52) (2026-08-28)
 
 
