@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.54](https://github.com/athensresearch/athens/compare/v2.1.0-beta.53...v2.1.0-beta.54) (2026-08-28)
+
+
+### Bug Fixes
+
+* **board:** stop showing an empty None column when nothing lacks the property ([1971d45](https://github.com/athensresearch/athens/commit/1971d451c4c8c3bfa3f46d5c51d656103cbfbf2e))
+
 ## [2.1.0-beta.53](https://github.com/athensresearch/athens/compare/v2.1.0-beta.52...v2.1.0-beta.53) (2026-08-28)
 
 
