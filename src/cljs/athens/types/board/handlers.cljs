@@ -11,6 +11,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.types.query.handlers          :as query-handlers]
     [athens.utils.in-flight               :as in-flight]
     [re-frame.core                        :as rf]))
 
@@ -96,3 +97,15 @@
                                        {:block/uid order-uid :relation :last}))]
                  (vec (concat remove-ops create-ops))))
              {:on-success complete :on-failure complete}]))))))
+
+
+(defn delete-board-via-backspace!
+  "Board's config sentence has no 'outer' field to hand off to the way
+  Task's metadata steps hand back to the title (see
+  athens.types.tasks.view's on-backspace-exhausted) - entity-type is
+  already the first/outermost field, so once it's also empty, the next
+  Backspace deletes the block itself. Same real-children-guarded shape
+  as athens.types.tasks.handlers/delete-task-via-backspace!, via the
+  shared helper both now call."
+  [board-uid]
+  (query-handlers/delete-block-via-backspace! :board/backspace-delete board-uid))

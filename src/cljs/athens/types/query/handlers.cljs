@@ -5,7 +5,15 @@
   athens.views.blocks.textarea-keydown (itself required BY editor.cljs)
   can call convert-block-to-query! below without a circular require.
   Mirrors the same split athens.types.tasks.handlers already uses for the
-  identical reason."
+  identical reason.
+
+  Also home to clear-namespaced-property!/delete-block-via-backspace! -
+  generic (not Query-specific) helpers for the shared madlibs
+  backspace-to-clear/backspace-to-delete behavior
+  (athens.madlibs.stepper's own :on-backspace-try-clear/
+  :on-backspace-exhausted), used by Board's and Task's own handlers.cljs.
+  They live here rather than a new namespace of their own for the same
+  no-editor-dependency reason as everything else in this file."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -66,3 +74,56 @@
         ;; next keystroke must not land in the obsolete plain-block editor.
         (rf/dispatch-sync [:resolve-transact-forward event])
         (in-flight/release! [:query-convert uid])))))
+
+
+(defn clear-namespaced-property!
+  "The inverse of athens.types.query.shared/update-namespaced-property:
+  removes the property child entirely (graph-ops/build-block-remove-op)
+  instead of writing through it. update-namespaced-property's own
+  build-block-save-op path is NOT a safe way to \"clear\" a property -
+  passing nil as the new value walks nil into find-page-links/the AST
+  parser (untested territory), and even where that survived,
+  DataScript's map-form transact treats a nil-valued attribute as
+  \"nothing to assert,\" not a retraction, so it would silently no-op
+  rather than actually clear anything. Lives here rather than
+  query.shared (which requires athens.views.blocks.editor) for the same
+  no-editor-dependency reason as this whole namespace - Board/Task's own
+  madlibs backspace-to-clear handling needs to call this from their
+  handlers.cljs, which can't depend on anything editor.cljs-adjacent.
+
+  Only call this once you already know the property has a real value set
+  (e.g. it differs from whatever default your own caller falls back to) -
+  it assumes prop-uid resolves to a real, existing property block, not
+  \"unset, needs creating.\""
+  [prefix uid key]
+  (let [namespaced-key (str prefix key)]
+    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
+                  (fn [db prop-uid]
+                    [(graph-ops/build-block-remove-op db prop-uid)])])))
+
+
+(defn delete-block-via-backspace!
+  "Shared shape of \"Backspace deletes this block, but only if it has no
+  REAL children\" - common-db/get-children-uids (real children only), NOT
+  common-db/sorted-prop+children-uids (which folds a block's *property*
+  children in too - correct for rendering/drag-and-drop, wrong here: a
+  property-bearing block, a Task or a Board, would always look like it
+  \"has children\" and never qualify for deletion). Originally
+  athens.types.tasks.handlers/delete-task-via-backspace!'s own body,
+  extracted once Board needed the exact same shape for its madlibs
+  config-sentence's own backspace-to-delete.
+
+  op-type tags the composite-op for whichever caller (e.g.
+  :task/backspace-delete, :board/backspace-delete) - purely for
+  op-log/debugging legibility, no behavioral effect."
+  [op-type block-uid]
+  (let [db            @db/dsdb
+        real-children (common-db/get-children-uids db [:block/uid block-uid])]
+    (when (empty? real-children)
+      (let [prev-uid (db/prev-block-uid block-uid)]
+        (rf/dispatch-sync [:resolve-transact-forward
+                           (->> [(graph-ops/build-block-remove-op db block-uid)]
+                                (composite-ops/make-consequence-op {:op/type op-type})
+                                common-events/build-atomic-event)])
+        (when prev-uid
+          (rf/dispatch-sync [:editing/uid prev-uid]))))))

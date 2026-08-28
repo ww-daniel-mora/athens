@@ -548,6 +548,45 @@ test('Backspace on an empty saved task title deletes the whole task', async ({ p
   await expect(taskStatusButton(page)).not.toBeVisible();
 });
 
+// Same shared madlibs-framework Backspace behavior as Board's config
+// sentence (athens.madlibs.stepper's :on-backspace-try-clear/
+// :on-backspace-exhausted) - Task's own metadata steps (Assignee/Tags/
+// Due date/Priority) had no Backspace story at all before this. Unlike
+// Board, there's no new "delete the block" call needed here: once every
+// metadata field is empty, Backspace hands focus back to the title,
+// whose own existing (unchanged) empty-title Backspace handler - proven
+// by the test right above this one - takes it from there.
+test('Backspace through empty metadata fields clears the default assignee, then hands focus back to the title', async ({ page }) => {
+  await openTaskCreation(page, 'task');
+  await page.keyboard.type('a task for metadata backspace', { delay: 10 });
+
+  await tabToCreationStep(page, 'assignee');
+  await expectDefaultAssignee(page);
+
+  // Assignee starts with a real (self-assigned-by-default) value -
+  // first Backspace clears it, staying on the assignee step.
+  await page.keyboard.press('Backspace');
+  await expect(creationStepInput(page, 'assignee')).toHaveValue('');
+  await expect(creationStepInput(page, 'assignee')).toBeFocused();
+
+  // Tags/Due date/Priority were never touched - nothing left to clear
+  // anywhere in metadata, so this Backspace hands focus back to the
+  // title instead.
+  await page.keyboard.press('Backspace');
+  const titleInput = page.locator('main [data-task-state="creating"] textarea.block-input-textarea:focus');
+  await expect(titleInput).toBeVisible();
+  await expect(titleInput).toHaveValue('a task for metadata backspace');
+
+  // The title's own existing empty-backspace-deletes-the-task behavior
+  // is untouched by any of this.
+  await titleInput.press('ControlOrMeta+A');
+  await titleInput.press('Backspace');
+  await expect(titleInput).toHaveValue('');
+  await titleInput.press('Backspace');
+
+  await expect(taskStatusButton(page)).not.toBeVisible();
+});
+
 test('rapid keyboard creation produces five distinct tasks without timing gaps', async ({ page }) => {
   for (let index = 0; index < 5; index += 1) {
     await openTaskCreation(page, 'todo');

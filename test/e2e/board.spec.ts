@@ -107,6 +107,7 @@ const createRealTask = async (page: Page, title: string) => {
 const entityTypeInput = (page: Page) => page.locator('[id^="board-config-entity-type-"]').locator('input');
 const layoutInput = (page: Page) => page.locator('[id^="board-config-layout-"]').locator('input');
 const sortByInput = (page: Page) => page.locator('[id^="board-config-sort-by-"]').locator('input');
+const sortDirectionInput = (page: Page) => page.locator('[id^="board-config-sort-direction-"]').locator('input');
 const groupByInput = (page: Page) => page.locator('[id^="board-config-group-by-"]').locator('input');
 
 // Clicking a TaskEnumPicker (openOnClick: true) opens the dropdown, but
@@ -327,4 +328,72 @@ test('dragging a column header reorders columns, and the order survives a reload
 
   const afterReload = await boardColumnHeadings(page).allTextContents();
   expect(afterReload).toEqual(afterDrag);
+});
+
+// There's no "Delete" item anywhere in the app's block context menu
+// (generic, not Board-specific), and Board's config sentence renders no
+// <textarea> at all, so the ordinary backspace-when-empty-deletes-the-
+// block path never attaches - Board had no discoverable way to delete
+// itself. Fixed by generalizing the "Backspace on an empty thing
+// deletes/merges it" idiom (already true for ordinary blocks) into the
+// shared madlibs framework itself (athens.madlibs.stepper's
+// :on-backspace-try-clear/:on-backspace-exhausted): Backspace on a field
+// clears its real (non-default) value and steps back to the previous
+// one; once every field is back to empty/its untouched default, the next
+// Backspace deletes the block.
+test('Backspace walks backward through the config sentence, skipping untouched defaults, then deletes the block', async ({ page }) => {
+  test.setTimeout(60000);
+  await createRealTask(page, 'a task for the backspace-delete board');
+  await openBoardCreation(page);
+
+  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
+  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, layoutInput, 'board');
+  await page.locator('main .board-el').waitFor();
+
+  // sort-by/sort-direction are deliberately left untouched (still at
+  // their defaults, ":create/time"/"desc") - Backspace should skip
+  // straight over them without needing to "clear" a default. Each Tab's
+  // own refocus lands asynchronously (options-el's own
+  // focus-config-step! docstring - a combobox-to-combobox transition
+  // needs a macrotask before the DOM focus call sticks), so wait for
+  // real focus, not just a value match (every field's value is always
+  // live regardless of which one currently has focus, so a value check
+  // alone wouldn't prove focus actually landed before the next key).
+  await entityTypeInput(page).click();
+  await expect(entityTypeInput(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(layoutInput(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sortByInput(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sortDirectionInput(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(groupByInput(page)).toBeFocused();
+  await expect(groupByInput(page)).toHaveValue(':task/status');
+
+  await page.keyboard.press('Backspace');
+  await expect(groupByInput(page)).toHaveValue('');
+  await expect(groupByInput(page)).toBeFocused();
+  await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
+  await expect(layoutInput(page)).toHaveValue('board');
+
+  // group-by is now empty; sort-direction/sort-by are still at their
+  // untouched defaults and get silently skipped; layout ("board") is
+  // the next real value backward.
+  await page.keyboard.press('Backspace');
+  await expect(layoutInput(page)).toHaveValue('');
+  await expect(layoutInput(page)).toBeFocused();
+  await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
+
+  await page.keyboard.press('Backspace');
+  await expect(entityTypeInput(page)).toHaveValue('');
+  await expect(entityTypeInput(page)).toBeFocused();
+
+  // Everything is now empty/default - one more Backspace deletes the
+  // whole board block (the config sentence disappears entirely; the
+  // page itself, and the unrelated task on it, are untouched).
+  await page.keyboard.press('Backspace');
+  await expect(entityTypeInput(page)).toHaveCount(0);
+  await expect(page.locator('main').getByText('a task for the backspace-delete board').first()).toBeVisible();
 });

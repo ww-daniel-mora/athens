@@ -22,10 +22,12 @@
     [athens.madlibs.stepper :as stepper]
     [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
+    [athens.types.board.handlers :as board-handlers]
     [athens.types.board.kanban :refer [DragAndDropBoard]]
     [athens.types.board.shared :as shared]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
+    [athens.types.query.handlers :as query-handlers]
     [athens.types.query.shared :as query-shared]
     [clojure.string :as string]
     [re-frame.core :as rf]
@@ -170,6 +172,17 @@
   [:entity-type :layout :sort-by :sort-direction :group-by])
 
 
+(def ^:private STEP->PROP-KEY
+  "Maps each CONFIG-STEPS keyword to its get*/update-board-property key -
+  used by options-el's on-backspace-try-clear to look up a step's current
+  value and default without a second, parallel case statement."
+  {:entity-type    "select"
+   :layout         "layout"
+   :sort-by        "sort/by"
+   :sort-direction "sort/direction"
+   :group-by       "group/by"})
+
+
 (defn- config-step-wrapper-id
   [uid step]
   (str "board-config-" (name step) "-" uid))
@@ -222,7 +235,22 @@
                                         :options           options
                                         :placeholder       placeholder
                                         :creatable         false
-                                        :onSelectExisting  on-select!}]])]
+                                        :onSelectExisting  on-select!}]])
+        step->value {:entity-type select :layout layout :sort-by s-by
+                     :sort-direction s-direction :group-by g-by}
+        ;; Backspace on an empty field clears the SENTENCE's previous
+        ;; real (non-default) entry and lands there, same rhythm as
+        ;; deleting a run of text - untouched-default fields (layout
+        ;; still "table", sort-by still ":create/time", ...) are simply
+        ;; nothing to clear, so this returns falsy and the stepper keeps
+        ;; walking backward past them on its own.
+        try-clear!   (fn [step]
+                       (let [prop-key (get STEP->PROP-KEY step)
+                             current  (get step->value step)
+                             default  (get DEFAULT-PROPS (str "athens/board/" prop-key))]
+                         (when (not= current default)
+                           (query-handlers/clear-namespaced-property! "athens/board/" uid prop-key)
+                           true)))]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?
                    (stepper/keyboard-driver
@@ -231,7 +259,14 @@
                       :on-step-change
                       (fn []
                         (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                          (focus-config-step! uid (nth CONFIG-STEPS idx))))}))
+                          (focus-config-step! uid (nth CONFIG-STEPS idx))))
+                      :on-backspace-try-clear try-clear!
+                      ;; entity-type is already the first/outermost
+                      ;; field - once it's also empty, there's nothing
+                      ;; left to hand off to, so the next Backspace
+                      ;; deletes the board block itself (real-children
+                      ;; guarded, same as Task's own title-backspace).
+                      :on-backspace-exhausted #(board-handlers/delete-board-via-backspace! uid)}))
       :items
       ["Show"
        (r/as-element (field 0 :entity-type

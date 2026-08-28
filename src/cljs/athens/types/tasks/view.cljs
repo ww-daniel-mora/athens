@@ -29,6 +29,7 @@
     [athens.self-hosted.presence.views          :as presence]
     [athens.types.core                          :as types]
     [athens.types.dispatcher                    :as dispatcher]
+    [athens.types.query.handlers                :as query-handlers]
     [athens.types.query.shared                  :as query-shared]
     ;; need to require it so its reg-event-db/reg-sub calls actually run
     [athens.types.tasks.creation]
@@ -445,7 +446,33 @@
                                            (r/after-render #(focus-step! block-uid (first metadata-steps))))
                                        ;; :minimal mode (/todo) - no metadata steps to enter at all.
                                        (doseq [ev on-finish] (rf/dispatch ev)))))
-               title-esc-handler (fn [_e _uid] (doseq [ev on-cancel] (rf/dispatch ev)))]
+               title-esc-handler (fn [_e _uid] (doseq [ev on-cancel] (rf/dispatch ev)))
+               ;; Mirror of title-tab-handler's own forward entry, in
+               ;; reverse - once every metadata field is empty, Backspace
+               ;; hands focus straight back to the title, same as
+               ;; Shift+Tab-past-the-first-field would. Title's own
+               ;; existing (unchanged) empty-value backspace-handler
+               ;; takes it from there - landing on an empty title with
+               ;; nothing left to clear anywhere is exactly the signal
+               ;; that already deletes the task.
+               try-clear-metadata! (fn [step]
+                                     (case step
+                                       :assignee (when (some? assignee-uid)
+                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/assignee")
+                                                  true)
+                                       :tags     (when (seq tags)
+                                                  (handlers/update-task-tags block-uid [])
+                                                  true)
+                                       :due-date (when (some? due-date-uid)
+                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/due-date")
+                                                  true)
+                                       :priority (when (some? priority-uid)
+                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/priority")
+                                                  true)
+                                       false))
+               metadata-exhausted! (fn []
+                                     (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
+                                     (rf/dispatch [:editing/uid title-uid]))]
            [:> TaskSurface
             {:creating true
              :status (r/as-element [task-status-view-v2 block-uid status-uid])
@@ -478,7 +505,9 @@
                                            :steps metadata-steps
                                            :on-finish on-finish
                                            :on-cancel on-cancel
-                                           :on-step-change focus-next-metadata-step!})}
+                                           :on-step-change focus-next-metadata-step!
+                                           :on-backspace-try-clear try-clear-metadata!
+                                           :on-backspace-exhausted metadata-exhausted!})}
                   [:> AnimatePresence {:initial false}
                    ^{:key "assignee"}
                    (if (> metadata-step-idx 0)
@@ -560,6 +589,27 @@
               finish-editing! (fn []
                                  (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
                                  (rf/dispatch [:tasks.editing/refocus-title! block-uid]))
+              ;; Same shape as task-creating-el's own try-clear-metadata! -
+              ;; kept as a separate copy rather than shared, since the
+              ;; two components' "has a real value" checks read from
+              ;; different local bindings (raw *-uid presence here vs
+              ;; there's *-label/*-uid mix), not worth threading through
+              ;; a parameterized helper for four one-line case branches.
+              try-clear-metadata! (fn [step]
+                                    (case step
+                                      :assignee (when-not (str/blank? assignee-label)
+                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/assignee")
+                                                 true)
+                                      :tags     (when (seq tags)
+                                                 (handlers/update-task-tags block-uid [])
+                                                 true)
+                                      :due-date (when due-date
+                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/due-date")
+                                                 true)
+                                      :priority (when priority
+                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/priority")
+                                                 true)
+                                      false))
               on-property-key-down
               (stepper/keyboard-driver
                 {:flow-id flow-id
@@ -570,7 +620,12 @@
                  :on-step-change
                  (fn []
                    (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                     (focus-saved-step! block-uid (nth metadata-steps idx))))})
+                     (focus-saved-step! block-uid (nth metadata-steps idx))))
+                 ;; Once every metadata field is empty, Backspace hands
+                 ;; focus back to the title - same destination Enter/
+                 ;; Escape/a field committing directly already use.
+                 :on-backspace-try-clear try-clear-metadata!
+                 :on-backspace-exhausted finish-editing!})
               title-callbacks
               (cond-> (assoc callbacks
                         :tab-handler

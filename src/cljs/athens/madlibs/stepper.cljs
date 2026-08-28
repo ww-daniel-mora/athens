@@ -154,12 +154,44 @@
   :on-step-change needs the new step index already committed to app-db
   by the time it runs.
 
+  :on-backspace-try-clear/:on-backspace-exhausted (optional, plain fns,
+  not dispatch-vectors - :on-backspace-try-clear needs a synchronous
+  boolean return, which a serializable event vector can't express
+  either) implement the same 'Backspace on empty deletes/merges it'
+  idiom ordinary blocks and Task's own title already have, generalized
+  to a whole mad-libs sentence: Backspace on any step always means
+  'clear this entry,' full stop, regardless of what the underlying input
+  currently displays. Tried and reverted the more cautious-looking
+  alternative (only intercept once the input's own raw text is already
+  empty, so a value's own displayed text would backspace character-by-
+  character like ordinary editing first) - confirmed live it made every
+  field need as many Backspace presses as its displayed value has
+  characters before this logic ever ran at all, since a committed
+  selection's own text pre-fills the input. One Backspace, one entry
+  cleared, matching the whole feature's own premise, costs the ability
+  to backspace-edit a not-yet-committed search/filter query typed into
+  one of these fields - accepted, since that's a short, infrequent
+  interaction next to \"the feature doesn't work at all\" otherwise.
+  Walk backward from the current step calling on-backspace-try-clear on
+  each one; the first step it reports actually cleared something becomes
+  the new current step (focus lands there, same on-step-change reused
+  from Tab). If every step from current back to 0 reports nothing to
+  clear (already empty, or sitting at an untouched default - that
+  distinction is entirely the caller's own to make), on-backspace-exhausted
+  runs instead - for a sentence with no 'outer' field to hand off to
+  (Board's config row) that means deleting the block itself; for one
+  that's a step INSIDE a larger flow (Task's metadata fields, tabbed
+  into from the title) it can mean handing focus back to that outer
+  field instead, whose own existing empty-backspace behavior takes over
+  from there.
+
   This is the one input-method-specific piece of the whole mechanism -
   the mobile seam. A future stepper/tap-driver (Next/Back buttons, a
   bottom-sheet) would dispatch the exact same :madlibs.step/advance!/
   retreat!/finish!/cancel! events from a different trigger, without
   touching anything above this function."
-  [{:keys [flow-id steps on-finish on-cancel on-enter on-step-change]}]
+  [{:keys [flow-id steps on-finish on-cancel on-enter on-step-change
+           on-backspace-try-clear on-backspace-exhausted]}]
   (fn [e]
     (case (.-key e)
       "Tab"
@@ -178,5 +210,16 @@
       "Escape"
       (do (.preventDefault e) (.stopPropagation e)
           (rf/dispatch-sync [:madlibs.step/cancel! flow-id {:on-cancel on-cancel}]))
+
+      "Backspace"
+      (when (and on-backspace-try-clear on-backspace-exhausted)
+        (.preventDefault e) (.stopPropagation e)
+        (let [current     (or @(rf/subscribe [:madlibs.step/current flow-id]) 0)
+              cleared-idx (->> (range current -1 -1)
+                               (some (fn [i] (when (on-backspace-try-clear (nth steps i)) i))))]
+          (if cleared-idx
+            (do (rf/dispatch-sync [:madlibs.step/set! flow-id cleared-idx])
+                (when on-step-change (r/after-render on-step-change)))
+            (on-backspace-exhausted))))
 
       nil)))

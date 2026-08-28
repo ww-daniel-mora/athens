@@ -9,6 +9,7 @@
     [athens.common.utils                        :as common.utils]
     [athens.db                                  :as db]
     [athens.self-hosted.presence.subs           :as presence.subs]
+    [athens.types.query.handlers                :as query-handlers]
     [athens.types.tasks.shared                  :as shared]
     [athens.utils.in-flight                     :as in-flight]
     [clojure.string                             :as str]
@@ -205,16 +206,7 @@
   returns; the native event cannot keep targeting a removed title editor."
   [task-uid title-value]
   (when (str/blank? title-value)
-    (let [db            @db/dsdb
-          real-children (common-db/get-children-uids db [:block/uid task-uid])]
-      (when (empty? real-children)
-        (let [prev-uid (db/prev-block-uid task-uid)]
-          (rf/dispatch-sync [:resolve-transact-forward
-                             (->> [(graph-ops/build-block-remove-op db task-uid)]
-                                  (composite-ops/make-consequence-op {:op/type :task/backspace-delete})
-                                  common-events/build-atomic-event)])
-          (when prev-uid
-            (rf/dispatch-sync [:editing/uid prev-uid])))))))
+    (query-handlers/delete-block-via-backspace! :task/backspace-delete task-uid)))
 
 
 (defn create-sibling-after-task!
