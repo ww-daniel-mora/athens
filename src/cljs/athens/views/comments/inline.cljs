@@ -83,7 +83,13 @@
         current-username  (rf/subscribe [:presence/current-username])
         human-timestamp   (timeAgo time)
         is-editing        (rf/subscribe [:editing/is-editing uid])
-        value-atom        (r/atom string)
+        ;; Plain atom, not r/atom: the native textarea owns the live
+        ;; draft (see outline-view-el's identical fix in
+        ;; types/default/view.cljs) - a reactive ratom here schedules a
+        ;; Reagent render per keystroke, which can replay a stale value
+        ;; between consecutive key events and drop characters while
+        ;; typing fast.
+        value-atom        (atom string)
         feature-flags     (rf/subscribe [:feature-flags])
         ;; Reactions' own identity, not comments'/presence's - see
         ;; reactions.cljs's permission-model comment. Accounts are
@@ -175,6 +181,7 @@
                                      :delete-handler          delete-handler
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
+                                     :uncontrolled?           true
                                      :style                   {:opacity 1
                                                                :background-color "var(--chakra-colors-background-attic)"
                                                                :minHeight "100%"
@@ -289,7 +296,10 @@
   (let [force-open?     @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])
         hide?           (r/atom (not force-open?))
         compose-uid     (common.utils/gen-block-uid)
-        value-atom      (r/atom "")
+        ;; Plain atom, not r/atom - see comment-el's value-atom above for
+        ;; why: a reactive ratom backing a controlled textarea drops
+        ;; characters while typing fast.
+        value-atom      (atom "")
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid data]
       (let [num-comments (count data)
@@ -385,6 +395,7 @@
                                      :delete-handler          delete-handler
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
+                                     :uncontrolled?           true
                                      :style                   {:opacity 1}
                                      :placeholder             "Write your comment here"}]
               (focus-textarea-if-opening-first-time)
