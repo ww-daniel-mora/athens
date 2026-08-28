@@ -1,6 +1,7 @@
 import React from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useReducedMotion } from "framer-motion";
 
 // Default shape (no `handle` prop, still what every card uses): the
 // whole root is the drag handle - attributes/listeners spread directly
@@ -16,7 +17,19 @@ import { CSS } from "@dnd-kit/utilities";
 // tree it wants, not just as the outer root - e.g. a column's header,
 // nested inside a KanbanColumn that itself needs to keep its own visual
 // shell as the true root.
+//
+// `transition` (optional): overrides dnd-kit's own default {duration:
+// 200, easing: 'ease'} sortable transition - useful for a wide item
+// (e.g. a whole board column, vs a small card) where the default reads
+// as barely-there rather than clearly "the other items are making room
+// for this." Same useReducedMotion() hook (framer-motion, already the
+// project's own convention - see FieldSlot.tsx/NextBackNav.tsx) as
+// every other animated component here, so a custom transition still
+// collapses to instant under prefers-reduced-motion
+// (ATHENS_DESIGN_LANGUAGE.md's own motion principle) without every
+// caller having to remember to gate it themselves.
 export function Sortable(props) {
+  const reduceMotion = useReducedMotion();
   const {
     attributes,
     listeners,
@@ -25,7 +38,12 @@ export function Sortable(props) {
     transform,
     transition,
     isDragging
-  } = useSortable({ id: props.id });
+  } = useSortable({
+    id: props.id,
+    transition: reduceMotion
+      ? { duration: 0, easing: "linear" }
+      : props.transition
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),

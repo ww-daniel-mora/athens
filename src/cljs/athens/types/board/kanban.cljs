@@ -124,6 +124,20 @@
     (into (conj (subvec without 0 to') item) (subvec without to'))))
 
 
+(def ^:private column-transition
+  "dnd-kit's own default sortable transition ({:duration 200 :easing
+  \"ease\"}) reads as barely-there for a whole board column (30ch wide)
+  making room for another, compared to a small card - noticeably longer
+  and dnd-kit's own documented smoother, ease-out-leaning curve
+  (cubic-bezier(0.25, 1, 0.5, 1), used throughout their own polished
+  examples) so a sibling visibly, deliberately slides out of the way
+  rather than quietly snapping - the concrete \"you're about to drop
+  here\" cue this was missing. Sortable.tsx's own useReducedMotion()
+  gate still overrides this to instant regardless, per
+  ATHENS_DESIGN_LANGUAGE.md's motion principle."
+  #js {:duration 250 :easing "cubic-bezier(0.25, 1, 0.5, 1)"})
+
+
 (defn- column-header
   "value is the raw property string for whatever group-by-key is - a
   ((block-ref)) for a :task/status-grouped board, a [[page-ref]] for an
@@ -174,17 +188,21 @@
         ;; whole board renders back at its OLD layout for one frame -
         ;; then, once the write round-trips and the reactive
         ;; subscription delivers the new order, it jumps again to the
-        ;; final layout. dnd-kit's own drag-time transform/transition
-        ;; only animates while a drag is actively in progress, so that
-        ;; second jump has nothing driving it and reads as a hard snap
-        ;; (confirmed via a frame-by-frame recording: the settle
-        ;; happened in a single un-animated jump between two adjacent
-        ;; frames). Setting this in the SAME onDragEnd tick that clears
-        ;; active-id means the very next render already shows the final
-        ;; order - continuing smoothly from wherever the live drag
+        ;; final layout. Setting this in the SAME onDragEnd tick that
+        ;; clears active-id means the very next render already shows the
+        ;; final order - continuing smoothly from wherever the live drag
         ;; preview already had it, not snapping back first. Cleared once
         ;; the graph confirms the same order, so a later external change
         ;; (or the next drag) reads straight from the graph again.
+        ;;
+        ;; The LIVE hover-preview animation itself (siblings sliding to
+        ;; make room while still holding, before drop) is NOT this atom -
+        ;; it's dnd-kit's own per-item activeIndex/overIndex-based
+        ;; transform, which needs each column's useSortable() call to
+        ;; resolve React context to the OUTER "board-columns"
+        ;; SortableContext below, not the per-column card-list one - see
+        ;; the Sortable/SortableContext nesting order a few lines down,
+        ;; and its own comment, for why that nesting mattered.
         local-order (r/atom nil)]
     (fn [props]
       (let [{:keys [board-uid group-by-key columns id->value cards-by-value]} props
@@ -234,17 +252,33 @@
                   [:> Droppable {:key id :id id}
                    (fn [over?]
                      (r/as-element
-                       [:> SortableContext {:id id
-                                            :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
-                                            :strategy verticalListSortingStrategy}
-                        [:> Sortable {:id sort-id :handle (r/as-element (column-header value cards-here true))}
-                         (fn [handle-el dragging?]
-                           (r/as-element
+                       ;; Sortable is the OUTER wrapper here (not nested
+                       ;; inside the per-column card SortableContext
+                       ;; below) so its own useSortable() call resolves
+                       ;; React context to the OUTER "board-columns"
+                       ;; SortableContext, not this column's card-list
+                       ;; one - the two are otherwise identically-shaped
+                       ;; provider elements, and useSortable takes
+                       ;; whichever ancestor Context is nearest.
+                       ;; Confirmed live: with Sortable nested INSIDE the
+                       ;; card SortableContext (the original shape here),
+                       ;; useSortable saw the card list's own items
+                       ;; (card uids), never resolved a valid index
+                       ;; within column-sort-ids, and every sibling's
+                       ;; live reorder-preview transform silently stayed
+                       ;; null for the whole drag.
+                       [:> Sortable {:id sort-id :transition column-transition
+                                    :handle (r/as-element (column-header value cards-here true))}
+                        (fn [handle-el dragging?]
+                          (r/as-element
+                            [:> SortableContext {:id id
+                                                 :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
+                                                 :strategy verticalListSortingStrategy}
                              [:> KanbanColumn {:key id
                                                :isOver (and over? (not (column-id? @active-id)))
                                                :style {:opacity (if dragging? 0.4 1)}}
                               handle-el
-                              (column-cards cards-here group-by-key over-id)]))]]))])))]
+                              (column-cards cards-here group-by-key over-id)]]))]))])))]
            (when none-column
              (let [{:keys [id value]} none-column
                    cards-here (get cards-by-value value)]
