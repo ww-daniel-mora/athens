@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.49](https://github.com/athensresearch/athens/compare/v2.1.0-beta.48...v2.1.0-beta.49) (2026-08-28)
+
+
+### Bug Fixes
+
+* **comments:** stop dropping characters in comment textareas ([6f0aa9c](https://github.com/athensresearch/athens/commit/6f0aa9c94318c623a730ed226e0d72427d3a7175))
+
+
+### Documentation
+
+* **mobile:** document Board mobile bug-hunt fixes in readiness roadmap ([6bd2d95](https://github.com/athensresearch/athens/commit/6bd2d95df27abff17a6d59e442c16bd29913752e))
+
 ## [2.1.0-beta.48](https://github.com/athensresearch/athens/compare/v2.1.0-beta.47...v2.1.0-beta.48) (2026-08-24)
 
 
