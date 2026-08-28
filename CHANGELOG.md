@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.52](https://github.com/athensresearch/athens/compare/v2.1.0-beta.51...v2.1.0-beta.52) (2026-08-28)
+
+
+### Bug Fixes
+
+* **board:** stop column drop from double-jumping, stabilize column ids ([c415d33](https://github.com/athensresearch/athens/commit/c415d33df8047d4ce03e84a3e3fed71527b9c673))
+
 ## [2.1.0-beta.51](https://github.com/athensresearch/athens/compare/v2.1.0-beta.50...v2.1.0-beta.51) (2026-08-28)
 
 
