@@ -224,6 +224,28 @@
   (if (= mode :minimal) minimal-creation-steps full-creation-steps))
 
 
+(defn- metadata-fields
+  "Declares Task's four metadata steps for
+  stepper/clear-from-fields (the one shared place every mad-libs
+  sentence's Backspace-clearing decision logic lives) - shared by both
+  task-creating-el (fresh /task creation) and task-el (tabbing into an
+  already-saved task's metadata from its title), which used to each
+  carry their own copy of this exact case statement. None of these
+  fields have a real default the way Board's layout/sort-by/sort-
+  direction do - unset is always nil/empty, so every :default here is
+  plain nil. :tags compares (seq tags), not tags itself - an empty
+  collection isn't nil, so a raw (not= tags nil) would never trigger."
+  [block-uid {:keys [assignee-uid tags due-date-uid priority-uid]}]
+  {:assignee {:value assignee-uid :default nil
+              :clear! #(query-handlers/clear-namespaced-property! "" block-uid ":task/assignee")}
+   :tags     {:value (seq tags) :default nil
+              :clear! #(handlers/update-task-tags block-uid [])}
+   :due-date {:value due-date-uid :default nil
+              :clear! #(query-handlers/clear-namespaced-property! "" block-uid ":task/due-date")}
+   :priority {:value priority-uid :default nil
+              :clear! #(query-handlers/clear-namespaced-property! "" block-uid ":task/priority")}})
+
+
 (defn- step-wrapper-id
   [block-uid step]
   (str "task-creating-" (name step) "-" block-uid))
@@ -455,21 +477,6 @@
                ;; takes it from there - landing on an empty title with
                ;; nothing left to clear anywhere is exactly the signal
                ;; that already deletes the task.
-               try-clear-metadata! (fn [step]
-                                     (case step
-                                       :assignee (when (some? assignee-uid)
-                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/assignee")
-                                                  true)
-                                       :tags     (when (seq tags)
-                                                  (handlers/update-task-tags block-uid [])
-                                                  true)
-                                       :due-date (when (some? due-date-uid)
-                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/due-date")
-                                                  true)
-                                       :priority (when (some? priority-uid)
-                                                  (query-handlers/clear-namespaced-property! "" block-uid ":task/priority")
-                                                  true)
-                                       false))
                metadata-exhausted! (fn []
                                      (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
                                      (rf/dispatch [:editing/uid title-uid]))]
@@ -506,7 +513,11 @@
                                            :on-finish on-finish
                                            :on-cancel on-cancel
                                            :on-step-change focus-next-metadata-step!
-                                           :on-backspace-try-clear try-clear-metadata!
+                                           :on-backspace-try-clear
+                                           (stepper/clear-from-fields
+                                             (metadata-fields block-uid
+                                               {:assignee-uid assignee-uid :tags tags
+                                                :due-date-uid due-date-uid :priority-uid priority-uid}))
                                            :on-backspace-exhausted metadata-exhausted!})}
                   [:> AnimatePresence {:initial false}
                    ^{:key "assignee"}
@@ -589,27 +600,6 @@
               finish-editing! (fn []
                                  (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
                                  (rf/dispatch [:tasks.editing/refocus-title! block-uid]))
-              ;; Same shape as task-creating-el's own try-clear-metadata! -
-              ;; kept as a separate copy rather than shared, since the
-              ;; two components' "has a real value" checks read from
-              ;; different local bindings (raw *-uid presence here vs
-              ;; there's *-label/*-uid mix), not worth threading through
-              ;; a parameterized helper for four one-line case branches.
-              try-clear-metadata! (fn [step]
-                                    (case step
-                                      :assignee (when-not (str/blank? assignee-label)
-                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/assignee")
-                                                 true)
-                                      :tags     (when (seq tags)
-                                                 (handlers/update-task-tags block-uid [])
-                                                 true)
-                                      :due-date (when due-date
-                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/due-date")
-                                                 true)
-                                      :priority (when priority
-                                                 (query-handlers/clear-namespaced-property! "" block-uid ":task/priority")
-                                                 true)
-                                      false))
               on-property-key-down
               (stepper/keyboard-driver
                 {:flow-id flow-id
@@ -624,7 +614,11 @@
                  ;; Once every metadata field is empty, Backspace hands
                  ;; focus back to the title - same destination Enter/
                  ;; Escape/a field committing directly already use.
-                 :on-backspace-try-clear try-clear-metadata!
+                 :on-backspace-try-clear
+                 (stepper/clear-from-fields
+                   (metadata-fields block-uid
+                     {:assignee-uid assignee-uid :tags tags
+                      :due-date-uid due-date-uid :priority-uid priority-uid}))
                  :on-backspace-exhausted finish-editing!})
               title-callbacks
               (cond-> (assoc callbacks

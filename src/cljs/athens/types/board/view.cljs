@@ -238,19 +238,20 @@
                                         :onSelectExisting  on-select!}]])
         step->value {:entity-type select :layout layout :sort-by s-by
                      :sort-direction s-direction :group-by g-by}
-        ;; Backspace on an empty field clears the SENTENCE's previous
-        ;; real (non-default) entry and lands there, same rhythm as
-        ;; deleting a run of text - untouched-default fields (layout
-        ;; still "table", sort-by still ":create/time", ...) are simply
-        ;; nothing to clear, so this returns falsy and the stepper keeps
-        ;; walking backward past them on its own.
-        try-clear!   (fn [step]
-                       (let [prop-key (get STEP->PROP-KEY step)
-                             current  (get step->value step)
-                             default  (get DEFAULT-PROPS (str "athens/board/" prop-key))]
-                         (when (not= current default)
-                           (query-handlers/clear-namespaced-property! "athens/board/" uid prop-key)
-                           true)))]
+        ;; Declares, per step, what its current/default values are and
+        ;; how to clear it back to unset - stepper/clear-from-fields (the
+        ;; one shared place every mad-libs sentence's Backspace-clearing
+        ;; decision logic lives) does the actual "does this differ from
+        ;; default, so clear it" comparison and reports back to
+        ;; keyboard-driver. :default still comes from DEFAULT-PROPS, not
+        ;; re-hardcoded here, so layout/sort-by/sort-direction's real
+        ;; (non-nil) defaults stay defined in exactly one place.
+        fields (into {}
+                 (map (fn [[step prop-key]]
+                        [step {:value   (get step->value step)
+                               :default (get DEFAULT-PROPS (str "athens/board/" prop-key))
+                               :clear!  #(query-handlers/clear-namespaced-property! "athens/board/" uid prop-key)}]))
+                 STEP->PROP-KEY)]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?
                    (stepper/keyboard-driver
@@ -260,7 +261,7 @@
                       (fn []
                         (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
                           (focus-config-step! uid (nth CONFIG-STEPS idx))))
-                      :on-backspace-try-clear try-clear!
+                      :on-backspace-try-clear (stepper/clear-from-fields fields)
                       ;; entity-type is already the first/outermost
                       ;; field - once it's also empty, there's nothing
                       ;; left to hand off to, so the next Backspace

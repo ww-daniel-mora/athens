@@ -223,3 +223,29 @@
             (on-backspace-exhausted))))
 
       nil)))
+
+
+(defn clear-from-fields
+  "Builds a keyboard-driver :on-backspace-try-clear fn from `fields` - a
+  map of {step {:value current-value :default default-value :clear!
+  (fn [])}}. A field has something to clear exactly when :value differs
+  from :default (typically nil, but Board's layout/sort-by/sort-direction
+  steps have real non-nil defaults - see athens.types.board.view); when
+  it does, :clear! runs and this reports true, matching
+  on-backspace-try-clear's own contract.
+
+  This is the single place \"what counts as clearable, and how do we
+  clear it\" is decided for every mad-libs sentence in the app - Board's
+  config row and both of Task's metadata flows (fresh creation and
+  saved-row editing) all build a `fields` map and hand it here instead
+  of each hand-rolling its own case/when-based clearing fn (which is
+  exactly what used to happen: three near-identical copies, two of them
+  in the same file for the same fields). Changing the clearing mechanism
+  itself - not which fields exist or what clears them, but the decision
+  logic around it - happens once, here, for every consumer at once."
+  [fields]
+  (fn [step]
+    (let [{:keys [value default clear!]} (get fields step)]
+      (when (not= value default)
+        (clear!)
+        true))))
