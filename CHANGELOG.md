@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.56](https://github.com/athensresearch/athens/compare/v2.1.0-beta.55...v2.1.0-beta.56) (2026-08-29)
+
+
+### Refactors
+
+* **madlibs:** centralize backspace-clear decision logic ([de9ede7](https://github.com/athensresearch/athens/commit/de9ede736cfe540a6dc4ae65853d0e253780803e))
+
 ## [2.1.0-beta.55](https://github.com/athensresearch/athens/compare/v2.1.0-beta.54...v2.1.0-beta.55) (2026-08-28)
 
 
