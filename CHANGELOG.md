@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.59](https://github.com/athensresearch/athens/compare/v2.1.0-beta.58...v2.1.0-beta.59) (2026-08-30)
+
+
+### Bug Fixes
+
+* **madlibs:** default text gets no special treatment under backspace ([84d5fae](https://github.com/athensresearch/athens/commit/84d5faeae73eee4f9258dd33b250a3c659df8f65))
+
 ## [2.1.0-beta.58](https://github.com/athensresearch/athens/compare/v2.1.0-beta.57...v2.1.0-beta.58) (2026-08-30)
 
 
