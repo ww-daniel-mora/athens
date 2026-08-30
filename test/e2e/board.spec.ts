@@ -355,16 +355,23 @@ test('dragging a column header reorders columns, and the order survives a reload
 // shared madlibs framework itself (athens.madlibs.stepper's
 // :on-backspace-try-clear/:on-backspace-exhausted).
 //
-// A default's own fallback text (Board's layout/sort-by/sort-direction,
-// from DEFAULT-PROPS) gets no special treatment anywhere: it's deleted
-// character by character exactly like a real value, and once a step's
-// displayed text is empty, the very same Backspace both clears its
-// committed value (a no-op if it was already at default) AND moves
-// back exactly one step, in the same keystroke - no field ever gets an
-// extra "now empty, still parked here" stop of its own. Two earlier
-// designs each special-cased default-valued fields differently and
-// were both reverted after direct user feedback - defaults behaving
-// any differently from a real choice is itself what read as arbitrary.
+// layout/sort-by/sort-direction get no special treatment anywhere, not
+// just in how Backspace walks the sentence but in what they even ARE:
+// athens.types.board.handlers/convert-block-to-board! now writes
+// "table"/":create/time"/"desc" as real properties the moment a board
+// is created, rather than leaving them to a merge-time display
+// fallback (the previous shape of athens.types.board.view's own
+// DEFAULT-PROPS) - so there's never a state where one of these three
+// fields shows text nobody actually committed. Every step's displayed
+// text, real or starting value, is deleted character by character the
+// same way, and once it's empty, the very same Backspace both clears
+// the committed value (genuinely removing it, since it's a real
+// property) AND moves back exactly one step, in the same keystroke -
+// no field ever gets an extra "now empty, still parked here" stop of
+// its own. Three earlier designs each special-cased default-looking
+// fields differently and were all reverted after direct user feedback
+// - defaults behaving any differently from a real choice, anywhere in
+// the system, was itself what read as arbitrary.
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page }) => {
   test.setTimeout(60000);
   await createRealTask(page, 'a task for the backspace-delete board');
@@ -413,18 +420,25 @@ test('Backspace deletes each field character by character, defaults included, th
   // user's own inter-key latency never gets close to this.
   await page.waitForTimeout(200);
 
-  // sort-direction's own default text ("desc") is just this field's
-  // displayed text - deleted character by character exactly like a real
-  // value, no shortcut for it being a default.
+  // sort-direction's own starting text ("desc") is just this field's
+  // displayed text, deleted character by character exactly like a real
+  // value - it's not a display-time fallback standing in for an unset
+  // property, it's a real value board.handlers/convert-block-to-board!
+  // wrote the moment this board was created. Proof: sort-direction
+  // itself now reads truly blank, not "desc" again - there's no merge
+  // fallback left to silently re-supply it once the real property is
+  // gone.
   await deleteDisplayedText(page, sortDirectionInput);
   await page.keyboard.press('Backspace');
   await expect(sortByInput(page)).toBeFocused();
   await expect(sortByInput(page)).toHaveValue(':create/time');
+  await expect(sortDirectionInput(page)).toHaveValue('');
 
   await deleteDisplayedText(page, sortByInput);
   await page.keyboard.press('Backspace');
   await expect(layoutInput(page)).toBeFocused();
   await expect(layoutInput(page)).toHaveValue('board');
+  await expect(sortByInput(page)).toHaveValue('');
 
   // layout has a real committed value again - same character-by-
   // character deletion, then the clearing Backspace moves on to

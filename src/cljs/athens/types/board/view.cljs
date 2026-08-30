@@ -46,18 +46,28 @@
 
 
 (def DEFAULT-PROPS
-  {":entity/type"              "[[athens/board]]"
-   "athens/board/layout"       "table"
+  "Only genuinely nullable properties, plus the board entity-type marker
+  - layout/sort-by/sort-direction used to live here too (a merge-time
+  display fallback via get-board-props below), but that meant a brand
+  new board's config sentence could show real-looking text
+  (\"table\"/\":create/time\"/\"desc\") for a value nobody had actually
+  picked, which athens.madlibs.stepper's Backspace mechanism then had
+  to treat specially - two separate special-cased designs for exactly
+  this, both reverted after direct user feedback that special-casing a
+  default at all (however it's implemented) is itself what reads as
+  arbitrary. Removed the special case at its root instead:
+  athens.types.board.handlers/convert-block-to-board! now writes those
+  three as real properties the moment a board is created, so by the
+  time this map's own merge ever runs, they're never actually missing."
+  {":entity/type"        "[[athens/board]]"
    ;; No default entity-type to select - unlike /query (whose SCHEMA only
    ;; ever had one working entry), Board's own type picker is populated
    ;; dynamically from get-reactive-distinct-values, so there's no
    ;; "only real option" to get wrong by defaulting wrong. invalid-board?
    ;; (below) surfaces this as an explicit prompt instead of a silent
    ;; empty render.
-   "athens/board/select"       nil
-   "athens/board/sort/by"      ":create/time"
-   "athens/board/sort/direction" "desc"
-   "athens/board/group/by"     nil})
+   "athens/board/select" nil
+   "athens/board/group/by" nil})
 
 
 (def get* (query-shared/property-getter "athens/board/"))
@@ -243,13 +253,17 @@
         ;; one shared place every mad-libs sentence's Backspace-clearing
         ;; decision logic lives) does the actual "does this differ from
         ;; default, so clear it" comparison and reports back to
-        ;; keyboard-driver. :default still comes from DEFAULT-PROPS, not
-        ;; re-hardcoded here, so layout/sort-by/sort-direction's real
-        ;; (non-nil) defaults stay defined in exactly one place.
+        ;; keyboard-driver. :default is always nil here, same as every
+        ;; one of Task's own metadata fields - layout/sort-by/sort-
+        ;; direction no longer have a separate non-nil "default" concept
+        ;; of their own (board.handlers/convert-block-to-board! writes
+        ;; them as real properties at creation instead), so unset really
+        ;; does mean nil for every step alike, not "matches some other
+        ;; value nobody chose."
         fields (into {}
                  (map (fn [[step prop-key]]
                         [step {:value   (get step->value step)
-                               :default (get DEFAULT-PROPS (str "athens/board/" prop-key))
+                               :default nil
                                :clear!  #(query-handlers/clear-namespaced-property! "athens/board/" uid prop-key)}]))
                  STEP->PROP-KEY)]
     [:> Sentence
