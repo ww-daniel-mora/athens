@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.60](https://github.com/athensresearch/athens/compare/v2.1.0-beta.59...v2.1.0-beta.60) (2026-08-30)
+
+
+### Features
+
+* **board:** materialize layout/sort-by/sort-direction at creation ([e1d8f51](https://github.com/athensresearch/athens/commit/e1d8f515ff6cea2be3d4ed4f574438cb8707c5c5))
+
 ## [2.1.0-beta.59](https://github.com/athensresearch/athens/compare/v2.1.0-beta.58...v2.1.0-beta.59) (2026-08-30)
 
 
