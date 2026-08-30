@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.58](https://github.com/athensresearch/athens/compare/v2.1.0-beta.57...v2.1.0-beta.58) (2026-08-30)
+
+
+### Bug Fixes
+
+* **madlibs:** backspace steps back one field at a time, never skips ([5b28bf1](https://github.com/athensresearch/athens/commit/5b28bf1fc54176ea7e8b7dab5e8a30adfedeff2f))
+
 ## [2.1.0-beta.57](https://github.com/athensresearch/athens/compare/v2.1.0-beta.56...v2.1.0-beta.57) (2026-08-30)
 
 
