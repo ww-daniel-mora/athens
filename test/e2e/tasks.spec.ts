@@ -568,6 +568,13 @@ test('Backspace on an empty saved task title deletes the whole task', async ({ p
 // metadata field is empty, Backspace hands focus back to the title,
 // whose own existing (unchanged) empty-title Backspace handler - proven
 // by the test right above this one - takes it from there.
+//
+// Assignee is metadata's own first step, so clearing its real value and
+// handing focus back to the title happen together in the SAME
+// keystroke - the same "clear and retreat in one press, no extra
+// landing stop" behavior as every other field in this shared mechanism
+// (see stepper.cljs's own keyboard-driver docstring), not two separate
+// presses.
 test('Backspace through empty metadata fields clears the default assignee, then hands focus back to the title', async ({ page }) => {
   await openTaskCreation(page, 'task');
   await page.keyboard.type('a task for metadata backspace', { delay: 10 });
@@ -577,25 +584,10 @@ test('Backspace through empty metadata fields clears the default assignee, then 
 
   // Assignee starts with a real (self-assigned-by-default) value -
   // backspaces its displayed text character by character, then the
-  // trailing Backspace (now on an empty input) clears it, staying on
-  // the assignee step.
+  // trailing Backspace (now on an empty input) clears it AND hands
+  // focus back to the title, together, since assignee is already
+  // metadata's first step with nowhere further back to go.
   await backspaceFieldToEmpty(page, (p) => creationStepInput(p, 'assignee'));
-  await expect(creationStepInput(page, 'assignee')).toHaveValue('');
-  await expect(creationStepInput(page, 'assignee')).toBeFocused();
-  // Clearing assignee also retriggers this row's own default-assignee-
-  // pill recompute, not just the input's own value - the checks above
-  // already confirm the field ITSELF has settled, but confirmed live
-  // that firing the next walk-back-triggering Backspace immediately
-  // after (Playwright's keystrokes land far faster back-to-back than any
-  // real typist's) could still race that wider re-render and land
-  // nowhere. A real user's own inter-key latency never gets close to
-  // this.
-  await page.waitForTimeout(200);
-
-  // Tags/Due date/Priority were never touched - nothing left to clear
-  // anywhere in metadata, so this Backspace hands focus back to the
-  // title instead.
-  await page.keyboard.press('Backspace');
   const titleInput = page.locator('main [data-task-state="creating"] textarea.block-input-textarea:focus');
   await expect(titleInput).toBeVisible();
   await expect(titleInput).toHaveValue('a task for metadata backspace');

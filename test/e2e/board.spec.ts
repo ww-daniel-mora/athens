@@ -355,21 +355,17 @@ test('dragging a column header reorders columns, and the order survives a reload
 // shared madlibs framework itself (athens.madlibs.stepper's
 // :on-backspace-try-clear/:on-backspace-exhausted).
 //
-// Backspace moves exactly one step per press, always - no silently
-// skipping past several untouched-default fields within one keystroke.
-// A field with a real value clears character-by-character then lands/
-// stays put once cleared (own default is nil for entity-type/group-by,
-// so clearing shows blank; layout's own default is the real string
-// "table", so clearing it reveals "table", not blank - both are
-// correct: "cleared" means "back to whatever this field's default
-// actually is"). A field already at its own default (sort-by/
-// sort-direction, never touched, or layout/entity-type once already
-// cleared) is intercepted immediately regardless of what fallback text
-// it's showing, and steps back exactly one field - this is the part
-// that changed: previously this same situation searched all the way
-// back to the first differing field in one keystroke, silently
-// skipping over any default-valued ones in between.
-test('Backspace walks backward through the config sentence one field at a time, then deletes the block', async ({ page }) => {
+// A default's own fallback text (Board's layout/sort-by/sort-direction,
+// from DEFAULT-PROPS) gets no special treatment anywhere: it's deleted
+// character by character exactly like a real value, and once a step's
+// displayed text is empty, the very same Backspace both clears its
+// committed value (a no-op if it was already at default) AND moves
+// back exactly one step, in the same keystroke - no field ever gets an
+// extra "now empty, still parked here" stop of its own. Two earlier
+// designs each special-cased default-valued fields differently and
+// were both reverted after direct user feedback - defaults behaving
+// any differently from a real choice is itself what read as arbitrary.
+test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page }) => {
   test.setTimeout(60000);
   await createRealTask(page, 'a task for the backspace-delete board');
   await openBoardCreation(page);
@@ -399,71 +395,59 @@ test('Backspace walks backward through the config sentence one field at a time, 
   await expect(groupByInput(page)).toBeFocused();
   await expect(groupByInput(page)).toHaveValue(':task/status');
 
-  // group-by is currently focused with a real committed value - its own
-  // displayed text backspaces character by character before the extra
-  // Backspace clears it; group-by's own default is nil, so clearing it
-  // lands/stays right there, now showing truly blank.
+  // group-by has a real committed value - delete its displayed text
+  // character by character, then one more Backspace both clears it AND
+  // moves back to sort-direction, together, in the same keystroke.
   await deleteDisplayedText(page, groupByInput);
   await page.keyboard.press('Backspace');
-  await expect(groupByInput(page)).toHaveValue('');
-  await expect(groupByInput(page)).toBeFocused();
+  await expect(sortDirectionInput(page)).toBeFocused();
+  await expect(sortDirectionInput(page)).toHaveValue('desc');
   await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
   await expect(layoutInput(page)).toHaveValue('board');
   // Clearing group-by (a grouping key) also retriggers board-el's own
   // query-data/columns recompute, not just group-by's own input value -
-  // the toHaveValue/toBeFocused checks above already confirm group-by
-  // ITSELF has settled, but confirmed live that firing the next
-  // Backspace immediately after (Playwright's keystrokes land far
-  // faster back-to-back than any real typist's) could still race that
-  // wider re-render. A real user's own inter-key latency never gets
-  // close to this.
+  // the checks above already confirm the visible state has settled, but
+  // confirmed live that continuing to delete characters immediately
+  // after (Playwright's keystrokes land far faster back-to-back than
+  // any real typist's) could still race that wider re-render. A real
+  // user's own inter-key latency never gets close to this.
   await page.waitForTimeout(200);
 
-  // group-by is now at its own default (nil) - this Backspace steps
-  // back exactly one field, to sort-direction, without needing to
-  // delete anything (nothing real was ever typed there).
-  await page.keyboard.press('Backspace');
-  await expect(sortDirectionInput(page)).toBeFocused();
-  await expect(sortDirectionInput(page)).toHaveValue('desc');
-
-  // sort-direction is also at its own default - steps back one more,
-  // to sort-by, same as the previous hop.
+  // sort-direction's own default text ("desc") is just this field's
+  // displayed text - deleted character by character exactly like a real
+  // value, no shortcut for it being a default.
+  await deleteDisplayedText(page, sortDirectionInput);
   await page.keyboard.press('Backspace');
   await expect(sortByInput(page)).toBeFocused();
   await expect(sortByInput(page)).toHaveValue(':create/time');
 
-  // sort-by is also at its own default - steps back one more, to
-  // layout, which DOES hold a real value ("board").
+  await deleteDisplayedText(page, sortByInput);
   await page.keyboard.press('Backspace');
   await expect(layoutInput(page)).toBeFocused();
   await expect(layoutInput(page)).toHaveValue('board');
 
-  // layout has a real committed value - character-by-character deletion
-  // again, then the clearing Backspace lands/stays right here. Layout's
-  // own default is the real string "table" (not nil, unlike group-by/
-  // entity-type), so clearing it reveals "table", not blank.
+  // layout has a real committed value again - same character-by-
+  // character deletion, then the clearing Backspace moves on to
+  // entity-type in the same keystroke.
   await deleteDisplayedText(page, layoutInput);
-  await page.keyboard.press('Backspace');
-  await expect(layoutInput(page)).toHaveValue('table');
-  await expect(layoutInput(page)).toBeFocused();
-  await page.waitForTimeout(200);
-
-  // layout is now at its own default ("table") - steps back one more,
-  // to entity-type, the last (and first) real value backward.
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toBeFocused();
   await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
-
-  await deleteDisplayedText(page, entityTypeInput);
-  await page.keyboard.press('Backspace');
-  await expect(entityTypeInput(page)).toHaveValue('');
-  await expect(entityTypeInput(page)).toBeFocused();
+  // Clearing layout also flips board-el's own layout branch (the board
+  // <-> table view itself, not just this field's value) - same settle
+  // reasoning as group-by above.
   await page.waitForTimeout(200);
 
-  // entity-type is now at its own default (nil) and is already the
-  // first step - one more Backspace deletes the whole board block (the
-  // config sentence disappears entirely; the page itself, and the
-  // unrelated task on it, are untouched).
+  // entity-type is the last (and first) real value backward - deleted
+  // the same way. It's already the first step, so there's nowhere left
+  // to retreat to: the same final Backspace that clears its real value
+  // also deletes the whole board block, together, in one keystroke -
+  // exactly the same "clear and retreat happen in the same press"
+  // pattern as every other field, just with "retreat" meaning
+  // on-backspace-exhausted instead of another step back (the config
+  // sentence disappears entirely; the page itself, and the unrelated
+  // task on it, are untouched).
+  await deleteDisplayedText(page, entityTypeInput);
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toHaveCount(0);
   await expect(page.locator('main').getByText('a task for the backspace-delete board').first()).toBeVisible();

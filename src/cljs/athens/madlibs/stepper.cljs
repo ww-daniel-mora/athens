@@ -160,36 +160,36 @@
   boolean return, which a serializable event vector can't express
   either) implement the same 'Backspace on empty deletes/merges it'
   idiom ordinary blocks and Task's own title already have, generalized
-  to a whole mad-libs sentence, one step at a time: Backspace never
-  moves more than one step per press, and every step gets its own
-  visible stop, whether it holds a real value or is sitting at its own
-  untouched default.
+  to a whole mad-libs sentence, one step at a time, with no special
+  case anywhere for a step that happens to be showing its own untouched
+  default (Board's layout/sort-by/sort-direction, from DEFAULT-PROPS)
+  instead of something the user actually chose: a default's own
+  fallback text is just this step's displayed text, exactly the same as
+  any real value, deleted the exact same way. Two earlier designs both
+  special-cased defaults differently (skip an unbroken run of them in
+  one keypress; later, still skip each one in a single press but only
+  once its text was already visible) and both were reverted after
+  direct user feedback - defaults behaving in any way differently from
+  a real choice is itself the thing that reads as arbitrary, not
+  whichever specific shortcut was taken.
 
-  A step with a real value (on-backspace-try-clear reports true on a
-  dry-run check) requires ordinary character-by-character deletion
-  first, same as any text field - the browser's own native deletion
-  runs untouched until the input is empty, then one more Backspace
-  clears it for real and lands/stays right there. A step already at its
-  own default (dry-run reports false) is intercepted immediately
-  instead, regardless of what fallback text it happens to display - the
-  clear is a no-op, and the whole point of this press is moving one
-  step back. Previously the search for something to clear ran across
-  every remaining step in a single keypress, silently skipping past any
-  default-valued ones in between - confirmed live and reverted after
-  direct user feedback: a default's own fallback text (Board's layout/
-  sort-by/sort-direction, from DEFAULT-PROPS) looks identical to a real
-  choice, so watching focus jump past one or two fields whose displayed
-  text never visibly changed read as random rather than as \"already at
-  its default, nothing here to clear.\" One step per press removes that
-  ambiguity - every field gets its own turn, real or not.
+  Concretely: the browser's own native character-by-character deletion
+  runs untouched for as long as the focused step's displayed text is
+  non-empty - real or default, no distinction. Only once that text is
+  empty does Backspace intercept: it clears the step's own committed
+  value (a genuine no-op if it was already at default - nothing was
+  ever really there to remove) and unconditionally moves one step back,
+  in the very same keypress. No step ever gets an extra 'now empty,
+  still parked here' stop of its own - clearing and retreating happen
+  together, always, for every step alike.
 
-  If already-cleared-or-default and current is already the first step,
-  on-backspace-exhausted runs instead - for a sentence with no 'outer'
-  field to hand off to (Board's config row) that means deleting the
-  block itself; for one that's a step INSIDE a larger flow (Task's
-  metadata fields, tabbed into from the title) it can mean handing focus
-  back to that outer field instead, whose own existing empty-backspace
-  behavior takes over from there.
+  If already at the first step when this fires, on-backspace-exhausted
+  runs instead - for a sentence with no 'outer' field to hand off to
+  (Board's config row) that means deleting the block itself; for one
+  that's a step INSIDE a larger flow (Task's metadata fields, tabbed
+  into from the title) it can mean handing focus back to that outer
+  field instead, whose own existing empty-backspace behavior takes over
+  from there.
 
   This is the one input-method-specific piece of the whole mechanism -
   the mobile seam. A future stepper/tap-driver (Next/Back buttons, a
@@ -218,28 +218,18 @@
           (rf/dispatch-sync [:madlibs.step/cancel! flow-id {:on-cancel on-cancel}]))
 
       "Backspace"
-      (when (and on-backspace-try-clear on-backspace-exhausted)
-        (let [current         (or @(rf/subscribe [:madlibs.step/current flow-id]) 0)
-              has-real-value? (on-backspace-try-clear (nth steps current) true)
-              ;; A field already at its own default is intercepted
-              ;; regardless of what fallback text it displays - only a
-              ;; field with something real needs the browser's own
-              ;; native deletion to run its course first.
-              dom-blank?      (str/blank? (some-> (.-target e) .-value))]
-          (when (or (not has-real-value?) dom-blank?)
-            (.preventDefault e) (.stopPropagation e)
-            (on-backspace-try-clear (nth steps current))
-            (if has-real-value?
-              ;; Just cleared a real value - land/stay right here, now
-              ;; showing blank; a further Backspace is what continues
-              ;; backward from here.
-              (when on-step-change (r/after-render on-step-change))
-              ;; Already at its own default - nothing to clear, so this
-              ;; press's whole job is moving one step back.
-              (if (pos? current)
-                (do (rf/dispatch-sync [:madlibs.step/set! flow-id (dec current)])
-                    (when on-step-change (r/after-render on-step-change)))
-                (on-backspace-exhausted))))))
+      (when (and on-backspace-try-clear on-backspace-exhausted
+                 ;; Whatever's currently displayed - real or default -
+                 ;; backspaces natively like any other text until it's
+                 ;; gone; only then does this step in.
+                 (str/blank? (some-> (.-target e) .-value)))
+        (.preventDefault e) (.stopPropagation e)
+        (let [current (or @(rf/subscribe [:madlibs.step/current flow-id]) 0)]
+          (on-backspace-try-clear (nth steps current))
+          (if (pos? current)
+            (do (rf/dispatch-sync [:madlibs.step/set! flow-id (dec current)])
+                (when on-step-change (r/after-render on-step-change)))
+            (on-backspace-exhausted))))
 
       nil)))
 
@@ -263,17 +253,16 @@
   itself - not which fields exist or what clears them, but the decision
   logic around it - happens once, here, for every consumer at once.
 
-  The returned fn's optional second arg is a dry-run flag: when true,
-  it still reports whether the step has something real to clear, but
-  skips the :clear! side effect. keyboard-driver's Backspace case needs
-  this to answer \"does this field currently hold a real value\" before
-  deciding whether to intercept the keystroke at all - calling straight
-  into a non-dry check would mutate the graph on the very first
-  Backspace press into a still-populated field, defeating character-by-
-  character deletion."
+  keyboard-driver's Backspace case calls this purely for the :clear!
+  side effect (a harmless no-op when the step is already at its own
+  default - nothing was really there to remove) - it doesn't branch on
+  the return value. Whether a step counts as \"real\" is never used to
+  decide how Backspace behaves; a default's own fallback text gets no
+  special treatment anywhere in this mechanism, see keyboard-driver's
+  own docstring."
   [fields]
-  (fn [step & [dry-run?]]
+  (fn [step]
     (let [{:keys [value default clear!]} (get fields step)]
       (when (not= value default)
-        (when-not dry-run? (clear!))
+        (clear!)
         true))))
