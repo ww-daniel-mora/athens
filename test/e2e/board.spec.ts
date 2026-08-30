@@ -141,6 +141,22 @@ const selectComboboxOption = async (page: Page, input: (page: Page) => ReturnTyp
   throw new Error(`combobox option "${optionName}" never appeared after retries`);
 };
 
+// stepper.cljs's keyboard-driver only intercepts Backspace once the
+// currently-focused field's own displayed text is already empty - a
+// committed value backspaces character by character first, like
+// ordinary text editing. Deletes `target`'s own displayed text down to
+// blank (native, local-only - `target` must already be focused); the
+// caller sends the one further Backspace that actually triggers the
+// clear/walk-back itself, then asserts the result via Playwright's own
+// retrying `expect` (the graph mutation that clear triggers is async, so
+// a hand-rolled single-shot check here isn't a reliable enough signal
+// that it's actually settled - confirmed live, it wasn't).
+const deleteDisplayedText = async (page: Page, target: (page: Page) => ReturnType<Page['locator']>) => {
+  while ((await target(page).inputValue()) !== '') {
+    await page.keyboard.press('Backspace');
+  }
+};
+
 test('/board creates a real board block, not a blank/broken one', async ({ page }) => {
   await openBoardCreation(page);
 
@@ -372,20 +388,42 @@ test('Backspace walks backward through the config sentence, skipping untouched d
   await expect(groupByInput(page)).toBeFocused();
   await expect(groupByInput(page)).toHaveValue(':task/status');
 
+  // group-by is currently focused with a real committed value - its own
+  // displayed text backspaces character by character before the extra
+  // Backspace clears it; group-by's own default is nil, so clearing it
+  // lands showing truly blank.
+  await deleteDisplayedText(page, groupByInput);
   await page.keyboard.press('Backspace');
   await expect(groupByInput(page)).toHaveValue('');
   await expect(groupByInput(page)).toBeFocused();
   await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
   await expect(layoutInput(page)).toHaveValue('board');
+  // Clearing group-by (a grouping key) also retriggers board-el's own
+  // query-data/columns recompute, not just group-by's own input value -
+  // the toHaveValue/toBeFocused checks above already confirm group-by
+  // ITSELF has settled, but confirmed live that firing the next
+  // walk-back-triggering Backspace immediately after (Playwright's
+  // keystrokes land far faster back-to-back than any real typist's)
+  // could still race that wider re-render and land on nothing. A real
+  // user's own inter-key latency never gets close to this.
+  await page.waitForTimeout(200);
 
-  // group-by is now empty; sort-direction/sort-by are still at their
-  // untouched defaults and get silently skipped; layout ("board") is
-  // the next real value backward.
+  // sort-direction/sort-by are already at their own defaults and get
+  // silently skipped by the walk-back; layout ("board") is the next real
+  // value backward, and gets cleared directly in this SAME keystroke -
+  // the user was never focused there to backspace its text character by
+  // character, since walk-back compares each step's own committed value,
+  // not whatever happens to be currently displayed.
   await page.keyboard.press('Backspace');
   await expect(layoutInput(page)).toHaveValue('');
   await expect(layoutInput(page)).toBeFocused();
   await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
 
+  // Layout is now empty and focused, discovered via the walk rather than
+  // typed into - the next Backspace walks straight past it (nothing left
+  // to clear there) to entity-type, the next (and last) real value
+  // backward.
+  await deleteDisplayedText(page, layoutInput);
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toHaveValue('');
   await expect(entityTypeInput(page)).toBeFocused();

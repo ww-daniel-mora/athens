@@ -32,8 +32,9 @@
   different (refocus the title) from what completing the last field via
   Tab does (navigate away)."
   (:require
-    [re-frame.core :as rf]
-    [reagent.core  :as r]))
+    [clojure.string :as str]
+    [re-frame.core  :as rf]
+    [reagent.core   :as r]))
 
 
 ;; Input-mode detection - which driver a consumer wires up (this
@@ -159,19 +160,23 @@
   boolean return, which a serializable event vector can't express
   either) implement the same 'Backspace on empty deletes/merges it'
   idiom ordinary blocks and Task's own title already have, generalized
-  to a whole mad-libs sentence: Backspace on any step always means
-  'clear this entry,' full stop, regardless of what the underlying input
-  currently displays. Tried and reverted the more cautious-looking
-  alternative (only intercept once the input's own raw text is already
-  empty, so a value's own displayed text would backspace character-by-
-  character like ordinary editing first) - confirmed live it made every
-  field need as many Backspace presses as its displayed value has
-  characters before this logic ever ran at all, since a committed
-  selection's own text pre-fills the input. One Backspace, one entry
-  cleared, matching the whole feature's own premise, costs the ability
-  to backspace-edit a not-yet-committed search/filter query typed into
-  one of these fields - accepted, since that's a short, infrequent
-  interaction next to \"the feature doesn't work at all\" otherwise.
+  to a whole mad-libs sentence. Only intercepted once the focused
+  input's own displayed text is already empty (checked via the raw DOM
+  event target's .value, not the committed graph value) - until then
+  Backspace is left alone entirely and the browser's own native
+  character-by-character deletion runs, exactly like editing any other
+  text field. Previously this intercepted unconditionally instead
+  (Backspace on any step meant 'clear this whole entry,' full stop,
+  regardless of what the input displayed) - confirmed live and reverted
+  after direct user feedback: single-press whole-entry clearing reads as
+  destructive/surprising compared to ordinary editing, and cost the
+  ability to backspace-edit a not-yet-committed search/filter query
+  typed into one of these fields. The tradeoff now runs the other way -
+  a field showing a long committed value costs as many presses as it has
+  characters before the entry actually clears - accepted as the
+  familiar, expected cost of real text editing. A field already
+  empty/at its untouched default (nothing to backspace natively) still
+  clears/walks back in one press, same as always.
   Walk backward from the current step calling on-backspace-try-clear on
   each one; the first step it reports actually cleared something becomes
   the new current step (focus lands there, same on-step-change reused
@@ -212,7 +217,11 @@
           (rf/dispatch-sync [:madlibs.step/cancel! flow-id {:on-cancel on-cancel}]))
 
       "Backspace"
-      (when (and on-backspace-try-clear on-backspace-exhausted)
+      (when (and on-backspace-try-clear on-backspace-exhausted
+                 ;; Only step in once there's nothing left for the browser's
+                 ;; own native deletion to do - a non-empty input just lets
+                 ;; this Backspace fall through untouched.
+                 (str/blank? (some-> (.-target e) .-value)))
         (.preventDefault e) (.stopPropagation e)
         (let [current     (or @(rf/subscribe [:madlibs.step/current flow-id]) 0)
               cleared-idx (->> (range current -1 -1)

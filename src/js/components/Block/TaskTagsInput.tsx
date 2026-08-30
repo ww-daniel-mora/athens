@@ -124,6 +124,13 @@ export const TaskTagsInput = (props: TaskTagsInputProps) => {
       e.stopPropagation();
       setHighlightedIndex(-1);
     } else if (e.key === 'Backspace' && draft === '' && value.length > 0) {
+      // This field already handled the Backspace itself (removing one
+      // chip, the natural per-unit deletion for a multi-value field) -
+      // stop it here so the ancestor mad-libs stepper (athens.madlibs.
+      // stepper/keyboard-driver) doesn't also see it and, reading its own
+      // stale pre-dispatch `tags` value, wipe the whole array in the same
+      // keystroke.
+      e.stopPropagation();
       onChange(value.slice(0, -1));
     }
   };

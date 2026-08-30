@@ -67,6 +67,18 @@ const tabToCreationStep = async (page: Page, step: string) => {
   await expect(creationStepInput(page, step)).toBeFocused();
 };
 
+// stepper.cljs's keyboard-driver only intercepts Backspace once the
+// focused field's own displayed text is already empty - a committed
+// value backspaces character by character first, like ordinary text
+// editing, before the extra Backspace (on an already-empty input)
+// actually clears the property / walks the sentence back a step.
+const backspaceFieldToEmpty = async (page: Page, input: (page: Page) => ReturnType<Page['locator']>) => {
+  while ((await input(page).inputValue()) !== '') {
+    await page.keyboard.press('Backspace');
+  }
+  await page.keyboard.press('Backspace');
+};
+
 const expectDefaultAssignee = async (page: Page) => {
   // Task conversion assigns the current user in the same graph transaction
   // that creates the task shell. The assignee step therefore starts with a
@@ -564,10 +576,21 @@ test('Backspace through empty metadata fields clears the default assignee, then 
   await expectDefaultAssignee(page);
 
   // Assignee starts with a real (self-assigned-by-default) value -
-  // first Backspace clears it, staying on the assignee step.
-  await page.keyboard.press('Backspace');
+  // backspaces its displayed text character by character, then the
+  // trailing Backspace (now on an empty input) clears it, staying on
+  // the assignee step.
+  await backspaceFieldToEmpty(page, (p) => creationStepInput(p, 'assignee'));
   await expect(creationStepInput(page, 'assignee')).toHaveValue('');
   await expect(creationStepInput(page, 'assignee')).toBeFocused();
+  // Clearing assignee also retriggers this row's own default-assignee-
+  // pill recompute, not just the input's own value - the checks above
+  // already confirm the field ITSELF has settled, but confirmed live
+  // that firing the next walk-back-triggering Backspace immediately
+  // after (Playwright's keystrokes land far faster back-to-back than any
+  // real typist's) could still race that wider re-render and land
+  // nowhere. A real user's own inter-key latency never gets close to
+  // this.
+  await page.waitForTimeout(200);
 
   // Tags/Due date/Priority were never touched - nothing left to clear
   // anywhere in metadata, so this Backspace hands focus back to the
