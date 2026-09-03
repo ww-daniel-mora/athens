@@ -8,7 +8,7 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.users :as users]
-    [athens.views.notifications.core  :refer [get-userpage-data new-notification]]
+    [athens.views.notifications.core  :as notifications]
     [re-frame.core :as rf]))
 
 
@@ -310,31 +310,11 @@
        (map #(:block/string %))))
 
 
-(defn create-notification-op-for-users
-  ;; Find all the subscribed members to the thread
-  ;; If the user does not have a userpage or inbox we create it
-  ;; Find the uid of the inbox for these notifications for all the subscribers
-  ;; Create a notification for all the subscribers, apart from the subscriber who wrote the comment.
-  [{:keys [db parent-block-uid notification-for-users author trigger-block-uid notification-type]}]
-  (let [subscriber-data (map
-                          #(get-userpage-data db %)
-                          notification-for-users)
-        notifications   (mapv
-                          #(let [{:keys [inbox-uid userpage userpage-inbox-op]}  %]
-                             (composite/make-consequence-op {:op/type :userpage-notification-op}
-                                                            (concat userpage-inbox-op
-                                                                    [(new-notification {:db                          db
-                                                                                        :inbox-block-uid             inbox-uid
-                                                                                        :notification-position       :first
-                                                                                        :notification-type           notification-type
-                                                                                        :notification-state          "unread"
-                                                                                        :notification-trigger-uid    trigger-block-uid
-                                                                                        :notification-trigger-parent parent-block-uid
-                                                                                        :notification-trigger-author author
-                                                                                        :notification-for-user       userpage})])))
-                          subscriber-data)
-        ops              notifications]
-    ops))
+;; Notification construction itself now lives in
+;; athens.views.notifications.core/build-notification-ops - the single
+;; chokepoint where the feature flag, self-suppression, and
+;; de-duplication are enforced. What belongs here is only the
+;; comments-specific question of *who* should hear about a comment.
 
 
 (defn athens-users
@@ -381,22 +361,26 @@
       (get-all-mentions app-db comment-string author))))
 
 
-(defn create-notification-op-for-comment
-  ;; Find all the subscribed members to the thread
-  ;; Find the uid of the inbox for these notifications for all the subscribers
-  ;; Create a notification for all the subscribers, apart from the subscriber who wrote the comment.
-  [db app-db parent-block-uid thread-uid author comment-string comment-block-uid]
-  (let [subscribers (if (empty? (get-all-mentions app-db comment-string author))
-                      (get-subscribers-for-notifying db thread-uid author)
-                      (set (concat (get-subscribers-for-notifying db thread-uid author)
-                                   (get-all-mentions app-db comment-string author))))]
-    (when subscribers
-      (create-notification-op-for-users {:db                     @db/dsdb
-                                         :parent-block-uid       parent-block-uid
-                                         :notification-for-users subscribers
-                                         :author                 author
-                                         :trigger-block-uid      comment-block-uid
-                                         :notification-type      "athens/notification/type/comment"}))))
+(defn comment-notification-recipients
+  "Everyone who should hear about a new comment: the thread's subscribers,
+  anyone [[@mentioned]] in the comment itself, and - only on a thread's
+  first comment - the author of the block being commented on.
+
+  Previously the block-author case built its own separate notification
+  op alongside the subscribers' one. Both were constructed from the same
+  pre-transaction snapshot, so neither could see the other's pending
+  write: a block author who was also a subscriber got two notifications
+  for a single comment. Collecting every recipient into one set and
+  making one call removes that by construction.
+
+  The comment's own author is not filtered out here - never-notify-
+  yourself is enforced once, centrally, in build-notification-ops."
+  [db app-db thread-uid author comment-string block-author thread-exists?]
+  (cond-> (set (concat (get-subscribers-for-notifying db thread-uid author)
+                       (get-all-mentions app-db comment-string author)))
+    (and (not thread-exists?)
+         (not= author block-author))
+    (conj (str "[[@" block-author "]]"))))
 
 
 (rf/reg-event-fx
@@ -453,26 +437,27 @@
           add-mentions-in-str-as-mem-subs-op         (add-mentioned-users-as-member-and-subscriber @db/dsdb app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author)
           add-author-as-mem-or-subs                  (when thread-exists?
                                                        (add-user-as-member-or-subscriber? @db/dsdb thread-uid (str "[[@" author "]]")))
-          [add-block-author-as-sub-and-mem
-           block-author-notification-op]             (when (and
+          add-block-author-as-sub-and-mem            (when (and
                                                              (not= author block-author)
                                                              (not thread-exists?))
-                                                       [(concat []
-                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (str "[[@" block-author "]]"))
-                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (str "[[@" block-author "]]")))
-                                                        (create-notification-op-for-users {:db                     @db/dsdb
-                                                                                           :parent-block-uid       uid
-                                                                                           :notification-for-users [(str "[[@" block-author "]]")]
-                                                                                           :author                 author
-                                                                                           :trigger-block-uid      comment-uid
-                                                                                           :notification-type      "athens/notification/type/comment"})])
-          notification-op                            (create-notification-op-for-comment @db/dsdb app-db uid thread-uid author comment-string comment-uid)
+                                                       (concat []
+                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (str "[[@" block-author "]]"))
+                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (str "[[@" block-author "]]"))))
+          notification-op                            (notifications/build-notification-ops
+                                                       {:db          @db/dsdb
+                                                        :app-db      app-db
+                                                        :type        :comment
+                                                        :actor       author
+                                                        :recipients  (comment-notification-recipients @db/dsdb app-db thread-uid author
+                                                                                                      comment-string block-author thread-exists?)
+                                                        :trigger-uid comment-uid
+                                                        :parent-uid  uid
+                                                        :body        comment-string})
           ops                                        (concat add-author-as-mem-or-subs
                                                              new-thread-op
                                                              [comment-op]
                                                              add-mentions-in-str-as-mem-subs-op
                                                              add-block-author-as-sub-and-mem
-                                                             block-author-notification-op
                                                              notification-op)
 
           comment-notif-op                           (composite/make-consequence-op {:op/type :comment-notif-op}

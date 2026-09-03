@@ -93,6 +93,23 @@
   (:auth/instance-features db))
 
 
+(defn current-user-display-name
+  "The *authenticated* account's display name, for imperative callers -
+  same plain-accessor pattern as instance-features-value above.
+
+  Deliberately not athens.subs/username-value: that reads
+  [:athens/persist :settings :username], the legacy per-browser name from
+  the old pre-auth localStorage system (randomly assigned from the greek
+  pantheon in athens.db/default-settings), which is a different concept
+  that merely happens to also be called \"username\". Anything comparing
+  against the user directory - which is keyed by :user/display-name from
+  the real accounts table - has to use this one, or the comparison
+  silently fails whenever the two differ. Notification self-suppression
+  is exactly such a comparison."
+  [db]
+  (:user/display-name (:auth/current-user db)))
+
+
 (rf/reg-sub
   :auth/instance-features
   (fn [db _]

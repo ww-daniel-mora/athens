@@ -5,13 +5,13 @@
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button]]
-    [athens.common-db :as common-db]
     [athens.db :as db]
+    [athens.notifications.registry :as registry]
     [athens.parse-renderer :as parse-renderer]
     [athens.reactive :as reactive]
     [athens.router :as router]
     [athens.views.notifications.actions :as actions]
-    [athens.views.notifications.core :as notifications :refer [get-inbox-uid-for-user]]
+    [athens.views.notifications.core :as notifications]
     [re-frame.core :as rf]))
 
 
@@ -28,96 +28,56 @@
       {:db (assoc db :notification/show-popover (not current-state))})))
 
 
-(defn get-notification-type-for-popover
-  [prop]
-  (let [type (:block/string (get prop "athens/notification/type"))]
-    (cond
-      (= type "[[athens/notification/type/comment]]")           "Comments"
-      (= type "[[athens/notification/type/mention]]")           "Mentions"
-      (= type "[[athens/notification/type/task/assigned/to]]")  "Assignments"
-      (= type "[[athens/notification/type/task/assigned/by]]")  "Created")))
-
-
-(defn get-archive-state
-  [prop]
-  (let [state (:block/string (get prop "athens/notification/is-archived"))]
-    (= state "true")))
-
-
-(defn get-read-state
-  [prop]
-  (let [state (:block/string (get prop "athens/notification/is-read"))]
-    (= state "true")))
-
-
-(defn outliner->inbox-notifs
-  [db notification]
-  (let [{:block/keys [properties uid create]} notification
-        notif-type            (get-notification-type-for-popover properties)
-        ;; we could use presence auth instead of notification trigger
-        _presence-auth         (-> create
-                                   :event/auth
-                                   :presence/id)
-        create-time           (-> create
-                                  :event/time
-                                  :time/ts
-                                  timeAgo)
-        archive-state         (get-archive-state properties)
-        read-state            (get-read-state properties)
-        trigger-parent-uid    (-> (get properties "athens/notification/trigger/parent")
-                                  :block/string
-                                  (common-db/strip-markup "((" "))"))
-        trigger-parent-string (-> (common-db/get-block db [:block/uid trigger-parent-uid])
-                                  :block/string)
-        username              (-> (get properties "athens/notification/trigger/author")
-                                  :block/string
-                                  (common-db/strip-markup "[[" "]]"))
-        trigger-uid           (-> (get properties "athens/notification/trigger")
-                                  :block/string
-                                  (common-db/strip-markup "((" "))"))
-        body                  (-> (common-db/get-block db [:block/uid trigger-uid])
-                                  :block/string)]
-    {"id"         uid
-     "type"       notif-type
-     "isArchived" archive-state
-     "notificationTime" create-time
-     "isRead"     read-state
-     "body"       body
-     "object"     {"name"      trigger-parent-string
-                   "parentUid" trigger-parent-uid}
-     "subject"    {"username" username}}))
-
-
-(defn filter-hidden-notifs
-  [inbox-notif]
-  (not (get inbox-notif "isArchived")))
-
-
-(def event-verb
-  {"Comments" "commented on"
-   "Mentions" "mentioned you in"
-   "Assignments" "assigned you to"
-   "Created" "created"})
-
-
-(defn get-inbox-items-for-popover
+(defn inbox-notifications
+  "Every renderable, non-archived notification in this user's inbox, as
+  typed records. All the property/markup/boolean interpretation happens
+  in notifications/notification->record - nothing here re-derives it."
   [db at-username]
-  (let [inbox-uid                 (get-inbox-uid-for-user db at-username)
-        reactive-inbox            (reactive/get-reactive-block-document [:block/uid inbox-uid])
-        reactive-inbox-items-ids  (->> reactive-inbox
-                                       :block/children
-                                       (map :db/id))
-        reactive-inbox-items      (mapv #(reactive/get-reactive-block-document %) reactive-inbox-items-ids)
-        notifications-for-popover (->> (mapv #(outliner->inbox-notifs db %) reactive-inbox-items)
-                                       (filterv filter-hidden-notifs))]
-    notifications-for-popover))
+  (let [inbox-uid      (notifications/get-inbox-uid-for-user db at-username)
+        reactive-inbox (reactive/get-reactive-block-document [:block/uid inbox-uid])]
+    (->> (:block/children reactive-inbox)
+         (map :db/id)
+         (map #(reactive/get-reactive-block-document %))
+         (map #(notifications/notification->record db %))
+         (filterv (every-pred actions/renderable? actions/inbox?)))))
 
 
-;; TODO: if already on user page, close
+(defn- ->js-notification
+  "The props NotificationItem.tsx expects. Kept to this one function so
+  the JS-shaped, string-keyed representation exists only at the component
+  boundary rather than being the shape the whole namespace passes around."
+  [{:keys [uid read? created-ts parent-uid parent-title]}]
+  #js {:id               uid
+       :isRead           read?
+       :notificationTime (when created-ts (timeAgo created-ts))
+       :object           #js {:name      parent-title
+                              :parentUid parent-uid}})
+
+
 (defn on-click-notification-item
   [parent-uid notification-uid]
   (router/navigate-uid parent-uid)
-  (rf/dispatch (actions/update-state-prop notification-uid "athens/notification/is-read" "true")))
+  (notifications/set-flag! notification-uid :read? true))
+
+
+(defn- notification-row
+  [{:keys [uid type author body deleted?] :as notification}]
+  [:> NotificationItem
+   {:notification   (->js-notification notification)
+    :onOpenItem     on-click-notification-item
+    :onMarkAsRead   #(notifications/set-flag! % :read? true)
+    :onMarkAsUnread #(notifications/set-flag! % :read? false)
+    :onArchive      #(notifications/set-flag! % :archived? true)}
+   [:> Text {:fontWeight "bold" :noOfLines 2 :fontSize "sm"}
+    (str author " " (registry/verb type))]
+   [:> Text
+    (if deleted?
+      ;; The trigger block is gone. Previously this rendered as silently
+      ;; blank text, because the body was looked up live and a missing
+      ;; block just yielded nil.
+      [:> Text {:as "span" :color "foreground.secondary" :fontStyle "italic"}
+       (if (seq body) body "(deleted)")]
+      [parse-renderer/parse-and-render body uid])]])
 
 
 (defn notifications-popover
@@ -125,9 +85,9 @@
   (let [username (rf/subscribe [:username])]
     (fn []
       (let [user-page-title    (str "@" @username)
-            notification-list  (get-inbox-items-for-popover @db/dsdb user-page-title)
+            notification-list  (inbox-notifications @db/dsdb user-page-title)
             navigate-user-page #(router/navigate-page user-page-title)
-            notifications-grouped-by-object (group-by #(get % "object") notification-list)
+            grouped            (group-by :parent-uid notification-list)
             num-notifications  (count notification-list)]
 
         [:> PopoverRoot {:closeOnInteractOutside false
@@ -151,55 +111,37 @@
 
          [:> PopoverPositioner
           [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
-          [:> PopoverCloseTrigger {:asChild true}
-           [:> CloseButton]]
-          [:> PopoverHeader
-           [:> Button {:onClick navigate-user-page}
-            "Notifications"
-            [:> ArrowRightIcon]]]
-          [:> PopoverBody
-           [:> VStack {:flexDirection "column"
-                       :align "stretch"
-                       :overflowY "auto"
-                       :overscrollBehavior "contain"
-                       :gap 6
-                       :p 2}
+           [:> PopoverCloseTrigger {:asChild true}
+            [:> CloseButton]]
+           [:> PopoverHeader
+            [:> Button {:onClick navigate-user-page}
+             "Notifications"
+             [:> ArrowRightIcon]]]
+           [:> PopoverBody
+            [:> VStack {:flexDirection "column"
+                        :align "stretch"
+                        :overflowY "auto"
+                        :overscrollBehavior "contain"
+                        :gap 6
+                        :p 2}
+             (doall
+               (if (seq grouped)
+                 (for [[parent-uid notifs] grouped]
+                   ^{:key parent-uid}
+                   [:> VStack {:align "stretch"}
+                    [:> Heading {:size "xs"
+                                 :fontWeight "normal"
+                                 :noOfLines 1
+                                 :color "foreground.secondary"
+                                 :lineHeight "base"
+                                 :px 2
+                                 :pt 2}
+                     [parse-renderer/parse-and-render (or (:parent-title (first notifs)) "") parent-uid]]
+                    (for [notification notifs]
+                      ^{:key (:uid notification)}
+                      [notification-row notification])])
 
-           (doall
-             (if (seq notifications-grouped-by-object)
-               (for [[object notifs] notifications-grouped-by-object]
-
-                 ^{:key (get object "parentUid")}
-                 [:> VStack {:align "stretch"
-                             :key (str (:parentUid object))}
-                  [:> Heading {:size "xs"
-                               :fontWeight "normal"
-                               :noOfLines 1
-                               :color "foreground.secondary"
-                               :lineHeight "base"
-                               :px 2
-                               :pt 2}
-                   [parse-renderer/parse-and-render (or (get object "name") (get object "string")) (get object "parentUid")]]
-
-                  (for [notification notifs]
-
-                    ^{:key (get notification "id")}
-                    [:> NotificationItem
-                     {:notification   notification
-                      :onOpenItem     on-click-notification-item
-                      :onMarkAsRead   #(rf/dispatch (actions/update-state-prop % "athens/notification/is-read" "true"))
-                      :onMarkAsUnread #(rf/dispatch (actions/update-state-prop % "athens/notification/is-read" "false"))
-                      :onArchive      #(rf/dispatch (actions/update-state-prop % "athens/notification/is-archived" "true"))}
-                     [:> Text {:fontWeight "bold" :noOfLines 2 :fontSize "sm"}
-                      (str (get-in notification ["subject" "username"]) " "
-                           (get event-verb (get notification "type")) " ")
-                      [parse-renderer/parse-and-render (or
-                                                         (get object "name")
-                                                         (get object "string"))
-                       (:id notification)]]
-                     [:> Text [parse-renderer/parse-and-render (get notification "body")]]])])
-
-               [:> Empty {:size "sm" :py 8}
-                [:> EmptyIcon]
-                [:> EmptyTitle "All clear"]
-                [:> EmptyMessage "Unread notifications will appear here."]]))]]]]]))))
+                 [:> Empty {:size "sm" :py 8}
+                  [:> EmptyIcon]
+                  [:> EmptyTitle "All clear"]
+                  [:> EmptyMessage "Unread notifications will appear here."]]))]]]]]))))

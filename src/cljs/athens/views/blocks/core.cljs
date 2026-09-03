@@ -6,8 +6,7 @@
     ["/components/Block/PropertyName"          :refer [PropertyName]]
     ["/components/Block/Reactions"             :refer [Reactions]]
     ["/components/Block/Toggle"                :refer [Toggle]]
-    ["/components/Icons/Icons"                 :refer [ArchiveIcon
-                                                       CheckmarkIcon
+    ["/components/Icons/Icons"                 :refer [CheckmarkIcon
                                                        ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
                                                        ChatBubbleIcon
@@ -43,6 +42,7 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.notifications.registry             :as notif-registry]
     [athens.parse-renderer                     :as parse-renderer]
     [athens.reactive                           :as reactive]
     [athens.router                             :as router]
@@ -72,7 +72,6 @@
     [athens.views.blocks.reactions             :as block-reaction]
     [athens.views.comments.core                :as comments]
     [athens.views.comments.inline              :as inline-comments]
-    [athens.views.notifications.actions        :as actions]
     [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -352,7 +351,7 @@
 
 
 (defn block-menu
-  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id properties notifications-enabled? show-debug-details?]
+  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?]
   [:> MenuItemGroup
    [:> MenuItemGroupLabel "Block"]
    (when (< (count @selected-items) 2)
@@ -393,11 +392,13 @@
      [:<>
       [:> MenuSeparator]
       [block-reaction/reactions-menu-list uid user-id]])
-   (when (and notifications-enabled? (actions/is-block-notification? properties))
-     [:> MenuItem {:value    "archive"
-                   :onClick  #(rf/dispatch (actions/update-state-prop uid "athens/notification/is-archived" "true"))}
-      [:> ArchiveIcon]
-      "Archive"])
+   ;; There used to be an "Archive" item here, shown when the block being
+   ;; right-clicked was itself a raw notification block. It was only ever
+   ;; reachable because notification blocks leaked into the outline as
+   ;; ordinary content (see notif-registry/internal-property?); now that
+   ;; the inbox is hidden, no notification block renders as a block at
+   ;; all, so the item could never appear. Archiving lives in the
+   ;; notification popover, where the notification is actually shown.
    (when show-debug-details?
      [block-debug-properties uid-sanitized-block])])
 
@@ -456,7 +457,6 @@
              anchor-ref-ref         #js {:current @!anchor-ref}
              comments-enabled?      (:comments @feature-flags)
              reactions-enabled?     (:reactions @feature-flags)
-             notifications-enabled? (:notifications @feature-flags)
              uid-sanitized-block    (s/transform
                                       (util/specter-recursive-path #(contains? % :block/uid))
                                       (fn [{:block/keys [original-uid uid] :as block}]
@@ -475,7 +475,7 @@
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component (r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id properties notifications-enabled? show-debug-details?])
+             menu-component (r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?])
              [ref in-view?] (useInView {:delay 250})
              _              (react/useEffect (fn []
                                                (on-block-mount)
@@ -618,7 +618,8 @@
            (when (and @enable-properties?
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
-             (for [prop (common-db/sort-block-properties properties)
+             (for [prop  (->> (common-db/sort-block-properties properties)
+                              (remove #(-> % :block/key :node/title notif-registry/internal-property?)))
                    :let  [prop-uid (:block/uid prop)]]
                ^{:key prop-uid}
                [:f> block-el prop

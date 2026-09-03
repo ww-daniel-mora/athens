@@ -198,6 +198,33 @@ test('picking a real entity type and board layout renders real per-property colu
   await expect(page.locator('main .board-el')).toBeVisible();
 });
 
+// convert-block-to-task! writes :task/creator once, at creation, and
+// never updates it (unlike :task/assignee, which changes hands). It
+// exists so "what did I hand to other people, and where does it stand?"
+// is answerable as a live board - which is what replaced the deleted
+// assigned/by receipt notification. Grouping a board by it is therefore
+// the real user-visible surface, and is what this asserts: the property
+// is discovered from the live result set (so it was actually written),
+// and its column is the creating user.
+test('a task records its creator, and a board can be grouped by it', async ({ page }) => {
+  test.setTimeout(60000);
+  await createRealTask(page, 'a task whose creator is recorded');
+  await openBoardCreation(page);
+
+  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
+  await selectComboboxOption(page, groupByInput, ':task/creator');
+  await selectComboboxOption(page, layoutInput, 'board');
+
+  await expect(page.locator('main .board-el')).toBeVisible();
+  // The e2e account's display name (see expectDefaultAssignee in
+  // tasks.spec.ts), rendered with its leading @ because :task/creator
+  // holds a "[[@DisplayName]]" page-ref like every other person-valued
+  // property. One real column, and no None column, because every task
+  // created through either entry point has a creator.
+  await expect(page.locator('main .board-el').getByRole('heading', { name: '@E2E Test', exact: true })).toBeVisible();
+  await expect(page.locator('main .board-el').getByRole('heading', { name: 'None', exact: true })).toHaveCount(0);
+});
+
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
   // board-columns used to conj a {:id "col-none" :value nil} column
   // unconditionally, so it showed up (empty, count 0) even when nothing

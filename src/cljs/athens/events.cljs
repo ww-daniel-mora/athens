@@ -23,6 +23,7 @@
     [athens.utils.in-flight                :as in-flight]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
+    [athens.views.notifications.core      :as notifications]
     [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
@@ -777,45 +778,60 @@
 (reg-event-fx
   :check-for-mentions
   (fn [{app-db :db} [_ uid string]]
-    (let [username          (subs/username-value app-db)
-          mentions          (comments/get-all-mentions app-db string username)
-          mention-op        (when (not-empty mentions)
-                              (comments/create-notification-op-for-users {:db                     @db/dsdb
-                                                                          :parent-block-uid       uid
-                                                                          :notification-for-users mentions
-                                                                          :author                 username
-                                                                          :trigger-block-uid      uid
-                                                                          :notification-type      "athens/notification/type/mention"}))
-          event             (common-events/build-atomic-event  (composite-ops/make-consequence-op {:op/type :mention-notifications}
-                                                                                                  mention-op))]
-      (when mention-op
-        {:fx [[:dispatch [:resolve-transact-forward event]]]}))))
+    (let [username (subs/username-value app-db)
+          mentions (comments/get-all-mentions app-db string username)
+          ops      (notifications/build-notification-ops
+                     {:db          @db/dsdb
+                      :app-db      app-db
+                      :type        :mention
+                      :actor       username
+                      :recipients  mentions
+                      ;; The mention lives in this block, and this block
+                      ;; is also where you land - so trigger and parent
+                      ;; are the same uid, unlike a comment (whose
+                      ;; trigger is the comment and whose parent is the
+                      ;; block it hangs off).
+                      :trigger-uid uid
+                      :parent-uid  uid
+                      :body        string})]
+      (when (seq ops)
+        {:fx [[:dispatch [:resolve-transact-forward
+                          (common-events/build-atomic-event
+                            (composite-ops/make-consequence-op {:op/type :mention-notifications} ops))]]]}))))
 
 
 (reg-event-fx
   :notification-for-assigned-task
-  (fn [{:keys [db]} [_ uid assignee]]
-    (let [username          (-> db :athens/persist :settings :username)
-          assignee-op       (when assignee
-                              (comments/create-notification-op-for-users {:db                     @db/dsdb
-                                                                          :parent-block-uid       uid
-                                                                          :notification-for-users [assignee]
-                                                                          :author                 username
-                                                                          :trigger-block-uid      uid
-                                                                          :notification-type      "athens/notification/type/task/assigned/to"}))
-          task-creator-op   (when (not= assignee (str "[[@" username "]]"))
-                              (comments/create-notification-op-for-users {:db                     @db/dsdb
-                                                                          :parent-block-uid       uid
-                                                                          :notification-for-users [(str "[[@" username "]]")]
-                                                                          :author                 username
-                                                                          :trigger-block-uid      uid
-                                                                          :notification-type      "athens/notification/type/task/assigned/by"}))
-          event             (common-events/build-atomic-event  (composite-ops/make-consequence-op {:op/type :mention-notifications}
-                                                                                                  (concat
-                                                                                                    assignee-op
-                                                                                                    task-creator-op)))]
-      (when assignee-op
-        {:fx [[:dispatch [:resolve-transact-forward event]]]}))))
+  ;; Only the assignee is notified. There used to be a second
+  ;; "athens/notification/type/task/assigned/by" notification sent back
+  ;; to the assigner - a receipt of their own action, landing unread in
+  ;; their own inbox for something they had just done themselves and
+  ;; could see on screen. It also never updated, so it sat there stale
+  ;; once the assignee finished the task, and on a busy multi-user
+  ;; instance a single person assigning many tasks buried their real
+  ;; notifications under their own receipts. "What did I hand to other
+  ;; people, and where does it stand?" is a live query, not a
+  ;; notification - :task/creator (written at task creation, see
+  ;; athens.types.tasks.handlers/convert-block-to-task!) makes that
+  ;; question answerable by an ordinary /board instead.
+  (fn [{app-db :db} [_ uid assignee]]
+    (let [username (subs/username-value app-db)
+          title    (-> (common-db/get-block-property-document @db/dsdb [:block/uid uid])
+                       (get ":task/title")
+                       :block/string)
+          ops      (notifications/build-notification-ops
+                     {:db          @db/dsdb
+                      :app-db      app-db
+                      :type        :assigned
+                      :actor       username
+                      :recipients  (when assignee [assignee])
+                      :trigger-uid uid
+                      :parent-uid  uid
+                      :body        title})]
+      (when (seq ops)
+        {:fx [[:dispatch [:resolve-transact-forward
+                          (common-events/build-atomic-event
+                            (composite-ops/make-consequence-op {:op/type :assignment-notifications} ops))]]]}))))
 
 
 (reg-event-fx
@@ -936,8 +952,16 @@
                                                        :navigation-uid navigation-uid
                                                        :relation       relation})
           event      (common-events/build-atomic-event op)]
+      ;; Each half is checked against the block that actually ends up
+      ;; holding it (build-block-split-op leaves [0,index) on uid and
+      ;; moves [index,end) to new-uid). This used to pass the whole
+      ;; pre-split string tagged with the old uid, so a mention that
+      ;; landed in the new block produced a notification pointing at the
+      ;; old one - whose committed text no longer contained the mention
+      ;; at all.
       {:fx [(transact-async-flow :enter-split-block event [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:check-for-mentions uid value]]]})))
+            [:dispatch [:check-for-mentions uid (subs value 0 index)]]
+            [:dispatch [:check-for-mentions new-uid (subs value index)]]]})))
 
 
 (reg-event-fx

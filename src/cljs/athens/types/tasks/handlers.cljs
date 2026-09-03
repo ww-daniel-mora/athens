@@ -159,9 +159,23 @@
            title-prop-uid         (task-property-uid snapshot uid ":task/title")
            status-prop-uid        (task-property-uid snapshot uid ":task/status")
            assignee-prop-uid      (when assignee-ref (task-property-uid snapshot uid ":task/assignee"))
+           ;; Who made this task. Written here and nowhere else, and never
+           ;; updated afterwards - unlike :task/assignee, which changes
+           ;; hands. That immutability is the point: it's what makes the
+           ;; field trustworthy enough to filter a board on ("tasks I
+           ;; created"), which is the live, always-current answer to "what
+           ;; did I hand to other people" that the deleted assigned/by
+           ;; receipt notification only ever approximated. Same
+           ;; "[[@DisplayName]]" shape every other person-valued property
+           ;; uses. Reuses self-assignee-ref rather than re-deriving the
+           ;; current user - the creator is by definition whoever is
+           ;; performing this conversion.
+           creator-ref            (self-assignee-ref)
+           creator-prop-uid       (when creator-ref (task-property-uid snapshot uid ":task/creator"))
            ops                    (cond-> (into [] cat [(save-property-ops snapshot uid ":entity/type" entity-type-prop-uid "[[athens/task]]")
                                                         (save-property-ops snapshot uid ":task/title" title-prop-uid title)
                                                         (save-property-ops snapshot uid ":task/status" status-prop-uid (str "((" status-uid "))"))])
+                                    creator-ref  (into (save-property-ops snapshot uid ":task/creator" creator-prop-uid creator-ref))
                                     assignee-ref (into (save-property-ops snapshot uid ":task/assignee" assignee-prop-uid assignee-ref))
                                     (not (str/blank? string)) (conj (graph-ops/build-block-save-op snapshot uid "")))
            event                  (->> ops

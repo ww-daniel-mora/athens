@@ -139,11 +139,19 @@
        :creatable        false
        :onCommit         on-commit!
        :onSelectExisting (fn [display-name]
-                           (let [assignee-ref (if (= display-name "Unassigned") "" (str "[[@" display-name "]]"))]
-                             (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
-                                           (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
-                             (when-not (str/blank? assignee-ref)
-                               (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref]))))}]]))
+                           (let [assignee-ref (if (= display-name "Unassigned") "" (str "[[@" display-name "]]"))
+                                 ;; Only an actual change is an assignment
+                                 ;; event. Re-picking whoever is already
+                                 ;; assigned (easy to do by keyboard, since
+                                 ;; the current value is the highlighted
+                                 ;; option) used to fire a fresh
+                                 ;; notification every time.
+                                 changed?     (not= display-name assignee-label)]
+                             (when changed?
+                               (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
+                                             (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
+                               (when-not (str/blank? assignee-ref)
+                                 (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref])))))}]]))
 
 
 (defn task-tags-view
