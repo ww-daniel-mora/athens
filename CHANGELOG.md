@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.61](https://github.com/athensresearch/athens/compare/v2.1.0-beta.60...v2.1.0-beta.61) (2026-09-03)
+
+
+### Features
+
+* **notifications:** one registry, one constructor, one reader ([fbd2ff6](https://github.com/athensresearch/athens/commit/fbd2ff60b8d65a9f3ad7d78187f4e3f18066bd3b))
+
 ## [2.1.0-beta.60](https://github.com/athensresearch/athens/compare/v2.1.0-beta.59...v2.1.0-beta.60) (2026-08-30)
 
 
