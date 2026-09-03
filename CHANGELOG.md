@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.62](https://github.com/athensresearch/athens/compare/v2.1.0-beta.61...v2.1.0-beta.62) (2026-09-03)
+
+
+### Features
+
+* **notifications:** real-time delivery, plus a live-inbox reactivity bug found along the way ([f23cfb2](https://github.com/athensresearch/athens/commit/f23cfb29df7afc00619a2aeaf5aa17ea6cd02985)), closes [#1](https://github.com/athensresearch/athens/issues/1) [#2](https://github.com/athensresearch/athens/issues/2)
+
 ## [2.1.0-beta.61](https://github.com/athensresearch/athens/compare/v2.1.0-beta.60...v2.1.0-beta.61) (2026-09-03)
 
 
