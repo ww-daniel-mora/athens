@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.65](https://github.com/athensresearch/athens/compare/v2.1.0-beta.62...v2.1.0-beta.65) (2026-09-03)
+
+
+### Bug Fixes
+
+* **users:** broadcast the account directory live when someone joins ([712ce82](https://github.com/athensresearch/athens/commit/712ce82447f0c49623f174f1aca17a56cf65d0af))
+
+## [2.1.0-beta.64](https://github.com/athensresearch/athens/compare/v2.1.0-beta.62...v2.1.0-beta.64) (2026-09-03)
+
+
+### Bug Fixes
+
+* **users:** broadcast the account directory live when someone joins ([712ce82](https://github.com/athensresearch/athens/commit/712ce82447f0c49623f174f1aca17a56cf65d0af))
+
+## [2.1.0-beta.63](https://github.com/athensresearch/athens/compare/v2.1.0-beta.62...v2.1.0-beta.63) (2026-09-03)
+
+
+### Bug Fixes
+
+* **users:** broadcast the account directory live when someone joins ([712ce82](https://github.com/athensresearch/athens/commit/712ce82447f0c49623f174f1aca17a56cf65d0af))
+
 ## [2.1.0-beta.62](https://github.com/athensresearch/athens/compare/v2.1.0-beta.61...v2.1.0-beta.62) (2026-09-03)
 
 
