@@ -278,6 +278,15 @@
   (rf/dispatch [:presence/update args]))
 
 
+(defn- users-directory-updated-handler
+  "args is already {:users [...]}, the exact shape :users/directory-fetched
+  (athens.events.users) expects - broadcast on account creation so every
+  already-connected session's directory updates live, see
+  athens.self-hosted.web.api-v1.auth/broadcast-directory-update!."
+  [args]
+  (rf/dispatch [:users/directory-fetched args]))
+
+
 (defn- forwarded-event-handler
   [args]
   (log/debug "Forwarded event-id:" (pr-str (:event/id args)))
@@ -301,6 +310,7 @@
       #{:presence/all-online} (presence-all-online-handler args)
       #{:presence/offline}    (presence-offline-handler args)
       #{:presence/update}     (presence-update args)
+      #{:users/directory-updated} (users-directory-updated-handler args)
       forwarded-events        (forwarded-event-handler packet))
 
     (log/warn "event-id:" (pr-str id)

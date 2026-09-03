@@ -26,6 +26,11 @@
    :datascript/db-dump])
 
 
+(def event-type-users-server
+  [:enum
+   :users/directory-updated])
+
+
 (def event-type-atomic
   [:enum
    :op/atomic])
@@ -57,6 +62,7 @@
    [:event/type [:or
                  event-type-graph-server
                  event-type-presence-server
+                 event-type-users-server
                  event-type-atomic]]])
 
 
@@ -203,6 +209,17 @@
       [:sequential datom]]]]])
 
 
+(def users-directory-updated
+  [:map
+   [:event/args
+    [:map
+     [:users
+      [:vector
+       [:map
+        [:user/uid string?]
+        [:user/display-name string?]]]]]]])
+
+
 (def server-event
   [:multi {:dispatch :event/type}
    ;; server specific graph events
@@ -213,6 +230,8 @@
    (dispatch :presence/all-online presence-all-online true)
    (dispatch :presence/offline presence-offline true)
    (dispatch :presence/update presence-update true)
+   ;; server specific users events
+   (dispatch :users/directory-updated users-directory-updated true)
 
    ;; ⚛️ Atomic Graph Ops
    (dispatch :op/atomic graph-ops-atomic true)])

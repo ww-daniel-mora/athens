@@ -11,7 +11,9 @@
   domain functions - no authentication logic is duplicated, mirrors
   web/auth.clj's behavior under the new root."
   (:require
+    [athens.common-events                            :as common-events]
     [athens.self-hosted.auth                         :as auth]
+    [athens.self-hosted.clients                      :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.secure-store                 :as secure-store]
@@ -41,14 +43,27 @@
             (problem/unauthorized "Invalid email or password."))))))
 
 
+(defn- broadcast-directory-update!
+  "Every already-connected session's local :users/directory is otherwise
+  only ever fetched at that session's own login/profile-update (see
+  athens.events.auth on the client side) - without this, a user who
+  joins mid-session is invisible to @mention/task-assignee autocomplete
+  for everyone else until they happen to reload."
+  [store new-user-uid]
+  (clients/broadcast!
+    (common-events/build-users-directory-updated-event
+      (secure-store/list-directory store new-user-uid))))
+
+
 (defn- complete-invite-handler
   [store]
   (fn [{:keys [parameters]}]
     (let [{:keys [invite-token email display-name password]} (:body parameters)]
       (try
-        (login-response
-          (secure-store/consume-password-invite!
-            store invite-token {:email email :display-name display-name :password password}))
+        (let [user (secure-store/consume-password-invite!
+                     store invite-token {:email email :display-name display-name :password password})]
+          (broadcast-directory-update! store (:user/uid user))
+          (login-response user))
         (catch ExceptionInfo ex
           (or (problem/from-secure-store-exception ex) (throw ex)))))))
 

@@ -170,6 +170,22 @@
                         updates)}))
 
 
+;; - users events
+
+(defn build-users-directory-updated-event
+  "Builds `:users/directory-updated` event with the full, current
+  `users` directory (uid/display-name only, the same non-sensitive shape
+  GET /api/v1/users already returns) - broadcast whenever a new account
+  is created, so every already-connected session's local directory (used
+  for @mention/task-assignee autocomplete) picks up the new account live
+  instead of only at that session's own next login."
+  [users]
+  (let [event-id (utils/gen-event-id)]
+    {:event/id   event-id
+     :event/type :users/directory-updated
+     :event/args {:users (vec users)}}))
+
+
 (defn build-atomic-event
   "Builds atomic graph operation"
   [atomic-op]

@@ -75,20 +75,19 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   await page.goto('/');
   await page.waitForSelector('[data-athens-ready="true"]');
 
-  // The admin's own in-memory user directory (athens.events.users) is
-  // only ever fetched at their own login/profile-update - never
-  // re-fetched when a DIFFERENT account joins mid-session (confirmed
-  // reading athens.events.auth: :users/fetch-directory! is dispatched
-  // from exactly those two places, nothing invite/account-creation-
-  // related). Without this, get-all-mentions silently finds no match for
-  // this brand new account's real display name, and a mention/assignee-
-  // picker test would fail for a reason that has nothing to do with
-  // notifications - a real, pre-existing gap (worth its own fix
-  // separately: broadcasting directory invalidation when an account is
-  // created), worked around here the way a real admin plausibly would,
-  // by reloading.
-  await adminPage.reload();
-  await adminPage.waitForSelector('[data-athens-ready="true"]');
+  // The admin's own in-memory user directory (athens.events.users) used
+  // to be fetched only at that session's own login/profile-update, never
+  // when a DIFFERENT account joined mid-session - without this,
+  // get-all-mentions would silently find no match for a brand new
+  // account's real display name. Fixed at the source: complete-invite
+  // now broadcasts :users/directory-updated over the already-open WS
+  // connection (see web/api-v1/auth.clj's broadcast-directory-update!),
+  // so this just waits for that live update to land instead of forcing
+  // a reload.
+  await adminPage.waitForFunction((expected) => {
+    const w = window as unknown as { __ATHENS_BEHAVIOR__: { users: () => { 'display-name': string }[] } };
+    return w.__ATHENS_BEHAVIOR__.users().some((u) => u['display-name'] === expected);
+  }, displayName, { timeout: 10000 });
 
   return { context, page, displayName };
 };

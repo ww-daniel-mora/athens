@@ -1,13 +1,15 @@
 (ns athens.self-hosted.web.oidc
   "OIDC login and raw-token invitation completion backed by SecureStore."
   (:require
-    [athens.self-hosted.auth         :as auth]
-    [athens.self-hosted.secure-store :as secure-store]
-    [clojure.data.json               :as json]
-    [compojure.core                  :as compojure]
-    [org.httpkit.client              :as http]
-    [ring.middleware.oauth2          :as oauth2]
-    [ring.util.response              :as resp])
+    [athens.common-events             :as common-events]
+    [athens.self-hosted.auth          :as auth]
+    [athens.self-hosted.clients       :as clients]
+    [athens.self-hosted.secure-store  :as secure-store]
+    [clojure.data.json                :as json]
+    [compojure.core                   :as compojure]
+    [org.httpkit.client               :as http]
+    [ring.middleware.oauth2           :as oauth2]
+    [ring.util.response               :as resp])
   (:import
     (clojure.lang ExceptionInfo)))
 
@@ -29,11 +31,19 @@
         (when-not (true? email_verified)
           (throw (ex-info "OIDC provider did not verify the invitation email"
                           {:secure-store/error :unverified-oidc-email})))
-        (secure-store/consume-oidc-invite!
-          store invite-token {:email email
-                              :display-name name
-                              :issuer issuer
-                              :subject sub}))))
+        (let [user (secure-store/consume-oidc-invite!
+                     store invite-token {:email email
+                                         :display-name name
+                                         :issuer issuer
+                                         :subject sub})]
+          ;; A genuinely new account, unlike the active-account-by-oidc
+          ;; branch above (an existing account just logging in again) -
+          ;; see auth.clj's broadcast-directory-update! for why this
+          ;; needs to fire here.
+          (clients/broadcast!
+            (common-events/build-users-directory-updated-event
+              (secure-store/list-directory store (:user/uid user))))
+          user))))
 
 
 (defn- make-invite-start-handler
