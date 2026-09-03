@@ -14,6 +14,10 @@
     [athens.views.athena :refer [athena-component]]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
+    ;; bare require - needed only for delivery.cljs's own defonce
+    ;; watcher/visibility-listener side effects to run (toast/title-badge/
+    ;; OS-notification delivery), nothing here calls into it by name
+    [athens.views.notifications.delivery]
     [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
     [athens.views.pages.settings :as settings]

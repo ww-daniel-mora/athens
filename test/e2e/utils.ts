@@ -126,7 +126,9 @@ const e2eCredentials = {
 // login/bootstrap - see athens.events.auth's effects.cljs equivalent),
 // exempting only Authorization: Bearer requests. page.request has no
 // browser XHR to inherit this from, so it's set explicitly here.
-const csrfHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+// Exported: notifications.spec.ts needs it too, for its own second-
+// account invite flow (see that file's createSecondAccount).
+export const csrfHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
 
 const ensureLoggedIn = async (page: Page) => {
     const bootstrapRes = await page.request.post('/api/v1/auth/bootstrap', {

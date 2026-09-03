@@ -14,9 +14,17 @@
     exactly once, here, instead of being re-derived ad hoc by each
     reader.
   - set-flag! is the ONLY writer of read/archived state.
+  - my-notifications is the ONLY reactive read of the current user's own
+    inbox - the popover's two tabs and delivery.cljs's arrival/badge
+    tracking both derive from this same query instead of each running
+    their own, so there is exactly one definition of \"what's in my
+    inbox right now.\"
 
   Nothing in this namespace may require a view or the editor - see
-  athens.notifications.registry's own docstring for why."
+  athens.notifications.registry's own docstring for why. athens.reactive
+  is not a view/editor dependency in that sense (a general reactive-query
+  utility, not something that pulls in the block editor), so
+  my-notifications is fine here."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events.bfs             :as bfs]
@@ -25,6 +33,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.events.auth                   :as events.auth]
     [athens.notifications.registry         :as registry]
+    [athens.reactive                      :as reactive]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
     [re-frame.core                        :as rf]))
@@ -345,6 +354,54 @@
                              :block/string)
      :deleted?      (or (nil? trigger-uid)
                         (nil? (common-db/get-block db [:block/uid trigger-uid])))}))
+
+
+;; Reading (reactive)
+
+
+(defn my-notifications
+  "Every notification in `at-username`'s own inbox, as typed records,
+  reactive - re-derives whenever the graph changes, local or remote
+  alike (see athens.reactive's own docstring on what a reactive pull/q
+  actually tracks). Unfiltered: whether a caller wants only the inbox
+  tab, only archived, only unread, or everything, is a display concern
+  for that caller (see athens.views.notifications.actions' predicates),
+  not this function's - keeping the filter out of the query itself is
+  what lets the popover's two tabs and delivery.cljs's arrival tracking
+  share this one definition of \"what's in my inbox\" instead of each
+  reimplementing it with a different filter baked in."
+  [db at-username]
+  ;; The inbox-uid lookup itself must be reactive, not just the final
+  ;; children pull - get-inbox-uid-for-user is a plain (non-reactive)
+  ;; d/pull, so a component that mounts before a recipient's first-ever
+  ;; notification exists (inbox-uid nil at that point) would pull
+  ;; [:block/uid nil] forever after: that pull resolves to nil both
+  ;; before and after the inbox is actually created, since nothing about
+  ;; a *different*, real inbox-uid ever flows back into it - Reagent's
+  ;; reaction only re-renders on a value CHANGE, and nil -> nil is never
+  ;; one, so the component would never re-render again for the rest of
+  ;; that session. Pulling the userpage itself reactively (by
+  ;; [:node/title at-username], which resolves to nil gracefully until
+  ;; the page exists - see athens.reactive's own docstring) means the
+  ;; transaction that creates the page+inbox is what changes the pulled
+  ;; value from nil to a real map, which is what actually triggers the
+  ;; re-render.
+  (let [userpage       (reactive/get-reactive-node-document [:node/title at-username])
+        inbox-uid      (get-in userpage [:block/properties INBOX-PROP :block/uid])
+        reactive-inbox (when inbox-uid
+                         (reactive/get-reactive-block-document [:block/uid inbox-uid]))]
+    (->> (:block/children reactive-inbox)
+         ;; :block/uid, not :db/id - the reactive pull vector's own
+         ;; :block/children sub-pattern only asks for :block/uid and
+         ;; :block/order (see athens.reactive/block-document-pull-vector),
+         ;; so :db/id is never present here and reading it silently
+         ;; produced nil for every child, which then threw deep inside
+         ;; DataScript's entid resolution on the next pull below - a
+         ;; crash that only ever showed up once an inbox actually had a
+         ;; notification in it.
+         (map :block/uid)
+         (map #(reactive/get-reactive-block-document [:block/uid %]))
+         (mapv #(notification->record db %)))))
 
 
 ;; Writing

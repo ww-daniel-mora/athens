@@ -3,9 +3,12 @@
   behavior harness. It deliberately exposes normalized application state,
   not implementation objects or mutable database handles."
   (:require
+    [athens.common-db :as common-db]
     [athens.db       :as db]
+    [athens.events.auth :as events.auth]
     [athens.self-hosted.client :as self-hosted-client]
     [athens.undo     :as undo]
+    [athens.views.notifications.core :as notifications]
     [datascript.core :as d]
     [re-frame.db     :as rf-db]))
 
@@ -89,6 +92,31 @@
      :undo-events undo-events}))
 
 
+(defn my-notifications-debug
+  "The current user's own notification inbox exactly as the popover/
+  delivery watcher would see it - display name resolution, inbox lookup,
+  and the resulting records - for diagnosing a delivery mismatch without
+  guessing which of those three steps is wrong."
+  []
+  (let [app-db       @rf-db/app-db
+        display-name (events.auth/current-user-display-name app-db)
+        at-username  (when display-name (str "@" display-name))
+        db-value     @db/dsdb
+        page-uid     (when at-username (common-db/get-page-uid db-value at-username))
+        inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))
+        inbox-uid    (when at-username (notifications/get-inbox-uid-for-user db-value at-username))]
+    {:current-user   (:auth/current-user app-db)
+     :display-name   display-name
+     :at-username    at-username
+     :page-uid       page-uid
+     :inbox-doc-keys (some-> inbox-doc keys vec)
+     :inbox-uid      inbox-uid
+     :notifications  (try
+                       (when at-username (notifications/my-notifications db-value at-username))
+                       (catch :default e
+                         {:error (ex-message e)}))}))
+
+
 (defn init!
   []
   (set! (.-__ATHENS_BEHAVIOR__ js/window)
@@ -97,4 +125,5 @@
              :users       (fn [] (clj->js (users)))
              :synced      synced?
              :dropConnection self-hosted-client/close-for-behavior-harness!
-             :diagnostics (fn [] (clj->js (diagnostics)))}))
+             :diagnostics (fn [] (clj->js (diagnostics)))
+             :myNotifications (fn [] (clj->js (my-notifications-debug)))}))

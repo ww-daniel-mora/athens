@@ -14,6 +14,7 @@
     [athens.dates                         :as dates]
     [athens.db                            :as db]
     [athens.event-correlation             :as event-correlation]
+    [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
@@ -778,7 +779,14 @@
 (reg-event-fx
   :check-for-mentions
   (fn [{app-db :db} [_ uid string]]
-    (let [username (subs/username-value app-db)
+    ;; The real authenticated display name, not subs/username-value's
+    ;; legacy per-browser one (see events.auth/current-user-display-
+    ;; name's own docstring) - get-all-mentions uses this to exclude a
+    ;; self-mention from the recipient list before it even reaches
+    ;; build-notification-ops' own (redundant, defense-in-depth) actor
+    ;; check; the legacy name would never match a real "[[@Name]]"
+    ;; mention, silently turning this exclusion into a no-op.
+    (let [username (events.auth/current-user-display-name app-db)
           mentions (comments/get-all-mentions app-db string username)
           ops      (notifications/build-notification-ops
                      {:db          @db/dsdb
@@ -815,7 +823,7 @@
   ;; athens.types.tasks.handlers/convert-block-to-task!) makes that
   ;; question answerable by an ordinary /board instead.
   (fn [{app-db :db} [_ uid assignee]]
-    (let [username (subs/username-value app-db)
+    (let [username (events.auth/current-user-display-name app-db)
           title    (-> (common-db/get-block-property-document @db/dsdb [:block/uid uid])
                        (get ":task/title")
                        :block/string)

@@ -42,6 +42,18 @@
 ;; .CloseTrigger, matching the `toast` slotRecipe's own declared slots (theme.js -
 ;; `slots: ['root', 'title', 'indicator']`) and the CloseTrigger asChild convention already
 ;; used for Dialog elsewhere in this codebase.
+;;
+;; A second, previously-undetected bug fixed here: this render fn never composed
+;; Toast.Description or Toast.ActionTrigger, even though every existing `toast` call site that
+;; passes a :description (events.cljs's :undo/:redo/paste/upload failures, among others) relies
+;; on it being shown - it was silently swallowed, never rendered, never thrown (unlike the
+;; missing-children bug above, this one had no error to notice). Composing both here fixes every
+;; existing caller at once, and is what notifications' own delivery.cljs (a toast with a "View"
+;; action navigating to the trigger block) needs going forward - :action's onClick is wired
+;; automatically by Ark's own toast machine from whatever {:label :onClick} map was passed at
+;; creation (confirmed against @ark-ui/react's ToastActionTrigger source: it composes
+;; useToastContext().getActionTriggerProps(), not a prop this component supplies), so nothing
+;; here needs to know what a given toast's action actually does.
 (defn ToastContainer
   []
   [:> Toaster {:toaster toaster}
@@ -50,6 +62,10 @@
        [:> (.-Root Toast)
         [:> (.-Indicator Toast)]
         [:> (.-Title Toast) (.-title toast-ctx)]
+        (when-let [description (.-description toast-ctx)]
+          [:> (.-Description Toast) description])
+        (when-let [action (.-action toast-ctx)]
+          [:> (.-ActionTrigger Toast) (.-label action)])
         [:> (.-CloseTrigger Toast) {:asChild true}
          [:> CloseButton {:size "sm"}]]]))])
 

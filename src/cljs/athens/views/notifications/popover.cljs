@@ -8,7 +8,6 @@
     [athens.db :as db]
     [athens.notifications.registry :as registry]
     [athens.parse-renderer :as parse-renderer]
-    [athens.reactive :as reactive]
     [athens.router :as router]
     [athens.views.notifications.actions :as actions]
     [athens.views.notifications.core :as notifications]
@@ -29,17 +28,11 @@
 
 
 (defn inbox-notifications
-  "Every renderable, non-archived notification in this user's inbox, as
-  typed records. All the property/markup/boolean interpretation happens
-  in notifications/notification->record - nothing here re-derives it."
+  "The inbox tab's own slice of notifications/my-notifications: every
+  renderable, non-archived one."
   [db at-username]
-  (let [inbox-uid      (notifications/get-inbox-uid-for-user db at-username)
-        reactive-inbox (reactive/get-reactive-block-document [:block/uid inbox-uid])]
-    (->> (:block/children reactive-inbox)
-         (map :db/id)
-         (map #(reactive/get-reactive-block-document %))
-         (map #(notifications/notification->record db %))
-         (filterv (every-pred actions/renderable? actions/inbox?)))))
+  (->> (notifications/my-notifications db at-username)
+       (filterv (every-pred actions/renderable? actions/inbox?))))
 
 
 (defn- ->js-notification
@@ -82,13 +75,26 @@
 
 (defn notifications-popover
   []
-  (let [username (rf/subscribe [:username])]
+  ;; :auth/current-user, not :username - :username is the legacy per-
+  ;; browser localStorage display name (randomly assigned from the greek
+  ;; pantheon, athens.db/default-settings), never synced to the real
+  ;; authenticated account. build-notification-ops writes every
+  ;; notification's recipient inbox keyed by the REAL account's
+  ;; :user/display-name (see athens.events.auth/current-user-display-name,
+  ;; the same fix applied there) - reading :username here instead meant
+  ;; this popover was looking at a *different*, almost always empty,
+  ;; inbox than the one notifications actually land in.
+  (let [current-user (rf/subscribe [:auth/current-user])]
     (fn []
-      (let [user-page-title    (str "@" @username)
+      (let [user-page-title    (str "@" (:user/display-name @current-user))
             notification-list  (inbox-notifications @db/dsdb user-page-title)
             navigate-user-page #(router/navigate-page user-page-title)
             grouped            (group-by :parent-uid notification-list)
-            num-notifications  (count notification-list)]
+            ;; Unread, not the whole inbox - a badge that never clears
+            ;; after you've actually read everything isn't telling you
+            ;; anything anymore. Rows for read-but-unarchived items still
+            ;; render below; only the count on the bell is unread-only.
+            num-notifications  (count (filter actions/unread? notification-list))]
 
         [:> PopoverRoot {:closeOnInteractOutside false
                          :size "lg"}
