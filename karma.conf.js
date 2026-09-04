@@ -18,8 +18,29 @@ module.exports = function (config) {
     logLevel: config.LOG_INFO,
     client: {
       args: ['shadow.test.karma.init'],
-      singleRun: true
+      singleRun: true,
+      // Do NOT relay browser console output back to the Karma server.
+      //
+      // Every graph transaction emits three nested Telemere trace spans
+      // (athens.common.tracing/span around d/transact!), each printing a
+      // full DataScript TxReport - the entire schema plus every datom.
+      // The suite performs thousands of transactions, and Karma relays
+      // each of those console lines over the very same socket.io
+      // connection it uses for its own client heartbeat. Under full-suite
+      // volume the heartbeat starves, Karma declares the browser
+      // disconnected, and - since browserDisconnectTolerance defaults to
+      // 0 - aborts the whole run. Reproduced consistently: the run died
+      // at ~50 of 225 tests regardless of which tests those were.
+      //
+      // Test *results* do not travel this path (karma-cljs-test reports
+      // them through its own adapter API), so silencing the console relay
+      // costs no failure detail. Flip to true when a specific test needs
+      // its logging read back, accepting that a full-suite run may abort.
+      captureConsole: false
     },
+    // Belt and braces: a single missed heartbeat under load should not
+    // end the run outright.
+    browserDisconnectTolerance: 2,
 
     // the default configuration
     junitReporter: {
