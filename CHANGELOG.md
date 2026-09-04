@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.68](https://github.com/athensresearch/athens/compare/v2.1.0-beta.67...v2.1.0-beta.68) (2026-09-04)
+
+
+### Features
+
+* **comments:** conversations move to a margin rail, and the prose stops moving ([21710f1](https://github.com/athensresearch/athens/commit/21710f15016a1ea26419d1358fad7f7717f2c107))
+
 ## [2.1.0-beta.67](https://github.com/athensresearch/athens/compare/v2.1.0-beta.66...v2.1.0-beta.67) (2026-09-04)
 
 
