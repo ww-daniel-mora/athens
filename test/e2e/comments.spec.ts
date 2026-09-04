@@ -16,19 +16,47 @@ import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inpu
 // graph - this suite covers the real, UI-driven flows only.
 
 test.beforeEach(async ({ page }) => {
+  // Boot once to establish the session the admin API needs, set the
+  // flag, then boot AGAIN so the client actually picks it up.
+  //
+  // The second boot is not belt-and-braces. Instance features reach the
+  // client exactly once, on /auth/session at boot
+  // (athens.events.auth/:auth/session-checked); an out-of-band PATCH
+  // does not push to a running client, and createPage below is an
+  // in-app navigation, not a reload. So the original single-boot version
+  // of this hook enabled the flag strictly after the app had already
+  // read it, and only worked because :comments happened to be left
+  // enabled in SecureStore by an earlier run - it silently depended on
+  // exactly the leak the afterEach below now cleans up.
   await waitForBoot(page);
-  // Comments is an instance-wide flag (default off) - same admin API
-  // pattern the other beta-feature suites already use.
   const response = await page.request.patch('/api/v1/admin/features', {
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
     data: { comments: true },
   });
   expect(response.ok()).toBeTruthy();
+  await waitForBoot(page);
   await createPage(page, 'comments-e2e-' + Date.now());
   await saveLastBlockAndEnter(page, 'a block worth commenting on');
 });
 
 test.afterEach(async ({ page }) => {
+  // Flag reset FIRST, before any UI teardown. :comments is instance-wide
+  // state held in SecureStore's SQLite, so it outlives both the test and
+  // the backend process, and leaving it on makes every spec that runs
+  // afterwards inherit it. Measured: board.spec.ts goes from 1 failure
+  // to 6 purely on this flag being left enabled (reproduced against a
+  // commit predating this work, so that interaction is pre-existing and
+  // separate - but no spec should be deciding another spec's flags
+  // either way).
+  //
+  // Ordering matters and was wrong on the first attempt: deleteCurrentPage
+  // drives the real UI and can itself throw when a test has already
+  // failed, which skipped the reset in exactly the runs that most needed
+  // it. An admin API call can't be derailed by broken UI state.
+  await page.request.patch('/api/v1/admin/features', {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    data: { comments: false },
+  });
   await deleteCurrentPage(page);
 });
 
