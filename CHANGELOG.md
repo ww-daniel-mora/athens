@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.66](https://github.com/athensresearch/athens/compare/v2.1.0-beta.65...v2.1.0-beta.66) (2026-09-04)
+
+
+* **e2e:** fix cross-file feature-flag leakage and a race in createSecondAccount ([2396f7d](https://github.com/athensresearch/athens/commit/2396f7d0c26900990957475e9abd579ebbffe615))
+
 ## [2.1.0-beta.65](https://github.com/athensresearch/athens/compare/v2.1.0-beta.62...v2.1.0-beta.65) (2026-09-03)
 
 
