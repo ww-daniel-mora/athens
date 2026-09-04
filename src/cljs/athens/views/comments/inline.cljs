@@ -5,7 +5,7 @@
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
-    ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem AvatarGroup Button Box MenuSeparator Text VStack HStack Badge]]
+    ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem Button Box MenuSeparator Text VStack HStack Badge]]
     [athens.common-events            :as common-events]
     [athens.common-events.graph.ops  :as graph-ops]
     [athens.common.logging           :as log]
@@ -275,14 +275,22 @@
      [:> ChevronDownIcon {:ml 1 :mt "2px"}])
    [:> VStack {:align "flex-start" :gap 0 :flex "1" :minWidth 0}
     [:> HStack
-     [:> AvatarGroup [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]]
+     ;; A bare avatar, not an AvatarGroup of one - a group renders its own
+     ;; spacing and ring chrome to separate members it does not have.
+     [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]
      [:> Text (str num-comments " comment" (when (not= num-comments 1) "s"))]
      [:> Text {:color "foreground.tertiary"}
       (timeAgo (:time last-comment))]]
     ;; Collapsed threads used to be indistinguishable from each other -
     ;; same avatar, same count, same timestamp. last-comment's :string was
     ;; already being passed in and just never rendered.
-    (when last-comment
+    ;;
+    ;; Only while collapsed, though: the preview is a stand-in for the
+    ;; conversation, so once the conversation itself is on screen it is
+    ;; redundant. It was not gated at all, so an expanded single-comment
+    ;; thread printed that comment twice - once as this snippet and once
+    ;; as the real thing, directly below it, word for word.
+    (when (and @hide? last-comment)
       [:> Text {:fontSize   "xs"
                 :color      "foreground.tertiary"
                 :lineClamp  1
@@ -311,6 +319,19 @@
         ;; why: a reactive ratom backing a controlled textarea drops
         ;; characters while typing fast.
         value-atom      (atom "")
+        ;; Bumped on every send, and mixed into the compose editor's
+        ;; React key so it remounts.
+        ;;
+        ;; The textarea is deliberately uncontrolled (see value-atom
+        ;; above), which means React only ever applies defaultValue on
+        ;; mount - clearing value-atom therefore leaves the DOM showing
+        ;; whatever was just sent. Confirmed live: after sending, the
+        ;; composer still displayed the comment, which reads as the send
+        ;; having failed. Remounting is the honest fix for an
+        ;; uncontrolled field; writing .value by hand would need a ref
+        ;; the editor does not expose and would desync React's own idea
+        ;; of the node.
+        sent-count      (r/atom 0)
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid data]
       (let [num-comments (count data)
@@ -404,6 +425,7 @@
                                         ;; Passing username because we need the username for other ops before the block is created.
                                         (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
                                         (reset! value-atom "")
+                                        (swap! sent-count inc)
                                         (rf/dispatch [:editing/uid compose-uid])))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
@@ -447,6 +469,7 @@
                        :css                       {".block-content" {:p 1}}
                        :shadow                   "focusPlaceholder"
                        :_focusWithin             {:shadow "focus"}}
+               ^{:key (str compose-uid "-" @sent-count)}
                [editor/block-editor block-o state-hooks]])])]))))
 
 
@@ -455,18 +478,17 @@
   [:> Button {:size     "xs"
               :variant  "ghost"
               :justifyContent "flex-start"
-              :color    "foreground.secondary"
-              :my 2
-              :minHeight 7
-              ;; Matches a collapsed thread row's own border treatment -
-              ;; it used to sit borderless directly on the page while its
-              ;; sibling thread rows above it were bordered cards, making
-              ;; the two read as different kinds of thing rather than
-              ;; peers in one list.
-              :borderWidth "1px"
-              :borderStyle "solid"
-              :borderColor "separator.divider"
-              :borderRadius "md"
+              :color    "foreground.tertiary"
+              :my 1
+              :minHeight 6
+              ;; Deliberately borderless. This used to carry a collapsed
+              ;; thread's exact border/radius so it would read as a peer
+              ;; in the same list - but it isn't a peer, it's the action
+              ;; that creates one, and giving an action the same weight
+              ;; as the content it acts on flattens the hierarchy. A
+              ;; quiet text affordance under the threads reads as what it
+              ;; is without competing with them.
+              :borderRadius "sm"
               ;; A fresh uid, generated here, client-side, rather than a
               ;; nil sentinel - see athens.views.comments.core's
               ;; :comment/show-editor docstring for why.

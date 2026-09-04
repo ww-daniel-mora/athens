@@ -1,8 +1,8 @@
 import React from 'react';
-import { Box, Text, HStack, Textarea, Button } from '@chakra-ui/react'
+import { Box, Text, HStack, Textarea, Button, IconButton } from '@chakra-ui/react'
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { withErrorBoundary } from "react-error-boundary";
-import { Anchor } from '@/Block/Anchor';
+import { EllipsisHorizontalIcon } from '@/Icons/Icons';
 
 interface InlineCommentInputProps {
   onSubmitComment: (comment: string) => void
@@ -45,6 +45,20 @@ export const InlineCommentInput = ({ onSubmitComment }: InlineCommentInputProps)
   </HStack>)
 }
 
+/**
+ * A comment's own actions menu.
+ *
+ * Renders an ellipsis, NOT the block bullet (@/Block/Anchor) it used to
+ * borrow. A comment reusing the outliner's bullet made it read as a
+ * stray block that had somehow ended up inside the thread - speech, not
+ * outline content, is the thing being rendered here. It also announced
+ * itself as "Block anchor" until a caller happened to override the
+ * label.
+ *
+ * Quiet until wanted: hidden except on hover of the comment row, while
+ * focused, or while its own menu is open - so it never competes with the
+ * message text, but is still reachable by keyboard.
+ */
 export const CommentAnchor = ({ menu, ...boxProps }) => {
   const ref = React.useRef();
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
@@ -54,14 +68,29 @@ export const CommentAnchor = ({ menu, ...boxProps }) => {
     return menu
   }
 
-  return <Anchor
-    isActive={isMenuOpen}
+  return <IconButton
+    className="comment-actions"
     ref={ref}
+    aria-label="Comment actions"
+    variant="ghost"
+    size="xs"
+    colorPalette="subtle"
+    gridArea="anchor"
+    alignSelf="flex-start"
+    color="foreground.tertiary"
+    opacity={isMenuOpen ? 1 : 0}
+    transitionProperty="opacity"
+    transitionDuration="fast"
+    transitionTimingFunction="ease-in-out"
+    _focusVisible={{ opacity: 1 }}
+    css={{ ".notification:hover &, .comment-row:hover &": { opacity: 1 } }}
     onClick={(event) => {
       addToContextMenu({ event, ref, component: MenuItems, anchorEl: ref, key: "comment" })
     }}
     {...boxProps}
-  />
+  >
+    <EllipsisHorizontalIcon />
+  </IconButton>
 }
 
 const CommentErrorMessage = () => <Text color="foreground.secondary" display="block" p={2} borderRadius="sm">Couldn't show this comment</Text>;
@@ -77,6 +106,8 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
 
   return <Box
     ref={ref}
+    // Hover scope for the actions ellipsis (see CommentAnchor).
+    className="comment-row"
     bg={isMenuOpen ? "interaction.surface.hover" : undefined}
     borderRadius="sm"
     transitionProperty="colors"
@@ -89,8 +120,12 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
     rowGap={0}
     columnGap={2}
     display="grid"
-    gridTemplateColumns="auto 1fr"
-    gridTemplateRows="auto auto"
+    // Three columns, matching the three the areas below actually name.
+    // This said "auto 1fr" - two - so the refs/reactions column was
+    // implicitly sized by auto-placement rather than by anything anyone
+    // chose.
+    gridTemplateColumns="auto 1fr auto"
+    gridTemplateRows="auto auto auto"
     gridTemplateAreas={`
     'byline byline byline'
     'anchor comment refs'

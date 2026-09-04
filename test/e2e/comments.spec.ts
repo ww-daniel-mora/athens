@@ -268,3 +268,50 @@ test('shift+enter writes a second line and the newline survives the send', async
   // worthless if the send that follows the newline silently drops it.
   await expect(commentContent(page, 'second line')).toBeVisible();
 });
+
+test('the composer clears after sending', async ({ page }) => {
+  await openAddComment(page);
+  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  await composeBox.waitFor();
+  await composeBox.pressSequentially('this should not linger', { delay: 10 });
+  await page.keyboard.press('Enter');
+  await expect(commentContent(page, 'this should not linger')).toBeVisible();
+
+  // The compose textarea is uncontrolled, so React only ever applies its
+  // defaultValue on mount - clearing the backing atom left the DOM still
+  // showing the sent text, which reads as the send having failed
+  // (confirmed live). The editor is now keyed on a send counter so it
+  // genuinely remounts empty.
+  const composer = page.locator('main textarea[placeholder="Write your comment here"]');
+  await expect(composer.first()).toHaveValue('');
+});
+
+test('an expanded thread does not also show its last comment as a preview', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'the one and only comment');
+
+  // The collapsed disclosure previews the last comment so stacked threads
+  // are distinguishable. That preview was rendered unconditionally, so an
+  // expanded single-comment thread printed the same sentence twice, one
+  // directly above the other.
+  await expect(page.locator('main').getByText('the one and only comment', { exact: true }))
+    .toHaveCount(1);
+
+  // Collapsed, the preview is what stands in for the conversation.
+  await page.locator('main').getByText('1 comment', { exact: true }).click();
+  await expect(page.locator('main').getByText('the one and only comment', { exact: true }))
+    .toHaveCount(1);
+});
+
+test('a comment renders as speech, not as an outline block', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'no bullet in front of me');
+
+  // Comments used to borrow the outliner's own bullet (@/Block/Anchor)
+  // for their actions control, which made a comment read as a stray
+  // block that had wandered into the thread - and announced itself as
+  // "Block anchor" to a screen reader.
+  await expect(page.locator('.comment-row [aria-label="Block anchor"]')).toHaveCount(0);
+  await expect(page.locator('.comment-row .comment-actions').first()).toHaveAttribute(
+    'aria-label', 'Comment actions');
+});
