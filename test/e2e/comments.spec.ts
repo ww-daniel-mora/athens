@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle } from './utils';
 
 // BETA_COMPLETION_ROADMAP.md's Comments entry named one real remaining
 // gap: only one thread per block was ever possible
@@ -223,4 +223,48 @@ test('a comment is attributed to the real account, not the legacy browser name',
       .__ATHENS_BEHAVIOR__.snapshot('@').map((p) => p.title));
 
   expect(userPages).toEqual(['@E2E Test']);
+});
+
+test('cmd+enter commits a comment instead of injecting TODO markup', async ({ page }) => {
+  await openAddComment(page);
+  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  await composeBox.waitFor();
+  await composeBox.pressSequentially('committed with the keyboard', { delay: 10 });
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await waitForRemoteIdle(page);
+
+  // Without a :cmd-enter-handler the composer fell through to
+  // textarea_keydown's generic cmd-enter behaviour, which cycles
+  // {{[[TODO]]}}/{{[[DONE]]}} text prefixes - so cmd+enter wrote literal
+  // markup into the comment body instead of sending it. Confirmed live
+  // before the fix: the box read "{{[[TODO]]}} committed with the
+  // keyboard". Same markup-leak already fixed for task titles.
+  await expect(commentContent(page, 'committed with the keyboard')).toBeVisible();
+
+  const graph = await page.evaluate(() =>
+    JSON.stringify(window.__ATHENS_BEHAVIOR__.snapshot('')));
+  expect(graph).not.toContain('{{[[TODO]]}} committed with the keyboard');
+});
+
+test('shift+enter writes a second line and the newline survives the send', async ({ page }) => {
+  // Regression guard, not a new feature: this already worked (the block
+  // editor's own shift branch inserts "\n" via execCommand, which fires
+  // a real input event so the uncontrolled textarea's value atom stays
+  // in sync). Locking it down because a comment spanning two lines is
+  // easy to break from either side - the editor's key handling or the
+  // composer's own value plumbing.
+  await openAddComment(page);
+  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  await composeBox.waitFor();
+  await composeBox.pressSequentially('first line', { delay: 10 });
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('second line', { delay: 10 });
+  await expect(composeBox).toHaveValue('first line\nsecond line');
+
+  await page.keyboard.press('Enter');
+  await waitForRemoteIdle(page);
+
+  // The comment must actually exist afterwards - a two-line comment is
+  // worthless if the send that follows the newline silently drops it.
+  await expect(commentContent(page, 'second line')).toBeVisible();
 });

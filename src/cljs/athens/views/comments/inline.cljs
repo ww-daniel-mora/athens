@@ -161,9 +161,10 @@
                                      :block/children []}
                   blur-fn           #(log/debug "blur-fn")
                   save-fn           #(reset! value-atom %)
+                  submit-edit!      (fn [] (rf/dispatch [:comment/update-comment uid @value-atom]))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
-                                      (rf/dispatch [:comment/update-comment uid @value-atom]))
+                                      (submit-edit!))
                   tab-handler       (fn jetsam-tab-handler
                                       [_uid _embed-id _d-key-down])
                   backspace-handler (fn jetsam-backspace-handler
@@ -176,6 +177,16 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     ;; Without an override, cmd/ctrl-Enter falls
+                                     ;; through to textarea_keydown's generic
+                                     ;; TODO-prefix cycling and writes a literal
+                                     ;; "{{[[TODO]]}} " into the comment body
+                                     ;; (confirmed live). Same markup-leak already
+                                     ;; fixed for task titles - see
+                                     ;; inline_task_title.cljs's own cmd-enter-handler.
+                                     ;; Here cmd-Enter simply means commit, matching
+                                     ;; the convention every comparable tool uses.
+                                     :cmd-enter-handler       (fn [_uid _d-key-down] (submit-edit!))
                                      :tab-handler             tab-handler
                                      :backspace-handler       backspace-handler
                                      :delete-handler          delete-handler
@@ -388,13 +399,15 @@
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
                   idle-fn           #(log/debug "idle-fn" (pr-str %))
-                  enter-handler     (fn jetsam-enter-handler
-                                      [_uid _d-key-down]
+                  submit!           (fn []
                                       (when (not (str/blank? @value-atom))
                                         ;; Passing username because we need the username for other ops before the block is created.
                                         (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
                                         (reset! value-atom "")
                                         (rf/dispatch [:editing/uid compose-uid])))
+                  enter-handler     (fn jetsam-enter-handler
+                                      [_uid _d-key-down]
+                                      (submit!))
                   tab-handler       (fn jetsam-tab-handler
                                       [_uid _embed-id _d-key-down])
                   backspace-handler (fn jetsam-backspace-handler
@@ -407,6 +420,11 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     ;; See comment-el's own cmd-enter-handler
+                                     ;; above: without this, cmd/ctrl-Enter writes
+                                     ;; a literal "{{[[TODO]]}} " into the comment
+                                     ;; being composed.
+                                     :cmd-enter-handler       (fn [_uid _d-key-down] (submit!))
                                      :tab-handler             tab-handler
                                      :backspace-handler       backspace-handler
                                      :delete-handler          delete-handler
