@@ -321,3 +321,64 @@ test('a comment renders as speech, not as an outline block', async ({ page }) =>
   await expect(page.locator('.comment-row .comment-actions').first()).toHaveAttribute(
     'aria-label', 'Comment actions');
 });
+
+// Resolve is the lifecycle verb the audit found entirely missing:
+// deleting a thread was the only way to signal a discussion was over,
+// and it destroyed the record of it having happened.
+
+const threadActions = (page: Page) => commentsPanel(page).locator('.thread-header').first();
+
+test('a thread can be resolved, retrieved, and reopened', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'settled question');
+
+  await threadActions(page).hover();
+  await commentsPanel(page).getByRole('button', { name: 'Resolve' }).first().click();
+
+  // Out of the default view, but not destroyed - resolving is the
+  // opposite of deleting, so the thread has to remain retrievable.
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
+  await expect(commentsPanel(page).getByText(/1 resolved · Show/)).toBeVisible();
+
+  await commentsPanel(page).getByText(/1 resolved · Show/).click();
+  await expect(commentContent(page, 'settled question')).toBeVisible();
+
+  await threadActions(page).hover();
+  await commentsPanel(page).getByRole('button', { name: 'Reopen' }).first().click();
+  await expect(commentsPanel(page).getByText(/resolved/)).toHaveCount(0);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toBeVisible();
+});
+
+test('unfollowing a thread removes you from its subscribers', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'stop telling me about this');
+
+  await threadActions(page).hover();
+  const unfollow = commentsPanel(page).getByRole('button', { name: 'Unfollow' });
+  await expect(unfollow).toBeVisible();
+  await unfollow.click();
+  await waitForRemoteIdle(page);
+
+  // The control disappears because the subscription is genuinely gone,
+  // not because it was hidden. It read live from db/dsdb at first - a
+  // plain atom, so no reactive dependency - and Reagent skips
+  // re-rendering a component whose args are all equal, so the button
+  // carried on offering to unfollow something already unfollowed.
+  await threadActions(page).hover();
+  await expect(commentsPanel(page).getByRole('button', { name: 'Unfollow' })).toHaveCount(0);
+});
+
+test('cmd+alt+M starts a comment on the block being edited', async ({ page }) => {
+  // Commenting had no keyboard path at all - right-click only, last in
+  // the menu - in an otherwise keyboard-first product.
+  await page.locator('main textarea.block-input-textarea').first().click();
+  await page.locator('textarea.block-input-textarea:focus').waitFor();
+  await page.keyboard.press('ControlOrMeta+Alt+KeyM');
+
+  const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
+  await composeBox.waitFor();
+  await composeBox.pressSequentially('reached without the mouse', { delay: 10 });
+  await page.keyboard.press('Enter');
+
+  await expect(commentContent(page, 'reached without the mouse')).toBeVisible();
+});

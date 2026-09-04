@@ -244,7 +244,13 @@
               :height         "auto"
               :minHeight      7
               :py             1
-              :flex           "1 0 auto"
+              ;; 1 1 auto + minWidth 0, not "1 0 auto": the row now has
+              ;; siblings (Resolve/Unfollow), and a flex item that refuses
+              ;; to shrink pushed them straight off the edge of a 320px
+              ;; rail card. minWidth 0 is what actually lets a flex item
+              ;; go narrower than its content so the preview can clamp.
+              :flex           "1 1 auto"
+              :minWidth       0
               :borderRadius   "none"
               ;; A real ARIA disclosure-button attribute (was entirely
               ;; absent before) - kept for its own sake even though bg no
@@ -299,6 +305,50 @@
        (:string last-comment)])]])
 
 
+(defn thread-header
+  "The disclosure row plus the thread's own lifecycle actions.
+
+  A sibling of the disclosure button rather than a child of it: the
+  disclosure is itself a <button>, and a button cannot legally contain
+  other buttons - nesting them produces invalid markup that browsers
+  recover from unpredictably and that no screen reader can present
+  sensibly.
+
+  Resolve is the point of this row. Until now the only way to signal a
+  discussion was finished was to delete it, which destroyed the record
+  of it having happened; and being @mentioned once subscribed you
+  permanently, with nothing anywhere to undo it."
+  [hide? num-comments last-comment thread-uid resolved? subscribed? userpage]
+  [:> HStack {:className "thread-header"
+              :align     "flex-start"
+              :gap       0}
+   [comments-disclosure hide? num-comments last-comment]
+   [:> HStack {:className "thread-actions"
+               :flex      "0 0 auto"
+               :gap       0
+               :pr        1
+               :pt        1
+               ;; Quiet until wanted, but never hover-only in a way that
+               ;; puts them out of keyboard reach - :_focusWithin brings
+               ;; the whole group back.
+               :opacity   0
+               :transitionProperty "opacity"
+               :transitionDuration "fast"
+               :_focusWithin {:opacity 1}
+               :css       {".thread-header:hover &" {:opacity 1}}}
+    [:> Button {:size     "xs"
+                :variant  "ghost"
+                :color    "foreground.secondary"
+                :onClick  #(comments.core/set-thread-resolved! thread-uid (not resolved?))}
+     (if resolved? "Reopen" "Resolve")]
+    (when subscribed?
+      [:> Button {:size     "xs"
+                  :variant  "ghost"
+                  :color    "foreground.secondary"
+                  :onClick  #(comments.core/unsubscribe! thread-uid userpage)}
+       "Unfollow"])]])
+
+
 (defn inline-thread
   "One thread's disclosure + comment list + reply compose box - the
   per-thread unit, stacked N times (plus, sometimes, one more not-yet-
@@ -311,7 +361,7 @@
   very-first-ever-thread-on-this-block case and the explicit
   \"+ Start new thread\" action, so there's exactly one implementation
   for both, not two."
-  [block-uid thread-uid _data]
+  [block-uid thread-uid _data _resolved? _subscribed?]
   (let [force-open?     @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])
         hide?           (r/atom (not force-open?))
         compose-uid     (common.utils/gen-block-uid)
@@ -333,7 +383,7 @@
         ;; of the node.
         sent-count      (r/atom 0)
         show-edit-atom? (r/atom true)]
-    (fn [block-uid thread-uid data]
+    (fn [block-uid thread-uid data resolved? subscribed?]
       (let [num-comments (count data)
             ;; :presence/current-username, NOT :username. The latter is
             ;; the legacy per-browser localStorage name - a random figure
@@ -406,7 +456,8 @@
          ;; your first-ever comment into was dead chrome at the one
          ;; moment it should be quietest.
          (when (pos? num-comments)
-           [comments-disclosure hide? num-comments last-comment])
+           [thread-header hide? num-comments last-comment thread-uid resolved?
+            subscribed? (str "[[@" @username "]]")])
 
          (when-not @hide?
            [:> Box {:p 2}
@@ -512,26 +563,61 @@
   longer satisfies \"not already real.\" Otherwise, once at least one
   real thread already exists and none is pending, a \"+ Start new
   thread\" button."
-  [block-uid threads]
-  (when (comments.core/enabled?)
-    (let [show-editor  @(rf/subscribe [:comment/show-editor])
+  [_block-uid _threads]
+  ;; Form-2: show-resolved? is per-panel UI state, so it has to be
+  ;; created once in the outer closure. Declared in the render body it
+  ;; would be rebuilt on every re-render and the toggle would never
+  ;; appear to do anything.
+  (let [show-resolved? (r/atom false)]
+   (fn [block-uid threads]
+    (when (comments.core/enabled?)
+     (let [show-editor  @(rf/subscribe [:comment/show-editor])
           real-uids    (set (map :block/uid threads))
           pending-uid  (when (= block-uid (:block-uid show-editor))
                          (:thread-uid show-editor))
-          pending?     (and pending-uid (not (contains? real-uids pending-uid)))]
+          pending?     (and pending-uid (not (contains? real-uids pending-uid)))
+          ;; Resolved threads leave the default view but stay retrievable
+          ;; - resolving is the opposite of deleting, so the record has to
+          ;; survive it. thread->record reads straight off the reactive
+          ;; property map each thread already carries, so this needs no
+          ;; extra query.
+          records      (into {} (map (juxt :block/uid comments.core/thread->record)) threads)
+          resolved?    #(get-in records [% :resolved?])
+          ;; Derived from the reactive record and passed down as an
+          ;; argument rather than read live from db/dsdb inside the row.
+          ;; dsdb is a plain atom, so dereferencing it creates no reactive
+          ;; dependency, and Reagent skips re-rendering a component whose
+          ;; arguments are all = - so unfollowing genuinely removed the
+          ;; subscriber from the graph while the button carried on
+          ;; claiming otherwise.
+          me           (str "[[@" @(rf/subscribe [:presence/current-username]) "]]")
+          subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
+          open-threads (remove #(resolved? (:block/uid %)) threads)
+          resolved-n   (- (count threads) (count open-threads))]
       ;; A stable hook for this surface. It renders in two places now -
       ;; inline under the block on narrow viewports, in the margin rail
       ;; on wide ones - so nothing downstream (styles, tests) should be
       ;; identifying it by which ancestor it happens to sit under.
       [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
        (doall
-         (for [{thread-uid :block/uid} threads]
+         (for [{thread-uid :block/uid} (if @show-resolved? threads open-threads)]
            ^{:key thread-uid}
-           [inline-thread block-uid thread-uid (comments.core/get-comments-in-thread @db/dsdb thread-uid)]))
+           [inline-thread block-uid thread-uid
+            (comments.core/get-comments-in-thread @db/dsdb thread-uid)
+            (resolved? thread-uid)
+            (subscribed? thread-uid)]))
+       (when (pos? resolved-n)
+         [:> Button {:size "xs"
+                     :variant "ghost"
+                     :justifyContent "flex-start"
+                     :color "foreground.tertiary"
+                     :minHeight 6
+                     :onClick #(swap! show-resolved? not)}
+          (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
        (cond
          pending?
          ^{:key pending-uid}
-         [inline-thread block-uid pending-uid []]
+         [inline-thread block-uid pending-uid [] false false]
 
          (seq threads)
-         [start-new-thread-button block-uid])])))
+         [start-new-thread-button block-uid])])))))

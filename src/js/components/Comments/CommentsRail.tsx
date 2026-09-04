@@ -46,6 +46,11 @@ const layoutRail = () => {
       // Docs/Figma resolution. Cards displace each other; the document
       // never moves.
       const top = Math.max(anchorTop, previousBottom + GAP);
+      // The leader is only honest while the card is actually level with
+      // its block. Once a card has been pushed down to avoid an overlap
+      // it no longer points at the row it belongs to, so it is dropped
+      // rather than left aiming at the wrong prose.
+      card.dataset.displaced = String(top > anchorTop + 1);
       // Explicit value, not '': the hidden default below comes from a
       // style prop, so clearing the inline style would fall back to it.
       card.style.visibility = 'visible';
@@ -139,6 +144,20 @@ export const CommentsRailPortal = ({ anchorUid, children }) => {
       // Positioned by layoutRail; hidden until then so the first paint
       // doesn't flash every card stacked at the top of the rail.
       visibility="hidden"
+      // A hairline from the block's own comment chip across to the card,
+      // so the pairing is visible rather than merely implied by vertical
+      // position. Drawn only when the two are level - see layoutRail.
+      css={{
+        '&[data-displaced="false"]::before': {
+          content: '""',
+          position: 'absolute',
+          left: '-16px',
+          top: '15px',
+          width: '16px',
+          borderTop: '1px solid',
+          borderColor: 'separator.divider',
+        },
+      }}
     >
       {children}
     </Box>,

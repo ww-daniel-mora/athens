@@ -1,12 +1,14 @@
 (ns athens.listeners
   (:require
     [athens.common-db :as common-db]
+    [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.selection :as select-events]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
     [athens.util :as util]
+    [athens.views.comments.core :as comments]
     [clojure.string :as string]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
@@ -132,6 +134,22 @@
                                                             (.forward js/window.history))
                                            nil)
       (util/shortcut-key? meta ctrl)     (condp = key-code
+                                           ;; cmd/ctrl+alt+M - comment on the
+                                           ;; block being edited. Commenting had
+                                           ;; no keyboard path at all: it was
+                                           ;; reachable only by right-clicking a
+                                           ;; bullet, where it sits last in the
+                                           ;; menu, in an otherwise keyboard-first
+                                           ;; product. Matches Linear's own
+                                           ;; shortcut for the same action; the
+                                           ;; unmodified cmd+M is deliberately left
+                                           ;; alone (it minimises the window on
+                                           ;; macOS).
+                                           KeyCodes.M         (when (and alt editing-uid (comments/enabled?))
+                                                                (.. e preventDefault)
+                                                                (dispatch [:comment/show-editor
+                                                                           editing-uid
+                                                                           (common.utils/gen-block-uid)]))
                                            KeyCodes.EQUALS    (dispatch [:zoom/in])
                                            KeyCodes.DASH      (dispatch [:zoom/out])
                                            KeyCodes.ZERO      (dispatch [:zoom/reset])
