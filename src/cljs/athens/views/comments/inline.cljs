@@ -303,7 +303,24 @@
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid data]
       (let [num-comments (count data)
-            username     (rf/subscribe [:username])
+            ;; :presence/current-username, NOT :username. The latter is
+            ;; the legacy per-browser localStorage name - a random figure
+            ;; from the greek pantheon assigned once in
+            ;; athens.db/default-settings and never synced to the real
+            ;; account. This value is written into the thread's members
+            ;; and subscribers and used to decide who to notify, so with
+            ;; :username it recorded (and then tried to notify) people
+            ;; who do not exist - and notifying a name creates that
+            ;; user's page, so commenting quietly littered the graph with
+            ;; phantom "@Hera"-style pages.
+            ;;
+            ;; The presence session's username is locked server-side to
+            ;; the account's real :user/display-name at hello time and is
+            ;; deliberately not client-settable (see
+            ;; athens.self-hosted.web.presence/valid-session), which
+            ;; makes it the trustworthy one. comment-el in this same file
+            ;; already compares authorship against it.
+            username     (rf/subscribe [:presence/current-username])
             last-comment (last data)
             ;; hacky way to detect if user just wanted to start a new
             ;; thread, but the compose box's own uid isn't accessible

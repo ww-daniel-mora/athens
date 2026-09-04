@@ -103,16 +103,73 @@
     {:db (assoc db :comment/show-editor nil)}))
 
 
+;; Whether conversations are DISPLAYED - a browser-local preference,
+;; persisted under :athens/persist like every other personal display
+;; setting. It used to live at the root of app-db, which meant it
+;; silently reset to true on every single reload; a user who turned
+;; comments off found them back the next time they opened Athens, with
+;; no indication why.
+;;
+;; It governs display only. Whether a block HAS discussion is not a
+;; preference - see athens.views.blocks.core's CommentChip, which
+;; renders regardless of this value. Before that split existed, turning
+;; comments off made a block with an active thread completely
+;; indistinguishable from one without.
+;;
+;; Absent means on, so nothing needs migrating for anyone who has never
+;; touched the toggle.
+(defn show-comments-value
+  [db]
+  (not (false? (get-in db [:athens/persist :settings :show-comments?]))))
+
+
 (rf/reg-sub
   :comment/show-comments?
   (fn [db [_]]
-    (= true (:comment/show-comments? db))))
+    (show-comments-value db)))
 
 
-(rf/reg-event-db
+(rf/reg-event-fx
   :comment/toggle-comments
-  (fn [db [_]]
-    (update db :comment/show-comments? not)))
+  (fn [{:keys [db]} [_]]
+    (let [now-on? (not (show-comments-value db))]
+      (cond-> {:dispatch [:settings/update-in [:show-comments?] now-on?]}
+        ;; Turning display off also closes any open composer. Without
+        ;; this, "Hide comments" visibly did nothing on the block you had
+        ;; most recently commented on: :comment/show-editor is not
+        ;; cleared after a comment is submitted (the box stays open for
+        ;; the next reply), and show-panel? deliberately lets an open
+        ;; composer override the preference - so the panel stayed on
+        ;; screen. "Hide" has to mean hide.
+        (not now-on?) (assoc :db (assoc db :comment/show-editor nil))))))
+
+
+(rf/reg-event-fx
+  :comment/reveal-threads
+  ;; Clicking a block's comment chip must always be able to get you to
+  ;; the conversation, including when display is currently switched off -
+  ;; otherwise the marker advertises something the UI then refuses to
+  ;; show. block-uid is accepted (and unused) so the rail can later focus
+  ;; this specific block's thread rather than merely revealing the panel.
+  (fn [_ [_ _block-uid]]
+    {:dispatch [:settings/update-in [:show-comments?] true]}))
+
+
+(defn show-panel?
+  "The one place both render call sites decide whether to show a block's
+  comment panel.
+
+  An explicitly opened composer always renders: you just asked for it, so
+  a display preference set earlier should not silently swallow the
+  request. Existing threads render only when display is on.
+
+  The two call sites used to spell this out separately and had drifted
+  into disagreeing - the outline suppressed even an open composer, the
+  zoomed block page did not - so the same block answered \"show
+  comments?\" differently depending on where you looked at it."
+  [show-comments? show-editor? threads]
+  (boolean (or show-editor?
+               (and show-comments? (seq threads)))))
 
 
 (defn thread-child->comment
@@ -413,6 +470,41 @@
                     (->> ops
                          (composite/make-consequence-op {:op/type :comment/unsubscribe})
                          common-events/build-atomic-event)]))))
+
+
+(defn- plain-name
+  "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
+  [s]
+  (or (common-db/strip-markup s "[[@" "]]") s))
+
+
+(defn block-comment-summary
+  "What a block's comment chip needs, derived from the same reactive
+  :block/properties map the block already has in scope - no extra query,
+  so the chip updates live for the same reason thread discovery does
+  (see threads-from-properties' docstring).
+
+  nil when the block carries no threads at all, which is the overwhelming
+  majority of blocks - callers render nothing in that case."
+  [properties]
+  (let [threads (threads-from-properties properties)]
+    (when (seq threads)
+      (let [records (mapv thread->record threads)]
+        {:count        (reduce + (map #(count (:block/children %)) threads))
+         :thread-count (count threads)
+         ;; Members, not comment authors: the recursive properties pull
+         ;; carries :block/edits but not :block/create, so a comment's
+         ;; own author isn't available down this path - while the thread's
+         ;; members property records exactly the same people and is right
+         ;; here. Most recent thread first, so the stack leads with
+         ;; whoever is currently active.
+         :participants (->> (reverse records)
+                            (mapcat :members)
+                            (map plain-name)
+                            (remove clojure.string/blank?)
+                            distinct
+                            vec)
+         :unresolved?  (boolean (some (complement :resolved?) records))}))))
 
 
 ;; Notifications

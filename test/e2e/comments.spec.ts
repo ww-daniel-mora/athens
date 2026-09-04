@@ -122,3 +122,77 @@ test('a second thread survives a page reload as a real, persisted, independent t
 
   await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(2);
 });
+
+// The block-level marker that discussion exists, and the display
+// preference that governs whether the conversation itself is shown.
+// These are deliberately separate concerns: turning comments off used to
+// make a block with an active thread completely indistinguishable from
+// one without - no count, no dot, no trace - and the preference silently
+// reset to on with every reload because it lived outside :athens/persist.
+
+const commentChip = (page: Page) => page.locator('main .comment-chip');
+const commentsToggle = (page: Page) => page.getByRole('button', { name: /comments$/i }).first();
+
+test('a block with discussion is marked, and stays marked when comments are hidden', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'the chip should survive hiding');
+
+  // The marker states the count and the unresolved state in its
+  // accessible name, so the gold dot is never the only carrier of it.
+  await expect(commentChip(page)).toHaveAttribute('aria-label', '1 comment, unresolved');
+
+  await commentsToggle(page).click();
+
+  // The conversation goes away...
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+  // ...but the fact that there IS one must not.
+  await expect(commentChip(page)).toBeVisible();
+
+  // And the marker is the way back to it.
+  await commentChip(page).click();
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toBeVisible();
+});
+
+test('the hide-comments preference survives a reload', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'preference persistence');
+  await commentsToggle(page).click();
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+
+  const pageTitle = await page.locator('h1.page-title').first().innerText();
+  await waitForBoot(page);
+  await inputInAthena(page, pageTitle);
+  await Promise.all([
+    page.press('[placeholder="Find or Create Page"]', 'Enter'),
+    page.waitForNavigation(),
+  ]);
+  await waitForPageNavigation(page, pageTitle);
+
+  // Still hidden. This lived at the root of app-db before, so it reset
+  // to "shown" on every single reload with no indication why.
+  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+  await expect(commentChip(page)).toBeVisible();
+
+  // Put it back, so this test doesn't leak a hidden-comments preference
+  // into whatever runs next against the same browser profile.
+  await commentsToggle(page).click();
+});
+
+test('a comment is attributed to the real account, not the legacy browser name', async ({ page }) => {
+  await openAddComment(page);
+  await writeComment(page, 'attribution check');
+
+  // A thread records its members/subscribers by display name, and
+  // notifying a name creates that user's page. Authorship used to be
+  // taken from :username - the legacy per-browser localStorage name,
+  // randomly assigned from the greek pantheon and never synced to the
+  // real account - so commenting recorded, notified, and thereby created
+  // pages for people who do not exist. Asserting on the set of @pages in
+  // the graph catches that directly: there must be exactly one, and it
+  // must be the signed-in account.
+  const userPages = await page.evaluate(() =>
+    (window as unknown as { __ATHENS_BEHAVIOR__: { snapshot: (p: string) => { title?: string }[] } })
+      .__ATHENS_BEHAVIOR__.snapshot('@').map((p) => p.title));
+
+  expect(userPages).toEqual(['@E2E Test']);
+});

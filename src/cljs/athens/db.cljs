@@ -157,8 +157,7 @@
                :zoom-level          0
                :fs/watcher          nil
                :presence            {}
-               :connection-status   :disconnected
-               :comment/show-comments? true})
+               :connection-status   :disconnected})
 
 
 (defn init-app-db

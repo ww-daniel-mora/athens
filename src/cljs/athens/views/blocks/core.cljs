@@ -6,6 +6,7 @@
     ["/components/Block/PropertyName"          :refer [PropertyName]]
     ["/components/Block/Reactions"             :refer [Reactions]]
     ["/components/Block/Toggle"                :refer [Toggle]]
+    ["/components/Comments/CommentChip"        :refer [CommentChip]]
     ["/components/Icons/Icons"                 :refer [CheckmarkIcon
                                                        ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
@@ -576,18 +577,36 @@
              ^{:key renderer-k}
              [types/outline-view renderer block {:show-edit? is-hovered-not-child?}]]
 
+            ;; The permanent marker that this block carries discussion.
+            ;; Deliberately NOT gated on @show-comments?: that preference
+            ;; governs whether the conversation is displayed, not whether
+            ;; the fact of one is knowable. Hiding comments used to make a
+            ;; block with an active thread completely indistinguishable
+            ;; from one without - no count, no dot, no trace - which is
+            ;; invisible state, against the design language's own
+            ;; "visible state, quiet chrome" principle.
+            (when-let [summary (and comments-enabled?
+                                    (comments/block-comment-summary properties))]
+              [:> CommentChip {:count          (:count summary)
+                               :participants   (clj->js (:participants summary))
+                               :hasUnresolved  (:unresolved? summary)
+                               :onOpen         #(rf/dispatch [:comment/reveal-threads uid])}])
+
             (when (and in-view? reactions-enabled? reactions)
               [:> Reactions {:reactions        (clj->js reactions)
                              :currentUser      user-id
                              :onToggleReaction (partial block-reaction/toggle-reaction [:block/uid uid])}])
 
-            ;; Show comments when the toggle is on. threads read off the
-            ;; already-reactive `properties` map destructured above
-            ;; (comments/threads-from-properties) instead of a fresh
-            ;; @db/dsdb snapshot read - see that function's own docstring.
-            (when (and @show-comments?
-                       (or @show-textarea?
-                           (seq (comments/threads-from-properties properties))))
+            ;; threads read off the already-reactive `properties` map
+            ;; destructured above (comments/threads-from-properties)
+            ;; instead of a fresh @db/dsdb snapshot read - see that
+            ;; function's own docstring. Visibility goes through one
+            ;; shared predicate so this and the zoomed block page below
+            ;; can't drift apart again (they previously disagreed: the
+            ;; outline suppressed even an open composer while the zoomed
+            ;; page did not).
+            (when (comments/show-panel? @show-comments? @show-textarea?
+                                        (comments/threads-from-properties properties))
               [inline-comments/inline-comments-panel uid (comments/threads-from-properties properties)])
 
             (when (and in-view?
@@ -734,11 +753,11 @@
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]
 
-         ;; Show comments when the toggle is on
+         ;; Same shared predicate as the outline call site - see
+         ;; comments/show-panel? for why these two must not spell it out
+         ;; separately.
          [:> PageBody
-          (when (or @show-textarea?
-                    (and @show-comments?
-                         (seq threads)))
+          (when (comments/show-panel? @show-comments? @show-textarea? threads)
             ^{:key uid}
             [inline-comments/inline-comments-panel uid threads])
 

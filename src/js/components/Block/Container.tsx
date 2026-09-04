@@ -98,16 +98,31 @@ export const Container = forwardRef((props, ref) => {
         },
         "& .block-body": {
           display: "grid",
-          gridTemplateColumns: "1em auto 1em 1fr calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
+          // The `chip` column is `auto`, so it collapses to zero width on
+          // every block that has no discussion - which is almost all of
+          // them - and only claims space where a CommentChip actually
+          // renders. That is what lets the marker be permanently visible
+          // without reserving a gutter across the whole outline.
+          gridTemplateColumns: "1em auto 1em 1fr auto calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
           gridTemplateRows: "0 1fr auto auto 0",
           gridTemplateAreas:
-            `'above above above above above above'
-            'toggle name anchor content refs presence'
-            'a a a reactions reactions reactions'
-            'a a a comments b b'
-            'below below below below below below'`,
+            `'above above above above above above above'
+            'toggle name anchor content chip refs presence'
+            'a a a reactions reactions reactions reactions'
+            'a a a comments comments b b'
+            'below below below below below below below'`,
           borderRadius: "0.5rem",
           position: "relative",
+        },
+        // Placement lives here, next to the grid it belongs to, rather
+        // than inside CommentChip - the component should not have to
+        // know the name of a grid area defined in this file (same
+        // reasoning as .inline-presence below). Without it the chip
+        // auto-placed into the first free cell, which put it at the far
+        // left of the row, ahead of the bullet.
+        "& .block-body > .comment-chip": {
+          gridArea: "chip",
+          justifySelf: "flex-end",
         },
         "& .block-body > .inline-presence": {
           gridArea: "presence",
