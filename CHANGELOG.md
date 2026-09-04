@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.69](https://github.com/athensresearch/athens/compare/v2.1.0-beta.68...v2.1.0-beta.69) (2026-09-04)
+
+
+### Features
+
+* **comments:** resolve, reopen, unfollow, and a keyboard way in ([2be8793](https://github.com/athensresearch/athens/commit/2be87934ebdfefbbcbf90456a4e53d75ad00b4d6))
+
 ## [2.1.0-beta.68](https://github.com/athensresearch/athens/compare/v2.1.0-beta.67...v2.1.0-beta.68) (2026-09-04)
 
 
