@@ -519,7 +519,11 @@
           pending-uid  (when (= block-uid (:block-uid show-editor))
                          (:thread-uid show-editor))
           pending?     (and pending-uid (not (contains? real-uids pending-uid)))]
-      [:> VStack {:gridArea "comments" :align "stretch" :gap 0}
+      ;; A stable hook for this surface. It renders in two places now -
+      ;; inline under the block on narrow viewports, in the margin rail
+      ;; on wide ones - so nothing downstream (styles, tests) should be
+      ;; identifying it by which ancestor it happens to sit under.
+      [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
        (doall
          (for [{thread-uid :block/uid} threads]
            ^{:key thread-uid}

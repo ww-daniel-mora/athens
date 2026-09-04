@@ -7,6 +7,7 @@
     ["/components/Block/Reactions"             :refer [Reactions]]
     ["/components/Block/Toggle"                :refer [Toggle]]
     ["/components/Comments/CommentChip"        :refer [CommentChip]]
+    ["/components/Comments/CommentsRail"       :refer [CommentsRailPortal]]
     ["/components/Icons/Icons"                 :refer [CheckmarkIcon
                                                        ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
@@ -73,6 +74,7 @@
     [athens.views.blocks.reactions             :as block-reaction]
     [athens.views.comments.core                :as comments]
     [athens.views.comments.inline              :as inline-comments]
+    [athens.views.comments.rail                :as comments-rail]
     [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -605,9 +607,17 @@
             ;; can't drift apart again (they previously disagreed: the
             ;; outline suppressed even an open composer while the zoomed
             ;; page did not).
-            (when (comments/show-panel? @show-comments? @show-textarea?
-                                        (comments/threads-from-properties properties))
-              [inline-comments/inline-comments-panel uid (comments/threads-from-properties properties)])
+            ;; One conversation, two possible homes. The block always
+            ;; owns it - a thread exists exactly while its block is
+            ;; rendered - and the rail is reached by portal rather than
+            ;; by the rail enumerating threads itself (which would mount
+            ;; every conversation in the graph; see CommentsRail.tsx).
+            (let [threads (comments/threads-from-properties properties)]
+              (when (comments/show-panel? @show-comments? @show-textarea? threads)
+                (if (comments-rail/active?)
+                  [:> CommentsRailPortal {:anchorUid uid}
+                   [inline-comments/inline-comments-panel uid threads]]
+                  [inline-comments/inline-comments-panel uid threads])))
 
             (when (and in-view?
                        (> (count _refs) 0)
@@ -759,7 +769,10 @@
          [:> PageBody
           (when (comments/show-panel? @show-comments? @show-textarea? threads)
             ^{:key uid}
-            [inline-comments/inline-comments-panel uid threads])
+            (if (comments-rail/active?)
+              [:> CommentsRailPortal {:anchorUid uid}
+               [inline-comments/inline-comments-panel uid threads]]
+              [inline-comments/inline-comments-panel uid threads]))
 
           ;; Properties
           (when (and @properties-enabled?

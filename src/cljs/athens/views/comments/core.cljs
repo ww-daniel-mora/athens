@@ -172,6 +172,7 @@
                (and show-comments? (seq threads)))))
 
 
+
 (defn thread-child->comment
   [comment-block]
   (let [{:block/keys [uid string create properties]} comment-block]

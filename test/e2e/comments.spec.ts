@@ -62,6 +62,12 @@ test.afterEach(async ({ page }) => {
 
 const firstBullet = (page: Page) => page.locator('.block-body >> nth=0 >> [aria-label="Block anchor"]');
 
+// The comment surface renders in two places depending on viewport width -
+// inline beneath its block when narrow, in the margin rail when there is
+// room for one - so everything below targets the panel's own stable
+// class rather than whichever ancestor it currently sits under.
+const commentsPanel = (page: Page) => page.locator('.comments-panel');
+
 const openAddComment = async (page: Page) => {
   await firstBullet(page).click({ button: 'right' });
   const addComment = page.getByText('Add comment', { exact: true });
@@ -80,10 +86,10 @@ const openAddComment = async (page: Page) => {
 // same convention tasks.spec.ts already uses for note content) so
 // assertions target the real comment, not its disclosure preview.
 const commentContent = (page: Page, text: string) =>
-  page.locator('main span.block:visible').filter({ hasText: text });
+  commentsPanel(page).locator('span.block:visible').filter({ hasText: text });
 
 const writeComment = async (page: Page, text: string) => {
-  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
   await composeBox.waitFor();
   // A small per-keystroke delay is this codebase's established e2e
   // convention for typing into a real block-editor textarea (see
@@ -99,29 +105,29 @@ test('"Add comment" starts a real first thread', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'first thread, first comment');
 
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toBeVisible();
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toBeVisible();
   await expect(commentContent(page, 'first thread, first comment')).toBeVisible();
   // Only one thread exists yet - the "+ Start new thread" affordance
   // only appears once a real thread already does.
-  await expect(page.locator('main').getByText('+ Start new thread', { exact: true })).toBeVisible();
+  await expect(commentsPanel(page).getByText('+ Start new thread', { exact: true })).toBeVisible();
 });
 
 test('"+ Start new thread" creates a real, independent second thread', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'thread one, comment one');
 
-  await page.locator('main').getByText('+ Start new thread', { exact: true }).click();
+  await commentsPanel(page).getByText('+ Start new thread', { exact: true }).click();
   await writeComment(page, 'thread two, comment one');
 
   // Two separate "1 comment" disclosures - not one thread with two
   // comments merged together.
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(2);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(2);
   await expect(commentContent(page, 'thread one, comment one')).toBeVisible();
   await expect(commentContent(page, 'thread two, comment one')).toBeVisible();
 
   // Collapsing thread one leaves thread two's own comment still visible -
   // proves they're independently expandable, not one shared panel.
-  await page.locator('main').getByText('1 comment', { exact: true }).first().click();
+  await commentsPanel(page).getByText('1 comment', { exact: true }).first().click();
   await expect(commentContent(page, 'thread one, comment one')).not.toBeVisible();
   await expect(commentContent(page, 'thread two, comment one')).toBeVisible();
 });
@@ -129,7 +135,7 @@ test('"+ Start new thread" creates a real, independent second thread', async ({ 
 test('a second thread survives a page reload as a real, persisted, independent thread', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'persisted thread one');
-  await page.locator('main').getByText('+ Start new thread', { exact: true }).click();
+  await commentsPanel(page).getByText('+ Start new thread', { exact: true }).click();
   await writeComment(page, 'persisted thread two');
 
   const pageTitle = await page.locator('h1.page-title').first().innerText();
@@ -148,7 +154,7 @@ test('a second thread survives a page reload as a real, persisted, independent t
   ]);
   await waitForPageNavigation(page, pageTitle);
 
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(2);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(2);
 });
 
 // The block-level marker that discussion exists, and the display
@@ -172,20 +178,20 @@ test('a block with discussion is marked, and stays marked when comments are hidd
   await commentsToggle(page).click();
 
   // The conversation goes away...
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
   // ...but the fact that there IS one must not.
   await expect(commentChip(page)).toBeVisible();
 
   // And the marker is the way back to it.
   await commentChip(page).click();
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toBeVisible();
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toBeVisible();
 });
 
 test('the hide-comments preference survives a reload', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'preference persistence');
   await commentsToggle(page).click();
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
 
   const pageTitle = await page.locator('h1.page-title').first().innerText();
   await waitForBoot(page);
@@ -198,7 +204,7 @@ test('the hide-comments preference survives a reload', async ({ page }) => {
 
   // Still hidden. This lived at the root of app-db before, so it reset
   // to "shown" on every single reload with no indication why.
-  await expect(page.locator('main').getByText('1 comment', { exact: true })).toHaveCount(0);
+  await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
   await expect(commentChip(page)).toBeVisible();
 
   // Put it back, so this test doesn't leak a hidden-comments preference
@@ -227,7 +233,7 @@ test('a comment is attributed to the real account, not the legacy browser name',
 
 test('cmd+enter commits a comment instead of injecting TODO markup', async ({ page }) => {
   await openAddComment(page);
-  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
   await composeBox.waitFor();
   await composeBox.pressSequentially('committed with the keyboard', { delay: 10 });
   await page.keyboard.press('ControlOrMeta+Enter');
@@ -254,7 +260,7 @@ test('shift+enter writes a second line and the newline survives the send', async
   // easy to break from either side - the editor's key handling or the
   // composer's own value plumbing.
   await openAddComment(page);
-  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
   await composeBox.waitFor();
   await composeBox.pressSequentially('first line', { delay: 10 });
   await page.keyboard.press('Shift+Enter');
@@ -271,7 +277,7 @@ test('shift+enter writes a second line and the newline survives the send', async
 
 test('the composer clears after sending', async ({ page }) => {
   await openAddComment(page);
-  const composeBox = page.locator('main textarea.block-input-textarea:focus');
+  const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
   await composeBox.waitFor();
   await composeBox.pressSequentially('this should not linger', { delay: 10 });
   await page.keyboard.press('Enter');
@@ -282,7 +288,7 @@ test('the composer clears after sending', async ({ page }) => {
   // showing the sent text, which reads as the send having failed
   // (confirmed live). The editor is now keyed on a send counter so it
   // genuinely remounts empty.
-  const composer = page.locator('main textarea[placeholder="Write your comment here"]');
+  const composer = commentsPanel(page).locator('textarea[placeholder="Write your comment here"]');
   await expect(composer.first()).toHaveValue('');
 });
 
@@ -294,12 +300,12 @@ test('an expanded thread does not also show its last comment as a preview', asyn
   // are distinguishable. That preview was rendered unconditionally, so an
   // expanded single-comment thread printed the same sentence twice, one
   // directly above the other.
-  await expect(page.locator('main').getByText('the one and only comment', { exact: true }))
+  await expect(commentsPanel(page).getByText('the one and only comment', { exact: true }))
     .toHaveCount(1);
 
   // Collapsed, the preview is what stands in for the conversation.
-  await page.locator('main').getByText('1 comment', { exact: true }).click();
-  await expect(page.locator('main').getByText('the one and only comment', { exact: true }))
+  await commentsPanel(page).getByText('1 comment', { exact: true }).click();
+  await expect(commentsPanel(page).getByText('the one and only comment', { exact: true }))
     .toHaveCount(1);
 });
 

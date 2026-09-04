@@ -5,7 +5,7 @@ import { LayoutContext, layoutAnimationTransition } from "./useLayoutState";
 import { useInView } from 'react-intersection-observer';
 
 /** Main Content */
-export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp }) => {
+export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp, railWidth = 0 }) => {
   const {
     toolbarHeight,
     mainContentRef,
@@ -65,7 +65,17 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
         // top-level prop on this Flex (as={motion.div} above) - see
         // useLayoutState.tsx's layoutAnimationProps comment for why.
         animate={{
-          paddingRight: isRightSidebarOpen ? unsavedRightSidebarWidth + "vw" : 0,
+          // The comments rail is absolutely positioned inside this
+          // element, so the padding is what stops it overlapping the
+          // prose. Reserved for as long as comments are switched on
+          // rather than only on pages that happen to have discussion:
+          // the alternative reflows the whole document the moment
+          // someone leaves the first comment on a page. A side benefit
+          // is that it caps the line length, which runs past 120
+          // characters at 1280px without it.
+          paddingRight: isRightSidebarOpen
+            ? `calc(${unsavedRightSidebarWidth}vw + ${railWidth}px)`
+            : railWidth,
           transition: isResizingLayout ? {
             ...layoutAnimationTransition,
             mass: 0,
