@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.67](https://github.com/athensresearch/athens/compare/v2.1.0-beta.66...v2.1.0-beta.67) (2026-09-04)
+
+
+### Features
+
+* **comments:** a block always shows that it carries discussion ([33dab6b](https://github.com/athensresearch/athens/commit/33dab6b78023c7b92de74194414390950d13aea3))
+* **comments:** thread state - resolve, reopen, and a working unsubscribe ([5c804f5](https://github.com/athensresearch/athens/commit/5c804f55914ee785e13a37f2a0ec50cef23000f1)), closes [#1](https://github.com/athensresearch/athens/issues/1)
+
+
+### Bug Fixes
+
+* **comments:** a comment reads as speech, and the composer empties after sending ([c21d678](https://github.com/athensresearch/athens/commit/c21d678f9c21602442afa02cd56052f48d8089d3))
+* **comments:** cmd+enter sends the comment instead of writing TODO markup ([32ad974](https://github.com/athensresearch/athens/commit/32ad97417b0a312bc84a11fe23e89301a2d2504d))
+
+
+### Documentation
+
+* **comments:** reviewed design - rail grammar, resolve lifecycle, real composer ([9bded65](https://github.com/athensresearch/athens/commit/9bded65019b1732274f9fcc5d5d6a6a9cab7affb))
+
+
+* **cljs:** unbreak the karma suite - 225/225 now run and pass ([f67ad1f](https://github.com/athensresearch/athens/commit/f67ad1fc9ec591400348d1bba4ef70f7a92146ed))
+* **comments:** stop the spec depending on, and leaking, the comments flag ([19dfec3](https://github.com/athensresearch/athens/commit/19dfec3386ca07795a2e95e2c1b22077f9e6dc9f))
+
 ## [2.1.0-beta.66](https://github.com/athensresearch/athens/compare/v2.1.0-beta.65...v2.1.0-beta.66) (2026-09-04)
 
 
