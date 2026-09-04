@@ -17,6 +17,48 @@
   (:comments @(rf/subscribe [:feature-flags])))
 
 
+;; Property and entity-type names. Every read and write of a thread or
+;; comment property goes through one of these - a bare string literal
+;; anywhere else is a bug. Same single-source-of-truth reasoning as
+;; athens.views.notifications.core's own PROP-* block, which this
+;; deliberately mirrors: the names were previously repeated as literals
+;; across a dozen call sites in this file alone, so a rename could
+;; silently half-apply.
+
+(def PROP-THREADS     ":comment/threads")
+(def PROP-ENTITY-TYPE ":entity/type")
+(def PROP-MEMBERS     "athens/comment-thread/members")
+(def PROP-SUBSCRIBERS "athens/comment-thread/subscribers")
+(def PROP-EDITED      "athens/comment/edited")
+
+
+(def PROP-RESOLVED
+  "Whether this thread is done with. Absence means unresolved: every
+  thread that existed before resolve did, and every newly created one,
+  simply has no such property, so nothing needs migrating or
+  backfilling - see resolved?, which is the only reader."
+  "athens/comment-thread/resolved")
+
+
+(def TYPE-COMMENT "[[athens/comment]]")
+(def TYPE-THREAD  "[[athens/comment-thread]]")
+
+
+;; Booleans are stored as the strings "true"/"false" - the same
+;; convention notifications' is-read/is-archived already use. Confining
+;; that to one pair of functions is what keeps a mistyped comparison
+;; (= v true) from silently reading as false somewhere.
+
+(defn- ->bool
+  [s]
+  (= s "true"))
+
+
+(defn- bool->str
+  [b]
+  (if b "true" "false"))
+
+
 ;; :comment/show-editor holds {:block-uid ... :thread-uid ...} (or nil) -
 ;; still exactly one compose box open globally at a time (matching the
 ;; pre-multi-thread behavior), just now disambiguated by which thread's
@@ -80,7 +122,7 @@
      :string    string
      :author    (-> create :event/auth :presence/id)
      :time      (-> create :event/time :time/ts)
-     :edited?   (boolean (get properties "athens/comment/edited"))}))
+     :edited?   (boolean (get properties PROP-EDITED))}))
 
 
 (defn add-is-follow-up?
@@ -113,7 +155,7 @@
 
 (defn thread-entity?
   [db uid]
-  (and uid (= "[[athens/comment-thread]]" (common-db/get-entity-type db [:block/uid uid]))))
+  (and uid (= TYPE-THREAD (common-db/get-entity-type db [:block/uid uid]))))
 
 
 (defn get-comment-threads
@@ -126,7 +168,7 @@
   gets reshaped into the container form on demand, the first time a
   second thread is actually requested (see :comment/write-comment)."
   [db parent-block-uid]
-  (let [container (get (common-db/get-block-property-document db [:block/uid parent-block-uid]) ":comment/threads")]
+  (let [container (get (common-db/get-block-property-document db [:block/uid parent-block-uid]) PROP-THREADS)]
     (cond
       (nil? container)                        []
       (thread-entity? db (:block/uid container)) [container]
@@ -136,7 +178,7 @@
 
 (defn thread-entity-map?
   [thread-block]
-  (= "[[athens/comment-thread]]" (-> thread-block :block/properties (get ":entity/type") :block/string)))
+  (= TYPE-THREAD (-> thread-block :block/properties (get PROP-ENTITY-TYPE) :block/string)))
 
 
 (defn threads-from-properties
@@ -162,7 +204,7 @@
   each comment's author/timestamp, so reusing it there isn't a safe
   drop-in without separately extending that pull vector."
   [properties]
-  (let [container (get properties ":comment/threads")]
+  (let [container (get properties PROP-THREADS)]
     (cond
       (nil? container)              []
       (thread-entity-map? container) [container]
@@ -197,7 +239,7 @@
   already reflects every prior op in the same composite, not a single
   static snapshot."
   [db parent-block-uid]
-  (let [[existing-uid path-ops] (graph-ops/build-path db parent-block-uid [":comment/threads"])]
+  (let [[existing-uid path-ops] (graph-ops/build-path db parent-block-uid [PROP-THREADS])]
     (if (thread-entity? db existing-uid)
       (let [new-container-uid (common.utils/gen-block-uid)]
         [new-container-uid
@@ -207,7 +249,7 @@
                 (graph-ops/build-block-move-op db existing-uid
                   {:block/uid new-container-uid :relation :first})
                 (graph-ops/build-block-move-op db new-container-uid
-                  {:block/uid parent-block-uid :relation {:page/title ":comment/threads"}})])])
+                  {:block/uid parent-block-uid :relation {:page/title PROP-THREADS}})])])
       [existing-uid path-ops])))
 
 
@@ -219,8 +261,8 @@
                                                                 [#:block{:uid    comment-uid
                                                                          :string comment-string
                                                                          :properties
-                                                                         {":entity/type" #:block{:string "[[athens/comment]]"
-                                                                                                 :uid    (common.utils/gen-block-uid)}}}]
+                                                                         {PROP-ENTITY-TYPE #:block{:string TYPE-COMMENT
+                                                                                                   :uid    (common.utils/gen-block-uid)}}}]
                                                                 {:block/uid thread-uid
                                                                  :relation  :last})
                        (composite/make-consequence-op {:op/type :new-comment}))}))
@@ -234,16 +276,16 @@
                                                                         [#:block{:uid    thread-uid
                                                                                  :string thread-name
                                                                                  :properties
-                                                                                 {":entity/type"                       #:block{:string "[[athens/comment-thread]]"
-                                                                                                                               :uid    (common.utils/gen-block-uid)}
-                                                                                  "athens/comment-thread/members"      #:block{:string   ""
-                                                                                                                               :uid      members-prop-uid
-                                                                                                                               :children [#:block{:string (str "[[@" author "]]")
-                                                                                                                                                  :uid    (common.utils/gen-block-uid)}]}
-                                                                                  "athens/comment-thread/subscribers"  #:block{:string   ""
-                                                                                                                               :uid      subs-prop-uid
-                                                                                                                               :children [#:block{:string (str "[[@" author "]]")
-                                                                                                                                                  :uid    (common.utils/gen-block-uid)}]}}}]
+                                                                                 {PROP-ENTITY-TYPE #:block{:string TYPE-THREAD
+                                                                                                           :uid    (common.utils/gen-block-uid)}
+                                                                                  PROP-MEMBERS     #:block{:string   ""
+                                                                                                           :uid      members-prop-uid
+                                                                                                           :children [#:block{:string (str "[[@" author "]]")
+                                                                                                                              :uid    (common.utils/gen-block-uid)}]}
+                                                                                  PROP-SUBSCRIBERS #:block{:string   ""
+                                                                                                           :uid      subs-prop-uid
+                                                                                                           :children [#:block{:string (str "[[@" author "]]")
+                                                                                                                              :uid    (common.utils/gen-block-uid)}]}}}]
                                                                         {:block/uid block-uid
                                                                          :relation  :last})
                                (composite/make-consequence-op {:op/type :new-thread}))]
@@ -283,29 +325,101 @@
                                             :relation  :last}))
 
 
-#_(defn unsubscribe-from-thread
-    [db thread-uid userpage]
-    (->> (:block/children (get-thread-property db thread-uid "athens/comment-thread/subscribers"))
-         (filter #(= userpage (:block/string %)))
-         (:block/uid)
-         [:block/uid]
-         [:db/retractEntity]))
+(defn subscribed?
+  "Is userpage (\"[[@Name]]\") currently subscribed to this thread?
+  The subscribers property has been written on every comment since
+  multi-thread landed, but until now nothing ever read it back - being
+  @mentioned once subscribed you permanently, with no way out and no way
+  to even see that it had happened."
+  [db thread-uid userpage]
+  (boolean (seq (user-in-thread-as? db PROP-SUBSCRIBERS thread-uid userpage))))
+
+
+(defn unsubscribe-ops
+  "Ops removing userpage from this thread's subscribers, leaving members
+  alone - you stop being notified, without being erased from the record
+  of who took part.
+
+  Replaces a long-dead `#_`-commented version that could never have
+  worked: it threaded a seq into (:block/uid), which returns nil for a
+  sequence, then into two literal vectors, and produced a raw
+  `:db/retractEntity` datom rather than the atomic graph op every other
+  write in this namespace goes through."
+  [db thread-uid userpage]
+  (->> (user-in-thread-as? db PROP-SUBSCRIBERS thread-uid userpage)
+       (keep #(graph-ops/build-block-remove-op db (:block/uid %)))
+       vec))
 
 
 (defn add-user-as-member-or-subscriber?
   [db thread-uid userpage]
-  (let [user-member?       (user-in-thread-as? db "athens/comment-thread/members" thread-uid userpage)
-        user-subscriber?   (user-in-thread-as? db "athens/comment-thread/subscribers" thread-uid userpage)]
+  (let [user-member?       (user-in-thread-as? db PROP-MEMBERS thread-uid userpage)
+        user-subscriber?   (user-in-thread-as? db PROP-SUBSCRIBERS thread-uid userpage)]
     (cond-> []
-      (empty? user-member?)     (concat (add-new-member-or-subscriber-to-thread db thread-uid "athens/comment-thread/members" userpage))
-      (empty? user-subscriber?) (concat (add-new-member-or-subscriber-to-thread db thread-uid "athens/comment-thread/subscribers" userpage)))))
+      (empty? user-member?)     (concat (add-new-member-or-subscriber-to-thread db thread-uid PROP-MEMBERS userpage))
+      (empty? user-subscriber?) (concat (add-new-member-or-subscriber-to-thread db thread-uid PROP-SUBSCRIBERS userpage)))))
+
+
+;; Thread state
+;;
+;; One reader (thread->record) and one writer (set-thread-resolved! /
+;; unsubscribe!) for everything a thread carries beyond its comments -
+;; the same shape athens.views.notifications.core settled on, and for
+;; the same reason: the stringly-typed round-trip gets converted in
+;; exactly one place instead of being re-derived ad hoc per call site.
+
+
+(defn thread->record
+  "The one place a stored thread's block properties become a typed map.
+
+  Takes a thread block as returned by either discovery path -
+  get-comment-threads' DataScript read or threads-from-properties'
+  reactive pull - since both carry :block/properties for the thread
+  block itself."
+  [thread-block]
+  (let [props   (:block/properties thread-block)
+        strings (fn [k] (->> (get props k) :block/children (mapv :block/string)))]
+    {:uid         (:block/uid thread-block)
+     :resolved?   (->bool (-> props (get PROP-RESOLVED) :block/string))
+     :members     (strings PROP-MEMBERS)
+     :subscribers (strings PROP-SUBSCRIBERS)}))
+
+
+(defn thread-resolved?
+  "Plain twin of thread->record's :resolved? for imperative callers that
+  have a uid rather than an already-fetched thread block."
+  [db thread-uid]
+  (->bool (:block/string (get-thread-property db thread-uid PROP-RESOLVED))))
+
+
+(defn set-thread-resolved!
+  "The one writer of resolved state. Resolving is deliberately reversible
+  and non-destructive - the thread and every comment in it stay exactly
+  where they are. Before this existed, deleting the thread was the only
+  way to signal a discussion was finished, which destroyed the record of
+  it having happened."
+  [thread-uid resolved?]
+  (rf/dispatch [:graph/update-in [:block/uid thread-uid] [PROP-RESOLVED]
+                (fn [db prop-uid]
+                  [(graph-ops/build-block-save-op db prop-uid (bool->str resolved?))])]))
+
+
+(defn unsubscribe!
+  "Stop notifying userpage about this thread. See unsubscribe-ops."
+  [thread-uid userpage]
+  (let [ops (unsubscribe-ops @db/dsdb thread-uid userpage)]
+    (when (seq ops)
+      (rf/dispatch [:resolve-transact-forward
+                    (->> ops
+                         (composite/make-consequence-op {:op/type :comment/unsubscribe})
+                         common-events/build-atomic-event)]))))
 
 
 ;; Notifications
 
 (defn get-subscribers-for-notifying
   [db thread-uid author]
-  (->> (:block/children (get-thread-property db thread-uid "athens/comment-thread/subscribers"))
+  (->> (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))
        (filter #(not= (:block/string %) (str "[[@" author "]]")))
        (map #(:block/string %))))
 
