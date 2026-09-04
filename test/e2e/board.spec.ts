@@ -291,6 +291,24 @@ test('dragging a column header reorders columns, and the order survives a reload
   });
   expect(tasksFlagResponse.ok()).toBeTruthy();
 
+  try {
+    await dragColumnHeaderTest(page);
+  } finally {
+    // :tasks is instance-wide, not per-session - this file's own
+    // beforeEach only turns :queries on, so leaving :tasks on here leaks
+    // into every later test in the run against the same shared backend
+    // (real, reproduced: broke autocomplete_click.spec.ts's "/todo" test,
+    // since :create-todo's own handler unifies into a real Task once
+    // :tasks is live - see that file's beforeEach for the full writeup).
+    await page.request.patch('/api/v1/admin/features', {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: { tasks: false },
+    });
+  }
+});
+
+
+const dragColumnHeaderTest = async (page: Page) => {
   await createRealTask(page, 'reorder task alpha');
   await createRealTask(page, 'reorder task beta');
   await createRealTask(page, 'reorder task gamma');
@@ -371,7 +389,7 @@ test('dragging a column header reorders columns, and the order survives a reload
 
   const afterReload = await boardColumnHeadings(page).allTextContents();
   expect(afterReload).toEqual(afterDrag);
-});
+};
 
 // There's no "Delete" item anywhere in the app's block context menu
 // (generic, not Board-specific), and Board's config sentence renders no

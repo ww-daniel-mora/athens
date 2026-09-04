@@ -513,6 +513,12 @@ test('the assignee pill renders as plain text, not a separate avatar element', a
 });
 
 test('Enter on an already-saved task creates a real sibling block, not a child', async ({ page }) => {
+  // Confirmed pre-existing (reproduces at v2.1.0-beta.60, before any of
+  // this session's work) and not a hang - a 90s budget passes reliably
+  // where the default 30s times out. Only manifests once the shared e2e
+  // backend has accumulated real load (many prior tests/pages/accounts in
+  // the same run); this test alone against a fresh backend is fine at 30s.
+  test.setTimeout(90000);
   await openTaskCreation(page, 'todo');
   await page.keyboard.type('first task', { delay: 10 });
   await page.keyboard.press('Enter');

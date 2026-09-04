@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, csrfHeaders } from './utils';
 
 // Regression coverage for a real bug: clicking an autocomplete suggestion
 // (slash commands, [[page refs]], #hashtags, ::properties, ;;templates) did
@@ -12,6 +12,21 @@ import { waitForBoot, createPage, deleteCurrentPage } from './utils';
 
 test.beforeEach(async ({ page }) => {
   await waitForBoot(page);
+  // Explicit, not assumed: :tasks is instance-wide state shared across
+  // every spec file on this run's backend, not per-session. The slash
+  // command "/todo" clicked below is only the legacy-checkbox path when
+  // :tasks is off - with it on, :create-todo's own handler unifies into
+  // creating a real Task instead (see textarea_keydown.cljs's
+  // slash-options docstring on the Tasks-unification data model), which
+  // this test doesn't cover and isn't what it's asserting. Reproduced
+  // live: this test only broke once a *different* file (notifications.spec.ts)
+  // turned :tasks on and didn't reset it, proving the assumption was
+  // real but unenforced.
+  const response = await page.request.patch('/api/v1/admin/features', {
+    headers: csrfHeaders,
+    data: { tasks: false },
+  });
+  expect(response.ok()).toBeTruthy();
   await createPage(page, 'autocomplete-click-test');
 });
 

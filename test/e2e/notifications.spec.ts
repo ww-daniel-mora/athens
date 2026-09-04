@@ -85,9 +85,16 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   // so this just waits for that live update to land instead of forcing
   // a reload.
   await adminPage.waitForFunction((expected) => {
-    const w = window as unknown as { __ATHENS_BEHAVIOR__: { users: () => { 'display-name': string }[] } };
-    return w.__ATHENS_BEHAVIOR__.users().some((u) => u['display-name'] === expected);
-  }, displayName, { timeout: 10000 });
+    // Optional chaining, not a direct read - under full-suite load there's
+    // a real (if narrow) window where data-athens-ready is already true
+    // but window.__ATHENS_BEHAVIOR__ itself hasn't been set yet;
+    // waitForFunction treats a thrown error as fatal, not something it
+    // retries past, so a direct .users() call here intermittently failed
+    // the whole test instead of just polling again a tick later (same
+    // defensive shape as utils.ts's own waitForRemoteIdle).
+    const w = window as unknown as { __ATHENS_BEHAVIOR__?: { users?: () => { 'display-name': string }[] } };
+    return w.__ATHENS_BEHAVIOR__?.users?.()?.some((u) => u['display-name'] === expected) ?? false;
+  }, displayName, { timeout: 20000 });
 
   return { context, page, displayName };
 };
@@ -196,6 +203,16 @@ test('assigning a task notifies the assignee, and does not notify a re-assignmen
 
     await expect(bellBadge(secondPage)).toHaveText('1', { timeout: 15000 });
   } finally {
+    // tasks is instance-wide state, not per-session - this file's own
+    // beforeEach never turns it on, so leaving it on here would leak into
+    // every later test in the same run (real, reproduced: broke
+    // autocomplete_click.spec.ts's "/todo" test when it ran after this one
+    // against the same shared backend, because a second, real Task-
+    // creating slash option starts existing once the flag is live).
+    await page.request.patch('/api/v1/admin/features', {
+      headers: csrfHeaders,
+      data: { tasks: false },
+    });
     await secondContext.close();
   }
 });
