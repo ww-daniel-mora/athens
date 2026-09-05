@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, bootWithFeatures } from './utils';
 
 // BETA_COMPLETION_ROADMAP.md flagged Queries' one real blocker: no UI
 // entry point at all - a [[athens/query]] block could only be made by
@@ -12,11 +12,7 @@ test.beforeEach(async ({ page }) => {
   await waitForBoot(page);
   // Queries is an instance-wide flag (default off) - same admin API
   // pattern tasks.spec.ts/reactions.spec.ts already use.
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { queries: true },
-  });
-  expect(response.ok()).toBeTruthy();
+  await bootWithFeatures(page, { queries: true });
   await createPage(page, 'queries-e2e-' + Date.now());
 });
 

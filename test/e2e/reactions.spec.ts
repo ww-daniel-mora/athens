@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage } from './utils';
+import { saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, bootWithFeatures } from './utils';
 
 const rightClickFirstBullet = async (page: Page) => {
   await page.click('.block-body >> nth=0 >> [aria-label="Block anchor"]', {
@@ -14,11 +14,7 @@ test.beforeEach(async ({ page }) => {
   // the e2e account is always this instance's first account, i.e. its admin
   // (see utils.ts's waitForBoot/ensureLoggedIn), so it can enable the flag
   // directly via the same admin API the Settings UI itself calls.
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { reactions: true },
-  });
-  expect(response.ok()).toBeTruthy();
+  await bootWithFeatures(page, { reactions: true });
   await createPage(page, 'reactions-e2e');
 });
 

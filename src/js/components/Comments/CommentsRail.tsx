@@ -10,6 +10,11 @@ const railNode = () => document.querySelector('.comments-rail') as HTMLElement |
 const layoutRail = () => {
   const rail = railNode();
   if (!rail) return;
+  // Nothing to place. Worth checking before anything else: the observers
+  // below fire on every DOM mutation in the document, which includes
+  // every keystroke in every block, and most pages carry no threads at
+  // all.
+  if (rail.children.length === 0) return;
   const scroller = rail.closest('.main-content') as HTMLElement | null;
   if (!scroller) return;
 
@@ -59,6 +64,22 @@ const layoutRail = () => {
     });
 };
 
+// Coalesce to one layout per frame. The observers that drive this fire
+// per mutation - typing a single character produces several - and
+// layoutRail reads getBoundingClientRect, so running it per mutation
+// forces a synchronous reflow on every keystroke in the document.
+// Measured: this made keyboard-driven e2e flows roughly twice as slow
+// with comments enabled.
+let scheduled = false;
+const scheduleLayout = () => {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    layoutRail();
+  });
+};
+
 /**
  * The rail container: an empty, absolutely-positioned column in the
  * gutter that conversations are portalled into.
@@ -79,14 +100,14 @@ export const CommentsRailRoot = () => {
     // Anything that moves a block or resizes a card invalidates the
     // alignment: typing, expanding a block or a thread, resizing the
     // window or the sidebar, and cards arriving/leaving via portal.
-    const ro = new ResizeObserver(() => layoutRail());
+    const ro = new ResizeObserver(scheduleLayout);
     ro.observe(scroller);
     ro.observe(rail);
 
     // childList only, and deliberately NOT attributes: layoutRail writes
     // inline styles on these very nodes, so observing attributes here
     // would retrigger it on its own output forever.
-    const mo = new MutationObserver(() => layoutRail());
+    const mo = new MutationObserver(scheduleLayout);
     mo.observe(scroller, { childList: true, subtree: true, characterData: true });
 
     return () => { ro.disconnect(); mo.disconnect(); };
@@ -125,9 +146,9 @@ export const CommentsRailPortal = ({ anchorUid, children }) => {
     layoutRail();
     const card = cardRef.current;
     if (!card) return;
-    const ro = new ResizeObserver(() => layoutRail());
+    const ro = new ResizeObserver(scheduleLayout);
     ro.observe(card);
-    return () => { ro.disconnect(); layoutRail(); };
+    return () => { ro.disconnect(); scheduleLayout(); };
   }, [rail, children]);
 
   if (!rail) return null;

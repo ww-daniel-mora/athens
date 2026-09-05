@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import {saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, exactBlock} from "./utils";
+import {
+    saveLastBlockAndEnter, createPage, deleteCurrentPage, exactBlock, bootWithFeatures
+} from './utils';
 
 test('undo input test', async ({ page, browserName }) => {
     // athens.util/get-os picks Meta vs Ctrl from the browser's own UA
@@ -18,7 +20,11 @@ test('undo input test', async ({ page, browserName }) => {
     const redoShortcut = `${modifier}+Shift+Z`;
 
     // Setup.
-    await waitForBoot(page);
+    // Plain blocks only. Declared rather than inherited: instance features
+    // live in SecureStore's SQLite and outlive both the test and the backend
+    // process, so without this the suite runs against whatever the previously
+    // executed spec happened to leave switched on.
+    await bootWithFeatures(page);
     await createPage(page, 'undo input');
 
     // Make three blocks, but don't make a fourth.

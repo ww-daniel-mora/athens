@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, waitForRemoteIdle } from './utils';
+import { createPage, deleteCurrentPage, waitForRemoteIdle, bootWithFeatures } from './utils';
 
 // A second, generic query/board type alongside the task-specific /query
 // (athens.types.board.handlers/convert-block-to-board!) - built as its own
@@ -14,15 +14,18 @@ import { waitForBoot, createPage, deleteCurrentPage, waitForRemoteIdle } from '.
 // dynamic-discovery machinery actually work against real data" question.
 
 test.beforeEach(async ({ page }) => {
-  await waitForBoot(page);
-  // Board shares the :queries flag for now - single-user instance, no
-  // real audience to gate the experiment separately from the shipped
-  // /query feature (see convert-block-to-board!'s docstring).
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { queries: true },
-  });
-  expect(response.ok()).toBeTruthy();
+  // Board shares the :queries flag for now - single-user instance, no real
+  // audience to gate the experiment separately from the shipped /query
+  // feature (see convert-block-to-board!'s docstring). Everything else is
+  // explicitly off: this suite inherited whatever the previous spec left
+  // enabled, and :comments in particular took it from 1 failure to 6.
+  // :tasks as well as :queries - createRealTask below drives /todo, and
+  // with :tasks off that produces a legacy checkbox block rather than a
+  // real [[athens/task]] entity, which is exactly what board's
+  // entity-type discovery is looking for. This suite depended on tasks
+  // being switched on by some other spec until the dependency was stated
+  // here.
+  await bootWithFeatures(page, { queries: true, tasks: true });
   await createPage(page, 'board-e2e-' + Date.now());
 });
 
@@ -68,25 +71,21 @@ const createRealTask = async (page: Page, title: string) => {
   await page.keyboard.type(title, { delay: 10 });
   await page.keyboard.press('Enter');
 
-  const savedTitleInput = page.locator('textarea.block-input-textarea:focus');
+  // Wait for the saved surface specifically. "Edit status" and a focused
+  // title textarea both exist during creation too, and the creating and
+  // saved editors share a property uid - so acting on focus alone races
+  // the save. This used to press Enter up to five times to get past that;
+  // waiting for the right state means one press is enough.
+  const savedTitleInput = page.locator('main [data-task-state="saved"] textarea.block-input-textarea:focus');
   await savedTitleInput.waitFor();
   const savedTitleId = await savedTitleInput.getAttribute('id');
-  // This Enter press intermittently doesn't register a state change on
-  // the first try (confirmed live via repeated reruns - unrelated to
-  // Board's own code, since it reproduces with zero Board involvement).
-  // Retry a bounded number of times rather than depend on a single
-  // keypress landing.
-  let siblingReady = false;
-  for (let attempt = 0; attempt < 5 && !siblingReady; attempt++) {
-    await savedTitleInput.press('Enter');
-    siblingReady = await page.waitForFunction((oldId) => {
-      const active = document.activeElement as HTMLTextAreaElement | null;
-      return active?.classList.contains('block-input-textarea')
-        && active.id !== oldId
-        && active.value === '';
-    }, savedTitleId, { timeout: 5000 }).then(() => true).catch(() => false);
-  }
-  expect(siblingReady).toBe(true);
+  await savedTitleInput.press('Enter');
+  await page.waitForFunction((oldId) => {
+    const active = document.activeElement as HTMLTextAreaElement | null;
+    return active?.classList.contains('block-input-textarea')
+      && active.id !== oldId
+      && active.value === '';
+  }, savedTitleId);
   // Same reasoning as deleteCurrentPage's own use of this: don't let the
   // very next action (typing a slash command into the brand-new sibling)
   // race the task-save transaction this Enter just dispatched while it's
@@ -270,8 +269,8 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
 // client-side render state (athens.types.board.view/board-columns takes a
 // custom-order argument read back from a "athens/board/column-order"
 // property's own children). Proving this needs real, distinct :task/status
-// values, which needs the Taskbox status chip (not the legacy checkbox
-// view this suite's beforeEach otherwise gets by only enabling `queries`).
+// values, and so the Taskbox status chip rather than the legacy checkbox -
+// which is why this suite's beforeEach declares :tasks alongside :queries.
 const editStatusButtons = (page: Page) => page.locator('main').getByRole('button', { name: 'Edit status' });
 
 const setTaskStatus = async (page: Page, taskIndex: number, statusName: string) => {
@@ -285,26 +284,7 @@ const boardColumnHeadings = (page: Page) => page.locator('main .board-el').getBy
 
 test('dragging a column header reorders columns, and the order survives a reload', async ({ page }) => {
   test.setTimeout(90000);
-  const tasksFlagResponse = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { tasks: true },
-  });
-  expect(tasksFlagResponse.ok()).toBeTruthy();
-
-  try {
-    await dragColumnHeaderTest(page);
-  } finally {
-    // :tasks is instance-wide, not per-session - this file's own
-    // beforeEach only turns :queries on, so leaving :tasks on here leaks
-    // into every later test in the run against the same shared backend
-    // (real, reproduced: broke autocomplete_click.spec.ts's "/todo" test,
-    // since :create-todo's own handler unifies into a real Task once
-    // :tasks is live - see that file's beforeEach for the full writeup).
-    await page.request.patch('/api/v1/admin/features', {
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      data: { tasks: false },
-    });
-  }
+  await dragColumnHeaderTest(page);
 });
 
 

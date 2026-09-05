@@ -1,6 +1,8 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage } from "./utils";
+import {
+    saveLastBlockAndEnter, waitForBoot, createPage, deleteCurrentPage, bootWithFeatures
+} from './utils';
 
 
 const rightClickFirstBullet = async (page: Page) => {
@@ -47,7 +49,11 @@ test.describe("no blocks selected", () => {
   const copySelector = 'text="Copy block ref"';
 
   test.beforeEach(async ({ page }) => {
-    await waitForBoot(page);
+    // Plain blocks only. Declared rather than inherited: instance features
+    // live in SecureStore's SQLite and outlive both the test and the backend
+    // process, so without this the suite runs against whatever the previously
+    // executed spec happened to leave switched on.
+    await bootWithFeatures(page);
     await createPage(page, 'copy-refs-no-selection');
     await saveLastBlockAndEnter(page, "alice");
     await rightClickFirstBullet(page);

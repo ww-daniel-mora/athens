@@ -1,9 +1,8 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import {
-    indentLastBlock, saveLastBlock, saveLastBlockAndEnter, unindentLastBlock,
-    waitForBoot, createPage, deleteCurrentPage, exactBlock, focusBlockEditor
-} from "./utils";
+    indentLastBlock, saveLastBlock, saveLastBlockAndEnter, unindentLastBlock, createPage, deleteCurrentPage, exactBlock, focusBlockEditor, bootWithFeatures
+} from './utils';
 
 const testSetup = async (page:Page) => {
     await saveLastBlockAndEnter(page, "test block 1");
@@ -15,7 +14,11 @@ const testSetup = async (page:Page) => {
 };
 
 test('delete-merge-looses-children', async ({ page }) => {
-    await waitForBoot(page);
+    // Plain blocks only. Declared rather than inherited: instance features
+    // live in SecureStore's SQLite and outlive both the test and the backend
+    // process, so without this the suite runs against whatever the previously
+    // executed spec happened to leave switched on.
+    await bootWithFeatures(page);
     await createPage(page, 'test delete doesn\'t merge');
 
     await testSetup(page);

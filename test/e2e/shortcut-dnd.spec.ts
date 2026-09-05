@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, waitForBoot, waitForPageNavigation } from './utils';
+import { createPage, deleteCurrentPage, waitForPageNavigation, bootWithFeatures } from './utils';
 
 const waitForRemoteIdle = async (page) => {
   await page.waitForFunction(() => (window as any).__ATHENS_BEHAVIOR__?.synced?.());
@@ -10,25 +10,38 @@ const openPageMenu = async (page) => {
   await page.locator('h1.page-title').getByRole('button', { name: 'Page menu' }).click();
 };
 
+// A shortcut, specifically - not "any button with this page's name".
+// The page-title menu trigger carries the page name too, so while the
+// test is sitting on the page it just created, an unscoped by-name
+// lookup matches both it and the sidebar entry, and Playwright fails the
+// whole test on strict mode rather than picking one. aria-roledescription
+// is what actually distinguishes them: only the sortable shortcut has it.
+const shortcut = (page, title: string) =>
+  page.locator('[aria-roledescription="sortable"]').filter({ hasText: title });
+
 const addCurrentPageAsShortcut = async (page, title: string) => {
   await openPageMenu(page);
   await page.getByRole('menuitem', { name: 'Add Shortcut' }).click();
   await waitForRemoteIdle(page);
-  await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
+  await expect(shortcut(page, title)).toBeVisible();
 };
 
 test('sidebar shortcuts can be reordered and retain their order', async ({ page }) => {
   const firstTitle = 'dnd-shortcut-first';
   const secondTitle = 'dnd-shortcut-second';
 
-  await waitForBoot(page);
+  // No feature this suite needs, stated explicitly rather than inheriting
+  // whatever the previous spec left on - :comments in particular reserves
+  // a 320px rail gutter, which moves the very coordinates this drag test
+  // depends on.
+  await bootWithFeatures(page);
   await createPage(page, firstTitle);
   await addCurrentPageAsShortcut(page, firstTitle);
   await createPage(page, secondTitle);
   await addCurrentPageAsShortcut(page, secondTitle);
 
-  let first = page.getByRole('button', { name: firstTitle, exact: true });
-  let second = page.getByRole('button', { name: secondTitle, exact: true });
+  let first = shortcut(page, firstTitle);
+  let second = shortcut(page, secondTitle);
   const firstBox = await first.boundingBox();
   const secondBox = await second.boundingBox();
   expect(firstBox).not.toBeNull();
@@ -48,8 +61,8 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page 
 
   await page.reload();
   await page.waitForSelector('[data-athens-ready="true"]');
-  first = page.getByRole('button', { name: firstTitle, exact: true });
-  second = page.getByRole('button', { name: secondTitle, exact: true });
+  first = shortcut(page, firstTitle);
+  second = shortcut(page, secondTitle);
   await expect.poll(async () => {
     const persistedFirst = await first.boundingBox();
     const persistedSecond = await second.boundingBox();

@@ -1,11 +1,17 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot } from "./utils";
+import {
+    deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot, bootWithFeatures
+} from './utils';
 
 
 test('athena create new page then enter', async ({ page }) => {
   const title = 'create-enter';
-  await waitForBoot(page);
+  // Plain blocks only. Declared rather than inherited: instance features
+  // live in SecureStore's SQLite and outlive both the test and the backend
+  // process, so without this the suite runs against whatever the previously
+  // executed spec happened to leave switched on.
+  await bootWithFeatures(page);
   await inputInAthena(page, title);
 
   // Press Enter

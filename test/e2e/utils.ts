@@ -157,6 +157,52 @@ export const waitForBoot = async (page: Page) => {
     await page.waitForSelector('[data-athens-ready="true"]');
 }
 
+// Every instance feature, so a spec states the whole world it wants
+// rather than patching one flag and inheriting the rest.
+//
+// Instance features live in SecureStore's SQLite, which outlives the
+// test, the run, AND the backend process - so a partial patch leaves a
+// spec running against whatever the last spec (or the last run, hours
+// ago) happened to leave switched on. That coupling was real and
+// measurable: board.spec.ts goes from 1 failure to 6 purely on :comments
+// being left enabled by whatever ran before it.
+const ALL_FEATURES_OFF = {
+    tasks: false,
+    queries: false,
+    reactions: false,
+    notifications: false,
+    properties: false,
+    'cover-photo': false,
+    comments: false,
+};
+
+export const setFeatures = async (page: Page, overrides: Record<string, boolean> = {}) => {
+    const response = await page.request.patch('/api/v1/admin/features', {
+        headers: csrfHeaders,
+        data: { ...ALL_FEATURES_OFF, ...overrides },
+    });
+    if (!response.ok()) {
+        throw new Error(`setting instance features failed: ${response.status()}`);
+    }
+};
+
+/**
+ * Boot with an explicitly declared set of instance features.
+ *
+ * Boots twice on purpose. Instance features reach the client exactly
+ * once, on /auth/session at boot (athens.events.auth's
+ * :auth/session-checked); an out-of-band admin PATCH does not push to a
+ * running client, and createPage is an in-app navigation rather than a
+ * reload. Every suite that booted first and patched second was therefore
+ * reading a value written strictly after the read, and only worked
+ * because the flag it wanted happened to be left on by an earlier run.
+ */
+export const bootWithFeatures = async (page: Page, overrides: Record<string, boolean> = {}) => {
+    await waitForBoot(page);
+    await setFeatures(page, overrides);
+    await waitForBoot(page);
+};
+
 export const menuButtonLocator = '[aria-label="Show navigation"]';
 export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
 // NOTE: the `.page-header` ancestor class was removed from the page-title

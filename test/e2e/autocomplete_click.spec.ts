@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, csrfHeaders } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, bootWithFeatures } from './utils';
 
 // Regression coverage for a real bug: clicking an autocomplete suggestion
 // (slash commands, [[page refs]], #hashtags, ::properties, ;;templates) did
@@ -22,11 +22,7 @@ test.beforeEach(async ({ page }) => {
   // live: this test only broke once a *different* file (notifications.spec.ts)
   // turned :tasks on and didn't reset it, proving the assumption was
   // real but unenforced.
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: csrfHeaders,
-    data: { tasks: false },
-  });
-  expect(response.ok()).toBeTruthy();
+  await bootWithFeatures(page);
   await createPage(page, 'autocomplete-click-test');
 });
 

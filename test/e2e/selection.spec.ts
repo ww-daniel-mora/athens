@@ -1,10 +1,20 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { indentLastBlock, saveLastBlockAndEnter, unindentLastBlock, waitForBoot, createPage } from "./utils";
+import {
+    indentLastBlock, saveLastBlockAndEnter, unindentLastBlock, createPage, bootWithFeatures
+} from './utils';
 
 const testSetup = async (page:Page) => {
 
-    await waitForBoot(page);
+    // Plain blocks only. Declared rather than inherited: instance features
+
+    // live in SecureStore's SQLite and outlive both the test and the backend
+
+    // process, so without this the suite runs against whatever the previously
+
+    // executed spec happened to leave switched on.
+
+    await bootWithFeatures(page);
     await createPage(page, 'selection test');
     await saveLastBlockAndEnter(page, "first");
     await page.waitForTimeout(1000);

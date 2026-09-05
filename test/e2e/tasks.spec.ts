@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageNavigation, pageTitleLocator, saveLastBlockAndEnter } from './utils';
+import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageNavigation, pageTitleLocator, saveLastBlockAndEnter, bootWithFeatures, setFeatures } from './utils';
 
 // BETA_COMPLETION_ROADMAP.md's Tasks entry was marked "Graduated" once
 // already; live use immediately surfaced a UX rebuild, and it now
@@ -12,17 +12,12 @@ import { waitForBoot, createPage, deleteCurrentPage, inputInAthena, waitForPageN
 // but nothing before this exercised the real interaction.
 
 test.beforeEach(async ({ page }) => {
-  await waitForBoot(page);
-  // Tasks is an instance-wide flag (default off, see instance_features.sql) -
-  // the e2e account is always this instance's first account, i.e. its admin
-  // (see utils.ts's waitForBoot/ensureLoggedIn), so it can enable the flag
-  // directly via the same admin API the Settings UI itself calls (same
-  // pattern as reactions.spec.ts).
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { tasks: true },
-  });
-  expect(response.ok()).toBeTruthy();
+  // Tasks is an instance-wide flag (default off, see instance_features.sql).
+  // The e2e account is this instance's first account, i.e. its admin, so it
+  // can set flags through the same admin API the Settings UI calls. Every
+  // other flag is declared off rather than inherited from whichever spec
+  // happened to run before this one.
+  await bootWithFeatures(page, { tasks: true });
   await createPage(page, 'tasks-e2e-' + Date.now());
 });
 
@@ -513,20 +508,20 @@ test('the assignee pill renders as plain text, not a separate avatar element', a
 });
 
 test('Enter on an already-saved task creates a real sibling block, not a child', async ({ page }) => {
-  // Confirmed pre-existing (reproduces at v2.1.0-beta.60, before any of
-  // this session's work) and not a hang - a 90s budget passes reliably
-  // where the default 30s times out. Only manifests once the shared e2e
-  // backend has accumulated real load (many prior tests/pages/accounts in
-  // the same run); this test alone against a fresh backend is fine at 30s.
-  test.setTimeout(90000);
   await openTaskCreation(page, 'todo');
   await page.keyboard.type('first task', { delay: 10 });
   await page.keyboard.press('Enter');
-  await expect(taskStatusButton(page)).toBeVisible();
 
-  // The saved task claims pending focus from its mount lifecycle, so a
-  // second Enter has a real title textarea to act on without a click.
-  const titleInput = page.locator('textarea.block-input-textarea:focus');
+  // Wait for the SAVED surface, not merely for a status button and a
+  // focused textarea. "Edit status" renders during creation as well as
+  // after it, and the creating and saved editors share a property uid, so
+  // focus plus value cannot distinguish them (the same reasoning
+  // focusedTitleHasValue above already spells out). Without this the
+  // second Enter could land on the creation surface a beat before it
+  // unmounted, which is the whole reason this test looked intermittent -
+  // it was racing the save, not running out of time. board.spec.ts works
+  // around the identical race by pressing Enter up to five times.
+  const titleInput = page.locator('main [data-task-state="saved"] textarea.block-input-textarea:focus');
   await titleInput.waitFor();
   await titleInput.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
   const previousId = await titleInput.getAttribute('id');
@@ -550,10 +545,12 @@ test('Backspace on an empty saved task title deletes the whole task', async ({ p
   await openTaskCreation(page, 'todo');
   await page.keyboard.type('temporary', { delay: 10 });
   await page.keyboard.press('Enter');
-  await expect(taskStatusButton(page)).toBeVisible();
 
-  // Already refocused post-submission (see the previous test's comment).
-  const titleInput = page.locator('textarea.block-input-textarea:focus');
+  // Scoped to the saved surface for the same reason as the test above:
+  // "Edit status" and a focused title both exist during creation too, so
+  // waiting on them alone races the save and the Backspace can land on
+  // the creating editor moments before it unmounts.
+  const titleInput = page.locator('main [data-task-state="saved"] textarea.block-input-textarea:focus');
   await titleInput.waitFor();
   // Exercise the native editing sequence a user actually performs. `fill('')`
   // synthesizes a framework input event with browser-specific focus/selection
@@ -781,11 +778,7 @@ test('turning the tasks flag off shows the legacy checkbox for a real task, not 
     await page.locator('[data-part="backdrop"]').waitFor({ state: 'hidden' }).catch(() => {});
   };
 
-  const offResponse = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { tasks: false },
-  });
-  expect(offResponse.ok()).toBeTruthy();
+  await setFeatures(page, { tasks: false });
   await reopenPage();
 
   // The rich task surface is gone entirely (no more "Edit status" menu
@@ -812,11 +805,7 @@ test('turning the tasks flag off shows the legacy checkbox for a real task, not 
   await page.locator('main [data-part="control"]').first().click();
   await expect(legacyCheckbox).toBeChecked();
 
-  const onResponse = await page.request.patch('/api/v1/admin/features', {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    data: { tasks: true },
-  });
-  expect(onResponse.ok()).toBeTruthy();
+  await setFeatures(page, { tasks: true });
   await reopenPage();
 
   await expect(page.locator('main').getByRole('button', { name: /current status Done/ })).toBeVisible();

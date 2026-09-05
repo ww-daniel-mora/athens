@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, menuButtonLocator } from './utils';
+import {
+    menuButtonLocator, bootWithFeatures
+} from './utils';
 
 // :left-sidebar/toggle and :left-sidebar/open (src/cljs/athens/views/left_sidebar/)
 // had zero test coverage before this - confirmed via grep across test/ for any
@@ -16,7 +18,11 @@ import { waitForBoot, menuButtonLocator } from './utils';
 const sidebarSearchButton = 'button:has-text("Find or Create a Page")';
 
 test('left sidebar toggles open and closed', async ({ page }) => {
-  await waitForBoot(page);
+  // Plain blocks only. Declared rather than inherited: instance features
+  // live in SecureStore's SQLite and outlive both the test and the backend
+  // process, so without this the suite runs against whatever the previously
+  // executed spec happened to leave switched on.
+  await bootWithFeatures(page);
 
   const initiallyOpen = await page.locator(sidebarSearchButton).isVisible();
 

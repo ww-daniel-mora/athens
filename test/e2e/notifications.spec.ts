@@ -1,8 +1,7 @@
 import { expect, Page, BrowserContext } from '@playwright/test';
 import { test } from './web-test';
 import {
-  waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage,
-  saveLastBlock, csrfHeaders,
+  waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage, saveLastBlock, csrfHeaders, bootWithFeatures, setFeatures,
 } from './utils';
 
 // Phase 1 (athens.notifications.registry, build-notification-ops,
@@ -18,12 +17,10 @@ import {
 // something added to utils.ts.
 
 test.beforeEach(async ({ page }) => {
-  await waitForBoot(page);
-  const response = await page.request.patch('/api/v1/admin/features', {
-    headers: csrfHeaders,
-    data: { notifications: true },
-  });
-  expect(response.ok()).toBeTruthy();
+  // Declared in full rather than patched: instance features outlive the
+  // test and the backend process, so a partial patch runs this suite
+  // against whatever the previous spec left switched on.
+  await bootWithFeatures(page, { notifications: true });
 });
 
 test.afterEach(async ({ page }) => {
@@ -182,11 +179,9 @@ test('assigning a task notifies the assignee, and does not notify a re-assignmen
   const { context: secondContext, page: secondPage, displayName } = await createSecondAccount(page, browser);
 
   try {
-    const featuresRes = await page.request.patch('/api/v1/admin/features', {
-      headers: csrfHeaders,
-      data: { tasks: true },
-    });
-    expect(featuresRes.ok()).toBeTruthy();
+    await setFeatures(page, { notifications: true, tasks: true });
+    await page.reload();
+    await page.waitForSelector('[data-athens-ready="true"]');
 
     await createPage(page, 'notifications-task-e2e-' + Date.now());
     await page.locator('.block-input-textarea').last().click();
@@ -203,16 +198,6 @@ test('assigning a task notifies the assignee, and does not notify a re-assignmen
 
     await expect(bellBadge(secondPage)).toHaveText('1', { timeout: 15000 });
   } finally {
-    // tasks is instance-wide state, not per-session - this file's own
-    // beforeEach never turns it on, so leaving it on here would leak into
-    // every later test in the same run (real, reproduced: broke
-    // autocomplete_click.spec.ts's "/todo" test when it ran after this one
-    // against the same shared backend, because a second, real Task-
-    // creating slash option starts existing once the flag is live).
-    await page.request.patch('/api/v1/admin/features', {
-      headers: csrfHeaders,
-      data: { tasks: false },
-    });
     await secondContext.close();
   }
 });
