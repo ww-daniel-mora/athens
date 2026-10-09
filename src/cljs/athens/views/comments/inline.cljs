@@ -154,7 +154,7 @@
                          :as       "span"
                          :ml 2
                          :mb "auto"
-                         :color    "foreground.tertiary"}
+                         :color    "foreground.secondary"}
                 "(edited)"])]
             (let [block-o           {:block/uid      uid
                                      :block/string   string
@@ -285,7 +285,7 @@
      ;; spacing and ring chrome to separate members it does not have.
      [:> SimpleAvatar {:size "xs" :name (:author last-comment)}]
      [:> Text (str num-comments " comment" (when (not= num-comments 1) "s"))]
-     [:> Text {:color "foreground.tertiary"}
+     [:> Text {:color "foreground.secondary"}
       (timeAgo (:time last-comment))]]
     ;; Collapsed threads used to be indistinguishable from each other -
     ;; same avatar, same count, same timestamp. last-comment's :string was
@@ -298,7 +298,7 @@
     ;; as the real thing, directly below it, word for word.
     (when (and @hide? last-comment)
       [:> Text {:fontSize   "xs"
-                :color      "foreground.tertiary"
+                :color      "foreground.secondary"
                 :lineClamp  1
                 :maxWidth   "100%"
                 :textAlign  "left"}
@@ -529,7 +529,7 @@
   [:> Button {:size     "xs"
               :variant  "ghost"
               :justifyContent "flex-start"
-              :color    "foreground.tertiary"
+              :color    "foreground.secondary"
               :my 1
               :minHeight 6
               ;; Deliberately borderless. This used to carry a collapsed
@@ -610,7 +610,7 @@
          [:> Button {:size "xs"
                      :variant "ghost"
                      :justifyContent "flex-start"
-                     :color "foreground.tertiary"
+                     :color "foreground.secondary"
                      :minHeight 6
                      :onClick #(swap! show-resolved? not)}
           (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])

@@ -59,31 +59,31 @@ const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
 const STATUS = {
   "To Do": {
     icon: <SquareIcon />,
-    color: "blue.500",
+    color: "info",
     text: "To Do",
     isDone: false,
   },
   "Doing": {
     icon: <ArrowRightVariableIcon />,
-    color: "yellow.500",
+    color: "warning",
     text: "Doing",
     isDone: false,
   },
   "Blocked": {
     icon: <PauseVariableIcon />,
-    color: "red.500",
+    color: "error",
     text: "Blocked",
     isDone: false,
   },
   "Done": {
     icon: <CheckmarkVariableIcon />,
-    color: "green.500",
+    color: "success",
     text: "Done",
     isDone: true,
   },
   "Cancelled": {
     icon: <XmarkVariableIcon />,
-    color: "gray.500",
+    color: "foreground.secondary",
     text: "Cancelled",
     isDone: true,
   },
@@ -94,7 +94,7 @@ const STATUS = {
 // unrecognized status renders instead of throwing on STATUS[status].icon etc.
 const DEFAULT_STATUS = {
   icon: <SquareIcon />,
-  color: "gray.500",
+  color: "foreground.secondary",
   text: "",
   isDone: false,
 }

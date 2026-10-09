@@ -327,7 +327,7 @@
   [:> Badge {:size        "sm"
              :variant     (if empty? "outline" "subtle")
              :borderStyle (when empty? "dashed")
-             :color       (when empty? "foreground.tertiary")
+             :color       (when empty? "foreground.secondary")
              :whiteSpace  "nowrap"
              :cursor      (when on-click "pointer")
              :onClick     on-click}

@@ -120,13 +120,16 @@ export const semanticTokensV2Shape = {
       default: '#fff',
       _dark: '#fff'
     },
+    // Distinct hues that read as text (>= 4.5:1) on every background step
+    // in both themes: warning was a copy of error, and success's dark value
+    // was the brand blue.
     warning: {
-      default: '#D20000',
-      _dark: '#DE3C21'
+      default: '#9A5B00',
+      _dark: '#F5B73D'
     },
     success: {
-      default: '#4CBB17',
-      _dark: '#498eda'
+      default: '#1A7F37',
+      _dark: '#4CBB17'
     },
 
     // Notifications
@@ -152,8 +155,10 @@ export const semanticTokensV2Shape = {
       default: '#000',
       _dark: '#000'
     },
+    // Slightly deeper than `brand` in light mode: #0071DB is 4.43:1 on
+    // background.floor, just under the 4.5:1 text threshold.
     link: {
-      default: '#0071DB',
+      default: '#006CD1',
       _dark: '#498eda'
     },
     linkContrast: {

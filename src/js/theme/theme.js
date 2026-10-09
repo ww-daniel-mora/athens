@@ -165,6 +165,9 @@ const recipes = {
         },
         outline: {
           bg: 'transparent',
+          // Chakra's own outline text color resolves to a near-black in dark
+          // mode (1.06:1 on background.upper); take it from the semantic tokens.
+          color: 'foreground.primary',
           borderWidth: '1px',
           borderStyle: 'solid',
           borderColor: 'interaction.surface.hover',
@@ -193,9 +196,25 @@ const recipes = {
         colorPalette: 'subtle',
         css: {
           color: 'foreground.secondary',
+          // The pressed/active fill is darker than the idle one, so the
+          // secondary text color drops under 4:1 on it (3.97:1 in dark).
+          _active: {
+            color: 'foreground.primary',
+          },
         },
       },
     ],
+  }),
+  // Chakra's Link sets its own colorPalette color, which hides the color an
+  // ancestor (e.g. the sidebar footer) chose and is near-black in dark mode.
+  // Links that want the link color say so (parse_renderer sets its own).
+  link: defineRecipe({
+    variants: {
+      variant: {
+        plain: { color: 'inherit' },
+        underline: { color: 'inherit' },
+      },
+    },
   }),
   separator: defineRecipe({
     base: {

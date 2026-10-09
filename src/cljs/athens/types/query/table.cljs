@@ -128,7 +128,7 @@
                        [:> Text {:as "span"
                                  :color (if is-root "foreground.secondary" "foreground.primary")} title]
                        (when (seq children)
-                         [:> HStack {:gap 0 :color "foreground.tertiary"}
+                         [:> HStack {:gap 0 :color "foreground.secondary"}
                           [:> GraphChildIcon]
                           [:> Text {:as "span"} (count children)]])])}]]
           [:> ModalInputTrigger
