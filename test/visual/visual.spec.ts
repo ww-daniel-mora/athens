@@ -213,6 +213,26 @@ test.describe('Welcome page', () => {
       ],
     });
   });
+
+  // The dark twin exists because the left sidebar's search button and the
+  // footer "Athens" link rendered near-black on near-black here (1.06:1) while
+  // every light-mode check passed: a theme recipe left a color to Chakra's
+  // default, which only resolves badly in dark. Compile, lint, and the light
+  // snapshot all stayed green.
+  test('renders sidebar, breadcrumbs, and references legibly (dark)', async ({ page }) => {
+    await waitForBoot(page);
+    await toggleTheme(page);
+    await page.click('text=Welcome');
+    await page.getByText(/^Linked References/).waitFor();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveScreenshot('welcome-page-dark.png', {
+      fullPage: true,
+      mask: [
+        ...dynamicContentMask(page),
+        page.locator('.inline-presence'),
+      ],
+    });
+  });
 });
 
 test.describe('Settings', () => {
@@ -224,6 +244,17 @@ test.describe('Settings', () => {
     await settingsDialog.waitFor();
     await page.waitForTimeout(500);
     await expect(settingsDialog).toHaveScreenshot('settings-dialog-light.png');
+  });
+
+  test('dialog renders correctly (dark)', async ({ page }) => {
+    await waitForBoot(page);
+    await toggleTheme(page);
+    const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
+    await sidebarFooter.getByRole('button').nth(1).click();
+    const settingsDialog = page.getByRole('dialog');
+    await settingsDialog.waitFor();
+    await page.waitForTimeout(500);
+    await expect(settingsDialog).toHaveScreenshot('settings-dialog-dark.png');
   });
 });
 

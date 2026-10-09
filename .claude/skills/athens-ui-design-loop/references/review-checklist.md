@@ -42,5 +42,6 @@
 - Mobile-device Playwright pass (`playwright.mobile.config.ts`) for any
   surface with new or changed interaction, not only new layout
 - Visual snapshot where layout is material
-- Accessibility assertions for changed controls
+- Accessibility assertions for changed controls, plus `test/e2e/a11y.spec.ts` (axe-core, light and dark) for shared chrome
+- Dark-theme visual snapshot of any changed surface
 - Isolated-backend boot check

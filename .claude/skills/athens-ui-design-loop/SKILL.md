@@ -75,7 +75,7 @@ For browser-reachable work, run in this order:
 4. `scripts/isolated-backend.sh start`.
 5. `scripts/playwright-boot-check.mjs http://localhost:3013 3`.
 6. Targeted Playwright interaction tests, then cross-browser coverage for changed interactions, and a mobile-device pass (`playwright.mobile.config.ts`) for any surface with new or changed interaction, not pure layout.
-7. Ladle build, visual snapshots, accessibility assertions, narrow viewport, dark theme, and reduced motion.
+7. Ladle build, visual snapshots (light **and dark**), accessibility assertions, narrow viewport, dark theme, and reduced motion. Run `test/e2e/a11y.spec.ts` (axe-core over every top-level surface, both themes) for any change to shared chrome, theme recipes, or tokens; a recipe gap that only shows in dark mode compiles cleanly and looks fine in light.
 8. `scripts/isolated-backend.sh stop`.
 
 Assert observable state rather than sleeping. A single timeout on this machine is suspect; reproduce it alone before classifying it. Compile success is never browser-runtime proof.
