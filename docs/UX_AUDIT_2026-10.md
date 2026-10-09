@@ -23,6 +23,30 @@ interactive buttons have no hierarchy.
 
 ---
 
+## Status (updated after Phases 0-2)
+
+Fixed in `4e7c52ab`, `4244f66d`, `a6d1151a`: B1, B3, B4, and B2 with one
+deviation. `test/e2e/a11y.spec.ts` (axe, light and dark, five surfaces)
+passes 10/10.
+
+- **B2 deviated from the plan.** A distinct `foreground.muted` tier cannot
+  exist at AA: secondary is already 5.0:1 on the floor and 4.5:1 needs about
+  54% alpha. Text that used `tertiary` now uses `secondary`; `tertiary` stays
+  for non-text. Hierarchy for that text comes from size and weight.
+- **document-title** was a real bug, not a missing feature: the router set
+  titles, and the notification badge overwrote them with a title captured
+  once at load, when `index.html` had none.
+- **The visual suite was already stale.** The Settings snapshot predates the
+  September Settings redesign, and the Graph and task-row specs fail on their
+  own locators, all before this work. Only the two new dark snapshots were
+  generated; the stale light ones were left alone so the drift stays visible.
+- Still open: S1-S9 (Phases 3-4) and everything under Notes.
+- Full e2e on a long-lived backend showed state-pollution failures
+  (accumulated `@E2E Second` pages) that pass on a fresh backend; the
+  comments, undo and autocomplete specs passed 17/17 fresh.
+
+---
+
 ## Blockers
 
 ### B1. Dark mode: sidebar search button and "Athens" wordmark are invisible
