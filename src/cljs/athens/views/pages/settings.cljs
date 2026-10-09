@@ -82,7 +82,7 @@
             :_notLast {:borderBottom "1px solid" :borderColor "separator.divider"}}
    [:> Box
     [:> Heading {:size "sm" :mb 1} title]
-    (when glance [:> Text {:fontSize "sm" :color "foreground.tertiary"} glance])]
+    (when glance [:> Text {:fontSize "sm" :color "foreground.secondary"} glance])]
    (into [:> Flex {:direction "column" :gap "0.9rem" :minWidth 0}]
          (concat children
                  (when help
@@ -226,11 +226,11 @@
        [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
         [:> Box
          [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.tertiary" :fontWeight "600"} "Version"]
+                   :color "foreground.secondary" :fontWeight "600"} "Version"]
          [:> Text {:fontSize "sm" :fontFamily "mono"} version]]
         [:> Box
          [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.tertiary" :fontWeight "600"} "Assets storage"]
+                   :color "foreground.secondary" :fontWeight "600"} "Assets storage"]
          [:> Text {:fontSize "sm" :fontFamily "mono"}
           (str (name (or assets-backend "disk")) " · "
                (quot (or upload-limit-bytes 0) (* 1024 1024)) " MB limit")]]]
@@ -247,10 +247,11 @@
   [color]
   [:> PopoverRoot {:positioning {:placement "bottom-start"}}
    [:> PopoverTrigger {:asChild true}
-    [:> Box {:width "1.5rem" :height "1.5rem" :borderRadius "0.4rem"
+    [:> Box {:as "button" :type "button"
+             :width "1.5rem" :height "1.5rem" :borderRadius "0.4rem"
              :border "1px solid" :borderColor "separator.divider"
              :bg color :cursor "pointer" :flexShrink 0
-             :title "Presence color"}]]
+             :aria-label "Presence color"}]]
    [:> PopoverPositioner
     [:> PopoverContent {:width "auto"}
      [:> PopoverBody
@@ -274,21 +275,22 @@
        [:> Flex {:align "center" :gap "0.9rem"}
         [:> SimpleAvatar {:name (:user/display-name @user) :bg @color}]
         [:> Input {:width "12rem"
+                   :aria-label "Display name"
                    :value (or @display-name "")
                    :onChange #(reset! display-name (.. % -target -value))}]
         [color-picker-comp @color]]
        [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
         [:> Box
          [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.tertiary" :fontWeight "600"} "Email"]
+                   :color "foreground.secondary" :fontWeight "600"} "Email"]
          [:> Text {:fontSize "sm"} (:user/email @user)]]
         [:> Box
          [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.tertiary" :fontWeight "600"} "Role"]
+                   :color "foreground.secondary" :fontWeight "600"} "Role"]
          [:> Text {:fontSize "sm"} (name (or (:user/role @user) :member))]]
         [:> Box
          [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.tertiary" :fontWeight "600"} "Signed in with"]
+                   :color "foreground.secondary" :fontWeight "600"} "Signed in with"]
          [:> Text {:fontSize "sm"} (case (:user/auth-method @user)
                                      :oidc "Single sign-on"
                                      "Password")]]]
@@ -306,7 +308,8 @@
       (let [smtp-enabled? @(subscribe [:auth/smtp-enabled?])]
         [:> Flex {:gap 2 :align "center" :wrap "wrap"}
          [:> NativeSelectRoot {:width "8rem"}
-          [:> NativeSelectField {:value @kind
+          [:> NativeSelectField {:aria-label "Invitation type"
+                                 :value @kind
                                  :onChange #(reset! kind (.. % -target -value))}
            [:option {:value "link"} "link"]
            (when smtp-enabled?
@@ -318,7 +321,8 @@
                       :value       @email
                       :onChange    #(reset! email (.. % -target -value))}])
          [:> NativeSelectRoot {:width "8rem"}
-          [:> NativeSelectField {:value @role
+          [:> NativeSelectField {:aria-label "Role for the invitation"
+                                 :value @role
                                  :onChange #(reset! role (.. % -target -value))}
            [:option {:value "member"} "member"]
            [:option {:value "admin"} "admin"]]]
@@ -337,7 +341,8 @@
      (or display-name email) (when self? " (you)")]
     [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
     [:> NativeSelectRoot {:width "8rem" :flexShrink 0}
-     [:> NativeSelectField {:value (name role)
+     [:> NativeSelectField {:aria-label (str "Role for " (or display-name email))
+                            :value (name role)
                             :disabled (or self? (not= status :active))
                             :onChange #(dispatch [:auth/update-role! uid (.. % -target -value)])}
       [:option {:value "member"} "member"]

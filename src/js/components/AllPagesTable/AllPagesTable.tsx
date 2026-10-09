@@ -264,6 +264,9 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         }}
       >
         <List
+          // react-window gives its root role="list", which is not a valid child
+          // of this rowgroup and orphans the role="row" rows below it.
+          role="presentation"
           rowComponent={Row}
           rowCount={rows.length}
           rowHeight={52}

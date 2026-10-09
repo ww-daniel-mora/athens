@@ -288,7 +288,8 @@
                                                (dispatch [:athena/toggle])))}
        [:> (.-Backdrop Dialog)]
        [:> (.-Positioner Dialog)
-        [:> (.-Content Dialog) {:maxHeight "60vh"
+        [:> (.-Content Dialog) {:aria-label "Find or create a page"
+                                :maxHeight "60vh"
                                 :display "flex"
                                 :outline "none"
                                 :width "45rem"
@@ -322,7 +323,8 @@
           :on-change   (fn [e] (search-handler (.. e -target -value)))
           :on-key-down (fn [e] (key-down-handler e state))}]
         (when (:query @state)
-          [:> IconButton {:background "none"
+          [:> IconButton {:aria-label "Clear search"
+                          :background "none"
                           :color "foreground.secondary"
                           :position "absolute"
                           :transition "opacity 0.1s ease, background 0.1s ease"

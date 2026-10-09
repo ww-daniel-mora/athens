@@ -42,7 +42,7 @@
      [:> Flex {:flexDirection "column" :gap 6 :alignItems "stretch" :height "100%"}
 
       [:> VStack {:gap 0.5
-                  :role "nav"
+                  :role "navigation"
                   :alignSelf "stretch"
                   :as ButtonGroup
                   :size "sm"
@@ -96,8 +96,10 @@
         [:> ButtonGroup {:size "xs"
                          :variant "ghost"
                          :colorPalette "subtle"}
-         [:> IconButton {:onClick on-theme}
+         [:> IconButton {:onClick on-theme
+                         :aria-label "Toggle dark theme"}
           [:> ContrastIcon]]
 
-         [:> IconButton {:onClick on-settings}
+         [:> IconButton {:onClick on-settings
+                         :aria-label "Settings"}
           [:> SettingsIcon]]]]]]]))

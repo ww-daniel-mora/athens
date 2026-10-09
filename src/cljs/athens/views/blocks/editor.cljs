@@ -339,7 +339,7 @@
                       :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
                       :style          style
                       :auto-focus     auto-focus?
-                      :aria-label     aria-label
+                      :aria-label     (or aria-label "Block content")
                       :id             (str "editable-uid-" uid)
                       :on-focus       (fn [e]
                                         ;; Native focus is the ownership

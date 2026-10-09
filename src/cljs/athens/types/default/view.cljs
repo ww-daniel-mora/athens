@@ -221,7 +221,8 @@
            {:block-embed? true}]
           (when-not @(rf/subscribe [:editing/is-editing block-uid])
             [:> ButtonGroup {:height "2em" :size "xs" :flex "0 0 auto" :zIndex "5" :alignItems "center"}
-             [:> IconButton {:on-click (fn [e]
+             [:> IconButton {:aria-label "Edit block"
+                             :on-click (fn [e]
                                          (.. e stopPropagation)
                                          (rf/dispatch [:editing/uid transcluding-block-uid]))}
               [:> PencilIcon]]])]]))))

@@ -116,6 +116,7 @@ export const CommentsRailRoot = () => {
   return (
     <Box
       className="comments-rail"
+      role="complementary"
       aria-label="Comments"
       position="absolute"
       top={0}

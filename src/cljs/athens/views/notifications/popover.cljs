@@ -98,22 +98,26 @@
 
         [:> PopoverRoot {:closeOnInteractOutside false
                          :size "lg"}
-         [:> PopoverTrigger {:asChild true}
-          [:> Box {:position "relative"}
-           [:> IconButton {"aria-label"   "Notifications"
+         [:> Box {:position "relative"}
+          ;; The button itself is the popover trigger: a wrapper Box as the
+          ;; trigger would carry aria-expanded/aria-haspopup on a plain div.
+          [:> PopoverTrigger {:asChild true}
+           [:> IconButton {"aria-label"   (if (pos? num-notifications)
+                                            (str "Notifications, " num-notifications " unread")
+                                            "Notifications")
                            :onDoubleClick navigate-user-page
                            :onClick       (fn [e]
                                             (when (.. e -shiftKey)
                                               (rf/dispatch [:right-sidebar/open-item [:node/title user-page-title]])))}
-            [:> BellIcon]]
-           (when (> num-notifications 0)
-             [:> Badge {:position "absolute"
-                        :bg "gold"
-                        :pointerEvents "none"
-                        :color "goldContrast"
-                        :right "-3px"
-                        :bottom "-1px"
-                        :zIndex 1} num-notifications])]]
+            [:> BellIcon]]]
+          (when (> num-notifications 0)
+            [:> Badge {:position "absolute"
+                       :bg "gold"
+                       :pointerEvents "none"
+                       :color "goldContrast"
+                       :right "-3px"
+                       :bottom "-1px"
+                       :zIndex 1} num-notifications])]
 
          [:> PopoverPositioner
           [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}

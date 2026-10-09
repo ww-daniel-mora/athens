@@ -25,7 +25,6 @@ interface PageReferences {
 export const ReferenceHeader = ({ onClick, title }) => {
   return <Button
     variant="link"
-    aria-level={4}
     onClick={onClick}
     textAlign="left"
     justifyContent="flex-start"
@@ -109,6 +108,9 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
           borderRadius="sm"
           data-active={isShowingContent || undefined}
           color="foreground.secondary"
+          // The open state's fill is darker, which drops secondary text under
+          // 4:1 on it in dark mode.
+          _active={{ color: "foreground.primary" }}
           textAlign="left"
           justifyContent="flex-start"
           overflow="hidden"

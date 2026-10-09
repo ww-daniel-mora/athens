@@ -109,6 +109,8 @@
               html-title-prefix (cond
                                   node-title            node-title
                                   (= route-name :pages) "All Pages"
+                                  (= route-name :graph) "Graph"
+                                  (= route-name :settings) "Settings"
                                   home?                 "Daily Notes")
               html-title        (if html-title-prefix
                                   (str html-title-prefix " | Athens")

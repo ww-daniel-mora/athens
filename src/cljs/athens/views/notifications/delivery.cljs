@@ -40,6 +40,7 @@
     [athens.views.notifications.actions :as actions]
     [athens.views.notifications.core    :as notifications]
     [clojure.set                        :as set]
+    [clojure.string                     :as string]
     [re-frame.db                        :as rf-db]
     [reagent.core                       :as r]))
 
@@ -166,23 +167,20 @@
 ;; Title badge
 
 
-;; Captured once, via defonce, not a plain def - re-evaluating this
-;; namespace (a shadow-cljs hot-reload) with a plain def would re-capture
-;; document.title as it stood at THAT moment, which could already include
-;; a badge from a previous run ("(3) Athens") and bake it in permanently,
-;; compounding on every later update ("(3) (3) Athens"). defonce keeps
-;; whatever was captured on the very first load for the life of the page.
-(defonce ^:private base-title
-  (when (exists? js/document) js/document.title))
-
-
+;; The badge is derived from the title as it stands now, never from one
+;; captured at load: the router rewrites document.title on every
+;; navigation, so a captured base would overwrite the current page's title
+;; with a stale one (and with an empty one, if captured before the first
+;; route set it). Stripping any existing "(N) " prefix keeps repeated
+;; updates from compounding ("(3) (3) Athens").
 (defn- update-title-badge!
   [unread-count]
   (when (exists? js/document)
-    (set! js/document.title
-          (if (and (pos? unread-count) js/document.hidden)
-            (str "(" unread-count ") " base-title)
-            base-title))))
+    (let [base (string/replace js/document.title #"^\(\d+\) " "")]
+      (set! js/document.title
+            (if (and (pos? unread-count) js/document.hidden)
+              (str "(" unread-count ") " base)
+              base)))))
 
 
 (defn- refresh-title-badge!

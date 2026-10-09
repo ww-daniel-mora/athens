@@ -44,7 +44,7 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       <Flex
         zIndex={1}
         ref={mainContentRef}
-        as={motion.div}
+        as={motion.main}
         key="main content"
         // Stable selector for anything that needs this component's own
         // sidebar-aware width/height (e.g. graph.cljs's canvas sizing,

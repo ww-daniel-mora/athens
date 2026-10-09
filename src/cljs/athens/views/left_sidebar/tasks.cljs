@@ -98,7 +98,8 @@
         [:> PopoverTrigger {:asChild true}
          [:> IconButton {:size "xs"
                          :colorPalette "subtle"
-                         :variant "ghost"}
+                         :variant "ghost"
+                         :aria-label (if is-filtered? "Filter tasks (filtered)" "Filter tasks")}
           (if is-filtered?
             [:> FilterCircleFillIcon]
             [:> FilterCircleIcon])]]

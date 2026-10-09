@@ -479,6 +479,7 @@
             (when-not daily-note?
               [autosize/textarea
                {:value       (:title/local @state)
+                :aria-label  "Page title"
                 :id          (str "editable-uid-" uid)
                 :class       (when @(subscribe [:editing/is-editing uid]) "is-editing")
                 :on-blur     (fn [_]

@@ -188,13 +188,16 @@ export const PageBody = forwardRef((props, ref) => {
   const { children, ...rest } = props;
 
   return (
-    <chakra.main
+    // A div, not <main>: a page body can render many times at once (daily
+    // notes, sidebar items), and a document may have only one main landmark.
+    // The single <main> lives on MainContent.
+    <chakra.div
       ref={ref}
       css={pageStyles.body}
       {...rest}
     >
       {children}
-    </chakra.main>
+    </chakra.div>
   );
 });
 
