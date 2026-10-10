@@ -59,7 +59,7 @@ const pageStyles = {
   overline: {
     color: "foreground.secondary",
     fontSize: "sm",
-    fontWeight: "bold",
+    fontWeight: "semibold",
     "& svg": {
       // v3's Icon recipe defaults to size "inherit" (no width/height at all,
       // unlike v2's implicit 1em) - a bare icon with nothing else constraining
@@ -77,7 +77,7 @@ const pageStyles = {
     overflow: 'visible',
     whiteSpace: 'pre-line',
     wordBreak: 'break-word',
-    fontWeight: "bold",
+    fontWeight: "semibold",
     flexGrow: 1,
     margin: 0,
     fontSize: "3xl",
@@ -265,7 +265,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         margin: "0",
         caretColor: "var(--chakra-colors-link)",
         fontSize: "inherit",
-        borderRadius: "0.25rem",
+        borderRadius: "sm",
         border: "0",
         opacity: "0",
         fontFamily: "inherit",
@@ -334,10 +334,10 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         right: 0,
         left: 0,
         bottom: 0,
-        borderRadius: "0.25rem",
+        borderRadius: "sm",
       },
       "& img": {
-        borderRadius: "0.25rem",
+        borderRadius: "sm",
         maxWidth: "calc(100% - 0.25rem)",
       },
       "& h1": { fontSize: "xl" },
@@ -351,7 +351,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
         marginBlock: "0.125rem",
         paddingBlock: "calc(0.5em - 0.125rem - 0.125rem)",
         paddingInline: "1.5em",
-        borderRadius: "0.25em",
+        borderRadius: "sm",
         background: "background.basement",
         borderInlineStart: "1px solid",
         borderColor: "separator.divider",
@@ -359,7 +359,7 @@ export const TitleContainer = forwardRef(({ children, isEditing, ...rest }, ref)
       },
       "& mark.contents.highlight": {
         padding: "0 0.2em",
-        borderRadius: "0.125rem",
+        borderRadius: "xs",
         background: "gold",
         color: "goldContrast",
       }

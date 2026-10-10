@@ -42,7 +42,7 @@ export const Container = forwardRef((props, ref) => {
         "--control-height": controlHeight,
         position: 'relative',
         mt: 2,
-        borderRadius: '0.125rem',
+        borderRadius: 'xs',
         transitionProperty: "common",
         transitionDuration: "fast",
         transitionTimingFunction: 'ease-in-out',
@@ -111,7 +111,7 @@ export const Container = forwardRef((props, ref) => {
             'a a a reactions reactions reactions reactions'
             'a a a comments comments b b'
             'below below below below below below below'`,
-          borderRadius: "0.5rem",
+          borderRadius: "md",
           position: "relative",
         },
         // Placement lives here, next to the grid it belongs to, rather

@@ -224,7 +224,7 @@
                           :justifySelf  "flex-end"
                           :size         "sm"
                           :alignSelf    "center"
-                          :fontSize     "70%"
+                          :fontSize     "xs"
                           :color        "foreground.secondary"
                           :bg           "transparent"
                           :borderRadius "full"

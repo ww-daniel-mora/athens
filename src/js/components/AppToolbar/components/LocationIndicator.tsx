@@ -62,7 +62,7 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
             px: 2
           })}
           >
-          {breadcrumbs && <Heading lineClamp={1} maxWidth="100%" display="block" textTransform="uppercase" textAlign="start" color="foreground.secondary" fontSize="50%">{(breadcrumbs[0] as {label?: React.ReactNode}).label}</Heading>}
+          {breadcrumbs && <Heading lineClamp={1} maxWidth="100%" display="block" textTransform="uppercase" textAlign="start" color="foreground.secondary" fontSize="2xs">{(breadcrumbs[0] as {label?: React.ReactNode}).label}</Heading>}
           {currentLocationName}
           <ChevronDownIcon color="foreground.secondary" />
         </Button>

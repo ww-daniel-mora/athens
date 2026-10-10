@@ -47,6 +47,19 @@ passes 10/10.
 
 ---
 
+### Phase 3 (consistency batch)
+
+Done: radii and font sizes use theme tokens (S6); the Settings micro-label is
+the `overline` textStyle; font weights are `medium`/`semibold`; `transition: all`
+is gone and buttons ease out (S7); one global `prefers-reduced-motion` rule
+replaces per-component handling of CSS transitions (framer-motion gates stay,
+since they also drop transforms); the graph reads its colours from the tokens;
+All Pages numbers use tabular-nums; "1 member", em dashes, "All caught up"
+for both empty states, login copy in plain words, footer links point at this
+repo; Athena shows one highlighted row (hover moves the selection).
+Not done here: S1, S2, S4, S5, S8, S9 and the missing-page "Create" link
+(Phase 4 decisions).
+
 ## Blockers
 
 ### B1. Dark mode: sidebar search button and "Athens" wordmark are invisible

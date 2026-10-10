@@ -83,14 +83,14 @@
        [:> Separator]
        [:> Flex {:alignItems "center" :py 4}
         [:> Flex {:flex 1 :gap 2}
-         [:> Link {:fontWeight "bold"
+         [:> Link {:fontWeight "semibold"
                    :display "inline-block"
-                   :href "https://github.com/athensresearch/athens/issues/new/choose"
+                   :href "https://github.com/ww-daniel-mora/athens/issues/new/choose"
                    :target "_blank"}
           "Athens"]
          [:> Link {:color "foreground.secondary"
                    :display "inline-block"
-                   :href "https://github.com/athensresearch/athens/blob/master/CHANGELOG.md"
+                   :href "https://github.com/ww-daniel-mora/athens/blob/main/CHANGELOG.md"
                    :target "_blank"}
           (util/athens-version)]]
         [:> ButtonGroup {:size "xs"

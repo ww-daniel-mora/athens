@@ -116,7 +116,7 @@
                        :lineHeight 1.25}
             [:<>
              [:> SimpleAvatar {:name author :color "#fff" :size "xs"}]
-             [:> Text {:fontWeight "bold"
+             [:> Text {:fontWeight "semibold"
                        :fontSize   "sm"}
               author]
              [:> Text {:fontSize "xs"
@@ -196,7 +196,7 @@
                                      :style                   {:opacity 1
                                                                :background-color "var(--chakra-colors-background-attic)"
                                                                :minHeight "100%"
-                                                               :border-radius "5px"}}]
+                                                               :border-radius "var(--chakra-radii-sm)"}}]
               [editor/block-editor block-o state-hooks]))]
 
          (when (pos? linked-refs-count)
@@ -431,19 +431,13 @@
                       :borderRadius "md"
                       :align "stretch"
                       ;; The bg/borderColor swap between expanded and
-                      ;; collapsed now animates instead of snapping -
-                      ;; ATHENS_DESIGN_LANGUAGE.md's motion principle
-                      ;; ("animate spatial or state continuity"), gated
-                      ;; correctly under reduced motion via Chakra's own
-                      ;; :_motionReduce condition prop rather than
-                      ;; pulling in framer-motion (nothing else in this
-                      ;; file uses it - useReducedMotion is the right
-                      ;; tool only where framer-motion is already in
-                      ;; play, e.g. FieldSlot.tsx).
+                      ;; collapsed animates instead of snapping
+                      ;; (ATHENS_DESIGN_LANGUAGE.md: "animate spatial or
+                      ;; state continuity"). Reduced motion is handled
+                      ;; globally by the theme's globalCss.
                       :transitionProperty "common"
-                      :transitionTimingFunction "ease-in-out"
-                      :transitionDuration "fast"
-                      :_motionReduce {:transitionDuration "0s"}}
+                      :transitionTimingFunction "ease-out"
+                      :transitionDuration "fast"}
                      (when (and @hide? (pos? num-comments))
                        {:bg "transparent"
                         :borderColor "separator.divider"}))

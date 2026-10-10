@@ -20,16 +20,23 @@
    [reagent.core :as r]))
 
 
-(def THEME-DARK
-  {:graph-node-normal   "hsla(0, 0%, 100%, 0.57)"
-   :graph-node-hlt      "#498eda"
-   :graph-link-normal   "#ffffff11"})
+(defn- css-color
+  "Resolved value of a Chakra color token (a CSS custom property). The graph
+  draws to a canvas, which cannot use var(), so it reads the computed value."
+  [token fallback]
+  (let [v (-> (js/getComputedStyle js/document.documentElement)
+              (.getPropertyValue (str "--chakra-colors-" token))
+              .trim)]
+    (if (seq v) v fallback)))
 
 
-(def THEME-LIGHT
-  {:graph-node-normal   "#909090"
-   :graph-node-hlt      "#0075E1"
-   :graph-link-normal   "#cfcfcf"})
+(defn- graph-theme
+  "Canvas colours from the semantic tokens, so the graph follows the palette
+  in both themes. Fallbacks apply only before the theme stylesheet exists."
+  [dark?]
+  {:graph-node-normal (css-color "foreground-secondary" (if dark? "hsla(0, 0%, 100%, 0.57)" "#909090"))
+   :graph-node-hlt    (css-color "brand" "#0071DB")
+   :graph-link-normal (css-color "separator-divider" (if dark? "#ffffff11" "#cfcfcf"))})
 
 
 ;; all graph refs(react refs) reside in this atom
@@ -414,9 +421,7 @@
                                                              (or (contains? filtered-nodes-set (get link-obj "source"))
                                                                  (contains? filtered-nodes-set (get link-obj "target"))))))
 
-                theme                            (if dark?
-                                                   THEME-DARK
-                                                   THEME-LIGHT)]
+                theme                            (graph-theme dark?)]
             [:div {:ref   #(reset! wrapper-node %)
                    :style {:width "100%" :height "100%"}}
              [:> ForceGraph2D

@@ -166,5 +166,5 @@
 
         [:> Empty {:size "sm" :pl 0}
          [:> EmptyIcon {:Icon CheckboxIcon}]
-         [:> EmptyTitle "All done"]
+         [:> EmptyTitle "All caught up"]
          [:> EmptyMessage "Tasks assigned to you will appear here."]])]]))

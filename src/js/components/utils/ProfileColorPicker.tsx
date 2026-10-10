@@ -24,7 +24,7 @@ const ColorPickerWrap = ({ children }: { children: React.ReactNode }) => (
         flexDirection: "row",
       },
       "& .react-colorful > *": {
-        borderRadius: "0.5rem",
+        borderRadius: "md",
         height: "100%",
         flex: "0 0 4rem",
       },

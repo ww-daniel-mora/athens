@@ -97,7 +97,8 @@ const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: strin
   return (
     <Td as="div" role="cell" {...props}
       transitionProperty="background"
-      transitionTimingFunction="ease-in-out"
+      transitionTimingFunction="ease-out"
+      fontVariantNumeric="tabular-nums"
       transitionDuration="fast"
     >
       {children}

@@ -82,7 +82,7 @@
     (fn []
       [:<>
        [:> Text {:color "text.secondary"}
-        "No account exists on this instance yet - the first account you create becomes an admin."]
+        "No account exists on this instance yet. The first account you create becomes an admin."]
        [:> (.-Root Field)
         [:> (.-Label Field) "Name"]
         [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
@@ -92,7 +92,7 @@
         [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Bootstrap token"]
         [:> Text {:fontSize "sm" :color "text.secondary"}
-         "Printed in the server's own logs at startup (or set explicitly via CONFIG_EDN's :bootstrap-token) - proves you have access to the server itself, not just the network."]
+         "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]
         [:> Input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
         [error-message]
         [:> Button {:mt 4 :colorPalette "blue"

@@ -114,7 +114,7 @@ const toTokenGroup = (group) =>
 const recipes = {
   button: defineRecipe({
     base: {
-      transitionTimingFunction: 'ease-in-out',
+      transitionTimingFunction: 'ease-out',
       color: 'inherit',
       _active: {
         transitionDuration: '0s',
@@ -624,6 +624,16 @@ const config = defineConfig({
       height: 'var(--app-height)',
       fontFamily: 'default',
     },
+    // Design-language principle: motion honors reduced-motion preferences.
+    // One rule here replaces per-component handling.
+    '@media (prefers-reduced-motion: reduce)': {
+      '*, *::before, *::after': {
+        animationDuration: '0.01ms !important',
+        animationIterationCount: '1 !important',
+        transitionDuration: '0.01ms !important',
+        scrollBehavior: 'auto !important',
+      },
+    },
     '*::-webkit-scrollbar': {
       background: 'background.basement',
       width: '0.5rem',
@@ -654,6 +664,17 @@ const config = defineConfig({
       sizes: toTokenGroup(sizes),
     },
     semanticTokens,
+    textStyles: {
+      // The small uppercase label above a value (Settings, definition lists).
+      overline: {
+        value: {
+          fontSize: '0.6875rem',
+          fontWeight: '600',
+          letterSpacing: '0.05em',
+          textTransform: 'uppercase',
+        },
+      },
+    },
     layerStyles,
     recipes,
     slotRecipes,

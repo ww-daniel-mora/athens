@@ -49,8 +49,8 @@
                                       (interleave (repeat space-component))
                                       add-keys))
                             str-or-vec))]
-    [:> Text {:fontSize   "85%"
-              :fontWeight "bold"
+    [:> Text {:fontSize   "sm"
+              :fontWeight "semibold"
               :userSelect "all"
               :wordBreak  "break-word"}
      (as-> template t
@@ -194,7 +194,7 @@
              :example     [:> Text {:as "span"
                                     :background "highlight"
                                     :color "highlightContrast"
-                                    :borderRadius "0.1rem"
+                                    :borderRadius "xs"
                                     :padding "0 0.125em"}
                            "Athens"]
              :shortcut    "mod+h"}]}
@@ -247,11 +247,11 @@
                    :display "inline-flex"
                    :gap "0.3em"
                    :textTransform "uppercase"
-                   :fontSize "0.8em"
+                   :fontSize "xs"
                    :paddingInline "0.35em"
                    :background "background.basement"
-                   :borderRadius "0.25rem"
-                   :fontWeight 600}
+                   :borderRadius "sm"
+                   :fontWeight "semibold"}
           key]))]))
 
 
@@ -292,10 +292,10 @@
              :columnGap (when-not narrow? "1rem")
              :borderTop "1px solid"
              :borderColor "separator.divider"}
-     [:> Heading {:fontSize "1.5em"
+     [:> Heading {:fontSize "2xl"
                   :as "h3"
                   :margin 0
-                  :font-weight "bold"}
+                  :fontWeight "semibold"}
       title]
      [:div
       (doall
@@ -307,7 +307,7 @@
 (defn help-item
   [item]
   (let [narrow? @(subscribe [:viewport/narrow?])]
-    [:> Box {:borderRadius "0.5rem"
+    [:> Box {:borderRadius "md"
              :alignItems (if narrow? "flex-start" "center")
              :display (if narrow? "flex" "grid")
              :flexDirection (when narrow? "column")

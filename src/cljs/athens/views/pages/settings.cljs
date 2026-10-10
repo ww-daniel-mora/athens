@@ -100,7 +100,7 @@
     (fn [{:keys [time-controls]} update-fn]
       [settings-card {:title "Browser preferences"
                       :glance "This device only"
-                      :help "Optional experimental features that aren't ready for prime time - we can't guarantee these will continue working or be supported in the future."}
+                      :help "Optional experimental features that aren't ready for prime time — we can't guarantee these will continue working or be supported in the future."}
        [:> (.-Root Field)
         [:> SimpleSwitch {:isChecked @dark?
                           :onChange #(dispatch [:theme/toggle])}
@@ -134,7 +134,7 @@
   [notif-settings update-fn]
   [settings-card {:title "Notifications"
                   :glance "This device only"
-                  :help "Muting a type never stops it from landing in your notification center - only whether it also shows a toast, a browser notification, or counts toward the bell's badge."}
+                  :help "Muting a type never stops it from landing in your notification center — only whether it also shows a toast, a browser notification, or counts toward the bell's badge."}
    [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary"} "Notify me about"]
    (for [[type-key {:keys [label]}] notif-registry/TYPES
          :when (notif-registry/stored? type-key)]
@@ -207,7 +207,7 @@
 
 (defn- status-pill
   [{:keys [ok? label]}]
-  [:> Flex {:align "center" :gap "0.35rem" :fontSize "xs" :fontWeight "600"
+  [:> Flex {:align "center" :gap "0.35rem" :fontSize "xs" :fontWeight "semibold"
             :color (if ok? "success" "foreground.tertiary")}
    [:> Box {:width "0.4rem" :height "0.4rem" :borderRadius "full"
             :bg (if ok? "success" "foreground.tertiary")}]
@@ -225,12 +225,10 @@
                       :glance "Status & environment"}
        [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
         [:> Box
-         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.secondary" :fontWeight "600"} "Version"]
+         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Version"]
          [:> Text {:fontSize "sm" :fontFamily "mono"} version]]
         [:> Box
-         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.secondary" :fontWeight "600"} "Assets storage"]
+         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Assets storage"]
          [:> Text {:fontSize "sm" :fontFamily "mono"}
           (str (name (or assets-backend "disk")) " · "
                (quot (or upload-limit-bytes 0) (* 1024 1024)) " MB limit")]]]
@@ -248,7 +246,7 @@
   [:> PopoverRoot {:positioning {:placement "bottom-start"}}
    [:> PopoverTrigger {:asChild true}
     [:> Box {:as "button" :type "button"
-             :width "1.5rem" :height "1.5rem" :borderRadius "0.4rem"
+             :width "1.5rem" :height "1.5rem" :borderRadius "md"
              :border "1px solid" :borderColor "separator.divider"
              :bg color :cursor "pointer" :flexShrink 0
              :aria-label "Presence color"}]]
@@ -281,16 +279,13 @@
         [color-picker-comp @color]]
        [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
         [:> Box
-         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.secondary" :fontWeight "600"} "Email"]
+         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Email"]
          [:> Text {:fontSize "sm"} (:user/email @user)]]
         [:> Box
-         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.secondary" :fontWeight "600"} "Role"]
+         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Role"]
          [:> Text {:fontSize "sm"} (name (or (:user/role @user) :member))]]
         [:> Box
-         [:> Text {:fontSize "0.6875rem" :textTransform "uppercase" :letterSpacing "0.05em"
-                   :color "foreground.secondary" :fontWeight "600"} "Signed in with"]
+         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Signed in with"]
          [:> Text {:fontSize "sm"} (case (:user/auth-method @user)
                                      :oidc "Single sign-on"
                                      "Password")]]]
@@ -396,7 +391,7 @@
           error (subscribe [:auth/error])
           current-uid (:user/uid @(subscribe [:auth/current-user]))]
       [settings-card {:title "Members & invitations"
-                      :glance (str (count @users) " members")
+                      :glance (let [n (count @users)] (str n (if (= 1 n) " member" " members")))
                       :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
        (when @invite-url [just-created-invite @invite-url])
        [invite-form]
@@ -437,7 +432,7 @@
 (defn- just-created-token-comp
   [{:token/keys [value]}]
   [:> Box {:p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
-   [:> Text {:fontWeight "medium" :mb 1} "Copy this token now - it won't be shown again."]
+   [:> Text {:fontWeight "medium" :mb 1} "Copy this token now — it won't be shown again."]
    [:> Text {:fontFamily "mono" :fontSize "sm" :userSelect "all" :wordBreak "break-all" :mb 2} value]
    [:> Flex {:gap 2}
     [:> Button {:size "sm" :onClick #(copy-token-to-clipboard value)} "Copy"]
@@ -453,7 +448,7 @@
           just-created (subscribe [:auth/just-created-token])]
       [settings-card {:title "API access"
                       :glance (str (count @tokens) " tokens")
-                      :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role - treat it like a password."}
+                      :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role — treat it like a password."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
        (when @error [:> Text {:color "text.error"} @error])
@@ -463,7 +458,7 @@
 (defn reset-settings-comp
   [reset-fn]
   [settings-card {:title "Reset browser preferences"
-                  :help "Restores theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched - this never deletes or affects anything on the server."}
+                  :help "Restores theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched — this never deletes or affects anything on the server."}
    [:> Button {:onClick reset-fn}
     "Reset to defaults"]])
 

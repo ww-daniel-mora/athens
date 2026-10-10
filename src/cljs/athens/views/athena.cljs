@@ -125,7 +125,7 @@
 
 
 (defn result-el
-  [{:keys [title preview prefix icon query on-click active?]}]
+  [{:keys [title preview prefix icon query on-click on-hover active?]}]
   [:> Button {:variant "ghost"
               :justifyContent "flex-start"
               :fontWeight "normal"
@@ -142,6 +142,12 @@
               ;; AutocompleteButton.
               :data-active (or active? nil)
               :onClick on-click
+              ;; Hover moves the keyboard selection instead of adding a second
+              ;; highlight, so exactly one row shows what Enter will open.
+              ;; mousemove (not mouseenter) so scrolling under a still pointer
+              ;; doesn't steal the selection.
+              :onMouseMove (when-not active? on-hover)
+              :_hover (when on-hover {:bg "transparent"})
               :css {"span.icon:last-child" {:ml "auto"
                                             :mr "1rem"
                                             :marginBlock "-0.2rem"
@@ -213,7 +219,7 @@
 
 
 (defn search-results-el
-  [{:keys [results query index]}]
+  [{:keys [results query index on-hover]}]
   [:> VStack {:align "stretch"
               :borderTopWidth "1px"
               :borderTopStyle "solid"
@@ -242,6 +248,7 @@
                      :query    nil
                      :icon     (r/as-element [:> PageAddIcon])
                      :active?  (= i index)
+                     :on-hover #(on-hover i)
                      :on-click (fn [_e]
                                  (let [block-uid (utils/gen-block-uid)]
                                    (dispatch [:athena/toggle])
@@ -255,6 +262,7 @@
                      :icon (when (= i index) (r/as-element [:> ArrowRightIcon]))
                      :preview string
                      :active? (= i index)
+                     :on-hover #(on-hover i)
                      :on-click (fn [e]
                                  (let [selected-page {:node/title   title
                                                       :block/uid    uid
@@ -303,7 +311,7 @@
           :autoComplete "off"
           :width "100%"
           :border 0
-          :fontSize "2.375rem"
+          :fontSize "4xl"
           :fontWeight "300"
           :lineHeight "1.3"
           :letterSpacing "-0.03em"
@@ -335,10 +343,10 @@
                           :placeContent "center"
                           :height "2.5rem"
                           :width "2.5rem"
-                          :borderRadius "1000px"
+                          :borderRadius "full"
                           :display "flex"
                           :top "2rem"
                           :onClick #(set! (.-value (getElement "athena-input")) nil)}
            [:> XmarkIcon {:boxSize 6}]])
         [results-el state]
-        [search-results-el @state]]]])))
+        [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]]]])))

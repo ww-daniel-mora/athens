@@ -28,7 +28,7 @@ export const Confirmation = ({
       <Dialog.Positioner>
         <Dialog.Content>
           {title &&
-            <Dialog.Header fontSize='lg' fontWeight='bold'>
+            <Dialog.Header fontSize='lg' fontWeight='semibold'>
               {title}
             </Dialog.Header>
           }

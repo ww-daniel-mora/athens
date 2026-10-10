@@ -61,7 +61,7 @@
     :onMarkAsRead   #(notifications/set-flag! % :read? true)
     :onMarkAsUnread #(notifications/set-flag! % :read? false)
     :onArchive      #(notifications/set-flag! % :archived? true)}
-   [:> Text {:fontWeight "bold" :noOfLines 2 :fontSize "sm"}
+   [:> Text {:fontWeight "semibold" :noOfLines 2 :fontSize "sm"}
     (str author " " (registry/verb type))]
    [:> Text
     (if deleted?
@@ -153,5 +153,5 @@
 
                  [:> Empty {:size "sm" :py 8}
                   [:> EmptyIcon]
-                  [:> EmptyTitle "All clear"]
+                  [:> EmptyTitle "All caught up"]
                   [:> EmptyMessage "Unread notifications will appear here."]]))]]]]]))))

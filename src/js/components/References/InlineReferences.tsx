@@ -30,7 +30,7 @@ export const ReferenceHeader = ({ onClick, title }) => {
     textAlign="left"
     justifyContent="flex-start"
     textTransform="uppercase"
-    fontWeight="bold"
+    fontWeight="semibold"
     fontSize="xs"
     color="foreground.secondary"
     display="flex"

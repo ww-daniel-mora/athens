@@ -203,7 +203,7 @@
              [:> Box {:position "relative"
                       :padding-bottom "56.25%"
                       :margin         "1rem 0 0"
-                      :borderRadius  "8px"
+                      :borderRadius  "md"
                       :overflow "hidden"
                       :flex "1 1 100%"
                       :width          "100%"}

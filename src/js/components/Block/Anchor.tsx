@@ -84,7 +84,7 @@ export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
       },
       "& svg path": {
         transformOrigin: 'center',
-        transition: 'all 0.15s ease-in-out',
+        transition: 'transform 0.15s ease-out, stroke 0.15s ease-out, fill 0.15s ease-out',
         stroke: "transparent",
         strokeWidth: "0.125em",
         fill: "currentColor",
