@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.70](https://github.com/athensresearch/athens/compare/v2.1.0-beta.69...v2.1.0-beta.70) (2026-11-20)
+
+
+### Bug Fixes
+
+* **a11y:** name every control, fix landmarks, and keep route titles ([4244f66](https://github.com/athensresearch/athens/commit/4244f66d361a8c340c658de3ed139fe602618989))
+* **theme:** make dark-mode controls legible and status colors distinct ([4e7c52a](https://github.com/athensresearch/athens/commit/4e7c52ab42f4cc5433290bb446590d1f899d83e7))
+
+
+* add an axe-core sweep and dark-mode snapshots ([a6d1151](https://github.com/athensresearch/athens/commit/a6d1151a7d56688914f6ed26f2da50aba5cbd57b))
+* **e2e:** fix the cross-spec sequence failures - 74/74 green ([d38a08e](https://github.com/athensresearch/athens/commit/d38a08ec059dc0d7df3711a9b892e58ca550be11))
+
+
+### Documentation
+
+* audit the UI for design quality and consistency ([fad308a](https://github.com/athensresearch/athens/commit/fad308ace15b08eaba4c3a257f9c23c26ca75d4e))
+* record the outcome of the first audit phases ([981fee7](https://github.com/athensresearch/athens/commit/981fee7bcfd82587c483a61348ea869e35c80a84))
+
+
+### Refactors
+
+* **ui:** apply design tokens, motion rules, and copy fixes across the UI ([b45e7c8](https://github.com/athensresearch/athens/commit/b45e7c82d45abc04e6c09a9165da2d25fb4e8596))
+
 ## [2.1.0-beta.69](https://github.com/athensresearch/athens/compare/v2.1.0-beta.68...v2.1.0-beta.69) (2026-09-04)
 
 
