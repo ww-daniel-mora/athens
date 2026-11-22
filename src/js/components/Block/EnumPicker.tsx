@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Combobox, Portal, createListCollection } from '@chakra-ui/react';
 import { useCombobox } from '@ark-ui/react/combobox';
 
-export interface TaskEnumPickerProps {
+export interface EnumPickerProps {
   value: string;
   options: string[];
   onSelectExisting: (label: string) => void;
@@ -27,7 +27,7 @@ export interface TaskEnumPickerProps {
 // assignee field, which needs the same search-as-you-type filtering over
 // a fixed list but must never let a typed value that isn't a real user
 // become the selection.
-export const TaskEnumPicker = (props: TaskEnumPickerProps) => {
+export const EnumPicker = (props: EnumPickerProps) => {
   const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true } = props;
   const [inputValue, setInputValue] = React.useState(value ?? '');
 

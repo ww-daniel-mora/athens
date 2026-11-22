@@ -9,7 +9,7 @@ const withChakra = (children: React.ReactNode) => (
 );
 
 // A plain, static picker stand-in for stories - the real consumer
-// (Board's config row) wires each blank to a real TaskEnumPicker; these
+// (Board's config row) wires each blank to a real EnumPicker; these
 // stories are about Sentence's own layout, not picker behavior.
 const blank = (label: string, active = false) => (
   <FieldSlot active={active}>

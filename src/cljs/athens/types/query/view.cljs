@@ -7,7 +7,7 @@
   properties the current result set actually has. See
   docs/adr/0008-user-defined-types-and-one-query-block.md."
   (:require
-    ["/components/Block/TaskEnumPicker" :refer [TaskEnumPicker]]
+    ["/components/Block/EnumPicker" :refer [EnumPicker]]
     ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
     ["/components/Madlibs/Sentence"     :refer [Sentence]]
     ["@chakra-ui/react" :refer [Box
@@ -180,7 +180,7 @@
 (defn- focus-config-step!
   "Unlike Task's steps (swapped between a compact pill and a real widget,
   so the target field's input is always freshly mounted right before this
-  runs), every one of the query block's fields stays a live TaskEnumPicker/Zag
+  runs), every one of the query block's fields stays a live EnumPicker/Zag
   combobox at all times - confirmed live that focusing the next field
   synchronously (or on the next r/after-render, the same timing Task's own
   focus-step! uses successfully) lost focus to <body> here specifically,
@@ -199,7 +199,7 @@
 
 (defn options-el
   "The query block's config row as a mad-libs sentence (Sentence/FieldSlot/
-  TaskEnumPicker/athens.madlibs.stepper - same generic framework Task's
+  EnumPicker/athens.madlibs.stepper - same generic framework Task's
   own creation/editing flow uses) instead of a ButtonGroup of
   QueryRadioMenus - see the mad-libs-framework plan for why. Unlike
   Task's flow, there's nothing to finish or cancel here: every field is
@@ -220,7 +220,7 @@
         coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
                    [:> FieldSlot {:id (config-step-wrapper-id uid step) :active (= step-idx idx)}
-                    [:> TaskEnumPicker {:value            (or value "")
+                    [:> EnumPicker {:value            (or value "")
                                         :options           options
                                         :placeholder       placeholder
                                         :creatable         false

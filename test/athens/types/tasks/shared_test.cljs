@@ -44,7 +44,7 @@
 
 
 (t/deftest format-due-date-for-display-iso-test
-  ;; New values (written via TaskDatePicker) are always a plain ISO date
+  ;; New values (written via PropertyDatePicker) are always a plain ISO date
   ;; string - should format cleanly, not fall back to the raw string.
   (t/is (not= "2026-08-15" (shared/format-due-date-for-display "2026-08-15"))))
 

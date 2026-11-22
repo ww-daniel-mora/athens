@@ -19,6 +19,7 @@
     [athens.reactive :as reactive]
     [athens.router :as router]
     [athens.time-controls :as time-controls]
+    [athens.types.properties.schema-view :as property-schema]
     [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -515,6 +516,7 @@
 
           (when @properties-open?
             [:> VStack {:align "stretch"}
+             [property-schema/property-schema-el title]
              [:> (.-Root Field)
               [:> (.-Label Field) "Header Image URL"]
               [:> Input {:defaultValue (-> properties (get ":header/url") :block/string)

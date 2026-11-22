@@ -226,6 +226,17 @@
        (mapv get-reactive-block-document)))
 
 
+(defn get-reactive-page-titles
+  "Every page title in the graph, sorted - the vocabulary a page-kind
+  property's picker searches (athens.types.properties.editors)."
+  []
+  (->> @(q '[:find [?title ...]
+             :where [_ :node/title ?title]]
+           db/dsdb)
+       sort
+       vec))
+
+
 (defn get-reactive-distinct-values
   "All distinct :block/string values currently set for property key `k`
   anywhere in the graph, reactively - e.g. every :entity/type value that

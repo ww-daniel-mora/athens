@@ -426,7 +426,7 @@ test('mouse-clicking the slash-menu option focuses the new task title, same as k
     .toHaveValue('typed right after a mouse click');
 });
 
-// TaskDatePicker wraps @zag-js/date-picker, whose own default (fixOnBlur:
+// PropertyDatePicker wraps @zag-js/date-picker, whose own default (fixOnBlur:
 // true) "fixes" an un-parseable/empty typed value on blur by falling back
 // to its internal focusedValue cursor - which defaults to today the
 // moment the field mounts with no real selection. This app's own Tab

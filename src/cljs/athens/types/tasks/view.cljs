@@ -2,9 +2,9 @@
   "Views for Athens Tasks"
   (:require
     ["/components/Block/BlockFormInput"         :refer [BlockFormInput]]
+    ["/components/Block/EnumPicker"             :refer [EnumPicker]]
+    ["/components/Block/PropertyDatePicker"     :refer [PropertyDatePicker]]
     ["/components/Block/Taskbox"                :refer [Taskbox]]
-    ["/components/Block/TaskDatePicker"         :refer [TaskDatePicker]]
-    ["/components/Block/TaskEnumPicker"         :refer [TaskEnumPicker]]
     ["/components/Block/TaskSurface"            :refer [TaskSurface]]
     ["/components/Block/TaskTagsInput"          :refer [TaskTagsInput]]
     ["/components/Madlibs/FieldSlot"            :refer [FieldSlot]]
@@ -64,14 +64,14 @@
   "Shared by priority/status inline picker rows - a creatable combobox (pick an
   existing value or type a new one to create it) over a task's
   :property/enum-backed field. label is the current value's display
-  string (not uid - TaskEnumPicker works in labels, matching its options
+  string (not uid - EnumPicker works in labels, matching its options
   list); on-create-new! generates a fresh uid, appends it as a real
   :property/enum child (shared/create-enum-value!), and immediately
   points the task at it (set-by-uid!) - see shared/create-enum-value!'s
   docstring for why this avoids a reactive-re-read race rather than
   working around one."
   [{:keys [id label options property-title on-select-existing! set-by-uid! on-commit! placeholder]}]
-  [:> TaskEnumPicker {:id               id
+  [:> EnumPicker {:id               id
                       :value            (or label "")
                       :options          (mapv :block/string options)
                       :placeholder      placeholder
@@ -110,7 +110,7 @@
   and a later plain-<select> version (which had no filtering and, from
   combining NativeSelectField's :placeholder with a manual value=\"\"
   option, silently rendered two identical blank \"Unassigned\" entries -
-  confirmed live). Reuses TaskEnumPicker (creatable? false - there's no
+  confirmed live). Reuses EnumPicker (creatable? false - there's no
   such thing as \"create a new user\" from a task's assignee field) rather
   than building a second combobox from scratch. Storage format is
   unchanged: assignee is still a [[@DisplayName]] page-ref string, same as
@@ -129,7 +129,7 @@
      ;; task that's already assigned needs an explicit, discoverable way
      ;; back to unassigned, the same as the old <select>'s blank option
      ;; gave. Guarded against colliding with a real display name below.
-     [:> TaskEnumPicker
+     [:> EnumPicker
       {:id               assignee-id
        :value            assignee-label
        :options          (into (if (some #{"Unassigned"} (map :user/display-name directory)) [] ["Unassigned"])
@@ -150,7 +150,7 @@
                                (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/assignee"]
                                              (fn [db uid] [(graph-ops/build-block-save-op db uid assignee-ref)])])
                                (when-not (str/blank? assignee-ref)
-                                 (rf/dispatch [:notification-for-assigned-task parent-block-uid assignee-ref])))))}]]))
+                                 (rf/dispatch [:notification-for-person-property parent-block-uid assignee-ref])))))}]]))
 
 
 (defn task-tags-view
@@ -181,7 +181,7 @@
         due-date-str   (:block/string due-date-block "")]
     [:> (.-Root Field) {:display "contents"}
      [field-label {:show? show-label? :html-for due-date-id :text "Due Date"}]
-     [:> TaskDatePicker {:id       due-date-id
+     [:> PropertyDatePicker {:id       due-date-id
                          :value    due-date-str
                          :onChange (fn [new-iso]
                                      (rf/dispatch [:graph/update-in [:block/uid parent-block-uid] [":task/due-date"]

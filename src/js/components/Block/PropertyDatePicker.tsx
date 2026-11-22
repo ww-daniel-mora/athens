@@ -3,7 +3,7 @@ import { DatePicker, IconButton, Portal } from '@chakra-ui/react';
 import { parseDate, CalendarDate } from '@internationalized/date';
 import { CalendarIcon } from '@/Icons/Icons';
 
-export interface TaskDatePickerProps {
+export interface PropertyDatePickerProps {
   value: string;
   onChange: (isoDate: string) => void;
   id?: string;
@@ -28,7 +28,7 @@ const toDateValue = (iso: string): CalendarDate[] => {
   }
 };
 
-export const TaskDatePicker = (props: TaskDatePickerProps) => {
+export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
   const { value, onChange, id, placeholder } = props;
 
   return (

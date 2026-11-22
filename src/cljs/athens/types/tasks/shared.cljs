@@ -222,7 +222,7 @@
 
 (defn format-due-date-for-display
   "Best-effort formatting for :task/due-date. New values (written via
-  TaskDatePicker) are always a plain ISO date string and parse/format
+  PropertyDatePicker) are always a plain ISO date string and parse/format
   cleanly. Legacy freeform values - garbage text, or old [[Month Day,
   Year]] page-ref strings from before the picker existed - won't parse;
   shown as-is rather than dropped. Picking a real date through the picker

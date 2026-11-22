@@ -35,7 +35,7 @@ export interface TaskTagsInputProps {
 // current draft (already-added tags excluded) into a small dropdown below
 // the input - ArrowUp/Down to highlight, Enter or click to commit a
 // suggestion, exactly the same "search over a fixed vocabulary" shape as
-// TaskEnumPicker's status/priority/assignee comboboxes, just hand-rolled
+// EnumPicker's status/priority/assignee comboboxes, just hand-rolled
 // here rather than reusing that Ark UI component - Ark's Combobox models
 // one single value, not this input's multi-chip "commit and keep typing
 // the next one" shape.
@@ -67,7 +67,7 @@ export const TaskTagsInput = (props: TaskTagsInputProps) => {
   // only escapes normal flow, not an ancestor's overflow:hidden - only a
   // portal actually gets out from under it. Recomputed on scroll/resize
   // too, same as a real floating-ui-positioned popover would do
-  // automatically (TaskEnumPicker gets this for free via Combobox.Positioner;
+  // automatically (EnumPicker gets this for free via Combobox.Positioner;
   // this dropdown is hand-rolled, so it's manual here).
   React.useEffect(() => {
     if (suggestions.length === 0) {

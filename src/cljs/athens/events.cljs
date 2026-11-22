@@ -809,7 +809,7 @@
 
 
 (reg-event-fx
-  :notification-for-assigned-task
+  :notification-for-person-property
   ;; Only the assignee is notified. There used to be a second
   ;; "athens/notification/type/task/assigned/by" notification sent back
   ;; to the assigner - a receipt of their own action, landing unread in
@@ -822,11 +822,18 @@
   ;; notification - :task/creator (written at task creation, see
   ;; athens.types.tasks.handlers/convert-block-to-task!) makes that
   ;; question answerable by an ordinary /board instead.
+  ;; Fired by any person-kind property editor
+  ;; (athens.types.properties.editors) when someone is newly picked - not
+  ;; specific to tasks. The body is the block's own text; a legacy task
+  ;; keeps its title in :task/title instead.
   (fn [{app-db :db} [_ uid assignee]]
     (let [username (events.auth/current-user-display-name app-db)
-          title    (-> (common-db/get-block-property-document @db/dsdb [:block/uid uid])
-                       (get ":task/title")
-                       :block/string)
+          string   (common-db/get-block-string @db/dsdb uid)
+          title    (if (string/blank? string)
+                     (-> (common-db/get-block-property-document @db/dsdb [:block/uid uid])
+                         (get ":task/title")
+                         :block/string)
+                     string)
           ops      (notifications/build-notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db

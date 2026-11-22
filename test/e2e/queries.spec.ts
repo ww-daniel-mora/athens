@@ -89,7 +89,7 @@ const createRealTask = async (page: Page, title: string) => {
   await waitForRemoteIdle(page);
 };
 
-// options-el is now a mad-libs Sentence of FieldSlot-wrapped TaskEnumPicker
+// options-el is now a mad-libs Sentence of FieldSlot-wrapped EnumPicker
 // comboboxes (athens.madlibs.stepper/FieldSlot/Sentence - see the
 // mad-libs-framework plan), not a ButtonGroup of QueryRadioMenu menu
 // buttons - each blank is located the same way tasks.spec.ts locates a
@@ -102,8 +102,8 @@ const sortByInput = (page: Page) => page.locator('[id^="query-config-sort-by-"]'
 const sortDirectionInput = (page: Page) => page.locator('[id^="query-config-sort-direction-"]').locator('input');
 const groupByInput = (page: Page) => page.locator('[id^="query-config-group-by-"]').locator('input');
 
-// Clicking a TaskEnumPicker (openOnClick: true) opens the dropdown, but
-// TaskEnumPicker.tsx's own filteredOptions still narrows by whatever the
+// Clicking a EnumPicker (openOnClick: true) opens the dropdown, but
+// EnumPicker.tsx's own filteredOptions still narrows by whatever the
 // field's *current* value is (confirmed live: clicking Layout, already
 // showing "table", only listed "table" - "board" was filtered out since
 // it doesn't contain "table" as a substring). Clearing the field first and
