@@ -1,125 +1,76 @@
 (ns athens.types.query.kanban
-  "Views for Athens Tasks"
+  "Kanban layout for the query block - reuses KanbanBoard.tsx's
+  presentation components (pure children+visual-props, no task
+  awareness) for an arbitrary group-by property:
+  - columns are the distinct values the chosen group-by property
+    actually has in the current result set (computed client-side, see
+    athens.types.query.view), not a fixed :property/enum list;
+  - one swimlane only - no subgroup-by yet;
+  - dragging a card writes whichever property was chosen as group-by to
+    the dragged block, not a hardcoded key."
   (:require
     ["/components/DnD/DndContext" :refer [DragAndDropContext]]
     ["/components/DnD/Droppable" :refer [Droppable]]
-    ["/components/Icons/Icons" :refer [PlusIcon]]
+    ["/components/DnD/Sortable" :refer [Sortable]]
     ["/components/Query/KanbanBoard" :refer [KanbanBoard
                                              KanbanSwimlane
                                              KanbanColumn]]
-    ["@chakra-ui/react" :refer [IconButton
+    ["@chakra-ui/react" :refer [Box
                                 Heading
-                                ButtonGroup
                                 Flex
                                 Text]]
-    ["@dnd-kit/core" :refer [closestCorners,
-                             DragOverlay,]]
-    ["@dnd-kit/sortable" :refer [SortableContext,
-                                 verticalListSortingStrategy,]]
-    [athens.common-db :as common-db]
-    [athens.common-events :as common-events]
-    [athens.common-events.bfs :as bfs]
-    [athens.common-events.graph.composite :as composite]
+    ["@dnd-kit/core" :refer [closestCorners
+                             DragOverlay]]
+    ["@dnd-kit/sortable" :refer [SortableContext
+                                 horizontalListSortingStrategy
+                                 verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.common.utils :as utils]
-    [athens.dates :as dates]
-    [athens.db :as db]
     [athens.reactive :as reactive]
     [athens.types.card-shell :as card-shell]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
+    [athens.types.query.handlers :as handlers]
+    [athens.types.query.shared :as shared]
     [athens.utils.in-flight :as in-flight]
+    [clojure.string :as str]
     [re-frame.core :as rf]
     [reagent.core :as r]))
 
 
-(defn context-to-block-properties
-  [context]
-  (apply hash-map
-         (->> context
-              (map (fn [[k v]]
-                     [k #:block{:string v
-                                :uid    (utils/gen-block-uid)}]))
-              flatten)))
+(defn render-card
+  "Card content is dispatched per :entity/type via
+  athens.types.dispatcher/block-type->protocol + types/card-view - this
+  namespace has no entity-type awareness of its own, by design (the query block is
+  generic; see this namespace's own docstring). group-by-key becomes the
+  card-view context's :hide-property hint, so a generic (default) card
+  doesn't redundantly list the property its own column already shows."
+  [uid group-by-key over?]
+  (let [entity-type (reactive/reactive-get-entity-type [:block/uid uid])
+        ff          @(rf/subscribe [:feature-flags])
+        renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
+        renderer    (dispatcher/block-type->protocol renderer-k {})]
+    [card-shell/card-shell {:uid uid :over? over?}
+     [types/card-view renderer uid {:hide-property group-by-key}]]))
 
 
-(defn new-card
-  "new-card needs to know the context of where it was pressed. For example, pressing it in a given column and swimlane
-  would pass along those properties to the new card. Filter conditions would also be passed along. It doesn't matter if
-  inherited properties are passed throughu group, subgroup, or filters. It just matters that they are true, and the view should be derived properly.
-
-  context == {:task/status 'todo'
-              :task/project '[[Project: ASD]]'"
-  [context f-special query-uid]
-  (let [context             (js->clj context)
-        new-block-props     (context-to-block-properties context)
-        parent-of-new-block (if (= f-special "On this page")
-                              {:block/uid query-uid}
-                              {:page/title (-> (dates/get-day) :title)})
-        position            (merge {:relation :last} parent-of-new-block)
-        evt                 (->> (bfs/internal-representation->atomic-ops
-                                   @athens.db/dsdb
-                                   [#:block{:uid        (utils/gen-block-uid)
-                                            :string     ""
-                                            :properties (merge {":entity/type" #:block{:string "[[athens/task]]"
-                                                                                       :uid    (utils/gen-block-uid)}
-                                                                ":task/title" #:block{:string "Untitled task"
-                                                                                      :uid    (utils/gen-block-uid)}}
-                                                               new-block-props)}]
-                                   position)
-                                 (composite/make-consequence-op {:op/type :new-type})
-                                 common-events/build-atomic-event)]
-    (re-frame.core/dispatch [:resolve-transact-forward evt])))
-
-
-;; UPDATE
-
-
-(defn update-card-container
-  "Dragging a card can change its swimlane (:task/assignee), its column
-  (:task/status), or both at once (a diagonal drag). Both changes are one
-  :task/move-card semantic event built from one db snapshot, so no observer
-  can see a card in a half-moved state and no caller has to infer ordering
-  from render timing. Rapid moves for the same card are serialized and
-  coalesced to the latest destination; they cannot interleave or silently
-  discard the user's final drag."
-  [id active-container-context over-container-context]
-  (let [{active-swimlane-id :swimlane-id active-column-id :column-id} active-container-context
-        {over-swimlane-id :swimlane-id over-column-id :column-id} over-container-context
-        diff-column?   (not= active-column-id over-column-id)
-        diff-swimlane? (not= active-swimlane-id over-swimlane-id)
-        nil-swimlane?  (= over-swimlane-id "None")
-        nil-column?    (= over-column-id "None")
-        new-column     (str "((" over-column-id "))")
-        updates        (cond-> []
-                         diff-swimlane?
-                         (conj [[:block/uid id] [":task/assignee"]
-                                (fn [db prop-uid]
-                                  [(if nil-swimlane?
-                                     (graph-ops/build-block-remove-op db prop-uid)
-                                     (graph-ops/build-block-save-op db prop-uid over-swimlane-id))])])
-                         diff-column?
-                         (conj [[:block/uid id] [":task/status"]
-                                (fn [db prop-uid]
-                                  [(if nil-column?
-                                     (graph-ops/build-block-remove-op db prop-uid)
-                                     (graph-ops/build-block-save-op db prop-uid new-column))])]))]
-    (when (seq updates)
-      (let [operation-id [:task-move id]]
-        (in-flight/run-or-queue-latest!
-          operation-id
-          (fn []
-            (let [complete [[:in-flight/complete operation-id]]]
-              (rf/dispatch
-                [:graph/transact
-                 :task/move-card
-                 (fn [db]
-                   (mapcat (fn [[eid ks f]]
-                             (let [[prop-uid path-ops] (graph-ops/build-path db eid ks)]
-                               (concat path-ops (f db prop-uid))))
-                           updates))
-                 {:on-success complete
-                  :on-failure complete}]))))))))
+(defn update-card-group!
+  "Dragging a card writes `new-value` to its own `group-by-key` property -
+  the generic replacement for query/kanban's update-card-container, which
+  only ever knew how to write :task/status or :task/assignee."
+  [id group-by-key new-value]
+  (when group-by-key
+    (let [operation-id [:query-move id]]
+      (in-flight/run-or-queue-latest!
+        operation-id
+        (fn []
+          (let [complete [[:in-flight/complete operation-id]]]
+            (rf/dispatch
+              [:graph/update-in [:block/uid id] [group-by-key]
+               (fn [db prop-uid]
+                 [(if (nil? new-value)
+                    (graph-ops/build-block-remove-op db prop-uid)
+                    (graph-ops/build-block-save-op db prop-uid new-value))])
+               {:on-success complete :on-failure complete}])))))))
 
 
 (defn- find-container-id
@@ -135,175 +86,226 @@
         :over (.. e -over -id)))))
 
 
-(defn- get-container-context
-  [container-id]
-  (let [swimlane-id (-> (re-find #"swimlane-(@?\w+)" container-id) second)
-        column-id   (-> (re-find #"column-(\w+)" container-id) second)]
-    {:swimlane-id swimlane-id
-     :column-id column-id}))
+(defn- column-sortable-id
+  "The column-drag Sortable needs its OWN id, distinct from the
+  card-cross-column Droppable's own \"col-...\" id that already exists at
+  the same DOM position (one wraps the other) - registering both a Droppable
+  and a Sortable under the identical dnd-kit id left collision detection
+  ambiguous between them (confirmed live: the dragged column never got a
+  live reorder-preview transform, while the unrelated card-drop-target
+  tint kept firing on whatever column the cursor passed over instead -
+  two different dnd-kit registries, same id, undefined which one won).
+  A \"colsort-\" prefix keeps both column-id? below and the collision
+  filter in DragAndDropBoard cheap string checks, no new event-data
+  plumbing."
+  [id]
+  (str "colsort-" id))
 
 
-(defn render-card
-  "Card content is dispatched per :entity/type via
-  athens.types.dispatcher/block-type->protocol + types/card-view - this
-  namespace has no entity-type-specific rendering of its own anymore
-  (previously duplicated athens.types.tasks.view's TaskSurface/pill
-  composition directly; now shares the one real implementation there).
-  open-uid stays parent-uid, not uid - unchanged from before this
-  consolidation: a task can appear as a card under more than one project,
-  so the sidebar opens the underlying task via its parent, not this
-  particular card instance (see the TODO below about a card's own id)."
-  [uid over?]
-  (let [entity-type (reactive/reactive-get-entity-type [:block/uid uid])
-        ff          @(rf/subscribe [:feature-flags])
-        renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
-        renderer    (dispatcher/block-type->protocol renderer-k {})
-        parent-uid  (:block/uid (common-db/get-parent @db/dsdb [:block/uid uid]))]
-    ;; TODO: figure out how to give unique id when one card can show up multiple times on a query, e.g. a card that belongs to multiple projects
-    ;; could use swimlane and column data for uniqueness
-    [card-shell/card-shell {:uid uid :open-uid parent-uid :over? over?}
-     [types/card-view renderer uid {}]]))
+(defn- column-id?
+  [id]
+  (str/starts-with? (str id) "colsort-"))
 
 
-(defn- humanize-group-by
-  "\":task/status\" -&gt; \"Status\", \":create/auth\" -&gt; \"Author\" - just
-  enough to turn one of GROUP_BY_OPTIONS' raw keyword-like strings
-  (view.cljs) into a real board-heading word, replacing the literal
-  \"TODO: Create title handler for queries\" string that used to render
-  here unconditionally."
-  [group-by]
-  (case group-by
-    ":create/auth" "Author"
-    (some-> group-by
-            (clojure.string/replace #"^:[a-z]+/" "")
-            (clojure.string/replace "-" " ")
-            clojure.string/capitalize)))
+(defn- array-move
+  "Same semantics as @dnd-kit/sortable's own JS arrayMove: remove the item
+  at `from`, then insert it at index `to` counted against the
+  ALREADY-shortened (post-removal) vector - matches what dnd-kit itself
+  computes and what a user visually expects when `to` is over.id's index
+  in the original vector."
+  [v from to]
+  (let [item    (nth v from)
+        without (into (subvec v 0 from) (subvec v (inc from)))
+        to'     (max 0 (min to (count without)))]
+    (into (conj (subvec without 0 to') item) (subvec without to'))))
 
 
-(defn DragAndDropKanbanBoard
+(def ^:private column-transition
+  "dnd-kit's own default sortable transition ({:duration 200 :easing
+  \"ease\"}) reads as barely-there for a whole board column (30ch wide)
+  making room for another, compared to a small card - noticeably longer
+  and dnd-kit's own documented smoother, ease-out-leaning curve
+  (cubic-bezier(0.25, 1, 0.5, 1), used throughout their own polished
+  examples) so a sibling visibly, deliberately slides out of the way
+  rather than quietly snapping - the concrete \"you're about to drop
+  here\" cue this was missing. Sortable.tsx's own useReducedMotion()
+  gate still overrides this to instant regardless, per
+  ATHENS_DESIGN_LANGUAGE.md's motion principle."
+  #js {:duration 250 :easing "cubic-bezier(0.25, 1, 0.5, 1)"})
+
+
+(defn- column-header
+  "value is the raw property string for whatever group-by-key is - a
+  ((block-ref)) for a :task/status-grouped board, a [[page-ref]] for an
+  assignee-grouped one - not plain text."
+  [value cards-here draggable?]
+  [:> Flex {:color "foreground.secondary" :gap 2 :px 4 :py 1 :alignItems "center"
+            :cursor (when draggable? "grab")}
+   [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
+    (or (shared/resolve-property-label value) "None")]
+   [:> Text {:fontWeight "medium" :fontSize "sm"} (str (count cards-here))]])
+
+
+(defn- column-cards
+  [cards-here group-by-key over-id]
+  (doall
+    (for [card cards-here]
+      (let [card-uid (get card ":block/uid")
+            over?    (= @over-id card-uid)]
+        ^{:key card-uid} [render-card card-uid group-by-key over?]))))
+
+
+(defn- column-drag-collision
+  "closestCorners, restricted to just the column-drag Sortable ids while a
+  column itself is being dragged. Without this, dnd-kit's collision
+  candidates for a column-header drag stay ambiguous between each
+  column's card-drop Droppable and its own column-drag Sortable (nearly
+  co-located, one wraps the other) - `over` could resolve to either, and
+  the horizontal SortableContext's own live reorder-preview transform
+  only fires when `over` lands on a member of ITS OWN items list. Card
+  drags are unaffected: unrestricted closestCorners, unchanged."
+  [args]
+  (let [active-id (some-> ^js args .-active .-id str)]
+    (if (column-id? active-id)
+      (let [filtered (.filter ^js (.-droppableContainers args)
+                               (fn [c] (column-id? (str (.-id c)))))]
+        (closestCorners (js/Object.assign #js {} args #js {:droppableContainers filtered})))
+      (closestCorners args))))
+
+
+(defn DragAndDropBoard
   [_props]
-  (let [active-id (r/atom nil)
-        over-id   (r/atom nil)]
+  (let [active-id   (r/atom nil)
+        over-id     (r/atom nil)
+        ;; Optimistic local override of column ORDER (a vector of ids),
+        ;; set synchronously the instant a column drop lands. Without
+        ;; this, the render immediately after drop still reflects the
+        ;; pre-drop graph order (the persisted write is async), so the
+        ;; whole board renders back at its OLD layout for one frame -
+        ;; then, once the write round-trips and the reactive
+        ;; subscription delivers the new order, it jumps again to the
+        ;; final layout. Setting this in the SAME onDragEnd tick that
+        ;; clears active-id means the very next render already shows the
+        ;; final order - continuing smoothly from wherever the live drag
+        ;; preview already had it, not snapping back first. Cleared once
+        ;; the graph confirms the same order, so a later external change
+        ;; (or the next drag) reads straight from the graph again.
+        ;;
+        ;; The LIVE hover-preview animation itself (siblings sliding to
+        ;; make room while still holding, before drop) is NOT this atom -
+        ;; it's dnd-kit's own per-item activeIndex/overIndex-based
+        ;; transform, which needs each column's useSortable() call to
+        ;; resolve React context to the OUTER "board-columns"
+        ;; SortableContext below, not the per-column card-list one - see
+        ;; the Sortable/SortableContext nesting order a few lines down,
+        ;; and its own comment, for why that nesting mattered.
+        local-order (r/atom nil)]
     (fn [props]
-      (let [{:keys [query-uid f-special boardData all-possible-group-by-columns groupBy subgroupBy]} props]
-        [:> DragAndDropContext {:collisionDetection closestCorners
-                                :onDragStart (fn [e]
-                                               (reset! active-id (.. e -active -id)))
-                                :onDragOver  (fn [e]
-                                               (reset! over-id (.. e -over -id)))
-                                :onDragEnd   (fn [e]
-                                               ;; TODO: should context metadata be stored at the card level or the container level?
-                                               (let [over-container           (find-container-id e :over)
-                                                     active-container         (find-container-id e :active)
-                                                     over-container-context   (get-container-context over-container)
-                                                     active-container-context (get-container-context active-container)]
-                                                 (update-card-container @active-id active-container-context over-container-context)
-                                                 (reset! active-id nil)
-                                                 (reset! over-id nil)))}
-
+      (let [{:keys [query-uid group-by-key columns id->value cards-by-value]} props
+            graph-columns   (vec (remove #(= (:id %) "col-none") columns))
+            graph-ids       (mapv :id graph-columns)
+            none-column     (first (filter #(= (:id %) "col-none") columns))
+            _               (when (and @local-order (= @local-order graph-ids))
+                              (reset! local-order nil))
+            real-columns    (if @local-order
+                              (let [by-id (into {} (map (juxt :id identity) graph-columns))]
+                                (vec (keep by-id @local-order)))
+                              graph-columns)
+            column-sort-ids (mapv (comp column-sortable-id :id) real-columns)
+            dragged-column  (when (column-id? @active-id)
+                              (->> real-columns
+                                   (filter #(= (column-sortable-id (:id %)) @active-id))
+                                   first))]
+        [:> DragAndDropContext
+         {:collisionDetection column-drag-collision
+          :onDragStart (fn [e] (reset! active-id (.. e -active -id)))
+          :onDragOver  (fn [e] (reset! over-id (some-> (.. e -over) (.. -id))))
+          :onDragEnd   (fn [e]
+                         (if (column-id? @active-id)
+                           (when @over-id
+                             (let [old-idx (.indexOf column-sort-ids @active-id)
+                                   new-idx (.indexOf column-sort-ids @over-id)]
+                               (when (and (>= old-idx 0) (>= new-idx 0) (not= old-idx new-idx))
+                                 (let [id->val       (into {} (map (juxt :id :value) real-columns))
+                                       ids-reordered (array-move (mapv :id real-columns) old-idx new-idx)]
+                                   (reset! local-order ids-reordered)
+                                   (handlers/update-query-column-order!
+                                     query-uid (mapv id->val ids-reordered))))))
+                           (let [over-column-id (find-container-id e :over)
+                                 new-value      (get id->value over-column-id)]
+                             (update-card-group! @active-id group-by-key new-value)))
+                         (reset! active-id nil)
+                         (reset! over-id nil))}
          [:> KanbanBoard
-          [:> Heading {:size "md"} (str "Grouped by " (humanize-group-by groupBy))]
-          (doall
-            (for [swimlanes boardData]
-              (let [[swimlane-id swimlane-columns] swimlanes
-                    nil-swimlane-id? (nil? swimlane-id)
-                    ;; TODO: doesn't handle empty assignee well, or values that are not expected
-                    swimlane-id      (if swimlane-id swimlane-id "None")
-                    swimlane-key     (if nil-swimlane-id? "None" swimlane-id)]
-
-                [:> KanbanSwimlane {:name swimlane-key
-                                    :key swimlane-key
-                                    :bg "background.basement"}
-                 (doall
-                   (for [possible-group-by-column all-possible-group-by-columns]
-                     (let [{:block/keys [string uid]} possible-group-by-column
-                           cards-from-a-column (if (= string "None")
-                                                 (get swimlane-columns nil)
-                                                 (get swimlane-columns uid))
-                           ;; context-object assumes group-by is always status, because of the uid stuff
-                           context-object      (cond-> {}
-                                                 (and (= groupBy ":task/status")
-                                                      (not (nil? uid))) (assoc groupBy (str "((" uid "))"))
-                                                 (not nil-swimlane-id?) (assoc subgroupBy (str "[[" swimlane-id "]]")))
-                           column-id           (if uid uid "None")
-                           column-id           (str "swimlane-" swimlane-id "-column-" column-id)]
-
-                       [:> Droppable {:key column-id :id column-id}
-                        (fn [over?]
+          [:> KanbanSwimlane {:name "All" :bg "background.basement"}
+           [:> SortableContext {:id "board-columns"
+                                :items column-sort-ids
+                                :strategy horizontalListSortingStrategy}
+            (doall
+              (for [{:keys [id value]} real-columns]
+                (let [cards-here (get cards-by-value value)
+                      sort-id    (column-sortable-id id)]
+                  [:> Droppable {:key id :id id}
+                   (fn [over?]
+                     (r/as-element
+                       ;; Sortable is the OUTER wrapper here (not nested
+                       ;; inside the per-column card SortableContext
+                       ;; below) so its own useSortable() call resolves
+                       ;; React context to the OUTER "board-columns"
+                       ;; SortableContext, not this column's card-list
+                       ;; one - the two are otherwise identically-shaped
+                       ;; provider elements, and useSortable takes
+                       ;; whichever ancestor Context is nearest.
+                       ;; Confirmed live: with Sortable nested INSIDE the
+                       ;; card SortableContext (the original shape here),
+                       ;; useSortable saw the card list's own items
+                       ;; (card uids), never resolved a valid index
+                       ;; within column-sort-ids, and every sibling's
+                       ;; live reorder-preview transform silently stayed
+                       ;; null for the whole drag.
+                       [:> Sortable {:id sort-id :transition column-transition
+                                    :handle (r/as-element (column-header value cards-here true))}
+                        (fn [handle-el dragging?]
                           (r/as-element
-                            [:> SortableContext {:id column-id
-                                                 :items (or cards-from-a-column [])
+                            [:> SortableContext {:id id
+                                                 :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
                                                  :strategy verticalListSortingStrategy}
-                             [:> KanbanColumn {:key column-id
-                                               :isOver over?}
-                              [:> Flex {:color "foreground.secondary"
-                                        :gap 2
-                                        :px 4
-                                        :py 1
-                                        :alignItems "center"}
-                               [:> Heading {:fontWeight "medium"
-                                            :mr "auto"
-                                            :size "sm"}
-                                string]
-                               [:> Text {:fontWeight "medium"
-                                         :fontSize "sm"}
-                                (str (count cards-from-a-column))]
-                               [:> ButtonGroup {:size "sm"
-                                                :variant "ghost"}
-                                [:> IconButton {:onClick #(new-card context-object f-special query-uid)
-                                                :aria-label "Add card"}
-                                 [:> PlusIcon]]]]
-                              (doall
-                                (for [card cards-from-a-column]
-                                  (let [card-uid (get card ":block/uid")
-                                        over?    (= @over-id card-uid)]
-                                    ^{:key card-uid} [render-card card-uid over?])))]]))])))])))
+                             [:> KanbanColumn {:key id
+                                               :isOver (and over? (not (column-id? @active-id)))
+                                               :style {:opacity (if dragging? 0.4 1)}}
+                              handle-el
+                              (column-cards cards-here group-by-key over-id)]]))]))])))]
+           (when none-column
+             (let [{:keys [id value]} none-column
+                   cards-here (get cards-by-value value)]
+               [:> Droppable {:key id :id id}
+                (fn [over?]
+                  (r/as-element
+                    [:> SortableContext {:id id
+                                         :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
+                                         :strategy verticalListSortingStrategy}
+                     [:> KanbanColumn {:key id :isOver (and over? (not (column-id? @active-id)))}
+                      (column-header value cards-here false)
+                      (column-cards cards-here group-by-key over-id)]]))]))]
+          ;; dropAnimation nil: the overlay clone's own default glide-to-
+          ;; final-rect animation was fighting with local-order's
+          ;; already-correct instant reflow above (confirmed live: a
+          ;; stray stale-position frame right at drop, dnd-kit animating
+          ;; its clone toward a rect it computed a moment earlier while
+          ;; the real DOM had already settled into the true final
+          ;; layout). Cards already get their own appear/settle
+          ;; animation from KanbanCard's framer-motion AnimatePresence
+          ;; entry, so losing dnd-kit's own drop-animation here costs
+          ;; them nothing either.
+          [:> DragOverlay {:dropAnimation nil}
+           (cond
+             dragged-column
+             (let [{:keys [id value]} dragged-column
+                   cards-here (get cards-by-value value)]
+               [:> Box {:boxShadow "lg" :borderRadius "md" :opacity 0.95}
+                [:> KanbanColumn {:key id}
+                 (column-header value cards-here true)
+                 (column-cards cards-here group-by-key over-id)]])
 
-          [:> DragOverlay
-           (when @active-id
-             [:<>
-              ;; [:h1 @over-id]
-              [render-card @active-id]])]]]))))
-
-
-#_(defn update-status
-    [id new-status]
-    (rf/dispatch [:graph/update-in [:block/uid id] [":task/status"]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-save-op db prop-uid new-status)])]))
-
-
-;; All commented out for when we modify kanban columns
-#_(defn new-kanban-column
-    "This creates a new block/child at the property/values key, but the kanban board doesn't trigger a re-render because it isn't aware of property/values yet."
-    [group-by-id]
-    (rf/dispatch [:graph/update-in [:node/title group-by-id] [":property/values"]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-new-op db (utils/gen-block-uid) {:block/uid prop-uid :relation :last})])]))
-
-
-#_(defn update-many-properties
-    [db key value new-value]
-    (->> (common-db/get-instances-of-key-value db key value)
-         (map #(get-in % [key :block/uid]))
-         (map (fn [uid]
-                (graph-ops/build-block-save-op db uid new-value)))))
-
-
-#_(defn update-kanban-column
-    "Update the property page that is the source of values for a property.
-  Also update all the blocks that are using that property."
-    [property-key property-value new-value]
-    (rf/dispatch [:graph/update-in [:node/title property-key] [":property/values"]
-                  (fn [db prop-uid]
-                    (let [{:block/keys [children]} (common-db/get-block-document db [:block/uid prop-uid])
-                          update-uid (->> children
-                                          (map (fn [{:block/keys [string uid]}] [string uid]))
-                                          (filter #(= (first %) property-value))
-                                          (first)
-                                          second)
-                          ;; update all blocks that match key:value to key:new-value
-                          update-ops (update-many-properties db property-key property-value new-value)]
-
-                      (vec (concat [(graph-ops/build-block-save-op db update-uid new-value)]
-                                   update-ops))))]))
+             (and @active-id (not (column-id? @active-id)))
+             [:<> [render-card @active-id group-by-key false]])]]]))))

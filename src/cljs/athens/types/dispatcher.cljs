@@ -4,8 +4,7 @@
 (defn if-not-disabled
   [block-type feature-flags]
   (let [type->ff {"[[athens/task]]" :tasks
-                  "[[athens/query]]" :queries
-                  "[[athens/board]]" :queries}]
+                  "[[athens/query]]" :queries}]
     (cond
       ;; A real task's own :block/string is deliberately blank (see
       ;; athens.types.tasks.handlers/convert-block-to-task!) - the plain

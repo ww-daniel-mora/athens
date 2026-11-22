@@ -30,7 +30,6 @@
     [athens.types.core                          :as types]
     [athens.types.dispatcher                    :as dispatcher]
     [athens.types.query.handlers                :as query-handlers]
-    [athens.types.query.shared                  :as query-shared]
     ;; need to require it so its reg-event-db/reg-sub calls actually run
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers                :as handlers]
@@ -765,6 +764,37 @@
      state-hooks]))
 
 
+(defn- card-title-editor
+  [uid title]
+  (let [value-atom      (r/atom (or title ""))
+        show-edit-atom? (r/atom true)
+        block-o         {:block/uid uid}
+        save-title!     #(rf/dispatch [:graph/update-in [:block/uid uid] [":task/title"]
+                                       (fn [db prop-uid]
+                                         [(graph-ops/build-block-save-op db prop-uid @value-atom)])])]
+    (fn []
+      (let [state-hooks {:save-fn                 save-title!
+                         :enter-handler           (fn [_uid {:keys [target]}]
+                                                    (save-title!)
+                                                    (reset! show-edit-atom? false)
+                                                    (.blur target))
+                         :idle-fn                 #()
+                         :update-fn               #(reset! value-atom %)
+                         :read-value              value-atom
+                         :show-edit?              show-edit-atom?
+                         :esc-handler             (fn [e _uid]
+                                                    (reset! value-atom title)
+                                                    (.. e -target blur))
+                         :tab-handler             #()
+                         :backspace-handler       #()
+                         :delete-handler          #()
+                         :default-verbatim-paste? true
+                         :keyboard-navigation?    false
+                         :style                   {:opacity 1}
+                         :placeholder             "Write your task title here"}]
+        [editor/block-editor block-o state-hooks]))))
+
+
 (defn- card-view-el
   "Board/kanban card content for a task. No status shown - it's implied
   by the kanban column, per ATHENS_DESIGN_LANGUAGE.md's board density.
@@ -804,7 +834,7 @@
                  [:> BlockFormInput {:size "md"
                                      :isMultiline true
                                      :onPointerDown #(.stopPropagation %)}
-                  [query-shared/title-editor uid title]
+                  [card-title-editor uid title]
                   [presence/inline-presence-el uid]]]])
       :metadata
       (when has-metadata?

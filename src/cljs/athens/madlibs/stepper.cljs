@@ -239,7 +239,7 @@
   map of {step {:value current-value :default default-value :clear!
   (fn [])}}. A field has something to clear exactly when :value differs
   from :default (typically nil, but Board's layout/sort-by/sort-direction
-  steps have real non-nil defaults - see athens.types.board.view); when
+  steps have real non-nil defaults - see athens.types.query.view); when
   it does, :clear! runs and this reports true, matching
   on-backspace-try-clear's own contract.
 

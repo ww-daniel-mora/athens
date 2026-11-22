@@ -55,7 +55,6 @@
     [athens.subs.selection                     :as select-subs]
     [athens.time-controls                      :as time-controls]
     ;; need to require it for multimethod participation
-    [athens.types.board.view]
     [athens.types.core                         :as types]
     ;; need to require it for multimethod participation
     [athens.types.default.view]

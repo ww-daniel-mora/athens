@@ -1,146 +1,66 @@
 (ns athens.types.query.view
-  "Views for Athens Tasks"
+  "Views for the query block. Nothing here is hardcoded to one entity
+  type or a fixed property schema: the entity-type picker is populated
+  from whatever :entity/type values exist in the graph right now
+  (reactive/get-reactive-distinct-values), and the group-by picker plus
+  every rendered column/property is computed client-side from whatever
+  properties the current result set actually has. See
+  docs/adr/0008-user-defined-types-and-one-query-block.md."
   (:require
-    ["/components/Query/Query" :refer [QueryRadioMenu]]
-    ["@chakra-ui/react" :refer [Box,
-                                ButtonGroup
+    ["/components/Block/TaskEnumPicker" :refer [TaskEnumPicker]]
+    ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
+    ["/components/Madlibs/Sentence"     :refer [Sentence]]
+    ["@chakra-ui/react" :refer [Box
+                                Flex
+                                Grid
+                                Heading
+                                Text
                                 VStack]]
-    [athens.db :as db]
+    [athens.madlibs.stepper :as stepper]
+    [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
-    [athens.types.query.kanban :refer [DragAndDropKanbanBoard]]
+    [athens.types.query.handlers :as handlers]
+    [athens.types.query.kanban :refer [DragAndDropBoard]]
     [athens.types.query.shared :as shared]
-    [athens.types.query.table :refer [QueryTableV2]]
-    [clojure.string :refer []]
-    [re-frame.core :as rf]))
+    [clojure.string :as string]
+    [re-frame.core :as rf]
+    [reagent.core :as r]))
 
 
 ;; CONSTANTS
 
 
-(def base-schema
-  [":block/uid" ":create/auth" ":create/time" ":last-edit/auth" ":last-edit/time"])
-
-
-(def SCHEMA
-  ;; "[[athens/comment-thread]]" (concat base-schema [])})
-  {"[[athens/task]]"           (concat [":task/title" ":task/page" ":task/status" ":task/assignee" ":task/priority" ":task/due-date"] base-schema)})
-
-
-(defn authors
-  "[\"None\", then every real account's display name] - :create/auth is
-  stored as the author's :user/display-name (confirmed by reading
-  self-hosted.web.presence/valid-session, which sets a session's own
-  :username to exactly that, and self-hosted.components.web, which
-  rejects any event whose presence-id doesn't match that username), so
-  this is a direct, working replacement for the hardcoded five-name list
-  this used to be (leftover from the original team) - the same fix
-  already applied once to Comments' own mention list
-  (athens.views.comments.core/athens-users), reading the same real
-  @(rf/subscribe [:users/directory])."
-  []
-  (into ["None"] (map :user/display-name @(rf/subscribe [:users/directory]))))
-
-
 (def LAYOUTS
-  ["table" "board" #_"list"])
+  ["table" "board"])
 
 
 (def SORT_DIRECTIONS
   ["asc" "desc"])
 
 
-(def SPECIAL_FILTERS
-  ["None" "On this page"])
-
-
-(def GROUP_BY_OPTIONS
-  [":task/page" ":task/status" ":task/assignee" ":task/priority" ":create/auth"])
-
-
 (def DEFAULT-PROPS
-  {":entity/type"                   "[[athens/query]]"
-   "athens/query/layout"            "table"
-   ;; "[[athens/comment-thread]]" used to be the default here, but SCHEMA
-   ;; only ever had a working "[[athens/task]]" entry (the comment-thread
-   ;; support was scoped in a schema comment and never finished, see
-   ;; SCHEMA's own comment above) - confirmed live, a freshly-created
-   ;; query rendered fine in "table" layout only because query-el's own
-   ;; table branch hardcodes :entity/type "[[athens/task]]" and ignores
-   ;; this value entirely, but switching to "board" layout (which DOES
-   ;; read this) rendered silently empty. ENTITY_TYPES (below) already
-   ;; only ever offered "[[athens/task]]" as a real option, so defaulting
-   ;; to it here just matches what was already the only working choice.
-   "athens/query/select"            "[[athens/task]]"
-   "athens/query/filter/author"     "None"
-   "athens/query/filter/special"    "None"
-   "athens/query/sort/by"           ":create/time"
-   "athens/query/sort/direction"    "desc"
-   "athens/query/group/by"          ":create/auth"
-   "athens/query/group/subgroup/by" ":create/auth"
-   "athens/query/properties/hide"   {}
-   "athens/query/properties/order"  nil})
+  "Only genuinely nullable properties. Layout/sort-by/sort-direction are
+  written as real properties at creation
+  (athens.types.query.handlers/convert-block-to-query!), so the config
+  sentence never shows a value nobody picked. There is no default
+  entity type: the picker is populated from the graph, and
+  invalid-query? surfaces an explicit prompt instead of an empty render."
+  {":entity/type"            handlers/entity-type
+   "athens/query/select"     nil
+   "athens/query/group/by"   nil})
 
 
-(def get* (shared/property-getter "athens/query/"))
-
-
-(defn get-schema
-  [k]
-  (or (get SCHEMA k) base-schema))
-
-
-(def ENTITY_TYPES
-  (keys SCHEMA))
+(def get* (shared/property-getter handlers/prefix))
 
 
 ;; Helpers
 
 
-(defn nested-group-by
-  "You have to pass the first group"
-  [kw columns]
-  (->> (map (fn [[k v]]
-              [k (group-by #(get % kw) v)])
-            columns)
-       (into (hash-map))))
-
-
-(defn group-stuff
-  [g sg items]
-  (->> items
-       (group-by #(get % sg))
-       (nested-group-by g)))
-
-
-(defn tasks-to-trees
-  [tasks]
-  (reduce (fn [m [uid parents]]
-            (if (seq parents)
-              (assoc-in m parents {uid {}})
-              (assoc m uid {})))
-          {}
-          tasks))
-
-
-;; update properties
-
 (defn update-query-property
   [uid key new-value]
-  (shared/update-namespaced-property "athens/query/" uid key new-value))
-
-
-#_(defn toggle-hidden-property
-    "If property is hidden, remove key. Otherwise, add property key."
-    [id hidden-property-id]
-    (js/alert "not implemented")
-    #_(rf/dispatch [:graph/update-in [:block/uid id] ["athens/query/properties/hide" hidden-property-id]
-                    (fn [db hidden-prop-uid]
-                      (let [property-hidden? (common-db/block-exists? db [:block/uid hidden-prop-uid])]
-                        [(if property-hidden?
-                           (graph-ops/build-block-remove-op @db/dsdb hidden-prop-uid)
-                           (graph-ops/build-block-save-op db hidden-prop-uid ""))]))]))
+  (shared/update-namespaced-property handlers/prefix uid key new-value))
 
 
 (defn order-children
@@ -149,12 +69,14 @@
 
 
 (defn get-query-props
+  "Parses a query block's properties (children and nested properties
+  included) into a flat map, merged over DEFAULT-PROPS."
   [properties]
   (->> properties
        (reduce-kv
          (fn [acc k {:block/keys [children string] nested-properties :block/properties :as _v}]
            (assoc acc k (cond
-                          (and (seq children) (not (clojure.string/blank? string))) {:key string :values (order-children children)}
+                          (and (seq children) (not (string/blank? string))) {:key string :values (order-children children)}
                           (seq children) (order-children children)
                           nested-properties (reduce-kv (fn [acc k v]
                                                          (assoc acc k (:block/string v)))
@@ -165,186 +87,309 @@
        (merge DEFAULT-PROPS)))
 
 
-(defn get-reactive-property
-  [eid property-key]
-  (let [property-page (reactive/get-reactive-block-document eid)
-        property      (get-in property-page [:block/properties property-key])
-        {:block/keys [children properties _string]} property]
-    (cond
-      (seq children) (->> children
-                          order-children
-                          (mapv (fn [{:block/keys [uid string]}]
-                                  #:block{:uid uid :string string})))
-      (seq properties) (keys properties))))
-
-
-(defn sort-dir-fn
-  [query-sort-direction]
-  (if (= query-sort-direction "asc")
+(defn- sort-dir-fn
+  [sort-direction]
+  (if (= sort-direction "asc")
     compare
     (comp - compare)))
 
 
-(defn sort-table
-  [query-data query-sort-by query-sort-direction]
+(defn sort-data
+  [query-data sort-key sort-direction]
   (->> query-data
-       (sort-by #(get % query-sort-by)
-                (sort-dir-fn query-sort-direction))))
+       (sort-by #(get % sort-key)
+                (sort-dir-fn sort-direction))))
+
+
+(defn group-by-options
+  "Every property key present anywhere in the live result set, computed
+  client-side from data already fetched for the query - the one thing
+  the plan calls out as not needing a new reactive query of its own."
+  [query-data]
+  (->> query-data
+       (mapcat keys)
+       (remove shared/hidden-property-keys)
+       distinct
+       sort))
+
+
+(defn board-columns
+  "The distinct values `group-by-key` actually has across the current
+  result set, plus a trailing None column for entities missing it - the
+  query block can't assume any property has a curated enum page.
+
+  `custom-order` is the user's own drag-reordered column-value sequence
+  (see athens.types.query.handlers/update-query-column-order!), or
+  nil/empty before anyone's ever reordered. When present: values already
+  in custom-order keep that relative order (any value that's dropped out
+  of the live data just drops out, no gap left behind); any value that's
+  newly appeared and isn't in custom-order yet is sorted and appended
+  after. When absent, falls back to plain alphabetical sort, matching
+  the original pre-reorder behavior.
+
+  :id is derived from the value itself (js/encodeURIComponent, prefixed
+  \"col-v-\" so it's still cheaply distinguishable from a real card's
+  block-uid id), not from its position in `ordered` - a positional
+  \"col-0\"/\"col-1\"/... id (the original shape here) is unstable
+  across a reorder: the same value gets a DIFFERENT id the moment its
+  index shifts, which is also this id's React key and its dnd-kit
+  sortable id, so a reorder was forcing every shifted column to fully
+  unmount/remount instead of smoothly reflowing (confirmed live via a
+  frame-by-frame recording of a drag+drop: a column's slot visibly went
+  blank for a frame before the whole board \"popped\" into its settled
+  layout, textbook React key-churn, not a missing-animation issue)."
+  [query-data group-by-key custom-order]
+  (let [present (->> query-data
+                     (map #(get % group-by-key))
+                     distinct
+                     (remove nil?)
+                     set)
+        ordered (if (seq custom-order)
+                  (let [known    (filter present custom-order)
+                        new-ones (->> present (remove (set custom-order)) sort)]
+                    (concat known new-ones))
+                  (sort present))]
+    (vec (map (fn [v] {:id (str "col-v-" (js/encodeURIComponent v)) :value v}) ordered))))
 
 
 ;; Views
 
 
+(def ^:private CONFIG-STEPS
+  "Order Tab/Shift+Tab traverses the sentence below - matches reading
+  order left to right, not the get* call's own argument order."
+  [:entity-type :layout :sort-by :sort-direction :group-by])
+
+
+(def ^:private STEP->PROP-KEY
+  "Maps each CONFIG-STEPS keyword to its get*/update-query-property key -
+  used by options-el's on-backspace-try-clear to look up a step's current
+  value and default without a second, parallel case statement."
+  {:entity-type    "select"
+   :layout         "layout"
+   :sort-by        "sort/by"
+   :sort-direction "sort/direction"
+   :group-by       "group/by"})
+
+
+(defn- config-step-wrapper-id
+  [uid step]
+  (str "query-config-" (name step) "-" uid))
+
+
+(defn- focus-config-step!
+  "Unlike Task's steps (swapped between a compact pill and a real widget,
+  so the target field's input is always freshly mounted right before this
+  runs), every one of the query block's fields stays a live TaskEnumPicker/Zag
+  combobox at all times - confirmed live that focusing the next field
+  synchronously (or on the next r/after-render, the same timing Task's own
+  focus-step! uses successfully) lost focus to <body> here specifically,
+  a combobox-to-combobox transition Task's own tab sequence never hits
+  (its own assignee->tags step blurs a combobox into a non-combobox
+  field). Zag's combobox appears to run its own blur/close cleanup
+  asynchronously and steals focus back before a same-tick/rAF re-focus
+  lands; a macrotask (setTimeout 0) runs after that settles."
+  [uid step]
+  (js/setTimeout
+    #(some-> (.getElementById js/document (config-step-wrapper-id uid step))
+             (.querySelector "input, select")
+             .focus)
+    0))
+
+
 (defn options-el
-  [{:keys [_properties parsed-properties uid schema]}]
-  (let [[layout select _p-order _p-hide f-author f-special s-by s-direction g-by g-s-by]
-        (get* parsed-properties ["layout" "select" "properties/order" "properties/hide" "filter/author" "filter/special" "sort/by" "sort/direction" "group/by" "group/subgroup/by"])
-        s-by       (shared/parse-for-title s-by)
-        menus-data [{:heading  "Entity Type"
-                     :options  ENTITY_TYPES
-                     :onChange #(update-query-property uid "select" %)
-                     :value    select}
-                    {:heading  "Layout"
-                     :options  LAYOUTS
-                     :onChange #(update-query-property uid "layout" %)
-                     :value    layout}
-                    {:heading  "Filter By Author"
-                     :options  (authors)
-                     :onChange #(update-query-property uid "filter/author" %)
-                     :value    f-author}
-                    {:heading  "Special Filters"
-                     :options  SPECIAL_FILTERS
-                     :onChange #(update-query-property uid "filter/special" %)
-                     :value    f-special}
-                    {:heading  "Sort By"
-                     :options  schema
-                     :onChange #(update-query-property uid "sort/by" %)
-                     :value    s-by}
-                    {:heading  "Sort Direction"
-                     :options  SORT_DIRECTIONS
-                     :onChange #(update-query-property uid "sort/direction" %)
-                     :value    s-direction}
-                    {:heading "Group By (Board)"
-                     :options GROUP_BY_OPTIONS
-                     :onChange #(update-query-property uid "group/by" %)
-                     :value g-by}
-                    {:heading "Subgroup By (Board)"
-                     :options GROUP_BY_OPTIONS
-                     :onChange #(update-query-property uid "group/subgroup/by" %)
-                     :value g-s-by}]]
-    [:> ButtonGroup {:isAttached true :gap "1px" :size "xs"}
-     (for [menu menus-data]
-       ^{:key menu}
-       (let [{:keys [heading options onChange value]} menu]
-         [:> QueryRadioMenu {:key heading :heading heading :options options :onChange onChange :value value}]))]))
+  "The query block's config row as a mad-libs sentence (Sentence/FieldSlot/
+  TaskEnumPicker/athens.madlibs.stepper - same generic framework Task's
+  own creation/editing flow uses) instead of a ButtonGroup of
+  QueryRadioMenus - see the mad-libs-framework plan for why. Unlike
+  Task's flow, there's nothing to finish or cancel here: every field is
+  always live and commits independently the moment a value is picked
+  (update-query-property, unchanged), so the stepper is only used for
+  Tab/Shift-Tab traversal and the :active outline, not for gating what
+  renders.
+
+  On a coarse pointer (doc/adr/0028-mobile-responsive-web.md's Rule 2:
+  the query block needs no tap-driver at all), Tab-interception is simply never
+  wired up - every field here is already always-mounted and independently
+  tappable, so there's nothing a mobile driver would need to add."
+  [{:keys [uid parsed-properties entity-types group-options]}]
+  (let [[select layout s-by s-direction g-by]
+        (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
+        flow-id  [:madlibs.flow/query-config uid]
+        step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+        coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
+        field    (fn [idx step {:keys [value options placeholder on-select!]}]
+                   [:> FieldSlot {:id (config-step-wrapper-id uid step) :active (= step-idx idx)}
+                    [:> TaskEnumPicker {:value            (or value "")
+                                        :options           options
+                                        :placeholder       placeholder
+                                        :creatable         false
+                                        :onSelectExisting  on-select!}]])
+        step->value {:entity-type select :layout layout :sort-by s-by
+                     :sort-direction s-direction :group-by g-by}
+        ;; Declares, per step, what its current/default values are and
+        ;; how to clear it back to unset - stepper/clear-from-fields (the
+        ;; one shared place every mad-libs sentence's Backspace-clearing
+        ;; decision logic lives) does the actual "does this differ from
+        ;; default, so clear it" comparison and reports back to
+        ;; keyboard-driver. :default is always nil here, same as every
+        ;; one of Task's own metadata fields - layout/sort-by/sort-
+        ;; direction no longer have a separate non-nil "default" concept
+        ;; of their own (query.handlers/convert-block-to-query! writes
+        ;; them as real properties at creation instead), so unset really
+        ;; does mean nil for every step alike, not "matches some other
+        ;; value nobody chose."
+        fields (into {}
+                 (map (fn [[step prop-key]]
+                        [step {:value   (get step->value step)
+                               :default nil
+                               :clear!  #(handlers/clear-namespaced-property! handlers/prefix uid prop-key)}]))
+                 STEP->PROP-KEY)]
+    [:> Sentence
+     {:onKeyDown (when-not coarse-pointer?
+                   (stepper/keyboard-driver
+                     {:flow-id flow-id
+                      :steps CONFIG-STEPS
+                      :on-step-change
+                      (fn []
+                        (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                          (focus-config-step! uid (nth CONFIG-STEPS idx))))
+                      :on-backspace-try-clear (stepper/clear-from-fields fields)
+                      ;; entity-type is already the first/outermost
+                      ;; field - once it's also empty, there's nothing
+                      ;; left to hand off to, so the next Backspace
+                      ;; deletes the board block itself (real-children
+                      ;; guarded, same as Task's own title-backspace).
+                      :on-backspace-exhausted #(handlers/delete-query-via-backspace! uid)}))
+      :items
+      ["Show"
+       (r/as-element (field 0 :entity-type
+                            {:value select :options entity-types
+                             :placeholder "Pick a type…"
+                             :on-select! #(update-query-property uid "select" %)}))
+       "as a"
+       (r/as-element (field 1 :layout
+                            {:value layout :options LAYOUTS
+                             :on-select! #(update-query-property uid "layout" %)}))
+       ", sorted by"
+       (r/as-element (field 2 :sort-by
+                            {:value s-by :options (cons ":create/time" group-options)
+                             :on-select! #(update-query-property uid "sort/by" %)}))
+       (r/as-element (field 3 :sort-direction
+                            {:value s-direction :options SORT_DIRECTIONS
+                             :on-select! #(update-query-property uid "sort/direction" %)}))
+       ", grouped by"
+       (r/as-element (field 4 :group-by
+                            {:value g-by :options group-options
+                             :placeholder "Pick a property…"
+                             :on-select! #(update-query-property uid "group/by" %)}))
+       "."]}]))
 
 
-(defn query-el
-  [{:keys [query-data parsed-properties uid _schema]}]
-  (let [query-uid uid
-        [_select layout s-by s-direction f-author f-special _p-order _p-hide]
-        (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "filter/author" "filter/special" "properties/order" "properties/hide"])
-        s-by              (shared/parse-for-title s-by)
-        filter-author-fn  (fn [x]
-                            (let [entity-author (get x ":create/auth")]
-                              (or (= f-author "None")
-                                  (= f-author
-                                     entity-author))))
-        special-filter-fn (fn [x]
-                            (cond
-                              (= f-special "On this page")
-                              (let [comment-uid           (get x ":block/uid")
-                                    comments-parent-page  (-> (db/get-root-parent-page comment-uid)
-                                                              :node/title)
-                                    current-page-of-query (-> (db/get-root-parent-page uid)
-                                                              :node/title)]
-                                (= comments-parent-page current-page-of-query))
-                              :else true))
-        query-data        (filterv special-filter-fn query-data)
-        query-data        (filterv filter-author-fn query-data)
-        query-data        (sort-table query-data s-by s-direction)]
-    [:> VStack {:className "query-el" :key query-uid :align "stretch"}
-     (case layout
-       "board"
-       (let [[g-by sg-by] (get* parsed-properties ["group/by" "group/subgroup/by"])
-             query-group-by                (shared/parse-for-title g-by)
-             query-subgroup-by             (shared/parse-for-title sg-by)
-             all-possible-group-by-columns (concat [{:block/string "None" :block/uid nil}]
-                                                   (get-reactive-property [:node/title query-group-by] ":property/enum"))
-             boardData                     (if (and query-subgroup-by query-group-by)
-                                             (group-stuff query-group-by query-subgroup-by query-data)
-                                             (group-by #(get % query-group-by) query-data))]
+(defn table-el
+  "Below md, a static minmax(20em, 1fr) title column plus 12em per
+  property column (dozens of columns' worth of desktop assumption, per
+  MOBILE_READINESS_ROADMAP.md's audit) leaves almost nothing for even
+  the first property before overflowX (already present) kicks in - a
+  real, if lower-severity, gap: the row was already scrollable, not
+  broken, but effectively scrolled from character one. Narrower minimums
+  below md - a layout decision, so viewport width per
+  doc/adr/0028-mobile-responsive-web.md's Rule 1, not a column count
+  change (the columns themselves stay whatever this board's own
+  properties are).
 
-         [DragAndDropKanbanBoard {:query-uid                     query-uid
-                                  :f-special                     f-special
-                                  :boardData                     boardData
-                                  :all-possible-group-by-columns all-possible-group-by-columns
-                                  :groupBy                       g-by
-                                  :subgroupBy                    sg-by}])
-
-       "list"
-       [:div "TODO"]
-
-       "table"
-       (let [get-parents           (fn [uid]
-                                     (let [parent-uids (->> (db/get-parents-recursively [:block/uid uid])
-                                                            (mapv :block/uid))]
-                                       [uid parent-uids]))
-             sort-by-parents-count (fn [x] (-> x second count))
-             tasks                 (->> (reactive/get-reactive-instances-of-key-value ":entity/type" "[[athens/task]]")
-                                        ;; query-data
-                                        (mapv :block/uid)
-                                        (mapv get-parents)
-                                        (sort-by sort-by-parents-count))
-             task-trees         (tasks-to-trees tasks)]
-
-         [QueryTableV2 {:data task-trees
-                        :columns ["Title" "Status" "Priority" "Assignee" "Due Date"]}]))]))
-
-
-(comment "current shape of data for query kanban boards"
-         ;; e.g.
-         {"person" {"status" [{"task 1" 1}]}}
-         ;; aka
-         {"subgroup" {"group" ["card 1"]}}
-
-         [:map [:map [:vector [:maps]]]]
-
-         {nil {nil [{":block/uid" "1f29dce5b", ":block/string" "test", ":entity/type" "[[athens/task]]", ":create/auth" "Sid", ":create/time" 1660894009080, ":last-edit/auth" nil, ":last-edit/time" 1661011262703, ":task/page" "August 19, 2022"}
-                    {":block/uid" "08-16-2022", ":block/string" nil, ":entity/type" "[[athens/task]]", ":create/auth" "Sid", ":create/time" 1660624243084, ":last-edit/auth" nil, ":last-edit/time" 1660624292449, ":task/page" "August 16, 2022"}]},
-          "" {nil [{":block/string" "", ":create/time" 1660904634520, ":create/auth" "Sid", ":last-edit/time" 1661013113312, ":entity/type" "[[athens/task]]", ":last-edit/auth" nil, ":task/page" "August 19, 2022", ":block/uid" "13f68a3b4", ":task/due-date" "asd", ":task/assignee" ""}]},
-          "[[@Filipe]]" {"((326893972))" [{":block/string" "", ":create/time" 1661245796014, ":create/auth" "Jeff", ":last-edit/time" 1661245843288, ":entity/type" "[[athens/task]]", ":last-edit/auth" nil, ":task/priority" "((3ae3f4da9))", ":task/page" "Project: Tasks", ":block/uid" "6e2d0b69d", ":task/title" "design api", ":task/due-date" "[[August 22, 2022]] ", ":task/assignee" "[[@Filipe]]", ":task/status" "((326893972))"}]},
-          "[[@Jeff]]" {"((5f282d535))" [{":block/string" "", ":create/time" 1661245784436, ":create/auth" "Jeff", ":last-edit/time" 1661245940745, ":entity/type" "[[athens/task]]", ":last-edit/auth" nil, ":task/priority" "((c45df8496))", ":task/page" "Project: Tasks", ":block/uid" "37fcd71e9", ":task/title" "Design UIs", ":task/due-date" "[[August 22, 2022]] ", ":task/assignee" "[[@Jeff]]", ":task/status" "((5f282d535))"}]},
-          "[[@Sid]]" {"((c09f1865b))" [{":block/string" "", ":create/time" 1661245808997, ":create/auth" "Jeff", ":last-edit/time" 1661269630733, ":entity/type" "[[athens/task]]", ":last-edit/auth" nil, ":task/priority" "((abf97f9bc))", ":task/page" "Project: Tasks", ":block/uid" "c8c798cea", ":task/title" "announce the release on twitter", ":task/due-date" "[[August 22, 2022]] ", ":task/assignee" "[[@Sid]]", ":task/status" "((c09f1865b))"}]}}
-
-         ;; there are better data structs for this too that i want to try
-         ;; like  more consistency of data structs. always use map or always use vector
-         [:map [:map [:map [:map [:vector [:maps]]]]]]
-         {"group-id-1" {"id" "group-id-1"
-                        "subgroups" {"subgroup-id-1" {"id" "subgroup-id-1"
-                                                      "cards" [{} {}]}}}}
+  Header and every row used to be their own separate Grid, each with its
+  own independently `position: sticky` title cell - structurally each
+  one computes its own sticky offset correctly, but N independent sticky
+  contexts stacked vertically inside one shared overflowX scroller is a
+  known rough edge for mobile compositors (confirmed live: reported as
+  visibly glitching/overlapping specifically during scroll, not present
+  in a static layout snapshot - a paint/compositing issue, not a layout
+  one, so it never showed up in getBoundingClientRect checks). One
+  continuous Grid for the whole table - header cells and every row's
+  cells as flat siblings, letting the column count wrap them into rows
+  automatically - is the standard, well-supported sticky-first-column
+  pattern and removes the N-sticky-contexts issue at the root rather
+  than working around it."
+  [{:keys [query-data columns]}]
+  (let [narrow?            @(rf/subscribe [:viewport/narrow?])
+        title-col          (if narrow? "minmax(8em, 1fr)" "minmax(20em, 1fr)")
+        property-col-width (if narrow? "8em" "12em")
+        grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))]
+    [:> Flex {:flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
+     [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
+      [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0 :bg "background.floor"} "Title"]
+      (for [column columns]
+        ^{:key column}
+        [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary"}
+         (string/replace column #"^:" "")])
+      (for [row query-data]
+        ^{:key (get row ":block/uid")}
+        (let [row-uid (get row ":block/uid")
+              ;; :block/string is blank for entities (e.g. a real Task)
+              ;; whose title lives in a property instead - :task/title is
+              ;; already excluded from `columns` (shared/hidden-property-
+              ;; keys) so it doesn't also show up a second time as an
+              ;; ordinary column.
+              title   (or (get row ":block/string") (get row ":task/title"))]
+          [:<>
+           [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
+                      :borderTop "1px solid" :borderColor "separator.border"}
+            (if (string/blank? title)
+              "Untitled"
+              [parser/parse-and-render title row-uid])]
+           (for [column columns]
+             ^{:key column}
+             ;; A property's raw :block/string value can itself be
+             ;; ordinary block syntax - a ((block-ref)) status/assignee
+             ;; property, a [[page-ref]] - not just plain text. Rendering
+             ;; it verbatim showed the literal, unresolved "((af6f20717))"
+             ;; syntax instead of what it actually refers to (reported
+             ;; live as "task status is broken looking"). parse-and-render
+             ;; is the same resolution every other block-content renderer
+             ;; in the app already goes through - generic, not a
+             ;; task-specific special case, matching this namespace's own
+             ;; "nothing hardcoded to one entity type" design.
+             [:> Text {:color "foreground.secondary" :borderTop "1px solid" :borderColor "separator.border"}
+              [parser/parse-and-render (get row column) row-uid]])]))]]))
 
 
-         ;; or changing the order of group-by/subgroup-by
-         {"group-id" {"subgroup-id" [{:card 1} {:card 2}]}})
+(defn board-el
+  [{:keys [query-data parsed-properties uid]}]
+  (let [[layout s-by s-direction g-by] (get* parsed-properties ["layout" "sort/by" "sort/direction" "group/by"])
+        query-data (sort-data query-data s-by s-direction)
+        group-options (group-by-options query-data)]
+    [:> VStack {:className "board-el" :key uid :align "stretch"}
+     (cond
+       (empty? group-options)
+       [:> Text {:color "foreground.secondary"} "No properties to group or list by yet."]
 
+       (= layout "board")
+       (let [group-by-key   (or g-by (first group-options))
+             custom-order   (->> (first (get* parsed-properties ["column-order"]))
+                                 (mapv :block/string))
+             cards-by-value (group-by #(get % group-by-key) query-data)
+             real-columns   (board-columns query-data group-by-key custom-order)
+             ;; Only show the None column when at least one entity in the
+             ;; current result set actually lacks group-by-key - it used
+             ;; to be conj'd unconditionally, so it showed up (empty,
+             ;; count 0) even when every entity had the property set.
+             columns        (cond-> real-columns
+                              (seq (get cards-by-value nil)) (conj {:id "col-none" :value nil}))
+             id->value      (into {} (map (juxt :id :value) columns))]
+         [DragAndDropBoard {:query-uid      uid
+                            :group-by-key   group-by-key
+                            :columns        columns
+                            :id->value      id->value
+                            :cards-by-value cards-by-value}])
 
-(comment "idk how to solve"
-         ["ordering of cards"
-          "ordering of columns"
-          "vectors vs maps"])
+       :else
+       [table-el {:query-data query-data :columns group-options}])]))
 
 
 (defn invalid-query?
   [parsed-props]
-  (let [[layout group-by] (get* parsed-props ["layout" "group/by"])]
-    (and (= layout "board")
-         (nil? group-by))))
-
-
-;; TODO: fix properties
-;; clicking on them can add an SVG somehow
-;; and then if there are block/children, it is no bueno
+  (nil? (first (get* parsed-props ["select"]))))
 
 
 (defn query-block
@@ -352,24 +397,21 @@
   (let [block-uid         (:block/uid block-data)
         properties        (:block/properties block-data)
         parsed-properties (get-query-props properties)
-        [select] (get* parsed-properties ["select"])
-        schema            (get-schema select)
-        query-data        (->> (reactive/get-reactive-instances-of-key-value ":entity/type" select)
-                               (map shared/block-to-flat-map)
-                               (map shared/get-root-page))]
-
-    (if (invalid-query? parsed-properties)
-      [:> Box {:color "red"} "invalid query"]
-      [:<>
-       [options-el {:parsed-properties parsed-properties
-                    :properties        properties
-                    :schema            schema
-                    :query-data        query-data
-                    :uid               block-uid}]
-       [query-el {:query-data        query-data
+        [select]          (get* parsed-properties ["select"])
+        entity-types      (reactive/get-reactive-distinct-values ":entity/type")
+        query-data        (when select
+                            (->> (reactive/get-reactive-instances-of-key-value ":entity/type" select)
+                                 (map shared/block-to-flat-map)))]
+    [:<>
+     [options-el {:uid               block-uid
+                  :parsed-properties parsed-properties
+                  :entity-types      entity-types
+                  :group-options     (group-by-options query-data)}]
+     (if (invalid-query? parsed-properties)
+       [:> Box {:color "foreground.secondary" :py 2} "Pick an entity type above to get started."]
+       [board-el {:query-data        query-data
                   :uid               block-uid
-                  :schema            schema
-                  :parsed-properties parsed-properties}]])))
+                  :parsed-properties parsed-properties}])]))
 
 
 (defrecord QueryView

@@ -10,9 +10,9 @@
     [athens.parse-renderer      :as    parser]
     [athens.reactive            :as    reactive]
     [athens.router              :as    router]
-    [athens.types.board.shared  :as    board-shared]
     [athens.types.core          :as    types]
     [athens.types.dispatcher    :as    dispatcher]
+    [athens.types.query.shared  :as    query-shared]
     [athens.util                :as    util]
     [athens.views.blocks.editor :as    editor]
     [clojure.string             :as    str]
@@ -238,21 +238,21 @@
   own group-by column)."
   [uid {:keys [hide-property]}]
   (let [card  (-> (reactive/get-reactive-block-document [:block/uid uid])
-                  board-shared/block-to-flat-map)
+                  query-shared/block-to-flat-map)
         title (or (get card ":block/string") "Untitled")]
     [:<>
      [:> Text {:fontWeight "medium" :lineHeight "short"} title]
-     (for [[k v] (board-shared/visible-properties card hide-property)]
+     (for [[k v] (query-shared/visible-properties card hide-property)]
        ;; v is a raw property string - a ((block-ref)) or [[page-ref]],
        ;; not necessarily plain text (same issue as board/kanban.cljs's
        ;; column heading and board/view.cljs's table-el cells - see
        ;; MOBILE_READINESS_ROADMAP.md/git history for the pattern).
-       ;; Deliberately board-shared/resolve-property-label, not this
+       ;; Deliberately query-shared/resolve-property-label, not this
        ;; file's own parser/parse-to-text (used by text-view below) -
        ;; parse-to-text re-serializes a resolved ref back into literal
        ;; "((resolved title))" text, which is wrong for a plain label.
        ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                  (str (str/replace k #"^:" "") ": " (board-shared/resolve-property-label v))])]))
+                  (str (str/replace k #"^:" "") ": " (query-shared/resolve-property-label v))])]))
 
 
 (defrecord DefaultBlockRenderer

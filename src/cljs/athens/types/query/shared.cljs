@@ -1,37 +1,47 @@
 (ns athens.types.query.shared
+  "Generic helpers for the query block. Nothing here assumes a particular
+  entity type or property schema: rows are flat maps of a block's own
+  string plus every property it has, keyed by property name."
   (:require
+    [athens.common-db               :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.db :as db]
-    [athens.views.blocks.editor                 :as editor]
-    [re-frame.core :as rf]
-    [reagent.core :as r]))
+    [athens.db                      :as db]
+    [clojure.string                 :as string]
+    [re-frame.core                  :as rf]))
 
 
-(defn get-root-page
-  [x]
-  (merge x
-         {":task/page" (:node/title (db/get-root-parent-page (get x ":block/uid")))}))
+(def hidden-property-keys
+  "Never worth showing as one of a card/row's own listed properties -
+  either already shown elsewhere (title, the group-by column) or
+  plumbing, not content. :task/title is included alongside :block/string
+  because a Task entity's real title lives in :task/title, not
+  :block/string (which is blank for a real task) - the row/card title
+  resolution already falls back to it (see table-el/kanban's title
+  lookup), so it would otherwise show up a second time as an ordinary
+  scrollable column."
+  #{":block/uid" ":block/string" ":task/title" ":create/auth" ":create/time"
+    ":last-edit/auth" ":last-edit/time" ":entity/type"})
 
 
 (defn parse-for-title
-  "should be able to pass in a plain string, a wikilink, or both?"
+  "Bare title from a [[page-ref]], or the string itself if it isn't one."
   [s]
   (when (seq s)
     (let [re #"\[\[(.*)\]\]"]
       (cond
         (re-find re s) (second (re-find re s))
-        (clojure.string/blank? s) (throw (ex-info "parse-for-title got an empty string" {:value s}))
+        (string/blank? s) (throw (ex-info "parse-for-title got an empty string" {:value s}))
         :else s))))
 
 
 (defn parse-for-uid
-  "should be able to pass in a plain string, a wikilink, or both?"
+  "Bare uid from a ((block-ref)), or the string itself if it isn't one."
   [s]
   (when (seq s)
     (let [re #"\(\((.*)\)\)"]
       (cond
         (re-find re s) (second (re-find re s))
-        (clojure.string/blank? s) (throw (ex-info "parse-for-uid got an empty string" {:value s}))
+        (string/blank? s) (throw (ex-info "parse-for-uid got an empty string" {:value s}))
         :else s))))
 
 
@@ -48,41 +58,9 @@
      ":last-edit/time" (get-in last-edit [:event/time :time/ts])}))
 
 
-(defn block-to-flat-map
-  [block]
-  ;; TODO: we could technically give pages all the properties of tasks and put them on a kanban board...
-  (let [{:block/keys [uid string properties create edits _children] :keys [node/_title]} block
-        create-auth-and-time    (get-create-auth-and-time create)
-        last-edit-auth-and-time (get-last-edit-auth-and-time edits)
-        property-keys           (keys properties)
-        props-map               (reduce (fn [acc prop-key]
-                                          (assoc acc prop-key (get-in properties [prop-key :block/string])))
-                                        {}
-                                        property-keys)
-        merged-map              (merge {":block/uid"    uid
-                                        ":block/string" string}
-                                       props-map
-                                       create-auth-and-time
-                                       last-edit-auth-and-time
-                                       {":task/status" (parse-for-uid (get props-map ":task/status"))}
-                                       {":task/assignee" (parse-for-title (get props-map ":task/assignee"))})]
-    merged-map))
-
-
-(defn update-card-field
-  [id k new-value]
-  (rf/dispatch [:graph/update-in [:block/uid id] [k]
-                (fn [db prop-uid]
-                  [(graph-ops/build-block-save-op db prop-uid new-value)])]))
-
-
 (defn property-getter
-  "Board's and Query's own get* helpers were byte-for-byte identical aside
-  from a hardcoded \"athens/board/\" vs \"athens/query/\" prefix string -
-  this is that shared logic, parameterized by prefix (include the
-  trailing slash, e.g. \"athens/board/\") instead of duplicated per
-  namespace. Returns a `(fn [hm ks] ...)` matching each call site's
-  existing get* shape."
+  "Returns a `(fn [hm ks] ...)` that reads each of `ks` from `hm` under
+  `prefix` (include the trailing slash, e.g. \"athens/query/\")."
   [prefix]
   (fn [hm ks]
     (->> (map #(str prefix %) ks)
@@ -90,9 +68,6 @@
 
 
 (defn update-namespaced-property
-  "Shared body of Board's update-board-property and Query's
-  update-query-property - same prefix parameterization as
-  property-getter above."
   [prefix uid key new-value]
   (let [namespaced-key (str prefix key)]
     (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
@@ -100,37 +75,54 @@
                     [(graph-ops/build-block-save-op db prop-uid new-value)])])))
 
 
-(defn title-editor
-  [uid title]
-  (let [value-atom      (r/atom (or title ""))
-        show-edit-atom? (r/atom true)
-        block-o         {:block/uid uid}]
-    (fn []
-      (let [enter-fn!   (fn [uid d-key-down]
-                          (let [{:keys [target]} d-key-down]
+(defn visible-properties
+  [entity & [extra-hidden-key]]
+  (->> (dissoc entity extra-hidden-key)
+       (remove (fn [[k _v]] (contains? hidden-property-keys k)))
+       (remove (fn [[_k v]] (string/blank? v)))))
 
-                            (update-card-field uid ":task/title" @value-atom)
-                            (reset! show-edit-atom? false)
-                            ;; side effect
-                            (.blur target)))
-            save-fn!    #(do
-                           (update-card-field uid ":task/title" @value-atom)
-                           (rf/dispatch [:block/save {:uid    uid
-                                                      :string @value-atom}]))
-            state-hooks {:save-fn                 save-fn!
-                         :enter-handler           enter-fn!
-                         :idle-fn                 #()
-                         :update-fn               #(reset! value-atom %)
-                         :read-value              value-atom
-                         :show-edit?              show-edit-atom?
-                         :esc-handler             (fn [e _uid]
-                                                    (reset! value-atom title)
-                                                    (.. e -target blur))
-                         :tab-handler             #()
-                         :backspace-handler       #()
-                         :delete-handler          #()
-                         :default-verbatim-paste? true
-                         :keyboard-navigation?    false
-                         :style                   {:opacity 1}
-                         :placeholder             "Write your task title here"}]
-        [editor/block-editor block-o state-hooks]))))
+
+(defn resolve-property-label
+  "A raw property value can be a ((block-ref)) or a [[page-ref]], not
+  plain text - the query block can't assume any property has a curated
+  string-only shape. Resolves either down to a plain display label: a
+  block-ref becomes the referenced block's own :block/string, a
+  page-ref becomes its bare title, anything else (already plain text)
+  is returned as-is. For a label/heading context (a kanban column
+  title, a card's \"key: value\" property line) - not rich, clickable
+  content, see athens.parse-renderer/parse-and-render for that (used by
+  table-el's cells). Deliberately not athens.parse-renderer/parse-to-
+  text either - that function re-serializes a resolved ref back into
+  \"((resolved title))\" text (its own :block-ref transform re-wraps the
+  parens), which is correct for its own round-trip-to-markdown use
+  cases but wrong for a plain label."
+  [value]
+  (when-not (string/blank? value)
+    (cond
+      (re-find #"^\(\((.+)\)\)$" value)
+      (let [uid (parse-for-uid value)]
+        (or (common-db/get-block-string @db/dsdb uid) value))
+
+      (re-find #"^\[\[(.+)\]\]$" value)
+      (parse-for-title value)
+
+      :else value)))
+
+
+(defn block-to-flat-map
+  "Flattens a block's own :block/string plus every property it has into
+  one map keyed by property name. Every property's raw :block/string
+  value is kept as-is - no property is assumed to exist."
+  [block]
+  (let [{:block/keys [uid string properties create edits]} block
+        create-auth-and-time    (get-create-auth-and-time create)
+        last-edit-auth-and-time (get-last-edit-auth-and-time edits)
+        props-map               (reduce-kv (fn [acc prop-key prop-val]
+                                             (assoc acc prop-key (:block/string prop-val)))
+                                           {}
+                                           properties)]
+    (merge {":block/uid"    uid
+            ":block/string" string}
+           props-map
+           create-auth-and-time
+           last-edit-auth-and-time)))

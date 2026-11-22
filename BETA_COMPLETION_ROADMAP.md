@@ -41,7 +41,7 @@ a deliberate, documented call to cut it.
 | **Comments** | Multi-thread shipped, design-reviewed | Low — graduation is a product call away |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
 | **Tasks** | Rebuilt, coverage complete | Low — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening; the automated-coverage bar this doc set (tab sequence, Enter-anytime, Esc-cancel, legacy-migration fixture) is now fully met - graduation is a deliberate call away, not blocked on missing tests anymore |
-| **Queries** | Creation entry point shipped; scope still narrow | Medium — `/query` and a second, generic `/board` type both exist now (real creation UI, no longer unreachable); single-entity-type scope, Kanban column editing, and the list layout are still open product decisions |
+| **Queries** | One generic query block (ADR-0008, in progress) | Medium — the old task-only `/query` is deleted and `/board` became `/query`; conditions, pinned queries and the list layout are being built under ADR-0008 |
 | **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
 
@@ -342,59 +342,21 @@ codebase had already proven out elsewhere for the identical class of bug.
 ## Tier 3 — bigger calls to make
 
 ### Queries
-`src/cljs/athens/types/query/{view,kanban,table}.cljs`, `src/js/components/Query/{Query,KanbanBoard,Table}.tsx`
+`src/cljs/athens/types/query/{view,kanban,shared,handlers}.cljs`, `src/js/components/Query/KanbanBoard.tsx`
 
-The execution engine is real, not a demo: it runs genuine reactive DataScript
-queries (`reactive/get-reactive-instances-of-key-value`), and the Kanban
-board is a fully working drag-and-drop board (`@dnd-kit`) that writes status/
-assignee changes straight back into the graph. This is not vaporware.
+**Decided** in [ADR-0008](docs/adr/0008-user-defined-types-and-one-query-block.md):
+the generic `/board` type won the `/query`-vs-`/board` question. The old
+task-only `/query` (fixed `SCHEMA`/`GROUP_BY_OPTIONS`, `Query.tsx`'s radio
+menus) was deleted, and `/board` moved into `athens.types.query.*` as the
+one query block (`[[athens/query]]`, properties under `athens/query/`),
+covered by `test/e2e/queries.spec.ts`. Its entity-type picker reads the
+graph's real `:entity/type` values, and its columns and group-by come from
+the live result set.
 
-Its scope used to be much narrower than the Settings toggle implies, with a
-hard usability gap on top - **fixed**: `/query` is now a real slash-command
-creation entry point (`athens.types.query.handlers/convert-block-to-query!`),
-covered by `test/e2e/queries.spec.ts`. Several bugs that entry point exposed
-(only reachable once creation existed at all) are fixed too:
-`DEFAULT-PROPS`' broken default entity type (used to default to the
-never-built `"[[athens/comment-thread]]"`, now `"[[athens/task]]"`, the only
-type that ever actually worked); the hardcoded five-name author-filter list
-(now the real user directory); the literal `"TODO: Create title handler for
-queries"` string that rendered as a live Kanban heading; an un-portaled
-filter dropdown that got click-intercepted by the table's sticky headers;
-and the dead `AuthorFilter`/`ThisPageFilter` stub components plus the
-entirely-unused `Table.tsx` (confirmed zero references anywhere) were
-removed outright.
-
-Rather than resolve the "is this Queries or Task Boards" scope question by
-picking one, a second, deliberately parallel type was built instead:
-**`/board`** (`athens.types.board.*`, `test/e2e/board.spec.ts`) - same
-creation-and-config shape as `/query`, but with nothing hardcoded to Task:
-its entity-type picker is populated from whatever `:entity/type` values
-actually exist in the graph, and its group-by/columns are computed from
-whatever properties the live result set actually has. Both `/query` and
-`/board` ship side by side now, sharing the `:queries` flag, so which model
-(or whether both stay) can be decided from real usage rather than upfront.
-
-**Still open**:
-- The `"list"` layout is a real, enumerated option in both `/query` and
-  `/board` that renders as an empty stub — not built for either.
-- Kanban **column** editing (renaming/adding columns, as opposed to editing
-  cards) was attempted and abandoned in `/query`'s own kanban.cljs — three
-  whole functions are commented out with the explicit note "the kanban
-  board doesn't trigger a re-render because it isn't aware of
-  property/values yet". `/board`'s columns are derived live from data, so
-  this gap doesn't apply there the same way, but `/board` has no
-  column-editing story of its own yet either (its columns just are
-  whatever the data says).
-- A hidden-properties toggle is still `#_`-commented dead code containing
-  `(js/alert "not implemented")` in `/query`'s view.cljs.
-- The `/query` vs. `/board` question itself: pick one, keep both as
-  permanently different tools, or let one supersede the other once there's
-  enough real usage to judge by.
-
-**To graduate, in order of impact**: (1) decide the `/query`/`/board`
-question above; (2) finish or remove the `"list"` layout option on whichever
-type(s) survive that decision; (3) decide column editing's scope for
-whichever board-layout type(s) survive.
+**Still open, being built under ADR-0008**: "where" conditions in the
+config sentence, pinned queries in the sidebar, and the `"list"` layout
+(still an enumerated option that renders nothing). Column editing stays as
+it is: columns are whatever values the data has, reorderable by drag.
 
 ### REST API — GRADUATED (as `/api/v1`, `src/clj/athens/self_hosted/web/api.clj` removed)
 

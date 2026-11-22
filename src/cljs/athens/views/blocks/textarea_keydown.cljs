@@ -13,7 +13,6 @@
     [athens.subs :as app-subs]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
-    [athens.types.board.handlers :as board-handlers]
     [athens.types.query.handlers :as query-handlers]
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers :as task-handlers]
@@ -123,23 +122,12 @@
     (:tasks (app-subs/feature-flags-value db))
     (conj ["Task" CheckboxIcon :create-task "cmd-enter" nil])
 
-    ;; A query block only ever needed :entity/type set - every other
-    ;; config property already has a working default (see
-    ;; athens.types.query.handlers/convert-block-to-query!'s docstring) -
-    ;; so unlike Task there's no tab-through creation mode to enter here,
-    ;; just a direct conversion.
+    ;; A query block is a direct conversion - its config properties are
+    ;; written at creation (see
+    ;; athens.types.query.handlers/convert-block-to-query!), so there's
+    ;; no tab-through creation mode to enter.
     (:queries (app-subs/feature-flags-value db))
     (conj ["Query" FilterIcon :create-query nil nil])
-
-    ;; A second, generic query/board type alongside Query - same
-    ;; :entity/type-only conversion, no tab-through mode. Deliberately
-    ;; parallel rather than replacing Query (see
-    ;; athens.types.board.handlers/convert-block-to-board!'s docstring) -
-    ;; shares the :queries flag for now (single-user instance, no real
-    ;; audience to gate the experiment separately from the shipped
-    ;; feature).
-    (:queries (app-subs/feature-flags-value db))
-    (conj ["Board" FilterIcon :create-board nil nil])
 
     true
     (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
@@ -330,20 +318,11 @@
        (= expansion :create-query)
        (do
          ;; Clear the "/query" trigger text now, synchronously - same
-         ;; reasoning as :create-task/:create-todo above. Unlike those,
-         ;; there's no creation-mode UI to hand off to afterward (see
-         ;; athens.types.query.handlers/convert-block-to-query!'s
-         ;; docstring - every other config property already has a
-         ;; working default), so this is just the direct conversion.
+         ;; reasoning as :create-task/:create-todo above. There's no
+         ;; creation-mode UI to hand off to afterward, so this is just
+         ;; the direct conversion.
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (query-handlers/convert-block-to-query! {:block/uid block-uid}))
-
-       (= expansion :create-board)
-       (do
-         ;; Clear the "/board" trigger text now, synchronously - same
-         ;; reasoning as :create-query above.
-         (replace-range! state-hooks target value start-idx start "" start-idx)
-         (board-handlers/convert-block-to-board! {:block/uid block-uid}))
 
        :else
        (let [expand (if (fn? expansion) (expansion) expansion)

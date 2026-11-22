@@ -1,22 +1,18 @@
 (ns athens.types.query.handlers
-  "Graph-write logic for Queries, kept free of any UI/editor dependency -
-  deliberately separate from athens.types.query.shared (which requires
-  athens.views.blocks.editor for title-editor) so that
-  athens.views.blocks.textarea-keydown (itself required BY editor.cljs)
-  can call convert-block-to-query! below without a circular require.
-  Mirrors the same split athens.types.tasks.handlers already uses for the
-  identical reason.
+  "Graph-write logic for the query block, kept free of any UI/editor
+  dependency so that athens.views.blocks.textarea-keydown (itself
+  required BY editor.cljs) can call convert-block-to-query! without a
+  circular require.
 
   Also home to clear-namespaced-property!/delete-block-via-backspace! -
-  generic (not Query-specific) helpers for the shared madlibs
-  backspace-to-clear/backspace-to-delete behavior
-  (athens.madlibs.stepper's own :on-backspace-try-clear/
-  :on-backspace-exhausted), used by Board's and Task's own handlers.cljs.
-  They live here rather than a new namespace of their own for the same
-  no-editor-dependency reason as everything else in this file."
+  generic helpers for the shared madlibs backspace-to-clear/
+  backspace-to-delete behavior (athens.madlibs.stepper's own
+  :on-backspace-try-clear/:on-backspace-exhausted), used by the query
+  block and by Task's handlers.cljs."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
+    [athens.common-events.bfs             :as bfs]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
@@ -25,9 +21,15 @@
     [re-frame.core                        :as rf]))
 
 
+(def entity-type "[[athens/query]]")
+
+
+(def prefix "athens/query/")
+
+
 (defn already-a-query?
   [db uid]
-  (= "[[athens/query]]" (common-db/get-entity-type db [:block/uid uid])))
+  (= entity-type (common-db/get-entity-type db [:block/uid uid])))
 
 
 (defn- query-property-uid
@@ -47,54 +49,87 @@
     (conj (graph-ops/build-block-save-op db prop-uid value))))
 
 
+(def ^:private INITIAL-CONFIG-PROPS
+  "Layout/sort-by/sort-direction starting values, written as real
+  properties the moment a query block is created, so the config
+  sentence is never in a state where one of these fields holds a value
+  nobody actually wrote - athens.madlibs.stepper's Backspace mechanism
+  never needs to treat them differently from a field the user picked.
+  Plain literals rather than imported from view.cljs: this namespace
+  stays free of any UI dependency, and view.cljs requires this one."
+  {(str prefix "layout")         "table"
+   (str prefix "sort/by")        ":create/time"
+   (str prefix "sort/direction") "desc"})
+
+
 (defn convert-block-to-query!
-  "Turns any block into a real [[athens/query]] entity in place - the
-  /query slash command's entry point (see textarea_keydown.cljs's
-  auto-complete-slash). Mirrors athens.types.tasks.handlers/
-  convert-block-to-task!'s shape (one atomic composite event, an
-  athens.utils.in-flight reservation guarding a second call racing the
-  first before its write lands), but simpler: only :entity/type needs
-  writing here. Every other config property (layout, select, filters,
-  sort, group-by) already has a sensible fallback via DEFAULT-PROPS
-  (athens.types.query.view), merged in reactively by get-query-props
-  whenever a block's own property is absent - a fresh query block with
-  nothing else set already renders a complete, working table with zero
-  further writes. No-ops if the block is already a query."
+  "Turns any block into a query block in place - the /query slash
+  command's entry point (see textarea_keydown.cljs's auto-complete-
+  slash). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
+  atomic event, applied synchronously (an input-mode transition: the
+  next keystroke must not land in the obsolete plain-block editor). The
+  entity-type picker itself has no default - it is populated from
+  whatever :entity/type values exist in the graph. No-ops if the block
+  is already a query."
   [{:block/keys [uid]}]
   (let [snapshot @db/dsdb]
     (when (and (not (already-a-query? snapshot uid))
                (in-flight/reserve! [:query-convert uid]))
-      (let [entity-type-prop-uid (query-property-uid snapshot uid ":entity/type")
-            ops                  (save-property-ops snapshot uid ":entity/type" entity-type-prop-uid "[[athens/query]]")
-            event                (->> ops
-                                      (composite-ops/make-consequence-op {:op/type :query/convert})
-                                      common-events/build-atomic-event)]
-        ;; Conversion is an input-mode transition, applied synchronously -
-        ;; same reasoning as convert-block-to-task!'s own docstring: the
-        ;; next keystroke must not land in the obsolete plain-block editor.
+      (let [ops   (into (save-property-ops snapshot uid ":entity/type"
+                                           (query-property-uid snapshot uid ":entity/type") entity-type)
+                        (mapcat (fn [[prop-name value]]
+                                  (save-property-ops snapshot uid prop-name (query-property-uid snapshot uid prop-name) value)))
+                        INITIAL-CONFIG-PROPS)
+            event (->> ops
+                       (composite-ops/make-consequence-op {:op/type :query/convert})
+                       common-events/build-atomic-event)]
         (rf/dispatch-sync [:resolve-transact-forward event])
         (in-flight/release! [:query-convert uid])))))
+
+
+(defn update-query-column-order!
+  "Wholesale-replaces a query block's column-order property's children
+  with one child per value in `new-order` (the kanban columns, reordered
+  by drag - see kanban.cljs's onDragEnd). Remove-then-recreate: a
+  reorder is a whole new order every time, so there's no diff to
+  compute. Each child's :block/string is the raw column value verbatim
+  (a ((block-ref)), a [[page-ref]], or plain text).
+
+  Repeatable writes use in-flight/run-or-queue-latest! - a drag gesture
+  that fires several updates in quick succession coalesces to the newest
+  complete order instead of racing."
+  [query-uid new-order]
+  (let [operation-id [:query-column-order query-uid]]
+    (in-flight/run-or-queue-latest!
+      operation-id
+      (fn []
+        (let [complete [[:in-flight/complete operation-id]]]
+          (rf/dispatch
+            [:graph/update-in [:block/uid query-uid] [(str prefix "column-order")]
+             (fn [db order-uid]
+               (let [existing-uids (->> (common-db/get-block-document db [:block/uid order-uid])
+                                        :block/children
+                                        (mapv :block/uid))
+                     remove-ops    (keep #(graph-ops/build-block-remove-op db %) existing-uids)
+                     create-ops    (when (seq new-order)
+                                     (bfs/internal-representation->atomic-ops
+                                       db
+                                       (mapv (fn [v] {:block/string v :block/uid (common.utils/gen-block-uid)}) new-order)
+                                       {:block/uid order-uid :relation :last}))]
+                 (vec (concat remove-ops create-ops))))
+             {:on-success complete :on-failure complete}]))))))
 
 
 (defn clear-namespaced-property!
   "The inverse of athens.types.query.shared/update-namespaced-property:
   removes the property child entirely (graph-ops/build-block-remove-op)
-  instead of writing through it. update-namespaced-property's own
-  build-block-save-op path is NOT a safe way to \"clear\" a property -
-  passing nil as the new value walks nil into find-page-links/the AST
-  parser (untested territory), and even where that survived,
-  DataScript's map-form transact treats a nil-valued attribute as
-  \"nothing to assert,\" not a retraction, so it would silently no-op
-  rather than actually clear anything. Lives here rather than
-  query.shared (which requires athens.views.blocks.editor) for the same
-  no-editor-dependency reason as this whole namespace - Board/Task's own
-  madlibs backspace-to-clear handling needs to call this from their
-  handlers.cljs, which can't depend on anything editor.cljs-adjacent.
+  instead of writing through it. Saving nil is NOT a safe way to clear a
+  property - it walks nil into the parser, and DataScript's map-form
+  transact treats a nil-valued attribute as nothing to assert, not a
+  retraction, so it would silently no-op.
 
-  Only call this once you already know the property has a real value set
-  (e.g. it differs from whatever default your own caller falls back to) -
-  it assumes prop-uid resolves to a real, existing property block, not
-  \"unset, needs creating.\""
+  Only call this once you already know the property has a real value
+  set - it assumes prop-uid resolves to an existing property block."
   [prefix uid key]
   (let [namespaced-key (str prefix key)]
     (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
@@ -103,19 +138,15 @@
 
 
 (defn delete-block-via-backspace!
-  "Shared shape of \"Backspace deletes this block, but only if it has no
-  REAL children\" - common-db/get-children-uids (real children only), NOT
-  common-db/sorted-prop+children-uids (which folds a block's *property*
-  children in too - correct for rendering/drag-and-drop, wrong here: a
-  property-bearing block, a Task or a Board, would always look like it
-  \"has children\" and never qualify for deletion). Originally
-  athens.types.tasks.handlers/delete-task-via-backspace!'s own body,
-  extracted once Board needed the exact same shape for its madlibs
-  config-sentence's own backspace-to-delete.
+  "\"Backspace deletes this block, but only if it has no REAL children\" -
+  common-db/get-children-uids (real children only), NOT
+  common-db/sorted-prop+children-uids (which folds a block's property
+  children in too: a property-bearing block would always look like it
+  has children and never qualify for deletion).
 
   op-type tags the composite-op for whichever caller (e.g.
-  :task/backspace-delete, :board/backspace-delete) - purely for
-  op-log/debugging legibility, no behavioral effect."
+  :task/backspace-delete, :query/backspace-delete) - for op-log
+  legibility only."
   [op-type block-uid]
   (let [db            @db/dsdb
         real-children (common-db/get-children-uids db [:block/uid block-uid])]
@@ -127,3 +158,11 @@
                                 common-events/build-atomic-event)])
         (when prev-uid
           (rf/dispatch-sync [:editing/uid prev-uid]))))))
+
+
+(defn delete-query-via-backspace!
+  "The query sentence has no outer field to hand off to - entity-type is
+  already the first field, so once it's also empty, the next Backspace
+  deletes the block itself (real-children guarded)."
+  [query-uid]
+  (delete-block-via-backspace! :query/backspace-delete query-uid))

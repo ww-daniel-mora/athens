@@ -11,6 +11,7 @@
     ["/components/Widget/Widget"    :refer [Widget WidgetHeader WidgetBody WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"             :refer [Field NativeSelectRoot NativeSelectField Heading PopoverRoot PopoverTrigger PopoverAnchor PopoverPositioner PopoverContent PopoverBody Portal IconButton Link Text VStack]]
     ["framer-motion"                :refer [AnimatePresence]]
+    [athens.db                      :as db]
     [athens.parse-renderer          :as parse-renderer]
     [athens.reactive                :as reactive]
     [athens.router                  :as router]
@@ -53,6 +54,15 @@
                  [parse-renderer/parse-and-render task-title task-uid]])}]]))
 
 
+(defn- task-flat-map
+  [block]
+  (let [row (query/block-to-flat-map block)]
+    (assoc row
+           ":task/status"   (query/parse-for-uid (get row ":task/status"))
+           ":task/assignee" (query/parse-for-title (get row ":task/assignee"))
+           ":task/page"     (:node/title (db/get-root-parent-page (get row ":block/uid"))))))
+
+
 (defn sort-tasks-list
   [tasks]
   (sort-by (juxt #(get % ":task/due") #(get % ":task/priority") #(get % ":task/title")) tasks))
@@ -61,8 +71,7 @@
 (defn my-tasks
   []
   (let [all-tasks            (->> (reactive/get-reactive-instances-of-key-value ":entity/type" "[[athens/task]]")
-                                  (map query/block-to-flat-map)
-                                  (map query/get-root-page))
+                                  (map task-flat-map))
         me                   @(rf/subscribe [:presence/current-username])
         max-tasks-shown      (left-sidebar-subs/get-max-tasks)
         get-is-done          (fn [task]
