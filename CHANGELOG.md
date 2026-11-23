@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0-beta.71](https://github.com/athensresearch/athens/compare/v2.1.0-beta.70...v2.1.0-beta.71) (2026-11-23)
+
+
+### Features
+
+* **properties:** add property kinds and kind-aware editors ([316c238](https://github.com/athensresearch/athens/commit/316c23879e516885051b917dfce70b13b40ed2bc))
+* **types:** add user-defined types with slash commands and live slots ([3aa7f30](https://github.com/athensresearch/athens/commit/3aa7f30b368f7095bc83bd9a11b0c872ab4e7238))
+* **types:** pinned queries, query conditions, and Task as starter content ([9032c73](https://github.com/athensresearch/athens/commit/9032c73764663f8fcb085d8ab0b327e053cabab8))
+* **types:** tab through a new typed block's slots ([d7b90b1](https://github.com/athensresearch/athens/commit/d7b90b18c1e6e3f2e9ab21cbd1a0737173a07802))
+
+
+### Documentation
+
+* **adr:** user-defined types and one query block replace the Task special case ([18bdef2](https://github.com/athensresearch/athens/commit/18bdef25c1d79ca84db87ed3efc3af53c200e478))
+
+
+### Refactors
+
+* **query:** make the generic board the one query block ([3a1fad3](https://github.com/athensresearch/athens/commit/3a1fad3226e75b4d017696285bdbe2d02bcc664d))
+
 ## [2.1.0-beta.70](https://github.com/athensresearch/athens/compare/v2.1.0-beta.69...v2.1.0-beta.70) (2026-11-20)
 
 
