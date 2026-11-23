@@ -1,0 +1,186 @@
+import { expect, Page } from '@playwright/test';
+import { test } from './web-test';
+import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, waitForRemoteIdle } from './utils';
+
+// User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
+// a page marked as a type lists its properties, gets a /Name slash command,
+// and every block of that type shows one live slot per type property.
+
+const stamp = () => Date.now().toString(36);
+
+test.beforeEach(async ({ page }) => {
+  await bootWithFeatures(page, { properties: true, queries: true, tasks: false });
+});
+
+const makeCurrentPageAType = async (page: Page) => {
+  await page.getByRole('button', { name: 'Page menu' }).first().click();
+  await page.getByRole('menuitem', { name: 'Make this page a type' }).click();
+  await expect(page.locator('main .type-schema')).toBeVisible();
+};
+
+const addTypeProperty = async (page: Page, key: string) => {
+  const picker = page.locator('main .type-schema').getByPlaceholder('Add a property…');
+  await picker.click();
+  await picker.fill(key);
+  await picker.press('Enter');
+  await expect(page.locator('main .type-schema .type-property-row').filter({ hasText: key })).toBeVisible();
+  await waitForRemoteIdle(page);
+};
+
+const runTypeCommand = async (page: Page, typeName: string) => {
+  const target = page.locator('main textarea.block-input-textarea:visible').last();
+  await target.click();
+  await target.pressSequentially('/' + typeName);
+  await expect(page.getByText('Your types', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: typeName, exact: true }).click();
+};
+
+test('a page made a type gets a slash command, and its blocks show live slots', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Book${id}`;
+  const author = `Author${id}`;
+  const year = `Year${id}`;
+
+  await createPage(page, typeName);
+  await makeCurrentPageAType(page);
+  await addTypeProperty(page, author);
+
+  const contentPage = `types-e2e-${id}`;
+  await createPage(page, contentPage);
+  await runTypeCommand(page, typeName);
+
+  const rail = page.locator('main .typed-rail').first();
+  await expect(rail).toBeVisible();
+  await expect(rail.getByText(typeName, { exact: true })).toBeVisible();
+  const authorSlot = rail.getByText(author, { exact: true });
+  await expect(authorSlot).toBeVisible();
+
+  // The block's own text is the title, typed straight into the block.
+  await page.keyboard.type('The Dispossessed');
+  await page.keyboard.press('Escape');
+
+  // Filling a slot: click the empty pill, type, Enter.
+  await authorSlot.click();
+  const input = rail.locator('input');
+  await expect(input).toBeFocused();
+  await input.fill('Le Guin');
+  await input.press('Enter');
+  await expect(rail.getByText('Le Guin', { exact: true })).toBeVisible();
+  await waitForRemoteIdle(page);
+
+  // Live schema: a property added to the type shows up on the existing block.
+  await rail.getByText(typeName, { exact: true }).click();
+  await expect(page.locator('main .type-schema')).toBeVisible();
+  await addTypeProperty(page, year);
+  await createPage(page, contentPage);
+  await expect(page.locator('main .typed-rail').first().getByText(year, { exact: true })).toBeVisible();
+  await expect(page.locator('main .typed-rail').first().getByText('Le Guin', { exact: true })).toBeVisible();
+
+  await deleteCurrentPage(page);
+});
+
+test('a choice property with a complete value gives the block a working checkbox', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Chore${id}`;
+  const state = `State${id}`;
+
+  // The property page: kind Choice, two values, the second one complete.
+  await createPage(page, state);
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  // The pickers filter by their current text, so type to narrow first.
+  const kindPicker = page.locator('main').getByLabel('Property kind');
+  await kindPicker.click();
+  await kindPicker.fill('Choice');
+  await page.getByRole('option', { name: 'Choice', exact: true }).click();
+  await expect(page.locator('main').getByText('Complete value', { exact: true })).toBeVisible();
+
+  await createPage(page, typeName);
+  await makeCurrentPageAType(page);
+  await addTypeProperty(page, state);
+
+  await createPage(page, `types-e2e-${id}`);
+  await runTypeCommand(page, typeName);
+  await page.keyboard.type('Water the plants');
+  await page.keyboard.press('Escape');
+
+  // Create both choice values from the slot editor.
+  const rail = page.locator('main .typed-rail').first();
+  await rail.getByText(state, { exact: true }).click();
+  const input = rail.locator('input');
+  await input.fill('Open');
+  await input.press('Enter');
+  await expect(rail.getByText('Open', { exact: true })).toBeVisible();
+  await rail.getByText('Open', { exact: true }).click();
+  await expect(rail.locator('input')).toBeFocused();
+  await rail.locator('input').fill('Closed');
+  await rail.locator('input').press('Enter');
+  await expect(rail.getByText('Closed', { exact: true })).toBeVisible();
+  await waitForRemoteIdle(page);
+
+  // Mark "Closed" complete on the property page.
+  await createPage(page, state);
+  const completePicker = page.locator('main').getByLabel('Complete value');
+  if (!(await completePicker.isVisible())) {
+    await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  }
+  await page.locator('main').getByLabel('Complete value').click();
+  await page.locator('main').getByLabel('Complete value').fill('Closed');
+  await page.getByRole('option', { name: 'Closed', exact: true }).click();
+  await waitForRemoteIdle(page);
+
+  await createPage(page, `types-e2e-${id}`);
+  const checkbox = page.locator('main .typed-block').first().getByRole('button', { name: /^Mark not complete/ });
+  await expect(checkbox).toBeVisible();
+  await checkbox.click();
+  await expect(page.locator('main .typed-rail').first().getByText('Open', { exact: true })).toBeVisible();
+  await page.locator('main .typed-block').first().getByRole('button', { name: /^Mark complete/ }).click();
+  await expect(page.locator('main .typed-rail').first().getByText('Closed', { exact: true })).toBeVisible();
+
+  await deleteCurrentPage(page);
+});
+
+test('a block with properties can be made into a type, and becomes its first instance', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Novel${id}`;
+  const writer = `Writer${id}`;
+
+  await createPage(page, `types-e2e-${id}`);
+  await saveLastBlock(page, 'Dune');
+  // Give Dune a Writer property through the app's own graph write. (The ::
+  // autocomplete that does this from the keyboard moves focus mid-typing
+  // under test - a pre-existing issue, separate from types.)
+  const duneUid = await page.locator('main textarea.block-input-textarea').first().evaluate(
+    (el: HTMLTextAreaElement) => el.id.replace('editable-uid-', ''));
+  await page.evaluate(([uid, key]) => {
+    const w: any = window;
+    const c = w.cljs.core;
+    const ops = w.athens.common_events.graph.ops;
+    w.re_frame.core.dispatch(c.vector(
+      c.keyword('graph', 'update-in'),
+      c.vector(c.keyword('block', 'uid'), uid),
+      c.vector(key),
+      (db: any, propUid: any) => c.vector(ops.build_block_save_op(db, propUid, 'Herbert'))));
+  }, [duneUid, writer]);
+  await waitForRemoteIdle(page);
+
+  // Dune is the page's first block; its bullet opens the block menu.
+  await page.locator('main').getByRole('button', { name: 'Block anchor' }).first().click();
+  await page.getByRole('menuitem', { name: 'Make a type from these properties' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Type name').fill(typeName);
+  await dialog.getByRole('button', { name: 'Make type' }).click();
+
+  const rail = page.locator('main .typed-rail').first();
+  await expect(rail.getByText(typeName, { exact: true })).toBeVisible();
+  await expect(rail.getByText('Herbert', { exact: true })).toBeVisible();
+  // The value lives in the rail now, not also as a child property block.
+  await expect(page.locator('main').getByRole('button', { name: 'Property name' }).filter({ hasText: writer })).toHaveCount(0);
+  await waitForRemoteIdle(page);
+
+  // And the new type is a slash command.
+  await deleteCurrentPage(page);
+  await createPage(page, `types-e2e-slash-${id}`);
+  await runTypeCommand(page, typeName);
+  await expect(page.locator('main .typed-rail').first().getByText(writer, { exact: true })).toBeVisible();
+  await deleteCurrentPage(page);
+});

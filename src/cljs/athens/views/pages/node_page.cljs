@@ -3,7 +3,7 @@
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
     ["/components/Confirmation/Confirmation" :refer [Confirmation]]
-    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon]]
+    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon TemplateIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
     ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator VStack]]
@@ -20,6 +20,9 @@
     [athens.router :as router]
     [athens.time-controls :as time-controls]
     [athens.types.properties.schema-view :as property-schema]
+    [athens.types.user-types.db :as types-db]
+    [athens.types.user-types.handlers :as type-handlers]
+    [athens.types.user-types.schema-view :as type-schema]
     [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -242,6 +245,13 @@
                [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
                 [:> BookmarkIcon]
                 [:span "Add Shortcut"]])
+             (if (types-db/type-page-reactive? title)
+               [:> MenuItem {:value "unmake-type" :onClick #(type-handlers/unmake-type! title)}
+                [:> TemplateIcon]
+                "Stop being a type"]
+               [:> MenuItem {:value "make-type" :onClick #(type-handlers/make-page-a-type! title)}
+                [:> TemplateIcon]
+                "Make this page a type"])
              [:> MenuItem {:value "show-local-graph" :onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])}
               [:> GraphIcon]
               "Show Local Graph"]
@@ -532,6 +542,9 @@
 
           (when-not on-daily-notes?
             [time-controls/slider title])
+
+          (when (types-db/type-page-reactive? title)
+            [type-schema/type-schema-el title])
 
           (when (empty? children)
             [placeholder-block-el uid])

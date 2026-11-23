@@ -1,0 +1,175 @@
+(ns athens.types.user-types.handlers
+  "Graph writes for user-defined types (ADR-0008): making a page a type,
+  making a type from a block's properties, and turning a block into an
+  instance of a type. UI-free, so the slash-command handler in
+  textarea_keydown can require it."
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.bfs             :as bfs]
+    [athens.common-events.graph.composite :as composite-ops]
+    [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common.utils                  :as common.utils]
+    [athens.db                            :as db]
+    [athens.notifications.registry        :as notif-registry]
+    [athens.types.property-ops            :as property-ops]
+    [athens.types.user-types.db           :as types-db]
+    [athens.utils.in-flight               :as in-flight]
+    [clojure.string                       :as str]
+    [re-frame.core                        :as rf]))
+
+
+(defn- property-children-ops
+  "Ops appending one [[key]] child per key under the :type/properties
+  block `props-uid`, skipping keys already listed."
+  [db props-uid keys]
+  (let [existing (->> (common-db/get-block-document db [:block/uid props-uid])
+                      :block/children
+                      (keep #(some-> (:block/string %) (common-db/strip-markup "[[" "]]")))
+                      set)
+        new-keys (remove existing (distinct keys))]
+    (when (seq new-keys)
+      (bfs/internal-representation->atomic-ops
+        db
+        (mapv (fn [k] {:block/string (str "[[" k "]]") :block/uid (common.utils/gen-block-uid)}) new-keys)
+        {:block/uid props-uid :relation :last}))))
+
+
+(defn- type-properties-path-ops
+  "Ops creating `title`'s :type/properties block if needed, plus children
+  for `keys`. Returns nil when there's nothing to write."
+  [db title keys]
+  (let [[props-uid path-ops] (graph-ops/build-path db [:node/title title] [types-db/properties-key])
+        child-ops            (when (common-db/block-exists? db [:block/uid props-uid])
+                               (property-children-ops db props-uid keys))
+        ;; A brand-new :type/properties block doesn't exist in `db` yet, so
+        ;; its children are built without an existing-children check.
+        fresh-ops            (when-not (common-db/block-exists? db [:block/uid props-uid])
+                               (when (seq keys)
+                                 (bfs/internal-representation->atomic-ops
+                                   db
+                                   (mapv (fn [k] {:block/string (str "[[" k "]]") :block/uid (common.utils/gen-block-uid)})
+                                         (distinct keys))
+                                   {:block/uid props-uid :relation :last})))]
+    (cond-> (vec path-ops)
+      ;; An empty :type/properties block still needs a write to exist.
+      (and (seq path-ops) (empty? keys)) (conj (graph-ops/build-block-save-op db props-uid ""))
+      (seq child-ops)                    (into child-ops)
+      (seq fresh-ops)                    (into fresh-ops))))
+
+
+(defn- transact!
+  [op-type ops]
+  (when (seq ops)
+    (rf/dispatch-sync [:resolve-transact-forward
+                       (->> ops
+                            (composite-ops/make-consequence-op {:op/type op-type})
+                            common-events/build-atomic-event)])))
+
+
+(defn make-page-a-type!
+  "Marks page `title` as a type (with no properties yet)."
+  [title]
+  (let [db @db/dsdb]
+    (when-not (types-db/type-page? db title)
+      (transact! :type/make-page-a-type (type-properties-path-ops db title [])))))
+
+
+(defn add-type-property!
+  [title key]
+  (let [db  @db/dsdb
+        key (str/trim key)]
+    (when (seq key)
+      (transact! :type/add-property (type-properties-path-ops db title [key])))))
+
+
+(defn remove-type-property!
+  [entry-uid]
+  (let [db @db/dsdb]
+    (transact! :type/remove-property [(graph-ops/build-block-remove-op db entry-uid)])))
+
+
+(defn set-skip-creation!
+  "Whether the tab-through skips this type property (it stays a slot)."
+  [entry-uid skip?]
+  (let [db @db/dsdb]
+    (transact! :type/skip-creation
+               (if skip?
+                 (property-ops/set-property-ops db entry-uid types-db/skip-creation-key "true")
+                 (when-let [uid (-> (common-db/get-block-document db [:block/uid entry-uid])
+                                    :block/properties (get types-db/skip-creation-key) :block/uid)]
+                   [(graph-ops/build-block-remove-op db uid)])))))
+
+
+(defn unmake-type!
+  "The page stops being a type. Blocks that used it keep their values as
+  ordinary properties."
+  [title]
+  (let [db  @db/dsdb
+        uid (-> (common-db/get-block-property-document db [:node/title title])
+                (get types-db/properties-key) :block/uid)]
+    (when uid
+      (transact! :type/unmake [(graph-ops/build-block-remove-op db uid)]))))
+
+
+(defn type-candidate-keys
+  "Keys of a block's `properties` map that could define a type - not
+  :entity/type and not internal plumbing (notifications, comments,
+  reactions)."
+  [properties]
+  (->> (keys properties)
+       (remove #{types-db/entity-type-key})
+       (remove notif-registry/internal-property?)
+       (remove #(str/starts-with? % "athens/"))
+       sort
+       vec))
+
+
+(defn block-property-keys
+  [db block-uid]
+  (type-candidate-keys (:block/properties (common-db/get-block-document db [:block/uid block-uid]))))
+
+
+(defn convert-block-to-type!
+  "Makes `block-uid` an instance of type `title` in place, keeping its own
+  text as the title. `string` is the block's current editor text (e.g.
+  with the /Type trigger already removed): it is saved in the same atomic
+  event, because switching renderer remounts the editor and an unsaved
+  draft would otherwise be lost. Applied synchronously - the next
+  keystroke must not land in the obsolete editor state. Returns true when
+  the block is now of that type."
+  [block-uid title string]
+  (let [db       @db/dsdb
+        type-val (types-db/entity-type-for title)]
+    (when (in-flight/reserve! [:type-convert block-uid])
+      (transact! :type/convert-block
+                 (cond-> (property-ops/set-property-ops db block-uid types-db/entity-type-key type-val)
+                   (and (some? string) (not= string (common-db/get-block-string db block-uid)))
+                   (conj (graph-ops/build-block-save-op db block-uid string))))
+      (in-flight/release! [:type-convert block-uid])
+      (= type-val (common-db/get-entity-type @db/dsdb [:block/uid block-uid])))))
+
+
+(defn make-type-from-block!
+  "Creates (or extends) type page `title` from `block-uid`'s property keys
+  and makes the block its first instance, in one atomic event."
+  [block-uid title]
+  (let [db    @db/dsdb
+        title (str/trim title)
+        keys  (block-property-keys db block-uid)]
+    (when (seq title)
+      (transact! :type/make-from-block
+                 (into (type-properties-path-ops db title keys)
+                       (property-ops/set-property-ops db block-uid types-db/entity-type-key
+                                                      (types-db/entity-type-for title)))))))
+
+
+(defn remove-type-from-block!
+  "Removes `block-uid`'s :entity/type, leaving its values as ordinary
+  properties."
+  [block-uid]
+  (let [db  @db/dsdb
+        uid (-> (common-db/get-block-document db [:block/uid block-uid])
+                :block/properties (get types-db/entity-type-key) :block/uid)]
+    (when uid
+      (transact! :type/remove-from-block [(graph-ops/build-block-remove-op db uid)]))))

@@ -1,6 +1,7 @@
 (ns athens.views.blocks.autocomplete-slash
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
+    ["@chakra-ui/react" :refer [Text]]
     [athens.autosize :as autosize]
     [athens.events.inline-search :as inline-search.events]
     [athens.subs.inline-search :as inline-search.subs]
@@ -52,13 +53,23 @@
                         :onClose #(when @open?
                                     (rf/dispatch [::inline-search.events/close! block-uid]))}
        (when @open?
-         (doall
-           (for [[i [text icon _expansion kbd _pos :as item]] (map-indexed list @inline-search-results)]
-             [:> AutocompleteButton {:key      text
-                                     :id       (str "dropdown-item-" i)
-                                     :command  kbd
-                                     :isActive (when (= i @inline-search-index) "isActive")
-                                     :onClick  (fn [_] (slash-item-click block state-hooks item))}
-              [:<>
-               [(r/adapt-react-class icon) {:boxSize 6 :mr 3 :ml 0}]
-               text]])))])))
+         (let [results  @inline-search-results
+               sections (cons nil (map #(get % 5) results))]
+           (doall
+             (for [[i [text icon _expansion kbd _pos section :as item] prev-section]
+                   (map list (range) results sections)]
+               ^{:key (str i "-" text)}
+               [:<>
+                ;; A section label (e.g. "Your types") before the first item
+                ;; of each section. Not an item itself, so keyboard indexes
+                ;; over the results are unaffected.
+                (when (and section (not= section prev-section))
+                  [:> Text {:textStyle "overline" :color "foreground.secondary" :px 3 :pt 2 :pb 1}
+                   section])
+                [:> AutocompleteButton {:id       (str "dropdown-item-" i)
+                                        :command  kbd
+                                        :isActive (when (= i @inline-search-index) "isActive")
+                                        :onClick  (fn [_] (slash-item-click block state-hooks item))}
+                 [:<>
+                  [(r/adapt-react-class icon) {:boxSize 6 :mr 3 :ml 0}]
+                  text]]]))))])))

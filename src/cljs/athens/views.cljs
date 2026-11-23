@@ -9,6 +9,7 @@
     [athens.events.auth]
     [athens.style :refer [zoom]]
     [athens.subs]
+    [athens.types.user-types.dialogs :as type-dialogs]
     [athens.util :refer [ToastContainer]]
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
@@ -102,6 +103,7 @@
            [help-popup]
            [alert]
            [athena-component]
+           [type-dialogs/make-type-dialog]
            (cond
              ;; Checked before @loading: a logged-out visitor should see
              ;; the login/invite page, not an indefinite boot spinner - see

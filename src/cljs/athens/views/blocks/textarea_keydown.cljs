@@ -16,6 +16,8 @@
     [athens.types.query.handlers :as query-handlers]
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers :as task-handlers]
+    [athens.types.user-types.db :as types-db]
+    [athens.types.user-types.handlers :as type-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
     [athens.views.pages.settings :as settings]
@@ -147,7 +149,15 @@
            ;; (opens a native file picker, then a network round-trip) and
            ;; can't produce a string synchronously the way every other
            ;; slash command does.
-           ["Attachment" LinkIcon :upload-attachment nil nil]])))
+           ["Attachment" LinkIcon :upload-attachment nil nil]])
+
+    ;; User-defined types (ADR-0008): every type page is a slash command,
+    ;; listed after the built-ins under its own section label (the 6th
+    ;; element, read by autocomplete-slash's renderer). A plain dsdb
+    ;; deref, not a subscription - this runs outside render.
+    true
+    (into (map (fn [title] [title TemplateIcon [:create-typed title] nil nil "Your types"]))
+          (types-db/all-types @db/dsdb))))
 
 
 ;; [ "Block Embed" #(str "[[" (:title (dates/get-day 1)) "]]")]
@@ -314,6 +324,14 @@
                               block-uid
                               (if (= expansion :create-task) :full :minimal)
                               title-uid])))
+
+       (and (vector? expansion) (= :create-typed (first expansion)))
+       (do
+         ;; Remove the "/Type" trigger, then convert with the cleaned text
+         ;; saved in the same event (see convert-block-to-type!).
+         (replace-range! state-hooks target value start-idx start "" start-idx)
+         (type-handlers/convert-block-to-type!
+           block-uid (second expansion) @(:read-value state-hooks)))
 
        (= expansion :create-query)
        (do

@@ -17,6 +17,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.types.property-ops            :as property-ops]
     [athens.utils.in-flight               :as in-flight]
     [re-frame.core                        :as rf]))
 
@@ -30,23 +31,6 @@
 (defn already-a-query?
   [db uid]
   (= entity-type (common-db/get-entity-type db [:block/uid uid])))
-
-
-(defn- query-property-uid
-  [db query-uid prop-name]
-  (or (-> (common-db/get-block-document db [:block/uid query-uid])
-          :block/properties (get prop-name) :block/uid)
-      (common.utils/gen-block-uid)))
-
-
-(defn- save-property-ops
-  [db query-uid prop-name prop-uid value]
-  (cond-> []
-    (not (common-db/block-exists? db [:block/uid prop-uid]))
-    (conj (graph-ops/build-block-new-op
-            db prop-uid {:block/uid query-uid :relation {:page/title prop-name}}))
-    true
-    (conj (graph-ops/build-block-save-op db prop-uid value))))
 
 
 (def ^:private INITIAL-CONFIG-PROPS
@@ -75,10 +59,9 @@
   (let [snapshot @db/dsdb]
     (when (and (not (already-a-query? snapshot uid))
                (in-flight/reserve! [:query-convert uid]))
-      (let [ops   (into (save-property-ops snapshot uid ":entity/type"
-                                           (query-property-uid snapshot uid ":entity/type") entity-type)
+      (let [ops   (into (property-ops/set-property-ops snapshot uid ":entity/type" entity-type)
                         (mapcat (fn [[prop-name value]]
-                                  (save-property-ops snapshot uid prop-name (query-property-uid snapshot uid prop-name) value)))
+                                  (property-ops/set-property-ops snapshot uid prop-name value)))
                         INITIAL-CONFIG-PROPS)
             event (->> ops
                        (composite-ops/make-consequence-op {:op/type :query/convert})

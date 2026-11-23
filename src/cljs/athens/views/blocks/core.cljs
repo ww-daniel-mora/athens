@@ -13,6 +13,7 @@
                                                        BlockEmbedIcon
                                                        ChatBubbleIcon
                                                        ExpandIcon
+                                                       TemplateIcon
                                                        TextIcon]]
     ["/components/Page/Page"                   :refer [Page
                                                        PageHeader
@@ -66,6 +67,10 @@
     ;; need to require it for multimethod participation (the flag-off
     ;; fallback for a real task entity - see its own docstring)
     [athens.types.tasks.view.legacy]
+    [athens.types.user-types.db                :as types-db]
+    [athens.types.user-types.handlers          :as type-handlers]
+    ;; need to require it for multimethod participation
+    [athens.types.user-types.view]
     [athens.util                               :as util]
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
@@ -375,6 +380,12 @@
                    :onClick  #(task-handlers/convert-block-to-task! block-o (task-handlers/self-assignee-ref))}
       [:> CheckmarkIcon]
       "Convert to Task"])
+   (when (and (nil? block-type)
+              (seq (type-handlers/type-candidate-keys (:block/properties block-o))))
+     [:> MenuItem {:value   "make-type"
+                   :onClick #(rf/dispatch [:user-types/prompt-type-name uid])}
+      [:> TemplateIcon]
+      "Make a type from these properties"])
    [:> MenuItem {:value    "copy-block-ref"
                  :onClick  #(ctx-menu/handle-copy-refs nil uid)}
     [:> BlockEmbedIcon]
@@ -474,6 +485,11 @@
              ff             @(rf/subscribe [:feature-flags])
              renderer-k     (block-type-dispatcher/block-type->protocol-k block-type ff)
              renderer       (block-type-dispatcher/block-type->protocol renderer-k {:linked-ref-data linked-ref-data})
+             typed-slot-keys (if (= renderer-k :athens/typed)
+                               (into #{types-db/entity-type-key}
+                                     (map :key)
+                                     (types-db/type-properties-reactive (types-db/type-title block-type)))
+                               #{})
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
@@ -647,7 +663,10 @@
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
              (for [prop  (->> (common-db/sort-block-properties properties)
-                              (remove #(-> % :block/key :node/title notif-registry/internal-property?)))
+                              (remove #(-> % :block/key :node/title notif-registry/internal-property?))
+                              ;; A typed block's own slots are shown in its
+                              ;; metadata rail, not again as child blocks.
+                              (remove #(-> % :block/key :node/title typed-slot-keys)))
                    :let  [prop-uid (:block/uid prop)]]
                ^{:key prop-uid}
                [:f> block-el prop

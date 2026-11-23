@@ -17,6 +17,12 @@ interface TaskboxProps extends FlexProps {
   // the :tasks feature flag pass false to keep the simple checkbox toggle
   // working while hiding the multi-status picker.
   showStatusMenu?: boolean;
+  // A typed block's checkbox (ADR-0008) toggles between its own choice
+  // property's complete value and a not-complete value, not the built-in
+  // "Done"/"To Do" labels. When completeValue is given, it alone decides
+  // what counts as done.
+  completeValue?: string;
+  incompleteValue?: string;
 }
 
 // Safe today only because this object has no top-level `transition` key -
@@ -102,14 +108,24 @@ const DEFAULT_STATUS = {
 const statusInfo = (status: string) => STATUS[status] ?? { ...DEFAULT_STATUS, text: status };
 
 export const Taskbox = (props: TaskboxProps) => {
-  const { status: initialStatus, options, onChange, showStatusMenu = true, ...flexProps } = props;
+  const { status: initialStatus, options, onChange, showStatusMenu = true, completeValue, incompleteValue, ...flexProps } = props;
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
 
-  const [status, setStatus] = React.useState(initialStatus || "To Do");
+  const doneLabel = completeValue ?? 'Done';
+  const todoLabel = incompleteValue ?? 'To Do';
+  const isDone = (s: string) => completeValue !== undefined ? s === completeValue : statusInfo(s).isDone;
+  // For a typed block, an unset choice is shown as unset, not as "To Do".
+  const fallbackStatus = completeValue !== undefined ? (initialStatus || '') : 'To Do';
+
+  const [status, setStatus] = React.useState(initialStatus || fallbackStatus);
 
   React.useEffect(() => {
-    setStatus(initialStatus || 'To Do');
-  }, [initialStatus]);
+    setStatus(initialStatus || fallbackStatus);
+  }, [initialStatus, fallbackStatus]);
+
+  const info = isDone(status) && completeValue !== undefined
+    ? { ...statusInfo(status), isDone: true, color: STATUS[status]?.color ?? 'success', icon: STATUS[status]?.icon ?? <CheckmarkVariableIcon /> }
+    : { ...statusInfo(status), isDone: isDone(status) };
 
   const isEditable = options?.length > 1;
   const menuAvailable = isEditable && showStatusMenu;
@@ -190,17 +206,19 @@ export const Taskbox = (props: TaskboxProps) => {
       onClick={() => {
         {
           if (isEditable) {
-            if (statusInfo(status).isDone) {
-              setStatus('To Do');
-              onChange('To Do')
+            if (info.isDone) {
+              setStatus(todoLabel);
+              onChange(todoLabel)
             } else {
-              setStatus('Done');
-              onChange('Done')
+              setStatus(doneLabel);
+              onChange(doneLabel)
             }
           }
         }
       }}
-      aria-label={`Mark task ${statusInfo(status).isDone ? 'to do' : 'done'}; current status ${status}`}
+      aria-label={completeValue !== undefined
+        ? `Mark ${info.isDone ? 'not complete' : 'complete'}; current status ${status || 'none'}`
+        : `Mark task ${info.isDone ? 'to do' : 'done'}; current status ${status}`}
     >
       <Flex
         data-task-status-indicator
@@ -209,14 +227,14 @@ export const Taskbox = (props: TaskboxProps) => {
         overflow="hidden"
         borderRadius="sm"
         borderWidth="2px"
-        borderColor={statusInfo(status).color}
+        borderColor={info.color}
         justifyContent="center"
         position="relative"
-        {...statusInfo(status).isDone ? {
-          bg: statusInfo(status).color,
+        {...info.isDone ? {
+          bg: info.color,
           color: "background.floor",
         } : {
-          color: statusInfo(status).color,
+          color: info.color,
           _after: {
             content: "''",
             position: "absolute",
@@ -227,7 +245,7 @@ export const Taskbox = (props: TaskboxProps) => {
         }}
       >
         <AnimatePresence initial={false}>
-          <Flex {...STATUS_ICON_PROPS} key={status}>{status === 'To Do' ? null : statusInfo(status).icon}</Flex>
+          <Flex {...STATUS_ICON_PROPS} key={status}>{(status === 'To Do' || !status || (!info.isDone && completeValue !== undefined && !STATUS[status])) ? null : info.icon}</Flex>
         </AnimatePresence>
       </Flex>
     </Button>

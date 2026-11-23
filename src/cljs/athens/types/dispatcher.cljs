@@ -1,4 +1,6 @@
-(ns athens.types.dispatcher)
+(ns athens.types.dispatcher
+  (:require
+    [athens.types.user-types.db :as types-db]))
 
 
 (defn if-not-disabled
@@ -30,8 +32,13 @@
 
 
 (defn block-type->protocol-k
+  "Renderer key for an :entity/type value. An instance of a user-defined
+  type (ADR-0008) gets :athens/typed; checked reactively, so a block
+  re-renders when its type page becomes (or stops being) a type."
   [block-type ff]
-  (if-not-disabled block-type ff))
+  (if (types-db/typed-entity? block-type)
+    :athens/typed
+    (if-not-disabled block-type ff)))
 
 
 (defmulti block-type->protocol
