@@ -11,8 +11,10 @@
   before the title toggles that property between complete and the first
   other value."
   (:require
-    ["/components/Block/Taskbox" :refer [Taskbox]]
-    ["@chakra-ui/react"          :refer [Badge Box Flex HStack Text]]
+    ["/components/Block/Taskbox"     :refer [Taskbox]]
+    ["/components/Madlibs/FieldSlot" :refer [FieldSlot]]
+    ["@chakra-ui/react"              :refer [Badge Box Flex HStack Text]]
+    [athens.madlibs.stepper         :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.reactive                :as reactive]
     [athens.router                  :as router]
@@ -20,8 +22,12 @@
     [athens.types.dispatcher        :as dispatcher]
     [athens.types.properties.editors :as editors]
     [athens.types.properties.kinds  :as kinds]
+    [athens.types.query.handlers    :as query-handlers]
+    [athens.types.user-types.creation :as creation]
     [athens.types.user-types.db     :as types-db]
     [clojure.string                 :as str]
+    [re-frame.core                  :as rf]
+    [re-frame.db                    :as rf-db]
     [reagent.core                   :as r]))
 
 
@@ -88,32 +94,165 @@
    title])
 
 
-(defn metadata-rail
-  "One slot per type property. `editing-key` is a ratom holding the key
-  whose editor is open, or nil."
+(defn- slot
+  "One rail slot: the property's editor when `editing?`, otherwise its pill."
+  [{:keys [block-uid key editing? active? on-open! on-commit! on-escape!]}]
+  [:> Box {:display   "inline-flex"
+           :onKeyDown (fn [e]
+                        (when (and on-escape! (= "Escape" (.-key e)))
+                          (.stopPropagation e)
+                          (on-escape!)))}
+   [:> FieldSlot {:id     (slot-wrapper-id block-uid key)
+                  :active (boolean active?)}
+    (if editing?
+     [editors/property-editor {:block-uid   block-uid
+                               :key         key
+                               :placeholder key
+                               :on-commit!  on-commit!}]
+     [editors/property-pill {:block-uid block-uid
+                             :key       key
+                             :on-click  (fn [e]
+                                          (.stopPropagation e)
+                                          (on-open!))}])]])
+
+
+(defn- browse-rail
+  "Outside creation: every slot is a pill; clicking one opens its editor
+  in place. `editing-key` is a ratom holding the open slot's key."
   [block-uid title type-props editing-key]
   [:> HStack {:gap 1.5 :flexWrap "wrap" :align "center" :className "typed-rail"}
    [type-badge title]
    (doall
      (for [{:keys [key]} type-props]
        ^{:key key}
-       [:> Box {:id        (slot-wrapper-id block-uid key)
-                :display   "inline-flex"
+       [slot {:block-uid  block-uid
+              :key        key
+              :editing?   (= @editing-key key)
+              :on-open!   (fn []
+                            (reset! editing-key key)
+                            (focus-slot! block-uid key))
+              :on-commit! #(reset! editing-key nil)
+              :on-escape! #(reset! editing-key nil)}]))])
+
+
+(defn- creating-rail
+  "During creation: the slot at the current step is open, the rest are
+  pills. Tab/Shift+Tab/Enter/Backspace follow the shared mad-libs
+  contract (athens.madlibs.stepper/keyboard-driver); Escape ends
+  creation, leaving the remaining slots empty. Shift+Tab or Backspace
+  past the first slot returns to the title."
+  [block-uid title type-props steps step-idx]
+  (let [flow-id         (creation/flow-id block-uid)
+        coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
+        on-finish       [[:typed.creation/finish! block-uid]]
+        focus-current!  #(when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                           (focus-slot! block-uid (nth steps idx)))
+        back-to-title!  (fn []
+                          (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
+                          (rf/dispatch [:editing/uid block-uid]))
+        ;; On a touch screen, committing a value is the advance gesture
+        ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2); with a
+        ;; keyboard, Tab advances.
+        advance!        #(when coarse-pointer?
+                           (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
+                           (r/after-render focus-current!))
+        driver          (stepper/keyboard-driver
+                          {:flow-id                flow-id
+                           :steps                  steps
+                           :on-finish              on-finish
+                           :on-cancel              [[:madlibs.step/set! flow-id nil] [:editing/uid block-uid]]
+                           :on-step-change         focus-current!
+                           :on-backspace-try-clear (stepper/clear-from-fields
+                                                     (into {}
+                                                           (map (fn [k]
+                                                                  [k {:value   (not-empty (editors/raw-value block-uid k))
+                                                                      :default nil
+                                                                      :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
+                                                           steps))
+                           :on-backspace-exhausted back-to-title!})
+        current-key     (some->> step-idx (nth steps))]
+    [:> HStack {:gap 1.5 :flexWrap "wrap" :align "center" :className "typed-rail"
                 :onKeyDown (fn [e]
-                             (when (= "Escape" (.-key e))
-                               (.stopPropagation e)
-                               (reset! editing-key nil)))}
-        (if (= @editing-key key)
-          [editors/property-editor {:block-uid  block-uid
-                                    :key        key
-                                    :placeholder key
-                                    :on-commit! #(reset! editing-key nil)}]
-          [editors/property-pill {:block-uid block-uid
-                                  :key       key
-                                  :on-click  (fn [e]
-                                               (.stopPropagation e)
-                                               (reset! editing-key key)
-                                               (focus-slot! block-uid key))}])]))])
+                             (if (= "Escape" (.-key e))
+                               (do (.preventDefault e) (.stopPropagation e)
+                                   (some-> js/document.activeElement .blur)
+                                   (rf/dispatch [:typed.creation/end! block-uid])
+                                   (rf/dispatch [:editing/uid nil]))
+                               (driver e)))}
+     [type-badge title]
+     (doall
+       (for [{:keys [key]} type-props]
+         ^{:key key}
+         [slot {:block-uid  block-uid
+                :key        key
+                :editing?   (= key current-key)
+                :active?    (= key current-key)
+                :on-open!   (fn []
+                              (when-let [idx (first (keep-indexed #(when (= %2 key) %1) steps))]
+                                (rf/dispatch-sync [:madlibs.step/set! flow-id idx])
+                                (focus-slot! block-uid key)))
+                :on-commit! advance!}]))]))
+
+
+(defn- save-title!
+  "Saves the title's current text before creation mode ends - leaving
+  creation remounts the title editor (it is keyed on creation mode), and
+  an unsaved draft would be lost."
+  [block-uid value]
+  (when (some? value)
+    (rf/dispatch-sync [:block/save {:uid block-uid :string value}])))
+
+
+(defn- creation-callbacks
+  "Title hooks while the block is in creation mode: Tab enters the first
+  slot (or finishes when the type asks nothing), Escape and Enter finish
+  - Enter then also does what Enter always does."
+  [block-uid steps]
+  (let [flow-id (creation/flow-id block-uid)]
+    {:tab-handler   (fn [_uid _embed-id {:keys [shift value]}]
+                      (when-not shift
+                        (if (seq steps)
+                          (do (some-> js/document.activeElement .blur)
+                              (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
+                              (r/after-render #(focus-slot! block-uid (first steps))))
+                          (do (save-title! block-uid value)
+                              (rf/dispatch [:typed.creation/finish! block-uid])))))
+     :esc-handler   (fn [e _uid]
+                      (save-title! block-uid (.. e -target -value))
+                      (rf/dispatch [:typed.creation/end! block-uid])
+                      (rf/dispatch [:editing/uid nil]))
+     :enter-handler (fn [uid {:keys [value] :as d-key-down}]
+                      (save-title! block-uid value)
+                      (rf/dispatch-sync [:typed.creation/end! block-uid])
+                      (rf/dispatch-sync [:enter uid d-key-down nil]))}))
+
+
+(defn- backspace-handler
+  "Backspace at the start of the title: an empty title deletes the block
+  (when it has no real children); a non-empty one does nothing - merging
+  a typed block into its neighbour would carry its property blocks along."
+  [block-uid]
+  (fn [_uid value]
+    (when (str/blank? value)
+      (rf/dispatch [:typed.creation/end! block-uid])
+      (query-handlers/delete-block-via-backspace! :type/backspace-delete block-uid))))
+
+
+(defn- refocus-on-mount
+  "Re-requests editing focus for `uid` when this title editor mounts while
+  the block is the one being edited. The editor remounts when the block
+  becomes typed and when creation mode starts or ends; :editing/focus may
+  already have landed on the old textarea by then, leaving the new one
+  unfocused."
+  [uid _child]
+  (r/create-class
+    {:display-name "typed-title"
+     :component-did-mount
+     (fn [_]
+       (when (= uid (:editing/uid @rf-db/app-db))
+         (rf/dispatch [:editing/uid uid])))
+     :reagent-render
+     (fn [_uid child] child)}))
 
 
 (defn typed-outline-el
@@ -124,14 +263,24 @@
       (let [uid        (:block/uid block)
             title      (types-db/type-title (reactive/reactive-get-entity-type [:block/uid uid]))
             type-props (types-db/type-properties-reactive title)
-            checkbox   (checkbox-property type-props)]
+            steps      (types-db/creation-keys type-props)
+            creating?  @(rf/subscribe [:typed.creation/creating? uid])
+            step-idx   (when creating? @(rf/subscribe [:madlibs.step/current (creation/flow-id uid)]))
+            checkbox   (checkbox-property type-props)
+            callbacks  (cond-> (assoc callbacks :backspace-handler (backspace-handler uid))
+                         creating? (merge (creation-callbacks uid steps)))]
         [:> Flex {:direction "column" :gap 0.5 :className "typed-block"}
          [:> HStack {:gap 1 :align "flex-start"}
           (when checkbox
             [:> Box {:pt 0.5} [checkbox-el uid checkbox]])
           [:> Box {:flex "1 1 auto" :minWidth 0}
-           (types/outline-view default block callbacks)]]
-         [metadata-rail uid title type-props editing-key]]))))
+           ;; Keyed on creation mode so the editor picks up the creation
+           ;; hooks when they change.
+           ^{:key (str uid creating?)}
+           [refocus-on-mount uid (types/outline-view default block callbacks)]]]
+         (if creating?
+           [creating-rail uid title type-props steps step-idx]
+           [browse-rail uid title type-props editing-key])]))))
 
 
 (defn- card-view-el

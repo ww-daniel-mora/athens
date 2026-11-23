@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, waitForRemoteIdle } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
 // a page marked as a type lists its properties, gets a /Name slash command,
@@ -182,5 +182,89 @@ test('a block with properties can be made into a type, and becomes its first ins
   await createPage(page, `types-e2e-slash-${id}`);
   await runTypeCommand(page, typeName);
   await expect(page.locator('main .typed-rail').first().getByText(writer, { exact: true })).toBeVisible();
+  await deleteCurrentPage(page);
+});
+
+const setUpTwoPropertyType = async (page: Page, id: string) => {
+  const typeName = `Trip${id}`;
+  const where = `Where${id}`;
+  const who = `Who${id}`;
+  await createPage(page, typeName);
+  await makeCurrentPageAType(page);
+  await addTypeProperty(page, where);
+  await addTypeProperty(page, who);
+  await createPage(page, `types-e2e-${id}`);
+  return { typeName, where, who };
+};
+
+test('creating a typed block tabs through its slots, and Enter finishes', async ({ page }) => {
+  const id = stamp();
+  const { typeName } = await setUpTwoPropertyType(page, id);
+  await runTypeCommand(page, typeName);
+
+  await page.keyboard.type('Summer trip');
+  await page.keyboard.press('Tab');
+  const rail = page.locator('main .typed-rail').first();
+  const slotInput = rail.locator('input');
+  await expect(slotInput).toBeFocused();
+  await page.keyboard.type('Lisbon');
+  await page.keyboard.press('Tab');
+  await expect(slotInput).toBeFocused();
+  await page.keyboard.type('Ada');
+  await page.keyboard.press('Enter');
+
+  await expect(rail.getByText('Lisbon', { exact: true })).toBeVisible();
+  await expect(rail.getByText('Ada', { exact: true })).toBeVisible();
+  await expect(rail.locator('input')).toHaveCount(0);
+  // Finishing puts the cursor back in the title, with its text kept.
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('Summer trip');
+  await waitForRemoteIdle(page);
+
+  // Enter at the end of a typed block's title makes a sibling, not a child.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('');
+  await page.keyboard.type('next block');
+  await page.keyboard.press('Escape');
+  // A child would render inside the typed block's own container.
+  const typedContainer = page.locator('main .block-container').filter({ has: page.locator('.typed-block') }).last();
+  await expect(page.locator('main span.block').filter({ hasText: /^next block$/ })).toBeVisible();
+  await expect(typedContainer).not.toContainText('next block');
+
+  await deleteCurrentPage(page);
+});
+
+test('Shift+Tab from the first slot returns to the title; Escape ends creation', async ({ page }) => {
+  const id = stamp();
+  const { typeName } = await setUpTwoPropertyType(page, id);
+  await runTypeCommand(page, typeName);
+
+  await page.keyboard.type('Weekend');
+  await page.keyboard.press('Tab');
+  const rail = page.locator('main .typed-rail').first();
+  await expect(rail.locator('input')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('Weekend');
+
+  // Escape leaves the slots empty and ends creation: Tab no longer enters a slot.
+  await page.keyboard.press('Escape');
+  await expect(rail.locator('input')).toHaveCount(0);
+  await waitForRemoteIdle(page);
+
+  await deleteCurrentPage(page);
+});
+
+test('Backspace on an empty typed title deletes the block', async ({ page }) => {
+  const id = stamp();
+  const { typeName } = await setUpTwoPropertyType(page, id);
+  await saveLastBlockAndEnter(page, 'keep me');
+  await page.keyboard.type('/' + typeName);
+  await expect(page.getByText('Your types', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: typeName, exact: true }).click();
+  await expect(page.locator('main .typed-rail')).toHaveCount(1);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('main .typed-rail')).toHaveCount(0);
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('keep me');
+
   await deleteCurrentPage(page);
 });

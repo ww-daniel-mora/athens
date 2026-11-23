@@ -16,6 +16,7 @@
     [athens.types.query.handlers :as query-handlers]
     [athens.types.tasks.creation]
     [athens.types.tasks.handlers :as task-handlers]
+    [athens.types.user-types.creation]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.handlers :as type-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
@@ -328,10 +329,16 @@
        (and (vector? expansion) (= :create-typed (first expansion)))
        (do
          ;; Remove the "/Type" trigger, then convert with the cleaned text
-         ;; saved in the same event (see convert-block-to-type!).
+         ;; saved in the same event (convert-block-to-type-event), applied
+         ;; synchronously so the next keystroke lands in the typed block's
+         ;; editor. Creation mode follows: the cursor stays in the title and
+         ;; Tab walks the type's slots (athens.types.user-types.creation).
+         ;; The editor remounts for the new renderer, so focus is
+         ;; re-requested.
          (replace-range! state-hooks target value start-idx start "" start-idx)
-         (type-handlers/convert-block-to-type!
-           block-uid (second expansion) @(:read-value state-hooks)))
+         (rf/dispatch-sync [:typed.creation/start! block-uid])
+         (type-handlers/convert-block-to-type! block-uid (second expansion) @(:read-value state-hooks))
+         (rf/dispatch [:editing/uid block-uid]))
 
        (= expansion :create-query)
        (do

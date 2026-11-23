@@ -14,7 +14,6 @@
     [athens.notifications.registry        :as notif-registry]
     [athens.types.property-ops            :as property-ops]
     [athens.types.user-types.db           :as types-db]
-    [athens.utils.in-flight               :as in-flight]
     [clojure.string                       :as str]
     [re-frame.core                        :as rf]))
 
@@ -130,24 +129,30 @@
   (type-candidate-keys (:block/properties (common-db/get-block-document db [:block/uid block-uid]))))
 
 
+(defn convert-block-to-type-event
+  "The atomic event making `block-uid` an instance of type `title`,
+  keeping its own text as the title. `string` is the block's intended
+  text (e.g. with the /Type trigger removed) and is saved in the same
+  event - switching renderer remounts the editor, so an unsaved draft
+  would otherwise be lost."
+  [db block-uid title string]
+  ;; The save is unconditional: a save queued just before this one (the
+  ;; editor's blur) may not have reached `db` yet, so comparing against
+  ;; `db` can wrongly conclude there's nothing to write.
+  (let [ops (cond-> (property-ops/set-property-ops db block-uid types-db/entity-type-key
+                                                   (types-db/entity-type-for title))
+              (some? string) (conj (graph-ops/build-block-save-op db block-uid string)))]
+    (->> ops
+         (composite-ops/make-consequence-op {:op/type :type/convert-block})
+         common-events/build-atomic-event)))
+
+
 (defn convert-block-to-type!
-  "Makes `block-uid` an instance of type `title` in place, keeping its own
-  text as the title. `string` is the block's current editor text (e.g.
-  with the /Type trigger already removed): it is saved in the same atomic
-  event, because switching renderer remounts the editor and an unsaved
-  draft would otherwise be lost. Applied synchronously - the next
-  keystroke must not land in the obsolete editor state. Returns true when
-  the block is now of that type."
+  "Applies convert-block-to-type-event synchronously - an input-mode
+  transition, so the next keystroke cannot land in the obsolete editor."
   [block-uid title string]
-  (let [db       @db/dsdb
-        type-val (types-db/entity-type-for title)]
-    (when (in-flight/reserve! [:type-convert block-uid])
-      (transact! :type/convert-block
-                 (cond-> (property-ops/set-property-ops db block-uid types-db/entity-type-key type-val)
-                   (and (some? string) (not= string (common-db/get-block-string db block-uid)))
-                   (conj (graph-ops/build-block-save-op db block-uid string))))
-      (in-flight/release! [:type-convert block-uid])
-      (= type-val (common-db/get-entity-type @db/dsdb [:block/uid block-uid])))))
+  (rf/dispatch-sync [:resolve-transact-forward
+                     (convert-block-to-type-event @db/dsdb block-uid title string)]))
 
 
 (defn make-type-from-block!

@@ -19,6 +19,7 @@
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
+    [athens.types.user-types.db           :as types-db]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
@@ -1041,7 +1042,15 @@
         root-block?                         (boolean (:node/title parent))
         context-root-uid                    (get-in rfdb [:current-route :path-params :id])
         new-uid                             (common.utils/gen-block-uid)
-        has-children?                       (seq (common-db/sorted-prop+children-uids @db/dsdb [:block/uid uid]))
+        ;; A typed block's properties are its rail slots, not outline
+        ;; children - counting them made Enter at the end of its title add a
+        ;; child instead of a sibling.
+        typed?                              (types-db/type-page? @db/dsdb
+                                                                 (types-db/type-title
+                                                                   (common-db/get-entity-type @db/dsdb [:block/uid uid])))
+        has-children?                       (seq (if typed?
+                                                   (common-db/get-children-uids @db/dsdb [:block/uid uid])
+                                                   (common-db/sorted-prop+children-uids @db/dsdb [:block/uid uid])))
         {:keys [value start]}               d-key-down
         caret-at-the-end-of-text            (= start
                                                (count value))

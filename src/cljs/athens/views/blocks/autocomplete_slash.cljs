@@ -66,10 +66,15 @@
                 (when (and section (not= section prev-section))
                   [:> Text {:textStyle "overline" :color "foreground.secondary" :px 3 :pt 2 :pb 1}
                    section])
-                [:> AutocompleteButton {:id       (str "dropdown-item-" i)
-                                        :command  kbd
-                                        :isActive (when (= i @inline-search-index) "isActive")
-                                        :onClick  (fn [_] (slash-item-click block state-hooks item))}
+                [:> AutocompleteButton {:id          (str "dropdown-item-" i)
+                                        :command     kbd
+                                        :isActive    (when (= i @inline-search-index) "isActive")
+                                        ;; Keep focus in the editor: a blur here
+                                        ;; queues a save of the text still holding
+                                        ;; the /command, which can land after the
+                                        ;; command's own write and undo it.
+                                        :onMouseDown (fn [e] (.preventDefault e))
+                                        :onClick     (fn [_] (slash-item-click block state-hooks item))}
                  [:<>
                   [(r/adapt-react-class icon) {:boxSize 6 :mr 3 :ml 0}]
                   text]]]))))])))
