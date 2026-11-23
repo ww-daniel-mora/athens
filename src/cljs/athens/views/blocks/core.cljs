@@ -8,9 +8,10 @@
     ["/components/Block/Toggle"                :refer [Toggle]]
     ["/components/Comments/CommentChip"        :refer [CommentChip]]
     ["/components/Comments/CommentsRail"       :refer [CommentsRailPortal]]
-    ["/components/Icons/Icons"                 :refer [CheckmarkIcon
-                                                       ArrowRightOnBoxIcon
+    ["/components/Icons/Icons"                 :refer [ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
+                                                       BookmarkFillIcon
+                                                       BookmarkIcon
                                                        ChatBubbleIcon
                                                        ExpandIcon
                                                        TemplateIcon
@@ -60,13 +61,8 @@
     ;; need to require it for multimethod participation
     [athens.types.default.view]
     [athens.types.dispatcher                   :as block-type-dispatcher]
+    [athens.types.query.handlers               :as query-handlers]
     [athens.types.query.view]
-    [athens.types.tasks.handlers               :as task-handlers]
-    ;; need to require it for multimethod participation
-    [athens.types.tasks.view]
-    ;; need to require it for multimethod participation (the flag-off
-    ;; fallback for a real task entity - see its own docstring)
-    [athens.types.tasks.view.legacy]
     [athens.types.user-types.db                :as types-db]
     [athens.types.user-types.handlers          :as type-handlers]
     ;; need to require it for multimethod participation
@@ -372,14 +368,12 @@
                              (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}
     [:> ArrowRightOnBoxIcon]
     "Open in right sidebar"]
-   (when-not (= block-type "[[athens/task]]")
-     [:> MenuItem {:value    "convert-to-task"
-                   ;; Unconditional, not flag-gated - creation is never what
-                   ;; the :tasks instance flag gates (see the plan's Option
-                   ;; 1 decision), only the extras layered on top of it.
-                   :onClick  #(task-handlers/convert-block-to-task! block-o (task-handlers/self-assignee-ref))}
-      [:> CheckmarkIcon]
-      "Convert to Task"])
+   (when (= block-type query-handlers/entity-type)
+     (let [pinned? (= "true" (-> block-o :block/properties (get (str query-handlers/prefix "pinned")) :block/string))]
+       [:> MenuItem {:value   (if pinned? "unpin-query" "pin-query")
+                     :onClick #(query-handlers/set-pinned! uid (not pinned?))}
+        [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
+        (if pinned? "Unpin from sidebar" "Pin to sidebar")]))
    (when (and (nil? block-type)
               (seq (type-handlers/type-candidate-keys (:block/properties block-o))))
      [:> MenuItem {:value   "make-type"

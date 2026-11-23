@@ -1,0 +1,79 @@
+(ns athens.views.left-sidebar.pinned-queries
+  "Pinned queries (ADR-0008): every query block pinned to the sidebar
+  gets a section here listing its current results, with a count and an
+  empty state. The section is a view of the query block, which stays
+  where it is; its rows come from athens.types.query.run, so they always
+  match the block itself. Replaces the old hardcoded \"Assigned to Me\"
+  task list - a new graph gets an ordinary pinned \"My tasks\" query
+  instead."
+  (:require
+    ["/components/Empty/Empty"   :refer [Empty EmptyMessage EmptyTitle]]
+    ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
+    ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
+    [athens.db                   :as db]
+    [athens.parse-renderer       :as parse-renderer]
+    [athens.reactive             :as reactive]
+    [athens.router               :as router]
+    [athens.types.query.run      :as run]
+    [athens.types.user-types.view :as typed-view]
+    [athens.views.left-sidebar.subs :as left-sidebar-subs]
+    [clojure.string              :as str]
+    [re-frame.core               :as rf]))
+
+
+(def ^:private max-rows 20)
+
+
+(defn- section-title
+  "The query block's own text, or the title of the page it lives on."
+  [query-uid string]
+  (if (str/blank? string)
+    (or (:node/title (db/get-root-parent-page query-uid)) "Pinned query")
+    string))
+
+
+(defn- result-row
+  [row]
+  (let [uid   (get row ":block/uid")
+        title (get row ":block/string")]
+    [:> HStack {:gap 1.5 :align "center" :className "pinned-query-row"}
+     [typed-view/block-checkbox uid]
+     [:> Link {:fontSize "sm" :py 1 :lineClamp 1
+               :onClick  #(router/navigate-uid uid %)}
+      (if (str/blank? title) "Untitled" [parse-renderer/parse-and-render title uid])]]))
+
+
+(defn- pinned-query-section
+  [query-uid]
+  (let [query-doc  (reactive/get-reactive-block-document [:block/uid query-uid])
+        spec       (run/spec query-doc)
+        rows       (run/rows spec)
+        title      (section-title query-uid (:block/string query-doc))
+        widget-key (str "pinned-query-" query-uid)
+        open?      (left-sidebar-subs/get-widget-open? widget-key)]
+    [:> Widget {:defaultIsOpen open? :className "pinned-query"}
+     [:> WidgetHeader {:pl 6 :pr 4 :pb 2}
+      [:> WidgetTitle
+       [:> Link {:onClick #(router/navigate-uid query-uid %)} title]]
+      [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)]
+      [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget widget-key])}]]
+     [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}
+      (if (seq rows)
+        (doall
+          (for [row (take max-rows rows)]
+            ^{:key (get row ":block/uid")}
+            [result-row row]))
+        [:> Empty {:size "sm" :pl 0}
+         [:> EmptyTitle "All caught up"]
+         [:> EmptyMessage "Nothing matches this query right now."]])]]))
+
+
+(defn pinned-queries
+  []
+  (let [pinned (reactive/get-reactive-instances-of-key-value run/pinned-key "true")]
+    (when (seq pinned)
+      [:> VStack {:align "stretch" :gap 4}
+       (doall
+         (for [{:block/keys [uid]} pinned]
+           ^{:key uid}
+           [pinned-query-section uid]))])))

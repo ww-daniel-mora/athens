@@ -20,7 +20,6 @@
         :notifications true
         :properties    false
         :cover-photo   true
-        :tasks         true
         :reactions     true}
        (do
          (println "what are you subscribing to" (pr-str query))

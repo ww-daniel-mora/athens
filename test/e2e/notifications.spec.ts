@@ -3,6 +3,7 @@ import { test } from './web-test';
 import {
   waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage, saveLastBlock, csrfHeaders, bootWithFeatures, setFeatures,
 } from './utils';
+import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
 // Phase 1 (athens.notifications.registry, build-notification-ops,
 // notification->record/set-flag!) and Phase 2 (toast/title-badge/OS
@@ -174,29 +175,48 @@ test('mentioning a real second account notifies them - badge, popover, toast, an
   }
 });
 
-test('assigning a task notifies the assignee, and does not notify a re-assignment to the same person', async ({ page, browser }) => {
-  test.setTimeout(60000);
+test('picking someone in a person property notifies them, and re-picking the same person does not', async ({ page, browser }) => {
+  test.setTimeout(90000);
   const { context: secondContext, page: secondPage, displayName } = await createSecondAccount(page, browser);
 
   try {
-    await setFeatures(page, { notifications: true, tasks: true });
+    // Person-kind properties notify whoever is picked (ADR-0008) - here a
+    // one-property type whose Owner is a Person.
+    await setFeatures(page, { notifications: true, properties: true });
     await page.reload();
     await page.waitForSelector('[data-athens-ready="true"]');
 
-    await createPage(page, 'notifications-task-e2e-' + Date.now());
-    await page.locator('.block-input-textarea').last().click();
-    await page.keyboard.type('/task', { delay: 10 });
-    await page.getByText('Task', { exact: true }).last().click();
-    await page.keyboard.type('a task for the second account', { delay: 10 });
-    await page.keyboard.press('Tab'); // -> assignee step
-    const assigneeInput = page.locator('[id^="task-creating-assignee-"] input');
-    await assigneeInput.fill('');
-    await assigneeInput.pressSequentially(displayName, { delay: 5 });
+    const id = stamp();
+    const owner = `Owner${id}`;
+    const typeName = `Chore${id}`;
+    await setPropertyKind(page, owner, 'Person');
+    await createType(page, typeName, [owner]);
+
+    await createPage(page, 'notifications-person-e2e-' + id);
+    await runTypeCommand(page, typeName);
+    await page.keyboard.type('a chore for the second account', { delay: 10 });
+    await page.keyboard.press('Tab'); // -> Owner slot
+    const ownerInput = page.locator('main .typed-rail input');
+    await expect(ownerInput).toBeFocused();
+    await ownerInput.fill('');
+    await ownerInput.pressSequentially(displayName, { delay: 5 });
     await page.getByRole('option', { name: displayName, exact: true }).click();
     await page.keyboard.press('Enter');
     await waitForRemoteIdle(page);
 
     await expect(bellBadge(secondPage)).toHaveText('1', { timeout: 15000 });
+
+    // Re-picking the same person is not a new assignment.
+    const rail = page.locator('main .typed-rail').first();
+    await rail.getByText(displayName, { exact: true }).click();
+    const again = rail.locator('input');
+    await expect(again).toBeFocused();
+    await again.fill('');
+    await again.pressSequentially(displayName, { delay: 5 });
+    await page.getByRole('option', { name: displayName, exact: true }).click();
+    await waitForRemoteIdle(page);
+    await page.waitForTimeout(1000);
+    await expect(bellBadge(secondPage)).toHaveText('1');
   } finally {
     await secondContext.close();
   }

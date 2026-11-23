@@ -586,7 +586,7 @@
     true))
 
 
-(def ^:private instance-feature-keys [:tasks :queries :reactions :notifications :properties :cover-photo :comments])
+(def ^:private instance-feature-keys [:queries :reactions :notifications :properties :cover-photo :comments])
 
 
 (defn- ->instance-features
@@ -595,8 +595,8 @@
 
 
 (defn instance-features
-  "Every logged-in user needs this to render UI correctly (Tasks/Queries/
-  etc. gate rendering for everyone, not just admins), so there's
+  "Every logged-in user needs this to render UI correctly (Queries etc.
+  gate rendering for everyone, not just admins), so there's
   deliberately no admin check here - only update-instance-features!
   requires one."
   [store]
@@ -604,9 +604,9 @@
 
 
 (defn update-instance-features!
-  "Merges partial-flags onto the current row rather than overwriting all
-  6 columns with only what was sent, so a single-flag toggle from the
-  UI doesn't clobber the other 5. Result-set rows come back kebab-cased
+  "Merges partial-flags onto the current row rather than overwriting every
+  column with only what was sent, so a single-flag toggle from the UI
+  doesn't clobber the others. Result-set rows come back kebab-cased
   by the HugSQL adapter (:cover-photo), but input params bind literally
   against the SQL's :cover_photo placeholder - the two sides don't share
   a key casing, so this is spelled out explicitly rather than derived."
@@ -616,8 +616,7 @@
     (let [current (->instance-features (queries/instance-features tx {}))
           merged  (merge current (select-keys partial-flags instance-feature-keys))]
       (queries/update-instance-features!
-        tx {:tasks         (if (:tasks merged) 1 0)
-            :queries       (if (:queries merged) 1 0)
+        tx {:queries       (if (:queries merged) 1 0)
             :reactions     (if (:reactions merged) 1 0)
             :notifications (if (:notifications merged) 1 0)
             :properties    (if (:properties merged) 1 0)

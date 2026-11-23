@@ -1,39 +1,15 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { addTypeProperty, makeCurrentPageAType, runTypeCommand, showSidebar, stamp } from './types-utils';
 
 // User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
 // a page marked as a type lists its properties, gets a /Name slash command,
 // and every block of that type shows one live slot per type property.
 
-const stamp = () => Date.now().toString(36);
-
 test.beforeEach(async ({ page }) => {
-  await bootWithFeatures(page, { properties: true, queries: true, tasks: false });
+  await bootWithFeatures(page, { properties: true, queries: true });
 });
-
-const makeCurrentPageAType = async (page: Page) => {
-  await page.getByRole('button', { name: 'Page menu' }).first().click();
-  await page.getByRole('menuitem', { name: 'Make this page a type' }).click();
-  await expect(page.locator('main .type-schema')).toBeVisible();
-};
-
-const addTypeProperty = async (page: Page, key: string) => {
-  const picker = page.locator('main .type-schema').getByPlaceholder('Add a property…');
-  await picker.click();
-  await picker.fill(key);
-  await picker.press('Enter');
-  await expect(page.locator('main .type-schema .type-property-row').filter({ hasText: key })).toBeVisible();
-  await waitForRemoteIdle(page);
-};
-
-const runTypeCommand = async (page: Page, typeName: string) => {
-  const target = page.locator('main textarea.block-input-textarea:visible').last();
-  await target.click();
-  await target.pressSequentially('/' + typeName);
-  await expect(page.getByText('Your types', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: typeName, exact: true }).click();
-};
 
 test('a page made a type gets a slash command, and its blocks show live slots', async ({ page }) => {
   const id = stamp();
@@ -265,6 +241,121 @@ test('Backspace on an empty typed title deletes the block', async ({ page }) => 
   await page.keyboard.press('Backspace');
   await expect(page.locator('main .typed-rail')).toHaveCount(0);
   await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('keep me');
+
+  await deleteCurrentPage(page);
+});
+
+const newTypedBlockAfterCurrent = async (page: Page, typeName: string, title: string, value: string) => {
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('');
+  await page.keyboard.type('/' + typeName);
+  await page.getByRole('button', { name: typeName, exact: true }).click();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('main .typed-rail input')).toBeFocused();
+  await page.keyboard.type(value);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue(title);
+};
+
+test('a query filters by a condition, lists results, and can be pinned to the sidebar', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Errand${id}`;
+  const place = `Place${id}`;
+  await createPage(page, typeName);
+  await makeCurrentPageAType(page);
+  await addTypeProperty(page, place);
+  await createPage(page, `types-e2e-${id}`);
+
+  await runTypeCommand(page, typeName);
+  await page.keyboard.type('Errand A');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('main .typed-rail input')).toBeFocused();
+  await page.keyboard.type('home');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('Errand A');
+  await newTypedBlockAfterCurrent(page, typeName, 'Errand B', 'office');
+  await waitForRemoteIdle(page);
+
+  // A query block after them, selecting the type.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('');
+  await page.keyboard.type('/query');
+  await page.getByRole('button', { name: 'Query', exact: true }).click();
+  const entityType = page.locator('[id^="query-config-entity-type-"]').locator('input');
+  await entityType.click();
+  await entityType.fill(typeName);
+  await page.getByRole('option', { name: `[[${typeName}]]`, exact: true }).click();
+  const results = page.locator('main .board-el');
+  await expect(results.getByText('Errand A', { exact: true })).toBeVisible();
+  await expect(results.getByText('Errand B', { exact: true })).toBeVisible();
+
+  // where Place contains "off"
+  await page.getByRole('button', { name: '+ Add condition' }).click();
+  const condition = page.locator('main .query-condition').first();
+  const propPicker = condition.getByPlaceholder('Pick a property…');
+  await propPicker.click();
+  await propPicker.fill(place);
+  await page.getByRole('option', { name: place, exact: true }).click();
+  const operand = condition.getByPlaceholder('text');
+  await operand.fill('off');
+  await operand.press('Enter');
+  await expect(results.getByText('Errand B', { exact: true })).toBeVisible();
+  await expect(results.getByText('Errand A', { exact: true })).toHaveCount(0);
+
+  // List layout.
+  const layout = page.locator('[id^="query-config-layout-"]').locator('input');
+  await layout.click();
+  await layout.fill('list');
+  await page.getByRole('option', { name: 'list', exact: true }).click();
+  await expect(page.locator('main .query-list .query-list-row')).toHaveCount(1);
+  await waitForRemoteIdle(page);
+
+  // Pin it: its section in the sidebar shows the same single result.
+  await page.locator('main').getByRole('button', { name: 'Block anchor' }).nth(2).click();
+  await page.getByRole('menuitem', { name: 'Pin to sidebar' }).click();
+  const pinned = page.locator('.pinned-query').filter({ hasText: `types-e2e-${id}` });
+  await showSidebar(page);
+  await expect(pinned).toBeVisible();
+  await expect(pinned.locator('.pinned-query-count')).toHaveText('1');
+  await expect(pinned.locator('.pinned-query-row').getByText('Errand B', { exact: true })).toBeVisible();
+
+  await deleteCurrentPage(page);
+  await expect(page.locator('.pinned-query').filter({ hasText: `types-e2e-${id}` })).toHaveCount(0);
+});
+
+test('a new graph starts with a Task type and a pinned My tasks query that tracks it', async ({ page }) => {
+  const id = stamp();
+  const myTasks = page.locator('.pinned-query').filter({ hasText: 'My tasks' });
+  await showSidebar(page);
+  await expect(myTasks).toBeVisible();
+
+  await createPage(page, `types-e2e-${id}`);
+  await runTypeCommand(page, 'Task');
+  const title = `water the plants ${id}`;
+  await page.keyboard.type(title);
+  // Status is skipped when creating, so the first slot is Assignee.
+  await page.keyboard.press('Tab');
+  const assignee = page.locator('main .typed-rail input');
+  await expect(assignee).toBeFocused();
+  await assignee.fill('');
+  await assignee.pressSequentially('E2E Test', { delay: 5 });
+  await page.getByRole('option', { name: 'E2E Test', exact: true }).click();
+  // Escape leaves the remaining slots empty.
+  await page.keyboard.press('Escape');
+  await waitForRemoteIdle(page);
+
+  // Assigned to me and not complete: it's in My tasks.
+  await showSidebar(page);
+  const row = myTasks.locator('.pinned-query-row').filter({ hasText: title });
+  await expect(row).toBeVisible();
+
+  // Checking it off completes it, so it leaves the list.
+  await row.getByRole('button', { name: /^Mark complete/ }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('main .typed-rail').first().getByText('Done', { exact: true })).toBeVisible();
 
   await deleteCurrentPage(page);
 });

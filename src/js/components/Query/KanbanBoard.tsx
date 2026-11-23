@@ -23,7 +23,7 @@ export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
   // `transition` key - that specific combination (Chakra `as={motion.div}`
   // + a top-level `transition` prop) is a documented Chakra/framer-motion
   // conflict that silently corrupts style resolution (confirmed live
-  // twice this project, see FieldSlot.tsx/AnimatedTaskRow.tsx and
+  // twice this project, see FieldSlot.tsx and
   // chakra-ui/chakra-ui#2538/#5883/#7062). If this card needs its own
   // transition timing later, switch to a plain motion.div instead of
   // adding `transition=` here.

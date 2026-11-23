@@ -176,10 +176,6 @@
                       :glance "Instance-wide"
                       :help "These apply to every account on this instance, not just yours."}
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:tasks @features)
-                          :onChange #(dispatch [:auth/update-instance-feature! :tasks %])}
-         "Tasks"]]
-       [:> (.-Root Field)
         [:> SimpleSwitch {:isChecked (:queries @features)
                           :onChange #(dispatch [:auth/update-instance-feature! :queries %])}
          "Queries"]]

@@ -13,6 +13,7 @@
     [athens.common-events.bfs               :as bfs]
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common.utils                    :as common.utils]
+    [athens.db                              :as db]
     [athens.reactive                        :as reactive]
     [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
@@ -56,6 +57,14 @@
   "Reactive raw stored value of `key` on `block-uid` (\"\" when unset)."
   [block-uid key]
   (or (-> (reactive/get-reactive-block-document [:block/uid block-uid])
+          :block/properties (get key) :block/string)
+      ""))
+
+
+(defn raw-value-now
+  "Non-reactive raw-value, for event handlers."
+  [block-uid key]
+  (or (-> (common-db/get-block-document @db/dsdb [:block/uid block-uid])
           :block/properties (get key) :block/string)
       ""))
 

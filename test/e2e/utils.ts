@@ -167,7 +167,6 @@ export const waitForBoot = async (page: Page) => {
 // measurable: board.spec.ts goes from 1 failure to 6 purely on :comments
 // being left enabled by whatever ran before it.
 const ALL_FEATURES_OFF = {
-    tasks: false,
     queries: false,
     reactions: false,
     notifications: false,

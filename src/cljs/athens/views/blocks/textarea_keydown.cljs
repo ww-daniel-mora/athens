@@ -14,8 +14,6 @@
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
     [athens.types.query.handlers :as query-handlers]
-    [athens.types.tasks.creation]
-    [athens.types.tasks.handlers :as task-handlers]
     [athens.types.user-types.creation]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.handlers :as type-handlers]
@@ -112,18 +110,10 @@
   why calling rf/subscribe here would warn (and leak)."
   [db]
   (cond->
-    ;; Same data model either way (see the Tasks-unification plan - a todo
-    ;; is just a task assigned to yourself with no due date), but two real
-    ;; entry points, not one: /todo is the fast path (title only, no
-    ;; tab-through), always available regardless of the :tasks flag,
-    ;; matching how the plain checkbox has always worked. /task is the
-    ;; full tab-through flow, only offered when the flag is on - no point
-    ;; surfacing fields the collapsed view won't even show afterward with
-    ;; it off (see task-el's show-*? bindings in types/tasks/view.cljs).
-    [["Todo"          CheckboxIcon :create-todo "cmd-enter" nil]]
-
-    (:tasks (app-subs/feature-flags-value db))
-    (conj ["Task" CheckboxIcon :create-task "cmd-enter" nil])
+    ;; /todo inserts the plain {{[[TODO]]}} checkbox markup (cmd-enter
+    ;; cycles it). Structured tasks are an ordinary user type now
+    ;; (ADR-0008), listed with the other types below.
+    [["Todo"          CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]]
 
     ;; A query block is a direct conversion - its config properties are
     ;; written at creation (see
@@ -304,28 +294,6 @@
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (open-attachment-picker! block-uid target start-idx))
 
-       (or (= expansion :create-task) (= expansion :create-todo))
-       (do
-         ;; Clear the "/task" or "/todo" trigger text now, synchronously -
-         ;; task creation dispatches real ops and hands off to the inline
-         ;; creation mode next, not a plain string expansion. The block has
-         ;; no meaningful string yet (it's about to become a fresh task
-         ;; shell, title empty), so there's nothing to strip/carry over -
-         ;; see athens.types.tasks.handlers/convert-block-to-task!. Both
-         ;; entry points create the exact same [[athens/task]] entity -
-         ;; only the creation-mode :mode differs (:full tab-through fields
-         ;; vs :minimal title-only), see athens.types.tasks.creation and
-         ;; task-creating-el in types/tasks/view.cljs.
-         (replace-range! state-hooks target value start-idx start "" start-idx)
-         (when-let [title-uid
-                    (task-handlers/convert-block-to-task!
-                      {:block/uid block-uid :block/string ""}
-                      (task-handlers/self-assignee-ref))]
-           (rf/dispatch-sync [:tasks.creation/start!
-                              block-uid
-                              (if (= expansion :create-task) :full :minimal)
-                              title-uid])))
-
        (and (vector? expansion) (= :create-typed (first expansion)))
        (do
          ;; Remove the "/Type" trigger, then convert with the cleaned text
@@ -342,10 +310,8 @@
 
        (= expansion :create-query)
        (do
-         ;; Clear the "/query" trigger text now, synchronously - same
-         ;; reasoning as :create-task/:create-todo above. There's no
-         ;; creation-mode UI to hand off to afterward, so this is just
-         ;; the direct conversion.
+         ;; Clear the "/query" trigger text now, synchronously, then
+         ;; convert directly - there's no creation-mode UI to hand off to.
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (query-handlers/convert-block-to-query! {:block/uid block-uid}))
 
@@ -708,15 +674,11 @@
       ;; shift-enter: add line break to textarea and move cursor to the next line.
       shift                     (replace-selection-with "\n")
 
-      ;; A field with its own idea of what cmd-enter should mean (e.g. a
-      ;; task's title toggling real status instead of text-prefix cycling
-      ;; - see inline_task_title.cljs) gets first say, checked before the
-      ;; generic prefix-cycling below. Without this, cmd-enter on a task's
-      ;; title inserted a literal "{{[[TODO]]}} "/"{{[[DONE]]}} " prefix
-      ;; straight into the title text - the exact "layering both"
-      ;; markup-in-a-task-field bug the Tasks-unification plan exists to
-      ;; eliminate, just reached through a different door (a keyboard
-      ;; shortcut instead of a conversion action).
+      ;; A field with its own idea of what cmd-enter should mean (a typed
+      ;; block toggling its checkbox, see athens.types.user-types.view)
+      ;; gets first say, before the generic prefix-cycling below - which
+      ;; would otherwise insert a literal "{{[[TODO]]}} " prefix into a
+      ;; typed block's title, layering two checkboxes.
       (and (shortcut-key? meta ctrl) (fn? cmd-enter-handler))
       (cmd-enter-handler uid d-key-down)
 

@@ -1,5 +1,20 @@
 # User-defined types and one query block replace the Task special case
 
+**Status:** implemented (2026-11-22). Deviations from the text below, all
+small:
+
+- Dates are stored as ISO strings (`2026-11-22`), as the old due-date
+  picker already did, not as daily-page refs.
+- The seeded Task type has Status, Assignee, Due and Priority. "Page" was
+  left out: a block's page is where it lives, so storing it again would
+  only drift. Status is a slot but skipped by the tab-through.
+- `/todo` stays, as plain `{{[[TODO]]}}` markup - no code refers to Task.
+- `GET /api/v1/tasks` became `GET /api/v1/types/{name}/blocks`.
+- Cmd+Enter on a typed block toggles its checkbox.
+- Conditions sit on their own line under the config sentence rather than
+  inside it, so the sentence's Tab order stays fixed.
+- The Pencil design step was skipped at the user's request.
+
 Tasks are the only structured data in Athens that the app understands, and
 the app understands them by name. `[[athens/task]]` is checked directly in
 `db.cljs` (Enter/Backspace/navigation), `views/blocks/core.cljs`,

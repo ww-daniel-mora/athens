@@ -128,7 +128,7 @@
   has children and never qualify for deletion).
 
   op-type tags the composite-op for whichever caller (e.g.
-  :task/backspace-delete, :query/backspace-delete) - for op-log
+  :type/backspace-delete, :query/backspace-delete) - for op-log
   legibility only."
   [op-type block-uid]
   (let [db            @db/dsdb
@@ -149,3 +149,83 @@
   deletes the block itself (real-children guarded)."
   [query-uid]
   (delete-block-via-backspace! :query/backspace-delete query-uid))
+
+
+;; Conditions and pinning (ADR-0008). Keys mirror athens.types.query.run,
+;; which can't be required here (it reads reactively).
+
+
+(def ^:private where-key (str prefix "where"))
+(def ^:private cond-prop-key (str prefix "where/prop"))
+(def ^:private cond-op-key (str prefix "where/op"))
+(def ^:private cond-value-key (str prefix "where/value"))
+(def ^:private pinned-key (str prefix "pinned"))
+
+
+(defn add-condition!
+  "Appends an empty condition to `query-uid`'s where list."
+  [query-uid]
+  (rf/dispatch [:graph/update-in [:block/uid query-uid] [where-key]
+                (fn [db where-uid]
+                  (bfs/internal-representation->atomic-ops
+                    db
+                    [{:block/string "" :block/uid (common.utils/gen-block-uid)}]
+                    {:block/uid where-uid :relation :last}))]))
+
+
+(defn remove-condition!
+  [cond-uid]
+  (let [db @db/dsdb]
+    (when (common-db/block-exists? db [:block/uid cond-uid])
+      (rf/dispatch [:resolve-transact-forward
+                    (->> [(graph-ops/build-block-remove-op db cond-uid)]
+                         (composite-ops/make-consequence-op {:op/type :query/remove-condition})
+                         common-events/build-atomic-event)]))))
+
+
+(defn- set-cond-field-ops
+  [db cond-uid key value]
+  (property-ops/set-property-ops db cond-uid key value))
+
+
+(defn set-condition-property!
+  "Picks the property a condition tests. Its op resets to `default-op`
+  (the new property's kind may not offer the old one) and its value
+  empties, in one event."
+  [cond-uid prop default-op]
+  (let [db @db/dsdb]
+    (rf/dispatch [:resolve-transact-forward
+                  (->> (concat (set-cond-field-ops db cond-uid cond-prop-key prop)
+                               (set-cond-field-ops db cond-uid cond-op-key (or default-op ""))
+                               (set-cond-field-ops db cond-uid cond-value-key ""))
+                       (composite-ops/make-consequence-op {:op/type :query/condition-property})
+                       common-events/build-atomic-event)])))
+
+
+(defn set-condition-op!
+  [cond-uid op]
+  (rf/dispatch [:graph/update-in [:block/uid cond-uid] [cond-op-key]
+                (fn [db uid] [(graph-ops/build-block-save-op db uid op)])]))
+
+
+(defn set-condition-value!
+  [cond-uid value]
+  (rf/dispatch [:graph/update-in [:block/uid cond-uid] [cond-value-key]
+                (fn [db uid] [(graph-ops/build-block-save-op db uid value)])]))
+
+
+(defn set-pinned!
+  "Pins `query-uid` to the left sidebar, or unpins it."
+  [query-uid pinned?]
+  (let [db @db/dsdb]
+    (if pinned?
+      (rf/dispatch [:resolve-transact-forward
+                    (->> (property-ops/set-property-ops db query-uid pinned-key "true")
+                         (composite-ops/make-consequence-op {:op/type :query/pin})
+                         common-events/build-atomic-event)])
+      (when-let [uid (-> (common-db/get-block-document db [:block/uid query-uid])
+                         :block/properties (get pinned-key) :block/uid)]
+        (rf/dispatch [:resolve-transact-forward
+                      (->> [(graph-ops/build-block-remove-op db uid)]
+                           (composite-ops/make-consequence-op {:op/type :query/unpin})
+                           common-events/build-atomic-event)])))))

@@ -12,16 +12,8 @@ import { waitForBoot, createPage, deleteCurrentPage, bootWithFeatures } from './
 
 test.beforeEach(async ({ page }) => {
   await waitForBoot(page);
-  // Explicit, not assumed: :tasks is instance-wide state shared across
-  // every spec file on this run's backend, not per-session. The slash
-  // command "/todo" clicked below is only the legacy-checkbox path when
-  // :tasks is off - with it on, :create-todo's own handler unifies into
-  // creating a real Task instead (see textarea_keydown.cljs's
-  // slash-options docstring on the Tasks-unification data model), which
-  // this test doesn't cover and isn't what it's asserting. Reproduced
-  // live: this test only broke once a *different* file (notifications.spec.ts)
-  // turned :tasks on and didn't reset it, proving the assumption was
-  // real but unenforced.
+  // Explicit, not assumed: instance features are shared across every spec
+  // file on this run's backend, not per-session.
   await bootWithFeatures(page);
   await createPage(page, 'autocomplete-click-test');
 });
@@ -32,16 +24,15 @@ test.afterEach(async ({ page }) => {
 
 test('clicking a slash command option replaces the trigger text', async ({ page }) => {
   await page.locator('.block-body').first().click();
-  // /todo, not /task: the "Task" entry is gated behind the :tasks instance
-  // flag (off by default), but "Todo" is always available - see
+  // /todo inserts the plain {{[[TODO]]}} checkbox markup - see
   // slash-options in textarea_keydown.cljs.
   await page.keyboard.type('/todo', { delay: 15 });
   await expect(page.locator('[id^="dropdown-item-"]').first()).toBeVisible();
 
   await page.locator('[id^="dropdown-item-"]').first().click();
 
-  // Converts the block into a real task - the "/todo" trigger text is
-  // gone and a checkbox renders in its place. This is what the original
+  // The "/todo" trigger text is replaced by the checkbox markup, which
+  // renders as a checkbox. This is what the original
   // click-vs-blur race bug would have prevented (see the file header):
   // the click would have been a no-op and "/todo" would still be sitting
   // there as plain text.

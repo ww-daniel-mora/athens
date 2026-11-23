@@ -171,9 +171,9 @@
         (is (= 200 (:status result)))
         (is (= {} (get-in result [:body :reactions])))))
 
-    (testing "GET /api/v1/comments and /api/v1/tasks are empty with no comments/tasks yet"
+    (testing "GET /api/v1/comments and /api/v1/types/{name}/blocks are empty with no comments/typed blocks yet"
       (is (= [] (get-in (request! handler :get "/api/v1/comments" {:token admin-tok}) [:body :comments])))
-      (is (= [] (get-in (request! handler :get "/api/v1/tasks" {:token admin-tok}) [:body :tasks]))))))
+      (is (= [] (get-in (request! handler :get "/api/v1/types/Task/blocks" {:token admin-tok}) [:body :blocks]))))))
 
 
 (def ^:private sample-op-by-type
@@ -568,15 +568,15 @@
           handler    (api-v1/make-handler {:conn conn} nil in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (is (= 403 (:status (request! handler :patch "/api/v1/admin/features"
-                                    {:token member-tok :body-params {:tasks true}}))))
+                                    {:token member-tok :body-params {:reactions true}}))))
       (let [updated (request! handler :patch "/api/v1/admin/features"
-                              {:token admin-tok :body-params {:tasks true :cover-photo true}})]
+                              {:token admin-tok :body-params {:reactions true :cover-photo true}})]
         (is (= 200 (:status updated)))
-        (is (= {:tasks true :queries false :reactions false :notifications false
+        (is (= {:queries false :reactions true :notifications false
                 :properties false :cover-photo true :comments false}
                (:body updated))))
       (let [session (request! handler :get "/api/v1/auth/session" {:session {:user/uid "member-uid"}})]
-        (is (true? (get-in session [:body :instance-features :tasks])))
+        (is (true? (get-in session [:body :instance-features :reactions])))
         (is (true? (get-in session [:body :instance-features :cover-photo])))
         (is (false? (get-in session [:body :instance-features :queries])))))))
 

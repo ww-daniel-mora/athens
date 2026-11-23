@@ -54,9 +54,7 @@
 
 
 (defn update-card-group!
-  "Dragging a card writes `new-value` to its own `group-by-key` property -
-  the generic replacement for query/kanban's update-card-container, which
-  only ever knew how to write :task/status or :task/assignee."
+  "Dragging a card writes `new-value` to its own `group-by-key` property."
   [id group-by-key new-value]
   (when group-by-key
     (let [operation-id [:query-move id]]
@@ -136,8 +134,8 @@
 
 (defn- column-header
   "value is the raw property string for whatever group-by-key is - a
-  ((block-ref)) for a :task/status-grouped board, a [[page-ref]] for an
-  assignee-grouped one - not plain text."
+  ((block-ref)) for a board grouped by a choice property, a [[page-ref]]
+  for a person- or page-grouped one - not plain text."
   [value cards-here draggable?]
   [:> Flex {:color "foreground.secondary" :gap 2 :px 4 :py 1 :alignItems "center"
             :cursor (when draggable? "grab")}

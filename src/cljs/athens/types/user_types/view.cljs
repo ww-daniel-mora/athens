@@ -41,17 +41,41 @@
   (str "typed-slot-" block-uid "-" (js/encodeURIComponent key)))
 
 
+(defn- hold-keyboard!
+  "iOS Safari only opens the on-screen keyboard for a focus() made
+  synchronously inside the tap's own handler, and a slot's editor doesn't
+  exist until the next render. So the tap focuses an off-screen proxy
+  input right away (raising the keyboard), and focus-slot! then moves
+  focus to the real editor, which keeps the keyboard up. Harmless with a
+  hardware keyboard."
+  []
+  (let [proxy (or (.getElementById js/document "typed-focus-proxy")
+                  (let [el (.createElement js/document "input")]
+                    (set! (.-id el) "typed-focus-proxy")
+                    (.setAttribute el "aria-hidden" "true")
+                    (.setAttribute el "tabindex" "-1")
+                    (set! (.. el -style -cssText)
+                          "position:fixed;top:0;left:-9999px;width:1px;height:1px;opacity:0;font-size:16px;")
+                    (.appendChild (.-body js/document) el)
+                    el))]
+    (.focus proxy)))
+
+
 (defn focus-slot!
   "Focuses the first control inside a slot's wrapper once it has mounted.
-  A macrotask, not a same-tick focus: the comboboxes run their own
+  Starts on a macrotask, not the same tick - the comboboxes run their own
   blur/close cleanup asynchronously and would otherwise steal focus back
-  (same finding as the query sentence's focus-config-step!)."
+  (same finding as the query sentence's focus-config-step!) - then retries
+  for a few animation frames, since the editor may not have rendered yet
+  (WebKit runs the timeout before Reagent's render)."
   [block-uid key]
-  (js/setTimeout
-    #(some-> (.getElementById js/document (slot-wrapper-id block-uid key))
-             (.querySelector "input, select, button")
-             .focus)
-    0))
+  (letfn [(attempt [frames-left]
+            (if-let [el (some-> (.getElementById js/document (slot-wrapper-id block-uid key))
+                                (.querySelector "input, select, button"))]
+              (.focus el)
+              (when (pos? frames-left)
+                (js/requestAnimationFrame #(attempt (dec frames-left))))))]
+    (js/setTimeout #(attempt 10) 0)))
 
 
 (defn checkbox-property
@@ -64,6 +88,16 @@
               (when (kinds/complete-uid choices)
                 {:key key :choices choices}))))
         type-props))
+
+
+(defn- toggle-complete!
+  "Flips a checkbox property between its complete value and the first
+  other value."
+  [block-uid {:keys [key choices]}]
+  (let [current  (kinds/choice-uid (editors/raw-value-now block-uid key))
+        done-uid (kinds/complete-uid choices)
+        not-done (or (some #(when-not (:complete? %) (:uid %)) choices) done-uid)]
+    (editors/save-property! block-uid key (kinds/choice-ref (if (= current done-uid) not-done done-uid)))))
 
 
 (defn- checkbox-el
@@ -81,6 +115,15 @@
                  :onClick         #(.stopPropagation %)
                  :onChange        #(when-let [uid (label->uid %)]
                                      (editors/save-property! block-uid key (kinds/choice-ref uid)))}]))
+
+
+(defn block-checkbox
+  "The checkbox for a typed block `uid`, or nil when its type has none -
+  for compact listings such as pinned queries in the sidebar."
+  [uid]
+  (let [title (types-db/type-title (reactive/reactive-get-entity-type [:block/uid uid]))]
+    (when-let [checkbox (and title (checkbox-property (types-db/type-properties-reactive title)))]
+      [checkbox-el uid checkbox])))
 
 
 (defn- type-badge
@@ -129,6 +172,7 @@
               :key        key
               :editing?   (= @editing-key key)
               :on-open!   (fn []
+                            (hold-keyboard!)
                             (reset! editing-key key)
                             (focus-slot! block-uid key))
               :on-commit! #(reset! editing-key nil)
@@ -154,6 +198,7 @@
         ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2); with a
         ;; keyboard, Tab advances.
         advance!        #(when coarse-pointer?
+                           (hold-keyboard!)
                            (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
                            (r/after-render focus-current!))
         driver          (stepper/keyboard-driver
@@ -189,6 +234,7 @@
                 :active?    (= key current-key)
                 :on-open!   (fn []
                               (when-let [idx (first (keep-indexed #(when (= %2 key) %1) steps))]
+                                (hold-keyboard!)
                                 (rf/dispatch-sync [:madlibs.step/set! flow-id idx])
                                 (focus-slot! block-uid key)))
                 :on-commit! advance!}]))]))
@@ -268,6 +314,9 @@
             step-idx   (when creating? @(rf/subscribe [:madlibs.step/current (creation/flow-id uid)]))
             checkbox   (checkbox-property type-props)
             callbacks  (cond-> (assoc callbacks :backspace-handler (backspace-handler uid))
+                         ;; Cmd+Enter toggles the checkbox, like it cycles
+                         ;; TODO markup on a plain block.
+                         checkbox  (assoc :cmd-enter-handler (fn [_uid _d] (toggle-complete! uid checkbox)))
                          creating? (merge (creation-callbacks uid steps)))]
         [:> Flex {:direction "column" :gap 0.5 :className "typed-block"}
          [:> HStack {:gap 1 :align "flex-start"}

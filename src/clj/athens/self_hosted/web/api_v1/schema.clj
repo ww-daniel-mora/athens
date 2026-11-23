@@ -135,17 +135,17 @@
 
 
 (def instance-features
-  "The 7 feature flags promoted from per-browser localStorage to a real
-  server-side table (:comments joined the other 6 later - a shared
-  collaborative feature like :tasks/:reactions, not a personal display
-  preference like Time Controls, which stays browser-local). Every
-  logged-in user needs to read these to render UI correctly (Tasks/
-  Queries/etc. gate rendering for everyone, not just admins), so this
+  "The instance-wide feature flags, stored in a real server-side table
+  rather than per-browser localStorage (:comments joined later - a shared
+  collaborative feature like :reactions, not a personal display
+  preference like Time Controls, which stays browser-local; :tasks was
+  removed when Task became an ordinary user type, ADR-0008). Every
+  logged-in user needs to read these to render UI correctly (Queries
+  etc. gate rendering for everyone, not just admins), so this
   rides on /auth/session's 200 body rather than a second admin-only
   fetch - see session-response below and PATCH /admin/features's
   response (web/api_v1/instance_features.clj)."
   [:map
-   [:tasks :boolean]
    [:queries :boolean]
    [:reactions :boolean]
    [:notifications :boolean]
@@ -298,10 +298,9 @@
 
 
 (def instance-features-update-body
-  "PATCH /admin/features body - all 7 flags optional, an empty patch is
+  "PATCH /admin/features body - every flag optional, an empty patch is
   a harmless no-op (matches account-update-body's convention)."
   [:map
-   [:tasks {:optional true} :boolean]
    [:queries {:optional true} :boolean]
    [:reactions {:optional true} :boolean]
    [:notifications {:optional true} :boolean]

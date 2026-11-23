@@ -6,9 +6,9 @@
     [athens.router   :as router]
     [athens.util     :as util]
     [athens.views.left-sidebar.events]
+    [athens.views.left-sidebar.pinned-queries :as pinned-queries]
     [athens.views.left-sidebar.shortcuts :as shortcuts]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
-    [athens.views.left-sidebar.tasks :as left-sidebar-tasks]
     [re-frame.core   :as rf]
     [reagent.core    :as r]))
 
@@ -32,7 +32,6 @@
   (let [current-route-name (rf/subscribe [:current-route/name])
         on-athena          #(rf/dispatch [:athena/toggle])
         on-theme           #(rf/dispatch [:theme/toggle])
-        tasks-enabled?     (rf/subscribe [:feature-flags/enabled? :tasks])
         on-settings        (fn [_]
                              (rf/dispatch [:settings/toggle-open]))
         route-name         @current-route-name
@@ -62,7 +61,7 @@
        [route-button (= route-name :graph) "Graph" (r/as-element [:> GraphIcon]) (fn [_]
                                                                                    (router/navigate :graph))]]
 
-      (when @tasks-enabled? [:f> left-sidebar-tasks/my-tasks])
+      [pinned-queries/pinned-queries]
 
       [:f> shortcuts/global-shortcuts]
 

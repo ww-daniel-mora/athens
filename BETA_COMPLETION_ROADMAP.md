@@ -40,8 +40,8 @@ a deliberate, documented call to cut it.
 | **Context Menu system** | Graduated | Done — location dropdown wired up with a starter action set |
 | **Comments** | Multi-thread shipped, design-reviewed | Low — graduation is a product call away |
 | **Notifications** | Functional, crash fixed | Low-Medium — preferences + dead-code cleanup remain |
-| **Tasks** | Rebuilt, coverage complete | Low — unified with Todo, madlibs creation flow, functionally solid after heavy live hardening; the automated-coverage bar this doc set (tab sequence, Enter-anytime, Esc-cancel, legacy-migration fixture) is now fully met - graduation is a deliberate call away, not blocked on missing tests anymore |
-| **Queries** | One generic query block (ADR-0008, in progress) | Medium — the old task-only `/query` is deleted and `/board` became `/query`; conditions, pinned queries and the list layout are being built under ADR-0008 |
+| **Tasks** | Replaced by user-defined types (ADR-0008) | None — Task is now seeded starter content (an ordinary type page), not a feature; the `:tasks` flag is gone. Types, property kinds, the tab-through and pinned queries are covered by `test/e2e/types.spec.ts` |
+| **Queries** | One generic query block (ADR-0008) | Low — the old task-only `/query` is deleted and `/board` became `/query`, with "and" conditions, pinned queries and a list layout |
 | **REST API** | Graduated | Done — `/api/v1`, always-on, PAT auth, OpenAPI docs |
 | **Remote Backups** | Removed | Done — self-hosted has no paid tier, so the "coming soon" promise was deleted rather than built |
 
@@ -234,112 +234,32 @@ at all (no muting, no digest, nothing).
 behavior; (2) delete the dead `useNotifications.tsx` or wire it in properly;
 (3) build minimal notification preferences; (4) tests.
 
-### Tasks
-`src/cljs/athens/types/tasks/`, `src/js/components/Block/Taskbox.tsx`, `src/cljs/athens/views/left_sidebar/tasks.cljs`
+### Tasks — REPLACED by user-defined types ([ADR-0008](docs/adr/0008-user-defined-types-and-one-query-block.md))
 
-**Rebuilt a second time; automated-coverage bar now met (see below) - graduation
-is a product call, not a code gap.** This section previously said "Graduated"
-after an earlier round of work - that call was premature. Live use
-immediately after that surfaced UX problems severe enough to trigger a
-full redesign: creation was a buried right-click menu item with no
-feature-flag gate on the action itself, converting a `{{[[TODO]]}}` block
-copied its raw unparsed markup into the title, and Task/Todo were two
-separate, never-reconciled pieces of machinery. That redesign (a
-`/grill-with-docs` session, then implementation) landed: **Task and Todo
-are now one concept** - every todo is a real `[[athens/task]]` entity
-assigned to self with no due date, not a parallel data model; flag off
-renders/behaves exactly like the old checkbox todo, flag on unlocks
-assignee/tags/due-date/priority; `/task` and `/todo` trigger an inline
-"madlibs" creation flow (Tab-sequenced fields, Enter submits with defaults,
-Esc cancels) instead of the buried menu item; a new Tags field; a one-time
-legacy `{{[[TODO]]}}`/`{{[[DONE]]}}` migration (left unassigned, not
-guessed); and the raw-markup-copy bug is fixed.
+The bespoke Task model (`[[athens/task]]`, `:task/*` properties, a separate
+`:task/title`, `athens.types.tasks.*`, the "Assigned to Me" sidebar list,
+the `:tasks` instance flag and `GET /api/v1/tasks`) was removed outright.
+What it did is now built from general pieces any user can extend:
 
-Getting *that* rebuild working live then took a long, iterative hardening
-pass - each of these was a real, separate bug found and fixed only through
-manual live testing, not caught by REPL checks or `shadow-cljs compile`
-being clean: backspace on an empty task title silently no-op'd instead of
-deleting it (twice - two different generic-event guards both fold task
-property-children in with real children); Enter after a saved task did
-nothing instead of starting a sibling block (same underlying issue, a third
-time); the title's focus registration used the wrong block uid, so
-Tab/typing into a freshly-created task never landed anywhere; tags rendered
-as empty chips (a shallow reactive-pull read `:block/string` off children
-that were never fetched with it); the checkbox exposed the full status
-dropdown regardless of the feature flag; the legacy migration would have
-silently guessed an "owner" from whoever happened to be logged in when it
-ran; a vestigial WS handshake password field produced a misleading "your
-password ain't right" alert on ordinary session expiry, now replaced by one
-consolidated auth guard instead of three independent dispatch sites; and,
-last, two separate instances of a documented Chakra v3/framer-motion prop
-collision silently dropped the "active field" outline's styling entirely
-(root-caused, not just patched - see `TaskCreationField.tsx`,
-`AnimatedTaskRow.tsx`, and the athens-clojure skill's write-up).
+- **Types** (`athens.types.user-types.*`): a page marked as a type lists
+  its properties and gets a `/Name` slash command. Its blocks keep their
+  own text as the title and show one slot per type property, read live
+  from the type page.
+- **Property kinds** (`athens.types.properties.*`): text, choice, date,
+  person, page and number, set on the property page. A person property
+  notifies whoever is picked; a choice property with a complete value
+  gives the block a checkbox (Cmd+Enter toggles it).
+- **Tab-through creation** for every type, generalized from the old
+  `/task` flow.
+- **Pinned queries** replace the sidebar task list.
+- **Starter content**: new graphs are seeded (`athens.athens-datoms`) with
+  `Status`/`Priority`/`Assignee`/`Due` property pages, a `Task` type and a
+  "My tasks" page holding a pinned query (Task where Assignee is me and
+  Status is not complete). All of it is ordinary, editable content.
 
-**Coverage bar now met.** At the time this line was written, none existed -
-every fix above was verified by hand against a live instance, the same
-process that let the *previous* "Graduated" call turn out to be wrong.
-`test/e2e/tasks.spec.ts` now covers all four things this doc named as
-required: the `/task` tab-through sequence (forward and Shift+Tab reverse),
-Enter-anytime submission with defaults for unvisited fields, Esc-cancel
-reverting to a plain block, and the legacy `{{[[TODO]]}}`/`{{[[DONE]]}}`
-migration against a real fixture block (via the "Convert to Task"
-context-menu entry point, plus a no-marker control case) - 26 tests total,
-also covering flag-off legacy rendering, accessibility, and reduced-motion.
-Graduating this line is now a product decision, not something blocked on
-missing tests.
-
-Everything below this point describes the *prior* round of Tasks work
-(status/priority extensibility, the date-picker, description/creator/
-created-date, keyboard-nav stub fixes) - still accurate, just superseded as
-the reason for "Graduated" by the rebuild described above.
-
-- **Status and priority are now user-extensible** (`TaskEnumPicker.tsx`, a
-  shared Gmail-labels-style creatable combobox over Chakra's `Combobox`) -
-  type an existing value or a new one; new values append a real
-  `:property/enum` child (`shared/create-enum-value!`) that Kanban board
-  columns pick up automatically, closing a gap a prior, abandoned attempt
-  in `kanban.cljs` left open (it wrote to a key nothing ever read). The
-  "Stalled vs. canonical list" mismatch this section used to flag is moot
-  now - anyone can add whatever status label they want; the seed seed list
-  stays the 5 originals.
-- **Due date is a real date-picker** (`TaskDatePicker.tsx`, Chakra's
-  `DatePicker`), storing ISO dates; legacy freeform values degrade
-  gracefully via `shared/format-due-date-for-display` rather than breaking.
-- **Description, creator, and created-date are all live** -
-  `show-description?`/`show-creator?`/`show-created-date?` were hardcoded
-  off despite the data already being computed; all flipped on, and
-  description finally has a real editor.
-- **Keyboard navigation actually works now.** Confirmed live before the
-  fix: Enter in the inline title created a real, spurious child block -
-  the title is a genuine block-editor instance under the hood. All three
-  stub sites (`inline_task_title.cljs`, `view.cljs`'s `zoomed-in-view-el`,
-  `generic_textarea.cljs`) now save and blur correctly. The
-  `#_`-commented-out "more complete" version this section used to point at
-  in `inline_task_title.cljs` turned out to be the identical unfinished
-  stub with missing imports - not reusable, just dead reference material.
-- Two crash bugs found and fixed along the way, invisible until the flag
-  was actually turned on: `task-priority-view`/`task-assignee-view` used a
-  raw Chakra `Select` (a compound object, not renderable directly - same
-  bug class as the Checkbox/Switch fixes elsewhere in this doc), and
-  `BlockFormInput` (shared with Query/Kanban) relied on a v1/v2-only `as`
-  override that v3 doesn't support.
-- Sidebar: the per-page task count now matches what's actually shown
-  (was counting done/cancelled tasks the list itself excluded); the
-  ref-click TODO was stale - already handled correctly by existing
-  `stopPropagation`, verified live, no fix needed there.
-
-Also surfaced and fixed, unrelated to Tasks specifically but found while
-building this: clicking any autocomplete suggestion (`/`, `[[`, `#`, `::`,
-`;;`) silently did nothing, anywhere in the editor - the click blurred the
-target textarea before the handler's `document.querySelector` and
-`execCommand`-based replace could act on it. Refactored off `execCommand`
-entirely onto the block's own controlled-value update, the pattern this
-codebase had already proven out elsewhere for the identical class of bug.
-
----
-
-## Tier 3 — bigger calls to make
+`/todo` still inserts plain `{{[[TODO]]}}` checkbox markup. Existing
+old-model tasks were test data and were not migrated
+(`GET /api/v1/types/Task/blocks` is the API replacement for `/tasks`).
 
 ### Queries
 `src/cljs/athens/types/query/{view,kanban,shared,handlers}.cljs`, `src/js/components/Query/KanbanBoard.tsx`
@@ -353,10 +273,12 @@ covered by `test/e2e/queries.spec.ts`. Its entity-type picker reads the
 graph's real `:entity/type` values, and its columns and group-by come from
 the live result set.
 
-**Still open, being built under ADR-0008**: "where" conditions in the
-config sentence, pinned queries in the sidebar, and the `"list"` layout
-(still an enumerated option that renders nothing). Column editing stays as
-it is: columns are whatever values the data has, reorderable by drag.
+**Built under ADR-0008**: "where" conditions under the config sentence
+("and" only; each condition's operators follow its property's kind),
+pinned queries in the left sidebar (`athens.types.query.run` evaluates a
+query for both the block and its sidebar section), and the `"list"`
+layout. Column editing stays as it is: columns are whatever values the
+data has, reorderable by drag. Not yet: "or" conditions.
 
 ### REST API — GRADUATED (as `/api/v1`, `src/clj/athens/self_hosted/web/api.clj` removed)
 

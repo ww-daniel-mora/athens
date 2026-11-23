@@ -83,7 +83,7 @@
  {:method :get  :path "/api/v1/blocks/:uid"                :auth :dual-auth}
  {:method :get  :path "/api/v1/blocks/:uid/reactions"      :auth :dual-auth}
  {:method :get  :path "/api/v1/comments"                   :auth :dual-auth}
- {:method :get  :path "/api/v1/tasks"                      :auth :dual-auth}
+ {:method :get  :path "/api/v1/types/:title/blocks"        :auth :dual-auth}
 
  {:method :post :path "/api/v1/telemetry"                  :auth :dual-auth
   :justification "Client-originated warn/error log entries only, forwarded verbatim into the server's own athens.client logger (same stdout stream as everything else, see docs/adr/0006) - never a third-party sink. Deliberately dual-auth, not :none: unlike this file's :none entries (docs, health, OIDC redirects, a self-limited one-time bootstrap token), an unauthenticated telemetry sink would be a new, unbounded, attacker-reachable free-text write surface with no rate-limiting middleware anywhere in this codebase to fall back on - accepted cost is that pre-login/session-expired client errors aren't captured."}

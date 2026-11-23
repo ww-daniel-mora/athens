@@ -1,6 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, waitForRemoteIdle, bootWithFeatures } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures } from './utils';
+import { createType, createTypedBlock, stamp } from './types-utils';
 
 // The query block (/query, athens.types.query.handlers/convert-block-to-query!).
 // Nothing is hardcoded to one entity type: the entity-type picker is
@@ -10,26 +11,31 @@ import { createPage, deleteCurrentPage, waitForRemoteIdle, bootWithFeatures } fr
 // docs/adr/0008-user-defined-types-and-one-query-block.md.
 
 test.beforeEach(async ({ page }) => {
-  // Everything else is explicitly off: this suite inherited whatever the previous spec left
-  // enabled, and :comments in particular took it from 1 failure to 6.
-  // :tasks as well as :queries - createRealTask below drives /todo, and
-  // with :tasks off that produces a legacy checkbox block rather than a
-  // real [[athens/task]] entity, which is exactly what the query block's
-  // entity-type discovery is looking for. This suite depended on tasks
-  // being switched on by some other spec until the dependency was stated
-  // here.
-  await bootWithFeatures(page, { queries: true, tasks: true });
-  await createPage(page, 'queries-e2e-' + Date.now());
+  // Everything else is explicitly off: this suite inherited whatever the
+  // previous spec left enabled, and :comments in particular took it from 1
+  // failure to 6.
+  await bootWithFeatures(page, { queries: true, properties: true });
 });
 
 test.afterEach(async ({ page }) => {
   await deleteCurrentPage(page);
 });
 
+// Every test that needs entities makes its own one-property type, so the
+// query has real, distinct values to discover: blocks of type Item<id>,
+// each with a Stage<id> text property.
+const setUpType = async (page: Page) => {
+  const id = stamp();
+  const typeName = `Item${id}`;
+  const stage = `Stage${id}`;
+  await createType(page, typeName, [stage]);
+  await createPage(page, 'queries-e2e-' + id);
+  return { typeName, stage, entityType: `[[${typeName}]]` };
+};
+
 const openQueryCreation = async (page: Page) => {
   // Click explicitly rather than trusting whatever focus state a prior
-  // action (e.g. createRealTask's own multi-step save/sibling-creation
-  // flow) left behind - ambient :focus can be lost to an unrelated
+  // action left behind - ambient :focus can be lost to an unrelated
   // transient blur/refocus in between, whereas a fresh click on the
   // actual target element is unambiguous.
   const target = page.locator('main textarea.block-input-textarea:visible').last();
@@ -40,61 +46,10 @@ const openQueryCreation = async (page: Page) => {
   await page.keyboard.press('Enter');
 };
 
-// The minimal /todo flow (not /task's full tab-through creation) -
-// tasks.spec.ts's own "Enter on an already-saved task creates a real
-// sibling block, not a child" test proves exactly this shape (type title,
-// Enter to save, Enter again on the saved title to get a real new
-// sibling) works for /todo specifically; /task's multi-field tab-through
-// completion does not reliably leave the same "saved title claims focus,
-// second Enter makes a sibling" state (confirmed live: the second Enter
-// never produced a distinct, empty, differently-id'd focused block).
-// Board doesn't need any of /task's extra tab-through fields anyway -
-// convert-block-to-task! always writes a default :task/status regardless
-// of which flow created the task, which is all board's group-by
-// discovery needs.
-const createRealTask = async (page: Page, title: string) => {
-  const focusedMainEditor = page.locator('main textarea.block-input-textarea:focus');
-  if (await focusedMainEditor.count() === 0) {
-    await page.locator('main textarea.block-input-textarea:visible').last().click();
-  }
-  await focusedMainEditor.pressSequentially('/todo');
-  await page.getByText('Todo', { exact: true }).last().waitFor();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type(title, { delay: 10 });
-  await page.keyboard.press('Enter');
-
-  // Wait for the saved surface specifically. "Edit status" and a focused
-  // title textarea both exist during creation too, and the creating and
-  // saved editors share a property uid - so acting on focus alone races
-  // the save. This used to press Enter up to five times to get past that;
-  // waiting for the right state means one press is enough.
-  const savedTitleInput = page.locator('main [data-task-state="saved"] textarea.block-input-textarea:focus');
-  await savedTitleInput.waitFor();
-  const savedTitleId = await savedTitleInput.getAttribute('id');
-  await savedTitleInput.press('Enter');
-  await page.waitForFunction((oldId) => {
-    const active = document.activeElement as HTMLTextAreaElement | null;
-    return active?.classList.contains('block-input-textarea')
-      && active.id !== oldId
-      && active.value === '';
-  }, savedTitleId);
-  // Same reasoning as deleteCurrentPage's own use of this: don't let the
-  // very next action (typing a slash command into the brand-new sibling)
-  // race the task-save transaction this Enter just dispatched while it's
-  // still in flight (confirmed live: without this, typing into the new
-  // sibling immediately afterward could hang/misfire - a race no existing
-  // test exercises, since tasks.spec.ts's own "creates a real sibling"
-  // test only confirms the block exists and never types into it).
-  await waitForRemoteIdle(page);
-};
-
-// options-el is now a mad-libs Sentence of FieldSlot-wrapped EnumPicker
-// comboboxes (athens.madlibs.stepper/FieldSlot/Sentence - see the
-// mad-libs-framework plan), not a ButtonGroup of QueryRadioMenu menu
-// buttons - each blank is located the same way tasks.spec.ts locates a
-// creation/editing step's own input, via the wrapping FieldSlot's id
-// prefix (athens.types.query.view/config-step-wrapper-id: "query-config-
+// options-el is a mad-libs Sentence of FieldSlot-wrapped EnumPicker
+// comboboxes (athens.madlibs.stepper/FieldSlot/Sentence). Each blank is
+// located via the wrapping FieldSlot's id prefix
+// (athens.types.query.view/config-step-wrapper-id: "query-config-
 // <step>-<uid>").
 const entityTypeInput = (page: Page) => page.locator('[id^="query-config-entity-type-"]').locator('input');
 const layoutInput = (page: Page) => page.locator('[id^="query-config-layout-"]').locator('input');
@@ -150,6 +105,7 @@ const deleteDisplayedText = async (page: Page, target: (page: Page) => ReturnTyp
 };
 
 test('/query creates a real query block, not a blank/broken one', async ({ page }) => {
+  await createPage(page, 'queries-e2e-' + stamp());
   await openQueryCreation(page);
 
   // options-el's Entity Type and Layout blanks are the reliable "a real
@@ -161,28 +117,28 @@ test('/query creates a real query block, not a blank/broken one', async ({ page 
 });
 
 test('the entity-type picker lists real, currently-existing types, not a hardcoded list', async ({ page }) => {
-  await createRealTask(page, 'a real task for board to discover');
-  // createRealTask's own second Enter leaves a fresh empty sibling focused.
+  const { typeName, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'an item to discover', 'alpha');
   await openQueryCreation(page);
   await entityTypeInput(page).click();
 
-  await expect(page.getByRole('option', { name: '[[athens/task]]', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: entityType, exact: true })).toBeVisible();
   // Nothing this suite ever creates should show up as a hardcoded/fake type.
   await expect(page.getByRole('option', { name: '[[athens/comment-thread]]', exact: true })).toHaveCount(0);
 });
 
 test('picking a real entity type and board layout renders real per-property columns, not the empty-state prompt', async ({ page }) => {
   test.setTimeout(60000);
-  await createRealTask(page, 'a task with a real status property');
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'an item with a stage', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
+  await selectComboboxOption(page, entityTypeInput, entityType);
   await expect(page.locator('main').getByText('Pick an entity type above to get started.')).toHaveCount(0);
 
-  // convert-block-to-task! always writes a default :task/status, so it's
-  // guaranteed to be one of the properties board's group-by picker
-  // discovers from the live result set.
-  await selectComboboxOption(page, groupByInput, ':task/status');
+  // The item's Stage value makes Stage one of the properties the group-by
+  // picker discovers from the live result set.
+  await selectComboboxOption(page, groupByInput, stage);
 
   await selectComboboxOption(page, layoutInput, 'board');
 
@@ -190,60 +146,33 @@ test('picking a real entity type and board layout renders real per-property colu
   await expect(page.locator('main .board-el')).toBeVisible();
 });
 
-// convert-block-to-task! writes :task/creator once, at creation, and
-// never updates it (unlike :task/assignee, which changes hands). It
-// exists so "what did I hand to other people, and where does it stand?"
-// is answerable as a live board - which is what replaced the deleted
-// assigned/by receipt notification. Grouping a board by it is therefore
-// the real user-visible surface, and is what this asserts: the property
-// is discovered from the live result set (so it was actually written),
-// and its column is the creating user.
-test('a task records its creator, and a board can be grouped by it', async ({ page }) => {
-  test.setTimeout(60000);
-  await createRealTask(page, 'a task whose creator is recorded');
-  await openQueryCreation(page);
-
-  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
-  await selectComboboxOption(page, groupByInput, ':task/creator');
-  await selectComboboxOption(page, layoutInput, 'board');
-
-  await expect(page.locator('main .board-el')).toBeVisible();
-  // The e2e account's display name (see expectDefaultAssignee in
-  // tasks.spec.ts), rendered with its leading @ because :task/creator
-  // holds a "[[@DisplayName]]" page-ref like every other person-valued
-  // property. One real column, and no None column, because every task
-  // created through either entry point has a creator.
-  await expect(page.locator('main .board-el').getByRole('heading', { name: '@E2E Test', exact: true })).toBeVisible();
-  await expect(page.locator('main .board-el').getByRole('heading', { name: 'None', exact: true })).toHaveCount(0);
-});
-
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
   // board-columns used to conj a {:id "col-none" :value nil} column
   // unconditionally, so it showed up (empty, count 0) even when nothing
-  // in the result set actually lacked the property - convert-block-to-
-  // task! always writes a default :task/status, so a single real task
-  // grouped by :task/status is exactly this case: nothing is missing
-  // the property, so no None column should render at all.
-  await createRealTask(page, 'a task that always has a status');
+  // in the result set actually lacked the property - a single item with a
+  // Stage, grouped by Stage, is exactly this case: nothing is missing the
+  // property, so no None column should render at all.
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'an item that has a stage', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
-  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
 
   await expect(page.locator('main .board-el')).toBeVisible();
   await expect(page.locator('main .board-el').getByRole('heading', { name: 'None', exact: true })).toHaveCount(0);
 });
 
-test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with Task', async ({ page }) => {
+test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with typed blocks', async ({ page }) => {
+  await createPage(page, 'queries-e2e-' + stamp());
   await openQueryCreation(page);
 
   // A plain click (not a Tab) is how focus first lands anywhere in the
-  // sentence - same as clicking straight into a specific saved-task field
-  // rather than tabbing there from the title. athens.madlibs.stepper's own
+  // sentence. athens.madlibs.stepper's own
   // current-defaults-to-0 semantics (see stepper_test.cljs) mean the very
   // next Tab still advances correctly from here with no separate "enter
-  // the flow" step required, unlike Task's title -> metadata handoff.
+  // the flow" step required, unlike a typed block's title -> slot handoff.
   await entityTypeInput(page).click();
 
   await page.keyboard.press('Tab');
@@ -256,23 +185,13 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
   await expect(layoutInput(page)).toBeFocused();
 });
 
-// Board's kanban columns are user-reorderable (drag a column's header) and
-// the order is durable - persisted to the graph via
+// Kanban columns are user-reorderable (drag a column's header) and the
+// order is durable - persisted to the graph via
 // athens.types.query.handlers/update-query-column-order!, not just
 // client-side render state (athens.types.query.view/board-columns takes a
 // custom-order argument read back from a "athens/query/column-order"
-// property's own children). Proving this needs real, distinct :task/status
-// values, and so the Taskbox status chip rather than the legacy checkbox -
-// which is why this suite's beforeEach declares :tasks alongside :queries.
-const editStatusButtons = (page: Page) => page.locator('main').getByRole('button', { name: 'Edit status' });
-
-const setTaskStatus = async (page: Page, taskIndex: number, statusName: string) => {
-  await editStatusButtons(page).nth(taskIndex).click();
-  const option = page.getByRole('menuitemradio', { name: statusName, exact: true });
-  await option.waitFor();
-  await option.click();
-};
-
+// property's own children). Proving this needs real, distinct values of
+// the group-by property: three items with three different stages.
 const boardColumnHeadings = (page: Page) => page.locator('main .board-el').getByRole('heading');
 
 test('dragging a column header reorders columns, and the order survives a reload', async ({ page }) => {
@@ -282,45 +201,22 @@ test('dragging a column header reorders columns, and the order survives a reload
 
 
 const dragColumnHeaderTest = async (page: Page) => {
-  await createRealTask(page, 'reorder task alpha');
-  await createRealTask(page, 'reorder task beta');
-  await createRealTask(page, 'reorder task gamma');
-
-  // Explicitly (re)selecting every status, including the already-default
-  // "To Do" for the first task - on a from-scratch graph the very first
-  // task's default status write can race the lazy creation of the
-  // :task/status options page (a pre-existing characteristic unrelated to
-  // column reordering); going through the same status menu every other
-  // change already uses sidesteps that race and keeps all three statuses
-  // on one consistent, known-working code path.
-  await setTaskStatus(page, 0, 'To Do');
-  await setTaskStatus(page, 1, 'Doing');
-  await setTaskStatus(page, 2, 'Blocked');
-
-  // The status-menu interactions above leave no block in edit mode (menu
-  // focus, then close, doesn't hand focus back to any block-input-
-  // textarea) - openQueryCreation's own first step assumes one is already
-  // visible/focused (true right after createRealTask, not true anymore
-  // here). Re-enter edit mode on the last real task, then make a fresh
-  // empty sibling for the board block itself, rather than typing "/query"
-  // into that task's own title.
-  await page.locator('main span.block:visible').last().click();
-  await page.locator('main textarea.block-input-textarea:focus').waitFor();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'reorder item alpha', 'alpha');
+  await createTypedBlock(page, typeName, 'reorder item beta', 'beta');
+  await createTypedBlock(page, typeName, 'reorder item gamma', 'gamma');
 
   await openQueryCreation(page);
-  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
-  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
 
   const headings = boardColumnHeadings(page);
   // Heading index 0 is "All" (the swimlane name, not a draggable column)
   // - real columns start at index 1. All + 3 real columns; no trailing
-  // None since every task here has a real :task/status set (board-
-  // columns only adds a None column when something actually lacks the
-  // group-by property).
+  // None since every item here has a Stage (board-columns only adds a
+  // None column when something actually lacks the group-by property).
   await expect(headings).toHaveCount(4);
   const before = await headings.allTextContents();
 
@@ -351,12 +247,12 @@ const dragColumnHeaderTest = async (page: Page) => {
   // A hard reload's WS reconnect + DataScript rehydration can briefly
   // race the router into a transient 404 before the real page resolves -
   // a pre-existing characteristic of this app's title-based routing,
-  // unrelated to Board's own persistence. Fall back to the sidebar link
-  // rather than assuming a fixed delay is always enough.
+  // unrelated to the query block's own persistence. Fall back to opening
+  // the page by name rather than assuming a fixed delay is always enough.
   const pageResolved = await page.locator('main .board-el')
     .waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
   if (!pageResolved && pageTitle) {
-    await page.getByText(pageTitle, { exact: false }).first().click();
+    await createPage(page, pageTitle.trim());
     await page.locator('main .board-el').waitFor({ timeout: 15000 });
   }
 
@@ -392,11 +288,12 @@ const dragColumnHeaderTest = async (page: Page) => {
 // the system, was itself what read as arbitrary.
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page }) => {
   test.setTimeout(60000);
-  await createRealTask(page, 'a task for the backspace-delete board');
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'an item for the backspace-delete board', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, '[[athens/task]]');
-  await selectComboboxOption(page, groupByInput, ':task/status');
+  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
 
@@ -418,7 +315,7 @@ test('Backspace deletes each field character by character, defaults included, th
   await expect(sortDirectionInput(page)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(groupByInput(page)).toBeFocused();
-  await expect(groupByInput(page)).toHaveValue(':task/status');
+  await expect(groupByInput(page)).toHaveValue(stage);
 
   // group-by has a real committed value - delete its displayed text
   // character by character, then one more Backspace both clears it AND
@@ -427,7 +324,7 @@ test('Backspace deletes each field character by character, defaults included, th
   await page.keyboard.press('Backspace');
   await expect(sortDirectionInput(page)).toBeFocused();
   await expect(sortDirectionInput(page)).toHaveValue('desc');
-  await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
+  await expect(entityTypeInput(page)).toHaveValue(entityType);
   await expect(layoutInput(page)).toHaveValue('board');
   // Clearing group-by (a grouping key) also retriggers board-el's own
   // query-data/columns recompute, not just group-by's own input value -
@@ -441,8 +338,8 @@ test('Backspace deletes each field character by character, defaults included, th
   // sort-direction's own starting text ("desc") is just this field's
   // displayed text, deleted character by character exactly like a real
   // value - it's not a display-time fallback standing in for an unset
-  // property, it's a real value board.handlers/convert-block-to-board!
-  // wrote the moment this board was created. Proof: sort-direction
+  // property, it's a real value query.handlers/convert-block-to-query!
+  // wrote the moment this query block was created. Proof: sort-direction
   // itself now reads truly blank, not "desc" again - there's no merge
   // fallback left to silently re-supply it once the real property is
   // gone.
@@ -464,7 +361,7 @@ test('Backspace deletes each field character by character, defaults included, th
   await deleteDisplayedText(page, layoutInput);
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toBeFocused();
-  await expect(entityTypeInput(page)).toHaveValue('[[athens/task]]');
+  await expect(entityTypeInput(page)).toHaveValue(entityType);
   // Clearing layout also flips board-el's own layout branch (the board
   // <-> table view itself, not just this field's value) - same settle
   // reasoning as group-by above.
@@ -478,9 +375,9 @@ test('Backspace deletes each field character by character, defaults included, th
   // pattern as every other field, just with "retreat" meaning
   // on-backspace-exhausted instead of another step back (the config
   // sentence disappears entirely; the page itself, and the unrelated
-  // task on it, are untouched).
+  // item on it, are untouched).
   await deleteDisplayedText(page, entityTypeInput);
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toHaveCount(0);
-  await expect(page.locator('main').getByText('a task for the backspace-delete board').first()).toBeVisible();
+  await expect(page.locator('main').getByText('an item for the backspace-delete board').first()).toBeVisible();
 });

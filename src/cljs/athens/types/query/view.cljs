@@ -8,12 +8,18 @@
   docs/adr/0008-user-defined-types-and-one-query-block.md."
   (:require
     ["/components/Block/EnumPicker" :refer [EnumPicker]]
+    ["/components/Block/PropertyDatePicker" :refer [PropertyDatePicker]]
+    ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
     ["/components/Madlibs/Sentence"     :refer [Sentence]]
     ["@chakra-ui/react" :refer [Box
+                                Button
                                 Flex
                                 Grid
                                 Heading
+                                HStack
+                                IconButton
+                                Input
                                 Text
                                 VStack]]
     [athens.madlibs.stepper :as stepper]
@@ -21,9 +27,14 @@
     [athens.reactive :as reactive]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
+    [athens.types.properties.editors :as editors]
+    [athens.types.properties.kinds :as kinds]
     [athens.types.query.handlers :as handlers]
     [athens.types.query.kanban :refer [DragAndDropBoard]]
+    [athens.types.query.run :as run]
     [athens.types.query.shared :as shared]
+    [athens.types.user-types.db :as types-db]
+    [athens.types.user-types.view :as typed-view]
     [clojure.string :as string]
     [re-frame.core :as rf]
     [reagent.core :as r]))
@@ -33,7 +44,7 @@
 
 
 (def LAYOUTS
-  ["table" "board"])
+  ["table" "board" "list"])
 
 
 (def SORT_DIRECTIONS
@@ -326,12 +337,7 @@
       (for [row query-data]
         ^{:key (get row ":block/uid")}
         (let [row-uid (get row ":block/uid")
-              ;; :block/string is blank for entities (e.g. a real Task)
-              ;; whose title lives in a property instead - :task/title is
-              ;; already excluded from `columns` (shared/hidden-property-
-              ;; keys) so it doesn't also show up a second time as an
-              ;; ordinary column.
-              title   (or (get row ":block/string") (get row ":task/title"))]
+              title   (get row ":block/string")]
           [:<>
            [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
                       :borderTop "1px solid" :borderColor "separator.border"}
@@ -354,6 +360,30 @@
               [parser/parse-and-render (get row column) row-uid]])]))]]))
 
 
+(defn list-el
+  "One row per result: the block's checkbox when its type has one, its
+  title, and its filled values as pills."
+  [{:keys [query-data]}]
+  (if (empty? query-data)
+    [:> Text {:color "foreground.secondary" :py 2} "Nothing matches."]
+    [:> VStack {:align "stretch" :gap 0 :className "query-list" :py 2}
+     (doall
+       (for [row query-data
+             :let [uid   (get row ":block/uid")
+                   title (get row ":block/string")]]
+         ^{:key uid}
+         [:> HStack {:gap 2 :align "center" :py 1 :borderTop "1px solid" :borderColor "separator.border"
+                     :className "query-list-row"}
+          [typed-view/block-checkbox uid]
+          [:> Box {:flex "1 1 auto" :minWidth 0}
+           (if (string/blank? title) "Untitled" [parser/parse-and-render title uid])]
+          [:> HStack {:gap 1 :flexWrap "wrap" :justify "flex-end"}
+           (doall
+             (for [[k v] (shared/visible-properties row)]
+               ^{:key k}
+               [editors/pill {:label (shared/resolve-property-label v)}]))]]))]))
+
+
 (defn board-el
   [{:keys [query-data parsed-properties uid]}]
   (let [[layout s-by s-direction g-by] (get* parsed-properties ["layout" "sort/by" "sort/direction" "group/by"])
@@ -361,6 +391,9 @@
         group-options (group-by-options query-data)]
     [:> VStack {:className "board-el" :key uid :align "stretch"}
      (cond
+       (= layout "list")
+       [list-el {:query-data query-data}]
+
        (empty? group-options)
        [:> Text {:color "foreground.secondary"} "No properties to group or list by yet."]
 
@@ -392,21 +425,104 @@
   (nil? (first (get* parsed-props ["select"]))))
 
 
+(defn- operand-editor
+  "The value blank of a condition, shaped by what its op takes."
+  [{:keys [uid prop op value]}]
+  (let [kind    (kinds/property-kind-reactive prop)
+        operand (kinds/operand-type kind op)
+        pick    (fn [options placeholder]
+                  [:> EnumPicker {:value            value
+                                  :options          options
+                                  :placeholder      placeholder
+                                  :creatable        false
+                                  :onSelectExisting #(handlers/set-condition-value! uid %)}])
+        typed   (fn [{:keys [width input-mode placeholder]}]
+                  ^{:key value}
+                  [:> Input {:size         "sm"
+                             :width        width
+                             :inputMode    input-mode
+                             :defaultValue value
+                             :placeholder  placeholder
+                             :onBlur       #(let [v (.. % -target -value)]
+                                              (when (not= v value) (handlers/set-condition-value! uid v)))
+                             :onKeyDown    #(when (= "Enter" (.-key %)) (.blur (.-target %)))}])]
+    (case operand
+      nil     nil
+      :choice (pick (mapv :label (kinds/choice-values-reactive prop)) "a value")
+      :person (pick (into [kinds/me-operand] (map :user/display-name) @(rf/subscribe [:users/directory])) "someone")
+      :page   (pick (reactive/get-reactive-page-titles) "a page")
+      :date   [:> PropertyDatePicker {:value value :onChange #(handlers/set-condition-value! uid %)}]
+      :days   [:> HStack {:gap 1}
+               [typed {:width "6ch" :input-mode "numeric" :placeholder "7"}]
+               [:> Text {:color "foreground.secondary"} "days"]]
+      :number [typed {:width "8ch" :input-mode "decimal" :placeholder "0"}]
+      [typed {:width "16ch" :placeholder "text"}])))
+
+
+(defn conditions-el
+  "The \"where\" clauses under the config sentence, joined by \"and\".
+  Each is property, op, then a value shaped by the op; the op list
+  depends on the property's kind."
+  [{:keys [uid conditions prop-options]}]
+  [:> VStack {:align "stretch" :gap 1 :className "query-conditions"}
+   (doall
+     (for [[i {cond-uid :uid :keys [prop op] :as c}] (map-indexed vector conditions)]
+       ^{:key cond-uid}
+       [:> HStack {:gap 2 :flexWrap "wrap" :className "query-condition"}
+        [:> Text {:color "foreground.secondary" :minWidth "5ch"} (if (zero? i) "where" "and")]
+        [:> EnumPicker {:value            (or prop "")
+                        :options          prop-options
+                        :placeholder      "Pick a property…"
+                        :creatable        false
+                        :onSelectExisting #(handlers/set-condition-property!
+                                             cond-uid % (first (kinds/ops-for-kind (kinds/property-kind-reactive %))))}]
+        (when prop
+          [:> EnumPicker {:value            (or op "")
+                          :options          (kinds/ops-for-kind (kinds/property-kind-reactive prop))
+                          :creatable        false
+                          :onSelectExisting #(handlers/set-condition-op! cond-uid %)}])
+        (when (and prop op) [operand-editor c])
+        [:> IconButton {:size       "xs"
+                        :variant    "ghost"
+                        :aria-label "Remove condition"
+                        :onClick    #(handlers/remove-condition! cond-uid)}
+         [:> XmarkIcon]]]))
+   [:> Box
+    [:> Button {:size "xs" :variant "ghost" :color "foreground.secondary"
+                :onClick #(handlers/add-condition! uid)}
+     "+ Add condition"]]])
+
+
+(defn- condition-prop-options
+  "Properties a condition can test: the selected user type's own
+  properties first (so empty slots are testable too), then any other
+  property present in the results."
+  [select rows]
+  (let [type-keys (some->> select types-db/type-title (types-db/type-properties-reactive) (map :key))]
+    (vec (distinct (concat type-keys (group-by-options rows))))))
+
+
 (defn query-block
   [block-data]
   (let [block-uid         (:block/uid block-data)
         properties        (:block/properties block-data)
         parsed-properties (get-query-props properties)
-        [select]          (get* parsed-properties ["select"])
+        spec              (run/spec block-data)
+        select            (:select spec)
         entity-types      (reactive/get-reactive-distinct-values ":entity/type")
-        query-data        (when select
+        all-rows          (when select
                             (->> (reactive/get-reactive-instances-of-key-value ":entity/type" select)
-                                 (map shared/block-to-flat-map)))]
+                                 (map shared/block-to-flat-map)))
+        query-data        (run/rows spec)]
     [:<>
      [options-el {:uid               block-uid
                   :parsed-properties parsed-properties
                   :entity-types      entity-types
-                  :group-options     (group-by-options query-data)}]
+                  :group-options     (group-by-options all-rows)}]
+     (when select
+       [conditions-el {:uid          block-uid
+                       :conditions   (:conditions spec)
+                       :prop-options (condition-prop-options select all-rows)}])
      (if (invalid-query? parsed-properties)
        [:> Box {:color "foreground.secondary" :py 2} "Pick an entity type above to get started."]
        [board-el {:query-data        query-data

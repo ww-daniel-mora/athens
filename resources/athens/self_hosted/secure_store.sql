@@ -184,14 +184,13 @@ WHERE token_uid = :token_uid
   AND revoked_at IS NULL;
 
 -- :name instance-features :? :1
-SELECT tasks, queries, reactions, notifications, properties, cover_photo, comments
+SELECT queries, reactions, notifications, properties, cover_photo, comments
 FROM instance_features
 WHERE id = 1;
 
 -- :name update-instance-features! :! :n
 UPDATE instance_features
-SET tasks = :tasks,
-    queries = :queries,
+SET queries = :queries,
     reactions = :reactions,
     notifications = :notifications,
     properties = :properties,

@@ -6,8 +6,8 @@
   since re-frame's dispatch queue has no concept of 'this id is busy'.
   A plain @db/dsdb read can't see this either - it only reflects writes
   that have actually applied, not ones merely queued - confirmed live
-  this exact gap let athens.types.tasks.handlers/convert-block-to-task!
-  run twice concurrently on the same block and corrupt real data.
+  this exact gap let the former Task conversion (removed by ADR-0008) run
+  twice concurrently on the same block and corrupt real data.
 
   Not tied to graph writes specifically, or to tasks - any call site with
   the same 'don't start this again while an earlier call for the same id

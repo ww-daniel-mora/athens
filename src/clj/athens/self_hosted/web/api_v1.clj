@@ -116,10 +116,14 @@
     {:status 200 :body {:comments (graph-api/list-blocks-by-property api ":entity/type" "[[athens/comment]]")}}))
 
 
-(defn- tasks-list-handler
+(defn- type-blocks-handler
+  "Every block of user-defined type `title` (ADR-0008) - :entity/type
+  \"[[title]]\". Replaces the Task-only /tasks endpoint: Task is now an
+  ordinary type, so /types/Task/blocks lists tasks."
   [api]
-  (fn [_request]
-    {:status 200 :body {:tasks (graph-api/list-blocks-by-property api ":task/title" nil)}}))
+  (fn [{:keys [parameters]}]
+    (let [title (get-in parameters [:path :title])]
+      {:status 200 :body {:blocks (graph-api/list-blocks-by-property api ":entity/type" (str "[[" title "]]"))}})))
 
 
 (defn make-router
@@ -216,10 +220,11 @@
                 :responses {200 {:body [:map [:comments [:vector v1-schema/document]]]}}
                 :handler   (comments-list-handler api)}}]
 
-        ["/tasks"
-         {:get {:summary   "Every block carrying a :task/title property."
-                :responses {200 {:body [:map [:tasks [:vector v1-schema/document]]]}}
-                :handler   (tasks-list-handler api)}}]
+        ["/types/:title/blocks"
+         {:get {:summary    "Every block of a user-defined type (:entity/type \"[[title]]\")."
+                :parameters {:path v1-schema/title-path}
+                :responses  {200 {:body [:map [:blocks [:vector v1-schema/document]]]}}
+                :handler    (type-blocks-handler api)}}]
 
         (v1-tokens/routes secure-store)
         (v1-admin/routes secure-store invitation-mailer datascript fluree config)

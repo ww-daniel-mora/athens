@@ -73,11 +73,15 @@ curl http://localhost:3010/api/v1/pages/From%20the%20API \
   admin-role token — see `web/datascript.clj`'s role gate.
 - `GET /api/v1/pages`, `GET /api/v1/pages/{title}`, `GET /api/v1/blocks/{uid}`
   — read pages and blocks.
-- `GET /api/v1/comments`, `GET /api/v1/tasks`,
-  `GET /api/v1/blocks/{uid}/reactions` — comments, tasks, and reactions
-  aren't separate domains at the data-model level (they're blocks with
-  specific property shapes), but get typed read endpoints since no bulk
-  "find all blocks with property X" query existed before this API did.
+- `GET /api/v1/comments`, `GET /api/v1/types/{name}/blocks`,
+  `GET /api/v1/blocks/{uid}/reactions` — comments, blocks of a
+  user-defined type (e.g. `/api/v1/types/Task/blocks`, see
+  [ADR-0008](adr/0008-user-defined-types-and-one-query-block.md)), and
+  reactions aren't separate domains at the data-model level (they're
+  blocks with specific property shapes), but get typed read endpoints
+  since no bulk "find all blocks with property X" query existed before
+  this API did. `GET /api/v1/tasks` was removed when Task became an
+  ordinary type.
 
 ## What's not (yet)
 

@@ -54,18 +54,6 @@
       {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
-;; Tasks
-
-(rf/reg-event-fx
-  :left-sidebar.tasks/set-max-tasks
-  (fn [{app-db :db} [_ max-tasks]]
-    (let [user-page (presence.subs/user-page-value app-db)]
-      {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/tasks/max-tasks")]
-                        (fn [db uid]
-                          ;; todo: good place to be using a number primitive type
-                          [(graph-ops/build-block-save-op db uid (str max-tasks))])]]]})))
-
-
 ;; Widgets
 
 (rf/reg-event-fx
@@ -78,17 +66,3 @@
                             [(if exists?
                                (graph-ops/build-block-remove-op db uid)
                                (graph-ops/build-block-save-op db uid ""))]))]]]})))
-
-
-(rf/reg-event-fx
-  :left-sidebar.tasks.section/toggle
-  (fn [{app-db :db} [_ page-id]]
-    (let [user-page (presence.subs/user-page-value app-db)]
-      {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/tasks/" page-id "/closed?")]
-                        (fn [db uid]
-                          (let [exists? (common-db/block-exists? db [:block/uid uid])]
-                            [(if exists?
-                               (graph-ops/build-block-remove-op db uid)
-                               (graph-ops/build-block-save-op db uid ""))]))]]]})))
-
-

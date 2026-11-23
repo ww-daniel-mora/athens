@@ -196,20 +196,22 @@
     (fn [store]
       (let [admin (helpers/bootstrap-admin! store)
             uid   (:user/uid admin)]
-        (is (= {:tasks false :queries false :reactions false :notifications false
+        (is (= {:queries false :reactions false :notifications false
                 :properties false :cover-photo false :comments false}
                (secure-store/instance-features store)))
-        (is (= {:tasks true :queries false :reactions false :notifications false
+        (is (= {:queries false :reactions true :notifications false
                 :properties false :cover-photo true :comments false}
-               (secure-store/update-instance-features! store uid {:tasks true :cover-photo true})))
+               (secure-store/update-instance-features! store uid {:reactions true :cover-photo true})))
         (testing "a second, single-field update merges onto the first rather than clobbering it"
-          (is (= {:tasks true :queries true :reactions false :notifications false
+          (is (= {:queries true :reactions true :notifications false
                   :properties false :cover-photo true :comments false}
                  (secure-store/update-instance-features! store uid {:queries true}))))
-        (testing "comments, joined the other 6 flags later, round-trips the same way"
-          (is (= {:tasks true :queries true :reactions false :notifications false
+        (testing "comments, joined the other flags later, round-trips the same way"
+          (is (= {:queries true :reactions true :notifications false
                   :properties false :cover-photo true :comments true}
                  (secure-store/update-instance-features! store uid {:comments true}))))
+        (testing "the removed tasks flag is ignored, not stored"
+          (is (not (contains? (secure-store/update-instance-features! store uid {:tasks true}) :tasks))))
         (is (= (secure-store/instance-features store)
                (secure-store/update-instance-features! store uid {})))))))
 
@@ -225,5 +227,5 @@
                       :password "a sufficiently long password"})]
         (is (= :admin-required
                (domain-error #(secure-store/update-instance-features!
-                                 store (:user/uid member) {:tasks true}))))
-        (is (false? (:tasks (secure-store/instance-features store))))))))
+                                 store (:user/uid member) {:queries true}))))
+        (is (false? (:queries (secure-store/instance-features store))))))))

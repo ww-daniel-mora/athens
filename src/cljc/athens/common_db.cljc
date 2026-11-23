@@ -425,6 +425,44 @@
         (get-children-uids db eid)))
 
 
+(def type-properties-key
+  "A user-defined type page's list of its properties (ADR-0008); see
+  athens.types.user-types.db."
+  ":type/properties")
+
+
+(declare get-entity-type strip-markup)
+
+
+(defn typed-slot-keys
+  "When `eid` is an instance of a user-defined type (ADR-0008), the set of
+  property keys shown in its slot rail rather than as outline children -
+  the type's properties plus :entity/type. nil for any other block."
+  [db eid]
+  (when-let [[_ title] (some->> (get-entity-type db eid) string/trim (re-matches #"^\[\[(.+)\]\]$"))]
+    (when-not (string/starts-with? title "athens/")
+      (when-let [props-uid (-> (d/pull db '[{:block/_property-of [:block/uid {:block/key [:node/title]}]}] [:node/title title])
+                               :block/_property-of
+                               (->> (some #(when (= type-properties-key (-> % :block/key :node/title)) (:block/uid %)))))]
+        (into #{":entity/type"}
+              (keep (fn [{:block/keys [string]}]
+                      (some-> string string/trim (strip-markup "[[" "]]"))))
+              (:block/children (d/pull db '[{:block/children [:block/string]}] [:block/uid props-uid])))))))
+
+
+(defn outline-prop+children-uids
+  "sorted-prop+children-uids as the outline shows them: a typed block's
+  slot properties live in its rail, so they aren't children for Enter or
+  keyboard navigation."
+  [db eid]
+  (if-let [slots (typed-slot-keys db eid)]
+    (into (->> (get-property-uids db eid)
+               (remove #(contains? slots (-> (d/entity db [:block/uid %]) :block/key :node/title)))
+               vec)
+          (get-children-uids db eid))
+    (sorted-prop+children-uids db eid)))
+
+
 (defn property-key
   [db eid]
   (->> (d/entity db eid)

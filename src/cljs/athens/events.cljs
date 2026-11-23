@@ -19,7 +19,6 @@
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
-    [athens.types.user-types.db           :as types-db]
     [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
@@ -811,30 +810,15 @@
 
 (reg-event-fx
   :notification-for-person-property
-  ;; Only the assignee is notified. There used to be a second
-  ;; "athens/notification/type/task/assigned/by" notification sent back
-  ;; to the assigner - a receipt of their own action, landing unread in
-  ;; their own inbox for something they had just done themselves and
-  ;; could see on screen. It also never updated, so it sat there stale
-  ;; once the assignee finished the task, and on a busy multi-user
-  ;; instance a single person assigning many tasks buried their real
-  ;; notifications under their own receipts. "What did I hand to other
-  ;; people, and where does it stand?" is a live query, not a
-  ;; notification - :task/creator (written at task creation, see
-  ;; athens.types.tasks.handlers/convert-block-to-task!) makes that
-  ;; question answerable by an ordinary /board instead.
   ;; Fired by any person-kind property editor
-  ;; (athens.types.properties.editors) when someone is newly picked - not
-  ;; specific to tasks. The body is the block's own text; a legacy task
-  ;; keeps its title in :task/title instead.
+  ;; (athens.types.properties.editors) when someone is newly picked. Only
+  ;; the person picked is notified - never a receipt back to whoever
+  ;; picked them, which would only bury their real notifications; "what
+  ;; did I hand to others?" is a query, not a notification. The body is
+  ;; the block's own text.
   (fn [{app-db :db} [_ uid assignee]]
     (let [username (events.auth/current-user-display-name app-db)
-          string   (common-db/get-block-string @db/dsdb uid)
-          title    (if (string/blank? string)
-                     (-> (common-db/get-block-property-document @db/dsdb [:block/uid uid])
-                         (get ":task/title")
-                         :block/string)
-                     string)
+          title    (common-db/get-block-string @db/dsdb uid)
           ops      (notifications/build-notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
@@ -1042,15 +1026,10 @@
         root-block?                         (boolean (:node/title parent))
         context-root-uid                    (get-in rfdb [:current-route :path-params :id])
         new-uid                             (common.utils/gen-block-uid)
-        ;; A typed block's properties are its rail slots, not outline
-        ;; children - counting them made Enter at the end of its title add a
+        ;; A typed block's slot properties live in its rail, not the
+        ;; outline - counting them made Enter at the end of its title add a
         ;; child instead of a sibling.
-        typed?                              (types-db/type-page? @db/dsdb
-                                                                 (types-db/type-title
-                                                                   (common-db/get-entity-type @db/dsdb [:block/uid uid])))
-        has-children?                       (seq (if typed?
-                                                   (common-db/get-children-uids @db/dsdb [:block/uid uid])
-                                                   (common-db/sorted-prop+children-uids @db/dsdb [:block/uid uid])))
+        has-children?                       (seq (common-db/outline-prop+children-uids @db/dsdb [:block/uid uid]))
         {:keys [value start]}               d-key-down
         caret-at-the-end-of-text            (= start
                                                (count value))
@@ -1540,10 +1519,10 @@
 ;; not a second UI lifecycle gate.
 ;; Without this, callers had no way to know when a write finished:
 ;; rf/dispatch is fire-and-forget, so several sequential :graph/update-in
-;; calls (e.g. writing :entity/type then :task/title on the same block)
-;; could interleave with an unrelated caller's own writes before any of
-;; them had actually applied - confirmed live this corrupted real data
-;; (athens.types.tasks.handlers/convert-block-to-task!). Backward
+;; calls (e.g. writing :entity/type then another property on the same
+;; block) could interleave with an unrelated caller's own writes before any
+;; of them had actually applied - confirmed live this corrupted real data
+;; (the former Task conversion, removed by ADR-0008). Backward
 ;; compatible: every existing 3-arg caller is unaffected. Built on
 ;; transact-async-flow/wait-for-rft below, the same completion-tracking
 ;; machinery :enter/new-block, :indent, :backspace/delete-only-child, etc.

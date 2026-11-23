@@ -5,17 +5,17 @@ export interface SentenceProps {
   // Pre-composed content, in reading order - a plain string renders as
   // prose; anything else (typically a FieldSlot-wrapped picker) renders
   // as-is. Building each item (including which ones are FieldSlot-wrapped
-  // blanks vs literal prose) is the caller's job, matching how
-  // TaskSurface/FieldSlot stay presentational shells with all domain
-  // logic living in CLJS - this component only knows how to lay the
+  // blanks vs literal prose) is the caller's job, matching how FieldSlot
+  // stays a presentational shell with all domain logic living in CLJS -
+  // this component only knows how to lay the
   // items out, never what they mean.
   items: React.ReactNode[];
   onKeyDown?: (e: React.KeyboardEvent) => void;
 }
 
-// The mad-libs "sentence" layout Board's config row needed and Task never
-// did - Task's own sentence is really TaskSurface's title+metadata-rail
-// slot model, which doesn't fit prose-interleaved-with-blanks. Baseline
+// The mad-libs "sentence" layout the query block's config row uses - prose
+// interleaved with blanks (a typed block's tab-through is a slot rail
+// instead, which doesn't fit this shape). Baseline
 // alignment and local wrapping per ATHENS_DESIGN_LANGUAGE.md's own
 // foundation ("rows align to the text baseline and wrap locally").
 export const Sentence = (props: SentenceProps) => {

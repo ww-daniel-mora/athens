@@ -5,7 +5,6 @@
     [athens.common.logging               :as log]
     [athens.patterns                     :as patterns]
     [athens.subs                         :as subs]
-    [athens.types.tasks.db               :as tasks-db]
     [athens.web-utils                    :as web-utils]
     [clojure.edn                         :as edn]
     [clojure.string                      :as string]
@@ -333,7 +332,7 @@
       (let [eid      [:block/uid uid]
             open     (-> db (d/entity eid) :block/open)
             children (if props?
-                       (common-db/sorted-prop+children-uids db eid)
+                       (common-db/outline-prop+children-uids db eid)
                        (common-db/get-children-uids db eid))]
         (if (or (zero? (count children))
                 (not open))
@@ -421,7 +420,7 @@
                             :block/uid
                             (vector :block/uid))]
     (if props-enabled?
-      (common-db/sorted-prop+children-uids @dsdb eid)
+      (common-db/outline-prop+children-uids @dsdb eid)
       (common-db/get-children-uids @dsdb eid))))
 
 
@@ -450,28 +449,15 @@
         oldest-sibling?               (= uid (first siblings))
         parent                        (when oldest-sibling?
                                         (get-parent [:block/uid uid]))
-        parent-type                   (when parent
-                                        (common-db/get-entity-type @dsdb [:block/uid (:block/uid parent)]))
         prev-sibling                  (nth-sibling siblings uid :before)
-        {:block/keys      [open children]
+        {:block/keys      [open]
          prev-sibling-uid :block/uid} prev-sibling
-        prev-sibling-children?        (seq children)
-        prev-sibling-type             (when prev-sibling-uid
-                                        (common-db/get-entity-type @dsdb [:block/uid prev-sibling-uid]))
-        prev-sibling-task?            (= "[[athens/task]]" prev-sibling-type)
         deepest-child                 (when open
                                         (deepest-child-block [:block/uid prev-sibling-uid]))
-        deepest-child-type            (when deepest-child
-                                        (common-db/get-entity-type @dsdb [:block/uid (:block/uid deepest-child)]))
         prev-block                    (cond
-                                        (and oldest-sibling?
-                                             (= "[[athens/task]]" parent-type))         (tasks-db/get-title-block-of-task @dsdb (:block/uid parent))
-                                        oldest-sibling?                                 parent
-                                        (and prev-sibling-task? prev-sibling-children?) deepest-child
-                                        prev-sibling-task?                              (tasks-db/get-title-block-of-task @dsdb prev-sibling-uid)
-                                        (false? open)                                   prev-sibling
-                                        (= "[[athens/task]]" deepest-child-type)        (tasks-db/get-title-block-of-task @dsdb (:block/uid deepest-child))
-                                        (true? open)                                    deepest-child)
+                                        oldest-sibling? parent
+                                        (false? open)   prev-sibling
+                                        (true? open)    deepest-child)
         prev-block-uid                (:block/uid prev-block)]
     (when (and prev-block-uid
                (not (:node/title prev-block)))
@@ -503,25 +489,13 @@
    (let [[uid embed-id]            (uid-and-embed-id uid)
          props-enabled?            (subs/feature-flag-enabled? @rf-db/app-db :properties)
          props+children            (if props-enabled?
-                                     (common-db/sorted-prop+children-uids @dsdb [:block/uid uid])
+                                     (common-db/outline-prop+children-uids @dsdb [:block/uid uid])
                                      (common-db/get-children-uids @dsdb [:block/uid uid]))
          {:block/keys [open]
           node        :node/title} (get-block [:block/uid uid])
          next-block-recursive      (next-sibling-recursively uid)
-         next-entity-type          (when next-block-recursive
-                                     (common-db/get-entity-type @dsdb [:block/uid (:block/uid next-block-recursive)]))
          next-child+prop-uid       (first props+children)
-         next-child+prop-type      (when next-child+prop-uid
-                                     (common-db/get-entity-type @dsdb [:block/uid next-child+prop-uid]))
          next-block                (cond
-                                     (and next-block-recursive
-                                          (= "[[athens/task]]" next-entity-type))
-                                     (tasks-db/get-title-block-of-task @dsdb (:block/uid next-block-recursive))
-
-                                     (and next-child+prop-uid
-                                          (= "[[athens/task]]" next-child+prop-type))
-                                     (tasks-db/get-title-block-of-task @dsdb next-child+prop-uid)
-
                                      (and (or open node)
                                           next-child+prop-uid)
                                      (get-block [:block/uid next-child+prop-uid])

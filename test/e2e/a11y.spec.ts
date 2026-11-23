@@ -60,7 +60,7 @@ for (const dark of [false, true]) {
     test.describe(dark ? 'dark theme' : 'light theme', () => {
         test.beforeEach(async ({ page }) => {
             await bootWithFeatures(page, {
-                tasks: true, queries: true, reactions: true, notifications: true,
+                queries: true, reactions: true, notifications: true,
                 properties: true, 'cover-photo': true, comments: true,
             });
             if (dark) {

@@ -232,8 +232,7 @@
   "Generic fallback card content - title, then every visible property as
   a plain \"key: value\" line. No property-type awareness: this is the
   right default for entity types nobody's designed a card for yet (see
-  athens.types.tasks.view/card-view for what a type-specific, curated
-  card looks like once one exists). :hide-property omits a property that's
+  athens.types.user-types.view's card-view for a typed block's). :hide-property omits a property that's
   already communicated another way by the caller (e.g. a kanban board's
   own group-by column)."
   [uid {:keys [hide-property]}]

@@ -163,9 +163,73 @@
                                                                    :string "[[Welcome]] is a special page. When you restart Athens, any changes you make to this page will be overwritten, so don't write anything you need in this page!",}]}]}]}])
 
 
+(defn- prop
+  ([string] {:block/string string})
+  ([string children] {:block/string string :block/children children}))
+
+
+(defn- choice
+  ([uid label] #:block{:uid uid :string label})
+  ([uid label complete?]
+   (cond-> (choice uid label)
+     complete? (assoc :block/properties {":property/complete" (prop "true")}))))
+
+
+(def starter-types-internal-representation
+  "Task as ordinary starter content (ADR-0008): its property pages with
+  their kinds and choice values, the Task type page, and a My tasks page
+  holding a pinned query. All of it is editable and deletable - no code
+  refers to any of it by name."
+  [{:page/title       "Status"
+    :block/properties {":property/kind" (prop "choice")
+                       ":property/enum" (prop "" [(choice "5ea1d0001" "To Do")
+                                                  (choice "5ea1d0002" "Doing")
+                                                  (choice "5ea1d0003" "Blocked")
+                                                  (choice "5ea1d0004" "Done" true)
+                                                  (choice "5ea1d0005" "Cancelled")])}}
+   {:page/title       "Priority"
+    :block/properties {":property/kind" (prop "choice")
+                       ":property/enum" (prop "" [(choice "5ea1d0011" "Low")
+                                                  (choice "5ea1d0012" "Medium")
+                                                  (choice "5ea1d0013" "High")
+                                                  (choice "5ea1d0014" "Critical")])}}
+   {:page/title       "Assignee"
+    :block/properties {":property/kind" (prop "person")}}
+   {:page/title       "Due"
+    :block/properties {":property/kind" (prop "date")}}
+   {:page/title       "Task"
+    ;; Status is a slot and drives the checkbox, but isn't asked for when
+    ;; creating a task - a new task simply isn't done yet.
+    :block/properties {":type/properties" (prop "" [#:block{:string "[[Status]]"
+                                                            :properties {":type/skip-creation" (prop "true")}}
+                                                    #:block{:string "[[Assignee]]"}
+                                                    #:block{:string "[[Due]]"}
+                                                    #:block{:string "[[Priority]]"}])}}
+   {:page/title     "My tasks"
+    :block/children [#:block{:uid        "5ea1d0021"
+                             :string     ""
+                             :properties {":entity/type"                (prop "[[athens/query]]")
+                                          "athens/query/select"         (prop "[[Task]]")
+                                          "athens/query/layout"         (prop "list")
+                                          "athens/query/sort/by"        (prop ":create/time")
+                                          "athens/query/sort/direction" (prop "desc")
+                                          "athens/query/pinned"         (prop "true")
+                                          "athens/query/where"          (prop "" [#:block{:string     ""
+                                                                                          :properties {"athens/query/where/prop"  (prop "Assignee")
+                                                                                                       "athens/query/where/op"    (prop "is")
+                                                                                                       "athens/query/where/value" (prop "me")}}
+                                                                                  #:block{:string     ""
+                                                                                          :properties {"athens/query/where/prop"  (prop "Status")
+                                                                                                       "athens/query/where/op"    (prop "is not complete")
+                                                                                                       "athens/query/where/value" (prop "")}}])}}]}])
+
+
 (def welcome-events
-  (let [op (bfs/build-paste-op common-db/empty-db welcome-page-internal-representation)
+  (let [op           (bfs/build-paste-op common-db/empty-db welcome-page-internal-representation)
         welcome-page (common-events/build-atomic-event op)
-        add-sidebar  (common-events/build-atomic-event (atomic-graph-ops/make-shortcut-new-op welcome-page-title))]
+        add-sidebar  (common-events/build-atomic-event (atomic-graph-ops/make-shortcut-new-op welcome-page-title))
+        starter      (common-events/build-atomic-event
+                       (bfs/build-paste-op common-db/empty-db starter-types-internal-representation))]
     [[(:event/id welcome-page) welcome-page]
-     [(:event/id add-sidebar) add-sidebar]]))
+     [(:event/id add-sidebar) add-sidebar]
+     [(:event/id starter) starter]]))
