@@ -511,6 +511,37 @@ These are checked by hand after the named ticket is deployed.
 
 Filled in by M0-1 and M4-2.
 
+### M0-1: invariant violations (2026-12-24)
+
+Measured by `test/e2e/mobile-invariants.spec.ts` on the `mobile-chrome`
+project (Pixel 7, 412px wide), all instance features on. A count is the
+number of entries in `test/mobile/invariants-allowlist.json`, not of
+elements: one entry covers every element of the same kind in that state (all
+block bullets, all All Pages rows, all slash menu items). Drawers, dialogs
+and menus are measured on their own; the page behind them is not repeated.
+
+| Route or state | P4 | P5 | P9 |
+|---|---:|---:|---:|
+| daily notes | 0 | 10 | 1 |
+| page with nested blocks | 0 | 11 | 1 |
+| typed block | 0 | 10 | 1 |
+| query, table layout | 0 | 16 | 5 |
+| query, list layout | 0 | 16 | 5 |
+| query, board layout | 0 | 18 | 5 |
+| all pages | 0 | 7 | 0 |
+| graph | 0 | 6 | 0 |
+| settings (User settings tab) | 0 | 10 | 2 |
+| left drawer open | 0 | 11 | 0 |
+| right drawer open | 0 | 6 | 0 |
+| search open | 0 | 1 | 1 |
+| block menu open | 0 | 13 | 0 |
+| slash menu open | 0 | 2 | 1 |
+| **Total** | **0** | **137** | **22** |
+
+P5 measures bounding boxes, so a hit area enlarged with a pseudo-element
+(one option in M1-4) would not count; use padding or `min-width` and
+`min-height`, or teach the spec to measure the pseudo-element first.
+
 ## Not in this plan
 
 - Safari on iPhone and iPad.
