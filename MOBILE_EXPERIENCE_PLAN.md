@@ -86,7 +86,7 @@ recommendation. Tickets that depend on one say so.
 
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
-| D1 | How do you indent, outdent and move a block on a phone? | An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
+| D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
 | D2 | How do you reorder blocks by touch? | **Move up and move down in the editing bar**, plus "Move to…" in the block menu later. Rewriting block drag on dnd-kit is much larger and can follow if this is not enough. | M2-2 |
 | D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
