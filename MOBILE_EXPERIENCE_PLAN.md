@@ -122,7 +122,12 @@ depend on one say so.
   entries, skip a test, add a sleep, or loosen an assertion to get to
   green. If an exit criterion cannot be met, say which and why.
 - Do not touch `docker-compose.yml` or Fluree. Do not deploy.
-- Commit once per ticket, with the ticket ID in the message.
+- Commit once per ticket, with the ticket ID in the message, in lower
+  case (`m0-1`): the commitlint hook rejects a capitalised subject.
+- `yarn` is not on PATH under the current Node. The npm scripts and
+  Playwright's `webServer` call it, so put a working `yarn` on PATH for
+  the session (a symlink in a scratch directory is enough). Do not change
+  system configuration.
 - Real-device behaviour cannot be proven in Playwright. Where a ticket
   lists a device check, leave it unticked in section 5 for the owner.
 
@@ -198,9 +203,15 @@ Build the checks first so every later ticket is developed against them.
   (Firefox, 412×915, `hasTouch: true`, no `isMobile`). Confirm in that
   project that `(pointer: coarse)` matches; if it does not, say so in the
   report, because the touch-only code paths would then go untested in
-  Firefox. Then start with the known failures:
+  Firefox. Each project added here gets its own baseline in the invariants
+  allowlist, generated once in this ticket; that is the one permitted
+  exception to P13. Then start with the known failures:
   `left-sidebar.spec.ts`, `shortcut-dnd.spec.ts`, and `undo-input.spec.ts`
-  leaving a fixed-title page behind for its retries.
+  leaving a fixed-title page behind for its retries. Also investigate two
+  things M0-1 saw on `mobile-chrome`: failures in `a11y` (3), `comments`
+  (2) and `left-sidebar` (1); and a typed block's title being lost once
+  when typed straight after its slash command (`createTypedBlock`), which
+  may be an app race rather than a test problem.
 - **Exit criteria:**
   - The full mobile suite passes twice in a row.
   - No test is skipped without a comment naming a ticket in this file.
@@ -268,8 +279,10 @@ Build the checks first so every later ticket is developed against them.
 
 - **Goal:** P5.
 - **Do:** clear the P5 allowlist entries. Extend the hit area with padding
-  or a pseudo-element under `(pointer: coarse)`; do not enlarge the
-  visible glyph. Order: toolbar and drawers, then block chrome (bullet,
+  or `min-width`/`min-height` on the control itself under
+  `(pointer: coarse)`; do not enlarge the visible glyph. Do not use a
+  pseudo-element: the invariants spec measures the control's own box and
+  would not see it. Order: toolbar and drawers, then block chrome (bullet,
   toggle, checkbox, property pills), then menus and dialogs.
 - **Exit criteria:** no P5 entries remain. Desktop snapshots unchanged.
   Phone snapshots updated and described in the report.
