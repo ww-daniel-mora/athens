@@ -10,6 +10,11 @@ which predates ADR-0008 and still describes the deleted Task and Board
 code. It keeps both rules from `doc/adr/0028-mobile-responsive-web.md`:
 one responsive web client, no native app, no second UI.
 
+**Scope, decided 2026-12-24: mobile means Android Chrome.** Safari on
+iPhone and iPad is not supported. Nothing in this plan is built, tested or
+device-checked for it, and no ticket may spend time on a Safari-only
+failure. The mobile test run moves to Android profiles only (M0-4).
+
 It has four parts:
 
 1. Where things stand (what is known, and how well it is known).
@@ -38,16 +43,15 @@ measured facts before anything is fixed.
 | Gap | Evidence | Why it matters on a phone |
 |---|---|---|
 | No on-screen way to indent or outdent a block | Indent is bound to Tab only (`views/blocks/textarea_keydown.cljs`) | A phone has no Tab key, so an outliner cannot be outlined |
-| Blocks cannot be reordered by touch | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`) | HTML5 drag does not work with touch in iOS Safari |
+| Block reordering by touch is unverified | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`). Long-press on the bullet also fires the block menu | Android Chrome can start an HTML5 drag from a long-press, but nobody has checked that it works here or that the menu does not get in the way |
 | Nothing reacts to the on-screen keyboard | No use of `visualViewport` anywhere | The keyboard can cover the block being typed in, and menus can open under it |
 | No safe-area handling | No `safe-area-inset`, no `viewport-fit=cover` | Content can sit under the notch or the home indicator |
 | No `enterkeyhint`; `inputmode` in two files only | grep | The keyboard's action key is unlabelled, and number fields get a letter keyboard |
-| Text inputs may be under 16px | `fontSize: 'sm'` in `theme.js` | iOS Safari zooms the page when a smaller input is focused |
 | 18 files use hover handlers or `_hover` | grep | Anything revealed only on hover cannot be reached by touch |
 | Touch target sizes never measured | Roadmap says "still open" | Small targets cause mis-taps |
 | Graph view pan and zoom by touch never checked | Roadmap says "still open" | |
 | Not installable | No web app manifest | Cannot be added to the home screen as an app |
-| The mobile test run is not known to be green | Last full run recorded was 138 of 162 (August); the types suite has an intermittent mobile-safari failure | A red baseline hides new regressions |
+| The mobile test run is not known to be green | Last full run recorded was 138 of 162 (August); on Safari profiles as well as Android | A red baseline hides new regressions |
 | Typing `::` quickly drops keystrokes | Found during ADR-0008 work, on desktop too | Property creation is unreliable |
 
 ### What "great on desktop" means here
@@ -73,7 +77,7 @@ Checks marked *(new)* are built by the M0 tickets.
 | P6 | **Nothing is hover-only.** Every action or piece of information revealed on hover is reachable by tap. | *(new)* `test/mobile/hover-inventory.md` lists each hover site and its tap equivalent. `check-input-signals.sh` fails when a hover site is missing from it. |
 | P7 | **Every keyboard-only action has a touch path.** | *(new)* `test/mobile/action-parity.md`: one row per action (indent, outdent, move, undo, redo, open menu, zoom in, select, search). Each row names the mobile e2e test that performs it by touch. |
 | P8 | **The on-screen keyboard never hides what you are typing in**, and menus stay inside the visible area. | Automated: a test shrinks the visual viewport and asserts the focused element and any open menu are inside it. Manual: the device checklist in section 5. |
-| P9 | **Text inputs are at least 16px on a coarse pointer and set `enterkeyhint`.** | *(new)* `mobile-invariants.spec.ts` checks computed font size and the attribute on every text input and textarea. |
+| P9 | **Every text input sets `enterkeyhint`, and `inputmode` where the default keyboard is wrong.** | *(new)* `mobile-invariants.spec.ts` checks the attribute on every text input and textarea. |
 | P10 | **Focus is driven by events and lifecycle, never by sleeps.** | grep: no new `waitForTimeout` in tests; no new `setTimeout` with a non-zero delay around `.focus()`. |
 | P11 | **Motion explains and can be turned off.** | Existing: reduced-motion run of the changed surface. |
 | P12 | **Light and dark both work.** | Existing: `a11y.spec.ts` in both themes on the mobile projects too. |
@@ -87,7 +91,7 @@ recommendation. Tickets that depend on one say so.
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
-| D2 | How do you reorder blocks by touch? | **Move up and move down in the editing bar**, plus "Move to…" in the block menu later. Rewriting block drag on dnd-kit is much larger and can follow if this is not enough. | M2-2 |
+| D2 | How do you reorder blocks by touch? | **Open.** First check on a real Android phone whether long-press-and-drag on a bullet already works. If it does, keep it and make move up/down buttons optional. If it does not, add **move up and move down to the editing bar**; rewriting block drag on dnd-kit is much larger and can follow. | M2-2 |
 | D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
@@ -138,7 +142,7 @@ Build the checks first so every later ticket is developed against them.
     so the file can only shrink.
   - Write the counts per route into section 6 of this file.
 - **Exit criteria:**
-  - The spec passes on all three mobile projects.
+  - The spec passes on the Android projects.
   - Deleting any one allowlist entry makes it fail, shown in the report.
   - Section 6 has real numbers.
 - **Out of scope:** fixing any violation.
@@ -180,11 +184,13 @@ Build the checks first so every later ticket is developed against them.
 - **Do:** run the full mobile suite. Sort each failure into a wrong test
   assumption (fix the test), an app bug (fix it if it is under an hour,
   otherwise add a ticket to this file), or a genuine emulation limit
-  (assert the touch path instead of a synthesized key). Start with the
-  known ones: `left-sidebar.spec.ts`, `shortcut-dnd.spec.ts`, the
-  intermittent "working checkbox" test in `types.spec.ts` on
-  mobile-safari, and `undo-input.spec.ts` leaving a fixed-title page
-  behind for its retries.
+  (assert the touch path instead of a synthesized key). First change
+  `playwright.mobile.config.ts` to Android only: keep `mobile-chrome`
+  (Pixel 7), remove `mobile-safari` and `tablet-safari`, and add an
+  Android tablet profile (for example `Galaxy Tab S4`) so the
+  wide-but-touch case stays covered. Then start with the known failures:
+  `left-sidebar.spec.ts`, `shortcut-dnd.spec.ts`, and `undo-input.spec.ts`
+  leaving a fixed-title page behind for its retries.
 - **Exit criteria:**
   - The full mobile suite passes twice in a row.
   - No test is skipped without a comment naming a ticket in this file.
@@ -240,14 +246,13 @@ Build the checks first so every later ticket is developed against them.
 #### M1-3. Input attributes (S)
 
 - **Goal:** P9.
-- **Do:** on a coarse pointer, every text input and textarea computes to
-  at least 16px. Set `enterkeyhint` by what Enter does: `search` for
+- **Do:** set `enterkeyhint` by what Enter does: `search` for
   search fields, `done` for single-value editors, `enter` for the block
   textarea. Set `inputmode` on number and search fields. Set
   `autocapitalize` to sentences for blocks and off for search and
   property keys.
 - **Exit criteria:** the P9 entries are gone from the invariants
-  allowlist. Desktop font sizes unchanged (snapshots).
+  allowlist.
 
 #### M1-4. Touch targets (M, may split by surface)
 
@@ -282,8 +287,7 @@ Build the checks first so every later ticket is developed against them.
   - Desktop e2e: the bar is never in the DOM at a fine pointer.
   - Rows added to `test/mobile/action-parity.md`.
 - **Depends on:** M1-2.
-- **Device check:** the bar sits flush on the keyboard on iOS Safari and
-  Android Chrome, and survives hiding and showing the keyboard.
+- **Device check:** the bar sits flush on the keyboard in Android Chrome, and survives hiding and showing the keyboard.
 
 #### M2-2. Move a block by touch (M) — needs D2
 
@@ -296,8 +300,8 @@ Build the checks first so every later ticket is developed against them.
 
 #### M2-3. Block menu by touch (S) — needs D3
 
-- **Do:** confirm tapping the bullet opens the block menu on all three
-  mobile projects and that every item fits the screen and is 44px tall.
+- **Do:** confirm tapping the bullet opens the block menu on the Android
+  projects and that every item fits the screen and is 44px tall.
   Double-tap on the bullet zooms into the block on desktop; give that a
   menu item ("Open") if it is not reliably reachable by touch.
 - **Exit criteria:** mobile e2e opens the menu by tap, runs one action,
@@ -385,7 +389,7 @@ Build the checks first so every later ticket is developed against them.
   the Apple touch icon. `display: standalone`. No service worker.
 - **Exit criteria:** Chrome's installability check passes (Lighthouse
   from the CLI). A plain browser tab is unchanged.
-- **Device check:** add to home screen on iOS and Android; it opens
+- **Device check:** add to home screen on Android; it opens
   without browser chrome and respects safe areas.
 
 #### M4-2. Phone performance baseline (S, measurement only)
@@ -425,7 +429,8 @@ These are checked by hand after the named ticket is deployed.
       landscape.
 - [ ] M1-2: typing on the last block of a long page keeps the caret
       visible; `/` and `[[` menus are fully visible.
-- [ ] M1-3: focusing any input does not zoom the page on iOS.
+- [ ] M1-3: the keyboard's action key reads Search, Done or Enter as
+      expected.
 - [ ] M2-1: the editing bar sits on the keyboard; indent and outdent feel
       immediate.
 - [ ] M2-5: create a typed block with one hand.
@@ -438,6 +443,7 @@ Filled in by M0-1 and M4-2.
 
 ## Not in this plan
 
+- Safari on iPhone and iPad.
 - A native app or a second UI (ADR 0027, ADR 0028).
 - Offline use.
 - Multi-block selection by touch (D4).
