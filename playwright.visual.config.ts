@@ -1,30 +1,56 @@
 import type { PlaywrightTestConfig } from '@playwright/test';
+import { devices } from '@playwright/test';
 import { baseConfig } from './playwright.config';
 
 // Visual regression (pixel-diff) tests run against their own dedicated,
-// isolated backend on a different port from the main e2e suite - unlike
+// isolated backends, on different ports from the main e2e suite - unlike
 // test/e2e (whose spec files all share one backend process per
 // playwright.config.ts, workers: 1), an accumulation of pages left behind
 // by other spec files would make a full-page All Pages/Graph screenshot
-// non-deterministic between runs, causing spurious snapshot diffs. Each
-// full run of this config starts a fresh in-memory backend with exactly
-// the pages these tests themselves create.
+// non-deterministic between runs, causing spurious snapshot diffs.
+//
+// There are two backends because the two spec files need different worlds:
+//   3001  visual.spec.ts - the seed data plus the few pages it creates itself
+//   3002  surfaces.spec.ts - a fixed set of fixtures, the same for every test
+//
+// Each gets its own empty SecureStore and DataScript directory. Without that
+// both default to /srv/athens, so accounts and instance features would carry
+// over from earlier runs (see docs/SECURE_STORE.md).
+const backend = (port: number, nreplPort: number) => ({
+  command: 'd=$(mktemp -d) && ATHENS_DEBUG=true CONFIG_EDN="'
+    + `{:http {:port ${port}} :nrepl {:port ${nreplPort}} :in-memory? true `
+    + ':bootstrap-token \\"e2e-test-bootstrap-token-not-for-real-use\\" '
+    + ':secure-store {:path \\"$d/athens.sqlite\\"} '
+    + ':datascript {:persist-base-path \\"$d/persist/\\"}}'
+    + '" clojure -M:athens',
+  port,
+  timeout: 120 * 1000,
+  reuseExistingServer: !process.env.CI,
+});
+
 const config: PlaywrightTestConfig = {
   ...baseConfig,
   testDir: './test/visual',
   workers: 1,
-  webServer: {
-    command: "ATHENS_DEBUG=true CONFIG_EDN='{:http {:port 3001} :nrepl {:port 8301} :in-memory? true}' clojure -M:athens",
-    port: 3001,
-    timeout: 120 * 1000,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [backend(3001, 8301), backend(3002, 8302)],
   use: {
     baseURL: 'http://localhost:3001',
     browserName: 'chromium',
     headless: true,
-    viewport: { width: 1440, height: 900 },
+    locale: 'en-US',
+    timezoneId: 'UTC',
   },
+  projects: [
+    // Principle P1 of MOBILE_EXPERIENCE_PLAN.md: fine pointer, wide viewport.
+    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
+    // Touch and a coarse pointer. The preset's own viewport is 839px high
+    // (screen minus browser chrome); the ticket asks for the full 915.
+    {
+      name: 'phone',
+      testMatch: 'surfaces.spec.ts',
+      use: { ...devices['Pixel 7'], viewport: { width: 412, height: 915 } },
+    },
+  ],
   expect: {
     toHaveScreenshot: {
       // Two independent knobs, easy to conflate (a past version of this

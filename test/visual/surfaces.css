@@ -1,0 +1,11 @@
+/* Applied by surfaces.spec.ts while it takes a screenshot. These are hidden
+   rather than masked: a mask is painted over the whole page's stacking order,
+   so it would cover a dialog or drawer lying on top of the element. */
+[data-testid="presence-avatars"], /* session colour, picked at random */
+.inline-presence,                 /* the same, next to the block last focused */
+.chakra-avatar__root,             /* the same, in the settings dialog */
+[aria-label="Presence color"],    /* the same, the settings colour swatch */
+a[href$="CHANGELOG.md"],          /* release number */
+canvas {                          /* graph: node positions come from a simulation */
+  visibility: hidden !important;
+}

@@ -7,6 +7,7 @@ import {
     saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
+import { chooseOption, leftDrawer, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Ticket M0-1 of MOBILE_EXPERIENCE_PLAN.md. On every route/state below:
 //   P4  no sideways page scroll
@@ -190,23 +191,6 @@ const measure = (root: Element) => {
     return { controls, P5, P9 };
 };
 
-// Drawers, menus and dialogs animate in, and the query and graph views render
-// in stages. Wait until the boxes of every control stay put for 20 frames.
-const waitForStableLayout = async (page: Page) => {
-    await page.evaluate(() => { (window as any).__layout = undefined; });
-    await page.waitForFunction(() => {
-        const w = window as any;
-        const signature = Array.from(document.querySelectorAll('a,button,input,textarea,select,[role]'))
-            .map(el => {
-                const b = el.getBoundingClientRect();
-                return `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`;
-            }).join(';');
-        const last = w.__layout;
-        w.__layout = { signature, frames: last?.signature === signature ? last.frames + 1 : 0 };
-        return w.__layout.frames >= 20;
-    }, undefined, { polling: 'raf', timeout: 15_000 });
-};
-
 // `scopes` is what the user can interact with in this state: the whole body for
 // a page, only the overlay when a drawer, dialog or menu covers the page.
 const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
@@ -227,39 +211,6 @@ const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
         document.documentElement.scrollWidth > document.documentElement.clientWidth);
     const unique = (keys: string[]) => Array.from(new Set(keys)).sort();
     return { P4: overflows ? ['document'] : [], P5: unique(P5), P9: unique(P9) };
-};
-
-// A full load of `hash`, so no drawer, menu or focus carries over.
-const visit = async (page: Page, hash: string) => {
-    await page.goto(`/#${hash}`);
-    await page.reload();
-    await page.locator('[data-athens-ready="true"]').waitFor();
-};
-
-const visitPage = async (page: Page, title: string) => {
-    await visit(page, `/page-t/${encodeURIComponent(title)}`);
-    await expect(page.locator('h1.page-title .block').first()).toHaveText(title);
-};
-
-// The narrowest element that holds both ends of the left drawer.
-const leftDrawer = (page: Page) => page.locator('div')
-    .filter({ has: page.getByRole('button', { name: 'Find or Create a Page' }) })
-    .filter({ has: page.getByRole('button', { name: 'Toggle dark theme' }) })
-    .last();
-
-// Opening a combobox does not always register on the first try (see
-// queries.spec.ts's selectComboboxOption), so retry the whole open-and-pick.
-const chooseOption = async (page: Page, step: string, option: string) => {
-    const field = page.locator(`[id^="query-config-${step}-"]`).locator('input');
-    await expect(async () => {
-        await page.keyboard.press('Escape');
-        await field.click();
-        await field.fill('');
-        await field.pressSequentially(option);
-        await page.getByRole('option', { name: option, exact: true }).click({ timeout: 3_000 });
-        await expect(field).toHaveValue(option, { timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
-    await waitForRemoteIdle(page);
 };
 
 const createFixtures = async (page: Page) => {

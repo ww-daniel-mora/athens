@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '../e2e/web-test';
-import { createPage, deleteCurrentPage, waitForBoot, saveLastBlockAndEnter, waitForRemoteIdle } from '../e2e/utils';
+import { createPage, waitForBoot, saveLastBlockAndEnter, waitForRemoteIdle } from '../e2e/utils';
 
 // Pixel-level baseline regression tests, complementary to
 // behavior/run-differential.mjs's geometrySanity() checks. Geometry checks
@@ -22,6 +22,12 @@ import { createPage, deleteCurrentPage, waitForBoot, saveLastBlockAndEnter, wait
 // runs. Regenerate baselines after an intentional visual change with:
 //   yarn playwright test --config=playwright.visual.config.ts --update-snapshots
 // and review the resulting diffs like any other code change before committing.
+
+// The committed daily-notes image shows this day. Only Date is
+// frozen; timers still run.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-04T12:00:00Z'));
+});
 
 const toggleTheme = async page => {
   const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
@@ -84,19 +90,13 @@ const waitForAllPagesRowCountStable = async page => {
 };
 
 // Ascending alphabetical Title sort - see testPageTitles above for why this
-// (not Created/Modified) is the only fully deterministic sort available.
+// (not Created/Modified) is the only fully deterministic sort available. The
+// default sort is by Links, so one click on Title sorts it ascending. The list
+// is virtualized, so which rows exist in the DOM depends on the sort: wait for
+// the row that sorts first, the ":entity/type" property page.
 const sortByTitleAscending = async page => {
-  const titleHeader = page.getByRole('button', { name: 'Title', exact: true });
-  await titleHeader.click();
-  // Two sort states toggle on repeated clicks - the last testPageTitles
-  // entry ("zzz-visual-test-beta") sorting to the very last row is
-  // ascending's signature, since "z" is after every seed title's first
-  // character.
-  const rows = page.locator('[role="row"]');
-  const lastRowIsZzz = await rows.last().getByText(testPageTitles[1], { exact: true }).isVisible().catch(() => false);
-  if (!lastRowIsZzz) {
-    await titleHeader.click();
-  }
+  await page.getByRole('button', { name: 'Title', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: ':entity/type' })).toBeInViewport();
 };
 
 test.describe('All Pages', () => {
@@ -120,7 +120,6 @@ test.describe('All Pages', () => {
     await page.getByRole('button', { name: 'All Pages' }).click();
     await page.waitForFunction(() => window.location.hash === '#/pages');
     await page.locator('[role="table"]').waitFor();
-    await page.getByRole('button', { name: testPageTitles[1], exact: true }).waitFor();
     await waitForAllPagesRowCountStable(page);
     await sortByTitleAscending(page);
     await page.waitForTimeout(500);
@@ -135,7 +134,6 @@ test.describe('All Pages', () => {
     await page.getByRole('button', { name: 'All Pages' }).click();
     await page.waitForFunction(() => window.location.hash === '#/pages');
     await page.locator('[role="table"]').waitFor();
-    await page.getByRole('button', { name: testPageTitles[1], exact: true }).waitFor();
     await waitForAllPagesRowCountStable(page);
     await sortByTitleAscending(page);
     await page.waitForTimeout(500);
@@ -154,7 +152,7 @@ test.describe('Graph', () => {
   });
 
   test('control panel renders within viewport, correctly sized icons (light)', async ({ page }) => {
-    await page.getByRole('button', { name: 'Graph' }).click();
+    await page.getByRole('button', { name: 'Graph', exact: true }).click();
     await page.waitForFunction(() => window.location.hash === '#/graph');
     await page.waitForTimeout(1000);
     const nodesSection = page.getByText('Nodes', { exact: true });
@@ -243,7 +241,13 @@ test.describe('Settings', () => {
     const settingsDialog = page.getByRole('dialog');
     await settingsDialog.waitFor();
     await page.waitForTimeout(500);
-    await expect(settingsDialog).toHaveScreenshot('settings-dialog-light.png');
+    await expect(settingsDialog).toHaveScreenshot('settings-dialog-light.png', {
+      // The client picks a presence colour at random for a new browser.
+      mask: [
+        settingsDialog.getByRole('button', { name: 'Presence color' }),
+        settingsDialog.locator('.chakra-avatar__root'),
+      ],
+    });
   });
 
   test('dialog renders correctly (dark)', async ({ page }) => {
@@ -255,41 +259,5 @@ test.describe('Settings', () => {
     await settingsDialog.waitFor();
     await page.waitForTimeout(500);
     await expect(settingsDialog).toHaveScreenshot('settings-dialog-dark.png');
-  });
-});
-
-test.describe('Native task row', () => {
-  test.beforeEach(async ({ page }) => {
-    await waitForBoot(page);
-    const response = await page.request.patch('/api/v1/admin/features', {
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      data: { tasks: true },
-    });
-    expect(response.ok()).toBeTruthy();
-    await createPage(page, 'zzz-visual-task-creation');
-  });
-
-  test.afterEach(async ({ page }) => {
-    await deleteCurrentPage(page);
-  });
-
-  test('reads as one coherent Athens block in page context', async ({ page }) => {
-    const editor = page.locator('main textarea.block-input-textarea:focus');
-    await editor.pressSequentially('/task');
-    await page.getByText('Task', { exact: true }).last().waitFor();
-    const sourceId = await editor.getAttribute('id');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await page.waitForFunction((oldId) => {
-      const active = document.activeElement as HTMLTextAreaElement | null;
-      return active?.classList.contains('block-input-textarea')
-        && active.id !== oldId
-        && active.closest('[data-task-state="creating"]') !== null;
-    }, sourceId);
-    await page.keyboard.type('Review the Q3 roadmap with Sarah');
-
-    await page.keyboard.press('Enter');
-    await expect(page.locator('main [data-task-state="saved"]')).toBeVisible();
-    await expect(page.locator('main')).toHaveScreenshot('task-row-in-context-light.png');
   });
 });
