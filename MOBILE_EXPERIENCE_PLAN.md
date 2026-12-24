@@ -1,0 +1,446 @@
+# Mobile and desktop experience plan
+
+Drafted 2026-12-24. Status: **draft, awaiting the decisions in section 3.**
+
+Goal: Athens is as good to use on a phone or tablet browser as it is on a
+desktop browser, without the desktop getting worse along the way.
+
+This plan replaces the phase sequencing in `MOBILE_READINESS_ROADMAP.md`,
+which predates ADR-0008 and still describes the deleted Task and Board
+code. It keeps both rules from `doc/adr/0028-mobile-responsive-web.md`:
+one responsive web client, no native app, no second UI.
+
+It has four parts:
+
+1. Where things stand (what is known, and how well it is known).
+2. Principles to keep, each with a check that fails when it is broken.
+3. Decisions needed from the project owner before some tickets can start.
+4. Tickets, each with exit criteria, written to be handed one at a time to
+   an execution model.
+
+## 1. Where things stand
+
+### Already done (from the readiness roadmap, verified at the time)
+
+- Left and right sidebars collapse to drawers below `md`.
+- All Pages table and the query table no longer overflow at phone width.
+- Board cards: swipe scrolls, tap works, hold-and-drag reorders.
+- `playwright.mobile.config.ts` runs the whole e2e suite on iPhone 14,
+  Pixel 7 and iPad profiles.
+- Typed blocks: tapping a slot focuses its editor on WebKit (fixed in
+  beta.71).
+
+### Gaps found by searching the source on 2026-12-24
+
+These come from grep, not from a live device. Ticket M0-1 turns them into
+measured facts before anything is fixed.
+
+| Gap | Evidence | Why it matters on a phone |
+|---|---|---|
+| No on-screen way to indent or outdent a block | Indent is bound to Tab only (`views/blocks/textarea_keydown.cljs`) | A phone has no Tab key, so an outliner cannot be outlined |
+| Blocks cannot be reordered by touch | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`) | HTML5 drag does not work with touch in iOS Safari |
+| Nothing reacts to the on-screen keyboard | No use of `visualViewport` anywhere | The keyboard can cover the block being typed in, and menus can open under it |
+| No safe-area handling | No `safe-area-inset`, no `viewport-fit=cover` | Content can sit under the notch or the home indicator |
+| No `enterkeyhint`; `inputmode` in two files only | grep | The keyboard's action key is unlabelled, and number fields get a letter keyboard |
+| Text inputs may be under 16px | `fontSize: 'sm'` in `theme.js` | iOS Safari zooms the page when a smaller input is focused |
+| 18 files use hover handlers or `_hover` | grep | Anything revealed only on hover cannot be reached by touch |
+| Touch target sizes never measured | Roadmap says "still open" | Small targets cause mis-taps |
+| Graph view pan and zoom by touch never checked | Roadmap says "still open" | |
+| Not installable | No web app manifest | Cannot be added to the home screen as an app |
+| The mobile test run is not known to be green | Last full run recorded was 138 of 162 (August); the types suite has an intermittent mobile-safari failure | A red baseline hides new regressions |
+| Typing `::` quickly drops keystrokes | Found during ADR-0008 work, on desktop too | Property creation is unreliable |
+
+### What "great on desktop" means here
+
+Desktop quality work is already scoped in `docs/UX_AUDIT_2026-10.md`
+(phases 4 and 5, waiting on nine design decisions). This plan does not
+repeat it. Its job for desktop is to guarantee that mobile work changes
+nothing on a fine-pointer, wide-viewport browser unless a ticket says so.
+Principle P1 and ticket M0-3 enforce that.
+
+## 2. Principles to keep
+
+Each principle has a check. A ticket is not done while any check fails.
+Checks marked *(new)* are built by the M0 tickets.
+
+| # | Principle | Check |
+|---|---|---|
+| P1 | **Desktop does not regress.** A mobile ticket changes nothing at fine pointer and 1440px unless it says so. | `npm run client:e2e` passes. `npm run client:visual` shows no desktop snapshot diffs the ticket did not declare. |
+| P2 | **Input mode and layout use different signals** (ADR 0028 rule 1). Touch behaviour is gated on `(pointer: coarse)`. Layout is gated on viewport width. | *(new)* `scripts/check-input-signals.sh` lists every use of both signals and fails on any use missing from `test/mobile/signal-allowlist.txt`. Each allowlist line names the file and says "layout" or "input mode". |
+| P3 | **One component tree** (ADR 0028 rule 2). Narrow screens get a flatter layout of the same components. A touch-only control needs a written reason in its ticket. | Review: no new file or component named `*Mobile*`; any touch-only control cites its ticket. |
+| P4 | **No sideways page scroll** from 320px to 430px wide. | *(new)* `mobile-invariants.spec.ts`: on every route in its list, `document.documentElement.scrollWidth <= clientWidth`. |
+| P5 | **Touch targets are at least 44 by 44 CSS pixels on a coarse pointer.** Desktop density is unchanged. Links inside running text are exempt. | *(new)* `mobile-invariants.spec.ts` measures every visible button, link, input and `[role]` control. |
+| P6 | **Nothing is hover-only.** Every action or piece of information revealed on hover is reachable by tap. | *(new)* `test/mobile/hover-inventory.md` lists each hover site and its tap equivalent. `check-input-signals.sh` fails when a hover site is missing from it. |
+| P7 | **Every keyboard-only action has a touch path.** | *(new)* `test/mobile/action-parity.md`: one row per action (indent, outdent, move, undo, redo, open menu, zoom in, select, search). Each row names the mobile e2e test that performs it by touch. |
+| P8 | **The on-screen keyboard never hides what you are typing in**, and menus stay inside the visible area. | Automated: a test shrinks the visual viewport and asserts the focused element and any open menu are inside it. Manual: the device checklist in section 5. |
+| P9 | **Text inputs are at least 16px on a coarse pointer and set `enterkeyhint`.** | *(new)* `mobile-invariants.spec.ts` checks computed font size and the attribute on every text input and textarea. |
+| P10 | **Focus is driven by events and lifecycle, never by sleeps.** | grep: no new `waitForTimeout` in tests; no new `setTimeout` with a non-zero delay around `.focus()`. |
+| P11 | **Motion explains and can be turned off.** | Existing: reduced-motion run of the changed surface. |
+| P12 | **Light and dark both work.** | Existing: `a11y.spec.ts` in both themes on the mobile projects too. |
+| P13 | **Allowlists only shrink.** Known violations are recorded once in M0-1. Later tickets remove entries; none may add one. | Review of the diff. `git diff --stat` on the allowlist files shows deletions only. |
+
+## 3. Decisions needed first
+
+These are design choices, so they are the project owner's. Each has a
+recommendation. Tickets that depend on one say so.
+
+| # | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| D1 | How do you indent, outdent and move a block on a phone? | An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
+| D2 | How do you reorder blocks by touch? | **Move up and move down in the editing bar**, plus "Move to…" in the block menu later. Rewriting block drag on dnd-kit is much larger and can follow if this is not enough. | M2-2 |
+| D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
+| D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
+| D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
+| D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Native** (`<input type="date">`) on a coarse pointer. It is built for thumbs and needs no layout work. | M2-5 |
+| D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Pinned title column with sideways scroll.** It keeps the same component. | M2-6 |
+| D8 | Make Athens installable to the home screen? | **Yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
+| D9 | Is the Pencil design step required for D1's editing bar? | **Yes, a short one**, since it is a new control with no existing design. Skipped steps are how the typed-block screens shipped without a visual review. | M2-1 |
+
+## 4. Tickets
+
+### Rules for whoever executes a ticket
+
+- Do one ticket per session. Read `CLAUDE.md`, `AGENTS.md`,
+  `doc/adr/0028-mobile-responsive-web.md` and section 2 of this file first.
+- Build with `npm run client:dev-build`. Lint with `npm run lint`.
+- Every ticket's exit criteria include, unless it says otherwise:
+  `npm run client:test`, `npm run client:e2e`, and
+  `npm run client:e2e:mobile` for the specs the ticket touches.
+- A test that fails once is rerun alone before it is called flaky. This
+  machine is under memory pressure; `scripts/preflight-check.sh` reports it.
+- **Stop and report instead of weakening a check.** Do not add allowlist
+  entries, skip a test, add a sleep, or loosen an assertion to get to
+  green. If an exit criterion cannot be met, say which and why.
+- Do not touch `docker-compose.yml` or Fluree. Do not deploy.
+- Commit once per ticket, with the ticket ID in the message.
+- Real-device behaviour cannot be proven in Playwright. Where a ticket
+  lists a device check, leave it unticked in section 5 for the owner.
+
+Sizes: S is under half a day, M is about a day, L is several days.
+
+### M0. Guardrails
+
+Build the checks first so every later ticket is developed against them.
+
+#### M0-1. Mobile invariants spec and a measured baseline (M)
+
+- **Goal:** turn section 1's grep findings into measured facts and a test
+  that keeps them from getting worse.
+- **Do:**
+  - Add `test/e2e/mobile-invariants.spec.ts`. For each route in a list
+    (daily notes, a page with nested blocks, a typed block, a query in
+    each layout, All Pages, graph, settings, an open left drawer, an open
+    right drawer, search, the block menu, the slash menu), assert P4, P5
+    and P9.
+  - Record current violations in `test/mobile/invariants-allowlist.json`,
+    keyed by route and a stable selector. The spec fails on a violation
+    not in the file, and also fails on an entry that no longer violates,
+    so the file can only shrink.
+  - Write the counts per route into section 6 of this file.
+- **Exit criteria:**
+  - The spec passes on all three mobile projects.
+  - Deleting any one allowlist entry makes it fail, shown in the report.
+  - Section 6 has real numbers.
+- **Out of scope:** fixing any violation.
+
+#### M0-2. Signal and hover checks (S)
+
+- **Goal:** P2 and P6 are enforced by a script.
+- **Do:**
+  - Add `scripts/check-input-signals.sh`. It greps `src/js` and `src/cljs`
+    for viewport signals (`useBreakpointValue`, `viewport/narrow?`,
+    `useMediaQuery`), pointer signals (`usePointerCoarse`,
+    `pointer: coarse`, `pointer/coarse?`) and hover sites (`_hover`,
+    `_groupHover`, `onMouseEnter`, `onMouseOver`, `:hover`).
+  - Create `test/mobile/signal-allowlist.txt` and
+    `test/mobile/hover-inventory.md` from the current results. For each
+    hover site, record what it reveals: styling only, an action, or
+    information. For actions and information, record the tap equivalent
+    or "none".
+  - Call the script from `npm run lint`.
+- **Exit criteria:**
+  - The script exits 0 on the current tree and non-zero when a new,
+    unlisted use is added (show both runs).
+  - Every hover site has a row. The "none" rows are listed in the report;
+    they are the input to M3-3.
+
+#### M0-3. Desktop and phone visual baselines (S)
+
+- **Goal:** P1 has a visual check, and phone layouts have one too.
+- **Do:** extend `test/visual/visual.spec.ts` and
+  `playwright.visual.config.ts` so the same surfaces as M0-1 are captured
+  at 1440×900 and 390×844, in light and dark.
+- **Exit criteria:** `npm run client:visual` passes twice in a row with
+  the committed snapshots.
+
+#### M0-4. Green mobile baseline (M)
+
+- **Goal:** `npm run client:e2e:mobile` exits 0, so a later failure means
+  something.
+- **Do:** run the full mobile suite. Sort each failure into a wrong test
+  assumption (fix the test), an app bug (fix it if it is under an hour,
+  otherwise add a ticket to this file), or a genuine emulation limit
+  (assert the touch path instead of a synthesized key). Start with the
+  known ones: `left-sidebar.spec.ts`, `shortcut-dnd.spec.ts`, the
+  intermittent "working checkbox" test in `types.spec.ts` on
+  mobile-safari, and `undo-input.spec.ts` leaving a fixed-title page
+  behind for its retries.
+- **Exit criteria:**
+  - The full mobile suite passes twice in a row.
+  - No test is skipped without a comment naming a ticket in this file.
+  - The full desktop suite still passes.
+
+#### M0-5. Retire the stale roadmap (S)
+
+- **Do:** replace the body of `MOBILE_READINESS_ROADMAP.md` with a short
+  note pointing here, keeping its four "pass" write-ups as history. Update
+  the references in `CLAUDE.md`, `AGENTS.md` and the design-loop skill's
+  checklist. Add P4 to P9 to `references/review-checklist.md`.
+- **Exit criteria:** no doc describes Task or Board code as current
+  (`grep -rn "types/tasks\|types/board" *.md doc docs .claude` returns
+  only history sections).
+
+### M1. Foundations
+
+#### M1-1. Viewport and safe areas (S)
+
+- **Do:** add `viewport-fit=cover` to the viewport meta in
+  `resources/public/index.html`. Pad the toolbar, both drawers and any
+  bottom-anchored element with `env(safe-area-inset-*)`. Add a
+  `theme-color` meta for light and dark.
+- **Exit criteria:**
+  - A test sets non-zero safe-area insets and asserts the toolbar's
+    controls and the drawers' last rows are inside the safe rectangle.
+  - Desktop snapshots unchanged.
+- **Device check:** notch and home-indicator clearance in both
+  orientations.
+
+#### M1-2. Keyboard-aware viewport (M)
+
+- **Goal:** P8.
+- **Do:**
+  - Add a `useVisualViewport` hook next to `usePointerCoarse.tsx` that
+    writes `--keyboard-inset` on the root element.
+  - When the inset changes while a block or input is focused, scroll it
+    into the visible area.
+  - Position the autocomplete, slash and inline-search menus
+    (`Block/Autocomplete.tsx`) inside the visual viewport, flipping above
+    the caret when there is no room below.
+  - Check current browser support for `interactive-widget` in the
+    viewport meta before using it; do not rely on memory.
+- **Exit criteria:**
+  - A unit test drives the hook with mocked `visualViewport` resize
+    events.
+  - An e2e test shrinks the viewport height with a block focused and a
+    slash menu open, and asserts both stay fully visible.
+  - Desktop unchanged.
+- **Device check:** type at the bottom of a long page; open `/` and `[[`
+  on the last block.
+
+#### M1-3. Input attributes (S)
+
+- **Goal:** P9.
+- **Do:** on a coarse pointer, every text input and textarea computes to
+  at least 16px. Set `enterkeyhint` by what Enter does: `search` for
+  search fields, `done` for single-value editors, `enter` for the block
+  textarea. Set `inputmode` on number and search fields. Set
+  `autocapitalize` to sentences for blocks and off for search and
+  property keys.
+- **Exit criteria:** the P9 entries are gone from the invariants
+  allowlist. Desktop font sizes unchanged (snapshots).
+
+#### M1-4. Touch targets (M, may split by surface)
+
+- **Goal:** P5.
+- **Do:** clear the P5 allowlist entries. Extend the hit area with padding
+  or a pseudo-element under `(pointer: coarse)`; do not enlarge the
+  visible glyph. Order: toolbar and drawers, then block chrome (bullet,
+  toggle, checkbox, property pills), then menus and dialogs.
+- **Exit criteria:** no P5 entries remain. Desktop snapshots unchanged.
+  Phone snapshots updated and described in the report.
+
+### M2. The outliner on touch
+
+#### M2-1. Editing bar (L) — needs D1, D9
+
+- **Goal:** a block can be indented, outdented, undone and redone by
+  touch. First rows of P7.
+- **Do:**
+  - Design it in Pencil per the design-loop skill, and get the design
+    agreed before building.
+  - Build a controlled TSX component with Ladle stories. Mount it only on
+    a coarse pointer while a block is being edited, pinned above
+    `--keyboard-inset` (M1-2).
+  - Buttons dispatch the existing events (`:indent`, `:unindent`, undo,
+    redo) and insert `[[` or `/` through the same path typing uses.
+  - Buttons must not take focus from the textarea. Use the pattern
+    already in `autocomplete_slash.cljs` (`onMouseDown` /
+    `onPointerDown` with `preventDefault`).
+- **Exit criteria:**
+  - Mobile e2e: indent, outdent, undo and redo by tapping the bar; the
+    textarea keeps focus and its caret position after each.
+  - Desktop e2e: the bar is never in the DOM at a fine pointer.
+  - Rows added to `test/mobile/action-parity.md`.
+- **Depends on:** M1-2.
+- **Device check:** the bar sits flush on the keyboard on iOS Safari and
+  Android Chrome, and survives hiding and showing the keyboard.
+
+#### M2-2. Move a block by touch (M) — needs D2
+
+- **Do:** add move up and move down to the editing bar, built on the
+  existing `:block/move` event. Moving past the first or last sibling
+  does nothing.
+- **Exit criteria:** mobile e2e moves a block down two places and back,
+  asserting order; focus stays in the moved block. Parity row added.
+- **Depends on:** M2-1.
+
+#### M2-3. Block menu by touch (S) — needs D3
+
+- **Do:** confirm tapping the bullet opens the block menu on all three
+  mobile projects and that every item fits the screen and is 44px tall.
+  Double-tap on the bullet zooms into the block on desktop; give that a
+  menu item ("Open") if it is not reliably reachable by touch.
+- **Exit criteria:** mobile e2e opens the menu by tap, runs one action,
+  and zooms into a block. Parity rows added.
+
+#### M2-4. Autocomplete by touch, and the `::` bug (M)
+
+- **Do:**
+  - Check every inline menu (`/`, `[[`, `((`, `#`, `;;`, `::`): tapping
+    an item selects it without the textarea losing focus or a stale blur
+    save overwriting the result. The slash menu was fixed this way in
+    ADR-0008 work; apply the same fix where missing.
+  - Find the root cause of fast `::` typing moving focus and dropping
+    keystrokes, and fix it. It reproduces on desktop.
+- **Exit criteria:**
+  - One e2e per menu type selects an item by tap on the mobile projects.
+  - A desktop e2e types `Key::value` with no delay 20 times and gets the
+    right key and value every time.
+  - The property test in `types.spec.ts` that sets its property through a
+    graph event goes back to typing it.
+
+#### M2-5. Typed blocks on a phone (M) — needs D6
+
+- **Do:** the slot rail wraps under the title and never scrolls sideways.
+  Each kind's editor is usable by thumb: choice, person and page pickers
+  open inside the visual viewport; number gets a numeric keyboard; date
+  follows D6. Creation by touch: the commit of one slot moves to the
+  next, and a visible "Done" ends the flow.
+- **Exit criteria:** mobile e2e creates a typed block with one property
+  of each kind without any synthesized Tab key. Desktop types suite
+  unchanged and passing.
+
+#### M2-6. Query block on a phone (M) — needs D7
+
+- **Do:** the config sentence stacks one field per line below `md`. Table
+  follows D7. Board columns scroll sideways with scroll snapping. List
+  layout needs no change beyond target sizes. Pinned queries in the left
+  drawer: rows are 44px and tapping one closes the drawer and navigates.
+- **Exit criteria:** mobile e2e builds a query with one condition, views
+  it in all three layouts, pins it, and opens a result from the drawer.
+  P4 holds on each layout.
+
+### M3. Surfaces
+
+#### M3-1. Navigation shell (M) — needs D5
+
+- **Do:** at phone width, every toolbar control is reachable, with an
+  overflow menu instead of squeezing. Search opens full screen below `md`
+  with `enterkeyhint="search"`. Browser back closes an open drawer or
+  full-screen dialog before leaving the page.
+- **Exit criteria:** mobile e2e reaches every toolbar action, searches
+  and opens a result, and uses back to close a drawer.
+
+#### M3-2. Dialogs, popovers and composers (M)
+
+- **Do:** below `md`, each of these uses the full screen or a bottom
+  sheet, following `SettingsShell.tsx`'s pattern: help, confirmation, the
+  "Make a type" prompt, emoji picker, notifications, comment threads. The
+  comment composer stays above the keyboard (M1-2).
+- **Exit criteria:** one mobile e2e per surface opens it, completes its
+  main action and closes it. P4 and P5 hold with each open (add them to
+  the invariants route list).
+
+#### M3-3. Hover-only sweep (M)
+
+- **Do:** for every "none" row in `test/mobile/hover-inventory.md`, give
+  the action or information a tap path. Default: under `(hover: none)`,
+  show the control always, at reduced emphasis.
+- **Exit criteria:** no "none" rows remain. Desktop snapshots unchanged.
+
+#### M3-4. Graph view by touch (M, do last)
+
+- **Do:** check what the graph library supports before writing gesture
+  code. One-finger drag pans, pinch zooms, tap selects a node. Controls
+  panel is 44px and does not cover the canvas at 390px.
+- **Exit criteria:** an e2e using real touch events (CDP, as the board
+  fix did) pans and zooms and asserts the transform changed.
+- **Device check:** pinch feels right and does not zoom the page.
+
+### M4. Installable and fast
+
+#### M4-1. Home-screen install (S) — needs D8
+
+- **Do:** add a web app manifest, icons (including a maskable one) and
+  the Apple touch icon. `display: standalone`. No service worker.
+- **Exit criteria:** Chrome's installability check passes (Lighthouse
+  from the CLI). A plain browser tab is unchanged.
+- **Device check:** add to home screen on iOS and Android; it opens
+  without browser chrome and respects safe areas.
+
+#### M4-2. Phone performance baseline (S, measurement only)
+
+- **Do:** with 4× CPU throttling and a slow-4G profile on the Pixel 7
+  project, measure time from navigation to the first editable block, and
+  the delay from a keystroke to its paint in a page of 500 blocks. Record
+  the numbers in section 6 and propose budgets.
+- **Exit criteria:** numbers recorded, with the script that produced
+  them committed. No optimisation in this ticket; follow-up tickets are
+  written from the results.
+
+### Order and dependencies
+
+```
+M0-1 ─┬─ M1-3, M1-4
+M0-2 ─┼─ M3-3
+M0-3 ─┤
+M0-4 ─┘   (all of M0 before anything else)
+M1-1
+M1-2 ─── M2-1 ─── M2-2
+M2-3, M2-4 (independent)
+M2-5, M2-6 (after M1-2 and M1-4)
+M3-*  (after M1)
+M4-*  (any time after M0)
+```
+
+M0 and M1-1, M1-3, M1-4, M2-3, M2-4 and M4-2 need no decisions and can
+start now.
+
+## 5. Device checklist (owner, on a real phone)
+
+Playwright cannot show a real on-screen keyboard, a notch or a pinch.
+These are checked by hand after the named ticket is deployed.
+
+- [ ] M1-1: nothing under the notch or home indicator, portrait and
+      landscape.
+- [ ] M1-2: typing on the last block of a long page keeps the caret
+      visible; `/` and `[[` menus are fully visible.
+- [ ] M1-3: focusing any input does not zoom the page on iOS.
+- [ ] M2-1: the editing bar sits on the keyboard; indent and outdent feel
+      immediate.
+- [ ] M2-5: create a typed block with one hand.
+- [ ] M3-4: pinch zooms the graph, not the page.
+- [ ] M4-1: home-screen app opens full screen.
+
+## 6. Measurements
+
+Filled in by M0-1 and M4-2.
+
+## Not in this plan
+
+- A native app or a second UI (ADR 0027, ADR 0028).
+- Offline use.
+- Multi-block selection by touch (D4).
+- Block drag-and-drop by touch (D2 recommends buttons first).
+- The desktop design decisions in `docs/UX_AUDIT_2026-10.md` phases 4
+  and 5.
