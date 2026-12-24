@@ -103,7 +103,7 @@ recommendation. Tickets that depend on one say so.
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Decided 2026-12-24: a fixed bottom bar** when no block is being edited, with Today, Search, Notifications and Menu. It is replaced by the editing bar (D1) while typing, as Obsidian does. The top keeps the page title and page actions. It does not float or hide on scroll. This is the second phone-only control in the plan. Reason: the drawer and search are otherwise a reach to the top of the screen. | M3-1 |
 | D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Decided 2026-12-24: native** (`<input type="date">`) on a coarse pointer; desktop keeps the calendar popover. It is built for thumbs and needs no layout work. | M2-5 |
 | D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Decided 2026-12-24: pinned title column with sideways scroll.** Three rules: a shadow at the pinned column's edge whenever columns are hidden to the right; the title column is capped at half the screen width and wraps to two lines; the layout never switches automatically (the list layout is the card view, and the user picks it). | M2-6 |
-| D8 | Make Athens installable to the home screen? | **Yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
+| D8 | Make Athens installable to the home screen? | **Decided 2026-12-24: yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
 | D9 | Is the Pencil design step required for D1's editing bar? | **Yes, a short one**, since it is a new control with no existing design. Skipped steps are how the typed-block screens shipped without a visual review. | M2-1 |
 
 ## 4. Tickets
@@ -431,11 +431,13 @@ Build the checks first so every later ticket is developed against them.
 
 #### M4-1. Home-screen install (S) — needs D8
 
-- **Do:** add a web app manifest, icons (including a maskable one) and
+- **Do:** first confirm from current documentation how Firefox for
+  Android treats an installed web app (whether it opens full screen from
+  the manifest), and say so in the report. Then add a web app manifest, icons (including a maskable one) and
   the Apple touch icon. `display: standalone`. No service worker.
 - **Exit criteria:** Chrome's installability check passes (Lighthouse
   from the CLI). A plain browser tab is unchanged.
-- **Device check:** add to home screen on Android; it opens
+- **Device check:** add to home screen from Firefox for Android; it opens
   without browser chrome and respects safe areas.
 
 #### M4-2. Phone performance baseline (S, measurement only)
