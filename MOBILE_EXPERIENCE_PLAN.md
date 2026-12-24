@@ -445,7 +445,15 @@ Build the checks first so every later ticket is developed against them.
 - **Do:** for every "none" row in `test/mobile/hover-inventory.md`, give
   the action or information a tap path. Default: under `(hover: none)`,
   show the control always, at reduced emphasis.
-- **Exit criteria:** no "none" rows remain. Desktop snapshots unchanged.
+  Also resolve the `unverified` rows (graph node hover, time slider) by
+  testing them on the touch project. Known limits of the check from
+  m0-2, to cover by hand in this ticket: native `title` attributes and
+  CSS `@media` rules are not tracked, and a second hover use in an
+  already-listed file passes unnoticed. Fix the right sidebar button
+  whose tooltip says "Open" while its `aria-label` says "Close".
+- **Exit criteria:** no "none" or "unverified" rows remain, except
+  drag-to-select (D4) and the mouse-only sidebar resize handle, which
+  stay listed with that reason. Desktop snapshots unchanged.
 
 #### M3-4. Graph view by touch (M, do last)
 
