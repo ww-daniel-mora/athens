@@ -98,7 +98,7 @@ recommendation. Tickets that depend on one say so.
 |---|---|---|---|
 | D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
 | D2 | How do you reorder blocks by touch? | **Decided 2026-12-24: keep the existing drag.** The owner confirmed on their phone, in Firefox for Android, that long-press-and-drag on a bullet moves a block. No move buttons and no drag rewrite. | M2-2 |
-| D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
+| D3 | How do you open a block's menu by touch? | **Decided 2026-12-24: tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press: on the bullet it starts a drag (D2), and on text it belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
 | D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Native** (`<input type="date">`) on a coarse pointer. It is built for thumbs and needs no layout work. | M2-5 |
