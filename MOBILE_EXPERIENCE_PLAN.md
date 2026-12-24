@@ -1,6 +1,6 @@
 # Mobile and desktop experience plan
 
-Drafted 2026-12-24. Status: **draft, awaiting the decisions in section 3.**
+Drafted 2026-12-24. Status: **all nine decisions in section 3 made on 2026-12-24; ready to execute.**
 
 Goal: Athens is as good to use on a phone or tablet browser as it is on a
 desktop browser, without the desktop getting worse along the way.
@@ -89,10 +89,10 @@ Checks marked *(new)* are built by the M0 tickets.
 | P12 | **Light and dark both work.** | Existing: `a11y.spec.ts` in both themes on the mobile projects too. |
 | P13 | **Allowlists only shrink.** Known violations are recorded once in M0-1. Later tickets remove entries; none may add one. | Review of the diff. `git diff --stat` on the allowlist files shows deletions only. |
 
-## 3. Decisions needed first
+## 3. Decisions
 
-These are design choices, so they are the project owner's. Each has a
-recommendation. Tickets that depend on one say so.
+All nine were decided by the project owner on 2026-12-24. Tickets that
+depend on one say so.
 
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
@@ -104,7 +104,7 @@ recommendation. Tickets that depend on one say so.
 | D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Decided 2026-12-24: native** (`<input type="date">`) on a coarse pointer; desktop keeps the calendar popover. It is built for thumbs and needs no layout work. | M2-5 |
 | D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Decided 2026-12-24: pinned title column with sideways scroll.** Three rules: a shadow at the pinned column's edge whenever columns are hidden to the right; the title column is capped at half the screen width and wraps to two lines; the layout never switches automatically (the list layout is the card view, and the user picks it). | M2-6 |
 | D8 | Make Athens installable to the home screen? | **Decided 2026-12-24: yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
-| D9 | Is the Pencil design step required for D1's editing bar? | **Yes, a short one**, since it is a new control with no existing design. Skipped steps are how the typed-block screens shipped without a visual review. | M2-1 |
+| D9 | Do the new controls get a visual design step first? | **Decided 2026-12-24: yes, one short Pencil pass covering both the editing bar and the bottom navigation bar**, since they share the bottom edge and swap. The owner reviews the mockups before either is built (ticket M2-0). If Pencil is not signed in, the fallback is Ladle stories. | M2-0 |
 
 ## 4. Tickets
 
@@ -276,13 +276,30 @@ Build the checks first so every later ticket is developed against them.
 
 ### M2. The outliner on touch
 
-#### M2-1. Editing bar (L) — needs D1, D9
+#### M2-0. Design the two bottom bars (S) — D9
+
+- **Goal:** one agreed design for the editing bar (D1) and the bottom
+  navigation bar (D5) before either is built.
+- **Do:**
+  - Follow the `athens-ui-design-loop` skill. Create
+    `designs/mobile-bars/mobile-bars.pen` and export review PNGs beside
+    it. Check `node_modules/.bin/pen status` first; if it is not signed
+    in, build the mockups as Ladle stories instead and say so.
+  - Show both bars in page context at 412×915, light and dark: reading
+    (navigation bar), editing with the keyboard up (editing bar), the
+    swap between them, an unread notification count, and the pressed and
+    disabled states of each button.
+  - Use existing semantic tokens only.
+- **Exit criteria:** the design source and exports are committed, and the
+  owner has approved them. **This ticket ends by stopping for that
+  approval.** M2-1 and M3-1 do not start without it.
+
+#### M2-1. Editing bar (L) — D1, after M2-0
 
 - **Goal:** a block can be indented, outdented, undone and redone by
   touch. First rows of P7.
 - **Do:**
-  - Design it in Pencil per the design-loop skill, and get the design
-    agreed before building.
+  - Build to the design approved in M2-0.
   - Build a controlled TSX component with Ladle stories. Mount it only on
     a coarse pointer while a block is being edited, pinned above
     `--keyboard-inset` (M1-2).
@@ -296,7 +313,7 @@ Build the checks first so every later ticket is developed against them.
     textarea keeps focus and its caret position after each.
   - Desktop e2e: the bar is never in the DOM at a fine pointer.
   - Rows added to `test/mobile/action-parity.md`.
-- **Depends on:** M1-2.
+- **Depends on:** M1-2, M2-0.
 - **Device check:** the bar sits flush on the keyboard in Firefox for Android, and survives hiding and showing the keyboard.
 
 #### M2-2. Keep block drag working by touch (S)
@@ -366,12 +383,11 @@ Build the checks first so every later ticket is developed against them.
 
 ### M3. Surfaces
 
-#### M3-1. Bottom navigation bar (L) — decided in D5, needs D9
+#### M3-1. Bottom navigation bar (L) — decided in D5, after M2-0
 
 - **Goal:** on a phone, the main destinations are within thumb reach.
 - **Do:**
-  - Design it in Pencil together with the editing bar (M2-1), since the
-    two share the bottom edge, and get the design agreed before building.
+  - Build to the design approved in M2-0.
   - Build a controlled TSX component with Ladle stories: Today, Search,
     Notifications (with its unread count) and Menu (opens the left
     drawer). Each item is at least 44px and has a text label.
@@ -458,7 +474,8 @@ M0-2 ─┼─ M3-3
 M0-3 ─┤
 M0-4 ─┘   (all of M0 before anything else)
 M1-1
-M1-2 ─── M2-1
+M2-0 (owner approval) ─┐
+M1-2 ──────────────────┴─ M2-1
 M1-4 ─── M2-2
 M2-3, M2-4 (independent)
 M2-5, M2-6 (after M1-2 and M1-4)
@@ -467,8 +484,8 @@ M3-2, M3-3, M3-4 (after M1)
 M4-*  (any time after M0)
 ```
 
-M0 and M1-1, M1-3, M1-4, M2-3, M2-4 and M4-2 need no decisions and can
-start now.
+Every decision is made. The only ticket that waits on the owner is M2-0's
+approval of the mockups, which gates M2-1 and M3-1.
 
 ## 5. Device checklist (owner, on a real phone)
 
