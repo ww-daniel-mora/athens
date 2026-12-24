@@ -49,7 +49,7 @@ measured facts before anything is fixed.
 | Gap | Evidence | Why it matters on a phone |
 |---|---|---|
 | No on-screen way to indent or outdent a block | Indent is bound to Tab only (`views/blocks/textarea_keydown.cljs`) | A phone has no Tab key, so an outliner cannot be outlined |
-| Block reordering by touch is unverified | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`). Long-press on the bullet also fires the block menu | Android Chrome can start an HTML5 drag from a long-press; whether Firefox for Android does is not confirmed. Nobody has checked either here, or that the menu does not get in the way |
+| Block reordering by touch has no test | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`). Long-press on the bullet also fires the block menu | Android Chrome can start an HTML5 drag from a long-press; whether Firefox for Android does is not confirmed. Nobody has checked either here, or that the menu does not get in the way |
 | Nothing reacts to the on-screen keyboard | No use of `visualViewport` anywhere | The keyboard can cover the block being typed in, and menus can open under it |
 | No safe-area handling | No `safe-area-inset`, no `viewport-fit=cover` | Content can sit under the notch or the home indicator |
 | No `enterkeyhint`; `inputmode` in two files only | grep | The keyboard's action key is unlabelled, and number fields get a letter keyboard |
@@ -96,8 +96,8 @@ recommendation. Tickets that depend on one say so.
 
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
-| D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
-| D2 | How do you reorder blocks by touch? | **Open.** First check in Firefox on a real Android phone whether long-press-and-drag on a bullet already works. If it does, keep it and make move up/down buttons optional. If it does not, add **move up and move down to the editing bar**; rewriting block drag on dnd-kit is much larger and can follow. | M2-2 |
+| D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
+| D2 | How do you reorder blocks by touch? | **Decided 2026-12-24: keep the existing drag.** The owner confirmed on their phone, in Firefox for Android, that long-press-and-drag on a bullet moves a block. No move buttons and no drag rewrite. | M2-2 |
 | D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
@@ -299,14 +299,21 @@ Build the checks first so every later ticket is developed against them.
 - **Depends on:** M1-2.
 - **Device check:** the bar sits flush on the keyboard in Firefox for Android, and survives hiding and showing the keyboard.
 
-#### M2-2. Move a block by touch (M) — needs D2
+#### M2-2. Keep block drag working by touch (S)
 
-- **Do:** add move up and move down to the editing bar, built on the
-  existing `:block/move` event. Moving past the first or last sibling
-  does nothing.
-- **Exit criteria:** mobile e2e moves a block down two places and back,
-  asserting order; focus stays in the moved block. Parity row added.
-- **Depends on:** M2-1.
+- **Goal:** the long-press drag that already works on Android (D2) stays
+  working and is easy to hit.
+- **Do:** make sure M1-4's larger bullet hit area does not break drag
+  start. Check the drop indicator is visible under a finger. Add the
+  "move a block" row to `test/mobile/action-parity.md`, marked as a
+  device check if a touch-driven HTML5 drag cannot be produced in
+  Playwright; try real CDP touch events first, as the board fix did.
+- **Exit criteria:** desktop drag e2e still passes. Either a mobile e2e
+  drags a block by touch, or the report says why that is not possible and
+  the device check stands in.
+- **Depends on:** M1-4.
+- **Device check:** drag a block above another, and into another as a
+  child, in Firefox for Android.
 
 #### M2-3. Block menu by touch (S) — needs D3
 
@@ -420,7 +427,8 @@ M0-2 ─┼─ M3-3
 M0-3 ─┤
 M0-4 ─┘   (all of M0 before anything else)
 M1-1
-M1-2 ─── M2-1 ─── M2-2
+M1-2 ─── M2-1
+M1-4 ─── M2-2
 M2-3, M2-4 (independent)
 M2-5, M2-6 (after M1-2 and M1-4)
 M3-*  (after M1)
@@ -443,6 +451,7 @@ These are checked by hand after the named ticket is deployed.
       expected.
 - [ ] M2-1: the editing bar sits on the keyboard; indent and outdent feel
       immediate.
+- [ ] M2-2: drag a block above another, and into another as a child.
 - [ ] M2-5: create a typed block with one hand.
 - [ ] M3-4: pinch zooms the graph, not the page.
 - [ ] M4-1: home-screen app opens full screen.
@@ -457,6 +466,5 @@ Filled in by M0-1 and M4-2.
 - A native app or a second UI (ADR 0027, ADR 0028).
 - Offline use.
 - Multi-block selection by touch (D4).
-- Block drag-and-drop by touch (D2 recommends buttons first).
 - The desktop design decisions in `docs/UX_AUDIT_2026-10.md` phases 4
   and 5.
