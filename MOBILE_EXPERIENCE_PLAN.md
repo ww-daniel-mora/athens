@@ -332,7 +332,7 @@ Build the checks first so every later ticket is developed against them.
 - **Device check:** drag a block above another, and into another as a
   child, in Firefox for Android.
 
-#### M2-3. Block menu by touch (S) — needs D3
+#### M2-3. Block menu by touch (S) — D3
 
 - **Do:** confirm tapping the bullet opens the block menu on the Android
   projects and that every item fits the screen and is 44px tall.
@@ -357,7 +357,7 @@ Build the checks first so every later ticket is developed against them.
   - The property test in `types.spec.ts` that sets its property through a
     graph event goes back to typing it.
 
-#### M2-5. Typed blocks on a phone (M) — needs D6
+#### M2-5. Typed blocks on a phone (M) — D6
 
 - **Do:** the slot rail wraps under the title and never scrolls sideways.
   Each kind's editor is usable by thumb: choice, person and page pickers
@@ -368,7 +368,7 @@ Build the checks first so every later ticket is developed against them.
   of each kind without any synthesized Tab key. Desktop types suite
   unchanged and passing.
 
-#### M2-6. Query block on a phone (M) — needs D7
+#### M2-6. Query block on a phone (M) — D7
 
 - **Do:** the config sentence stacks one field per line below `md`. Table
   follows D7, including its three rules. Board columns scroll sideways with scroll snapping. List
@@ -445,7 +445,7 @@ Build the checks first so every later ticket is developed against them.
 
 ### M4. Installable and fast
 
-#### M4-1. Home-screen install (S) — needs D8
+#### M4-1. Home-screen install (S) — D8
 
 - **Do:** first confirm from current documentation how Firefox for
   Android treats an installed web app (whether it opens full screen from
