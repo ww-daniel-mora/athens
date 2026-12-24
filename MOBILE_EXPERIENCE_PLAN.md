@@ -102,7 +102,7 @@ recommendation. Tickets that depend on one say so.
 | D4 | Multi-block selection on touch? | **Decided 2026-12-24: not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Decided 2026-12-24: a fixed bottom bar** when no block is being edited, with Today, Search, Notifications and Menu. It is replaced by the editing bar (D1) while typing, as Obsidian does. The top keeps the page title and page actions. It does not float or hide on scroll. This is the second phone-only control in the plan. Reason: the drawer and search are otherwise a reach to the top of the screen. | M3-1 |
 | D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Decided 2026-12-24: native** (`<input type="date">`) on a coarse pointer; desktop keeps the calendar popover. It is built for thumbs and needs no layout work. | M2-5 |
-| D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Pinned title column with sideways scroll.** It keeps the same component. | M2-6 |
+| D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Decided 2026-12-24: pinned title column with sideways scroll.** Three rules: a shadow at the pinned column's edge whenever columns are hidden to the right; the title column is capped at half the screen width and wraps to two lines; the layout never switches automatically (the list layout is the card view, and the user picks it). | M2-6 |
 | D8 | Make Athens installable to the home screen? | **Yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
 | D9 | Is the Pencil design step required for D1's editing bar? | **Yes, a short one**, since it is a new control with no existing design. Skipped steps are how the typed-block screens shipped without a visual review. | M2-1 |
 
@@ -354,12 +354,15 @@ Build the checks first so every later ticket is developed against them.
 #### M2-6. Query block on a phone (M) — needs D7
 
 - **Do:** the config sentence stacks one field per line below `md`. Table
-  follows D7. Board columns scroll sideways with scroll snapping. List
+  follows D7, including its three rules. Board columns scroll sideways with scroll snapping. List
   layout needs no change beyond target sizes. Pinned queries in the left
   drawer: rows are 44px and tapping one closes the drawer and navigates.
 - **Exit criteria:** mobile e2e builds a query with one condition, views
   it in all three layouts, pins it, and opens a result from the drawer.
-  P4 holds on each layout.
+  P4 holds on each layout. In the table at 390px with four property
+  columns: the title stays in view while scrolling sideways, at least one
+  property column is visible before scrolling, and the edge shadow shows
+  only while columns are hidden.
 
 ### M3. Surfaces
 
