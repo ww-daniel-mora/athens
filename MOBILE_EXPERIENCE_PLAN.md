@@ -10,10 +10,16 @@ which predates ADR-0008 and still describes the deleted Task and Board
 code. It keeps both rules from `doc/adr/0028-mobile-responsive-web.md`:
 one responsive web client, no native app, no second UI.
 
-**Scope, decided 2026-12-24: mobile means Android Chrome.** Safari on
-iPhone and iPad is not supported. Nothing in this plan is built, tested or
-device-checked for it, and no ticket may spend time on a Safari-only
-failure. The mobile test run moves to Android profiles only (M0-4).
+**Scope, decided 2026-12-24: mobile means Android, in Firefox and
+Chrome.** Firefox for Android is the owner's own browser, so it is the one
+the device checks in section 5 are done in. Safari on iPhone and iPad is
+not supported: nothing here is built, tested or device-checked for it, and
+no ticket may spend time on a Safari-only failure.
+
+Playwright cannot emulate a mobile Firefox (its Firefox build rejects
+`isMobile`). So the automated mobile run uses Android Chrome profiles plus
+a desktop Firefox project at phone size with touch enabled (M0-4), and
+anything that only a real Firefox for Android can show is a device check.
 
 It has four parts:
 
@@ -43,7 +49,7 @@ measured facts before anything is fixed.
 | Gap | Evidence | Why it matters on a phone |
 |---|---|---|
 | No on-screen way to indent or outdent a block | Indent is bound to Tab only (`views/blocks/textarea_keydown.cljs`) | A phone has no Tab key, so an outliner cannot be outlined |
-| Block reordering by touch is unverified | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`). Long-press on the bullet also fires the block menu | Android Chrome can start an HTML5 drag from a long-press, but nobody has checked that it works here or that the menu does not get in the way |
+| Block reordering by touch is unverified | The bullet uses HTML5 `draggable` (`views/blocks/core.cljs:562`). Long-press on the bullet also fires the block menu | Android Chrome can start an HTML5 drag from a long-press; whether Firefox for Android does is not confirmed. Nobody has checked either here, or that the menu does not get in the way |
 | Nothing reacts to the on-screen keyboard | No use of `visualViewport` anywhere | The keyboard can cover the block being typed in, and menus can open under it |
 | No safe-area handling | No `safe-area-inset`, no `viewport-fit=cover` | Content can sit under the notch or the home indicator |
 | No `enterkeyhint`; `inputmode` in two files only | grep | The keyboard's action key is unlabelled, and number fields get a letter keyboard |
@@ -91,7 +97,7 @@ recommendation. Tickets that depend on one say so.
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, move up, move down, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
-| D2 | How do you reorder blocks by touch? | **Open.** First check on a real Android phone whether long-press-and-drag on a bullet already works. If it does, keep it and make move up/down buttons optional. If it does not, add **move up and move down to the editing bar**; rewriting block drag on dnd-kit is much larger and can follow. | M2-2 |
+| D2 | How do you reorder blocks by touch? | **Open.** First check in Firefox on a real Android phone whether long-press-and-drag on a bullet already works. If it does, keep it and make move up/down buttons optional. If it does not, add **move up and move down to the editing bar**; rewriting block drag on dnd-kit is much larger and can follow. | M2-2 |
 | D3 | How do you open a block's menu by touch? | **Tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press, because long-press on text belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
 | D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
@@ -186,9 +192,13 @@ Build the checks first so every later ticket is developed against them.
   otherwise add a ticket to this file), or a genuine emulation limit
   (assert the touch path instead of a synthesized key). First change
   `playwright.mobile.config.ts` to Android only: keep `mobile-chrome`
-  (Pixel 7), remove `mobile-safari` and `tablet-safari`, and add an
+  (Pixel 7), remove `mobile-safari` and `tablet-safari`, add an
   Android tablet profile (for example `Galaxy Tab S4`) so the
-  wide-but-touch case stays covered. Then start with the known failures:
+  wide-but-touch case stays covered, and add a `firefox-touch` project
+  (Firefox, 412×915, `hasTouch: true`, no `isMobile`). Confirm in that
+  project that `(pointer: coarse)` matches; if it does not, say so in the
+  report, because the touch-only code paths would then go untested in
+  Firefox. Then start with the known failures:
   `left-sidebar.spec.ts`, `shortcut-dnd.spec.ts`, and `undo-input.spec.ts`
   leaving a fixed-title page behind for its retries.
 - **Exit criteria:**
@@ -287,7 +297,7 @@ Build the checks first so every later ticket is developed against them.
   - Desktop e2e: the bar is never in the DOM at a fine pointer.
   - Rows added to `test/mobile/action-parity.md`.
 - **Depends on:** M1-2.
-- **Device check:** the bar sits flush on the keyboard in Android Chrome, and survives hiding and showing the keyboard.
+- **Device check:** the bar sits flush on the keyboard in Firefox for Android, and survives hiding and showing the keyboard.
 
 #### M2-2. Move a block by touch (M) — needs D2
 
