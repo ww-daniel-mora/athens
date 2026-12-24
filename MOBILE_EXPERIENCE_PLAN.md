@@ -96,11 +96,11 @@ recommendation. Tickets that depend on one say so.
 
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
-| D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, undo, redo, `[[`, `/`, hide keyboard. This is the one touch-only control in the plan. Reason: there is no Tab key. | M2-1, M2-2 |
+| D1 | How do you indent, outdent and move a block on a phone? | **Decided 2026-12-24: yes.** An **editing bar docked above the keyboard**, shown only on a coarse pointer while a block is being edited. Buttons: outdent, indent, undo, redo, `[[`, `/`, hide keyboard. Reason: there is no Tab key. | M2-1, M2-2 |
 | D2 | How do you reorder blocks by touch? | **Decided 2026-12-24: keep the existing drag.** The owner confirmed on their phone, in Firefox for Android, that long-press-and-drag on a bullet moves a block. No move buttons and no drag rewrite. | M2-2 |
 | D3 | How do you open a block's menu by touch? | **Decided 2026-12-24: tap the bullet**, which already works. Make the bullet's tap area 44px. No long-press: on the bullet it starts a drag (D2), and on text it belongs to the system's text selection. | M2-3 |
 | D4 | Multi-block selection on touch? | **Decided 2026-12-24: not in this plan.** Shift-click and drag-select have no touch equivalent that does not fight scrolling. Revisit after the editing bar ships. | none |
-| D5 | Top toolbar or a bottom navigation bar on phones? | **Keep the top toolbar.** It is the same component as desktop (P3). | M3-1 |
+| D5 | Top toolbar or a bottom navigation bar on phones? | **Decided 2026-12-24: a fixed bottom bar** when no block is being edited, with Today, Search, Notifications and Menu. It is replaced by the editing bar (D1) while typing, as Obsidian does. The top keeps the page title and page actions. It does not float or hide on scroll. This is the second phone-only control in the plan. Reason: the drawer and search are otherwise a reach to the top of the screen. | M3-1 |
 | D6 | Date picker on a coarse pointer: the current calendar popover or the system's native date picker? | **Native** (`<input type="date">`) on a coarse pointer. It is built for thumbs and needs no layout work. | M2-5 |
 | D7 | Query table at phone width: sideways scroll with the title column pinned, or one card per row? | **Pinned title column with sideways scroll.** It keeps the same component. | M2-6 |
 | D8 | Make Athens installable to the home screen? | **Yes, manifest only.** No offline mode: the client always needs its server. | M4-1 |
@@ -363,14 +363,40 @@ Build the checks first so every later ticket is developed against them.
 
 ### M3. Surfaces
 
-#### M3-1. Navigation shell (M) — needs D5
+#### M3-1. Bottom navigation bar (L) — decided in D5, needs D9
 
-- **Do:** at phone width, every toolbar control is reachable, with an
-  overflow menu instead of squeezing. Search opens full screen below `md`
-  with `enterkeyhint="search"`. Browser back closes an open drawer or
-  full-screen dialog before leaving the page.
-- **Exit criteria:** mobile e2e reaches every toolbar action, searches
-  and opens a result, and uses back to close a drawer.
+- **Goal:** on a phone, the main destinations are within thumb reach.
+- **Do:**
+  - Design it in Pencil together with the editing bar (M2-1), since the
+    two share the bottom edge, and get the design agreed before building.
+  - Build a controlled TSX component with Ladle stories: Today, Search,
+    Notifications (with its unread count) and Menu (opens the left
+    drawer). Each item is at least 44px and has a text label.
+  - Show it below `md` only. This is a layout decision, so it is gated on
+    viewport width (P2), not on pointer type.
+  - It is fixed: it never floats and never hides on scroll. It is
+    replaced by the editing bar while a block is being edited, and comes
+    back when editing ends.
+  - Pad it with the bottom safe-area inset (M1-1), and pad page content
+    so the last block is not hidden behind it.
+  - Remove from the top toolbar, below `md`, whatever the bar now covers.
+    The top keeps the page title and page actions; anything left over
+    goes in an overflow menu instead of being squeezed.
+  - Search opens full screen below `md` with `enterkeyhint="search"`.
+  - Browser back closes an open drawer or full-screen dialog before
+    leaving the page.
+- **Exit criteria:**
+  - Mobile e2e: each bar item does its job; focusing a block swaps the
+    bar for the editing bar, and leaving the block swaps it back; back
+    closes a drawer.
+  - At `md` and wider the bar is never in the DOM, and desktop snapshots
+    are unchanged.
+  - P4 and P5 hold with the bar present. Parity rows added for search
+    and menu.
+- **Depends on:** M1-1, M2-1.
+- **Device check:** in Firefox for Android with the address bar at the
+  bottom, the two bars stack without overlapping; in the installed
+  home-screen app (M4-1) the bar sits on the bottom edge.
 
 #### M3-2. Dialogs, popovers and composers (M)
 
@@ -431,7 +457,8 @@ M1-2 ─── M2-1
 M1-4 ─── M2-2
 M2-3, M2-4 (independent)
 M2-5, M2-6 (after M1-2 and M1-4)
-M3-*  (after M1)
+M3-1  (after M1-1 and M2-1)
+M3-2, M3-3, M3-4 (after M1)
 M4-*  (any time after M0)
 ```
 
@@ -453,6 +480,8 @@ These are checked by hand after the named ticket is deployed.
       immediate.
 - [ ] M2-2: drag a block above another, and into another as a child.
 - [ ] M2-5: create a typed block with one hand.
+- [ ] M3-1: the bottom bar and Firefox's own bottom address bar do not
+      overlap; the bar swaps cleanly with the editing bar.
 - [ ] M3-4: pinch zooms the graph, not the page.
 - [ ] M4-1: home-screen app opens full screen.
 
