@@ -187,6 +187,20 @@ Build the checks first so every later ticket is developed against them.
   at 1440×900 and 390×844, in light and dark.
 - **Exit criteria:** `npm run client:visual` passes twice in a row with
   the committed snapshots.
+- **Done (m0-3, `70de341f`).** What was built differs from the text above:
+  - The new surfaces live in `test/visual/surfaces.spec.ts` with their own
+    backend (port 3002) and fixed fixtures. Projects are `desktop`
+    (1440×900) and `phone` (Pixel 7 at 412×915). 56 images, 2.4 MB.
+  - New surfaces allow zero differing pixels. The 8 older images in
+    `visual.spec.ts` still allow 2%, and a page-title line-height change
+    passed them unnoticed during grading; M0-5 tightens or retires them.
+  - Hidden from every shot: presence avatars and colours, the version
+    link, and the graph canvas. All Pages masks its date columns.
+  - Images were made on one machine. A Chromium upgrade may need them
+    regenerated; review the diffs when that happens.
+  - Several phone images record layouts that are broken today (right
+    drawer, query config and table). The tickets that fix them must
+    regenerate those images and say so in their report.
 
 #### M0-4. Green mobile baseline (M)
 
@@ -211,7 +225,14 @@ Build the checks first so every later ticket is developed against them.
   things M0-1 saw on `mobile-chrome`: failures in `a11y` (3), `comments`
   (2) and `left-sidebar` (1); and a typed block's title being lost once
   when typed straight after its slash command (`createTypedBlock`), which
-  may be an app race rather than a test problem.
+  may be an app race rather than a test problem. Three more seen in m0-3,
+  to reproduce and either fix or ticket: on a phone, "Show right sidebar"
+  sometimes opens an empty drawer although the sidebar has an item; the
+  first boot of an empty backend creates today's note with one or two
+  empty blocks; and the search dialog's backdrop once stayed up after
+  closing and swallowed clicks. The mobile e2e server still uses the
+  shared `/srv/athens` SecureStore and DataScript directory; give it an
+  empty one per run, as `playwright.visual.config.ts` now does.
 - **Exit criteria:**
   - The full mobile suite passes twice in a row.
   - No test is skipped without a comment naming a ticket in this file.
@@ -226,6 +247,12 @@ Build the checks first so every later ticket is developed against them.
 - **Exit criteria:** no doc describes Task or Board code as current
   (`grep -rn "types/tasks\|types/board" *.md doc docs .claude` returns
   only history sections).
+- **Also (from m0-3):** `test/visual/visual.spec.ts` duplicates surfaces
+  now covered by `surfaces.spec.ts` and compares at a 2% tolerance. Delete
+  the tests whose surface the new spec covers, move what remains (welcome
+  page, graph control panel) to zero differing pixels, and replace its
+  `waitForTimeout` calls with waits on state. `npm run client:visual`
+  must pass three times in a row afterwards.
 
 ### M1. Foundations
 
@@ -383,6 +410,10 @@ Build the checks first so every later ticket is developed against them.
 
 #### M2-6. Query block on a phone (M) — D7
 
+- **Seen in m0-3 at 412px:** the `athens/query/*` property rows under the
+  query are clipped at the right edge, the table's third column and the
+  board's second column start off-screen, and the table has no hint that
+  more columns exist.
 - **Do:** the config sentence stacks one field per line below `md`. Table
   follows D7, including its three rules. Board columns scroll sideways with scroll snapping. List
   layout needs no change beyond target sizes. Pinned queries in the left
@@ -436,6 +467,11 @@ Build the checks first so every later ticket is developed against them.
   sheet, following `SettingsShell.tsx`'s pattern: help, confirmation, the
   "Make a type" prompt, emoji picker, notifications, comment threads. The
   comment composer stays above the keyboard (M1-2).
+  The right sidebar drawer is first: at 412px it is about a third of the
+  screen wide, so a page title wraps one letter per line and block text
+  has no width (see `right-sidebar-*-phone` in the visual snapshots).
+  Below `md` it takes the full width. The search dialog must not show its
+  "shift + enter" hint on a coarse pointer.
 - **Exit criteria:** one mobile e2e per surface opens it, completes its
   main action and closes it. P4 and P5 hold with each open (add them to
   the invariants route list).
