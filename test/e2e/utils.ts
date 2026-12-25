@@ -157,6 +157,10 @@ export const waitForBoot = async (page: Page) => {
     // This marker is set only after the remote DB dump, reset, initial sync,
     // router initialization, and the rest of the boot async-flow complete.
     await page.waitForSelector('[data-athens-ready="true"]');
+    // Saved on the user's page, and every spec signs in as the same user: a
+    // test that failed with the sidebar open must not decide how this one starts.
+    await page.evaluate(() => window.__ATHENS_BEHAVIOR__?.resetRightSidebar?.());
+    await waitForRemoteIdle(page);
 }
 
 // Every instance feature, so a spec states the whole world it wants

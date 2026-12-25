@@ -66,24 +66,6 @@ export const RightSidebar = (props: RightSidebarProps) => {
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
-        <>
-          {isNarrowViewport && (
-            <Box
-              as={motion.div}
-              key="right sidebar backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              position="fixed"
-              inset={0}
-              bg="blackAlpha.500"
-              // Above MainContent (also zIndex 1, and later in the DOM), or taps
-              // on the dimmed page reach the page instead of closing the drawer.
-              // The drawer itself is zIndex 2 too and follows, so it stays on top.
-              zIndex={2}
-              onClick={() => setMobileRightDrawerOpen(false)}
-            />
-          )}
           <Box
           as={motion.div}
           {...layoutAnimation}
@@ -110,7 +92,11 @@ export const RightSidebar = (props: RightSidebarProps) => {
           <Box
             className="right-sidebar-content"
             pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
-            width={unsavedRightSidebarWidth + "vw"}
+            // The saved width is a share of a desktop window. On a phone that is
+            // too narrow to read, so the drawer covers the page.
+            width={isNarrowViewport
+              ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
+              : unsavedRightSidebarWidth + "vw"}
             overflowX="hidden"
             overflowY="auto"
             height="100%"
@@ -124,10 +110,18 @@ export const RightSidebar = (props: RightSidebarProps) => {
               height="20px"
               top={0}
             />
+            {isNarrowViewport && (
+              <Flex justifyContent="flex-end" px={4}>
+                <IconButton
+                  aria-label="Close right sidebar"
+                  variant="ghost"
+                  onClick={() => setMobileRightDrawerOpen(false)}
+                ><XmarkIcon /></IconButton>
+              </Flex>
+            )}
             {children}
           </Box>
           </Box>
-        </>
       )}
     </AnimatePresence>
   );

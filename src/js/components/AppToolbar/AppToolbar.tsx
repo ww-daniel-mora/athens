@@ -170,6 +170,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const onPressRightSidebarToggle = isNarrowViewport
     ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
     : handlePressRightSidebarToggle;
+  const isRightSidebarShown = isNarrowViewport ? mobileRightDrawerOpen : isRightSidebarOpen;
   const isLeftSidebarDocked = isLeftSidebarOpen && !isNarrowViewport;
   const commentsToggleToastRef = React.useRef(null);
   const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
@@ -211,7 +212,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       icon: <HelpIcon />
     },
     {
-      label: 'Show right sidebar',
+      label: isRightSidebarShown ? 'Hide right sidebar' : 'Show right sidebar',
       onClick: onPressRightSidebarToggle,
       icon: <RightSidebarIcon />
     }
