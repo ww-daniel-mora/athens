@@ -1,0 +1,5 @@
+metrics:
+  enabled: true
+opentelemetry:
+  enabled: true
+  endpoint: http://collector.invalid:4318
