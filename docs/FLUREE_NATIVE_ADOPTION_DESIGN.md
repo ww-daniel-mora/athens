@@ -20,7 +20,29 @@ and its change subscriptions, search and MCP server are only in the 12.1 release
 Because the log is the record, changing this second choice later means writing a new projector,
 not migrating data.
 
-Still open: private pages (section 13, item 3), needed before stage 2.
+### Private pages: later, but designed for now
+
+The owner wants to be able to add private pages later (section 13, item 3). The feature stays in
+stage 6. Stage 2 must not make it impossible, so the new sync protocol is built to these rules
+while every member can still see everything:
+
+1. **One access question, asked in one place.** Every path that sends graph content to a person
+   (snapshot, live stream, resume, search, queries, history, presence, export, MCP) asks the same
+   server function whether that account can see that page. Until stage 6 it answers yes.
+2. **Every logged op names the pages it touches,** worked out by the server when it validates the
+   op. Without this the stream cannot be filtered, and old ops could not be classified later.
+3. **A missing sequence number is not an error.** A filtered client will see gaps. The server
+   sends "you are current up to `seq` N", and the client resumes from that. This replaces
+   section 7's rule that a gap means the client asks for a resume.
+4. **Snapshots are per account and can be loaded by page.** No client code may assume it holds the
+   whole graph; a link to a page it does not have renders as unavailable.
+5. **The local copy on a device belongs to one account** and is removed on sign-out or when access
+   is withdrawn.
+
+Who can see a page is stored in the SecureStore, never in the graph, the log or Fluree.
+
+Two limits no design removes: content already sent to someone before a page became private has
+been seen, and a public block that says `[[Secret plan]]` shows that title to everyone.
 
 ## 1. Recommendation
 
