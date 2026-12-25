@@ -82,6 +82,10 @@
     (t/is (nil? (dates/uid-to-date "bork"))))
   (t/testing "is nil for a title, which is not a uid"
     (t/is (nil? (dates/uid-to-date "October 22, 2021"))))
+  (t/testing "is nil when text follows the year"
+    (t/is (nil? (dates/uid-to-date "10-22-2021-extra"))))
+  (t/testing "is nil for a year too large to write back"
+    (t/is (nil? (dates/uid-to-date "10-22-+999999999"))))
   (t/testing "is nil when there is no uid"
     (t/is (nil? (dates/uid-to-date nil)))))
 
@@ -94,7 +98,14 @@
   (t/testing "is nil when the title is not a daily note's"
     (t/is (nil? (dates/title-to-date "bork"))))
   (t/testing "is nil for a uid, which is not a title"
-    (t/is (nil? (dates/title-to-date "10-22-2021")))))
+    (t/is (nil? (dates/title-to-date "10-22-2021"))))
+  (t/testing "is nil for a day that does not exist"
+    (t/is (nil? (dates/title-to-date "February 30, 2021")))
+    (t/is (nil? (dates/title-to-date "February 29, 2021"))))
+  (t/testing "is the 29th of February in a leap year"
+    (t/is (= "2020-02-29" (str (dates/title-to-date "February 29, 2020")))))
+  (t/testing "is nil for a year too large to write back"
+    (t/is (nil? (dates/title-to-date "October 22, +999999999")))))
 
 
 (t/deftest is-daily-note
@@ -103,6 +114,7 @@
     (t/is (dates/is-daily-note "10-22-2021")))
   (t/testing "is false for anything else"
     (t/is (not (dates/is-daily-note "1-1-2021")))
-    (t/is (not (dates/is-daily-note "bork bork"))))
+    (t/is (not (dates/is-daily-note "bork bork")))
+    (t/is (not (dates/is-daily-note "10-22-2021-extra"))))
   (t/testing "is false when there is no uid"
     (t/is (false? (dates/is-daily-note nil)))))

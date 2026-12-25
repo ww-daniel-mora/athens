@@ -72,26 +72,39 @@
     (t/format short-format date)))
 
 
+(defn- written-back
+  "The date that `read` makes of `text`, when writing that date out with
+  `fmt` gives `text` back. Otherwise nil: `read` accepts more text than a day
+  has, and rolls an impossible day onto a real one. Years are the four digits
+  a day is written with, 0 to 9999; a longer year is not written the same on
+  every platform."
+  [text read fmt]
+  (try
+    (let [date (read text)]
+      (when (and date
+                 (<= 0 (t/int (t/year date)) 9999)
+                 (= text (t/format fmt date)))
+        date))
+    (catch #?(:cljs :default
+              :clj Exception) _ nil)))
+
+
 (defn uid-to-date
   "The date a daily note's uid stands for, like \"10-22-2021\" for October 22,
   2021. Nil when the uid is not a daily note's."
   [uid]
-  (try
-    (let [[m d y] (string/split uid #"-")
-          rejoin  (string/join "-" [y m d])]
-      (t/date rejoin))
-    (catch #?(:cljs :default
-              :clj Exception) _ nil)))
+  (written-back uid
+                (fn [uid]
+                  (let [[m d y] (string/split uid #"-")]
+                    (t/date (string/join "-" [y m d]))))
+                us-format))
 
 
 (defn title-to-date
   "The date a daily note's title stands for, like \"October 22, 2021\". Nil
   when the title is not a daily note's."
   [title]
-  (try
-    (local-date/parse title title-format)
-    (catch #?(:cljs :default
-              :clj Exception) _ nil)))
+  (written-back title #(local-date/parse % title-format) title-format))
 
 
 (defn is-daily-note
