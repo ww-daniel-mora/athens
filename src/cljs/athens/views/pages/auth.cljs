@@ -12,7 +12,7 @@
   invite-completion re-dispatches :boot (see :auth/authenticated!),
   which reactively swaps this back out for the normal app - no reload."
   (:require
-    ["@chakra-ui/react" :refer [Box Button Container Field
+    ["@chakra-ui/react" :refer [Button Container Field
                                 Heading Input Stack Text]]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r]))
@@ -46,38 +46,58 @@
   (let [error (subscribe [:auth/error])]
     (fn []
       (when @error
-        [:> Text {:color "text.error"} @error]))))
+        [:> Text {:color "error"} @error]))))
 
 
-(defn- input
-  "Enter does not submit these forms, so a phone keyboard's action key
-  only says it is done."
-  [props]
-  [:> Input (assoc props :enterKeyHint "done")])
+(defn- form
+  "Submits with Enter as well as with its button."
+  [on-submit button-label & children]
+  [:form {:on-submit (fn [e]
+                       (.preventDefault e)
+                       (on-submit))}
+   (into [:> Stack {:gap 4}]
+         (concat children
+                 [[error-message]
+                  [:> Button {:type "submit" :colorPalette "blue"} button-label]]))])
+
+
+(defn- field
+  "value is an atom. props go to the input."
+  [label value props & help]
+  [:> (.-Root Field)
+   [:> (.-Label Field) label]
+   (into [:<>] help)
+   [:> Input (merge {:value        @value
+                     :on-change    #(reset! value (.. % -target -value))
+                     :enterKeyHint "go"}
+                    props)]])
+
+
+(def ^:private email-props
+  {:type "email" :name "email" :autoComplete "username"})
+
+
+(def ^:private new-password-props
+  {:type "password" :name "password" :autoComplete "new-password"})
+
+
+(defn- oidc-link
+  [href]
+  (when @(subscribe [:auth/oidc-enabled?])
+    [:> Button {:as "a" :href href :variant "outline"}
+     "Continue with OIDC"]))
 
 
 (defn- login-form
   []
   (let [email    (r/atom "")
-        password (r/atom "")
-        oidc?    (subscribe [:auth/oidc-enabled?])]
+        password (r/atom "")]
     (fn []
-      [:> (.-Root Field)
-       [:> (.-Label Field) "Email"]
-       [input {:type      "email"
-               :value     @email
-               :on-change #(reset! email (.. % -target -value))}]
-       [:> (.-Label Field) {:mt 4} "Password"]
-       [input {:type      "password"
-               :value     @password
-               :on-change #(reset! password (.. % -target -value))}]
-       [error-message]
-       [:> Button {:mt 4 :colorPalette "blue"
-                   :on-click #(dispatch [:auth/login! @email @password])}
-        "Log in"]
-       (when @oidc?
-         [:> Button {:as "a" :href "/oidc/login" :mt 2 :variant "outline"}
-          "Continue with OIDC"])])))
+      [:<>
+       [form #(dispatch [:auth/login! @email @password]) "Log in"
+        [field "Email" email email-props]
+        [field "Password" password {:type "password" :name "password" :autoComplete "current-password"}]]
+       [oidc-link "/oidc/login"]])))
 
 
 (defn- bootstrap-form
@@ -88,23 +108,15 @@
         bootstrap-token (r/atom "")]
     (fn []
       [:<>
-       [:> Text {:color "text.secondary"}
+       [:> Text {:color "foreground.secondary"}
         "No account exists on this instance yet. The first account you create becomes an admin."]
-       [:> (.-Root Field)
-        [:> (.-Label Field) "Name"]
-        [input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
-        [:> (.-Label Field) {:mt 4} "Email"]
-        [input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
-        [:> (.-Label Field) {:mt 4} "Password"]
-        [input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
-        [:> (.-Label Field) {:mt 4} "Bootstrap token"]
-        [:> Text {:fontSize "sm" :color "text.secondary"}
-         "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]
-        [input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
-        [error-message]
-        [:> Button {:mt 4 :colorPalette "blue"
-                    :on-click #(dispatch [:auth/bootstrap! @email @password @display-name @bootstrap-token])}
-         "Create admin account"]]])))
+       [form #(dispatch [:auth/bootstrap! @email @password @display-name @bootstrap-token]) "Create admin account"
+        [field "Name" display-name {:name "name" :autoComplete "name"}]
+        [field "Email" email email-props]
+        [field "Password" password new-password-props]
+        [field "Bootstrap token" bootstrap-token {:name "bootstrap-token" :autoComplete "off"}
+         [:> Text {:fontSize "sm" :color "foreground.secondary"}
+          "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]]]])))
 
 
 (defn login-page
@@ -120,28 +132,14 @@
   (let [token        (invite-token)
         email        (r/atom "")
         password     (r/atom "")
-        display-name (r/atom "")
-        oidc?        (subscribe [:auth/oidc-enabled?])]
+        display-name (r/atom "")]
     (fn []
       [auth-shell "Accept your invite"
-       [:> Box
-        [:> (.-Root Field)
-         [:> (.-Label Field) "Name"]
-         [input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
-         [:> (.-Label Field) {:mt 4} "Email"]
-         [input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
-         [:> (.-Label Field) {:mt 4} "Password"]
-         [input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
-         [error-message]
-         [:> Button {:mt 4 :colorPalette "blue"
-                     :on-click #(dispatch [:auth/complete-invite! token @email @password @display-name])}
-          "Set password and continue"]
-         (when @oidc?
-           [:> Button {:as "a"
-                       :href (str "/oidc/invite?invite-token=" (js/encodeURIComponent token))
-                       :mt 2
-                       :variant "outline"}
-            "Continue with OIDC"])]]])))
+       [form #(dispatch [:auth/complete-invite! token @email @password @display-name]) "Set password and continue"
+        [field "Name" display-name {:name "name" :autoComplete "name"}]
+        [field "Email" email email-props]
+        [field "Password" password new-password-props]]
+       [oidc-link (str "/oidc/invite?invite-token=" (js/encodeURIComponent token))]])))
 
 
 (defn standalone-page

@@ -384,7 +384,7 @@
 
 
 (reg-event-fx
-  :fail-resolve-transact-forward
+  :fail-resolve-forward-transact
   (fn [_ [_ _event]]
     {}))
 

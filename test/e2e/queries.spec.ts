@@ -149,6 +149,20 @@ test('picking a real entity type and board layout renders real per-property colu
   await expect(page.locator('main .board-el')).toBeVisible();
 });
 
+test('a board card opens in the right sidebar from its context menu', async ({ page }) => {
+  test.setTimeout(60000);
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'a card with a menu', 'alpha');
+  await openQueryCreation(page);
+  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, groupByInput, stage);
+  await selectComboboxOption(page, layoutInput, 'board');
+
+  await page.locator('main .board-el').getByText('a card with a menu').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+  await expect(page.locator('#right-sidebar').getByText('a card with a menu').first()).toBeVisible();
+});
+
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
   // board-columns used to conj a {:id "col-none" :value nil} column
   // unconditionally, so it showed up (empty, count 0) even when nothing

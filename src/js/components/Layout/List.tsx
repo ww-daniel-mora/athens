@@ -27,7 +27,6 @@ export const List = (props) => {
     onUpdateItemsOrder,
     onOpenItem,
   } = props;
-  const ids = outerItems.map(x => x.key)
 
   // Maintain an internal list of items for proper animation
   const [items, setItems] = React.useState(outerItems);
@@ -49,14 +48,12 @@ export const List = (props) => {
     const { active, over } = e;
     setActiveId(null);
 
-    if (active.id !== over.id) {
-      setItems((items) => {
-        const oldIndex = ids.indexOf(active.id);
-        const newIndex = ids.indexOf(over.id);
-        const newItems = arrayMove(items, oldIndex, newIndex);
-        onUpdateItemsOrder(items[oldIndex].key, items[newIndex].key, oldIndex, newIndex);
-        return newItems;
-      });
+    // Released outside the list: `over` is null and the order stays.
+    if (over && active.id !== over.id) {
+      const oldIndex = items.findIndex(item => item.key === active.id);
+      const newIndex = items.findIndex(item => item.key === over.id);
+      setItems(arrayMove(items, oldIndex, newIndex));
+      onUpdateItemsOrder(items[oldIndex].key, items[newIndex].key, oldIndex, newIndex);
     }
   };
 

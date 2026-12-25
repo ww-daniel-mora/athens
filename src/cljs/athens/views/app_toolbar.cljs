@@ -5,7 +5,6 @@
     [athens.db                           :as db]
     [athens.router                       :as router]
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
-    [athens.style                        :refer [unzoom]]
     [athens.subs]
     [athens.views.comments.core          :as comments]
     [athens.views.notifications.core     :as notifications]
@@ -74,8 +73,7 @@
 
     [:> AppToolbar
      (merge
-       {:style                     (unzoom)
-        :currentLocationName       (or resolved-page-title
+       {:currentLocationName       (or resolved-page-title
                                        (name-from-route @route-name))
         :isHelpOpen                @help-open?
         :isThemeDark               @theme-dark

@@ -393,7 +393,7 @@
                       :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
        (when @invite-url [just-created-invite @invite-url])
        [invite-form]
-       (when @error [:> Text {:color "text.error"} @error])
+       (when @error [:> Text {:color "error"} @error])
        (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u (= current-uid (:user/uid u))]) @users))
        [:> Heading {:size "sm" :mt 2} "Invitations"]
        (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))])))
@@ -450,7 +450,7 @@
                       :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role — treat it like a password."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
-       (when @error [:> Text {:color "text.error"} @error])
+       (when @error [:> Text {:color "error"} @error])
        (into [:> Box] (map (fn [t] ^{:key (:api-token/uid t)} [token-row t]) @tokens))])))
 
 
