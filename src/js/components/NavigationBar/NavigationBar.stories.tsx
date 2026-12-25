@@ -15,8 +15,8 @@ const bar = (props: Partial<NavigationBarProps>) => (
 
 export const Default = () => bar({});
 
-export const Today = () => bar({ isToday: true, unreadCount: 3, unreadLabel: '3' });
+export const Today = () => bar({ isToday: true, notificationsName: 'Notifications, 3 unread', unreadLabel: '3' });
 
-export const ManyUnread = () => bar({ unreadCount: 140, unreadLabel: '99+' });
+export const ManyUnread = () => bar({ notificationsName: 'Notifications, 140 unread', unreadLabel: '99+' });
 
 export const NotificationsOff = () => bar({ onNotifications: null });

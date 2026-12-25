@@ -13,12 +13,8 @@ export interface NextBackNavProps {
 // The tap-driven fallback for athens.madlibs.stepper's free-text fields
 // (title, tags) specifically - structured fields (assignee, priority,
 // due-date) auto-advance directly from their own commit callback and
-// never need this (doc/adr/0028-mobile-responsive-web.md's Rule 2:
-// Typeform's mechanism, not a mandatory button on every field). Only
-// rendered on a coarse pointer (see usePointerCoarse) - desktop keeps Tab.
-// 44x44 touch targets (WCAG 2.5.5), whileTap not whileHover (a coarse
-// pointer has no hover) - see the Framer Motion gesture guidance already
-// cited in MOBILE_READINESS_ROADMAP.md.
+// never need this. Only rendered on a coarse pointer (see usePointerCoarse);
+// a keyboard has Tab.
 export const NextBackNav = (props: NextBackNavProps) => {
   const { onBack, onNext, backDisabled, nextLabel = 'Next' } = props;
   const reduceMotion = useReducedMotion();

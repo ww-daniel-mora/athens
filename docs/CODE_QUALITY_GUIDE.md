@@ -161,14 +161,3 @@ from its dependencies; prefer passing collaborators as arguments (dependency
 injection) where the design allows it. Athens' own `component`-based backend
 already supports this well (see `athens.self-hosted.components.fluree` — tests
 can construct a fresh component rather than redefining a var).
-
----
-
-## Applying this guide
-
-The findings from running this checklist against Athens' current codebase are
-in [`docs/CODE_QUALITY_FINDINGS.md`](./CODE_QUALITY_FINDINGS.md) (kept as a
-separate document since the guide above is general/reusable and the findings
-are Athens-specific and will go stale as the code changes). That document
-flags, it does not fix — deciding what's worth actually changing is a separate
-step.

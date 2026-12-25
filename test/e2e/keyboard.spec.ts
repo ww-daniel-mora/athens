@@ -3,8 +3,7 @@ import { test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter } from './utils';
 import { waitForStableLayout } from './state-utils';
 
-// Ticket M1-2 of MOBILE_EXPERIENCE_PLAN.md: the on-screen keyboard never hides
-// the block being typed in, nor the menu attached to it.
+// The on-screen keyboard never hides the block being typed in, nor the menu attached to it.
 //
 // Playwright has no on-screen keyboard. Both things a browser can do when one
 // opens are imitated:

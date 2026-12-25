@@ -375,3 +375,9 @@
       (is (true? (notifications/panel-open?)))
       (notifications/set-panel-open! false)
       (is (false? (notifications/panel-open?))))))
+
+
+(deftest the-button-that-opens-them
+  (testing "says how many are unread"
+    (is (= "Notifications, 3 unread" (notifications/button-name 3)))
+    (is (= "Notifications" (notifications/button-name 0)))))

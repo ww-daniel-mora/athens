@@ -10,9 +10,6 @@ export const NotificationItem = (props) => {
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
   const ref = React.useRef(null);
   const isMenuOpen = getIsMenuOpen(ref);
-  // v3 has no useTheme() (see Block/Container.tsx for the same pattern) - lineHeights.moderate
-  // (1.5) is v3's default-theme equivalent of v2's lineHeights.base (also 1.5, name not carried
-  // over - see theme.js's Phase G comments).
   const [fontSizeMd] = useToken("fontSizes", ["md"]);
   const [lineHeightModerate] = useToken("lineHeights", ["moderate"]);
   const indicatorHeight = `calc(${lineHeightModerate} * ${fontSizeMd})`;

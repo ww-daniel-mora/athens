@@ -5,12 +5,8 @@ import {
 } from './utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
-// Phase 1 (athens.features.notifications, notification-ops,
-// notification->record/set-flag!) and Phase 2 (toast/title-badge/OS
-// delivery, athens.features.notifications.impl.delivery; preferences,
-// settings.cljs's notifications-comp) of the notification feature - see
-// BETA_COMPLETION_ROADMAP.md. Mentions/comments/assignments are genuinely
-// cross-user: the actor (this suite's own e2e admin account) and the
+// Who is told of mentions, comments and assignments, and how: toast, title
+// badge, system notification, preferences. These cross accounts: the actor (this suite's own e2e admin account) and the
 // recipient (a second account created below) must be different real
 // accounts for the never-notify-yourself rule to even be exercised, so
 // this suite needs its own second, fully independent logged-in session -

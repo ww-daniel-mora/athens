@@ -220,7 +220,7 @@
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
         flow-id  [:madlibs.flow/query-config uid]
         step-idx @(rf/subscribe [:madlibs.step/current flow-id])
-        coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
+        coarse-pointer? @(rf/subscribe [:pointer/coarse?])
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
                    [:> FieldSlot {:id      (config-step-wrapper-id uid step)
                                   :active  (= step-idx idx)

@@ -2,6 +2,7 @@
   (:require
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
+    [athens.screen :as screen]
     [athens.util :as util]
     [clojure.string :as str]
     [re-frame.core :refer [dispatch subscribe]]
@@ -348,14 +349,10 @@
                                     :size           "full"}
                 [:> (.-Backdrop Dialog)]
                 [:> (.-Positioner Dialog)
-                 [:> (.-Content Dialog) {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
-                                         :width {:base "100%" :md "max-content"}
-                                         :my {:base 0 :md "4rem"}
-                                         ;; The full screen dialog reaches the edges.
-                                         :pt {:base "var(--safe-area-inset-top)" :md 0}
-                                         :pr {:base "var(--safe-area-inset-right)" :md 0}
-                                         :pb {:base "var(--safe-area-inset-bottom)" :md 0}
-                                         :pl {:base "var(--safe-area-inset-left)" :md 0}}
+                 [:> (.-Content Dialog) (merge {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
+                                                :width {:base "100%" :md "max-content"}
+                                                :my {:base 0 :md "4rem"}}
+                                               screen/edge-padding-below-md)
                   [:> (.-Header Dialog) "Help"
                    [:> (.-CloseTrigger Dialog) {:asChild true}
                     [:> CloseButton]]]

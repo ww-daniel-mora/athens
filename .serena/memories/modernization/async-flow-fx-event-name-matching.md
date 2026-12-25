@@ -61,4 +61,4 @@ doesn't lose data, `:up`/`:down` never touch async-flow at all): the
 `reagent.impl.util/*always-update*` (tested by forcing it globally
 off - the stuck-textarea bug persisted unchanged). Root cause not found;
 documented as a known, scoped, non-data-affecting issue in
-`MODERNIZATION_LEARNINGS.md`'s Phase F entry for future investigation.
+`plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase F entry for future investigation.

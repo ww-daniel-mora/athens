@@ -38,8 +38,6 @@ const STATUS_ICON_PROPS: FlexProps & HTMLMotionProps<"div"> = {
   position: 'absolute',
   inset: 0,
   css: {
-    // Missing `&` meant this generated no CSS at all (see
-    // AllPagesTable.tsx's columnWidthCss for the mechanism).
     "& svg": {
       height: "100%",
       width: "100%",

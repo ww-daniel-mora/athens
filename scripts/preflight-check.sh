@@ -59,8 +59,7 @@ if [ "$AVAIL_MB" -lt 2048 ]; then
   echo "  multi-worker Playwright + a JVM backend) are likely to see spurious"
   echo "  timeouts here, not real regressions. Consider closing other work on"
   echo "  this machine, or treat a lone e2e failure as suspect until it"
-  echo "  reproduces in isolation (see the Dependency upgrade methodology in"
-  echo "  MODERNIZATION_PLAN.md)."
+  echo "  reproduces in isolation."
 fi
 if [ "$SWAP_FREE_MB" -lt 100 ]; then
   echo "WARNING: swap nearly exhausted (${SWAP_FREE_MB}MB free) - same caveat as above, more severe."

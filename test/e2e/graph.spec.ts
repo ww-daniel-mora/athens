@@ -1,11 +1,14 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, pageTitleLocator, saveLastBlock } from './utils';
+import { bootWithFeatures, createPage, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
 import { stamp } from './types-utils';
 import { expectNoSidewaysScroll, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // The graph is a canvas, so what it shows is read from the drawing calls of the
 // last frame, and its pan and zoom from the transform d3 keeps on the canvas.
+
+// The canvas is drawn in software here, which is slow.
+test.describe.configure({ timeout: 90_000 });
 
 type Node = { x: number, y: number, fill: string, at: { x: number, y: number } };
 type Label = { text: string, font: string, centre: number };
@@ -111,7 +114,6 @@ const expectCanvasFillsPage = async (page: Page, canvas: Locator) => {
 };
 
 test('the graph follows the size of its page and keeps its layout', async ({ page }) => {
-    test.setTimeout(90_000);
     const canvas = await openGraph(page);
     await expectCanvasFillsPage(page, canvas);
     await waitForGraphAtRest(page);
@@ -153,7 +155,6 @@ test('the graph controls leave the canvas free on a phone and take a finger', as
 });
 
 test('a drag pans the graph and a pinch zooms it, not the page', async ({ page, browserName, hasTouch }) => {
-    test.setTimeout(90_000);
     const canvas = await openGraph(page);
     await waitForGraphAtRest(page);
     const box = (await canvas.boundingBox())!;
@@ -216,29 +217,32 @@ const loneNode = async (page: Page, canvas: Locator): Promise<Node> => {
 };
 
 // Zoomed far out, a node is a dot a few pixels wide. The tap lands to the left
-// of the leftmost one, where no other node is nearer.
+// of one, on the canvas, where no other node is nearer.
 test('a finger picks up a node from beside it', async ({ page, hasTouch }) => {
-    test.setTimeout(90_000);
     const canvas = await openGraph(page);
     await waitForGraphAtRest(page);
     const box = (await canvas.boundingBox())!;
     await zoomTo(page, canvas, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 0.5);
-    const [node] = (await reachableNodes(page)).sort((a, b) => a.at.x - b.at.x);
-    const beside = { x: node.at.x - 16, y: node.at.y };
+    const beside = await page.evaluate(() => {
+        const all: Node[] = (window as any).__frame.nodes;
+        return all.map(n => ({ x: n.at.x - 16, y: n.at.y })).find(({ x, y }) =>
+            document.elementFromPoint(x, y)?.tagName === 'CANVAS'
+            && all.every(n => Math.hypot(n.at.x - x, n.at.y - y) > 15));
+    });
+    expect(beside, 'a node with room to its left').toBeDefined();
 
     if (!hasTouch) {
         // A mouse is exact: this far off it clicks the empty canvas.
-        await page.mouse.click(beside.x, beside.y);
+        await page.mouse.click(beside!.x, beside!.y);
         await expect(page).toHaveURL(/#\/graph/);
         return;
     }
-    await page.touchscreen.tap(beside.x, beside.y);
+    await page.touchscreen.tap(beside!.x, beside!.y);
     await expect.poll(async () => (await boldLabels(page)).length).toBeGreaterThan(0);
     await expect(page).toHaveURL(/#\/graph/);
 });
 
 test('a tap selects a node and a second tap opens it, a click opens it at once', async ({ page, hasTouch }) => {
-    test.setTimeout(90_000);
     const canvas = await openGraph(page);
     await waitForGraphAtRest(page);
     const node = await loneNode(page, canvas);
@@ -297,21 +301,39 @@ test('a page shows its local graph in the right sidebar', async ({ page }) => {
     await expect(depth).toHaveValue('1');
 });
 
-test('the graph keeps a number that fits and refuses one that does not', async ({ page }) => {
+test('the local graph of a daily note shows it, also when the graph leaves daily notes out', async ({ page }) => {
     await openGraph(page);
     const controls = page.getByTestId('graph-controls');
-    const open = async () => {
-        for (const section of ['Nodes', 'Forces']) await controls.getByRole('button', { name: section }).click();
-    };
+    await controls.getByRole('button', { name: 'Nodes' }).click();
+    for (const name of ['Daily notes', 'Orphan nodes']) await controls.getByText(name, { exact: true }).click();
+    await visitPage(page, todaysDate());
+    await page.getByRole('button', { name: 'Page menu' }).first().click();
+    await page.getByRole('menuitem', { name: 'Show Local Graph' }).click();
+    await expect(page.locator('#right-sidebar canvas')).toBeVisible();
+    await expect.poll(async () => (await nodes(page)).length).toBeGreaterThan(0);
+});
+
+const openControls = async (page: Page) => {
+    const controls = page.getByTestId('graph-controls');
+    for (const section of ['Nodes', 'Forces']) await controls.getByRole('button', { name: section }).click();
+    return controls;
+};
+
+test('the graph follows its forces', async ({ page }) => {
+    await openGraph(page);
     const spread = () => nodes(page).then(all => Math.max(...all.map(n => n.x)) - Math.min(...all.map(n => n.x)));
-    await open();
+    const controls = await openControls(page);
     await waitForGraphAtRest(page);
     const before = await spread();
+    await controls.getByLabel('Attraction force').fill('-30');
+    await expect.poll(spread, 'pages push each other further apart').toBeGreaterThan(before * 1.1);
+});
 
+test('the graph keeps a number that fits and refuses one that does not', async ({ page }) => {
+    await openGraph(page);
+    const controls = await openControls(page);
     const attraction = controls.getByLabel('Attraction force');
     await attraction.fill('-30');
-    await expect.poll(spread, 'pages push each other further apart').toBeGreaterThan(before * 1.1);
-
     const levels = controls.getByLabel('Highlighted link levels');
     await levels.fill('3');
     await levels.fill('9');
@@ -320,7 +342,7 @@ test('the graph keeps a number that fits and refuses one that does not', async (
     await controls.getByLabel('Link distance').fill('70');
 
     await page.reload();
-    await open();
+    await openControls(page);
     await expect(levels).toHaveValue('3');
     await expect(attraction).toHaveValue('-30');
     await expect(controls.getByLabel('Link distance')).toHaveValue('70');

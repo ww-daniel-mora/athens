@@ -1,0 +1,142 @@
+(ns athens.editing-test
+  "What the moves of the editor promise. Each one changes the graph and names the
+  editor that takes the next key before it returns."
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
+    [athens.db                            :as db]
+    [athens.editing                       :as editing]
+    [athens.events]
+    [athens.reactive                      :as reactive]
+    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [datascript.core                      :as d]
+    [day8.re-frame.test                   :refer-macros [run-test-sync]]
+    [re-frame.db                          :as rf-db]))
+
+
+(def ^:private saved (atom nil))
+
+
+(defn- edit-graph!
+  [op]
+  (atomic-resolver/resolve-transact! db/dsdb (common-events/build-atomic-event op)))
+
+
+;; Notes
+;;   one
+;;     child
+;;   two
+(use-fixtures :each
+  {:before (fn []
+             (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db})
+             (d/reset-conn! db/dsdb @(common-db/create-conn))
+             (reactive/watch!)
+             (edit-graph! (atomic-ops/make-page-new-op "Notes"))
+             (doseq [[uid position] [["one" {:page/title "Notes" :relation :last}]
+                                     ["child" {:block/uid "one" :relation :last}]
+                                     ["two" {:page/title "Notes" :relation :last}]]]
+               (edit-graph! (atomic-ops/make-block-new-op uid position))
+               (edit-graph! (graph-ops/build-block-save-op @db/dsdb uid uid))))
+   :after  (fn []
+             (reactive/unwatch!)
+             (d/reset-conn! db/dsdb (:dsdb @saved))
+             (reset! rf-db/app-db (:app-db @saved)))})
+
+
+(defn- outline
+  ([]
+   (outline [:node/title "Notes"]))
+  ([eid]
+   (let [db @db/dsdb]
+     (mapv (fn [uid]
+             (into [(common-db/get-block-string db uid)] (outline [:block/uid uid])))
+           (common-db/get-children-uids db eid)))))
+
+
+(defn- after
+  "The outline and the edited block's text after `move!`."
+  [move!]
+  (let [seen (atom nil)]
+    (run-test-sync
+      (reset! rf-db/app-db {})
+      (move!)
+      (reset! seen {:outline (outline)
+                    :editing (some->> (:editing/uid @rf-db/app-db)
+                                      (common-db/get-block-string @db/dsdb))}))
+    @seen))
+
+
+(deftest enter
+  (testing "at the end of a block edits a new one after it"
+    (is (= {:outline [["one" ["child"]] ["two"] [""]] :editing ""}
+           (after #(editing/enter! "two" {:value "two" :start 3})))))
+  (testing "in the middle of the text splits it"
+    (is (= {:outline [["one" ["child"]] ["t"] ["wo"] [""]] :editing "wo"}
+           (after #(editing/enter! "two" {:value "two" :start 1}))))))
+
+
+(deftest split-block
+  (testing "puts the rest of the text where it is told, and edits that"
+    (is (= {:outline [["one" ["child"]] ["t" ["wo"]]] :editing "wo"}
+           (after #(editing/split-block! {:uid "two" :value "two" :index 1 :relation :first}))))))
+
+
+(deftest add-child
+  (testing "edits a new first child"
+    (is (= {:outline [["one" [""] ["child"]] ["two"]] :editing ""}
+           (after #(editing/add-child! "one"))))))
+
+
+(deftest backspace
+  (testing "joins the text to the block above, and edits that"
+    (is (= {:outline [["one" ["childtwo"]]] :editing "childtwo"}
+           (after #(editing/backspace! "two" "two")))))
+  (testing "keeps a block when both it and the one above have children"
+    (edit-graph! (atomic-ops/make-block-new-op "three" {:page/title "Notes" :relation :last}))
+    (edit-graph! (atomic-ops/make-block-new-op "four" {:block/uid "three" :relation :last}))
+    (is (= [["one" ["childtwo"]] ["" [""]]]
+           (:outline (after #(editing/backspace! "three" "")))))))
+
+
+(deftest indent
+  (testing "moves the block under the one above, with the text that was typed"
+    (is (= {"two" {:block/uid "one" :relation :last} "one" nil}
+           {"two" (editing/indent-target "two") "one" (editing/indent-target "one")}))
+    (is (= {:outline [["one" ["child"] ["two!"]]] :editing "two!"}
+           (after #(editing/indent! {:uid "two" :string "two!"})))))
+  (testing "does nothing to a first block"
+    (is (= [["one" ["child"] ["two!"]]]
+           (:outline (after #(editing/indent! {:uid "one" :string "one"})))))))
+
+
+(deftest unindent
+  (testing "moves the block out after its parent, with the text that was typed"
+    (is (= {:outline [["one"] ["child!"] ["two"]] :editing "child!"}
+           (after #(editing/unindent! {:uid "child" :string "child!"})))))
+  (testing "does nothing at the level of the page"
+    (is (true? (editing/unindent-blocked? (common-db/get-parent @db/dsdb [:block/uid "two"]) nil)))
+    (is (= [["one"] ["child!"] ["two"]]
+           (:outline (after #(editing/unindent! {:uid "two" :string "two"})))))))
+
+
+(deftest in-an-embed
+  (let [embed (.createElement js/document "div")]
+    (set! (.-className embed) "block-embed")
+    (set! (.-innerHTML embed) "<div data-uid='one-embed-e'><textarea></textarea></div>")
+    (let [textarea (.querySelector embed "textarea")]
+      (testing "a block goes by a uid of its own"
+        (is (= "one-embed-e" (editing/in-embed "one" "e")))
+        (is (= "one" (editing/in-embed "one" nil))))
+      (testing "the block that the embed shows is known"
+        (is (true? (editing/embed-root? textarea "one-embed-e")))
+        (is (false? (editing/embed-root? textarea "child-embed-e")))
+        (is (false? (editing/embed-root? nil "one-embed-e"))))
+      (testing "its children do not leave it"
+        (is (= [["one" ["child"]] ["two"]]
+               (:outline (after #(editing/unindent! {:uid      "child"
+                                                     :embed-id "e"
+                                                     :textarea textarea
+                                                     :string   "child"})))))))))

@@ -75,12 +75,11 @@ const loginProxy = async (target: string) => {
 };
 
 test('Chrome finds it installable, behind a login proxy too', async ({ page, context, baseURL, browserName }) => {
-    // Only Chromium tells what it thinks of a manifest.
+    test.skip(browserName !== 'chromium', 'only Chromium tells what it thinks of a manifest');
     const proxy = await loginProxy(baseURL!);
     try {
         await context.addCookies([{ name: 'proxy-session', value: 'ok', url: proxy.url }]);
         await page.goto(proxy.url);
-        if (browserName !== 'chromium') return;
         const cdp = await context.newCDPSession(page);
         const manifest = await cdp.send('Page.getAppManifest');
         expect(manifest.errors).toEqual([]);

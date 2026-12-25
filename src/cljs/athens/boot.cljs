@@ -20,9 +20,8 @@
 
 
 (defn- self-hosted-web-default-db
-  "The client is always served by its own self-hosted backend (colocated at
-  the same origin, see MODERNIZATION_PLAN.md Phase 0.2), so connect to it by
-  default - no wizard, no picker."
+  "The client is always served by its own self-hosted backend at
+  the same origin, so connect to it."
   []
   (web-utils/self-hosted-db "Self-hosted" (derive-server-url)))
 

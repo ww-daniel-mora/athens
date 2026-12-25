@@ -210,9 +210,8 @@
   "Any non-blank value on this header proves the request came from
   same-origin JS (a cross-site form POST - the actual CSRF attack vector -
   cannot set custom headers), so ring-anti-forgery's :safe-header mode
-  accepts it in place of a server-issued token. See CSRF_PROTECTION_PLAN.md
-  for why :safe-header, not the synchronizer-token pattern, is the right
-  fit for this same-origin SPA+API."
+  accepts it in place of a server-issued token. A client on the
+  same origin needs no more."
   "X-Requested-With")
 
 
@@ -252,6 +251,19 @@
         (protected request)))))
 
 
+(defn- wrap-same-file
+  "Answers 304 when the browser holds this very file. Ring's own middleware does so
+  for a newer one too, and after going back to an older release a browser would
+  keep the newer client."
+  [handler]
+  (fn [request]
+    (let [response (handler request)]
+      (if (= (get-in request [:headers "if-modified-since"] ::none)
+             (ring.response/get-header response "Last-Modified"))
+        (ring.not-modified/not-modified-response response request)
+        response))))
+
+
 (compojure/defroutes web-client
                      (-> (compojure/GET "/" [] (-> (ring.response/resource-response "public/index.html")
                                                    (ring.response/content-type "text/html; charset=utf-8")))
@@ -262,7 +274,7 @@
                            {:mime-types {"webmanifest" "application/manifest+json"}})
                          ;; Inside wrap-gzip, which would otherwise compress a
                          ;; body that a 304 then throws away.
-                         ring.not-modified/wrap-not-modified
+                         wrap-same-file
                          ring.gzip/wrap-gzip
                          wrap-no-cache))
 
@@ -327,7 +339,7 @@
   request - but, deliberately, never wrap-metrics-expose: this handler
   (the main :http port) never serves GET /metrics itself. That's
   make-metrics-handler's job, on its own separate port (see WebServer's
-  start and docs/OBSERVABILITY.md) - so \"don't publish/route that port\"
+  start) - so \"don't publish/route that port\"
   is sufficient to keep metrics private, with no path to remember
   excluding from whatever fronts the main port. Also wrapped with
   web.session (sessions kept in the SecureStore) so

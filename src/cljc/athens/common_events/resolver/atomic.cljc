@@ -27,8 +27,7 @@
   flows through a generic op-submission surface
   (graph_api.clj's submit-op!, gated only by role, not by sender
   identity) - trusting a self-claim there is exactly the shape of gap
-  this codebase has closed more than once (see IDENTITY_SURFACE.edn and
-  FILE_UPLOAD_DEFERRED_WORK.md's research notes for the incident history).
+  this rule closes (see IDENTITY_SURFACE.edn).
   Safe to call here because resolve-transact! always transacts the event
   entity (carrying :event/user, stamped server-side via
   common-events/add-user-uid) before any atomic op is resolved - db

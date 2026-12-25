@@ -206,8 +206,7 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
 
   // On a coarse pointer the sentence does not take over Tab (ADR 0028 rule
   // 2): every blank is mounted, and the touch path is to tap the one you want,
-  // in any order. Picking a value by touch is ticket M2-6: the list is filtered
-  // by what the blank already says.
+  // in any order.
   if (hasTouch) {
     await waitForRemoteIdle(page);
     for (const input of [layoutInput, entityTypeInput, sortByInput, sortDirectionInput, groupByInput, layoutInput]) {
@@ -292,10 +291,7 @@ const dragColumnHeaderTest = async (page: Page) => {
 
   await page.mouse.move(firstColumn!.x + firstColumn!.width / 2, firstColumn!.y + firstColumn!.height / 2);
   await page.mouse.down();
-  // Exceed dnd-kit PointerSensor's activationConstraint distance (8px)
-  // with intermediate steps so the drag actually activates rather than
-  // registering as a click (see DndContext.tsx's own comment on why that
-  // constraint exists at all).
+  // Past the 8px that tell a drag from a click (useDragSensors.ts), in steps.
   await page.mouse.move(firstColumn!.x + firstColumn!.width / 2 + 20, firstColumn!.y + firstColumn!.height / 2, { steps: 5 });
   const dropX = Math.min(secondColumn!.x + secondColumn!.width / 2, page.viewportSize()!.width - 8);
   await page.mouse.move(dropX, secondColumn!.y + secondColumn!.height / 2, { steps: 15 });

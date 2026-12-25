@@ -1,7 +1,7 @@
 # Hover inventory
 
-Every hover site in `src/js` and `src/cljs`, for principle P6 in
-`MOBILE_EXPERIENCE_PLAN.md`. `scripts/check-input-signals.sh` fails when a
+Every hover site in `src/js` and `src/cljs`. What a mouse finds by hovering must
+be reachable by touch. `scripts/check-input-signals.sh` fails when a
 file + signal pair in source has no row here, or a row matches nothing.
 
 - **Classification** is `styling only`, `reveals action` or

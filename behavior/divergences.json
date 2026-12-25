@@ -27,7 +27,7 @@
       "category": "addition",
       "upstream": "No supported health or Prometheus contract",
       "modern": "Health, metrics, Docker, and Helm self-hosting surfaces",
-      "authority": "docs/OBSERVABILITY.md"
+      "authority": "helm/athens/README.md"
     }
   ]
 }

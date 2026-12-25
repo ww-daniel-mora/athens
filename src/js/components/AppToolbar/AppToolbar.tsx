@@ -170,11 +170,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const commentsToggleToastRef = React.useRef(null);
   const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
 
-  // v3 has no Chakra-internal color mode to sync (useColorMode is gone) - _dark/_light theme
-  // conditions now resolve from a plain .dark/.light CSS class instead, which
-  // athens.util/app-classes already applies based on the same isThemeDark source of truth (see
-  // MODERNIZATION_LEARNINGS.md's Phase G entry), so this sync effect has nothing left to do.
-
   const secondaryTools = [
     handleClickComments && {
       label: isShowComments ? "Hide comments" : "Show comments",
@@ -324,10 +319,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       className="toolbar"
       css={{
         WebkitAppRegion: "drag",
-        // Missing `&` on each branch meant this generated no CSS at all
-        // (see AllPagesTable.tsx's columnWidthCss for the mechanism) -
-        // Electron-only impact: buttons/links inside the toolbar drag
-        // region weren't actually excluded from it.
         "& button, & a": {
           WebkitAppRegion: "no-drag"
         },

@@ -7,6 +7,7 @@ import {
   IndentIcon,
   OutdentIcon,
 } from '@/Icons/Icons';
+import { insetPress } from '@/utils/insetPress';
 
 // Bar, plus the safe-area padding it needs only when it ends up on the edge of
 // the screen rather than on an on-screen keyboard.
@@ -46,14 +47,7 @@ const BarButton = ({ label, disabled = false, onClick, children }) => (
     justifyContent="center"
     color={disabled ? 'foreground.tertiary' : 'foreground.primary'}
     outline="none"
-    // The pressed background and focus ring are painted inset, so that the
-    // button itself stays the full size of its share of the bar.
-    css={{
-      WebkitTapHighlightColor: 'transparent',
-      '&::before': { content: '""', position: 'absolute', inset: '4px', borderRadius: 'md', zIndex: -1 },
-      '&:active:not([aria-disabled])::before': { bg: 'interaction.surface.active' },
-      '&:focus-visible::before': { boxShadow: 'focusInset' },
-    }}
+    css={insetPress('4px')}
   >
     {children}
   </Box>

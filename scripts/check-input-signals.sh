@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Keeps the two signals of doc/adr/0028-mobile-responsive-web.md (rule 1)
-# apart, and keeps hover-only UI visible (MOBILE_EXPERIENCE_PLAN.md, P2 and P6).
+# apart, and keeps hover-only UI visible.
 #
 # Every file + signal pair found in src/js and src/cljs must be listed:
-#   viewport and pointer signals -> test/mobile/signal-allowlist.txt
+#   viewport and pointer signals -> test/mobile/signal-inventory.txt
 #   hover sites                  -> test/mobile/hover-inventory.md
 # An entry that no longer matches anything in source also fails, so both lists
 # stay accurate and can shrink.
@@ -24,8 +24,8 @@ export LC_ALL=C
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-ALLOWLIST=test/mobile/signal-allowlist.txt
-INVENTORY=test/mobile/hover-inventory.md
+SIGNAL_INVENTORY=test/mobile/signal-inventory.txt
+HOVER_INVENTORY=test/mobile/hover-inventory.md
 
 # Prints "group<TAB>file<TAB>signal", one line per unique pair.
 scan() {
@@ -40,7 +40,7 @@ scan() {
         sig("viewport", "useMediaQuery",      "useMediaQuery")
         sig("viewport", "viewport/narrow?",   "viewport/narrow\\?")
         sig("viewport", "comments.rail/wide?", "comments\\.rail/wide\\?")
-        sig("viewport", "matchMedia-width",   "matchMedia.*\\((min|max)-width")
+        sig("viewport", "matchMedia-width",   "(matchMedia|media-query).*\\((min|max)-width")
 
         sig("pointer", "usePointerCoarse", "usePointerCoarse")
         sig("pointer", "pointer:coarse",   "pointer: *(coarse|fine)")
@@ -124,7 +124,7 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
-for f in "$ALLOWLIST" "$INVENTORY"; do
+for f in "$SIGNAL_INVENTORY" "$HOVER_INVENTORY"; do
   [ -f "$f" ] || { echo "FAIL: $f is missing" >&2; exit 1; }
 done
 
@@ -140,28 +140,28 @@ FOUND=$(scan)
 FOUND_SIGNALS=$(echo "$FOUND" | awk -F'\t' '$1 != "hover" { print $2 "\t" $3 }' | sort -u)
 FOUND_HOVER=$(echo "$FOUND" | awk -F'\t' '$1 == "hover" { print $2 "\t" $3 }' | sort -u)
 
-# Allowlist lines: file | signal | layout or input-mode [VIOLATION] | reason
+# Lines: file | signal | layout or input-mode | reason
 LISTED_SIGNALS=$(awk -F' *[|] *' '
   /^[[:space:]]*(#|$)/ { next }
-  { print $1 "\t" $2 }' "$ALLOWLIST" | sort -u)
+  { print $1 "\t" $2 }' "$SIGNAL_INVENTORY" | sort -u)
 
 BAD=$(awk -F' *[|] *' '
   /^[[:space:]]*(#|$)/ { next }
-  NF < 4 || $3 !~ /^(layout|input-mode)( VIOLATION)?$/ || $4 == "" { print FNR ": " $0 }' "$ALLOWLIST")
-[ -z "$BAD" ] || fail "malformed line(s) in $ALLOWLIST:"$'\n'"$BAD"
+  NF < 4 || $3 !~ /^(layout|input-mode)$/ || $4 == "" { print FNR ": " $0 }' "$SIGNAL_INVENTORY")
+[ -z "$BAD" ] || fail "malformed line(s) in $SIGNAL_INVENTORY:"$'\n'"$BAD"
 
 # Inventory rows: | file | signal | what it does | classification | tap equivalent |
 # File and signal may be wrapped in backticks.
 LISTED_HOVER=$(awk -F' *[|] *' '
-  /^[|] *`?src\// { gsub(/`/, ""); print $2 "\t" $3 }' "$INVENTORY" | sort -u)
+  /^[|] *`?src\// { gsub(/`/, ""); print $2 "\t" $3 }' "$HOVER_INVENTORY" | sort -u)
 
 BAD=$(awk -F' *[|] *' '
   /^[|] *`?src\// {
     reveals = ($5 == "reveals action" || $5 == "reveals information")
     if (NF != 7 || $4 == "" || !(reveals || $5 == "styling only") || (reveals && $6 == ""))
       print FNR ": " $0
-  }' "$INVENTORY")
-[ -z "$BAD" ] || fail "malformed row(s) in $INVENTORY:"$'\n'"$BAD"
+  }' "$HOVER_INVENTORY")
+[ -z "$BAD" ] || fail "malformed row(s) in $HOVER_INVENTORY:"$'\n'"$BAD"
 
 # compare <found> <listed> <list file> <what>
 compare() {
@@ -176,8 +176,8 @@ compare() {
   done < <(comm -13 <(echo "$1") <(echo "$2"))
 }
 
-compare "$FOUND_SIGNALS" "$LISTED_SIGNALS" "$ALLOWLIST" "signal"
-compare "$FOUND_HOVER" "$LISTED_HOVER" "$INVENTORY" "hover site"
+compare "$FOUND_SIGNALS" "$LISTED_SIGNALS" "$SIGNAL_INVENTORY" "signal"
+compare "$FOUND_HOVER" "$LISTED_HOVER" "$HOVER_INVENTORY" "hover site"
 
 [ "$FAILED" -eq 0 ] || exit 1
 

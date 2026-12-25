@@ -107,3 +107,12 @@
   A view that calls this updates when the answer changes."
   []
   (inbox/unread-count (my-notifications) (subs/settings-value @rf-db/app-db)))
+
+
+(defn button-name
+  "Returns the accessible name of a button that opens the notifications, given the
+  number of unread ones."
+  [unread]
+  (if (pos? unread)
+    (str "Notifications, " unread " unread")
+    "Notifications"))

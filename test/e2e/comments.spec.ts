@@ -3,12 +3,7 @@ import { test } from './web-test';
 import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
 import { visitPage } from './state-utils';
 
-// BETA_COMPLETION_ROADMAP.md's Comments entry named one real remaining
-// gap: only one thread per block was ever possible
-// (athens.views.comments.core's old get-comment-thread-uid, a
-// single-value property lookup). A thread was already a real, nested,
-// entity-typed block underneath that one property slot - this suite
-// covers the redesign that lets a block hold several independent
+// A block can hold several independent
 // threads, stacked as independently-expandable disclosures, reusing the
 // exact same compose-box flow for both the very-first-thread case and
 // the explicit "+ Start new thread" action. The trickier on-demand

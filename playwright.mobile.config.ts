@@ -2,8 +2,7 @@ import type { PlaywrightTestConfig } from '@playwright/test';
 import { devices } from '@playwright/test';
 import { baseConfig } from './playwright.config';
 
-// Mobile/touch-device pass, per doc/adr/0028-mobile-responsive-web.md and
-// ticket M0-4 of MOBILE_EXPERIENCE_PLAN.md. "Mobile" means Android, in
+// Mobile/touch-device pass, per doc/adr/0028-mobile-responsive-web.md. "Mobile" means Android, in
 // Firefox and Chrome; the whole test/e2e suite runs on every project.
 //
 // workers: 1 (see playwright.config.ts's own comment on this machine's memory

@@ -24,10 +24,8 @@ is JVM-only or browser-reachable.
 
 ## Current source of truth
 
-Read `DEPENDENCY_MODERNIZATION_PLAN.md` before dependency work and append real
-findings/verification to `MODERNIZATION_LEARNINGS.md` when a modernization
-phase lands. The old `MODERNIZATION_PLAN.md` is historical context; its early
-Electron/workspace-picker instructions no longer describe the current code.
+The code, `docs/` and the decision records in `docs/adr` and `doc/adr` say what is
+true now. Plans and working notes go in `plans/`, which git ignores.
 
 Keep changes as small, independently verifiable commits. Do not stop at an
 older dependency merely because an upgrade needs code changes; document any
@@ -48,9 +46,7 @@ real hard blocker or exception.
   run the affected specs against `playwright.mobile.config.ts` (e.g. `npm run
   client:e2e:mobile -- types.spec.ts queries.spec.ts`). Its projects are
   `mobile-chrome`, `android-tablet` and `firefox-touch`; mobile means Android
-  only. See `doc/adr/0028-mobile-responsive-web.md` and
-  `MOBILE_EXPERIENCE_PLAN.md` (the current mobile plan;
-  `MOBILE_READINESS_ROADMAP.md` is retired history).
+  only. See `doc/adr/0028-mobile-responsive-web.md`.
 
 A successful compile is not proof that browser runtime behavior works.
 

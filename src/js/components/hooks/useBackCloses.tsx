@@ -14,8 +14,21 @@ let markedUrl = "";
 // Pops caused by our own history.back().
 let expected = 0;
 
-/** Whether the current history entry is only there for something open. */
-export const isOverlayEntry = () => !!window.history.state?.[MARK];
+// Navigations that came while such a pop was under way.
+let waiting: Array<(replace: boolean) => void> = [];
+
+const isOverlayEntry = () => !!window.history.state?.[MARK];
+
+/**
+ * Calls `go` when the history can take a new page. `replace` says that the
+ * current entry is only there for something open, and becomes the new page's:
+ * back would land on the old page twice.
+ */
+export const leavePage = (go: (replace: boolean) => void) => {
+  // An entry on its way out must not be replaced: the page would go with it.
+  if (expected) waiting.push(go);
+  else go(isOverlayEntry());
+};
 
 const arm = () => {
   // A pending pop would undo the push; the pop's handler arms again.
@@ -32,6 +45,11 @@ const onPop = (event: PopStateEvent) => {
   if (expected) {
     expected--;
     event.stopImmediatePropagation();
+    if (!expected) {
+      const next = waiting;
+      waiting = [];
+      next.forEach(leavePage);
+    }
     arm();
     return;
   }

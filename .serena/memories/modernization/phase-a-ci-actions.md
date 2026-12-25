@@ -2,7 +2,7 @@
 
 All action pins bumped to current majors in `.github/workflows/build.yml`
 and `.github/custom-actions/{node-env,clojure-env}/action.yml`. Full detail
-in `MODERNIZATION_LEARNINGS.md`'s Phase A entry.
+in `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase A entry.
 
 **Key finding for future CI work**: `custom-actions/node-env/action.yml` had
 been using the `::set-output::` workflow command, which GitHub fully

@@ -1,6 +1,5 @@
 (ns athens.self-hosted.components.metrics
-  "Prometheus metrics registry. See docs/OBSERVABILITY.md for the metric
-  design and the staged implementation plan this component is part of."
+  "Prometheus metrics registry. What the Helm chart scrapes."
   (:require
     [athens.common.logging      :as log]
     [athens.self-hosted.version :as version]

@@ -181,7 +181,7 @@
   past the first slot returns to the title."
   [block-uid title type-props steps step-idx]
   (let [flow-id         (creation/flow-id block-uid)
-        coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
+        coarse-pointer? @(rf/subscribe [:pointer/coarse?])
         on-finish       [[:typed.creation/finish! block-uid]]
         focus-current!  #(when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
                            (focus-slot! block-uid (nth steps idx)))
@@ -279,7 +279,7 @@
                       (rf/dispatch [:editing/uid nil]))
      :enter-handler (fn [uid d-key-down]
                       (rf/dispatch-sync [:typed.creation/end! block-uid])
-                      (editing/enter! uid d-key-down nil))}))
+                      (editing/enter! uid d-key-down))}))
 
 
 (defn- backspace-handler

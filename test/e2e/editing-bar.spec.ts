@@ -4,8 +4,7 @@ import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { waitForStableLayout } from './state-utils';
 
-// Ticket M2-1 of MOBILE_EXPERIENCE_PLAN.md: the editing bar gives a block's
-// keyboard-only actions a touch path.
+// The editing bar gives a block's keyboard-only actions a touch path.
 
 const bar = (page: Page) => page.locator('.editing-bar');
 const button = (page: Page, name: string) => bar(page).getByRole('button', { name, exact: true });

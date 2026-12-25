@@ -4,8 +4,7 @@ Date: 2026-12-25
 
 ## Status
 
-Accepted. Replaces the Fluree 2 ledger. Stage 1 of
-[FLUREE_NATIVE_ADOPTION_DESIGN.md](../FLUREE_NATIVE_ADOPTION_DESIGN.md).
+Accepted. Replaces the Fluree 2 ledger.
 
 ## Context
 

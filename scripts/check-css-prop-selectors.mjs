@@ -1,21 +1,10 @@
 #!/usr/bin/env node
-// Static, non-visual guard against the single most expensive bug class
-// found during the Chakra v2->v3 migration: a `css={{...}}` prop's nested
+// A `css={{...}}` prop's nested
 // selector key silently generates NO CSS at all unless it contains a
-// literal `&` somewhere (Chakra v3's runtime css() engine, see
-// src/js/components/AllPagesTable/AllPagesTable.tsx's columnWidthCss for
-// the full mechanism - conditions.js's SPECIAL_KEY_REGEX only recognizes
-// a key as a selector if it starts with `@`, starts with `_`, or contains
-// `&`). This is not an obscure gotcha: it is the headline documented
-// breaking change in Chakra's own v2->v3 migration guide
-// (https://chakra-ui.com/docs/get-started/migration - "All nested
-// selectors require the use of the ampersand & prefix"). Sixteen-plus
-// instances of exactly this were found and fixed one page at a time,
-// across multiple live-user-reported bugs, entirely because no static
-// check like this one existed at the time the migration happened - see
-// MODERNIZATION_LEARNINGS.md's "Chakra v3's css prop silently drops
-// selectors missing &" and "Ran that repo-wide sweep" entries for the
-// full history this script exists to make impossible to repeat.
+// literal `&` somewhere. Chakra's conditions.js takes a key as a selector only
+// if it starts with `@` or `_`, or contains `&`. See "All nested selectors
+// require the use of the ampersand & prefix" in
+// https://chakra-ui.com/docs/get-started/migration.
 //
 // Usage: node scripts/check-css-prop-selectors.mjs
 // Exit 0 with no output if clean; exit 1 with a list of offending

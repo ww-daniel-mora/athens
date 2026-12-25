@@ -1,7 +1,6 @@
 # Touch paths for keyboard actions
 
-Principle P7 in `MOBILE_EXPERIENCE_PLAN.md`: every keyboard-only action has a
-touch path. One row per action, naming the e2e test that performs it by touch.
+Every keyboard-only action has a touch path. One row per action, naming the e2e test that performs it by touch.
 
 | Action | Keyboard | Touch path | Test |
 |---|---|---|---|

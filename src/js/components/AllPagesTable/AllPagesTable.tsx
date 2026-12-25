@@ -210,10 +210,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         height={`calc(${tableHeight} - var(--thead-height))`}
         ref={containerRef}
         css={{
-          // target the container that renders the row items - `&` anchors
-          // this to Tbody itself (see getColumnWidthCss above for why the
-          // `&` matters: without it this key isn't recognized as a
-          // selector at all and silently generates no CSS)
+          // The container that renders the rows.
           "& > div > div": {
             display: "flex",
             justifyContent: "center",

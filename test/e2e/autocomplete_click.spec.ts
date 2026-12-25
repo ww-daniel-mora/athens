@@ -6,9 +6,7 @@ import { waitForBoot, createPage, deleteCurrentPage, bootWithFeatures } from './
 // (slash commands, [[page refs]], #hashtags, ::properties, ;;templates) did
 // nothing, because the click blurred the textarea first, and the click
 // handler's target lookup + text-replacement mechanism both depended on
-// that textarea still being focused. See MODERNIZATION_LEARNINGS.md for the
-// full root-cause writeup. No prior e2e coverage existed for this feature
-// at all - which is exactly how it went unnoticed.
+// that textarea still being focused.
 
 test.beforeEach(async ({ page }) => {
   await waitForBoot(page);

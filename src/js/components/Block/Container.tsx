@@ -177,7 +177,7 @@ export const Container = forwardRef((props, ref) => {
         "& .block-content": {
           gridArea: "content",
         },
-        // Touch targets (P5): a 24px line in a 44px row, and a 44px column for
+        // Touch targets: a 24px line in a 44px row, and a 44px column for
         // the bullet. The textarea and the rendered text are padded alike so
         // that editing does not move the text.
         "@media (pointer: coarse)": {

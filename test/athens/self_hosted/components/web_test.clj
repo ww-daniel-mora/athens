@@ -334,8 +334,10 @@
           (let [kept    (get-in zipped [:headers "Last-Modified"])
                 answer  (client-file uri {"accept-encoding"   "gzip, deflate, br"
                                           "if-modified-since" kept})
-                changed (client-file uri {"if-modified-since" "Thu, 01 Jan 1970 00:00:00 GMT"})]
+                asked   #(client-file uri {"if-modified-since" %})]
             (is (= 304 (:status answer)))
             (is (nil? (:body answer)))
             (is (= "no-cache" (get-in answer [:headers "Cache-Control"])))
-            (is (= 200 (:status changed)))))))))
+            (is (= 200 (:status (asked "Thu, 01 Jan 1970 00:00:00 GMT"))))
+            (is (= 200 (:status (asked "Fri, 01 Jan 2100 00:00:00 GMT")))
+                "a newer one, from before the server went back a release")))))))

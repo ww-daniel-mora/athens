@@ -41,8 +41,6 @@ export const LocationIndicator = (props: LocationIndicatorProps) => {
           overflow="hidden"
           textAlign="start"
           css={{
-            // Both keys were missing `&` (see AllPagesTable.tsx's
-            // columnWidthCss for the mechanism).
             "& > span": {
               whiteSpace: "nowrap",
               overflow: "hidden",

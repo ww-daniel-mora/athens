@@ -234,11 +234,14 @@ export const inputInAthena = async (page: Page, query: string) => {
     // closed. Treat the toggle as a state transition, not an unconditional
     // setup step, or an already-open sidebar is closed and its exiting button
     // appears perpetually detached to Playwright.
-    if (!await searchButton.isVisible()) {
+    // The caret lands in a new page a moment after the page is shown, and takes
+    // the Menu away with it: look again.
+    await expect(async () => {
+        if (await searchButton.isVisible()) return;
         await leaveEditor(page);
-        await page.locator(menuButtonLocator).first().click();
-        await searchButton.waitFor();
-    }
+        await page.locator(menuButtonLocator).first().click({ timeout: 1_000 });
+        await searchButton.waitFor({ timeout: 3_000 });
+    }).toPass();
     await searchButton.click();
     await page.fill(athenaInputFieldLocator, query);
 }

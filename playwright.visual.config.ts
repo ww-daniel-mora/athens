@@ -32,10 +32,10 @@ const config: PlaywrightTestConfig = {
     timezoneId: 'UTC',
   },
   projects: [
-    // Principle P1 of MOBILE_EXPERIENCE_PLAN.md: fine pointer, wide viewport.
+    // Fine pointer, wide viewport.
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     // Touch and a coarse pointer. The preset's own viewport is 839px high
-    // (screen minus browser chrome); the ticket asks for the full 915.
+    // (screen minus browser chrome); this is the full 915.
     {
       name: 'phone',
       testMatch: 'surfaces.spec.ts',
@@ -55,9 +55,7 @@ const config: PlaywrightTestConfig = {
       // an entire Settings section replaced by different content -
       // through at only 1.58% counted-different pixels, comfortably under
       // the 2% this file then allowed, while the same diff measured 3.49%
-      // at threshold 0 (see MODERNIZATION_LEARNINGS.md, "Beta-completion
-      // research, monetization removal, and a visual-harness gap it
-      // exposed"). Pinning `threshold` explicitly to pixelmatch's own
+      // at threshold 0. Pinning `threshold` explicitly to pixelmatch's own
       // default closes that gap without being so strict that ordinary
       // anti-aliasing/font-hinting noise between machines starts failing
       // the suite.

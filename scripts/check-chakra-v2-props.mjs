@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// Static guard against a second, distinct Chakra v2->v3 bug class from the
-// one check-css-prop-selectors.mjs covers: a v2-only *prop name* (isActive,
-// spacing, colorScheme, rightIcon/leftIcon, IconButton's icon prop, ...)
-// passed to a *raw* Chakra component. Chakra v3 doesn't warn on unrecognized
-// props - it silently drops them, so these produce no build error and no
-// console warning, only a UI that's quietly missing a highlight/icon/gap.
-//
-// This exact bug class caused two live-reported regressions
-// (search-palette ArrowDown never highlighting the selected result, a
-// table row's edit icon never rendering at all) that sat undetected for 13
-// days after the Chakra v2->v3 migration (see MODERNIZATION_LEARNINGS.md's
-// Phase G entry - both files were "never touched by any earlier Phase G
-// pass"). A follow-up sweep for the same pattern found 7 more live
-// instances across other files nobody had reason to revisit either. See
-// this script's git history / the commit that added it for the full list.
+// Finds props that Chakra v2 had and v3 does not (isActive, spacing,
+// colorScheme, rightIcon/leftIcon, IconButton's icon, ...) on a *raw* Chakra
+// component. Chakra drops a prop it does not know without a build error or a
+// console warning, so the page is quietly missing a highlight, icon or gap.
 //
 // Deliberately scoped to *raw* Chakra components only (imported directly
 // from "@chakra-ui/react"), not this codebase's own custom components under
@@ -173,7 +162,8 @@ for (const relPath of tsxFiles) {
 // pushed out of it render without a class, so without any of their styles.
 readFileSync(path.join(repoRoot, 'src/js/theme/theme.js'), 'utf8').split('\n').forEach((text, i) => {
   if (/\bslots\s*:/.test(text.replace(/\/\/.*/, ''))) {
-    violations.push({ file: 'src/js/theme/theme.js', line: i + 1, key: 'slots', component: 'a slot recipe (leave it out)' });
+    console.error(`FAIL: src/js/theme/theme.js:${i + 1}  a slot recipe lists its slots. Leave the list out: it replaces Chakra's by position.`);
+    process.exitCode = 1;
   }
 });
 
@@ -186,4 +176,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('PASS: no Chakra v2-only prop names found on raw v3 components.');
+if (!process.exitCode) console.log('PASS: no Chakra v2-only prop names found on raw v3 components.');

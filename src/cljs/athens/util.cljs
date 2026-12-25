@@ -9,7 +9,6 @@
     [cognitect.transit :as tr]
     [com.rpl.specter :as s]
     [goog.dom :refer [getElement setProperties]]
-    [re-frame.core :as rf]
     [reagent.core :as r])
   (:require-macros
     [com.rpl.specter :refer [recursive-path]])
@@ -18,42 +17,8 @@
       KeyCodes)))
 
 
-;; Chakra v3 replaced createStandaloneToast() (a bundled {ToastContainer, toast} pair) with
-;; createToaster (a standalone store, same "works outside/before the ChakraProvider tree"
-;; property) + a separate <Toaster> component that renders it. ToastContainer here is that
-;; renderable component, pre-bound to our toaster instance via a thin wrapper so call sites
-;; (views.cljs's [:> ToastContainer]) don't need to change. toast/create-toast below is the
-;; direct replacement for the old toast fn - same call shape (clj->js {:title ... :status ...}
-;; -> {:title ... :type ...}, see below), just renamed at every call site since "status" isn't
-;; a valid key in v3's toast Options (see @zag-js/toast's Options type - it's "type"). The
-;; toaster store itself lives in components/utils/toaster.ts (not created here) so TSX
-;; components (e.g. AppToolbar's own toasts) can share the same instance/renderer.
-;;
-;; Real, previously-undetected bug fixed here: <Toaster> is a render-prop component
-;; (@ark-ui/react's toaster.js destructures `children` from props and calls it directly as
-;; `children(ctx)` per toast, NOT normal React children reconciliation) - every single toast
-;; in the app has thrown "TypeError: children is not a function" the moment it tried to
-;; render, ever since the v2->v3 migration, since no `children` render fn was ever supplied
-;; here. Never noticed because most `toast` call sites are fire-and-forget error handlers
-;; (nothing else observes whether the toast itself rendered), and the copy-to-clipboard call
-;; sites this always paired with independently threw first on any non-secure-context (plain
-;; HTTP) deployment, in either case the caller and any surrounding UI kept working, so the
-;; broken toast was silent. `children` here composes Toast.Root/.Indicator/.Title/
-;; .CloseTrigger, matching the `toast` slotRecipe's own declared slots (theme.js -
-;; `slots: ['root', 'title', 'indicator']`) and the CloseTrigger asChild convention already
-;; used for Dialog elsewhere in this codebase.
-;;
-;; A second, previously-undetected bug fixed here: this render fn never composed
-;; Toast.Description or Toast.ActionTrigger, even though every existing `toast` call site that
-;; passes a :description (events.cljs's :undo/:redo/paste/upload failures, among others) relies
-;; on it being shown - it was silently swallowed, never rendered, never thrown (unlike the
-;; missing-children bug above, this one had no error to notice). Composing both here fixes every
-;; existing caller at once, and is what notifications' own delivery.cljs (a toast with a "View"
-;; action navigating to the trigger block) needs going forward - :action's onClick is wired
-;; automatically by Ark's own toast machine from whatever {:label :onClick} map was passed at
-;; creation (confirmed against @ark-ui/react's ToastActionTrigger source: it composes
-;; useToastContext().getActionTriggerProps(), not a prop this component supplies), so nothing
-;; here needs to know what a given toast's action actually does.
+;; Shows the toasts of components/utils/toaster.ts. Toaster takes a function of one
+;; toast, not children. What is left out here is not shown and nothing reports it.
 (defn ToastContainer
   []
   [:> Toaster {:toaster toaster}
@@ -421,37 +386,3 @@
   k is coerced to string, v is read as json-verbose transit."
   [k]
   (tr/read (tr/reader :json-verbose) (.getItem js/localStorage (str k))))
-
-
-;; Narrow-viewport detection for CLJS call sites that can't reach a React
-;; hook (useBreakpointValue is TSX-only) - a layout decision (does a
-;; multi-column row have room), so viewport width is the correct signal
-;; per doc/adr/0028-mobile-responsive-web.md's Rule 1, matching Chakra's
-;; own `md` breakpoint (48em) so this agrees with every TSX call site
-;; already using useBreakpointValue({base: true, md: false}). Same
-;; matchMedia-listener-backed-sub shape as
-;; athens.madlibs.stepper/:madlibs.pointer/coarse? - see that namespace's
-;; own comment for why a sub, not a hook, is the CLJS-side equivalent.
-(defonce ^:private narrow-viewport-mql
-  (when (exists? js/window)
-    (.matchMedia js/window "(max-width: 47.9375em)")))
-
-
-(rf/reg-event-db
-  :viewport/set-narrow!
-  (fn [db [_ narrow?]]
-    (assoc db :viewport/narrow? narrow?)))
-
-
-(rf/reg-sub
-  :viewport/narrow?
-  (fn [db _]
-    (if (contains? db :viewport/narrow?)
-      (:viewport/narrow? db)
-      (boolean (some-> narrow-viewport-mql .-matches)))))
-
-
-(defonce narrow-viewport-listener
-  (when narrow-viewport-mql
-    (.addEventListener narrow-viewport-mql "change"
-                       (fn [e] (rf/dispatch [:viewport/set-narrow! (.-matches e)])))))

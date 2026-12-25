@@ -1,8 +1,6 @@
 (ns athens.self-hosted.web.assets
   "Upload/storage/serving for user-attached files (images, PDFs, etc).
-  See the approved plan (FILE_UPLOAD_DEFERRED_WORK.md) for the full design
-  rationale - summary: binary bytes never enter the op log, which every start
-  may have to replay,
+  Binary bytes never enter the op log, which every start may have to replay,
   so files live in a separate, pluggable AssetStore (this namespace),
   content-addressed by SHA-256 so the hash is both the lookup key and a
   free integrity/dedup check; only small metadata (hash, filename,
@@ -119,8 +117,7 @@
 
 ;; S3-compatible backend (opt-in) - any endpoint speaking the S3 API:
 ;; Garage, SeaweedFS, real AWS S3. Uses :endpoint-override to point at a
-;; non-AWS target - see FILE_UPLOAD_DEFERRED_WORK.md for the research
-;; confirming this against Garage-style endpoints.
+;; target other than AWS.
 
 (defn- parse-endpoint
   [url]
@@ -215,10 +212,8 @@
 ;; reuses these directly rather than duplicating them.
 
 (def default-max-upload-bytes
-  "25MB. This is purely a sane
-  default against casual disk/bucket exhaustion on a single self-hosted
-  instance with no quota system yet (see FILE_UPLOAD_DEFERRED_WORK.md),
-  configurable via :assets {:max-upload-bytes ...}."
+  "25MB. Keeps one upload from filling the disk or bucket: there are no quotas.
+  Configurable via :assets {:max-upload-bytes ...}."
   (* 25 1024 1024))
 
 
@@ -226,7 +221,7 @@
 ;; Content-Type or filename extension, both trivially spoofable. A small,
 ;; dependency-free allowlist rather than a heavier dependency (e.g. Tika)
 ;; or java.nio.file.Files/probeContentType (unreliable on minimal JRE
-;; container images - see FILE_UPLOAD_DEFERRED_WORK.md).
+;; container images).
 (def ^:private signatures
   [[[0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A] "image/png"]
    [[0xFF 0xD8 0xFF]                          "image/jpeg"]

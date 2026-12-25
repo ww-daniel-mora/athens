@@ -2,15 +2,7 @@ import { createContext, forwardRef, useContext } from 'react';
 import { chakra } from '@chakra-ui/react';
 import { InboxIcon } from '@/Icons/Icons';
 
-// Chakra v3 migration: v2's multi-part component config (useMultiStyleConfig/StylesProvider/
-// useStyles, driven by theme.js's old "Empty" component recipe) has no direct v3 equivalent for
-// a custom (non-Chakra-builtin) component - v3's replacement (defineSlotRecipe) is part of the
-// still-deferred theme "components" conversion (see theme.js). Empty's size prop is genuinely
-// used at different values across call sites (sm/lg - see athens.views.left-sidebar.shortcuts/
-// tasks, notifications.popover, right-sidebar.core), unlike Page's, so the old baseStyle+sizes
-// merge is inlined here per-size as static style objects, with a small local context standing in
-// for StylesProvider/useStyles so EmptyIcon/EmptyTitle/EmptyMessage still pick up their parent
-// Empty's size-appropriate part style.
+// The parts take their styles from the size of the Empty they are in.
 const emptyBaseStyles = {
   container: {
     display: "flex",

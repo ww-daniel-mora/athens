@@ -1,7 +1,5 @@
 # Code layout
 
-Status: approved 2026-12-25. `docs/BRICKS.md` has the plan and what is done.
-
 A new reader should find a behaviour from the folder names alone, and find it
 defined once. Today one feature is spread over several folders by file type,
 and a few files own most of the application.

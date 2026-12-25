@@ -127,6 +127,32 @@ test.describe('on a narrow screen', () => {
             await expect(page.locator('textarea:focus')).toHaveCount(0);
         });
 
+        test('a page made from search has the address of its own', async ({ page }) => {
+            // Search takes its history entry back as it closes. A browser does
+            // that in its own time, here later than the new page opens.
+            await page.addInitScript(() => {
+                const back = history.back.bind(history);
+                history.back = () => { setTimeout(back, 300); };
+                addEventListener('popstate', () => { (window as any).__wentBack = true; }, true);
+            });
+            const pageName = await open(page, 'nav address');
+            await stopEditing(page);
+            for (const make of ['Enter', 'tap']) {
+                const made = `${pageName} ${make}`;
+                await item(page, /^Search$/).tap();
+                await page.locator(athenaInputFieldLocator).fill(made);
+                if (make === 'Enter') await page.locator(athenaInputFieldLocator).press('Enter');
+                else await search(page).getByRole('button', { name: /create page/i }).tap();
+                await expect(title(page)).toHaveText(made);
+                await waitForRemoteIdle(page);
+                await page.waitForFunction(() => (window as any).__wentBack);
+                await page.reload();
+                await page.locator('[data-athens-ready="true"]').waitFor();
+                await expect(title(page)).toHaveText(made);
+                await stopEditing(page);
+            }
+        });
+
         test('the editing bar replaces it while a block is edited', async ({ page }) => {
             await open(page, 'nav swap');
             await page.locator('.block-container').first().tap();
