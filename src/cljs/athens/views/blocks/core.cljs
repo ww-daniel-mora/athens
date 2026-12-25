@@ -773,7 +773,7 @@
          ;; Same shared predicate as the outline call site - see
          ;; comments/show-panel? for why these two must not spell it out
          ;; separately.
-         [:> PageBody
+         [:> PageBody {}
           (when (comments/show-panel? @show-comments? @show-textarea? threads)
             (if (comments-rail/active?)
               ^{:key uid}
