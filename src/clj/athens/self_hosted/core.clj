@@ -5,11 +5,11 @@
     [athens.common.logging                    :as log]
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.datascript :as datascript]
-    [athens.self-hosted.components.fluree     :as fluree]
     [athens.self-hosted.components.invitation-mailer :as invitation-mailer]
     [athens.self-hosted.components.metrics    :as metrics]
     [athens.self-hosted.components.nrepl      :as nrepl]
     [athens.self-hosted.components.oidc       :as oidc]
+    [athens.self-hosted.components.op-log     :as op-log]
     [athens.self-hosted.components.secure-store :as secure-store]
     [athens.self-hosted.components.web        :as web]
     [com.stuartsierra.component               :as component]))
@@ -28,12 +28,12 @@
                                  [:config])
     :secure-store (component/using (secure-store/new-secure-store)
                                    [:config])
-    :fluree     (component/using (fluree/new-fluree)
+    :op-log     (component/using (op-log/new-op-log)
                                  [:config])
     :datascript (component/using (datascript/new-datascript)
-                                 [:config :fluree])
+                                 [:config :op-log])
     :webserver  (component/using (web/new-web-server)
-                                 [:config :datascript :fluree :metrics :oidc :secure-store :invitation-mailer])
+                                 [:config :datascript :op-log :metrics :oidc :secure-store :invitation-mailer])
     :nrepl      (component/using (nrepl/new-nrepl-server)
                                  [:config])))
 

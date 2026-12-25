@@ -2,7 +2,7 @@
 
 Athens is a self-hosted knowledge graph: a Clojure/http-kit backend and a
 ClojureScript (shadow-cljs, re-frame, Reagent) browser client. DataScript is
-the application graph; Fluree is the durable event log.
+the application graph; a SQLite op log is its durable record.
 
 This file is the Claude-Code-specific counterpart to `AGENTS.md` (the Codex
 working guide). Project context, safety boundaries, and verification scripts
@@ -134,7 +134,7 @@ equivalents for a full audit; this MCP is for a single targeted lookup.
 ## Safety and verification
 
 See `AGENTS.md`'s "Safety boundaries" and "Verification" sections — they
-apply identically here (don't touch `docker-compose.yml`/Fluree without
+apply identically here (don't touch `docker-compose.yml` without
 approval, use `scripts/isolated-backend.sh` for local verification, run the
 targeted Playwright/e2e test for interaction changes, a successful compile
 is not proof of runtime behavior). Any UI change with new or changed

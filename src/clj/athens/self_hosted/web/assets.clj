@@ -1,8 +1,8 @@
 (ns athens.self-hosted.web.assets
   "Upload/storage/serving for user-attached files (images, PDFs, etc).
   See the approved plan (FILE_UPLOAD_DEFERRED_WORK.md) for the full design
-  rationale - summary: binary bytes never touch Fluree (event_log.clj's own
-  comment documents its 2-10MB event-size ceiling, and there's no chunking),
+  rationale - summary: binary bytes never enter the op log, which every start
+  may have to replay,
   so files live in a separate, pluggable AssetStore (this namespace),
   content-addressed by SHA-256 so the hash is both the lookup key and a
   free integrity/dedup check; only small metadata (hash, filename,
@@ -27,9 +27,12 @@
     [cognitect.aws.client.api              :as aws]
     [cognitect.aws.credentials             :as aws.credentials])
   (:import
-    (java.io BufferedInputStream)
-    (java.net URI)
-    (java.security MessageDigest)))
+    (java.io
+      BufferedInputStream)
+    (java.net
+      URI)
+    (java.security
+      MessageDigest)))
 
 
 ;; AssetStore protocol - the one seam upload/serve depend on, never a
@@ -37,15 +40,21 @@
 ;; protocol precedent, self_hosted/graph_api.clj).
 
 (defprotocol AssetStore
-  (store! [this bytes]
+
+  (store!
+    [this bytes]
     "Writes bytes (a byte[]) if not already present (content-addressed -
     a no-op if this exact content is already stored). Returns the hex
     SHA-256 hash, the AssetStore's own key for these bytes.")
-  (fetch [this hash]
+
+  (fetch
+    [this hash]
     "Returns {:stream <InputStream> :size <long>} for a previously stored
     hash, or nil if absent. `hash` must already be validated by the
     caller (see valid-hash?) before this is ever called with client input.")
-  (exists? [this hash]
+
+  (exists?
+    [this hash]
     "True if a blob with this hash is already stored. Same `hash`-must-
     already-be-validated contract as fetch."))
 
@@ -80,10 +89,13 @@
   (str base-path (subs hash 0 2) "/" (subs hash 2 4) "/" hash))
 
 
-(defrecord DiskAssetStore [base-path]
+(defrecord DiskAssetStore
+  [base-path]
+
   AssetStore
 
-  (store! [_ bs]
+  (store!
+    [_ bs]
     (let [hash (sha256-hex bs)
           f    (io/file (blob-path base-path hash))]
       (when-not (.exists f)
@@ -92,12 +104,16 @@
           (.write out ^bytes bs)))
       hash))
 
-  (fetch [_ hash]
+
+  (fetch
+    [_ hash]
     (let [f (io/file (blob-path base-path hash))]
       (when (.exists f)
         {:stream (io/input-stream f) :size (.length f)})))
 
-  (exists? [_ hash]
+
+  (exists?
+    [_ hash]
     (.exists (io/file (blob-path base-path hash)))))
 
 
@@ -153,10 +169,13 @@
   (not (s3-anomaly? (aws/invoke client {:op :HeadObject :request {:Bucket bucket :Key hash}}))))
 
 
-(defrecord S3AssetStore [client bucket]
+(defrecord S3AssetStore
+  [client bucket]
+
   AssetStore
 
-  (store! [_ bs]
+  (store!
+    [_ bs]
     (let [hash (sha256-hex bs)]
       (when-not (s3-object-exists? client bucket hash)
         (let [resp (aws/invoke client {:op      :PutObject
@@ -165,12 +184,16 @@
             (throw (ex-info "S3 asset upload failed" resp)))))
       hash))
 
-  (fetch [_ hash]
+
+  (fetch
+    [_ hash]
     (let [resp (aws/invoke client {:op :GetObject :request {:Bucket bucket :Key hash}})]
       (when-not (s3-anomaly? resp)
         {:stream (:Body resp) :size (:ContentLength resp)})))
 
-  (exists? [_ hash]
+
+  (exists?
+    [_ hash]
     (s3-object-exists? client bucket hash)))
 
 
@@ -192,8 +215,7 @@
 ;; reuses these directly rather than duplicating them.
 
 (def default-max-upload-bytes
-  "25MB. No Fluree-imposed ceiling applies to the file itself (only the
-  small :asset/create metadata event does) - this is purely a sane
+  "25MB. This is purely a sane
   default against casual disk/bucket exhaustion on a single self-hosted
   instance with no quota system yet (see FILE_UPLOAD_DEFERRED_WORK.md),
   configurable via :assets {:max-upload-bytes ...}."

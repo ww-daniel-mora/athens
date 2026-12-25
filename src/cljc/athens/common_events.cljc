@@ -13,7 +13,6 @@
 
 ;; Limits
 
-;; Fluree default max size over websocket is ~2mb.
 ;; There doesn't seem to be a max for nginx
 ;; https://serverfault.com/questions/1034906/can-nginx-limit-incoming-websocket-message-size
 ;; Was able to transmit 500mb over websocket from the server to client.

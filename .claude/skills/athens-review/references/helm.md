@@ -62,7 +62,7 @@ scaffold uses at top level: `image.repository`, `image.pullPolicy`,
 `securityContext`, `service.type`, `service.port`, `ingress`, `resources`,
 `livenessProbe`, `readinessProbe`, `volumes`, `volumeMounts`,
 `nodeSelector`, `tolerations`, `affinity`. For a second workload, nest the
-same keys under its name (`fluree.image.tag`), do not rename them.
+same keys under its name (`worker.image.tag`), do not rename them.
 
 ## Judgement items (not scriptable)
 

@@ -4,7 +4,8 @@
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                  :refer [deftest is testing]])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- domain-error
@@ -227,7 +228,7 @@
                       :password "a sufficiently long password"})]
         (is (= :admin-required
                (domain-error #(secure-store/update-instance-features!
-                                 store (:user/uid member) {:queries true}))))
+                                store (:user/uid member) {:queries true}))))
         (is (false? (:queries (secure-store/instance-features store))))))))
 
 

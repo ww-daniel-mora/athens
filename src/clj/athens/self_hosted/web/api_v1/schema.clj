@@ -190,8 +190,8 @@
   instance, whether to offer an OIDC login button, and whether email
   invites are usable."
   (into problem-response [[:bootstrap-available? :boolean]
-                           [:oidc-enabled? :boolean]
-                           [:smtp-enabled? :boolean]]))
+                          [:oidc-enabled? :boolean]
+                          [:smtp-enabled? :boolean]]))
 
 
 (def login-body
@@ -282,7 +282,7 @@
   instance, none of them sensitive values themselves (booleans, a version
   string, a byte count, and a backend-type enum), just gated because
   they're operational detail no non-admin needs. :health exposes
-  health/check's own {:datascript :fluree :secure-store} map directly
+  health/check's own {:datascript :op-log :secure-store} map directly
   rather than collapsing it into one boolean - a caller that only wants
   the aggregate can still (every? true? (vals health)) client-side."
   [:map
@@ -294,7 +294,7 @@
    [:metrics-enabled? :boolean]
    [:health [:map
              [:datascript :boolean]
-             [:fluree :boolean]
+             [:op-log :boolean]
              [:secure-store :boolean]]]])
 
 

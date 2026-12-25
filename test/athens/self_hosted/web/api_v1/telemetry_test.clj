@@ -17,6 +17,7 @@
     [athens.common-db                                :as common-db]
     [athens.common.telemetry-limits                  :as limits]
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers    :as helpers]
     [athens.self-hosted.web.api-v1                   :as api-v1]
     [athens.self-hosted.web.api-v1.schema            :as schema]
@@ -44,7 +45,9 @@
   []
   (reify mailer/InvitationMailer
     (enabled? [_] false)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
+
     (send-invitation-email! [_ _ _] (throw (ex-info "unexpected send in a disabled-mailer test" {})))))
 
 
@@ -57,7 +60,7 @@
 
 (defn- test-handler
   [conn]
-  (api-v1/make-handler {:conn conn} nil {:config {:in-memory? true}} nil
+  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) {:config {:in-memory? true}} nil
                        *secure-store* (disabled-mailer)))
 
 
@@ -66,7 +69,7 @@
   (cond-> {:request-method :post
            :uri            "/api/v1/telemetry"
            :headers        (cond-> {}
-                              token (assoc "authorization" (str "Bearer " token)))
+                             token (assoc "authorization" (str "Bearer " token)))
            :body-params    body}
     session (assoc :session session)))
 
@@ -84,9 +87,11 @@
           logged  (atom [])
           spy-logger  (reify log.impl/Logger
                         (enabled? [_ _] true)
+
                         (write! [_ level throwable message] (swap! logged conj [level throwable message])))
           spy-factory (reify log.impl/LoggerFactory
                         (name [_] "spy")
+
                         (get-logger [_ _] spy-logger))]
       (binding [log/*logger-factory* spy-factory]
         (let [result (handler (telemetry-request {} valid-body))]
@@ -102,9 +107,11 @@
           logged  (atom [])
           spy-logger  (reify log.impl/Logger
                         (enabled? [_ _] true)
+
                         (write! [_ level throwable message] (swap! logged conj [level throwable message])))
           spy-factory (reify log.impl/LoggerFactory
                         (name [_] "spy")
+
                         (get-logger [_ logger-ns] (is (= "athens.client" logger-ns)) spy-logger))]
       (active-user! "telemetry-uid")
       (binding [log/*logger-factory* spy-factory]
@@ -130,9 +137,11 @@
           logged  (atom [])
           spy-logger  (reify log.impl/Logger
                         (enabled? [_ _] true)
+
                         (write! [_ level throwable message] (swap! logged conj [level throwable message])))
           spy-factory (reify log.impl/LoggerFactory
                         (name [_] "spy")
+
                         (get-logger [_ _] spy-logger))]
       (active-user! "telemetry-uid")
       (binding [log/*logger-factory* spy-factory]

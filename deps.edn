@@ -1,16 +1,5 @@
 {:paths ["src/clj" "src/cljs" "src/cljc" "src/js" "src/gen" "test" "resources"]
 
- ;; fluree/db's client uses Netty, which tries a reflective fast path via
- ;; jdk.internal.misc.Unsafe for direct buffer access - blocked by the JDK
- ;; module system since JDK 9, and since JDK 17 the reflection fallback
- ;; Netty used to use is blocked too, so it just logs both exceptions as
- ;; warnings and falls back to a slower-but-working path (confirmed
- ;; harmless: identical warning appears, and every operation still
- ;; succeeds, under both JDK 17 and JDK 25). This restores the fast path
- ;; and silences the noise, applied globally so it's automatic for every
- ;; `clojure` invocation rather than something each caller has to add.
- :jvm-opts ["--add-opens" "java.base/jdk.internal.misc=ALL-UNNAMED"]
-
  :deps
  {org.clojure/clojure                   #:mvn{:version "1.12.5"}
   org.clojure/clojurescript             #:mvn{:version "1.12.145"}
@@ -40,8 +29,6 @@
   com.stuartsierra/component            #:mvn{:version "1.2.0"}
   ;;   configuration mgmt
   yogthos/config                        #:mvn{:version "1.2.1"}
-  ;;   Fluree
-  com.fluree/db                         #:mvn{:version "2.0.3"}
   ;; web server
   http-kit/http-kit                     #:mvn{:version "2.8.1"}
   compojure/compojure                   #:mvn{:version "1.7.2"}
@@ -187,9 +174,7 @@
   {:extra-paths ["dev/clj"]
    :main-opts   ["-m" "athens.self-hosted.save-load"]}
 
-  ;; Clerk and Fluree publish incompatible implementations of the same
-  ;; `alphabase.*` namespaces. Notebooks only need the shared parser source, so
-  ;; run them on a deliberately minimal classpath which cannot inherit Fluree.
+  ;; Notebooks only need the shared parser source.
   :notebooks-deps
   {:replace-paths ["src/cljc" "dev/notebooks"]
    :replace-deps  {org.clojure/clojure         #:mvn{:version "1.12.5"}

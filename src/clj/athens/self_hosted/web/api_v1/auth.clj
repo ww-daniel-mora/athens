@@ -21,11 +21,18 @@
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [clojure.string                                  :as str])
   (:import
-    (clojure.lang ExceptionInfo)
-    (com.github.benmanes.caffeine.cache Cache Caffeine)
-    (io.github.bucket4j Bandwidth Bucket)
-    (java.time Duration)
-    (java.util.function Function)))
+    (clojure.lang
+      ExceptionInfo)
+    (com.github.benmanes.caffeine.cache
+      Cache
+      Caffeine)
+    (io.github.bucket4j
+      Bandwidth
+      Bucket)
+    (java.time
+      Duration)
+    (java.util.function
+      Function)))
 
 
 (defn- login-response
@@ -44,7 +51,8 @@
   open sessions are not affected."
   []
   (let [new-bucket (reify Function
-                     (apply [_ _]
+                     (apply
+                       [_ _]
                        (-> (Bucket/builder)
                            (.addLimit (-> (Bandwidth/builder)
                                           (.capacity 10)

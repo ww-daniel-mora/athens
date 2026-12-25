@@ -23,7 +23,7 @@
   (let [span-context (span/new-span! span-opts)]
     (try
       (context/with-context! span-context
-        (f))
+                             (f))
       (catch Throwable ex
         (span/add-span-data! {:context    span-context
                               :status     {:code :error}

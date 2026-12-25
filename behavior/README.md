@@ -42,5 +42,4 @@ source screenshots, and the visual diff are written under
 OIDC provider profile/PKCE and issuer-subject account-binding guarantees are
 covered by focused backend tests. The harness does not pretend to contact a
 real identity provider. Likewise, the full command proves that disposable
-current/oracle containers boot, but it does not exercise Helm or the separately
-approved Fluree deployment cutover.
+current/oracle containers boot, but it does not exercise Helm.

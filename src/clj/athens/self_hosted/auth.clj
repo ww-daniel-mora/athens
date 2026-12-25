@@ -11,7 +11,8 @@
   (:require
     [athens.self-hosted.secure-store :as secure-store])
   (:import
-    (java.security MessageDigest)))
+    (java.security
+      MessageDigest)))
 
 
 (defn session-for
@@ -19,7 +20,7 @@
   the id from before the login does not get the account."
   [user]
   (with-meta {:user/uid (:user/uid user)}
-             {:recreate true}))
+    {:recreate true}))
 
 
 (defn active-session-user

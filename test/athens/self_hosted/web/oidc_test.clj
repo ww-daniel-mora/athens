@@ -19,18 +19,18 @@
                     :name "OIDC User"
                     :sub "subject-123"}]
         (is (thrown? clojure.lang.ExceptionInfo
-                     (#'web.oidc/complete-or-login!
-                       store issuer (:raw-token invite)
-                       (assoc claim :email_verified false))))
+              (#'web.oidc/complete-or-login!
+               store issuer (:raw-token invite)
+               (assoc claim :email_verified false))))
         (let [user (#'web.oidc/complete-or-login!
-                     store issuer (:raw-token invite) claim)]
+                    store issuer (:raw-token invite) claim)]
           (is (= :oidc (:user/auth-method user)))
           (is (= (:user/uid user)
                  (:user/uid (#'web.oidc/complete-or-login!
-                              store issuer nil claim)))))
+                             store issuer nil claim)))))
         (testing "email alone cannot select or take over an identity"
           (is (nil? (#'web.oidc/complete-or-login!
-                      store issuer nil (assoc claim :sub "attacker")))))))))
+                     store issuer nil (assoc claim :sub "attacker")))))))))
 
 
 (deftest callback-without-state-is-refused

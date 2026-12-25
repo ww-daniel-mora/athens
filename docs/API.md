@@ -88,7 +88,7 @@ curl http://localhost:3010/api/v1/pages/From%20the%20API \
 - **Search.** No server-side search exists in the codebase today (the
   client's search reads its own local in-memory index). A real
   `GET /api/v1/search` needs that built first.
-- **A change feed.** `changes-since`/cursor-based sync over Fluree's event
+- **A change feed.** `changes-since`/cursor-based sync over the event
   log is a real, separate design problem, not yet started.
 - **Moving the browser's own writes onto this API.** The editor's
   live-typing writes stay on the WebSocket for latency/UX reasons — a

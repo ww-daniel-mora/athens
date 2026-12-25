@@ -7,24 +7,25 @@
   way)."
   (:require
     [athens.common.logging           :as log]
+    [athens.self-hosted.op-log       :as op-log]
     [athens.self-hosted.secure-store :as secure-store-domain]
     [datascript.core                 :as d]))
 
 
+(defn- answers?
+  [store check]
+  (try
+    (check)
+    true
+    (catch Exception ex
+      (log/error ex "health-check:" store "does not answer")
+      false)))
+
+
 (defn check
-  "DataScript is checked via a trivial query (proves the conn is
-  actually queryable, not just non-nil); Fluree is checked by confirming
-  its connection was established at startup - skipped entirely in
-  :in-memory? mode, where there's no Fluree connection at all by
-  design."
-  [datascript fluree config secure-store]
-  (let [in-memory? (-> config :config :in-memory?)
-        ds-ok? (try
-                (some? (d/q '[:find ?e :where [?e :block/uid _]] @(:conn datascript)))
-                (catch Exception ex
-                  (log/error ex "health-check: DataScript query failed")
-                  false))
-        fl-ok? (or in-memory? (some? @(:conn-atom fluree)))]
-    {:datascript   ds-ok?
-     :fluree       fl-ok?
-     :secure-store (secure-store-domain/healthy? secure-store)}))
+  "Asks every store a small question, which proves more than that a connection
+  object exists."
+  [datascript op-log secure-store]
+  {:datascript   (answers? "DataScript" #(d/q '[:find ?e . :where [?e :block/uid _]] @(:conn datascript)))
+   :op-log       (answers? "op log" #(op-log/last-seq (:connection op-log)))
+   :secure-store (secure-store-domain/healthy? secure-store)})

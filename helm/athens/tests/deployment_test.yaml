@@ -15,25 +15,17 @@ tests:
     asserts:
       - equal: {path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /}
       - equal: {path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /health-check}
-  - it: points the server at the bundled ledger
+  - it: configures the port
     asserts:
       - equal:
           path: 'spec.template.spec.containers[0].env[0].value'
-          value: '{:http {:port 3010} :fluree {:servers ["http://RELEASE-NAME-athens-fluree:8090"]}}'
-  - it: points the server at an external ledger
-    set: {fluree.enabled: false, fluree.externalUrl: 'http://ledger:8090'}
-    asserts:
-      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: 'http://ledger:8090'}
-  - it: fails without any ledger
-    set: {fluree.enabled: false}
-    asserts:
-      - failedTemplate: {errorMessage: fluree.externalUrl is required when fluree.enabled is false}
+          value: '{:http {:port 3010}}'
   - it: writes metrics and S3 settings to the configuration, without credentials
     set: {metrics.enabled: true, assets.backend: s3, assets.s3.endpoint: 'http://s3', assets.s3.existingSecret: keys}
     asserts:
       - equal:
           path: 'spec.template.spec.containers[0].env[0].value'
-          value: '{:http {:port 3010} :fluree {:servers ["http://RELEASE-NAME-athens-fluree:8090"]} :assets {:backend :s3 :s3 {:endpoint "http://s3" :region "us-east-1" :bucket "athens-assets"}} :metrics {:enabled? true :port 9091}}'
+          value: '{:http {:port 3010} :assets {:backend :s3 :s3 {:endpoint "http://s3" :region "us-east-1" :bucket "athens-assets"}} :metrics {:enabled? true :port 9091}}'
       - contains:
           path: 'spec.template.spec.containers[0].env'
           content: {name: ASSETS_S3_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: keys, key: access-key-id}}}

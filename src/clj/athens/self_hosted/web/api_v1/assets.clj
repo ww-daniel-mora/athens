@@ -29,8 +29,11 @@
     [datascript.core                       :as d]
     [ring.middleware.multipart-params      :as multipart-params])
   (:import
-    (java.io BufferedInputStream File)
-    (java.nio.file Files)))
+    (java.io
+      BufferedInputStream
+      File)
+    (java.nio.file
+      Files)))
 
 
 (defn- read-all-bytes
@@ -103,10 +106,10 @@
             {:status  200
              :headers {"Content-Type"        content-type
                        "Content-Disposition" (if image?
-                                                "inline"
-                                                (str "attachment; filename=\""
-                                                     (web.assets/sanitize-filename (:asset/filename entity))
-                                                     "\""))
+                                               "inline"
+                                               (str "attachment; filename=\""
+                                                    (web.assets/sanitize-filename (:asset/filename entity))
+                                                    "\""))
                        "X-Content-Type-Options" "nosniff"
                        "Cache-Control"       "private, max-age=31536000, immutable"
                        "Content-Length"      (str size)}

@@ -6,6 +6,7 @@
     [athens.common-events.graph.schema :as graph-schema]
     [athens.common.utils               :as common.utils]
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.api-v1     :as api-v1]
@@ -14,8 +15,10 @@
     [clojure.test                      :as t :refer [deftest is testing]]
     [malli.core                        :as m])
   (:import
-    (java.nio.file Files)
-    (java.nio.file.attribute FileAttribute)))
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)))
 
 
 (def ^:private in-memory-config
@@ -51,7 +54,9 @@
   []
   (reify mailer/InvitationMailer
     (enabled? [_] false)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
+
     (send-invitation-email! [_ _ _] (throw (ex-info "unexpected send in a disabled-mailer test" {})))))
 
 
@@ -59,7 +64,9 @@
   [send-fn]
   (reify mailer/InvitationMailer
     (enabled? [_] true)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
+
     (send-invitation-email! [_ invite raw-token] (send-fn invite raw-token))))
 
 
@@ -91,7 +98,7 @@
   (testing "no header, malformed header, and an unknown/revoked token are all
             rejected outright - same discipline as active-session-user"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
       (is (= 401 (:status (request! handler :get "/api/v1/pages"))))
       (is (= 401 (:status (request! handler :get "/api/v1/pages" {:token "not-a-real-token"}))))
@@ -104,14 +111,14 @@
             composes with compojure/routes' `some`-based fallthrough - not a
             replacement for the rest of the stack"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
       (is (nil? (handler {:request-method :get :uri "/health-check" :headers {}}))))))
 
 
 (deftest ops-write-path-round-trip
   (let [conn       (common-db/create-conn)
-        handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                         (test-asset-store) *secure-store* (disabled-mailer))
         member-tok (new-token! conn "member-uid" :member)
         admin-tok  (new-token! conn "admin-uid" :admin)]
@@ -134,19 +141,19 @@
 
 (deftest read-endpoints-reflect-written-content
   (let [conn      (common-db/create-conn)
-        handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))
         admin-tok (new-token! conn "admin-uid" :admin)
         block-uid (common.utils/gen-block-uid)]
 
     (request! handler :post "/api/v1/ops"
-             {:token admin-tok :body-params (atomic-graph-ops/make-page-new-op "Read Me")})
+              {:token admin-tok :body-params (atomic-graph-ops/make-page-new-op "Read Me")})
     (request! handler :post "/api/v1/ops"
-             {:token admin-tok
-              :body-params (graph-ops/build-block-new-op @conn block-uid
+              {:token admin-tok
+               :body-params (graph-ops/build-block-new-op @conn block-uid
                                                           {:relation :last :page/title "Read Me"})})
     (request! handler :post "/api/v1/ops"
-             {:token admin-tok :body-params (graph-ops/build-block-save-op @conn block-uid "hello world")})
+              {:token admin-tok :body-params (graph-ops/build-block-save-op @conn block-uid "hello world")})
 
     (testing "GET /api/v1/pages lists it"
       (let [result (request! handler :get "/api/v1/pages" {:token admin-tok})]
@@ -182,12 +189,12 @@
    conceptually: every entry here corresponds 1:1 to an enum value, and the
    test fails loudly if either side gets a new entry the other doesn't."
   {:block/new             (atomic-graph-ops/make-block-new-op (common.utils/gen-block-uid)
-                                                               {:page/title "X" :relation :last})
+                                                              {:page/title "X" :relation :last})
    :block/save            (atomic-graph-ops/make-block-save-op (common.utils/gen-block-uid) "s")
    :block/open            (atomic-graph-ops/make-block-open-op (common.utils/gen-block-uid) true)
    :block/remove          (atomic-graph-ops/make-block-remove-op (common.utils/gen-block-uid))
    :block/move            (atomic-graph-ops/make-block-move-op (common.utils/gen-block-uid)
-                                                                {:page/title "X" :relation :last})
+                                                               {:page/title "X" :relation :last})
    :page/new              (atomic-graph-ops/make-page-new-op "X")
    :page/rename           (atomic-graph-ops/make-page-rename-op "X" "Y")
    :page/merge            (atomic-graph-ops/make-page-merge-op "X" "Y")
@@ -203,7 +210,7 @@
             Bearer token resolves to the identical actor map at
             GET /api/v1/whoami - docs/adr/0003's core guarantee"
     (let [conn      (common-db/create-conn)
-          handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                          (test-asset-store) *secure-store* (disabled-mailer))
           admin-tok (new-token! conn "admin-uid" :admin)
           via-token (request! handler :get "/api/v1/whoami" {:token admin-tok})
@@ -217,7 +224,7 @@
   (testing "dual auth isn't whoami-only - an ordinary graph write/read works
             via session cookie with no Bearer token at all"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
       (helpers/insert-account! *secure-store*
                                {:uid "admin-uid" :email "admin-uid@example.com"
@@ -233,7 +240,7 @@
 (deftest neither-credential-is-rejected
   (testing "no token and no session - 401, no anonymous fallthrough"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
       (is (= 401 (:status (request! handler :get "/api/v1/whoami")))))))
 
@@ -242,7 +249,7 @@
   (testing "a 404 (page not found) returns real RFC 9457 Problem Details
             fields, not the older bare {:error string} shape"
     (let [conn      (common-db/create-conn)
-          handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                          (test-asset-store) *secure-store* (disabled-mailer))
           admin-tok (new-token! conn "admin-uid" :admin)
           result    (request! handler :get "/api/v1/pages/Does%20Not%20Exist" {:token admin-tok})]
@@ -260,7 +267,7 @@
             it's managing - mirrors web/tokens.clj's own round-trip test,
             plus the dual-auth dimension that didn't exist there"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))
           _       (helpers/insert-account! *secure-store*
                                            {:uid "admin-uid" :email "admin-uid@example.com"
@@ -286,8 +293,8 @@
         (testing "revoking via session, then the token itself stops authenticating"
           (is (= 200 (:status
                        (request! handler :delete
-                                (str "/api/v1/tokens/" (:token/uid token))
-                                {:session session}))))
+                                 (str "/api/v1/tokens/" (:token/uid token))
+                                 {:session session}))))
           (is (nil? (secure-store/active-api-token-account *secure-store* (:token/value token)))))))))
 
 
@@ -296,15 +303,15 @@
             gets a non-enumerating 404, not a 403 that would confirm the
             uid exists - matches web/tokens.clj's existing discipline"
     (let [conn        (common-db/create-conn)
-          handler     (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler     (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                            (test-asset-store) *secure-store* (disabled-mailer))
           _admin-tok  (new-token! conn "admin-uid" :admin)
           _member-tok (new-token! conn "member-uid" :member)
           owned       (secure-store/create-api-token! *secure-store* "admin-uid" {})]
       (is (= 404 (:status
                    (request! handler :delete
-                            (str "/api/v1/tokens/" (:token/uid owned))
-                            {:session {:user/uid "member-uid"}}))))
+                             (str "/api/v1/tokens/" (:token/uid owned))
+                             {:session {:user/uid "member-uid"}}))))
       (is (some? (secure-store/active-api-token-account *secure-store* (:token/value owned)))))))
 
 
@@ -314,7 +321,7 @@
             exactly once"
     (let [conn    (common-db/create-conn)
           config  (assoc-in in-memory-config [:config :bootstrap-token] "pinned-secret")
-          handler (api-v1/make-handler {:conn conn} nil config (test-asset-store) *secure-store* (disabled-mailer))
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config (test-asset-store) *secure-store* (disabled-mailer))
           body    {:email "admin@example.com" :password "a sufficiently long password"
                    :display-name "Admin"}]
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap" {:body-params body}))))
@@ -330,7 +337,7 @@
 
 (deftest v1-auth-malformed-login-is-an-authentication-failure-not-a-server-error
   (let [conn    (common-db/create-conn)
-        handler (api-v1/make-handler {:conn conn} nil in-memory-config (test-asset-store) *secure-store* (disabled-mailer))]
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))]
     (helpers/bootstrap-admin! *secure-store*)
     (is (= 401 (:status (request! handler :post "/api/v1/auth/login"
                                   {:body-params {:email "not-an-email" :password "wrong"}}))))))
@@ -341,7 +348,7 @@
             active-session-user reads - round-tripped through a real
             dual-auth graph route, not just asserted on its own shape"
     (let [conn    (common-db/create-conn)
-          handler (api-v1/make-handler {:conn conn} nil in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
           admin   (helpers/bootstrap-admin! *secure-store*)
           logged-in (request! handler :post "/api/v1/auth/login"
                               {:body-params {:email (:user/email admin) :password "correct horse battery staple"}})]
@@ -355,7 +362,7 @@
 (deftest v1-auth-session-discovery-advertises-oidc-without-claiming-an-identity
   (let [conn    (common-db/create-conn)
         config  (assoc-in in-memory-config [:config :oidc] {:issuer "https://idp.example.com"})
-        handler (api-v1/make-handler {:conn conn} nil config (test-asset-store) *secure-store* (disabled-mailer))
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config (test-asset-store) *secure-store* (disabled-mailer))
         result  (request! handler :get "/api/v1/auth/session")]
     (is (= 401 (:status result)))
     (is (true? (get-in result [:body :oidc-enabled?])))
@@ -369,13 +376,13 @@
             is already surfaced on both."
     (let [conn         (common-db/create-conn)
           admin        (helpers/bootstrap-admin! *secure-store*)
-          session      (:session (request! (api-v1/make-handler {:conn conn} nil in-memory-config
-                                                                 (test-asset-store) *secure-store* (disabled-mailer))
+          session      (:session (request! (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                                                (test-asset-store) *secure-store* (disabled-mailer))
                                            :post "/api/v1/auth/login"
                                            {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))
-          no-mailer    (api-v1/make-handler {:conn conn} nil in-memory-config
+          no-mailer    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                             (test-asset-store) *secure-store* (disabled-mailer))
-          with-mailer  (api-v1/make-handler {:conn conn} nil in-memory-config
+          with-mailer  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                             (test-asset-store) *secure-store* (fake-mailer (fn [_ _])))]
       (is (false? (get-in (request! no-mailer :get "/api/v1/auth/session") [:body :smtp-enabled?])))
       (is (true? (get-in (request! with-mailer :get "/api/v1/auth/session") [:body :smtp-enabled?])))
@@ -385,7 +392,7 @@
 
 (deftest v1-auth-logout-clears-session
   (let [conn    (common-db/create-conn)
-        handler (api-v1/make-handler {:conn conn} nil in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
         result  (request! handler :post "/api/v1/auth/logout")]
     (is (= 200 (:status result)))
     (is (contains? result :session))
@@ -394,7 +401,7 @@
 
 (deftest v1-auth-complete-invite-round-trip
   (let [conn    (common-db/create-conn)
-        handler (api-v1/make-handler {:conn conn} nil in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
         admin   (helpers/bootstrap-admin! *secure-store*)
         invite  (secure-store/create-link-invite! *secure-store* (:user/uid admin) :member)
         result  (request! handler :post "/api/v1/auth/complete-invite"
@@ -412,7 +419,7 @@
             through both credential forms, docs/adr/0003's guarantee
             extended to authorization, not just identity"
     (let [conn        (common-db/create-conn)
-          handler     (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler     (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                            (test-asset-store) *secure-store* (disabled-mailer))
           member-tok  (new-token! conn "member-uid" :member)]
       (is (= 403 (:status (request! handler :get "/api/v1/admin/users" {:token member-tok}))))
@@ -435,7 +442,7 @@
                        (fn [invite raw-token]
                          (reset! delivered {:invite invite :raw-token raw-token})
                          {:attempts 1}))
-          handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* mailer)]
       (testing "link creation"
         (let [response (request! handler :post "/api/v1/admin/invites"
@@ -468,7 +475,7 @@
                                       {:invitation-mailer/error :delivery-failed
                                        :attempts 3
                                        :error-code :network-transient}))))
-        handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* mailer)
         response  (request! handler :post "/api/v1/admin/invites"
                             {:token admin-tok :body-params {:kind "email" :email "failed@example.com" :role "member"}})
@@ -489,7 +496,7 @@
     (let [conn       (common-db/create-conn)
           admin-tok  (new-token! conn "admin-uid" :admin)
           member-tok (new-token! conn "member-uid" :member)
-          handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (testing "promote"
         (let [result (request! handler :patch "/api/v1/users/member-uid"
@@ -508,7 +515,7 @@
 (deftest v1-admin-last-admin-cannot-be-demoted-or-revoked
   (let [conn      (common-db/create-conn)
         admin-tok (new-token! conn "admin-uid" :admin)
-        handler   (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
     (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                   {:token admin-tok :body-params {:role "member"}}))))
@@ -524,7 +531,7 @@
           _admin-tok  (new-token! conn "admin-uid" :admin)
           member-tok  (new-token! conn "member-uid" :member)
           _other-tok  (new-token! conn "other-uid" :member)
-          handler     (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler     (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                            (test-asset-store) *secure-store* (disabled-mailer))]
       (is (= 403 (:status (request! handler :patch "/api/v1/users/other-uid"
                                     {:token member-tok :body-params {:display-name "Hijacked"}}))))
@@ -542,7 +549,7 @@
                        (assoc-in [:config :assets] {:backend :disk}))
         admin-tok  (new-token! conn "admin-uid" :admin)
         member-tok (new-token! conn "member-uid" :member)
-        handler    (api-v1/make-handler {:conn conn} nil config
+        handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config
                                         (test-asset-store) *secure-store* (fake-mailer (fn [_ _])))
         result     (request! handler :get "/api/v1/admin/instance" {:token admin-tok})]
     (is (= 200 (:status result)))
@@ -552,7 +559,7 @@
     (is (= :disk (get-in result [:body :assets-backend])))
     (is (pos? (get-in result [:body :upload-limit-bytes])))
     (is (false? (get-in result [:body :metrics-enabled?])))
-    (is (= {:datascript true :fluree true :secure-store true}
+    (is (= {:datascript true :op-log true :secure-store true}
            (get-in result [:body :health])))
     (testing "non-admin gets 403, not the facts"
       (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:token member-tok})))))))
@@ -565,7 +572,7 @@
     (let [conn       (common-db/create-conn)
           admin-tok  (new-token! conn "admin-uid" :admin)
           member-tok (new-token! conn "member-uid" :member)
-          handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (is (= 403 (:status (request! handler :patch "/api/v1/admin/features"
                                     {:token member-tok :body-params {:reactions true}}))))
@@ -587,7 +594,7 @@
             web/users.clj's own wrap-require-user (any user, not
             wrap-require-admin)"
     (let [conn       (common-db/create-conn)
-          handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+          handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))
           member-tok (new-token! conn "member-uid" :member)
           result     (request! handler :get "/api/v1/users" {:token member-tok})]
@@ -599,7 +606,7 @@
 
 (deftest v1-users-profile-update-round-trip
   (let [conn       (common-db/create-conn)
-        handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                         (test-asset-store) *secure-store* (disabled-mailer))
         member-tok (new-token! conn "member-uid" :member)
         result     (request! handler :patch "/api/v1/users/member-uid"
@@ -614,7 +621,7 @@
 
 (deftest v1-users-profile-update-rejects-a-blank-display-name
   (let [conn       (common-db/create-conn)
-        handler    (api-v1/make-handler {:conn conn} nil in-memory-config
+        handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                         (test-asset-store) *secure-store* (disabled-mailer))
         member-tok (new-token! conn "member-uid" :member)
         result     (request! handler :patch "/api/v1/users/member-uid"

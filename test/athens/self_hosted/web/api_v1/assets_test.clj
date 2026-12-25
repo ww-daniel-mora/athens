@@ -6,6 +6,7 @@
   (:require
     [athens.common-db                                :as common-db]
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.secure-store-test-helpers    :as helpers]
     [athens.self-hosted.web.api-v1                   :as api-v1]
@@ -13,10 +14,15 @@
     [clojure.test                                     :as t :refer [deftest is testing]]
     [datascript.core                                 :as d])
   (:import
-    (java.io ByteArrayInputStream ByteArrayOutputStream)
-    (java.nio.file Files)
-    (java.nio.file.attribute FileAttribute)
-    (java.security MessageDigest)))
+    (java.io
+      ByteArrayInputStream
+      ByteArrayOutputStream)
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)
+    (java.security
+      MessageDigest)))
 
 
 (defn- test-store
@@ -36,7 +42,9 @@
   []
   (reify mailer/InvitationMailer
     (enabled? [_] false)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
+
     (send-invitation-email! [_ _ _] (throw (ex-info "unexpected send in a disabled-mailer test" {})))))
 
 
@@ -96,8 +104,8 @@
     (cond-> {:request-method :post
              :uri            "/api/v1/assets"
              :headers        (cond-> {"content-type"   (str "multipart/form-data; boundary=" boundary)
-                                       "content-length" (str (alength body))}
-                                token (assoc "authorization" (str "Bearer " token)))
+                                      "content-length" (str (alength body))}
+                               token (assoc "authorization" (str "Bearer " token)))
              :body           (ByteArrayInputStream. body)}
       session (assoc :session session))))
 
@@ -111,7 +119,7 @@
 
 (defn- test-handler
   [conn & {:keys [max-upload-bytes]}]
-  (api-v1/make-handler {:conn conn} nil (in-memory-config :max-upload-bytes max-upload-bytes)
+  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) (in-memory-config :max-upload-bytes max-upload-bytes)
                        (test-store) *secure-store* (disabled-mailer)))
 
 
@@ -207,7 +215,7 @@
             must never be told to run one as a page of this origin"
     (let [conn    (common-db/create-conn)
           store   (test-store)
-          handler (api-v1/make-handler {:conn conn} nil (in-memory-config) store *secure-store* (disabled-mailer))
+          handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) (in-memory-config) store *secure-store* (disabled-mailer))
           _       (active-user! "uploader-uid")
           served  (fn [^bytes bs claimed-type claimed-name]
                     (let [hash (web.assets/store! store bs)]

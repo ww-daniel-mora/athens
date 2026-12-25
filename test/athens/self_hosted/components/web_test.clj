@@ -11,6 +11,7 @@
     [athens.common-db                  :as common-db]
     [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.web :as web]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                      :as t :refer [deftest is testing]]
@@ -20,10 +21,20 @@
     [iapetos.collector.ring            :as iapetos.ring]
     [iapetos.core                      :as prometheus])
   (:import
-    (java.io ByteArrayInputStream ByteArrayOutputStream)
-    (java.net ConnectException Socket URI)
-    (java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers)
-    (java.time Duration)))
+    (java.io
+      ByteArrayInputStream
+      ByteArrayOutputStream)
+    (java.net
+      ConnectException
+      Socket
+      URI)
+    (java.net.http
+      HttpClient
+      HttpRequest
+      HttpRequest$BodyPublishers
+      HttpResponse$BodyHandlers)
+    (java.time
+      Duration)))
 
 
 (def ^:dynamic *secure-store* nil)
@@ -50,9 +61,7 @@
 (defn- test-webserver
   "A real, fully-wired WebServer component - the same record production
   boots, component/start/stop called directly rather than via a full
-  system (fluree/oidc are safe as nil/{} at construction time, same as
-  auth_surface_test.clj's own test-handler already relies on for
-  make-handler)."
+  system (oidc is safe as {} at construction time)."
   [metrics-config http-port]
   (component/start
     (web/map->WebServer
@@ -60,7 +69,7 @@
                              :http       {:port http-port}
                              :metrics    metrics-config}}
        :datascript {:conn (common-db/create-conn)}
-       :fluree     nil
+       :op-log     (op-log-helpers/new-op-log)
        :metrics    {:registry (test-registry)}
        :oidc       {}
        :secure-store *secure-store*})))
@@ -221,8 +230,8 @@
     (let [server (test-webserver {:enabled? false :port 0 :token nil} 18391)]
       (try
         (let [result (post-request 18391 "/api/v1/auth/login"
-                                    "{\"email\":\"nobody@example.com\",\"password\":\"wrong\"}"
-                                    {"X-Requested-With" "XMLHttpRequest"})]
+                                   "{\"email\":\"nobody@example.com\",\"password\":\"wrong\"}"
+                                   {"X-Requested-With" "XMLHttpRequest"})]
           (is (= 401 (:status result)))
           (is (re-find #"Invalid email or password" (:body result))))
         (finally (component/stop server))))))
@@ -245,7 +254,7 @@
     (let [server (test-webserver {:enabled? false :port 0 :token nil} 18393)]
       (try
         (let [result (post-request 18393 "/api/v1/ops" "{}"
-                                    {"Authorization" "Bearer not-a-real-token"})]
+                                   {"Authorization" "Bearer not-a-real-token"})]
           (is (= 401 (:status result)))
           (is (re-find #"Bearer token" (:body result))))
         (finally (component/stop server))))))

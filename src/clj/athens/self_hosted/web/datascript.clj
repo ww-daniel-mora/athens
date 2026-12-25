@@ -8,7 +8,7 @@
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.event-log          :as event-log]
+    [athens.self-hosted.op-log             :as op-log]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.persistence    :as persistence]
     [datascript.core                       :as d])
@@ -268,11 +268,20 @@
       (log-failure "Failed after applying" id op ex))))
 
 
+(defn- append!
+  [op-log id event]
+  (let [start-ns (System/nanoTime)]
+    (op-log/append! (:connection op-log) id event)
+    (metrics/observe! :athens/op-log-append-duration-seconds
+                      (/ (- (System/nanoTime) start-ns) 1e9))))
+
+
 (defn exec!
   "Checks, logs, applies and broadcasts one event as a single step. The lock
   covers all of it, so every client receives events in the order of the log,
-  and receives the event as the server recorded it."
-  [{:keys [conn]} fluree config {:event/keys [id op user-uid] :as event}]
+  and receives the event as the server recorded it. An event that is already in
+  the log, sent again after a lost connection, is accepted and changes nothing."
+  [{:keys [conn]} op-log config {:event/keys [id op user-uid] :as event}]
   (locking single-writer-guard
     (let [start-ns  (System/nanoTime)
           pre-tx-db @conn
@@ -281,17 +290,22 @@
                       (metrics/inc! :athens/event-processed-total {:status "rejected"})
                       (common-events/build-event-rejected id message data))]
       (try
-        (if-not (authorized? pre-tx-db op user-uid)
+        (cond
+          (op-log/seq-of (:connection op-log) id)
+          (common-events/build-event-accepted id)
+
+          (not (authorized? pre-tx-db op user-uid))
           (common-events/build-event-rejected id
                                               "Not authorized to modify this"
                                               {:auth-error :not-authorized})
+
+          :else
           ;; Resolved before it is logged, so an op that fails reaches neither
           ;; the log nor the shared graph.
           (let [next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
-                          (:db (atomic-resolver/apply-event pre-tx-db event)))]
-            (when-not (-> config :config :in-memory?)
-              (tracing/with-span "append to log" {}
-                (event-log/add-event! fluree id event)))
+                                           (:db (atomic-resolver/apply-event pre-tx-db event)))]
+            (tracing/with-span "append to log" {}
+                               (append! op-log id event))
             (d/reset-conn! conn next-db)
             (metrics/inc! :athens/event-processed-total {:status "accepted"})
             (after-commit! conn config pre-tx-db event)
@@ -323,7 +337,7 @@
 
   authorized? is NOT checked here - exec! checks it for every write path
   (this one and REST/admin/auth/OIDC alike), so it isn't duplicated here."
-  [datascript fluree config secure-store channel http-session {:event/keys [id op] :as event}]
+  [datascript op-log config secure-store channel http-session {:event/keys [id op] :as event}]
   (let [username           (:username (clients/get-client-session channel))
         {:op/keys [type]}  op
         session-user       (auth/active-session-user secure-store http-session)
@@ -345,4 +359,4 @@
                                           {:unsuported-type type})
 
       :else
-      (exec! datascript fluree config event))))
+      (exec! datascript op-log config event))))
