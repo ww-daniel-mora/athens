@@ -19,7 +19,7 @@
 
 (defn- list-item
   [{:keys [id shows expanded?]}]
-  (let [[kind value] shows
+  (let [[kind _] shows
         eid          (model/eid shows)
         {:keys [node/title block/string block/uid]} (reactive/get-reactive-right-sidebar-item eid)]
     {:isOpen     expanded?
@@ -34,7 +34,7 @@
      ;; NOTE: add support for BlockTypeProtocol
      :title      (parse-renderer/parse-to-text (or title string))
      :children   (r/as-element (case kind
-                                 :graph [graph/page value]
+                                 :graph [graph/page uid]
                                  :page  [node-page/page eid {:size "sm"}]
                                  :block [blocks/page eid {:size "sm"}]))}))
 

@@ -29,7 +29,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/views/blocks/reactions.cljs` | `tooltip` | "React with X" on each quick-reaction menu item; no shortcut text is passed | reveals information | the menu item itself shows the emoji; the tooltip adds nothing else |
 | `src/cljs/athens/views/comments/inline.cljs` | `:hover` | Shows the thread's Resolve / Reopen and Unfollow buttons (invisible but still hit-testable without hover; focus inside also shows them) | reveals action | none |
 | `src/cljs/athens/views/comments/inline.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
-| `src/cljs/athens/views/pages/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | unverified |
+| `src/cljs/athens/views/pages/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
 | `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | Text label of each icon-only secondary toolbar button | reveals information | below 900px the overflow menu shows icon and label; at 900px and wider none |
 | `src/js/components/Block/Container.tsx` | `:hover` | Shows the vertical indent guide of an open block (also on focus within) | styling only | |
 | `src/js/components/Block/Reactions.tsx` | `tooltip` | Names who reacted; tapping the chip toggles your own reaction | reveals information | none |

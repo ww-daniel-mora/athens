@@ -8,7 +8,7 @@
   (:require
    ["/components/Icons/Icons" :refer [ChevronDownIcon]]
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
-   ["@chakra-ui/react" :refer [Box VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
+   ["@chakra-ui/react" :refer [Box Flex VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
    ["react-force-graph-2d$default" :as ForceGraph2D]
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
@@ -212,10 +212,14 @@
   (fn []
     (let [graph-conf     @(subscribe [:graph/conf])
           graph-ref      (get @graph-ref-map (or local-node-eid :global))]
-      [:> VStack {:width "14em"
-                  :position "absolute"
+      ;; Below md the panel would cover much of the canvas, so it follows the
+      ;; canvas instead of lying on it.
+      [:> VStack {:width {:base "auto" :md "14em"}
+                  :position {:base "static" :md "absolute"}
+                  :flexShrink 0
+                  :maxHeight {:base "50%" :md "none"}
+                  :overflow {:base "auto" :md "hidden"}
                   :bg "background.basement"
-                  :overflow "hidden"
                   :borderRadius "md"
                   :align "stretch"
                   :gap 0
@@ -290,244 +294,242 @@
            "Only root links?"]])])))
 
 
+(def ^:private no-focus
+  {:selected nil :linked #{}})
+
+
+;; Half of the 44px a touch target measures, in screen pixels.
+(def ^:private finger-radius 22)
+
+
+(defn- node-radius
+  "Returns the drawn radius of a node in graph units."
+  [^js node global-scale]
+  (max 1.3 (* 3 (/ (js/Math.sqrt (.-val node)) global-scale))))
+
+
+(defn- draw-circle
+  [^js ctx ^js node radius]
+  (.beginPath ctx)
+  (.arc ctx (.-x node) (.-y node) radius 0 (* js/Math.PI 2))
+  (.fill ctx))
+
+
+(defn- draw-node
+  "Draws a node, with its title when zoomed in or selected."
+  [theme local-node-eid {:keys [selected linked]} ^js node ^js ctx global-scale]
+  (let [node-id      (.-id node)
+        selected?    (= selected node-id)
+        highlighted? (and (not local-node-eid) (contains? linked node-id))
+        radius       (node-radius node global-scale)
+        font-size    (/ 10 global-scale)]
+    (set! (.-fillStyle ctx)
+          (if (or selected? highlighted? (= local-node-eid node-id))
+            (:graph-node-hlt theme)
+            (:graph-node-normal theme)))
+    (when (or selected? (> global-scale 1.75))
+      (set! (.-font ctx) (str (when (or selected? highlighted?) "bold ")
+                              font-size "px IBM Plex Sans, Sans-Serif"))
+      (let [label (.-label node)]
+        (.fillText ctx label
+                   (- (.-x node) (/ (.. ctx (measureText label) -width) 2))
+                   (+ (.-y node) radius font-size))))
+    (draw-circle ctx node radius)))
+
+
+(defn- paint-finger-area
+  "Paints where a tap picks up a node: at least a finger wide at any zoom."
+  [^js node color ^js ctx global-scale]
+  (set! (.-fillStyle ctx) color)
+  (draw-circle ctx node (max (node-radius node global-scale)
+                             (/ finger-radius global-scale))))
+
+
+(defn- force-graph
+  "The force graph at the size of its container. Only this re-renders when the
+  size or the focus changes, so `:graphData` stays the same object: the library
+  restarts the layout for a new one. A new `:nodeCanvasObject` makes it repaint."
+  [size focus props draw]
+  (let [current @focus]
+    [:> ForceGraph2D (merge props
+                            @size
+                            {:nodeCanvasObject (fn [node ctx global-scale]
+                                                 (draw current node ctx global-scale))})]))
+
+
 (defn graph-root
-  "Main graph-root where react-force-graph comp is rendered
+  "Main graph-root where react-force-graph comp is rendered. It fills its
+   positioned parent and follows that parent's size.
    Flow:
     build-links -> find nodes based on conf or build all nodes(local, daily and orphan node filter)
     further filter down links based on nodes(cleaning up)"
-  ([] [graph-root nil])
-  ([local-node-eid]
-   (let [;; Hover highlighting belongs to the imperative canvas renderer. A
-         ;; reactive atom made every mouse movement re-render this Reagent
-         ;; component, replacing :graphData while ForceGraph was mutating it
-         ;; and feeding React 19's update-depth loop. The graph's animation
-         ;; loop already repaints the canvas, so a plain atom is sufficient.
-         highlight-nodes (atom #{})
-         dimensions      (r/atom {})
-         ;; reagent.dom/dom-node (a wrapper around React's own findDOMNode) is
-         ;; removed in Reagent 2.0/React 19 along with findDOMNode itself - a
-         ;; :ref callback on our own wrapping div is the React 19-native
-         ;; replacement for "give me the rendered DOM node of this component."
-         wrapper-node    (atom nil)
-         ;; Defined once per component instance (not inline in :reagent-render, which would
-         ;; create a brand new closure - and therefore a new :ref identity - on every render).
-         ;; React re-invokes a :ref callback whenever its identity changes even if the
-         ;; underlying instance hasn't, so an inline lambda here swaps graph-ref-map (a reactive
-         ;; r/atom graph-controls derefs) on every single render - a real, independent
-         ;; correctness fix kept regardless, though isolated testing found it does NOT explain
-         ;; this page's separate, pre-existing 'Maximum update depth exceeded' loop (that one
-         ;; reproduces from graph-root/ForceGraph2D alone - see MODERNIZATION_LEARNINGS.md's
-         ;; Phase G entry, not fixed here as out of this migration's scope).
-         force-graph-ref (fn [el] (swap! graph-ref-map assoc (or local-node-eid :global) el))]
-     (r/create-class
-       {:component-did-mount
-        (fn [_this]
-          (let [dom-node   @wrapper-node
-                ;; The global graph (no local-node-eid) needs the actual
-                ;; sidebar-aware content area's own size - #app's parent is
-                ;; the full window (sidebar included), which sized the
-                ;; canvas ~150px wider than the space actually available
-                ;; next to the sidebar, overflowing the viewport. .graph-page
-                ;; (a local, embedded graph within a page) already sits
-                ;; inside a correctly-sized card, so its parent is still the
-                ;; right measurement there - only the global case changes.
-                measured   (if local-node-eid
-                             (.. dom-node (closest ".graph-page") -parentNode)
-                             (.. dom-node (closest ".main-content")))
-                ;; A plain, one-off deref, not rf/subscribe -
-                ;; :component-did-mount is a React lifecycle hook, not a
-                ;; Reagent render pass and not re-invoked per render, so
-                ;; there's no reaction for subscribe to attach to. See
-                ;; athens.views.blocks.textarea-keydown/textarea-key-down's
-                ;; own docstring for the full reasoning (first fixed
-                ;; there).
-                graph-conf (graph-conf-value @rf-db/app-db)
-                graph-ref  (get @graph-ref-map (or local-node-eid :global))]
-            ;; Publish the measured size in a single reactive update. Two
-            ;; successive swaps sent two distinct graphData objects through
-            ;; the force-graph React wrapper during mount.
-            (reset! dimensions
-                    (if local-node-eid
-                      {:width  (.-clientWidth measured)
-                       :height (.-clientHeight measured)}
-                      ;; Without .main-content's padding (safe areas, comments
-                      ;; rail), or the canvas would make the page scroll by
-                      ;; that much.
-                      (let [style (js/getComputedStyle measured)
-                            px    #(js/parseFloat (aget style %))]
-                        {:width  (- (.-clientWidth measured) (px "paddingLeft") (px "paddingRight"))
-                         :height (- (.-clientHeight measured) (px "paddingTop") (px "paddingBottom"))})))
-            ;; set init forces for graph
-            (when graph-ref
-              (.. (.. graph-ref (d3Force "charge"))
-                  (distanceMax (/ (min (:width @dimensions)
-                                       (:height @dimensions))
-                                  2)))
-              (let [c-force (.. graph-ref (d3Force "center"))]
-                (c-force (/ (:width @dimensions) 2) (/ (:height @dimensions) 2)))
+  [local-node-eid]
+  (let [graph-key       (or local-node-eid :global)
+        focus           (r/atom no-focus)
+        size            (r/atom {})
+        wrapper-node    (atom nil)
+        resize-observer (atom nil)
+        ;; React calls a ref callback again whenever its identity changes, and
+        ;; graph-controls watches graph-ref-map, so define it once.
+        force-graph-ref (fn [el] (swap! graph-ref-map assoc graph-key el))
+        follow-size!    (fn []
+                          (let [node   @wrapper-node
+                                width  (.-clientWidth node)
+                                height (.-clientHeight node)]
+                            ;; A hidden container measures zero, and a canvas
+                            ;; of no size cannot be read.
+                            (when (and (pos? width) (pos? height))
+                              (reset! size {:width width :height height})
+                              (some-> ^js (get @graph-ref-map graph-key)
+                                      (.d3Force "charge")
+                                      (.distanceMax (/ (min width height) 2))))))]
+    (r/create-class
+      {:component-did-mount
+       (fn [_this]
+         (let [;; A plain deref: a lifecycle hook is not a reactive context.
+               graph-conf (graph-conf-value @rf-db/app-db)
+               graph-ref  (get @graph-ref-map graph-key)]
+           ;; The observer also reports the size it starts with.
+           (reset! resize-observer (js/ResizeObserver. follow-size!))
+           (.observe ^js @resize-observer @wrapper-node)
+           (when graph-ref
+             (.. (.. graph-ref (d3Force "charge")) (strength (:charge-strength graph-conf)))
+             (.. (.. graph-ref (d3Force "link")) (distance (:link-distance graph-conf)))
+             (.d3ReheatSimulation graph-ref))))
 
-              (.. (.. graph-ref (d3Force "charge")) (strength (:charge-strength graph-conf)))
-              (.. (.. graph-ref (d3Force "link")) (distance (:link-distance graph-conf)))
-              (.d3ReheatSimulation graph-ref))))
+       :component-will-unmount
+       (fn [_this]
+         (.disconnect ^js @resize-observer)
+         (swap! graph-ref-map assoc graph-key nil))
 
-        :component-will-unmount
-        (fn [_this]
-          (swap! graph-ref-map assoc (or local-node-eid :global) nil))
+       :reagent-render
+       (fn [local-node-eid]
+         (let [dark?                            @(subscribe [:theme/dark])
+               coarse?                          @(subscribe [:madlibs.pointer/coarse?])
+               graph-conf                       @(subscribe [:graph/conf])
+               all-links                        (build-links)
+               all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)
+               linked-nodes-without-daily-notes (->> all-links
+                                                     (remove (fn [link]
+                                                               (or (dates/is-daily-note (get link "source-uid"))
+                                                                   (dates/is-daily-note (get link "target-uid")))))
+                                                     (mapcat #(vals %))
+                                                     set)
+               nodes                            (cond->> (if local-node-eid
+                                                           (->> (n-level-linked all-links local-node-eid (:local-depth graph-conf))
+                                                                (d/q '[:find ?e ?u ?t (count ?r)
+                                                                       :in $ [?e ...]
+                                                                       :where
+                                                                       [?e :node/title ?t]
+                                                                       [?e :block/uid ?u]
+                                                                       [?r :block/refs ?e]]
+                                                                     @db/dsdb)
+                                                                (map (fn [[e u t _val]]
+                                                                       {"id"    e
+                                                                        "uid"   u
+                                                                        "label" t
+                                                                        "val"   (if (= e local-node-eid) 8 1)}))
+                                                                (remove (fn [node-obj]
+                                                                          (nil? (get node-obj "uid"))))
+                                                                doall)
+                                                           (build-nodes))
 
-        :reagent-render
-        (fn [local-node-eid]
-          (let [dark?                            @(subscribe [:theme/dark])
-                graph-conf                       @(subscribe [:graph/conf])
-                all-links                        (build-links)
-                all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)
-                linked-nodes-without-daily-notes (->> all-links
-                                                      (remove (fn [link]
-                                                                (or (dates/is-daily-note (get link "source-uid"))
-                                                                    (dates/is-daily-note (get link "target-uid")))))
-                                                      (mapcat #(vals %))
-                                                      set)
-                nodes                            (cond->> (if local-node-eid
-                                                            (->> (n-level-linked all-links local-node-eid (:local-depth graph-conf))
-                                                                 (d/q '[:find ?e ?u ?t (count ?r)
-                                                                        :in $ [?e ...]
-                                                                        :where
-                                                                        [?e :node/title ?t]
-                                                                        [?e :block/uid ?u]
-                                                                        [?r :block/refs ?e]]
-                                                                      @db/dsdb)
-                                                                 (map (fn [[e u t _val]]
-                                                                        {"id"    e
-                                                                         "uid"   u
-                                                                         "label" t
-                                                                         "val"   (if (= e local-node-eid) 8 1)}))
-                                                                 (remove (fn [node-obj]
-                                                                           (nil? (get node-obj "uid"))))
-                                                                 doall)
-                                                            (build-nodes))
+                                                  (not (:daily-notes? graph-conf))
+                                                  (remove (fn [node]
+                                                            (dates/is-daily-note (get node "uid"))))
 
-                                                   (not (:daily-notes? graph-conf))
-                                                   (remove (fn [node]
-                                                             (dates/is-daily-note (get node "uid"))))
+                                                  (not (:orphans? graph-conf))
+                                                  (filter (fn [node]
+                                                            (contains? all-nodes-with-links (get node "id"))))
 
-                                                   (not (:orphans? graph-conf))
-                                                   (filter (fn [node]
-                                                             (contains? all-nodes-with-links (get node "id"))))
-
-                                                   (and (not (:daily-notes? graph-conf))
-                                                        (not (:orphans? graph-conf)))
-                                                   (filter (fn [node]
-                                                             (contains? linked-nodes-without-daily-notes (get node "id")))))
-
-                filtered-nodes-set               (->> nodes (map #(get % "id")) set)
-
-                links                            (cond->> all-links
-
-                                                   (or local-node-eid
-                                                       (not (:daily-notes? graph-conf))
+                                                  (and (not (:daily-notes? graph-conf))
                                                        (not (:orphans? graph-conf)))
-                                                   (filter (fn [link-obj]
-                                                             (and (contains? filtered-nodes-set (get link-obj "source"))
-                                                                  (contains? filtered-nodes-set (get link-obj "target")))))
+                                                  (filter (fn [node]
+                                                            (contains? linked-nodes-without-daily-notes (get node "id")))))
 
-                                                   (and local-node-eid
-                                                        (:root-links-only? graph-conf)
-                                                        (= (:local-depth graph-conf) 1))
-                                                   (filter (fn [link-obj]
-                                                             (or (= (get link-obj "source") local-node-eid)
-                                                                 (= (get link-obj "target") local-node-eid))))
+               filtered-nodes-set               (->> nodes (map #(get % "id")) set)
 
-                                                   true
-                                                   (filter (fn [link-obj]
-                                                             (or (contains? filtered-nodes-set (get link-obj "source"))
-                                                                 (contains? filtered-nodes-set (get link-obj "target"))))))
+               links                            (cond->> all-links
 
-                theme                            (graph-theme dark?)]
-            [:div {:ref   #(reset! wrapper-node %)
-                   :style {:width "100%" :height "100%"}}
-             [:> ForceGraph2D
-              {:graphData        {:nodes nodes
-                                  :links links}
-               ;; example data
-               #_{:nodes [{"id" "foo", "name" "name1", "val" 1}
-                        {"id" "bar", "name" "name2", "val" 10}]
-                :links [{"source" "foo", "target" "bar"}]}
-               :width            (:width  @dimensions)
-               :height           (:height @dimensions)
-               :ref              force-graph-ref
-               ;; link
-               :linkColor        (fn [] (:graph-link-normal theme))
-               ;; node
-               :nodeCanvasObject (fn [^js node ^js ctx global-scale]
-                                   (let [label            (.. node -label)
-                                         val              (.. node -val)
-                                         node-id          (.. node -id)
-                                         x                (.. node -x)
-                                         y                (.. node -y)
-                                         scale-factor     3
-                                         font-size        (/ 10 global-scale)
-                                         text-width       (.. ctx (measureText label) -width)
-                                         radius           (max 1.3 (-> (js/Math.sqrt val)
-                                                                       (/ global-scale)
-                                                                       (* scale-factor)))
-                                         highlighted?     (contains? @highlight-nodes node-id)
-                                         local-root-node? (and local-node-eid node-id (= local-node-eid node-id))]
+                                                  (or local-node-eid
+                                                      (not (:daily-notes? graph-conf))
+                                                      (not (:orphans? graph-conf)))
+                                                  (filter (fn [link-obj]
+                                                            (and (contains? filtered-nodes-set (get link-obj "source"))
+                                                                 (contains? filtered-nodes-set (get link-obj "target")))))
 
-                                     ;; node color
-                                     (set! (.-fillStyle ctx)
-                                           (cond
-                                             local-root-node? (:graph-node-hlt theme)
-                                             (and highlighted? (not local-node-eid)) (:graph-node-hlt theme)
-                                             :else (:graph-node-normal theme)))
+                                                  (and local-node-eid
+                                                       (:root-links-only? graph-conf)
+                                                       (= (:local-depth graph-conf) 1))
+                                                  (filter (fn [link-obj]
+                                                            (or (= (get link-obj "source") local-node-eid)
+                                                                (= (get link-obj "target") local-node-eid))))
 
-                                     ;; text
-                                     (when (> global-scale 1.75)
-                                       (set! (.-font ctx) (str (when (and highlighted? (not local-node-eid))
-                                                                 "bold ")
-                                                               font-size "px IBM Plex Sans, Sans-Serif"))
-                                       (.fillText ctx label
-                                                  (- x (/ text-width 2))
-                                                  (+ y radius font-size)))
+                                                  true
+                                                  (filter (fn [link-obj]
+                                                            (or (contains? filtered-nodes-set (get link-obj "source"))
+                                                                (contains? filtered-nodes-set (get link-obj "target"))))))
 
-                                     (.beginPath ctx)
-                                     ;; https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/arc
-                                     (.arc ctx x y radius 0 (* js/Math.PI 2))
-                                     (.fill ctx)))
-               ;; node actions
-               :onNodeClick (fn [^js node ^js event]
-                              (router/navigate-page (.. node -label) event))
-               :onNodeHover (fn [^js node]
-                              ;; Plain deref, not rf/subscribe - this is a
-                              ;; third-party (react-force-graph-2d) interop
-                              ;; callback, fired on every canvas hover
-                              ;; entirely outside Reagent's render cycle -
-                              ;; see :component-did-mount above.
-                              (let [graph-conf (graph-conf-value @rf-db/app-db)
-                                    next-highlight
-                                    (if-let [node-id (some-> node (.. -id))]
-                                      (n-level-linked all-links node-id (:hlt-link-levels graph-conf))
-                                      #{})]
-                                (when-not (= next-highlight @highlight-nodes)
-                                  (reset! highlight-nodes next-highlight))))}]]))}))))
+               theme                            (graph-theme dark?)
+               linked-to                        (fn [^js node]
+                                                  ;; Read at the time of the event, which is
+                                                  ;; outside any render.
+                                                  (n-level-linked all-links (.-id node)
+                                                                  (:hlt-link-levels (graph-conf-value @rf-db/app-db))))
+               open                             (fn [^js node ^js event]
+                                                  (router/navigate-page (.-label node) event))
+               props                            {:graphData (clj->js {:nodes nodes
+                                                                      :links links})
+                                                 :ref       force-graph-ref
+                                                 :linkColor (fn [] (:graph-link-normal theme))}
+               ;; A finger cannot hover: the first tap on a node selects it and
+               ;; the second opens it. A finger that drags pans, so nodes stay put.
+               input                            (if coarse?
+                                                  {:enableNodeDrag       false
+                                                   :nodePointerAreaPaint paint-finger-area
+                                                   :onNodeClick          (fn [^js node event]
+                                                                           (if (= (.-id node) (:selected @focus))
+                                                                             (open node event)
+                                                                             (reset! focus {:selected (.-id node)
+                                                                                            :linked   (linked-to node)})))
+                                                   :onBackgroundClick    #(reset! focus no-focus)}
+                                                  {:onNodeClick open
+                                                   :onNodeHover (fn [node]
+                                                                  (let [linked (if node (linked-to node) #{})]
+                                                                    (when-not (= linked (:linked @focus))
+                                                                      (reset! focus {:selected nil :linked linked}))))})]
+           [:div {:ref   #(reset! wrapper-node %)
+                  :style {:position "absolute" :inset 0 :overflow "hidden"}}
+            [force-graph size focus (merge props input)
+             (partial draw-node theme local-node-eid)]]))})))
 
 
 (defn page
-  "Designed to work with local or global graphs
-   Keep in mind block-uid -> db/id (more convenient)"
-  ([] [page nil])
+  "The graph of the whole database, or the local graph around one page. Returns
+  nil for a uid that no page has.
+  Keep in mind block-uid -> db/id (more convenient)"
+  ([]
+   [:> Flex {:class     "graph-page"
+             :direction "column"
+             :flex      1
+             :alignSelf "stretch"
+             :minHeight 0}
+    [:> Box {:position "relative"
+             :flex     1
+             :minHeight 0}
+     [graph-root nil]]
+    [graph-controls nil]])
   ([block-uid]
-   (let [local-node-eid (when block-uid
-                          (->> [:block/uid block-uid] (d/pull @db/dsdb '[:db/id])
-                               :db/id))]
+   (when-let [local-node-eid (->> [:block/uid block-uid] (d/pull @db/dsdb '[:db/id])
+                                  :db/id)]
      [:<>
-      [:> Box (if local-node-eid
-                {:class "graph-page"
-                 :alignSelf "stretch"
-                 :justifySelf "stretch"
-                 :overflow "hidden"
-                 :height "20em"
-                 :borderRadius "lg"
-                 :bg "background.basement"
-                 :position "relative"}
-                {:class "graph-page"})
+      [:> Box {:class        "graph-page"
+               :alignSelf    "stretch"
+               :justifySelf  "stretch"
+               :overflow     "hidden"
+               :height       "20em"
+               :borderRadius "lg"
+               :bg           "background.basement"
+               :position     "relative"}
        [graph-root local-node-eid]]
       [graph-controls local-node-eid]])))

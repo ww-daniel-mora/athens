@@ -97,10 +97,10 @@ export const centre = async (target: Locator): Promise<Point> => {
 
 // Playwright only has a tap of its own, so these go through Chromium's DevTools
 // protocol. Other browsers cannot be sent a moving finger.
-const finger = async (page: Page) => {
+const fingers = async (page: Page) => {
     const cdp = await page.context().newCDPSession(page);
-    return (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: Point) =>
-        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+    return (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: Point[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, id) => ({ ...point, id })) });
 };
 
 const path = (from: Point, to: Point) => Array.from({ length: 12 }, (_, i) => ({
@@ -112,7 +112,7 @@ const path = (from: Point, to: Point) => Array.from({ length: 12 }, (_, i) => ({
 // marks as pressed once the hold delay has passed (first(): a drag overlay can
 // repeat it).
 export const touchDrag = async (page: Page, from: Point, to: Point, lifted: Locator) => {
-    const send = await finger(page);
+    const send = await fingers(page);
     await send('touchStart', from);
     await expect(lifted.first()).toHaveAttribute('aria-pressed', 'true');
     for (const point of path(from, to)) await send('touchMove', point);
@@ -122,8 +122,18 @@ export const touchDrag = async (page: Page, from: Point, to: Point, lifted: Loca
 // A finger that moves at once, which scrolls. The scroll may still be moving
 // when this returns.
 export const touchSwipe = async (page: Page, from: Point, to: Point) => {
-    const send = await finger(page);
+    const send = await fingers(page);
     await send('touchStart', from);
     for (const point of path(from, to)) await send('touchMove', point);
+    await send('touchEnd');
+};
+
+// Two fingers either side of `at`, level with each other, moving from `from`
+// pixels apart to `to` pixels apart.
+export const touchPinch = async (page: Page, at: Point, from: number, to: number) => {
+    const send = await fingers(page);
+    const pair = (apart: number): Point[] => [-1, 1].map(side => ({ x: at.x + side * apart / 2, y: at.y }));
+    await send('touchStart', ...pair(from));
+    for (let i = 1; i <= 12; i++) await send('touchMove', ...pair(from + (to - from) * i / 12));
     await send('touchEnd');
 };
