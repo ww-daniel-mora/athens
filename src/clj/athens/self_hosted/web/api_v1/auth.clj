@@ -18,9 +18,14 @@
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.web.api-v1.problem           :as problem]
-    [athens.self-hosted.web.api-v1.schema            :as v1-schema])
+    [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [clojure.string                                  :as str])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang ExceptionInfo)
+    (com.github.benmanes.caffeine.cache Cache Caffeine)
+    (io.github.bucket4j Bandwidth Bucket)
+    (java.time Duration)
+    (java.util.function Function)))
 
 
 (defn- login-response
@@ -32,15 +37,45 @@
              :user/role         (:user/role user)}})
 
 
+(defn- new-login-limiter
+  "Ten attempts per email, then one every 30 seconds. Counted by email and not
+  by address: behind a proxy every address is the proxy's, or a header that the
+  caller wrote. So someone guessing can delay the owner's login, but the owner's
+  open sessions are not affected."
+  []
+  (let [new-bucket (reify Function
+                     (apply [_ _]
+                       (-> (Bucket/builder)
+                           (.addLimit (-> (Bandwidth/builder)
+                                          (.capacity 10)
+                                          (.refillGreedy 1 (Duration/ofSeconds 30))
+                                          .build))
+                           .build)))
+        buckets    (-> (Caffeine/newBuilder)
+                       (.maximumSize 10000)
+                       (.expireAfterAccess (Duration/ofMinutes 10))
+                       .build)]
+    {:allow? (fn [email] (.tryConsume ^Bucket (.get ^Cache buckets email new-bucket) 1))
+     :reset! (fn [email] (.invalidate ^Cache buckets email))}))
+
+
 (defn- login-handler
   [store]
-  (fn [{:keys [parameters]}]
-    (let [{:keys [email password]} (:body parameters)]
-      (if-let [user (secure-store/authenticate-password store email password)]
-        (do (metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome "success"})
-            (login-response user))
-        (do (metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome "failure"})
-            (problem/unauthorized "Invalid email or password."))))))
+  (let [{:keys [allow? reset!]} (new-login-limiter)]
+    (fn [{:keys [parameters]}]
+      (let [{:keys [email password]} (:body parameters)
+            limit-key (str/lower-case (str/trim email))
+            outcome   #(metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome %})]
+        (if-not (allow? limit-key)
+          (do (outcome "limited")
+              (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
+                        [:headers "Retry-After"] "60"))
+          (if-let [user (secure-store/authenticate-password store email password)]
+            (do (reset! limit-key)
+                (outcome "success")
+                (login-response user))
+            (do (outcome "failure")
+                (problem/unauthorized "Invalid email or password."))))))))
 
 
 (defn- broadcast-directory-update!
@@ -136,7 +171,8 @@
     {:post {:summary    "Authenticate with email/password, establishing a session."
             :parameters {:body v1-schema/login-body}
             :responses  {200 {:body v1-schema/session-account}
-                         401 {:body v1-schema/problem-response}}
+                         401 {:body v1-schema/problem-response}
+                         429 {:body v1-schema/problem-response}}
             :handler    (login-handler store)}}]
 
    ["/logout"

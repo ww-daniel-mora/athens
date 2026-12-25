@@ -488,3 +488,43 @@
           (is (= {:status :rejected :logged []}
                  (exec-logged! conn late (constantly nil))))
           (is (nil? (d/entity @conn [:block/uid "b1"]))))))))
+
+
+(deftest a-comment-cannot-be-taken-over-through-its-properties
+  (let [conn        (common-db/create-conn)
+        datascript  {:conn conn}
+        parent-uid  (common.utils/gen-block-uid)
+        comment-uid (common.utils/gen-block-uid)
+        alice       (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+        bob         (add-account+session! conn "bob-uid" "bob@example.com" "Bob")
+        do!         (fn [uid session op] (:event/status (dispatch! datascript uid session op)))
+        as-alice    (partial do! "alice-uid" alice)
+        as-bob      (partial do! "bob-uid" bob)
+        new-op      atomic-graph-ops/make-block-new-op]
+    (as-alice (atomic-graph-ops/make-page-new-op "Thread"))
+    (as-alice (graph-ops/build-block-new-op @conn parent-uid {:relation :last :page/title "Thread"}))
+    (is (= :accepted (as-alice (new-comment-op @conn comment-uid parent-uid))))
+    (let [type-uid (->> (d/entity @conn [:block/uid comment-uid]) :block/_property-of first :block/uid)]
+      (is (string? type-uid))
+      (testing "someone else cannot turn it into an ordinary block first"
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-save-op type-uid "x"))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-remove-op type-uid))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-move-op type-uid {:block/uid parent-uid :relation :last}))))
+        (is (= :rejected (as-bob (new-op (common.utils/gen-block-uid) {:block/uid comment-uid :relation {:page/title ":other"}})))))
+      (testing "nor move it, nor rename the page its type refers to"
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-move-op comment-uid {:page/title "Thread" :relation :last}))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-page-rename-op "athens/comment" "mine")))))
+      (testing "reactions: in one's own name only, also by creating or moving the block alone"
+        (let [[reactions emoji] (repeatedly common.utils/gen-block-uid)
+              leaf              #(new-op (common.utils/gen-block-uid) {:block/uid emoji :relation {:page/title %}})]
+          (doseq [title [":reactions" ":+1:" "bob-uid" "alice-uid"]]
+            (as-alice (atomic-graph-ops/make-page-new-op title)))
+          (is (= :accepted (as-bob (new-op reactions {:block/uid comment-uid :relation {:page/title ":reactions"}}))))
+          (is (= :accepted (as-bob (new-op emoji {:block/uid reactions :relation {:page/title ":+1:"}}))))
+          (is (= :rejected (as-bob (leaf "alice-uid"))))
+          (is (= :accepted (as-bob (leaf "bob-uid"))))
+          (is (= :rejected (as-alice (atomic-graph-ops/make-block-move-op emoji {:block/uid parent-uid :relation :last}))))))
+      (testing "anyone may answer beneath it, and its author may still change it"
+        (is (= :accepted (as-bob (new-op (common.utils/gen-block-uid) {:block/uid comment-uid :relation :last}))))
+        (is (= :accepted (as-alice (graph-ops/build-block-save-op @conn comment-uid "edited"))))
+        (is (= :accepted (as-alice (atomic-graph-ops/make-block-remove-op type-uid))))))))

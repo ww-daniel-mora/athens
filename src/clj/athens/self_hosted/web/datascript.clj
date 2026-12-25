@@ -49,18 +49,6 @@
       :event/user))
 
 
-(defn- comment-authorized?
-  [db {:op/keys [type args]} sender-uid]
-  (let [target-uid (:block/uid args)]
-    (or (not (#{:block/save :block/remove} type))
-        (not target-uid)
-        (let [eid [:block/uid target-uid]]
-          (or (not (d/entity db eid))
-              (not (comment-block? db eid))
-              (let [author-uid (comment-author-uid db eid)]
-                (or (nil? author-uid) (= author-uid sender-uid))))))))
-
-
 (defn- op-creating
   "The :block/new op (if any, in the flattened atomic-ops list) that
   creates target-uid."
@@ -97,20 +85,42 @@
              (:page/title position) [:node/title (:page/title position)])])))))
 
 
-(defn- ancestor-keys
-  "Walks up to n levels from target-uid, collecting each level's own
-  property key - [own-key parent-key grandparent-key ...] - stopping
-  early (with a shorter result) if resolution fails at some level, e.g.
-  because a level isn't a property node at all (an ordinary block/page
-  has no :block/key of its own)."
-  [db atomic-ops target-uid n]
-  (loop [ref [:block/uid target-uid], n n, acc []]
-    (if (or (zero? n) (nil? ref))
-      acc
-      (let [[k parent-ref] (key+parent-ref db atomic-ops ref)]
-        (if k
-          (recur parent-ref (dec n) (conj acc k))
-          acc)))))
+(defn- property-path
+  "Walks up from ref while it is a property. :keys are the property keys on the
+  way, the lowest first, and :owner is the first block or page that is not a
+  property itself. A property belongs to its owner: whoever may not change a
+  comment may not change its type either."
+  [db atomic-ops ref]
+  (loop [ref ref, path []]
+    (let [[k parent-ref] (when ref (key+parent-ref db atomic-ops ref))]
+      (if k
+        (recur parent-ref (conj path k))
+        {:keys path :owner ref}))))
+
+
+(defn- position-path
+  "The property-path that something put at `position` gets."
+  [db atomic-ops {:keys [relation] :block/keys [uid] :page/keys [title]}]
+  (let [ref    (if uid [:block/uid uid] [:node/title title])
+        parent (property-path db atomic-ops ref)]
+    (if-let [k (:page/title relation)]
+      (update parent :keys #(into [k] %))
+      parent)))
+
+
+(defn- touched-paths
+  "The property-paths that an op writes to: where its target is, and where it
+  puts it."
+  [db atomic-ops {:op/keys [type args]}]
+  (let [{:block/keys [uid position]} args]
+    (cond-> []
+      (#{:block/save :block/remove :block/move} type)
+      (conj (property-path db atomic-ops [:block/uid uid]))
+
+      ;; An ordinary child does not change its parent.
+      (and (#{:block/new :block/move} type)
+           (map? (:relation position)))
+      (conj (position-path db atomic-ops position)))))
 
 
 (defn- reaction-descendant-claims
@@ -126,63 +136,62 @@
           (:block/_property-of (d/entity db ref))))
 
 
+(defn- comment-authorized?
+  "Only its author may change a comment. Anyone may react to one: reactions are
+  checked by reaction-authorized?."
+  [db {:keys [keys owner]} sender-uid]
+  (or (= ":reactions" (peek keys))
+      (not (d/entity db owner))
+      (not (comment-block? db owner))
+      (let [author-uid (comment-author-uid db owner)]
+        (or (nil? author-uid) (= author-uid sender-uid)))))
+
+
 (defn- reaction-authorized?
-  "Rejects a :block/save or :block/remove targeting a reaction whose
-  claimed user-id (path shape [\":reactions\" emoji user-id], recognized
-  by property key regardless of whether the target already exists in db
-  or is only about to be created in this same event - see
-  key+parent-ref) doesn't match the sender's own uid - the reactions
-  analogue of comment-authorized?, closing the gap documented at length
-  in reactions.cljs's toggle-reaction docstring (now stale - superseded
-  by this check). Symmetric across both directions per the plan's
-  'obviously wrong' framing: adding a reaction that claims to be someone
-  else's is exactly as forbidden as removing someone else's.
+  "Nobody may add, move or remove a reaction in someone else's name. A reaction
+  is the property path [user-id emoji \":reactions\"], from the bottom up.
 
-  Removing a whole emoji-node or the entire :reactions container at once
-  (rather than a single leaf) is allowed only when EVERY descendant
-  leaf's claimed user-id is the sender's own - removing a shared node
-  must not become a side-channel for deleting just one other person's
-  reaction by removing the group it happens to sit in."
-  [db atomic-ops {:op/keys [type args]} sender-uid]
-  (let [target-uid (:block/uid args)]
-    (or (not target-uid)
-        (not (#{:block/save :block/remove} type))
-        (let [[own-key parent-key grandparent-key] (ancestor-keys db atomic-ops target-uid 3)]
-          (cond
-            ;; target is a reaction leaf itself - own key is the claimed user-id.
-            (= ":reactions" grandparent-key)
-            (= sender-uid own-key)
+  Removing or moving a whole emoji, or all reactions, is allowed only when every
+  reaction in it is the sender's own."
+  [db {:op/keys [type args]} {path :keys} sender-uid]
+  (let [own-group? #(every? #{sender-uid} (reaction-descendant-claims db [:block/uid (:block/uid args)]))
+        depth      (when (= ":reactions" (peek path)) (count path))]
+    (cond
+      (nil? depth) true
+      (<= 3 depth) (= sender-uid (nth path (- depth 3)))
+      (and (#{:block/remove :block/move} type)
+           (common-db/block-exists? db [:block/uid (:block/uid args)])) (own-group?)
+      :else        true)))
 
-            ;; target is a whole emoji-node being removed.
-            (and (= :block/remove type) (= ":reactions" parent-key))
-            (every? #{sender-uid} (reaction-descendant-claims db [:block/uid target-uid]))
 
-            ;; target is the whole :reactions container being removed.
-            (and (= :block/remove type) (= ":reactions" own-key))
-            (every? #{sender-uid} (reaction-descendant-claims db [:block/uid target-uid]))
-
-            :else true)))))
+(def ^:private system-pages
+  "Pages whose title is part of how the checks here recognise a comment or a
+  reaction. Renaming one would take the protection off all of them."
+  #{"athens/comment" ":entity/type" ":reactions"})
 
 
 (defn- atomic-op-authorized?
   "The check for a single, already-flattened atomic op - see authorized?
   for the composite-aware entry point every write path actually calls.
-  atomic-ops is the full flattened list this op came from - needed by
-  reaction-authorized? to resolve a freshly-created reaction leaf's
-  ancestry (see key+parent-ref)."
-  [db atomic-ops op sender-uid]
-  (and (comment-authorized? db op sender-uid)
-       (reaction-authorized? db atomic-ops op sender-uid)))
+  atomic-ops is the full flattened list this op came from - needed to resolve
+  the path of a block that this same event creates (see key+parent-ref)."
+  [db atomic-ops {:op/keys [type args] :as op} sender-uid]
+  (and (not (and (#{:page/rename :page/merge :page/remove} type)
+                 (system-pages (:page/title args))))
+       (every? (fn [path]
+                 (and (comment-authorized? db path sender-uid)
+                      (reaction-authorized? db op path sender-uid)))
+               (touched-paths db atomic-ops op))))
 
 
 (defn authorized?
   "A narrow, additive check, not a general per-block ACL system (see
-  docs/AUTH_DESIGN.md's explicit non-goal on that): rejects a :block/save
-  or :block/remove op that targets either (a) an *existing comment*
-  block whose recorded author (:block/create's :event/user, see
-  common_db.cljc's v5-schema) resolves to a different account than the
-  sender, or (b) a reaction whose claimed user-id doesn't match the
-  sender - see comment-authorized? and reaction-authorized?. Ops on
+  docs/AUTH_DESIGN.md's explicit non-goal on that): rejects an op that
+  changes (a) an *existing comment*, including its properties, whose recorded
+  author (:block/create's :event/user, see common_db.cljc's v5-schema) is a
+  different account than the sender, (b) a reaction whose claimed user-id
+  doesn't match the sender, or (c) the name of a page these checks rely on -
+  see comment-authorized?, reaction-authorized? and system-pages. Ops on
   anything else - ordinary content, a comment with no recorded author
   (content without attribution), a target that doesn't exist and isn't
   recognizable as a reaction being created - are always allowed. These

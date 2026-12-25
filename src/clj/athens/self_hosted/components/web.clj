@@ -12,6 +12,8 @@
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
+    [athens.self-hosted.web.session        :as session]
+    [clojure.string                        :as str]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [iapetos.collector.ring                :as iapetos.ring]
@@ -20,8 +22,7 @@
     [ring.middleware.anti-forgery          :as anti-forgery]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
-    [ring.middleware.session               :as ring.session]
-    [ring.middleware.session.memory        :as ring.session.memory]
+    [ring.middleware.x-headers             :as ring.x-headers]
     [ring.util.response                    :as ring.response])
   (:import
     (java.net
@@ -238,6 +239,7 @@
   (let [protected (anti-forgery/wrap-anti-forgery
                     handler
                     {:safe-header    csrf-safe-header
+                     :strategy       session/header-only-csrf
                      ;; Plain map, no manual Content-Type - matches every
                      ;; other error response in this codebase (e.g.
                      ;; api-v1's wrap-bearer-auth), letting the global
@@ -280,6 +282,34 @@
       exposed)))
 
 
+(def ^:private content-security-policy
+  "Scripts only from here. Pages may show images and embed pages from anywhere,
+  which is what their authors' links ask for."
+  (str/join "; " ["default-src 'self'"
+                  "script-src 'self'"
+                  "style-src 'self' 'unsafe-inline'"
+                  "img-src * data: blob:"
+                  "media-src * data: blob:"
+                  "font-src 'self' data:"
+                  "connect-src 'self' ws: wss:"
+                  "frame-src http: https:"
+                  "object-src 'none'"
+                  "base-uri 'self'"
+                  "form-action 'self'"
+                  "frame-ancestors 'self'"]))
+
+
+(defn- wrap-security-headers
+  [handler]
+  (-> (fn [request]
+        (some-> (handler request)
+                (update :headers #(merge {"Content-Security-Policy" content-security-policy
+                                          "Referrer-Policy"         "same-origin"}
+                                         %))))
+      (ring.x-headers/wrap-content-type-options :nosniff)
+      (ring.x-headers/wrap-frame-options :sameorigin)))
+
+
 (defn make-handler
   "Wrapped with iapetos' wrap-instrumentation, which records
   http_requests_total/http_request_latency_seconds RED metrics for every
@@ -289,8 +319,7 @@
   start and docs/OBSERVABILITY.md) - so \"don't publish/route that port\"
   is sufficient to keep metrics private, with no path to remember
   excluding from whatever fronts the main port. Also wrapped with
-  ring.middleware.session (in-memory store - sessions don't survive a
-  restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
+  web.session (sessions kept in the SecureStore) so
   POST /api/v1/auth/login and /complete-invite can establish an identity
   later requests, and the WS handshake (see make-websocket-handler), can
   read via (:session request), and (when :oidc is configured) with
@@ -326,7 +355,8 @@
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         muuntaja.mw/wrap-format
         ring.params/wrap-params
-        (ring.session/wrap-session {:store (ring.session.memory/memory-store)}))))
+        (session/wrap-session secure-store)
+        wrap-security-headers)))
 
 
 (defrecord WebServer

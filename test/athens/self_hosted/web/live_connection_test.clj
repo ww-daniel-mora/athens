@@ -6,14 +6,17 @@
     [athens.common-events.graph.atomic            :as atomic-graph-ops]
     [athens.common-events.graph.composite         :as composite-ops]
     [athens.self-hosted.clients                   :as clients]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
+    [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.data.json                            :as json]
     [clojure.test                                 :refer [deftest is testing use-fixtures]]
     [com.stuartsierra.component                   :as component]
     [datascript.core                              :as d]
     [iapetos.collector.ring                       :as iapetos.ring]
-    [iapetos.core                                 :as prometheus])
+    [iapetos.core                                 :as prometheus]
+    [next.jdbc                                    :as jdbc])
   (:import
     (java.net
       URI)
@@ -30,6 +33,7 @@
 (def ^:private password "test-only-password")
 (def ^:private http-client (HttpClient/newHttpClient))
 (def ^:dynamic *conn* nil)
+(def ^:dynamic *store* nil)
 
 
 (use-fixtures :each
@@ -47,15 +51,16 @@
                           :datascript   {:conn conn}
                           :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                           :oidc         {}
+                          :invitation-mailer (reify mailer/InvitationMailer (enabled? [_] false))
                           :secure-store store}))]
           (try
-            (binding [*conn* conn] (test-fn))
+            (binding [*conn* conn *store* store] (test-fn))
             (finally (component/stop server)
                      (reset! clients/clients {}))))))))
 
 
 (defn- request
-  [method path cookie body]
+  [method path cookie body & [headers]]
   (let [builder (-> (HttpRequest/newBuilder (URI. (str "http://localhost:" port path)))
                     (.header "Content-Type" "application/json")
                     (.header "X-Requested-With" "test")
@@ -63,6 +68,7 @@
                                       (HttpRequest$BodyPublishers/ofString (json/write-str body))
                                       (HttpRequest$BodyPublishers/noBody))))]
     (when cookie (.header builder "Cookie" cookie))
+    (doseq [[k v] headers] (.header builder k v))
     (.send http-client (.build builder) (HttpResponse$BodyHandlers/ofString))))
 
 
@@ -180,3 +186,74 @@
     (is (eventually #(some (comp #{(:event/id event)} :event/id) @(:received alice))))
     (is (= [:rejected] (keep :event/status (filter (comp #{(:event/id event)} :event/id) @(:received alice)))))
     (is (empty? (d/datoms @*conn* :aevt :asset/hash)))))
+
+
+(defn- session-count
+  []
+  (:n (jdbc/execute-one! (:datasource *store*) ["SELECT count(*) AS n FROM sessions"])))
+
+
+(defn- set-cookie
+  [response]
+  (.orElse (.firstValue (.headers response) "set-cookie") nil))
+
+
+(defn- login-request
+  [cookie password & [headers]]
+  (request "POST" "/api/v1/auth/login" cookie {:email "alice@example.com" :password password} headers))
+
+
+(deftest sessions
+  (testing "a visitor who is not signed in creates none"
+    (request "GET" "/api/v1/auth/session" nil nil)
+    (request "GET" "/" nil nil)
+    (is (zero? (session-count))))
+  (testing "signing in again replaces the session: the old id stops working"
+    (let [before (login "alice")
+          after  (first (.split (set-cookie (login-request before password)) ";"))]
+      (is (not= before after))
+      (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" before nil))))
+      (is (= 200 (.statusCode (request "GET" "/api/v1/auth/session" after nil))))
+      (is (= 1 (session-count)))
+      (testing "the database does not hold the cookie's value"
+        (is (nil? (jdbc/execute-one! (:datasource *store*) ["SELECT 1 FROM sessions WHERE token_hash = ?"
+                                                            (second (.split ^String after "="))]))))
+      (testing "it ends at its expiry"
+        (jdbc/execute-one! (:datasource *store*) ["UPDATE sessions SET expires_at = '2020-01-01T00:00:00Z'"])
+        (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" after nil)))))))
+  (testing "signing out ends it on the server too"
+    (let [cookie (login "alice")]
+      (request "POST" "/api/v1/auth/logout" cookie nil)
+      (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" cookie nil)))))))
+
+
+(deftest session-cookie-attributes
+  (let [plain  (set-cookie (login-request nil password))
+        secure (set-cookie (login-request nil password {"X-Forwarded-Proto" "https"}))]
+    (is (re-find #"HttpOnly" plain))
+    (is (re-find #"SameSite=Lax" plain))
+    (is (not (re-find #"Secure" plain)))
+    (is (re-find #"Secure" secure))))
+
+
+(deftest guessing-a-password
+  (testing "is slowed down, for that email only"
+    (is (= (repeat 10 401) (repeatedly 10 #(.statusCode (login-request nil "wrong password")))))
+    (is (= 429 (.statusCode (login-request nil password))))
+    (is (string? (login "bob"))))
+  (testing "takes as long for an email without an account"
+    (let [hashes (atom [])
+          verify secure-store/valid-password?]
+      (with-redefs [secure-store/valid-password? (fn [password stored-hash]
+                                                   (swap! hashes conj stored-hash)
+                                                   (verify password stored-hash))]
+        (is (nil? (secure-store/authenticate-password *store* "nobody@example.com" "some password")))
+        (is (= 1 (count @hashes)))
+        (is (re-find #"^argon2id" (str (first @hashes))) "a real hash is checked")))))
+
+
+(deftest security-headers
+  (let [headers (.map (.headers (request "GET" "/" nil nil)))]
+    (is (= ["nosniff"] (get headers "x-content-type-options")))
+    (is (= ["SAMEORIGIN"] (get headers "x-frame-options")))
+    (is (re-find #"script-src 'self';" (first (get headers "content-security-policy"))))))

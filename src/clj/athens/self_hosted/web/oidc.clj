@@ -67,8 +67,7 @@
                           store issuer invite-token
                           (fetch-userinfo userinfo-endpoint token))]
             (assoc (resp/redirect "/")
-                   :session (-> (auth/session-for user)
-                                (dissoc :oidc/invite-token)))
+                   :session (auth/session-for user))
             (assoc (resp/redirect "/?oidc-error=not-invited")
                    :session (dissoc (:session request) :oidc/invite-token)))
           (catch ExceptionInfo ex

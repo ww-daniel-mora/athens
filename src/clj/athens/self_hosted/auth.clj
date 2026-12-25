@@ -15,9 +15,11 @@
 
 
 (defn session-for
+  "The session of someone who just signed in. It gets a new id: whoever knew
+  the id from before the login does not get the account."
   [user]
-  {:user/uid  (:user/uid user)
-   :user/role (:user/role user)})
+  (with-meta {:user/uid (:user/uid user)}
+             {:recreate true}))
 
 
 (defn active-session-user

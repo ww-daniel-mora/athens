@@ -67,7 +67,8 @@
   [asset-store op]
   (every? (fn [{:op/keys [type args]}]
             (or (not= type :asset/create)
-                (web.assets/exists? asset-store (:asset/hash args))))
+                (and (web.assets/valid-hash? (:asset/hash args))
+                     (web.assets/exists? asset-store (:asset/hash args)))))
           (graph-ops/extract-atomics op)))
 
 

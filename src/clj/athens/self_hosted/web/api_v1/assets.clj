@@ -108,7 +108,7 @@
                                                      (web.assets/sanitize-filename (:asset/filename entity))
                                                      "\""))
                        "X-Content-Type-Options" "nosniff"
-                       "Cache-Control"       "public, max-age=31536000, immutable"
+                       "Cache-Control"       "private, max-age=31536000, immutable"
                        "Content-Length"      (str size)}
              :body    stream})
           ;; Metadata exists but the blob doesn't - store misconfigured/
