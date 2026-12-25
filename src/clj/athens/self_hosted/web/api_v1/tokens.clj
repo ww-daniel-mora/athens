@@ -11,7 +11,8 @@
     [athens.self-hosted.web.api-v1.problem  :as problem]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- public-token

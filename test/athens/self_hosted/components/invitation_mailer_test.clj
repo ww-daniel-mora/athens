@@ -3,10 +3,15 @@
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [clojure.test                                      :refer [deftest is testing]])
   (:import
-    (jakarta.mail AuthenticationFailedException MessagingException)
-    (jakarta.mail.internet InternetAddress)
-    (java.net ConnectException)
-    (org.eclipse.angus.mail.smtp SMTPAddressFailedException)))
+    (jakarta.mail
+      AuthenticationFailedException
+      MessagingException)
+    (jakarta.mail.internet
+      InternetAddress)
+    (java.net
+      ConnectException)
+    (org.eclipse.angus.mail.smtp
+      SMTPAddressFailedException)))
 
 
 (deftest smtp-configuration-is-explicit-and-validated
@@ -56,4 +61,4 @@
 (deftest retry-sequence-has-a-derived-upper-bound
   (is (= 16125
          (#'mailer/maximum-request-ms
-           {:timeout-ms 5000 :max-attempts 3 :retry-initial-ms 250}))))
+          {:timeout-ms 5000 :max-attempts 3 :retry-initial-ms 250}))))

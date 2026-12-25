@@ -12,7 +12,8 @@
     [ring.middleware.oauth2           :as oauth2]
     [ring.util.response               :as resp])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- fetch-userinfo
