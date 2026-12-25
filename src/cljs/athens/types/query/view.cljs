@@ -327,7 +327,9 @@
         title-col          (if narrow? "minmax(8em, 1fr)" "minmax(20em, 1fr)")
         property-col-width (if narrow? "8em" "12em")
         grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))]
-    [:> Flex {:flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
+    ;; The class is how mobile-invariants.spec.ts allows this scroller (D7).
+    [:> Flex {:className "query-table-scroller"
+              :flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
      [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
       [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0 :bg "background.floor"} "Title"]
       (for [column columns]
