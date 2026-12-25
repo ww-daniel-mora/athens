@@ -47,8 +47,6 @@
   @(rf/subscribe [::subs/width]))
 
 
-;; Commands
-
 (defn inside?
   "Whether this DOM element is the sidebar or is in it. False for nil."
   [element]
