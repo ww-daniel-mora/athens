@@ -1,5 +1,6 @@
 (ns athens.views.help
   (:require
+    ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
     [athens.util :as util]
     [clojure.string :as str]
@@ -337,30 +338,32 @@
               ;; to match the old semantics), and the flat Modal* subcomponents are now a
               ;; Dialog.* compound namespace (Root/Backdrop/Positioner/Content/Header/Body/
               ;; CloseTrigger).
-              [:> (.-Root Dialog) {:open           @open?
-                                   :onOpenChange   (fn [details]
-                                                     (when-not (.-open details)
-                                                       (close)))
-                                   :scrollBehavior "outside"
-                                   :size           "full"}
-               [:> (.-Backdrop Dialog)]
-               [:> (.-Positioner Dialog)
-                [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
-                                        :width "max-content"
-                                        :my "4rem"}
-                 [:> (.-Header Dialog) "Help"
-                  [:> (.-CloseTrigger Dialog) {:asChild true}
-                   [:> CloseButton]]]
-                 [:> (.-Body Dialog) {:flexDirection "column"}
-                  (doall
-                    (for [section content]
-                      ^{:key section}
-                      [help-section (:name section)
-                       (doall
-                         (for [group (:groups section)]
-                           ^{:key group}
-                           [help-section-group (:name group)
-                            (doall
-                              (for [item (:items group)]
-                                ^{:key item}
-                                [help-item item]))]))]))]]]]))
+              [:<>
+               [:> BackCloses {:open (boolean @open?) :onClose close}]
+               [:> (.-Root Dialog) {:open           @open?
+                                    :onOpenChange   (fn [details]
+                                                      (when-not (.-open details)
+                                                        (close)))
+                                    :scrollBehavior "outside"
+                                    :size           "full"}
+                [:> (.-Backdrop Dialog)]
+                [:> (.-Positioner Dialog)
+                 [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
+                                         :width "max-content"
+                                         :my "4rem"}
+                  [:> (.-Header Dialog) "Help"
+                   [:> (.-CloseTrigger Dialog) {:asChild true}
+                    [:> CloseButton]]]
+                  [:> (.-Body Dialog) {:flexDirection "column"}
+                   (doall
+                     (for [section content]
+                       ^{:key section}
+                       [help-section (:name section)
+                        (doall
+                          (for [group (:groups section)]
+                            ^{:key group}
+                            [help-section-group (:name group)
+                             (doall
+                               (for [item (:items group)]
+                                 ^{:key item}
+                                 [help-item item]))]))]))]]]]]))

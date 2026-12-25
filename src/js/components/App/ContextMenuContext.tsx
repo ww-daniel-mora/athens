@@ -187,7 +187,8 @@ export const ContextMenuProvider = ({ children }) => {
       >
         <Portal>
           <Menu.Positioner>
-            <Menu.Content className="app-context-menu" ref={menuRef}>
+            {/* Over dialogs too: an item inside one can have a context menu. */}
+            <Menu.Content className="app-context-menu" ref={menuRef} zIndex="popover">
               {contextMenuComponents.map((Child, index) => <Child key={index} />)}
             </Menu.Content>
           </Menu.Positioner>

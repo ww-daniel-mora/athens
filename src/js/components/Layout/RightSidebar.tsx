@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
 import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
 import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
+import { useBackCloses } from '../hooks/useBackCloses';
 import { useInView } from 'react-intersection-observer';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
@@ -26,13 +27,15 @@ export const RightSidebar = (props: RightSidebarProps) => {
     unsavedRightSidebarWidth,
     isNarrowViewport,
     mobileRightDrawerOpen,
-    setMobileRightDrawerOpen
+    setMobileRightDrawerOpen,
+    currentRouteKey
   } = React.useContext(LayoutContext);
 
   // Same split as MainSidebar.tsx: the ephemeral mobile drawer state on a
   // narrow viewport, the persisted cross-device preference otherwise - see
   // doc/adr/0028-mobile-responsive-web.md.
   const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
+  useBackCloses(isNarrowViewport && mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false), currentRouteKey);
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 
@@ -76,7 +79,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
           transitionDuration="fast"
           borderLeft="1px solid"
           borderColor="separator.divider"
-          height="var(--app-height)"
+          // The phone drawer covers the navigation bar.
+          height={isNarrowViewport ? "var(--screen-height)" : "var(--app-height)"}
           position="fixed"
           id="right-sidebar"
           inset={0}

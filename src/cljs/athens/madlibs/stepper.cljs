@@ -59,12 +59,18 @@
     (assoc db :madlibs/coarse-pointer? coarse?)))
 
 
+(defn coarse-pointer-value
+  "The plain form of the :madlibs.pointer/coarse? sub, for event handlers."
+  [db]
+  (if (contains? db :madlibs/coarse-pointer?)
+    (:madlibs/coarse-pointer? db)
+    (boolean (some-> coarse-pointer-mql .-matches))))
+
+
 (rf/reg-sub
   :madlibs.pointer/coarse?
   (fn [db _]
-    (if (contains? db :madlibs/coarse-pointer?)
-      (:madlibs/coarse-pointer? db)
-      (boolean (some-> coarse-pointer-mql .-matches)))))
+    (coarse-pointer-value db)))
 
 
 ;; Not ^:private - this defonce's only job is the .addEventListener side

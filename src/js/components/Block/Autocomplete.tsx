@@ -12,7 +12,7 @@ import {
 } from '@chakra-ui/react';
 import getCaretCoordinates from 'textarea-caret';
 import { usePointerCoarse } from '../hooks/usePointerCoarse';
-import { editingBarHeight, keyboardInset, scrollBehavior } from '../hooks/useVisualViewport';
+import { bottomBarHeight, keyboardInset, scrollBehavior } from '../hooks/useVisualViewport';
 
 // v3 removed useOutsideClick - closest equivalent is a manually-attached document listener,
 // checking the ref the same way the old hook did internally.
@@ -66,7 +66,7 @@ const EDGE = 8;
 const placeInVisualViewport = (position, anchorHeight) => {
   const viewport = window.visualViewport;
   const top = viewport.offsetTop;
-  const bottom = top + viewport.height - editingBarHeight();
+  const bottom = top + viewport.height - bottomBarHeight();
   // A caret scrolled out of sight leaves the menu at the nearest edge.
   const anchorTop = Math.max(top, Math.min(position.top, bottom - anchorHeight));
   const below = bottom - anchorTop - anchorHeight - EDGE;

@@ -58,7 +58,8 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       // below the last block. Left and right are padded on #main-layout
       // (views.cljs).
       pt="var(--safe-area-inset-top)"
-      pb="var(--safe-area-inset-bottom)"
+      // A bottom bar already stands clear of the gesture bar.
+      pb="max(0px, var(--safe-area-inset-bottom) - var(--bottom-bar-height))"
       // The right sidebar is fixed, so make way for it. A margin, so that the
       // comments rail at this element's right edge stays beside it.
       mr={isRightSidebarOpen ? `${unsavedRightSidebarWidth}vw` : 0}

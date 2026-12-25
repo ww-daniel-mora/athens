@@ -114,6 +114,21 @@
   (boolean (subs/feature-flag-enabled? app-db :notifications)))
 
 
+;; The full screen list
+
+
+(rf/reg-sub
+  ::panel-open?
+  (fn [db _]
+    (::panel-open? db)))
+
+
+(rf/reg-event-db
+  ::set-panel-open
+  (fn [db [_ open?]]
+    (assoc db ::panel-open? open?)))
+
+
 ;; Inbox lookup / creation
 
 

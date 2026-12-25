@@ -24,3 +24,16 @@ for (const [name, event] of [['help', 'help/toggle'], ['settings', 'settings/tog
         expect(exits.sort()).toEqual(['backdrop: none', 'content: none']);
     });
 }
+
+test('opening settings leaves the page behind it mounted', async ({ page }) => {
+    await waitForBoot(page);
+    const layout = page.locator('#main-layout');
+    await layout.evaluate((el: any) => { el.__before = true; });
+    await page.evaluate(() => {
+        const w: any = window;
+        const c = w.cljs.core;
+        w.re_frame.core.dispatch(c.vector(c.keyword('settings', 'toggle-open')));
+    });
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await layout.evaluate((el: any) => el.__before)).toBe(true);
+});

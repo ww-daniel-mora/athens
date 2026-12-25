@@ -67,18 +67,18 @@ const Glyph = ({ children }) => (
 
 /**
  * The bar docked on top of the on-screen keyboard while a block is edited.
- * While it is mounted, --editing-bar-height takes its height off --app-height,
+ * While it is mounted, --bottom-bar-height takes its height off --app-height,
  * so that nothing scrolls or opens underneath it.
  */
 export const EditingBar = (props: EditingBarProps) => {
   React.useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--editing-bar-height', HEIGHT);
+    root.style.setProperty('--bottom-bar-height', HEIGHT);
     // The app just got shorter, maybe over the field being typed in.
     if (document.activeElement?.matches('textarea')) {
       document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    return () => { root.style.removeProperty('--editing-bar-height'); };
+    return () => { root.style.removeProperty('--bottom-bar-height'); };
   }, []);
 
   return (

@@ -1,10 +1,12 @@
 (ns athens.router
   (:require
+    ["/components/hooks/useBackCloses" :refer [isOverlayEntry]]
     [athens.common-db                   :as common-db]
     [athens.common.logging              :as log]
     [athens.db                          :as db]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core              :as dates]
+    [athens.madlibs.stepper             :as stepper]
     [day8.re-frame.tracing              :refer-macros [fn-traced]]
     [re-frame.core                      :as rf :refer [reg-sub]]
     [re-frame.db                        :as rf-db]
@@ -83,6 +85,16 @@
      :db        db}))
 
 
+;; Puts the caret in what was just opened, by dispatching `event`. Not on a
+;; coarse pointer, where a script cannot open the keyboard: what opens is there
+;; to be read, and a tap edits it. Whatever opens a page goes through this.
+(rf/reg-event-fx
+  :editing/opened
+  (fn [{:keys [db]} [_ event]]
+    (when-not (stepper/coarse-pointer-value db)
+      {:dispatch event})))
+
+
 (rf/reg-event-fx
   :navigated
   (fn [{:keys [db]} [_ new-match]]
@@ -102,7 +114,7 @@
                            (dissoc :merge-prompt))
            :timeout    {:action :clear
                         :id     :merge-prompt}
-           :dispatch-n [[:editing/first-child (:block/uid page-block)]]})
+           :dispatch-n [[:editing/opened [:editing/first-child (:block/uid page-block)]]]})
         (let [uid               (-> new-match :path-params :id)
               ;; TODO make the page title query work when zoomed in on a block
               node-title        (common-db/get-page-title @db/dsdb uid)
@@ -129,7 +141,7 @@
                                                    (or uid
                                                        (and home?
                                                             (:uid today))))]
-                          [:editing/first-child parent-uid])]})))))
+                          [:editing/opened [:editing/first-child parent-uid]])]})))))
 
 
 ;; effects
@@ -137,7 +149,9 @@
 (rf/reg-fx
   :navigate!
   (fn-traced [route]
-             (apply rfee/push-state route)))
+             ;; The entry of something open becomes the new page's, so that back
+             ;; does not land on the old page twice.
+             (apply (if (isOverlayEntry) rfee/replace-state rfee/push-state) route)))
 
 
 ;; router definition

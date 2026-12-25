@@ -1,0 +1,244 @@
+import { expect, Locator, Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { test } from './web-test';
+import { bootWithFeatures, createPage, exactBlock, pageTitleLocator, athenaInputFieldLocator, saveLastBlockAndEnter, todaysDate, waitForRemoteIdle } from './utils';
+import { openLeftSidebar, waitForStableLayout } from './state-utils';
+
+const nav = (page: Page) => page.locator('.navigation-bar');
+const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
+const editingBar = (page: Page) => page.locator('.editing-bar');
+const title = (page: Page) => page.locator(pageTitleLocator).first();
+const drawerRow = (page: Page) => page.getByRole('button', { name: 'Find or Create a Page' });
+const search = (page: Page) => page.getByRole('dialog', { name: 'Find or create a page' });
+const notifications = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Notifications' }) });
+const settings = (page: Page) => page.getByRole('dialog').filter({ hasText: 'User settings' });
+
+const fillsTheScreen = async (page: Page, target: Locator) => {
+    const { width, height } = page.viewportSize()!;
+    await expect.poll(async () => {
+        const box = await target.boundingBox();
+        return box && [box.x, box.y, box.width, box.height].map(Math.round);
+    }).toEqual([0, 0, width, height]);
+};
+
+const open = async (page: Page, name: string) => {
+    await bootWithFeatures(page, { notifications: true });
+    const pageName = `${name} ${Date.now().toString(36)}`;
+    await createPage(page, pageName);
+    // The caret lands in a new page a moment after it is on screen.
+    await waitForRemoteIdle(page);
+    await waitForStableLayout(page);
+    return pageName;
+};
+
+const stopEditing = async (page: Page) => {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(0);
+    await expect(editingBar(page)).toHaveCount(0);
+};
+
+test('the navigation bar is there below md only', async ({ page }) => {
+    await open(page, 'nav presence');
+    await stopEditing(page);
+    const narrow = page.viewportSize()!.width < 768;
+    // Not merely hidden: from md up it is not in the DOM.
+    await expect(nav(page)).toHaveCount(narrow ? 1 : 0);
+});
+
+test.describe('on a narrow screen', () => {
+    test.use({ viewport: { width: 412, height: 840 } });
+
+    test('a mouse keeps it while typing', async ({ page }) => {
+        test.skip(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches), 'fine pointer only');
+        await open(page, 'nav mouse');
+        await page.locator('.block-container').first().click();
+        await expect(page.locator('textarea.block-input-textarea:focus')).toBeVisible();
+        await expect(nav(page)).toBeVisible();
+        await expect(editingBar(page)).toHaveCount(0);
+    });
+
+    test.describe('by touch', () => {
+        test.use({ hasTouch: true });
+
+        test('today, search, notifications and menu do their jobs', async ({ page }) => {
+            const pageName = await open(page, 'nav items');
+            await stopEditing(page);
+            // The toolbar no longer has what the bar has.
+            await expect(page.locator('.toolbar').getByRole('button', { name: /Show navigation|Notifications/ })).toHaveCount(0);
+            await expect(item(page, /^Today$/)).not.toHaveAttribute('aria-current', 'page');
+
+            await item(page, /^Today$/).tap();
+            await expect(title(page)).toHaveText(todaysDate());
+            await stopEditing(page);
+            await expect(item(page, /^Today$/)).toHaveAttribute('aria-current', 'page');
+
+            await item(page, /^Search$/).tap();
+            const input = search(page).getByRole('searchbox');
+            await expect(input).toBeFocused();
+            await expect(input).toHaveAttribute('enterkeyhint', 'search');
+            await fillsTheScreen(page, search(page));
+            await expect(search(page).getByText('shift + enter')).toBeHidden();
+            await input.fill(pageName);
+            await search(page).getByRole('button', { name: new RegExp(pageName) }).first().tap();
+            await expect(search(page)).toBeHidden();
+            await expect(title(page)).toHaveText(pageName);
+            await stopEditing(page);
+            await item(page, /^Search$/).tap();
+            await search(page).getByRole('button', { name: 'Close search' }).tap();
+            await expect(search(page)).toBeHidden();
+
+            await item(page, /^Notifications/).tap();
+            await fillsTheScreen(page, notifications(page));
+            await notifications(page).getByRole('button', { name: 'Close notifications' }).tap();
+            await expect(notifications(page)).toBeHidden();
+
+            await item(page, /^Menu$/).tap();
+            await expect(drawerRow(page)).toBeVisible();
+            // The drawer and its backdrop cover the bar.
+            await waitForStableLayout(page);
+            expect(await nav(page).evaluate(bar => {
+                const box = bar.getBoundingClientRect();
+                return [0.1, 0.9].map(x => bar.contains(document.elementFromPoint(box.width * x, box.top + box.height / 2)));
+            })).toEqual([false, false]);
+        });
+
+        test('a page opens to be read, not edited', async ({ page }) => {
+            const pageName = await open(page, 'nav reading');
+            await page.locator('.block-container').first().tap();
+            await saveLastBlockAndEnter(page, 'first row');
+            await waitForRemoteIdle(page);
+            for (const address of [`/#/page-t/${encodeURIComponent(pageName)}`, '/#/']) {
+                await page.goto(address);
+                await page.reload();
+                await page.locator('[data-athens-ready="true"]').waitFor();
+                await expect(title(page)).toBeVisible();
+                await waitForStableLayout(page);
+                await expect(nav(page)).toBeVisible();
+                await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(0);
+            }
+            // Search opens a page that exists to be read as well.
+            await item(page, /^Today$/).tap();
+            await item(page, /^Search$/).tap();
+            await page.locator(athenaInputFieldLocator).fill(pageName);
+            await page.locator(athenaInputFieldLocator).press('Enter');
+            await expect(title(page)).toHaveText(pageName);
+            await expect(search(page)).toBeHidden();
+            await waitForStableLayout(page);
+            await expect(page.locator('textarea:focus')).toHaveCount(0);
+        });
+
+        test('the editing bar replaces it while a block is edited', async ({ page }) => {
+            await open(page, 'nav swap');
+            await page.locator('.block-container').first().tap();
+            await saveLastBlockAndEnter(page, 'first row');
+            await expect(editingBar(page)).toBeVisible();
+            await expect(nav(page)).toHaveCount(0);
+            await editingBar(page).getByRole('button', { name: 'Hide keyboard' }).tap();
+            await expect(nav(page)).toBeVisible();
+            await expect(editingBar(page)).toHaveCount(0);
+            await page.locator('.block-content').filter({ has: exactBlock(page, 'first row') }).tap();
+            await expect(editingBar(page)).toBeVisible();
+            await expect(nav(page)).toHaveCount(0);
+        });
+
+        test('the end of a page scrolls clear of it', async ({ page }) => {
+            await open(page, 'nav end');
+            await page.locator('.block-container').first().tap();
+            for (let i = 1; i <= 25; i++) await saveLastBlockAndEnter(page, `row ${i}`);
+            await editingBar(page).getByRole('button', { name: 'Hide keyboard' }).tap();
+            await expect(nav(page)).toBeVisible();
+            await page.locator('#main-layout').evaluate(el => {
+                for (const e of [el, ...Array.from(el.querySelectorAll('*'))]) e.scrollTop = e.scrollHeight;
+            });
+            await waitForStableLayout(page);
+            const top = (await nav(page).boundingBox())!.y;
+            // The box the page scrolls in ends where the bar starts.
+            const layout = (await page.locator('#main-layout').boundingBox())!;
+            expect(layout.y + layout.height).toBeLessThanOrEqual(top + 0.5);
+            const last = (await page.locator('.main-content .block-container:visible').last().boundingBox())!;
+            expect(last.y + last.height).toBeLessThanOrEqual(top + 0.5);
+        });
+
+        test('back closes what is open before it leaves the page', async ({ page }) => {
+            const first = await open(page, 'nav back one');
+            await stopEditing(page);
+            const second = `nav back two ${Date.now().toString(36)}`;
+            await createPage(page, second);
+            await stopEditing(page);
+            const url = page.url();
+            const stillHere = async () => {
+                await expect(title(page)).toHaveText(second);
+                expect(page.url()).toBe(url);
+            };
+
+            await item(page, /^Menu$/).tap();
+            await expect(drawerRow(page)).toBeVisible();
+            await page.goBack();
+            await expect(drawerRow(page)).toBeHidden();
+            await stillHere();
+
+            await item(page, /^Search$/).tap();
+            await expect(search(page)).toBeVisible();
+            await page.goBack();
+            await expect(search(page)).toBeHidden();
+            await stillHere();
+
+            await item(page, /^Notifications/).tap();
+            await expect(notifications(page)).toBeVisible();
+            await page.goBack();
+            await expect(notifications(page)).toBeHidden();
+            await stillHere();
+
+            // Two deep: the last opened closes first.
+            await item(page, /^Menu$/).tap();
+            await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+            await expect(settings(page)).toBeVisible();
+            await page.goBack();
+            await expect(settings(page)).toBeHidden();
+            await expect(drawerRow(page)).toBeVisible();
+            await page.goBack();
+            await expect(drawerRow(page)).toBeHidden();
+            await stillHere();
+
+            // Closed by its own button, it leaves no entry behind: one back
+            // goes to the page before.
+            await item(page, /^Search$/).tap();
+            await search(page).getByRole('button', { name: 'Close search' }).tap();
+            await expect(search(page)).toBeHidden();
+            await expect.poll(() => page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
+            await page.goBack();
+            await expect(title(page)).toHaveText(first);
+        });
+
+        test('leaving a page from something open leaves one entry per page', async ({ page }) => {
+            const pageName = await open(page, 'nav entries');
+            await stopEditing(page);
+            const url = page.url();
+            await openLeftSidebar(page);
+            await page.getByRole('button', { name: 'All Pages' }).tap();
+            await expect(page.getByRole('table')).toBeVisible();
+            await expect(drawerRow(page)).toBeHidden();
+            await page.goBack();
+            await expect(title(page)).toHaveText(pageName);
+            expect(page.url()).toBe(url);
+            // Not on a second entry for this page, left over from the drawer.
+            expect(await page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
+        });
+
+        test('the bar passes axe in both themes', async ({ page }) => {
+            await open(page, 'nav axe');
+            await stopEditing(page);
+            for (const theme of ['light', 'dark']) {
+                if (theme === 'dark') {
+                    await page.keyboard.press('Alt+t');
+                    await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
+                }
+                await expect(nav(page)).toBeVisible();
+                await page.waitForFunction(() => document.getAnimations().every(a =>
+                    a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity));
+                const { violations } = await new AxeBuilder({ page }).include('.navigation-bar').analyze();
+                expect(violations.map(v => v.id), `${theme} theme`).toEqual([]);
+            }
+        });
+    });
+});

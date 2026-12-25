@@ -12,3 +12,5 @@ touch path. One row per action, naming the e2e test that performs it by touch.
 | Link a page | `[[` | Editing bar, `[[` | `editing-bar.spec.ts`: "[[, / and hide keyboard work as typing does" |
 | Block commands | `/` | Editing bar, `/` | same |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
+| Search | Ctrl/Cmd+K | Navigation bar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
+| Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu | same |

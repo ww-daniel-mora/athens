@@ -26,6 +26,7 @@
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.subs :as subs]
+    [re-frame.core :as rf]
     [re-frame.db :as rf-db]))
 
 
@@ -78,6 +79,26 @@
   show that property."
   [property-name]
   (= inbox/INBOX-PROP property-name))
+
+
+(defn enabled?
+  "Checks whether the instance has notifications on.
+  A view that calls this updates when the answer changes."
+  []
+  (boolean (inbox/enabled?)))
+
+
+(defn panel-open?
+  "Checks whether the full screen list of notifications is open.
+  A view that calls this updates when the answer changes."
+  []
+  (boolean @(rf/subscribe [::inbox/panel-open?])))
+
+
+(defn set-panel-open!
+  "Opens or closes the full screen list of notifications."
+  [open?]
+  (rf/dispatch [::inbox/set-panel-open open?]))
 
 
 (defn unread-count

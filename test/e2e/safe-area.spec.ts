@@ -57,10 +57,12 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     const checkToolbar = async () => {
         await visitPage(page, title);
         await waitForStableLayout(page);
-        const controls = page.locator('.toolbar button:visible');
-        expect(await controls.count()).toBeGreaterThanOrEqual(3);
+        // Below md the navigation bar holds some of what the toolbar holds.
+        const narrow = page.viewportSize()!.width < 768;
+        const controls = page.locator('.toolbar button:visible, .navigation-bar button:visible');
+        expect(await controls.count()).toBeGreaterThanOrEqual(narrow ? 6 : 3);
         for (const control of await controls.all()) {
-            await insideSafeArea(page, `toolbar ${await control.getAttribute('aria-label')}`, control);
+            await insideSafeArea(page, `bar button ${await control.getAttribute('aria-label')}`, control);
         }
     };
     await test.step('toolbar', checkToolbar);
@@ -103,7 +105,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         if (await button.isVisible()) {
             await button.click();
         } else {
-            await page.locator('.toolbar').getByRole('button', { name: 'Menu', exact: true }).click();
+            await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
             await page.getByRole('menuitem', { name: 'Hide comments' }).click();
         }
         const toast = page.locator('[data-scope="toast"][data-part="root"]').filter({ hasText: 'Comments hidden' });

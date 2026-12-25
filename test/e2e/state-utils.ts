@@ -1,5 +1,5 @@
 import { expect, Page } from '@playwright/test';
-import { menuButtonLocator, waitForRemoteIdle } from './utils';
+import { leaveEditor, menuButtonLocator, waitForRemoteIdle } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
 // test/visual/surfaces.spec.ts.
@@ -38,7 +38,10 @@ export const visitPage = async (page: Page, title: string) => {
 export const openLeftSidebar = async (page: Page) => {
     const search = page.getByRole('button', { name: 'Find or Create a Page' });
     await waitForStableLayout(page);
-    if (!await search.isVisible()) await page.locator(menuButtonLocator).first().click();
+    if (!await search.isVisible()) {
+        await leaveEditor(page);
+        await page.locator(menuButtonLocator).first().click();
+    }
     await expect(search).toBeVisible();
 };
 

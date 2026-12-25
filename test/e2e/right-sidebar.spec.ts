@@ -21,7 +21,7 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
 
     await page.reload();
     if (isPhone(page)) {
-        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
         // "Show", not "Hide": the drawer did not open by itself.
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
     }
@@ -62,7 +62,7 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
         }
     }
     if (isPhone(page)) {
-        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
     }
     await expect(headers).toHaveCount(2);

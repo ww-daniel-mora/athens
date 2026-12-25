@@ -1,14 +1,16 @@
 (ns ^:no-doc athens.features.notifications.view
-  "Notifications on screen: the bell with its popover, and - from the moment
-  this is loaded - the toast, title badge and browser notification for new
-  arrivals. Only the page frame uses this."
+  "Notifications on screen: the bell with its popover, the full screen list, and,
+  from the moment this is loaded, the toast, title badge and browser
+  notification for new arrivals. Only the page frame uses this."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyTitle EmptyIcon EmptyMessage]]
     ["/components/Icons/Icons" :refer [BellIcon ArrowRightIcon]]
+    ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/timeAgo.js" :refer [timeAgo]]
-    ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button]]
+    ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog]]
     [athens.db :as db]
+    [athens.features.notifications.core :as notifications]
     [athens.features.notifications.impl.delivery]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.registry :as registry]
@@ -37,10 +39,10 @@
 
 
 (defn- notification-row
-  [{:keys [uid type author body deleted?] :as notification}]
+  [{:keys [uid type author body deleted?] :as notification} on-open]
   [:> NotificationItem
    {:notification   (->js-notification notification)
-    :onOpenItem     on-click-notification-item
+    :onOpenItem     on-open
     :onMarkAsRead   #(inbox/set-flag! % :read? true)
     :onMarkAsUnread #(inbox/set-flag! % :read? false)
     :onArchive      #(inbox/set-flag! % :archived? true)}
@@ -56,31 +58,74 @@
       [parse-renderer/parse-and-render body uid])]])
 
 
-(defn popover
-  "The bell and its popover; nothing while the instance has notifications off."
+(defn- inbox
+  "The notifications in the list, grouped by the block they open."
+  [notification-list on-open]
+  [:> VStack {:flexDirection "column"
+              :align "stretch"
+              :overflowY "auto"
+              :overscrollBehavior "contain"
+              :gap 6
+              :p 2}
+   (doall
+     (if (seq notification-list)
+       (for [[parent-uid notifs] (group-by :parent-uid notification-list)]
+         ^{:key parent-uid}
+         [:> VStack {:align "stretch"}
+          [:> Heading {:size "xs"
+                       :fontWeight "normal"
+                       :noOfLines 1
+                       :color "foreground.secondary"
+                       :lineHeight "base"
+                       :px 2
+                       :pt 2}
+           [parse-renderer/parse-and-render (or (:parent-title (first notifs)) "") parent-uid]]
+          (for [notification notifs]
+            ^{:key (:uid notification)}
+            [notification-row notification on-open])])
+
+       [:> Empty {:size "sm" :py 8}
+        [:> EmptyIcon]
+        [:> EmptyTitle "All caught up"]
+        [:> EmptyMessage "Unread notifications will appear here."]]))])
+
+
+(defn- my-inbox
+  "The signed in person's page of notifications, and what is listed from it."
   []
   ;; :auth/current-user, not :username - :username is the legacy per-
   ;; browser localStorage display name (randomly assigned from the greek
   ;; pantheon, athens.db/default-settings), never synced to the real
   ;; authenticated account. notification-ops writes every
   ;; notification's recipient inbox keyed by the REAL account's
-  ;; :user/display-name (see athens.events.auth/current-user-display-name,
-  ;; the same fix applied there) - reading :username here instead meant
-  ;; this popover was looking at a *different*, almost always empty,
-  ;; inbox than the one notifications actually land in.
-  (let [current-user (rf/subscribe [:auth/current-user])
-        settings     (rf/subscribe [:settings])]
+  ;; :user/display-name (see athens.events.auth/current-user-display-name).
+  (let [display-name (:user/display-name @(rf/subscribe [:auth/current-user]))]
+    {:user-page (inbox/page-title display-name)
+     :listed    (filterv inbox/in-inbox? (inbox/mine @db/dsdb display-name))}))
+
+
+(defn- title-button
+  [user-page on-open]
+  [:> Button {:variant "ghost"
+              :px 2
+              :onClick (fn []
+                         (on-open)
+                         (router/navigate-page user-page))}
+   "Notifications"
+   [:> ArrowRightIcon]])
+
+
+(defn popover
+  "The bell and its popover; nothing while the instance has notifications off."
+  []
+  (let [settings (rf/subscribe [:settings])]
     (fn []
       (when (inbox/enabled?)
-        (let [display-name       (:user/display-name @current-user)
-              user-page-title    (inbox/page-title display-name)
-              notification-list  (filterv inbox/in-inbox? (inbox/mine @db/dsdb display-name))
-              navigate-user-page #(router/navigate-page user-page-title)
-              grouped            (group-by :parent-uid notification-list)
+        (let [{:keys [user-page listed]} (my-inbox)
               ;; Unread, not the whole inbox - a badge that never clears
               ;; after you've actually read everything isn't telling you
               ;; anything. Read and muted rows still render below.
-              num-notifications  (inbox/unread-count notification-list @settings)]
+              num-notifications          (inbox/unread-count listed @settings)]
 
           [:> PopoverRoot {:closeOnInteractOutside false
                            :size "lg"}
@@ -91,10 +136,10 @@
              [:> IconButton {"aria-label"   (if (pos? num-notifications)
                                               (str "Notifications, " num-notifications " unread")
                                               "Notifications")
-                             :onDoubleClick navigate-user-page
+                             :onDoubleClick #(router/navigate-page user-page)
                              :onClick       (fn [e]
                                               (when (.. e -shiftKey)
-                                                (right-sidebar/open-item! [:page user-page-title])))}
+                                                (right-sidebar/open-item! [:page user-page])))}
               [:> BellIcon]]]
             (when (> num-notifications 0)
               [:> Badge {:position "absolute"
@@ -110,34 +155,51 @@
              [:> PopoverCloseTrigger {:asChild true}
               [:> CloseButton]]
              [:> PopoverHeader
-              [:> Button {:onClick navigate-user-page}
-               "Notifications"
-               [:> ArrowRightIcon]]]
+              [title-button user-page (constantly nil)]]
              [:> PopoverBody
-              [:> VStack {:flexDirection "column"
-                          :align "stretch"
-                          :overflowY "auto"
-                          :overscrollBehavior "contain"
-                          :gap 6
-                          :p 2}
-               (doall
-                 (if (seq grouped)
-                   (for [[parent-uid notifs] grouped]
-                     ^{:key parent-uid}
-                     [:> VStack {:align "stretch"}
-                      [:> Heading {:size "xs"
-                                   :fontWeight "normal"
-                                   :noOfLines 1
-                                   :color "foreground.secondary"
-                                   :lineHeight "base"
-                                   :px 2
-                                   :pt 2}
-                       [parse-renderer/parse-and-render (or (:parent-title (first notifs)) "") parent-uid]]
-                      (for [notification notifs]
-                        ^{:key (:uid notification)}
-                        [notification-row notification])])
+              [inbox listed on-click-notification-item]]]]])))))
 
-                   [:> Empty {:size "sm" :py 8}
-                    [:> EmptyIcon]
-                    [:> EmptyTitle "All caught up"]
-                    [:> EmptyMessage "Unread notifications will appear here."]]))]]]]])))))
+
+(defn panel
+  "The notifications over the whole screen, while `notifications/panel-open?`."
+  []
+  (let [open? (notifications/panel-open?)
+        close #(notifications/set-panel-open! false)]
+    [:<>
+     [:> BackCloses {:open open? :onClose close}]
+     ;; Not modal: an item's context menu is rendered outside the dialog.
+     [:> (.-Root Dialog) {:open           open?
+                          :modal          false
+                          :closeOnInteractOutside false
+                          :size           "full"
+                          :scrollBehavior "inside"
+                          :onOpenChange   (fn [details]
+                                            (when-not (.-open details)
+                                              (close)))}
+      [:> (.-Backdrop Dialog)]
+      [:> (.-Positioner Dialog)
+       [:> (.-Content Dialog) {:as "section"
+                               :minHeight "var(--screen-height)"
+                               :maxHeight "var(--screen-height)"
+                               :pt "var(--safe-area-inset-top)"
+                               :pr "var(--safe-area-inset-right)"
+                               :pb "var(--safe-area-inset-bottom)"
+                               :pl "var(--safe-area-inset-left)"}
+        (when open?
+          (let [{:keys [user-page listed]} (my-inbox)]
+            [:<>
+             [:> (.-Header Dialog) {:display "flex"
+                                    :alignItems "center"
+                                    :justifyContent "space-between"
+                                    :px 2
+                                    :py 2
+                                    :borderBottom "1px solid"
+                                    :borderColor "separator.divider"}
+              [:> (.-Title Dialog)
+               [title-button user-page close]]
+              [:> CloseButton {:aria-label "Close notifications"
+                               :onClick close}]]
+             [:> (.-Body Dialog) {:px 2}
+              [inbox listed (fn [parent-uid notification-uid]
+                              (close)
+                              (on-click-notification-item parent-uid notification-uid))]]]))]]]]))

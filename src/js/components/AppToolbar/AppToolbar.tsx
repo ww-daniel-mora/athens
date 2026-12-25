@@ -102,10 +102,10 @@ const secondaryToolbarItems = (items) => {
 // direct replacement, since Menu.Root's open state isn't otherwise readable without a
 // controlled `open`/`onOpenChange` pair, which this call site never needed before - dropped in
 // favor of just letting the trigger use its default (unstyled-for-open) appearance.
-const secondaryToolbarOverflowMenu = (items) => {
+const secondaryToolbarOverflowMenu = (items, label) => {
   return <Menu.Root>
     <Menu.Trigger asChild>
-      <IconButton aria-label="Menu">
+      <IconButton aria-label={label}>
         <EllipsisHorizontalCircleIcon />
       </IconButton>
     </Menu.Trigger>
@@ -153,8 +153,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     mainSidebarWidth,
     isScrolledPastTitle,
     isNarrowViewport,
-    mobileLeftDrawerOpen,
-    setMobileLeftDrawerOpen,
     mobileRightDrawerOpen,
     setMobileRightDrawerOpen,
   } = React.useContext(LayoutContext);
@@ -164,9 +162,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   // dispatch to - see MainSidebar.tsx/RightSidebar.tsx and
   // doc/adr/0028-mobile-responsive-web.md. Tapping the hamburger on a
   // phone must never flip what desktop sees next login.
-  const onPressLeftSidebarToggle = isNarrowViewport
-    ? () => setMobileLeftDrawerOpen(!mobileLeftDrawerOpen)
-    : handlePressLeftSidebarToggle;
   const onPressRightSidebarToggle = isNarrowViewport
     ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
     : handlePressRightSidebarToggle;
@@ -241,7 +236,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
         >
           <IconButton
             aria-label="Show navigation"
-            onClick={onPressLeftSidebarToggle}
+            onClick={handlePressLeftSidebarToggle}
           >
             <MenuIcon />
           </IconButton>
@@ -261,10 +256,11 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       justifyContent="flex-end"
     >
       {presenceDetails}
-      {notificationPopover}
+      {/* The navigation bar has these two below md. */}
+      {!isNarrowViewport && notificationPopover}
       {canShowFullSecondaryMenu
         ? secondaryToolbarItems(secondaryTools)
-        : secondaryToolbarOverflowMenu(secondaryTools)}
+        : secondaryToolbarOverflowMenu(secondaryTools, isNarrowViewport ? "More" : "Menu")}
     </ToolbarButtonGroup>
   );
 
@@ -338,7 +334,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       }}
     >
       <AnimatePresence initial={false}>
-        {leftSidebarControls}
+        {!isNarrowViewport && leftSidebarControls}
         {currentLocationTools}
         {contentControls || <Spacer />}
         {rightToolbarControls}

@@ -6,6 +6,7 @@ import {
   Box,
   useBreakpointValue,
 } from '@chakra-ui/react';
+import { BackCloses } from '@/Layout/BackCloses';
 
 export interface SettingsShellProps {
   open: boolean;
@@ -23,6 +24,8 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
   const size = useBreakpointValue<'lg' | 'full'>({ base: 'full', md: 'lg' }) ?? 'lg';
 
   return (
+    <>
+    <BackCloses open={open} onClose={() => onOpenChange(false)} />
     <Dialog.Root
       open={open}
       onOpenChange={(details) => onOpenChange(details.open)}
@@ -83,5 +86,6 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>
+    </>
   );
 };
