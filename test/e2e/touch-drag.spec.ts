@@ -42,7 +42,7 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
     }
   }
   if (isPhone(page)) {
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
   }
   await expect(headers).toHaveCount(2);
