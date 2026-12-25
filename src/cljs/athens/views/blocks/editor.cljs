@@ -294,7 +294,9 @@
                          @is-editing?
                          @inline-search-type)]
         [:<>
-         [:> Content {:on-click (fn [e] (.. e stopPropagation) (rf/dispatch [:editing/uid uid]))}
+         ;; The cursor moves before the click handler returns: a queued move
+         ;; would run after keys already pressed, and pull the cursor back.
+         [:> Content {:on-click (fn [e] (.. e stopPropagation) (rf/dispatch-sync [:editing/uid uid]))}
           ;; NOTE: athens.autosize forces reflow, likely a performance bottle neck
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?

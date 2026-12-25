@@ -769,7 +769,7 @@
                                          (.. e preventDefault)
                                          (if (.. e -shiftKey)
                                            (router/navigate-uid uid e)
-                                           (rf/dispatch [:editing/uid uid])))}
+                                           (rf/dispatch-sync [:editing/uid uid])))}
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]
 

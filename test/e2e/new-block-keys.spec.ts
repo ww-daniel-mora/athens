@@ -202,6 +202,8 @@ test('Delete at the end of a block keeps the next letter at the join', async ({ 
   await enterAndWait(page);
   await page.keyboard.type('beta');
   await focusBlockEditor(page, 'alpha');
+  // Leaving the second block saves it; Delete reads what is saved.
+  await expect.poll(() => outline(page, title)).toEqual([{ string: 'alpha' }, { string: 'beta' }]);
   await takeClock(page);
   await setCaret(page, 5);
   await sendInOneTask(page, ['Delete', 'x']);
@@ -235,4 +237,22 @@ test('Enter on a new typed block: the next letter is in the following block', as
   await sendInOneTask(page, ['Enter', 'x']);
   await expect(page.locator(editor)).toHaveValue('x');
   await expectOutline(page, title, [{ string: 'errand' }, { string: 'x' }]);
+});
+
+test('Enter right after a click on the block stays in the new block', async ({ page }) => {
+  await newPage(page);
+  await page.keyboard.type('alpha');
+  // Nothing from before the click is left to run.
+  await waitForRemoteIdle(page);
+  await expect(page.locator(editor)).toHaveValue('alpha');
+  // The click and both keys run in one browser task.
+  await page.evaluate(() => {
+    const el = document.activeElement as HTMLTextAreaElement;
+    el.click();
+    el.dispatchEvent(new KeyboardEvent('keydown',
+      { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true } as KeyboardEventInit));
+    document.execCommand('insertText', false, 'x');
+  });
+  await waitForRemoteIdle(page);
+  await expect(page.locator(editor)).toHaveValue('x');
 });
