@@ -1,13 +1,13 @@
 (ns athens.common.utils
   "Athens Common Utilities.
   Shared between CLJ and CLJS."
+  (:require
+    [athens.common.logging :as log])
   #?(:cljs
      (:require-macros
        [athens.common.utils]))
   #?(:clj
      (:import
-       (java.time
-         LocalDateTime)
        (java.util
          Date))))
 
@@ -19,8 +19,10 @@
 
 
 (defn now-ms
+  "Milliseconds on a clock that only moves forward. Subtract two readings to
+  get the time between them; one reading alone means nothing."
   []
-  #?(:clj  (/ (.getNano (LocalDateTime/now)) 1000000)
+  #?(:clj  (/ (System/nanoTime) 1e6)
      :cljs (js/performance.now)))
 
 
@@ -45,11 +47,18 @@
   (random-uuid))
 
 
+(defn log-time-since
+  "Logs `prefix` and the time since `start`, a reading of `now-ms`."
+  [prefix start]
+  (log/info prefix (double (- (now-ms) start)) "ms"))
+
+
 (defmacro log-time
+  "The value of `expr`, after logging `prefix` and how long it took."
   [prefix expr]
   `(let [start# (now-ms)
-         ret# ~expr]
-     (log/info ~prefix (double (- (now-ms) start#)) "ms")
+         ret#   ~expr]
+     (log-time-since ~prefix start#)
      ret#))
 
 
