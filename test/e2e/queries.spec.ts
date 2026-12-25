@@ -169,7 +169,10 @@ test('a board card opens in the right sidebar from its context menu', async ({ p
   await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
   await expect(sidebar.getByText('a card with a menu')).toHaveCount(0);
   await waitForRemoteIdle(page);
-  await page.getByRole('button', { name: /^(Close|Hide) right sidebar$/ }).last().click();
+  // With nothing left in it, the desktop sidebar has closed by itself.
+  const close = sidebar.getByRole('button', { name: 'Close right sidebar' });
+  if (await close.isVisible()) await close.click();
+  await expect(sidebar).toHaveCount(0);
 });
 
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
@@ -344,6 +347,25 @@ const dragColumnHeaderTest = async (page: Page) => {
 // fields differently and were all reverted after direct user feedback
 // - defaults behaving any differently from a real choice, anywhere in
 // the system, was itself what read as arbitrary.
+test('Tab right after opening a field moves on, however slowly the screen redraws', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Tab needs a keyboard');
+  await setUpType(page);
+  await openQueryCreation(page);
+  await expect(entityTypeInput(page)).toBeVisible();
+  await waitForRemoteIdle(page);
+
+  // Work left for a later frame now runs long after the next key.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = callback => window.setTimeout(() => callback(performance.now()), 300);
+    window.cancelAnimationFrame = id => window.clearTimeout(id);
+  });
+  await entityTypeInput(page).click();
+  await page.keyboard.press('Tab');
+  await expect(layoutInput(page)).toBeFocused();
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1000)));
+  await expect(layoutInput(page)).toBeFocused();
+});
+
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page, hasTouch }) => {
   // The query block wires no keyboard driver on a coarse pointer, so there is
   // no Backspace walk-back, and no other way to delete the block by touch

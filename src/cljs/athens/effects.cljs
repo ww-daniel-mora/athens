@@ -9,6 +9,7 @@
     [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
+    [clojure.string              :as str]
     [com.stuartsierra.component  :as component]
     [day8.re-frame.async-flow-fx]
     [goog.dom.selection          :refer [setCursorPosition]]
@@ -113,8 +114,11 @@
                           999999999
                           index)]
       (if (nil? uid)
+        ;; Only the editor being left. This runs after the click that ended the
+        ;; editing, which may have put focus in another field already.
         (when-let [active-el (.-activeElement js/document)]
-          (.blur active-el))
+          (when (str/starts-with? (.-id active-el) "editable-uid-")
+            (.blur active-el)))
         ;; 10 animation frames (~166ms at 60fps) - a similar total budget to the old
         ;; 100ms setTimeout, but polled and resolved as soon as the target mounts.
         (focus-editing-target! uid editing-index 10)))))
