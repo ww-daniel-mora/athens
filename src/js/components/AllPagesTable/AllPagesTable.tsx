@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '@/Icons/Icons';
 import { List, RowComponentProps } from 'react-window';
-import { Button, Box, Table, useBreakpointValue } from '@chakra-ui/react';
+import { Button, Box, Table } from '@chakra-ui/react';
 
 // v3 restructured Table into a compound API: Table/Thead/Tbody/Tr/Th/Td (all flat, all removed)
 // -> Table.Root/.Header/.Body/.Row/.ColumnHeader/.Cell (still real <table>/<thead>/<tr>/<th>/
@@ -15,62 +15,21 @@ const DISPLAY_TITLES = {
   'created': 'Created',
 }
 
-// Column widths, shared by both the header row and every body row via one
-// `css` block on TableRoot (see columnWidthCss below) - each column is
-// addressed by `[role=row] > *:nth-of-type(n)`, matching both a `[role=row]
-// > [role=columnheader]` (header) and `[role=row] > [role=cell]` (body).
-//
-// This previously silently generated NO css at all: Chakra v3's `css` prop
-// (see node_modules/@chakra-ui/react/dist/esm/styled-system/conditions.js)
-// only treats an object key as a selector/condition - as opposed to a
-// literal (and here nonexistent) CSS property name - if it matches
-// `SPECIAL_KEY_REGEX = /^@|&|&$/` (starts with `@`, contains `&` anywhere,
-// or starts with `_`). The original key, `"[role=row] > *:nth-of-type(1)"`,
-// contains no `&` at all, so `has(key)` returned false and the whole rule
-// was silently treated as a no-op style property - no build warning, no
-// runtime error, confirmed directly by inspecting document.styleSheets (no
-// matching rule ever existed) and by evaluating conditions.js's `has()`
-// logic against the literal key. This is a runtime regex check in Chakra
-// v3 itself, not a Panda CSS static-extraction limitation - this project
-// has no separate Panda build step at all (no panda.config.*).
-//
-// Prefixing with `&` (Chakra/Emotion's "this element" anchor - the same
-// mechanism `&:hover` and `& > svg` use elsewhere in this codebase) fixes
-// it: `"& [role=row] > *:nth-of-type(1)"` correctly generates
-// `.css-xxx [role=row] > :nth-of-type(1) { ... }`, verified directly against
-// a live render (computed style + document.styleSheets both confirmed the
-// rule applies).
-// Widths apply to both the header row's [role=columnheader] cells and
-// body rows' [role=cell] cells (matched by `*`, either part); the
-// secondary text color/size is body-only (`[role=cell]` specifically) -
-// upstream keeps every header uniformly bold/blue regardless of column.
-//
-// Below md there are only 2 columns (title, links-count - see
-// AllPagesTable's own `columns` below): modified/created are dropped
-// entirely rather than squeezed, per
-// doc/adr/0028-mobile-responsive-web.md's Rule 2 (graceful
-// degradation over a parallel mobile layout) - confirmed live on a real
-// phone that the desktop widths below (7rem + 16rem + 16rem = 39rem fixed
-// minimum for the last three columns alone, with the title column's own
-// width computed as `calc(100% - 39rem)`) go negative on any viewport
-// narrower than 39rem/624px, collapsing/overflowing the whole table.
-const getColumnWidthCss = (isNarrowViewport: boolean) => (
-  isNarrowViewport
-    ? {
-      "& [role=row] > *:nth-of-type(1)": { flex: "1 1 auto" },
-      "& [role=row] > *:nth-of-type(2)": { flex: "0 0 4rem" },
-      "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
-    }
-    : {
-      "& [role=row] > *:nth-of-type(1)": { flex: "0 0 calc(100% - 39rem)" },
-      "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
-      "& [role=row] > *:nth-of-type(3)": { flex: "0 0 16rem" },
-      "& [role=row] > *:nth-of-type(4)": { flex: "0 0 16rem" },
-      "& [role=row] > [role=cell]:nth-of-type(2)": { color: "foreground.secondary", fontSize: "sm" },
-      "& [role=row] > [role=cell]:nth-of-type(3)": { color: "foreground.secondary", fontSize: "sm" },
-      "& [role=row] > [role=cell]:nth-of-type(4)": { color: "foreground.secondary", fontSize: "sm" },
-    }
-);
+const COLUMNS = ['title', 'links-count', 'modified', 'created'];
+
+// Widths of the header's and the rows' cells. The date columns are there only
+// when the table itself has room for them: a sidebar can leave it narrow in a
+// wide window. The keys need the `&`, or Chakra takes them for property names.
+const COLUMN_CSS = {
+  "& [role=row] > *:nth-of-type(1)": { flex: "1 1 0", minWidth: 0 },
+  "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
+  "& [role=row] > *:nth-of-type(n+3)": { flex: "0 0 16rem" },
+  "& [role=row] > [role=cell]:nth-of-type(n+2)": { color: "foreground.secondary", fontSize: "sm" },
+  "@container (max-width: 52rem)": {
+    "& [role=row] > *:nth-of-type(2)": { flex: "0 0 4rem" },
+    "& [role=row] > *:nth-of-type(n+3)": { display: "none" },
+  },
+};
 
 
 // react-window adds style props to the children, but
@@ -106,9 +65,9 @@ const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: strin
   )
 }
 
-type VirtualRowProps = { rows: any[]; isNarrowViewport: boolean };
+type VirtualRowProps = { rows: any[] };
 
-const Row = ({ index, rows, isNarrowViewport, style }: RowComponentProps<VirtualRowProps>) => {
+const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
 
   const item = rows[index];
 
@@ -153,8 +112,8 @@ const Row = ({ index, rows, isNarrowViewport, style }: RowComponentProps<Virtual
         </Button>
       </RowTd>
       <RowTd>{item[":block/_refs"]?.length || 0}</RowTd>
-      {!isNarrowViewport && <RowTd>{renderDate(item[":time/modified"])}</RowTd>}
-      {!isNarrowViewport && <RowTd>{renderDate(item[":time/created"])}</RowTd>}
+      <RowTd>{renderDate(item[":time/modified"])}</RowTd>
+      <RowTd>{renderDate(item[":time/created"])}</RowTd>
     </Tr>
   )
 };
@@ -170,13 +129,6 @@ const getHeight = (el) => {
 export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirection, onClickSort, dateFormatFn }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerHeight, setContainerHeight] = React.useState(500);
-  // A layout decision (does the row have room for 4 fixed-width columns),
-  // so viewport width is the correct signal - see
-  // doc/adr/0028-mobile-responsive-web.md's Rule 1.
-  const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
-  const columns = isNarrowViewport
-    ? ['title', 'links-count']
-    : ['title', 'links-count', 'modified', 'created'];
   const rows = React.useMemo(() => sortedPages.map((row) => {
     return {
       ...row,
@@ -185,7 +137,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
       ":time/created": dateFormatFn(row[":time/created"]),
     }
   }), [sortedPages]);
-  const rowProps = React.useMemo(() => ({ rows, isNarrowViewport }), [rows, isNarrowViewport]);
+  const rowProps = React.useMemo(() => ({ rows }), [rows]);
 
   // Watch the window for resizing
   React.useLayoutEffect(() => {
@@ -205,6 +157,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     alignSelf="stretch"
     height={tableHeight}
     px={4}
+    containerType="inline-size"
     css={{
       "--margin-top": "2rem",
       "--thead-height": "8rem",
@@ -212,7 +165,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
   >
     <TableRoot as="div" role="table" striped
       height={tableHeight}
-      css={getColumnWidthCss(isNarrowViewport)}
+      css={COLUMN_CSS}
     >
       <Thead as="div" role="rowgroup">
         <Tr
@@ -221,7 +174,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
           display="flex"
           width="min(75rem, 100%)"
         >
-          {columns.map((column, index) => {
+          {COLUMNS.map((column, index) => {
             return <Th
               as="div"
               role="columnheader"

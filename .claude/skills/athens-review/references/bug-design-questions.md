@@ -51,3 +51,4 @@ A comment that explains a surprise is not a fix for it.
 | A control exists for one input method only | "Resolve" showed on hover, so on a phone it was invisible, could be tapped, and covered the button beside it | Every hover style has a touch counterpart, and the spec runs with touch |
 | Focus arrives later than the next key | Tab asked for focus on a later frame, and letters typed in between were lost or went to the old field | Render and focus inside the key's own handler; test by typing with no wait |
 | A test passes because the app loses input | A spec pressed Enter where Tab was meant, and passed only while the following letters went nowhere | Assert where every typed text ends up |
+| A part asks about the window when the answer depends on its own room | The pages table chose its columns by window width, so with a sidebar open on a tablet it ran past its box | A container query; a test at a wide window with little room |
