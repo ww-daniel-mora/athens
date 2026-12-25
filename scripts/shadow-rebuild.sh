@@ -21,7 +21,7 @@
 # Exit code 0 on a genuine full build completion, 1 on failure/timeout.
 # Leaves `npm run client:watch` running in the background on success (dev
 # server on :3000, nREPL on :8777) - stop it yourself when done:
-#   pkill -9 -f "shadow.cljs.devtools.cli"
+#   scripts/kill-orphans.sh "shadow.cljs.devtools.cli"
 
 set -euo pipefail
 
@@ -33,7 +33,7 @@ TIMEOUT="${2:-120}"
 LOG_FILE="$(mktemp -t shadow-rebuild-XXXXXX.log)"
 
 echo "== killing any running shadow-cljs watch process =="
-pkill -9 -f "shadow.cljs.devtools.cli" 2>/dev/null || true
+"$(dirname "${BASH_SOURCE[0]}")/kill-orphans.sh" "shadow.cljs.devtools.cli"
 sleep 1
 
 echo "== re-running Babel transpile (src/js/components -> src/gen/components) =="

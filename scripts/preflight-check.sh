@@ -13,38 +13,12 @@
 
 set -uo pipefail
 
-# Never kill ourselves or whatever invoked us - `pgrep -f` matches full
-# command lines, and this script is commonly invoked as part of a larger
-# shell chain (e.g. npm's `sh -c "scripts/preflight-check.sh && ... playwright
-# test"`), whose own command line can legitimately contain a pattern below
-# (e.g. the literal word "playwright") without being a stale process at all.
-PROTECTED_PIDS="$$"
-ANCESTOR=$$
-for _ in 1 2 3 4 5 6 7 8; do
-  PARENT=$(ps -o ppid= -p "$ANCESTOR" 2>/dev/null | tr -d ' ')
-  [ -z "$PARENT" ] || [ "$PARENT" -le 1 ] && break
-  PROTECTED_PIDS="$PROTECTED_PIDS $PARENT"
-  ANCESTOR="$PARENT"
-done
-
-echo "== killing stale/orphaned test processes =="
-KILLED=0
-for pattern in "shadow.cljs.devtools.cli" "playwright" "chromium.*--headless" "Xvfb"; do
-  PIDS=$(pgrep -f "$pattern" 2>/dev/null || true)
-  for protected in $PROTECTED_PIDS; do
-    PIDS=$(echo "$PIDS" | grep -v -x "$protected" || true)
-  done
-  if [ -n "$PIDS" ]; then
-    echo "  killing '$pattern': $PIDS"
-    kill -9 $PIDS 2>/dev/null || true
-    KILLED=1
-  fi
-done
-[ "$KILLED" -eq 0 ] && echo "  (none found)"
+echo "== orphaned test processes =="
+"$(dirname "${BASH_SOURCE[0]}")/kill-orphans.sh" "shadow.cljs.devtools.cli" "playwright" "chromium.*--headless" "Xvfb"
 # A killed/interrupted xvfb-run leaves /tmp/.X99-lock behind, which then
 # makes the NEXT xvfb-run fail with "Xvfb failed to start" - not obviously
 # connected to the real cause unless you already know to look for this.
-if [ -e /tmp/.X99-lock ]; then
+if [ -e /tmp/.X99-lock ] && ! kill -0 "$(tr -d ' ' < /tmp/.X99-lock)" 2>/dev/null; then
   echo "  removing stale /tmp/.X99-lock (orphaned Xvfb display lock)"
   rm -f /tmp/.X99-lock
 fi
@@ -54,16 +28,11 @@ echo "== port 3000 (client:e2e:server's fixed port) =="
 PORT_3000_PID=$(lsof -ti :3000 2>/dev/null || true)
 if [ -n "$PORT_3000_PID" ]; then
   PORT_3000_CMD=$(ps -o cmd= -p "$PORT_3000_PID" 2>/dev/null || true)
-  case "$PORT_3000_CMD" in
-    *athens.self-hosted.core*)
-      echo "  killing stale Athens backend on port 3000 (pid $PORT_3000_PID) left over from a previous run"
-      kill -9 "$PORT_3000_PID" 2>/dev/null || true
-      sleep 1
-      ;;
-    *)
-      echo "  WARNING: port 3000 is held by pid $PORT_3000_PID, which is not an Athens process ($PORT_3000_CMD) - leaving it, but client:e2e:server will likely fail to bind"
-      ;;
-  esac
+  "$(dirname "${BASH_SOURCE[0]}")/kill-orphans.sh" "athens.self-hosted.core"
+  sleep 1
+  if lsof -ti :3000 >/dev/null 2>&1; then
+    echo "  WARNING: port 3000 is held by pid $PORT_3000_PID ($PORT_3000_CMD), which something still running started - leaving it. Playwright would reuse it, whatever build it serves."
+  fi
 else
   echo "  (free)"
 fi

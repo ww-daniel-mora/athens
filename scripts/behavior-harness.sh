@@ -42,7 +42,7 @@ wait_for_url() {
 }
 
 stop_shadow() {
-  pkill -9 -f "shadow.cljs.devtools.cli" 2>/dev/null || true
+  "$(dirname "${BASH_SOURCE[0]}")/kill-orphans.sh" "shadow.cljs.devtools.cli"
 }
 
 quick() {
