@@ -2,35 +2,16 @@ import * as React from "react";
 import { VStack, Portal } from "@chakra-ui/react";
 import {
   DndContext,
-  useSensors,
   closestCenter,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  DragOverlay,
-  useSensor
+  DragOverlay
 } from "@dnd-kit/core";
 import {
   SortableContext,
   verticalListSortingStrategy,
-  sortableKeyboardCoordinates,
   arrayMove
 } from "@dnd-kit/sortable";
 import { Item, ItemDragOverlay } from "./Item";
-
-// configuration
-// Separate sensors for mouse and touch, as in DnD/DndContext.tsx. With a lone
-// PointerSensor a touch drag never reorders: the browser takes the first
-// movement as a scroll of the sidebar and cancels the pointer. Touch has to
-// hold still first; moving sooner scrolls as usual.
-const mouseActivation = {
-  distance: 15,
-}
-const touchActivation = {
-  delay: 250,
-  tolerance: 5,
-}
-
+import { useDragSensors } from "@/DnD/useDragSensors";
 
 export const List = (props) => {
   const {
@@ -50,13 +31,7 @@ export const List = (props) => {
     setItems(outerItems)
   }, [outerItems])
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: mouseActivation }),
-    useSensor(TouchSensor, { activationConstraint: touchActivation }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates
-    })
-  );
+  const sensors = useDragSensors({ mouseDistance: 15, keyboard: true });
 
   const handleDragStart = (e) => {
     setActiveId(e.active.id);

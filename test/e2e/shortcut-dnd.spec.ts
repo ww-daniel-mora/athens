@@ -1,7 +1,7 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, waitForPageNavigation, bootWithFeatures } from './utils';
-import { closeLeftDrawer, openLeftSidebar } from './state-utils';
+import { closeLeftDrawer, openLeftSidebar, touchDrag } from './state-utils';
 
 const waitForRemoteIdle = async (page) => {
   await page.waitForFunction(() => (window as any).__ATHENS_BEHAVIOR__?.synced?.());
@@ -28,28 +28,6 @@ const addCurrentPageAsShortcut = async (page, title: string) => {
   await openLeftSidebar(page);
   await expect(shortcut(page, title)).toBeVisible();
   await closeLeftDrawer(page);
-};
-
-type Point = { x: number, y: number };
-
-// A real touch drag: press, hold until the item lifts, move, release.
-// Playwright only has a tap of its own, so this goes through Chromium's
-// DevTools protocol.
-const touchDrag = async (page: Page, from: Point, to: Point, source: Locator) => {
-  const cdp = await page.context().newCDPSession(page);
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: Point) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
-  await send('touchStart', from);
-  // dnd-kit marks the lifted item once the hold delay has passed (first():
-  // the drag overlay is a second element with the same name).
-  await expect(source.first()).toHaveAttribute('aria-pressed', 'true');
-  for (let step = 1; step <= 12; step++) {
-    await send('touchMove', {
-      x: from.x + (to.x - from.x) * step / 12,
-      y: from.y + (to.y - from.y) * step / 12,
-    });
-  }
-  await send('touchEnd');
 };
 
 test('sidebar shortcuts can be reordered and retain their order', async ({ page, browserName, hasTouch }) => {
