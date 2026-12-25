@@ -115,7 +115,7 @@ jobs:
        - name: Install the browser
          run: npx playwright install --with-deps chromium
 
-       # client:e2e:server (started automatically by playwright.config.ts's
+       # scripts/test-server.sh (started automatically by playwright.config.ts's
        # webServer block) boots a real, disposable, in-memory self-hosted
        # backend (clojure-env above provides the JVM/deps needed) - the web
        # client now always attempts a self-hosted connection on a fresh boot

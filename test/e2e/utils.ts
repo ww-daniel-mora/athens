@@ -115,8 +115,8 @@ const e2eCredentials = {
     email: 'e2e@athens.test',
     password: 'e2e-test-password-not-for-real-use',
     'display-name': 'E2E Test',
-    // Matches package.json's client:e2e:server pinned CONFIG_EDN
-    // :bootstrap-token - without this, /api/v1/auth/bootstrap always 403s
+    // Matches the :bootstrap-token in scripts/test-server.sh
+    // - without this, /api/v1/auth/bootstrap always 403s
     // (missing/invalid token, see web/api_v1/auth.clj's bootstrap-handler),
     // never reaching the "already bootstrapped" case this file's own
     // comment below describes.
