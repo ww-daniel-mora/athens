@@ -7,7 +7,8 @@ import { LayoutContext } from "./useLayoutState";
  * history is left alone.
  */
 export const BackCloses = ({ open, onClose }: { open: boolean, onClose: () => void }) => {
-  const { isNarrowViewport } = React.useContext(LayoutContext);
+  // Dialogs can also be mounted outside a layout, as in stories.
+  const isNarrowViewport = !!React.useContext(LayoutContext)?.isNarrowViewport;
   useBackCloses(isNarrowViewport && open, onClose);
   return null;
 };

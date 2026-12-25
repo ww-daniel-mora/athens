@@ -12,6 +12,7 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { PlusIcon } from '@/Icons/Icons'
+import { BackCloses } from '@/Layout/BackCloses';
 import { rawSemanticColors, rawSemanticShadows } from '../theme/rawSemanticTokens';
 
 // Workaround for https://github.com/nolanlawson/emoji-picker-element/issues/220
@@ -64,6 +65,8 @@ export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
       // for the mechanism) - the emoji-picker-element web component fell
       // back to its own default styling regardless of Athens' actual
       // theme/dark-mode state.
+      // Below md the picker is a sheet as wide as the screen.
+      mdDown: { width: "100%", "& emoji-picker": { width: "100%" } },
       "& emoji-picker": {
         "--background": colorForMode(colorMode, colors["background.attic"]), // Background of the entire <emoji-picker>
 
@@ -110,8 +113,16 @@ interface EmojiPickerPopoverProps extends EmojiPickerProps {
 
 export const EmojiPickerPopoverContent = ({ onEmojiSelected, onClose }) => {
   return <Portal>
-    <PopoverPositioner>
-      <PopoverContent minWidth="max-content">
+    {/* A sheet on the bottom edge below md, wherever its button is. */}
+    <PopoverPositioner css={{ mdDown: {
+      position: "fixed !important",
+      top: "auto !important",
+      bottom: "var(--keyboard-inset) !important",
+      left: "0 !important",
+      right: "0 !important",
+      transform: "none !important",
+    } }}>
+      <PopoverContent minWidth="max-content" mdDown={{ width: "100%", pb: "var(--safe-area-inset-bottom)" }}>
         <PopoverBody p={0} >
           <EmojiPicker onEmojiSelected={(event) => {
             onEmojiSelected(event);
@@ -126,7 +137,8 @@ export const EmojiPickerPopoverContent = ({ onEmojiSelected, onClose }) => {
 export const EmojiPickerPopover = ({ onEmojiSelected, buttonLabel = <PlusIcon /> }: EmojiPickerPopoverProps) => {
   const { open, onToggle, onClose } = useDisclosure()
 
-  return <PopoverRoot
+  return <><BackCloses open={open} onClose={onClose} />
+  <PopoverRoot
     restoreFocus={false}
     closeOnInteractOutside={false}
     open={open}
@@ -136,5 +148,5 @@ export const EmojiPickerPopover = ({ onEmojiSelected, buttonLabel = <PlusIcon />
       <Button onClick={onToggle}>{buttonLabel}</Button>
     </PopoverTrigger>
     <EmojiPickerPopoverContent onEmojiSelected={onEmojiSelected} onClose={onClose} />
-  </PopoverRoot>
+  </PopoverRoot></>
 }

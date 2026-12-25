@@ -1,5 +1,7 @@
 import React from 'react';
 import { Portal, Dialog, Button, ButtonGroup } from "@chakra-ui/react"
+import { BackCloses } from '@/Layout/BackCloses';
+import { sheetContent, sheetPositioner } from '@/utils/bottomSheet';
 
 // v3 has no separate AlertDialog family - it's folded into Dialog with role="alertdialog", and
 // v2's leastDestructiveRef (a ref object) becomes initialFocusEl (a () => element getter, see
@@ -17,7 +19,9 @@ export const Confirmation = ({
 }) => {
   const cancelRef = React.useRef();
 
-  return (<Dialog.Root
+  return (<>
+    <BackCloses open={isOpen} onClose={onClose} />
+    <Dialog.Root
     role="alertdialog"
     open={isOpen}
     initialFocusEl={() => cancelRef.current}
@@ -25,8 +29,8 @@ export const Confirmation = ({
   >
     <Portal>
       <Dialog.Backdrop />
-      <Dialog.Positioner>
-        <Dialog.Content>
+      <Dialog.Positioner {...sheetPositioner}>
+        <Dialog.Content {...sheetContent}>
           {title &&
             <Dialog.Header fontSize='lg' fontWeight='semibold'>
               {title}
@@ -55,5 +59,6 @@ export const Confirmation = ({
         </Dialog.Content>
       </Dialog.Positioner>
     </Portal>
-  </Dialog.Root>);
+  </Dialog.Root>
+  </>);
 }

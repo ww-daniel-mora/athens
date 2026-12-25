@@ -348,9 +348,14 @@
                                     :size           "full"}
                 [:> (.-Backdrop Dialog)]
                 [:> (.-Positioner Dialog)
-                 [:> (.-Content Dialog) {:maxWidth "calc(100% - 8rem)"
-                                         :width "max-content"
-                                         :my "4rem"}
+                 [:> (.-Content Dialog) {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
+                                         :width {:base "100%" :md "max-content"}
+                                         :my {:base 0 :md "4rem"}
+                                         ;; The full screen dialog reaches the edges.
+                                         :pt {:base "var(--safe-area-inset-top)" :md 0}
+                                         :pr {:base "var(--safe-area-inset-right)" :md 0}
+                                         :pb {:base "var(--safe-area-inset-bottom)" :md 0}
+                                         :pl {:base "var(--safe-area-inset-left)" :md 0}}
                   [:> (.-Header Dialog) "Help"
                    [:> (.-CloseTrigger Dialog) {:asChild true}
                     [:> CloseButton]]]
