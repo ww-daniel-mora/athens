@@ -1,4 +1,4 @@
-{:files {;; Copied in from dependencies by clj-kondo.
-         :ignore #{".clj-kondo"}}
+{:files {;; Copied in from dependencies, installed, or built.
+         :ignore #{".clj-kondo" ".shadow-cljs" "node_modules" "target" "resources"}}
  ;; Forms that take a body, which cljstyle would otherwise align with the first argument.
  :rules {:indentation {:indents {span [[:block 1]]}}}}

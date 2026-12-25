@@ -262,13 +262,13 @@ const recipes = {
   }),
 }
 
+// Style only the parts that differ. A `slots` list here would replace Chakra's
+// own by position, and the parts pushed out would lose all their styles.
 const slotRecipes = {
   combobox: defineSlotRecipe({
-    slots: ['input', 'item'],
     base: { input: touchTarget, item: touchTarget },
   }),
   field: defineSlotRecipe({
-    slots: ['label'],
     base: {
       label: {
         fontSize: 'sm',
@@ -277,7 +277,6 @@ const slotRecipes = {
     },
   }),
   accordion: defineSlotRecipe({
-    slots: ['itemTrigger'],
     base: {
       itemTrigger: {
         borderRadius: 'sm',
@@ -300,7 +299,6 @@ const slotRecipes = {
     },
   }),
   breadcrumb: defineSlotRecipe({
-    slots: ['list', 'separator', 'item', 'link'],
     base: {
       list: {
         lineHeight: 1.5,
@@ -338,7 +336,6 @@ const slotRecipes = {
     },
   }),
   menu: defineSlotRecipe({
-    slots: ['content', 'itemGroupLabel', 'item'],
     base: {
       content: {
         zIndex: 3,
@@ -386,7 +383,6 @@ const slotRecipes = {
   // backdrop stays up swallowing every click. With no animation name Zag
   // unmounts it at once.
   dialog: defineSlotRecipe({
-    slots: ['backdrop', 'positioner', 'content'],
     base: {
       backdrop: {
         _closed: {
@@ -420,7 +416,6 @@ const slotRecipes = {
     },
   }),
   popover: defineSlotRecipe({
-    slots: ['content'],
     base: {
       content: {
         bg: 'background.upper',
@@ -468,7 +463,6 @@ const slotRecipes = {
   // recipe structure - see node_modules/@chakra-ui/react/dist/cjs/theme/recipes/
   // switch.cjs), keeping only Athens's own color choice as the actual delta.
   switch: defineSlotRecipe({
-    slots: ['root', 'label', 'control', 'thumb'],
     base: {
       root: {
         ...touchTarget,
@@ -529,7 +523,6 @@ const slotRecipes = {
     },
   }),
   table: defineSlotRecipe({
-    slots: ['cell', 'columnHeader', 'row'],
     base: {
       cell: {
         borderColor: 'separator.divider',
@@ -567,7 +560,6 @@ const slotRecipes = {
     },
   }),
   tooltip: defineSlotRecipe({
-    slots: ['content'],
     base: {
       content: {
         bg: 'background.attic',
@@ -585,7 +577,6 @@ const slotRecipes = {
     },
   }),
   alert: defineSlotRecipe({
-    slots: ['root', 'title'],
     variants: {
       variant: {
         subtle: {
@@ -607,7 +598,6 @@ const slotRecipes = {
   // tokens already resolve light/dark automatically, so no colorMode branching is needed. Also
   // adds "info" (Athens's 4th status, not one of v3's built-in 3).
   toast: defineSlotRecipe({
-    slots: ['root', 'title', 'indicator'],
     base: {
       root: {
         bg: 'background.vibrancy',
@@ -651,7 +641,6 @@ const slotRecipes = {
   // everything else (sizing, layout, the `line` variant's indicator mechanics) is unchanged from
   // Chakra's default recipe (see node_modules/@chakra-ui/react/dist/esm/theme/recipes/tabs.js).
   tabs: defineSlotRecipe({
-    slots: ['list', 'trigger'],
     base: {
       list: {
         borderColor: 'separator.divider',

@@ -294,7 +294,7 @@
        [:> BackCloses {:open    (boolean @athena-open?)
                        :onClose #(dispatch [:athena/toggle])}]
        [:> (.-Root Dialog) {:scrollBehavior "inside"
-                            :size           {:base "full" :md "md"}
+                            :size           "md"
                             :motionPreset   "none"
                             :closeOnEscape  true
                             :initialFocusEl #(getElement "athena-input")
@@ -308,6 +308,8 @@
                                  :minHeight {:base "var(--screen-height)" :md "auto"}
                                  :maxHeight {:base "var(--screen-height)" :md "60vh"}
                                  ;; The full screen dialog reaches the edges.
+                                 :my {:mdDown 0}
+                                 :borderRadius {:mdDown 0}
                                  :pt {:base "var(--safe-area-inset-top)" :md 0}
                                  :pr {:base "var(--safe-area-inset-right)" :md 0}
                                  :pb {:base "var(--safe-area-inset-bottom)" :md 0}

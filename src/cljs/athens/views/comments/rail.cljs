@@ -59,11 +59,15 @@
 (defn active?
   "Is the rail the presentation in use right now?
 
+  Only a page of blocks has room kept for it: the page list and the graph
+  have nothing to comment on.
+
   Reactive - for views. blocks/core.cljs asks this to decide whether to
   render its threads inline or portal them into the rail, so exactly one
   of the two ever shows a given thread."
   []
   (boolean (and (comments.core/enabled?)
+                (not (#{:pages :graph} @(rf/subscribe [:current-route/name])))
                 @(rf/subscribe [:comment/show-comments?])
                 @(rf/subscribe [:comments.rail/wide?]))))
 

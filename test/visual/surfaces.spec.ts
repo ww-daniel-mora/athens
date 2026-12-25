@@ -69,15 +69,11 @@ const openInSidebar = async (page: Page) => {
     await visitPage(page, NESTED_PAGE);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
     await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
-    // Not toBeInViewport: the phone drawer is so narrow that its blocks have no
-    // width at all.
-    await expect(page.locator('#right-sidebar').getByText('Books to read this year').first()).toBeAttached();
-    await expect(page.locator('#right-sidebar').getByRole('button', { name: 'Close', exact: true }).last()).toBeInViewport();
+    await expect(page.locator('#right-sidebar').getByText('Books to read this year').first()).toBeInViewport();
 };
 
 const closeSidebarItem = async (page: Page) => {
-    // Two buttons in an item's header are labelled "Close"; the last one is.
-    await page.locator('#right-sidebar').getByRole('button', { name: 'Close', exact: true }).last().click();
+    await page.locator('#right-sidebar').getByRole('button', { name: 'Remove from sidebar' }).click();
     await expect(page.locator('#right-sidebar').getByText('Books to read this year')).toHaveCount(0);
     await waitForRemoteIdle(page);
 };
@@ -354,8 +350,9 @@ const surfaces: Surface[] = [
         name: 'slash-menu',
         open: async page => {
             await visitPage(page, SCRATCH_PAGE);
-            // The page's only block; its textarea lies over the rendered text.
-            await page.locator('main textarea.block-input-textarea').click();
+            // The page's only block. On a phone its textarea is there only once
+            // the block is tapped.
+            await page.locator('main .block-content').click();
             const editor = page.locator('main textarea.block-input-textarea:focus');
             // Also repairs what an interrupted run may have left.
             await editor.fill(SCRATCH_TEXT);
@@ -375,7 +372,7 @@ const surfaces: Surface[] = [
 
 // ------------------------------------------------------------------- tests
 
-test.use({ baseURL: BACKEND, actionTimeout: 15_000 });
+test.use({ baseURL: BACKEND, actionTimeout: 10_000 });
 
 test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
@@ -409,11 +406,13 @@ for (const theme of ['light', 'dark']) {
                         stylePath: path.join(__dirname, 'surfaces.css'),
                         mask: surface.masks?.(page),
                     });
-                } finally {
-                    // Also after a failed screenshot, or every later shot
-                    // would show what this one left behind.
-                    await surface.restore?.(page);
+                } catch (error) {
+                    // Put things back, or every later shot shows what this one
+                    // left behind. The first error is the one to report.
+                    await surface.restore?.(page).catch(() => {});
+                    throw error;
                 }
+                await surface.restore?.(page);
             });
         }
     });

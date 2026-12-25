@@ -169,6 +169,14 @@ for (const relPath of tsxFiles) {
   });
 }
 
+// A `slots` list in the theme replaces Chakra's own by position, and the parts
+// pushed out of it render without a class, so without any of their styles.
+readFileSync(path.join(repoRoot, 'src/js/theme/theme.js'), 'utf8').split('\n').forEach((text, i) => {
+  if (/\bslots\s*:/.test(text.replace(/\/\/.*/, ''))) {
+    violations.push({ file: 'src/js/theme/theme.js', line: i + 1, key: 'slots', component: 'a slot recipe (leave it out)' });
+  }
+});
+
 if (violations.length > 0) {
   console.error(`FAIL: ${violations.length} Chakra v2-only prop(s) found on raw v3 components (silently no-op, see script header):\n`);
   for (const v of violations) {

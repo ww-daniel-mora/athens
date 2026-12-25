@@ -12,7 +12,7 @@ test('the pages table shows its date columns only when they fit', async ({ page 
   const created = page.getByRole('columnheader', { name: 'Created' });
   const fits = () => page.locator('[role=table] [role=presentation]').evaluate(el => el.scrollWidth <= el.clientWidth);
 
-  for (const [width, shown] of [[1700, true], [900, false], [412, false]] as const) {
+  for (const [width, shown] of [[1280, true], [900, false], [412, false]] as const) {
     await page.setViewportSize({ width, height: 900 });
     await waitForStableLayout(page);
     await expect(created, `${width}px wide`).toBeVisible({ visible: shown });
