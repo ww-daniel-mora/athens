@@ -164,9 +164,8 @@ test('a board card opens in the right sidebar from its context menu', async ({ p
   const sidebar = page.locator('#right-sidebar');
   await expect(sidebar.getByText('a card with a menu').first()).toBeVisible();
 
-  // The account all tests share remembers the item and the open sidebar. Two
-  // buttons in an item's header are labelled "Close"; the last removes it.
-  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
+  // The account all tests share remembers the item and the open sidebar.
+  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
   await expect(sidebar.getByText('a card with a menu')).toHaveCount(0);
   await waitForRemoteIdle(page);
   // With nothing left in it, the desktop sidebar has closed by itself.

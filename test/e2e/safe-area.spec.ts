@@ -155,8 +155,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
             .toBeLessThanOrEqual(480 - INSET.bottom + 0.5);
 
         // The sidebar is saved on the user's page, so take the item out again.
-        // Two buttons beside the title are labelled "Close"; the last removes it.
-        await header.locator('..').getByRole('button', { name: 'Close', exact: true }).last().click();
+        await header.locator('..').getByRole('button', { name: 'Remove from sidebar' }).click();
         await expect(header).toHaveCount(0);
         await waitForRemoteIdle(page);
     });

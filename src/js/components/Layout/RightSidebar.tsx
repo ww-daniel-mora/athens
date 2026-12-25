@@ -200,6 +200,8 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           top={0}
           px={2}
           py={1}
+          // A finger held on one of these reads its name, and drags nothing.
+          onTouchStart={(event) => event.stopPropagation()}
         >
           {/* The keyboard's way to drag. A pointer drags the header itself,
               so this shows only while it has focus. */}
@@ -209,16 +211,16 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
             srOnly
             _focusVisible={{ srOnly: false }}
           ><MenuIcon /></IconButton>
-          <SimpleTooltip label="Open">
+          <SimpleTooltip label="Open in main view">
             <IconButton
               onClick={onNavigate}
-              aria-label="Close"
+              aria-label="Open in main view"
             ><ArrowLeftOnBoxIcon /></IconButton>
           </SimpleTooltip>
-          <SimpleTooltip label="Remove from Sidebar">
+          <SimpleTooltip label="Remove from sidebar">
             <IconButton
               onClick={onRemove}
-              aria-label="Close"
+              aria-label="Remove from sidebar"
             ><XmarkIcon /></IconButton>
           </SimpleTooltip>
         </ButtonGroup>

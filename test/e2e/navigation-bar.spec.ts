@@ -239,7 +239,7 @@ test.describe('on a narrow screen', () => {
             // The sidebar is saved on the user's page: take the item out again.
             await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
             await page.getByRole('menuitem', { name: 'Show right sidebar' }).tap();
-            await sidebar.getByRole('button', { name: 'Close', exact: true }).last().tap();
+            await sidebar.getByRole('button', { name: 'Remove from sidebar' }).tap();
             await expect(sidebar.getByRole('button', { name: pageName, exact: true })).toHaveCount(0);
             await waitForRemoteIdle(page);
         });

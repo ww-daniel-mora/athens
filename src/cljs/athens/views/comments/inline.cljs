@@ -320,7 +320,7 @@
   of it having happened; and being @mentioned once subscribed you
   permanently, with nothing anywhere to undo it."
   [hide? num-comments last-comment thread-uid resolved? subscribed? userpage]
-  [:> HStack {:className "thread-header"
+  [:> HStack {:className "thread-header reveal-scope"
               :align     "flex-start"
               :gap       0
               ;; Touch-sized actions leave no room for the disclosure beside
@@ -333,16 +333,9 @@
                :gap       0
                :pr        1
                :pt        1
-               ;; Quiet until wanted, but never hover-only in a way that
-               ;; puts them out of keyboard reach - :_focusWithin brings
-               ;; the whole group back.
-               :opacity   0
+               :layerStyle "revealOnHover"
                :transitionProperty "opacity"
-               :transitionDuration "fast"
-               :_focusWithin {:opacity 1}
-               :css       {".thread-header:hover &" {:opacity 1}
-                           ;; A finger cannot hover.
-                           "@media (pointer: coarse)" {:opacity 1}}}
+               :transitionDuration "fast"}
     [:> Button {:size     "xs"
                 :variant  "ghost"
                 :color    "foreground.secondary"

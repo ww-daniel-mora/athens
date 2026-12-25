@@ -28,7 +28,7 @@ export const NotificationItem = (props) => {
   }
 
   return (<VStack
-    className="notification"
+    className="notification reveal-scope"
     overflow="hidden"
     flexShrink={0}
     key={id + notificationTime}
@@ -87,12 +87,7 @@ export const NotificationItem = (props) => {
         transitionProperty="common"
         transitionDuration="fast"
         transitionTimingFunction="ease-in-out"
-        css={{
-          opacity: 0,
-          ".notification:hover &": {
-            opacity: 1
-          }
-        }}
+        layerStyle="revealOnHover"
         variant="ghost"
         flex="0 0 auto"
         onClick={(e) => e.stopPropagation()}

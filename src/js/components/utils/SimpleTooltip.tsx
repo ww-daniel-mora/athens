@@ -36,15 +36,69 @@ export interface SimpleTooltipProps {
   triggerId?: string;
 }
 
+// What a finger taps to act on. On anything else a tap is free to open the
+// tooltip.
+const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="slider"]';
+
+// A finger cannot hover. Holding it on the trigger opens the tooltip, as on
+// Android, and so does a tap on a trigger that does nothing else. The next
+// touch or a scroll closes it.
+const useOpenByTouch = () => {
+  const [open, setOpen] = React.useState(false);
+  const pointer = React.useRef('mouse');
+  const held = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('scroll', close, true);
+    };
+  }, [open]);
+
+  const triggerProps = {
+    onPointerDown: (event: React.PointerEvent) => {
+      pointer.current = event.pointerType;
+      held.current = false;
+    },
+    onContextMenu: (event: React.MouseEvent) => {
+      if (pointer.current === 'mouse') return;
+      event.preventDefault();
+      event.stopPropagation();
+      held.current = true;
+      setOpen(true);
+    },
+    onClickCapture: (event: React.MouseEvent) => {
+      if (pointer.current === 'mouse') return;
+      const informsOnly = !(event.currentTarget as Element).closest(CONTROLS);
+      // Letting go after holding must not also act.
+      if (!held.current && !informsOnly) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (informsOnly) setOpen(true);
+      held.current = false;
+    },
+  };
+
+  return [open, triggerProps] as const;
+};
+
 // v3's Tooltip is a compound API (Root/Trigger/Positioner/Content) built on Ark's tooltip
 // machine, replacing v2's single-component `label` prop. This wrapper keeps the old
 // `<Tooltip label={...}>{child}</Tooltip>` call shape every real usage in this codebase already
 // has, so call sites don't need their own compound-API rewrite.
 export const SimpleTooltip = React.forwardRef<HTMLElement, SimpleTooltipProps>(
   ({ label, isOpen, hasArrow, placement, children, triggerId, ...rest }, ref) => {
+    const [openByPointer, setOpenByPointer] = React.useState(false);
+    const [openByTouch, touchProps] = useOpenByTouch();
+
     return (
       <Tooltip.Root
-        open={isOpen}
+        open={isOpen ?? (openByTouch || openByPointer)}
+        onOpenChange={({ open }) => setOpenByPointer(open)}
         positioning={placement ? { placement } : undefined}
         ids={triggerId ? { trigger: triggerId } : undefined}
         {...rest}
@@ -52,7 +106,7 @@ export const SimpleTooltip = React.forwardRef<HTMLElement, SimpleTooltipProps>(
         {triggerId ? (
           children
         ) : (
-          <Tooltip.Trigger asChild ref={ref}>
+          <Tooltip.Trigger asChild ref={ref} {...touchProps}>
             {children}
           </Tooltip.Trigger>
         )}

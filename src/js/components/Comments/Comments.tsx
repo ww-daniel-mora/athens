@@ -57,9 +57,8 @@ export const InlineCommentInput = ({ onSubmitComment }: InlineCommentInputProps)
  * itself as "Block anchor" until a caller happened to override the
  * label.
  *
- * Quiet until wanted: hidden except on hover of the comment row, while
- * focused, or while its own menu is open - so it never competes with the
- * message text, but is still reachable by keyboard.
+ * Quiet until wanted: with a mouse it shows on hover of the comment row, while
+ * focused, or while its own menu is open. Under a finger it always shows.
  */
 export const CommentAnchor = ({ menu, ...boxProps }) => {
   const ref = React.useRef();
@@ -80,12 +79,11 @@ export const CommentAnchor = ({ menu, ...boxProps }) => {
     gridArea="anchor"
     alignSelf="flex-start"
     color="foreground.tertiary"
-    opacity={isMenuOpen ? 1 : 0}
+    layerStyle="revealOnHover"
+    opacity={isMenuOpen ? 1 : undefined}
     transitionProperty="opacity"
     transitionDuration="fast"
     transitionTimingFunction="ease-in-out"
-    _focusVisible={{ opacity: 1 }}
-    css={{ ".notification:hover &, .comment-row:hover &": { opacity: 1 } }}
     onClick={(event) => {
       addToContextMenu({ event, ref, component: MenuItems, anchorEl: ref, key: "comment" })
     }}
@@ -109,7 +107,7 @@ export const CommentContainer = withErrorBoundary(({ children, menu, isFollowUp 
   return <Box
     ref={ref}
     // Hover scope for the actions ellipsis (see CommentAnchor).
-    className="comment-row"
+    className="comment-row reveal-scope"
     bg={isMenuOpen ? "interaction.surface.hover" : undefined}
     borderRadius="sm"
     transitionProperty="colors"
