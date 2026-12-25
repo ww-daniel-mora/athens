@@ -26,8 +26,7 @@
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
     [re-frame.core :as rf]
-    [re-frame.db :as rf-db]
-    [reagent.core :as r])
+    [re-frame.db :as rf-db])
   (:import
     (goog.events
       KeyCodes)))
@@ -101,6 +100,17 @@
 
 
 ;; Dropdown: inline-search and slash commands
+
+(defn- open-menu!
+  "Opens the menu of `type` over `uid`'s editor. Synchronous and in one step:
+  the next key reads this state, and it can arrive before a queued event runs."
+  ([uid type]
+   (open-menu! uid type 0))
+  ([uid type index]
+   (rf/dispatch-sync [::inline-search.events/set-state! uid
+                      {:type type :index index :results [] :query ""}])))
+
+
 ;; TODO: some expansions require caret placement after
 (defn slash-options
   "Takes db explicitly (a plain value, not a subscription) because this
@@ -282,7 +292,7 @@
          ;; the regex is evaluated greedily, yielding the last
          ;; occurrence in head (head = text up to cursor)
          start-idx (dec (count (re-find #"(?s).*/" head)))]
-     (rf/dispatch [::inline-search.events/close! block-uid])
+     (rf/dispatch-sync [::inline-search.events/close! block-uid])
 
      (cond
        (= expansion :upload-attachment)
@@ -323,19 +333,12 @@
              ;; update doesn't move the cursor on its own.
              new-idx (+ start-idx (count expand) (- (or pos 0)))]
          (replace-range! state-hooks target value start-idx start expand new-idx)
-         (when pos
-           (when (= caption "Block Embed")
-             (rf/dispatch [::inline-search.events/set-type! block-uid :block])
-             (rf/dispatch [::inline-search.events/clear-results! block-uid])
-             (rf/dispatch [::inline-search.events/clear-query! block-uid])))
-         (when (= caption "Template")
-           (rf/dispatch [::inline-search.events/set-type! block-uid :template])
-           (rf/dispatch [::inline-search.events/clear-results! block-uid])
-           (rf/dispatch [::inline-search.events/clear-query! block-uid]))
-         (when (= caption "Property")
-           (rf/dispatch [::inline-search.events/set-type! block-uid :property])
-           (rf/dispatch [::inline-search.events/clear-results! block-uid])
-           (rf/dispatch [::inline-search.events/clear-query! block-uid])))))))
+         (when-let [menu (case caption
+                           "Block Embed" :block
+                           "Template"    :template
+                           "Property"    :property
+                           nil)]
+           (open-menu! block-uid menu)))))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded
@@ -356,10 +359,10 @@
    (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s).*#" head))]
      (if (nil? expansion)
-       (rf/dispatch [::inline-search.events/close! block-uid])
+       (rf/dispatch-sync [::inline-search.events/close! block-uid])
        (let [expand (str "[[" expansion "]]")]
          (replace-range! state-hooks target value start-idx start expand (+ start-idx (count expand)))
-         (rf/dispatch [::inline-search.events/close! block-uid]))))))
+         (rf/dispatch-sync [::inline-search.events/close! block-uid]))))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded
@@ -392,8 +395,8 @@
      ;; assumption: cursor or selection is immediately before the closing brackets
      (if (not (nil? expansion))
        (replace-range! state-hooks target value (- end (count query)) end expansion new-cursor-pos)
-       (r/after-render #(set-cursor-position target new-cursor-pos)))
-     (rf/dispatch [::inline-search.events/close! block-uid]))))
+       (set-cursor-position target new-cursor-pos))
+     (rf/dispatch-sync [::inline-search.events/close! block-uid]))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded
@@ -421,11 +424,11 @@
                         (into []))]
      (if (or (nil? expansion)
              (nil? target-ir))
-       (rf/dispatch [::inline-search.events/close! block-uid])
+       (rf/dispatch-sync [::inline-search.events/close! block-uid])
        (do
          (replace-range! state-hooks target value (- start-idx 2) start "" (- start-idx 2))
          (rf/dispatch [:paste-internal block-uid @read-value target-ir])
-         (rf/dispatch [::inline-search.events/close! block-uid]))))))
+         (rf/dispatch-sync [::inline-search.events/close! block-uid]))))))
 
 
 ;; see `auto-complete-slash` for how this arity-overloaded
@@ -440,7 +443,7 @@
      (auto-complete-property db block-uid state-hooks target expansion)))
 
   ([db block-uid {:keys [read-value] :as state-hooks} target expansion]
-   (let [{:keys [start head end value]} (destruct-target target)
+   (let [{:keys [start head value]} (destruct-target target)
          start-idx (count (re-find #"(?s)[^:]*::" head))
          parent-uid (->> [:block/uid block-uid]
                          (common-db/get-parent @db/dsdb)
@@ -449,15 +452,14 @@
          title (or (common-db/get-page-title @db/dsdb expansion) query)]
      (if (or (empty? title)
              (nil? parent-uid))
-       (rf/dispatch [::inline-search.events/close! block-uid])
+       (rf/dispatch-sync [::inline-search.events/close! block-uid])
        (do
          (replace-range! state-hooks target value (- start-idx 2) start "" (- start-idx 2))
          (rf/dispatch [:block/move {:source-uid block-uid
                                  :target-uid parent-uid
                                  :target-rel {:page/title title}
-                                 :local-string (str (subs @read-value 0 start-idx)
-                                                    (subs @read-value end))}])
-         (rf/dispatch [::inline-search.events/close! block-uid]))))))
+                                 :local-string @read-value}])
+         (rf/dispatch-sync [::inline-search.events/close! block-uid]))))))
 
 
 ;; Arrow Keys
@@ -565,7 +567,7 @@
       ;; Type, one of #{:slash :block :page}: If slash commands or inline search is open, cycle through options
       type (cond
              (or left? right?) (do
-                                 (rf/dispatch [::inline-search.events/close! uid])
+                                 (rf/dispatch-sync [::inline-search.events/close! uid])
                                  (rf/dispatch [::inline-search.events/set-index! uid 0]))
              (or up? down?)    (let [cur-index    index
                                      min-index    0
@@ -645,7 +647,7 @@
   (if (fn? esc-handler)
     (esc-handler e uid)
     (if (inline-search.subs/type-value db uid)
-      (rf/dispatch [::inline-search.events/close! uid])
+      (rf/dispatch-sync [::inline-search.events/close! uid])
       (rf/dispatch [:editing/uid nil]))))
 
 
@@ -896,62 +898,34 @@
       ;; there's no controlled-value re-render to race against - safe to
       ;; apply inline.
       (= selection "") (do (set-cursor-position target (inc start))
-                           (rf/dispatch [::inline-search.events/close! uid]))
+                           (rf/dispatch-sync [::inline-search.events/close! uid]))
 
       ;; selection active: wrap it in the pair instead of letting native
-      ;; typing delete it. The block's own textarea is uncontrolled (see
-      ;; athens.types.default.view/outline-view-el's :uncontrolled? true -
-      ;; update-fn only mirrors the value into a plain, non-reactive atom
-      ;; for save/autosave, it does not touch the DOM), so the visible
-      ;; value has to be written directly here first, same pattern as
-      ;; replace-range! - not execCommand. r/after-render runs the
-      ;; selection fix-up synchronously right after Reagent's next commit
-      ;; (the same guarantee React's useLayoutEffect gives - not a
-      ;; requestAnimationFrame guess at when paint happens), so there's no
-      ;; window for anything else to land in between.
+      ;; typing delete it. Block editors are uncontrolled, so the value is
+      ;; written to the DOM here, and the selection restored at once.
       (not= selection "") (let [surround-selection (surround selection key)
                                 new-value (str (subs value 0 start) surround-selection (subs value end))]
                             (set! (.-value target) new-value)
                             (update-fn new-value)
-                            (r/after-render #(set-selection target (inc start) (inc end)))
+                            (set-selection target (inc start) (inc end))
                             (when-let [type (double-pair-wrap-type new-value start end)]
-                              (rf/dispatch [::inline-search.events/set-type! uid type])
-                              (rf/dispatch [::inline-search.events/set-index! uid 0])
-                              (rf/dispatch [::inline-search.events/set-results!
-                                            uid
-                                            ((case type :page db/search-in-node-title :block db/search-in-block-content)
-                                             selection)])
-                              (rf/dispatch [::inline-search.events/set-query! uid selection]))))))
+                              (rf/dispatch-sync [::inline-search.events/set-state! uid
+                                                 {:type    type
+                                                  :index   0
+                                                  :results ((case type :page db/search-in-node-title :block db/search-in-block-content)
+                                                            selection)
+                                                  :query   selection}]))))))
 
 
 (defn auto-close-typed-pair!
-  "The follow-up half of intercept-pair-char?'s split: reacts to a plain,
-  already-completed native keystroke that just typed an unmatched opening
-  pair-char with the selection collapsed - e.g. either \"[\" of \"[[\" -
-  and splices in the matching close-char right after the cursor, leaving
-  the cursor exactly where native typing already put it.
+  "Reacts to an already-inserted, typed opening pair-char with a collapsed
+  selection - e.g. either \"[\" of \"[[\" - by splicing in the close-char after
+  the caret. The keystroke itself is native (see intercept-pair-char?).
 
-  This is what actually fixes the cursor bugs the old execCommand +
-  requestAnimationFrame code was chasing: the open-char itself is never
-  intercepted, so it goes through the browser's completely ordinary native
-  insertion (same as every other character - real undo/redo, real IME,
-  real cursor placement, no controlled-input race possible because nothing
-  about typing it is special). Only the close-char is state-driven, and
-  its cursor placement is applied via r/after-render - synchronous with
-  Reagent's own next commit, not a separate timer that can be outrun by
-  the next keystroke.
+  Only for typing (inputType \"insertText\"), never paste.
 
-  Scoped to genuine single-character typing via the DOM's own
-  e.nativeEvent.inputType (\"insertText\"), so paste and other
-  programmatic value changes never trigger this.
-
-  The block's own textarea is uncontrolled (see
-  athens.types.default.view/outline-view-el's :uncontrolled? true -
-  update-fn only mirrors the value into a plain, non-reactive atom for
-  save/autosave, it does not touch the DOM), so the close-char has to be
-  written to target.value directly here, same pattern as replace-range!,
-  or it silently never appears - no error, no exception, just a value
-  that only ever changes in the bookkeeping atom nothing else reads."
+  The caret is put back before this returns: writing .value moves it to the
+  end, and the next key can arrive before any later frame."
   [e uid target value update-fn]
   (when (and (= "insertText" (.. e -nativeEvent -inputType))
              (= (.. target -selectionStart) (.. target -selectionEnd)))
@@ -962,14 +936,10 @@
         (let [new-value (str (subs value 0 pos) close (subs value pos))]
           (set! (.-value target) new-value)
           (update-fn new-value)
-          (r/after-render #(set-selection target pos pos))
+          (set-selection target pos pos)
           (when-let [type (double-pair-type new-value pos)]
-            (rf/dispatch [::inline-search.events/set-type! uid type])
-            ;; Explicitly nil, not left alone, to avoid seemingly
-            ;; nondeterministic behavior caused by a previous :search/index.
-            (rf/dispatch [::inline-search.events/set-index! uid nil])
-            (rf/dispatch [::inline-search.events/clear-results! uid])
-            (rf/dispatch [::inline-search.events/clear-query! uid])))))))
+            ;; No highlighted result yet.
+            (open-menu! uid type nil)))))))
 
 
 ;; Backspace
@@ -998,18 +968,18 @@
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
                       (.. e preventDefault)
-                      (rf/dispatch [::inline-search.events/close! uid])
+                      (rf/dispatch-sync [::inline-search.events/close! uid])
                       (set-selection target (dec start) (inc start))
                       (replace-selection-with ""))
 
       ;; slash: close dropdown
-      (and (= "/" look-behind-char) (= type :slash)) (rf/dispatch [::inline-search.events/close! uid])
+      (and (= "/" look-behind-char) (= type :slash)) (rf/dispatch-sync [::inline-search.events/close! uid])
       ;; hashtag: close dropdown
-      (and (= "#" look-behind-char) (= type :hashtag)) (rf/dispatch [::inline-search.events/close! uid])
+      (and (= "#" look-behind-char) (= type :hashtag)) (rf/dispatch-sync [::inline-search.events/close! uid])
       ;; semicolon: close dropdown
-      (and (= ";" look-behind-char) (= type :template)) (rf/dispatch [::inline-search.events/close! uid])
+      (and (= ";" look-behind-char) (= type :template)) (rf/dispatch-sync [::inline-search.events/close! uid])
       ;; colon: close dropdown
-      (and (= ":" look-behind-char) (= type :property)) (rf/dispatch [::inline-search.events/close! uid])
+      (and (= ":" look-behind-char) (= type :property)) (rf/dispatch-sync [::inline-search.events/close! uid])
       ;; dropdown is open: update query
       type (update-query db uid head "" type))))
 
@@ -1032,30 +1002,16 @@
         type (inline-search.subs/type-value db uid)
         look-behind-char (nth value (dec start) nil)]
     (cond
-      (and (= key " ") (= type :hashtag)) (do
-                                            (rf/dispatch [::inline-search.events/close! uid])
-                                            (rf/dispatch [::inline-search.events/clear-results! uid]))
+      (and (= key " ") (= type :hashtag)) (rf/dispatch-sync [::inline-search.events/close! uid])
       (and (= key "/") (nil? type)) (rf/dispatch-sync
                                       [::inline-search.events/set-state! uid
                                        {:type :slash :index 0 :results (slash-options db) :query ""}])
-      (and (= key "#") (nil? type)) (do
-                                      (rf/dispatch [::inline-search.events/set-type! uid :hashtag])
-                                      (rf/dispatch [::inline-search.events/set-index! uid 0])
-                                      (rf/dispatch [::inline-search.events/clear-results! uid])
-                                      (rf/dispatch [::inline-search.events/clear-query! uid]))
+      (and (= key "#") (nil? type)) (open-menu! uid :hashtag)
       (and (= key ";" look-behind-char)
-           (nil? type))             (do
-                                      (rf/dispatch [::inline-search.events/set-type! uid :template])
-                                      (rf/dispatch [::inline-search.events/set-index! uid 0])
-                                      (rf/dispatch [::inline-search.events/clear-results! uid])
-                                      (rf/dispatch [::inline-search.events/clear-query! uid]))
+           (nil? type))             (open-menu! uid :template)
       (and (settings/feature-flag-enabled? db :properties)
            (= key ":" look-behind-char)
-           (nil? type))             (do
-                                      (rf/dispatch [::inline-search.events/set-type! uid :property])
-                                      (rf/dispatch [::inline-search.events/set-index! uid 0])
-                                      (rf/dispatch [::inline-search.events/clear-results! uid])
-                                      (rf/dispatch [::inline-search.events/clear-query! uid]))
+           (nil? type))             (open-menu! uid :property)
 
       type (update-query db uid head key type))))
 

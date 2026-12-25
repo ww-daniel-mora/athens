@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle, lastBlockSelector } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand, showSidebar, stamp, openFilledPicker } from './types-utils';
 import { closeLeftDrawer, openLeftSidebar } from './state-utils';
 
@@ -142,21 +142,21 @@ test('a block with properties can be made into a type, and becomes its first ins
 
   await createPage(page, `types-e2e-${id}`);
   await saveLastBlock(page, 'Dune');
-  // Give Dune a Writer property through the app's own graph write. (The ::
-  // autocomplete that does this from the keyboard moves focus mid-typing
-  // under test - a pre-existing issue, separate from types.)
-  const duneUid = await page.locator('main textarea.block-input-textarea').first().evaluate(
-    (el: HTMLTextAreaElement) => el.id.replace('editable-uid-', ''));
-  await page.evaluate(([uid, key]) => {
-    const w: any = window;
-    const c = w.cljs.core;
-    const ops = w.athens.common_events.graph.ops;
-    w.re_frame.core.dispatch(c.vector(
-      c.keyword('graph', 'update-in'),
-      c.vector(c.keyword('block', 'uid'), uid),
-      c.vector(key),
-      (db: any, propUid: any) => c.vector(ops.build_block_save_op(db, propUid, 'Herbert'))));
-  }, [duneUid, writer]);
+  // Give Dune a Writer property from the keyboard: a child block that `::`
+  // turns into a property of its parent.
+  const editor = page.locator('main textarea.block-input-textarea:focus');
+  await page.locator(lastBlockSelector).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(editor).toHaveValue('');
+  await waitForRemoteIdle(page);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('main .block-container .block-container textarea.block-input-textarea:focus')).toHaveValue('');
+  await page.keyboard.type(`::${writer}`);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Herbert');
+  await expect(page.getByRole('button', { name: 'Property name' }).filter({ hasText: writer })).toBeVisible();
+  await page.keyboard.press('Escape');
   await waitForRemoteIdle(page);
 
   // Dune is the page's first block; its bullet opens the block menu.

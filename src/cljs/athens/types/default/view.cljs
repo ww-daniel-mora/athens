@@ -32,6 +32,43 @@
        (str/join " >\n")))
 
 
+;; Indenting, outdenting and making a property move a block to another parent,
+;; which replaces its editor. What the user was doing in the old one goes here.
+(defonce ^:private moved-draft (atom nil))
+
+
+(defn- editor-node
+  [uid]
+  (autosize/registered-node (str "editable-uid-" uid)))
+
+
+(defn- leave-draft!
+  [uid]
+  (when-let [node (editor-node uid)]
+    (when (identical? node (.-activeElement js/document))
+      (reset! moved-draft {:uid   uid
+                           :value (.-value node)
+                           :start (.-selectionStart node)
+                           :end   (.-selectionEnd node)}))))
+
+
+(defn- resume-draft!
+  "Takes over focus, caret and text in the same commit that replaced the old
+  editor, so no key arrives in between. Only if nothing else took the focus."
+  [uid update-fn idle-fn]
+  (let [{:keys [value start end] :as draft} @moved-draft
+        node                                (editor-node uid)]
+    (when (and node (= uid (:uid draft)))
+      (reset! moved-draft nil)
+      (when (identical? (.-body js/document) (.-activeElement js/document))
+        (when (not= value (.-value node))
+          (set! (.-value node) value)
+          (update-fn value)
+          (idle-fn))
+        (.focus node)
+        (.setSelectionRange node start end)))))
+
+
 (defn- block-string-editor
   "The editor of a block's own string, shared by the outline and the zoomed-in
   block page. `hooks` adds what differs between the two."
@@ -71,8 +108,12 @@
     ;; newest text, and cancel the timer.
     (r/create-class
       {:display-name "block-string-editor"
+       :component-did-mount
+       (fn [_]
+         (resume-draft! (:block/uid block-data) update-fn idle-fn))
        :component-will-unmount
        (fn [_]
+         (leave-draft! (:block/uid block-data))
          (.stop autosaver)
          (when @autosave-pending?
            (autosave!)))
@@ -96,7 +137,7 @@
                  (update-fn string)
                  ;; A mounted textarea does not follow its default value, and
                  ;; the next key would save what it still shows.
-                 (when-let [node (autosize/registered-node (str "editable-uid-" (:block/uid block)))]
+                 (when-let [node (editor-node (:block/uid block))]
                    (when (not= (.-value node) string)
                      (set! (.-value node) string))))))
 
