@@ -27,7 +27,7 @@ jobs:
            clj-kondo: '2026.07.24'
 
        - name: Lint
-         run: clj-kondo --lint src --fail-level warning
+         run: clj-kondo --lint src test --fail-level warning
 
    chart:
      runs-on: ubuntu-latest
@@ -120,6 +120,9 @@ jobs:
 
        - name: Check hiccup props slots
          run: yarn lint:hiccup-props
+
+       - name: Check the format of Clojure files
+         run: yarn style
 
        - name: Install the browser
          run: npx playwright install --with-deps chromium

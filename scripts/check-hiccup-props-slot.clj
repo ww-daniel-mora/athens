@@ -79,8 +79,11 @@
 (def resolver
   (reify clojure.lang.LispReader$Resolver
     (currentNS [_] 'user)
+
     (resolveClass [_ sym] sym)
+
     (resolveAlias [_ sym] sym)
+
     (resolveVar [_ sym] sym)))
 
 
