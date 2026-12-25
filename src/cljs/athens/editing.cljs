@@ -49,14 +49,17 @@
 
 
 (defn- apply-edit!
-  "Saves the draft, then applies the edit that `build` returns: a map of `:op`,
-  the `:uid` whose editor takes the next key, the caret `:index` there and the
-  `:mentions` to check, or nil."
+  "Applies the edit that `build` returns: a map of `:op`, the `:uid` whose
+  editor takes the next key, the caret `:index` there and the `:mentions` to
+  check, or nil. An unsaved draft is saved first, unless the edit
+  `:carries-draft?`: then both are one event, and one undo."
   [[draft-uid draft] build]
-  (let [saved?                              (save-draft! draft-uid draft)
+  (let [edit                                (build)
+        saved?                              (when-not (:carries-draft? edit)
+                                              (save-draft! draft-uid draft))
         {:keys [op uid index mentions]
          :or   {mentions (when saved? [[(first (db/uid-and-embed-id draft-uid)) draft]])}
-         :as   edit}                        (build)]
+         :as   edit}                        (if saved? (build) edit)]
     (when (and edit (transact! op))
       (rf/dispatch-sync [:editing/render uid])
       (r/flush)
@@ -154,17 +157,20 @@
   "Moves what follows `index` in `value` to a new block."
   [{:keys [uid value index navigation-uid relation]}]
   (let [new-uid (common.utils/gen-block-uid)]
-    {:op       (graph-ops/build-block-split-op @db/dsdb
-                                               {:old-block-uid  uid
-                                                :new-block-uid  new-uid
-                                                :string         value
-                                                :index          index
-                                                :navigation-uid navigation-uid
-                                                :relation       relation})
-     :uid      new-uid
+    ;; At the end of the text the block keeps all of `value`, so its editor
+    ;; and the graph agree without a save of their own.
+    {:carries-draft? (= index (count value))
+     :op             (graph-ops/build-block-split-op @db/dsdb
+                                                     {:old-block-uid  uid
+                                                      :new-block-uid  new-uid
+                                                      :string         value
+                                                      :index          index
+                                                      :navigation-uid navigation-uid
+                                                      :relation       relation})
+     :uid            new-uid
      ;; Each half is checked against the block that holds it.
-     :mentions [[uid (subs value 0 index)]
-                [new-uid (subs value index)]]}))
+     :mentions       [[uid (subs value 0 index)]
+                      [new-uid (subs value index)]]}))
 
 
 (defn- unindent-edit
