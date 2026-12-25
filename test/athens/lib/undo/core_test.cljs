@@ -192,3 +192,24 @@
       (is (= (mapv edit (range 3 0 -1)) (undo/recent-undos few 8))))
     (testing "from a history of more than 8 edits, it keeps the order they were made in"
       (is (= (mapv edit (range 8 0 -1)) (undo/recent-undos db 8))))))
+
+
+(deftest everything-else-in-the-db
+  (let [db       (-> {:someone-elses "data"}
+                     (undo/record-edit (id-of 1) "u1")
+                     (undo/push-redo (id-of 2) "r1"))
+        after    {"reset"       (undo/reset db)
+                  "record-edit" (undo/record-edit db (id-of 3) "x")
+                  "push-undo"   (undo/push-undo db (id-of 3) "x")
+                  "push-redo"   (undo/push-redo db (id-of 3) "x")
+                  "pop-undo"    (second (undo/pop-undo db))
+                  "pop-redo"    (second (undo/pop-redo db))
+                  "forget-edit" (undo/forget-edit db (id-of 1))}]
+    (doseq [[function db'] after]
+      (testing (str "is left alone by " function)
+        (is (= "data" (:someone-elses db')))))
+    (testing "includes the undo list, for push-redo and pop-redo"
+      (is (= ["u1"] (pop-all (after "push-redo") undo/pop-undo)))
+      (is (= ["u1"] (pop-all (after "pop-redo") undo/pop-undo))))
+    (testing "includes the redo list, for pop-undo"
+      (is (= ["r1"] (pop-all (after "pop-undo") undo/pop-redo))))))

@@ -10,6 +10,8 @@
   value and keeps its place, so it is not newest then, and the list does not
   grow. A db that was never reset works like one that was.
 
+  A function changes only the list its docstring names, and nothing else in the db.
+
   This namespace is all that other code may use; the helpers below are private."
   (:require
     [flatland.ordered.map :refer [ordered-map]]))
