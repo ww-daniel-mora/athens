@@ -123,11 +123,6 @@ export const CommentsRailRoot = () => {
       right={0}
       width={`${RAIL_WIDTH}px`}
       height="100%"
-      // Above block text (zIndex 2), which can run under the rail: without
-      // this a long line takes the clicks meant for a thread's controls
-      // (seen at 1138px). Why the gutter is not reserved in the first place
-      // is ticket M3-5 of MOBILE_EXPERIENCE_PLAN.md.
-      zIndex={3}
       pointerEvents="none"
       css={{ '& > *': { pointerEvents: 'auto' } }}
     />
