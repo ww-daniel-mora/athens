@@ -2,8 +2,8 @@
   (:require
     ["/components/AllPagesTable/AllPagesTable" :refer [AllPagesTable]]
     [athens.common-db          :as common-db]
-    [athens.dates              :as dates]
     [athens.db                 :as db]
+    [athens.lib.dates.core              :as dates]
     [athens.router             :as router]
     [clojure.string            :refer [lower-case]]
     [re-frame.core             :as rf]))
@@ -74,7 +74,7 @@
       (let [sorted-pages @(rf/subscribe [:all-pages/sorted all-pages])]
         [:> AllPagesTable {:sortedPages (clj->js sorted-pages :keyword-fn str)
                            :sortedBy @(rf/subscribe [:all-pages/sorted-by])
-                           :dateFormatFn #(dates/date-string %)
+                           :dateFormatFn dates/timestamp-string
                            :sortDirection (if @(rf/subscribe [:all-pages/sort-order-ascending?]) "asc" "desc")
                            :onClickSort #(rf/dispatch [:all-pages/sort-by (cond
                                                                             (= % "title") :title

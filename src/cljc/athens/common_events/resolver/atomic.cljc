@@ -7,7 +7,7 @@
     [athens.common.logging                  :as log]
     [athens.common.tracing                  :as tracing]
     [athens.common.utils                    :as utils]
-    [athens.dates                           :as dates]
+    [athens.lib.dates.core                           :as dates]
     [clojure.pprint                         :as pp]
     [datascript.core                        :as d]))
 
@@ -219,7 +219,7 @@
   [db {:op/keys [args]} event-ref]
   (let [{:page/keys [title]} args
         page-exists?         (common-db/e-by-av db :node/title title)
-        page-uid             (or (-> title dates/title-to-date dates/date-to-day :uid)
+        page-uid             (or (-> title dates/title-to-date (dates/get-day 0) :uid)
                                  (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid

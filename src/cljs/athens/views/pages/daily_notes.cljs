@@ -4,7 +4,7 @@
     ["@chakra-ui/react" :refer [Box VStack]]
     ["react" :as react]
     ["react-intersection-observer" :refer [useInView]]
-    [athens.dates :as dates]
+    [athens.lib.dates.core :as dates]
     [athens.reactive :as reactive]
     [athens.views.pages.node-page :as node-page]
     [re-frame.core :refer [dispatch subscribe]]))

@@ -17,7 +17,7 @@
   *-reactive readers subscribe."
   (:require
     [athens.common-db :as common-db]
-    [athens.dates     :as dates]
+    [athens.lib.dates.core     :as dates]
     [athens.reactive  :as reactive]
     [clojure.string   :as str]
     [tick.core        :as t]))
@@ -146,13 +146,10 @@
       (js/parseFloat s))))
 
 
-(def ^:private short-date-format (t/formatter "MMM d, yyyy" dates/US-locale))
-
-
 (defn format-date
   [raw]
   (if-let [d (parse-date raw)]
-    (t/format short-date-format d)
+    (dates/short-date-string d)
     raw))
 
 

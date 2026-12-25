@@ -1,7 +1,7 @@
 (ns athens.self-hosted.presence.subs
   (:require
-    [athens.dates :as dates]
     [athens.db    :as db]
+    [athens.lib.dates.core :as dates]
     [re-frame.core :as rf]))
 
 
