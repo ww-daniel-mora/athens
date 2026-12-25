@@ -39,6 +39,7 @@
   through, extended to cover this surface too."
   (:require
     [athens.self-hosted.graph-api           :as graph-api]
+    [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
     [athens.self-hosted.web.api-v1.assets   :as v1-assets]
@@ -155,7 +156,8 @@
        ;; shapes) and still CSRF-gated on the unsafe methods, just not
        ;; behind wrap-actor.
        ["/api/v1"
-        {:middleware [rrc/coerce-exceptions-middleware
+        {:middleware [tracing/wrap-route
+                      rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]
          :coercion   rcm/coercion}
@@ -171,7 +173,8 @@
         ;; the router-level :data (outside every route's own :middleware)
         ;; instead, an unauthenticated POST /api/v1/ops with an empty body
         ;; got 400, not 401.
-        {:middleware [[actor/wrap-actor secure-store]
+        {:middleware [tracing/wrap-route
+                      [actor/wrap-actor secure-store]
                       rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]

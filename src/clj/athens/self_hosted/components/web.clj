@@ -7,6 +7,7 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.health             :as health]
+    [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
@@ -131,7 +132,9 @@
             (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
             (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
             (let [{:event/keys [status]
-                   :as         result} (valid-event-handler datascript fluree config secure-store channel username http-session data)]
+                   :as         result} (tracing/with-span "receive event" {:athens.event/id   (str id)
+                                                                                   :athens.event/type (str (common-events/find-event-or-atomic-op-type data))}
+                                         (valid-event-handler datascript fluree config secure-store channel username http-session data))]
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
               ;; forward to everyone if accepted
               (when (and (= :accepted status)
@@ -316,6 +319,7 @@
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
+        tracing/wrap-server-span
         muuntaja.mw/wrap-format
         ring.params/wrap-params
         (ring.session/wrap-session {:store (ring.session.memory/memory-store)}))))

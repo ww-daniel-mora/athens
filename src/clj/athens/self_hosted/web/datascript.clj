@@ -10,6 +10,7 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.event-log          :as event-log]
+    [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.persistence    :as persistence]
     [datascript.core                       :as d])
   (:import
@@ -247,9 +248,11 @@
             ;; readers never see a composite partly applied.
             next-conn (d/conn-from-db pre-tx-db)]
         (try
-          (atomic-resolver/resolve-transact! next-conn event)
+          (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
+            (atomic-resolver/resolve-transact! next-conn event))
           (when-not (-> config :config :in-memory?)
-            (event-log/add-event! fluree id event))
+            (tracing/with-span "append to log" {}
+              (event-log/add-event! fluree id event)))
           (d/reset-conn! conn @next-conn)
           (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
             (when (persistence/throttled-save! persist-base-path conn event)
