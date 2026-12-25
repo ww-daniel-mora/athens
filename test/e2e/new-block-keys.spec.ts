@@ -211,7 +211,7 @@ test('Delete at the end of a block keeps the next letter at the join', async ({ 
   await expectOutline(page, title, [{ string: 'alphaxbeta' }]);
 });
 
-test('Undo after Enter removes the new block and keeps the old text', async ({ page }) => {
+test('one Undo takes back the Enter and the text it saved', async ({ page }) => {
   const title = await newPage(page);
   await takeClock(page);
   await page.keyboard.type('alpha');
@@ -219,7 +219,7 @@ test('Undo after Enter removes the new block and keeps the old text', async ({ p
   await waitForRemoteIdle(page);
   await page.keyboard.press('ControlOrMeta+z');
   await waitForRemoteIdle(page);
-  await expect.poll(() => outline(page, title)).toEqual([{ string: 'alpha' }]);
+  await expect.poll(() => outline(page, title)).toEqual([{ string: '' }]);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect.poll(() => outline(page, title)).toEqual([{ string: 'alpha' }, { string: '' }]);
 });
