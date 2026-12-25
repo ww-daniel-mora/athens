@@ -1,8 +1,8 @@
 (ns athens.self-hosted.presence.subs
   (:require
-    [athens.db    :as db]
+    [athens.db             :as db]
     [athens.lib.dates.core :as dates]
-    [re-frame.core :as rf]))
+    [re-frame.core         :as rf]))
 
 
 (defn users-value

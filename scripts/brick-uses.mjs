@@ -1,6 +1,6 @@
 // What the rest of the code uses of some namespaces: the API they really have.
-// Usage: node scripts/brick-uses.mjs athens.dates [athens.other ...]
-// A namespace also covers those below it (athens.dates covers athens.dates.x).
+// Usage: node scripts/brick-uses.mjs athens.features.right-sidebar [athens.other ...]
+// A namespace also covers those below it (athens.features.right-sidebar covers athens.features.right-sidebar.x).
 import { spawnSync } from 'node:child_process';
 import { analyse } from './lib/clj-analysis.mjs';
 

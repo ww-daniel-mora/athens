@@ -1,13 +1,13 @@
 (ns athens.views.pages.daily-notes
   (:require
-    ["/components/Page/Page" :refer [Page PageHeader PageOverline TitleContainer]]
-    ["@chakra-ui/react" :refer [Box VStack]]
-    ["react" :as react]
+    ["/components/Page/Page"       :refer [Page PageHeader PageOverline TitleContainer]]
+    ["@chakra-ui/react"            :refer [Box VStack]]
+    ["react"                       :as react]
     ["react-intersection-observer" :refer [useInView]]
-    [athens.lib.dates.core :as dates]
-    [athens.reactive :as reactive]
-    [athens.views.pages.node-page :as node-page]
-    [re-frame.core :refer [dispatch subscribe]]))
+    [athens.lib.dates.core         :as dates]
+    [athens.reactive               :as reactive]
+    [athens.views.pages.node-page  :as node-page]
+    [re-frame.core                 :refer [dispatch subscribe]]))
 
 
 (defn reactive-pull-many

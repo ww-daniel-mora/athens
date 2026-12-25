@@ -7,7 +7,7 @@
     [athens.common.logging                  :as log]
     [athens.common.tracing                  :as tracing]
     [athens.common.utils                    :as utils]
-    [athens.lib.dates.core                           :as dates]
+    [athens.lib.dates.core :as dates]
     [clojure.pprint                         :as pp]
     [datascript.core                        :as d]))
 

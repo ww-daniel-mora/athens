@@ -17,7 +17,7 @@
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.lib.dates.core                         :as dates]
+    [athens.lib.dates.core              :as dates]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]

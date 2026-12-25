@@ -1,17 +1,17 @@
 (ns athens.router
   (:require
-    [athens.common-db            :as common-db]
-    [athens.common.logging       :as log]
-    [athens.db                   :as db]
+    [athens.common-db                   :as common-db]
+    [athens.common.logging              :as log]
+    [athens.db                          :as db]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.lib.dates.core                :as dates]
-    [day8.re-frame.tracing       :refer-macros [fn-traced]]
-    [re-frame.core               :as rf :refer [reg-sub]]
-    [re-frame.db                 :as rf-db]
-    [reitit.coercion.spec        :as rss]
-    [reitit.frontend             :as rfe]
-    [reitit.frontend.controllers :as rfc]
-    [reitit.frontend.easy        :as rfee]))
+    [athens.lib.dates.core              :as dates]
+    [day8.re-frame.tracing              :refer-macros [fn-traced]]
+    [re-frame.core                      :as rf :refer [reg-sub]]
+    [re-frame.db                        :as rf-db]
+    [reitit.coercion.spec               :as rss]
+    [reitit.frontend                    :as rfe]
+    [reitit.frontend.controllers        :as rfc]
+    [reitit.frontend.easy               :as rfee]))
 
 
 ;; subs

@@ -16,11 +16,11 @@
   The value helpers and condition matching below are pure; only the
   *-reactive readers subscribe."
   (:require
-    [athens.common-db :as common-db]
-    [athens.lib.dates.core     :as dates]
-    [athens.reactive  :as reactive]
-    [clojure.string   :as str]
-    [tick.core        :as t]))
+    [athens.common-db      :as common-db]
+    [athens.lib.dates.core :as dates]
+    [athens.reactive       :as reactive]
+    [clojure.string        :as str]
+    [tick.core             :as t]))
 
 
 (def kind-key ":property/kind")

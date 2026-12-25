@@ -6,7 +6,7 @@
     [athens.db :as db]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
-    [athens.lib.dates.core :as dates]
+    [athens.lib.dates.core   :as dates]
     [athens.patterns :as patterns]
     [athens.router :as router]
     [athens.self-hosted.presence.subs :as presence.subs]

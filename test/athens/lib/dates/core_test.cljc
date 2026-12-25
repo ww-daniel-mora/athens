@@ -42,6 +42,9 @@
   (t/testing "has the instant of its midnight"
     (t/is (= (millis (instant-of "2021-10-22" "00:00"))
              (millis (:inst (dates/get-day (tick/date "2021-10-22") 0))))))
+  (t/testing "has the instant of the midnight of the day it names, for an offset"
+    (t/is (= (millis (instant-of "2021-10-20" "00:00"))
+             (millis (:inst (dates/get-day (tick/date "2021-10-22") 2))))))
   (t/testing "is nil when there is no date"
     (t/is (nil? (dates/get-day nil 0)))
     (t/is (nil? (dates/get-day nil -1)))))
@@ -54,6 +57,9 @@
   (t/testing "reads midnight as 12:00am"
     (t/is (= "October 22, 2021 12:00am"
              (dates/timestamp-string (millis (instant-of "2021-10-22" "00:00"))))))
+  (t/testing "reads the 2nd of a month with a padded day"
+    (t/is (= "October 02, 2021 3:05pm"
+             (dates/timestamp-string (millis (instant-of "2021-10-02" "15:05"))))))
   (t/testing "is nil when there is no timestamp"
     (t/is (nil? (dates/timestamp-string nil)))))
 
@@ -73,7 +79,11 @@
              {:uid "10-22-2021" :title "October 22, 2021"}))
     (t/is (= "2021-10-22" (str (dates/uid-to-date "10-22-2021")))))
   (t/testing "is nil when the uid is not a daily note's"
-    (t/is (nil? (dates/uid-to-date "bork")))))
+    (t/is (nil? (dates/uid-to-date "bork"))))
+  (t/testing "is nil for a title, which is not a uid"
+    (t/is (nil? (dates/uid-to-date "October 22, 2021"))))
+  (t/testing "is nil when there is no uid"
+    (t/is (nil? (dates/uid-to-date nil)))))
 
 
 (t/deftest title-to-date
@@ -82,7 +92,9 @@
              {:uid "10-22-2021" :title "October 22, 2021"}))
     (t/is (= "2021-10-22" (str (dates/title-to-date "October 22, 2021")))))
   (t/testing "is nil when the title is not a daily note's"
-    (t/is (nil? (dates/title-to-date "bork")))))
+    (t/is (nil? (dates/title-to-date "bork"))))
+  (t/testing "is nil for a uid, which is not a title"
+    (t/is (nil? (dates/title-to-date "10-22-2021")))))
 
 
 (t/deftest is-daily-note
@@ -91,4 +103,6 @@
     (t/is (dates/is-daily-note "10-22-2021")))
   (t/testing "is false for anything else"
     (t/is (not (dates/is-daily-note "1-1-2021")))
-    (t/is (not (dates/is-daily-note "bork bork")))))
+    (t/is (not (dates/is-daily-note "bork bork"))))
+  (t/testing "is false when there is no uid"
+    (t/is (false? (dates/is-daily-note nil)))))

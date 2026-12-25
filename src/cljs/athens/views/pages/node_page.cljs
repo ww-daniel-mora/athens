@@ -14,7 +14,7 @@
     [athens.common.utils :as utils]
     [athens.db :as db :refer [get-unlinked-references]]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.lib.dates.core :as dates]
+    [athens.lib.dates.core              :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.patterns :as patterns]
     [athens.reactive :as reactive]
