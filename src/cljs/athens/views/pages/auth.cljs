@@ -109,9 +109,9 @@
         [field "Name" display-name {:name "name" :autoComplete "name"}]
         [field "Email" email email-props]
         [field "Password" password new-password-props]
-        [field "Bootstrap token" bootstrap-token {:name "bootstrap-token" :autoComplete "off"}
+        [field "Setup token" bootstrap-token {:name "bootstrap-token" :autoComplete "off"}
          [:> Text {:fontSize "sm" :color "foreground.secondary"}
-          "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]]]])))
+          "It shows that you run this server. The notes of the Helm install print the command that shows it. Without Helm, it is in the server's startup log, unless you set one yourself."]]]])))
 
 
 (defn login-page

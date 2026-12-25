@@ -328,8 +328,9 @@
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                     {:body-params (assoc body :bootstrap-token "wrong")}))))
       (is (false? (secure-store/any-accounts? *secure-store*)))
-      (is (= 200 (:status (request! handler :post "/api/v1/auth/bootstrap"
-                                    {:body-params (assoc body :bootstrap-token "pinned-secret")}))))
+      (testing "spaces and line breaks from copying do not matter"
+        (is (= 200 (:status (request! handler :post "/api/v1/auth/bootstrap"
+                                      {:body-params (assoc body :bootstrap-token " pinned-secret\n")})))))
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                     {:body-params (assoc body :email "second@example.com"
                                                          :bootstrap-token "pinned-secret")})))))))

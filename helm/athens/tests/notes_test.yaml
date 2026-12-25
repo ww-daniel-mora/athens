@@ -1,0 +1,7 @@
+suite: install notes
+templates:
+  - templates/NOTES.txt
+tests:
+  - it: prints the setup token on a line of its own, so that copying it takes nothing else along
+    asserts:
+      - matchRegexRaw: {pattern: 'base64 -d; echo\n'}
