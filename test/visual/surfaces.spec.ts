@@ -182,6 +182,10 @@ const createFixtures = async (page: Page) => {
     await note.click();
     await note.fill(DAILY_TEXT);
     await note.press('Escape');
+    // The save is dispatched asynchronously, so the queue can still look idle
+    // here; wait for the graph to hold the text first.
+    await expect.poll(() => page.evaluate(() => JSON.stringify(
+        (window as any).__ATHENS_BEHAVIOR__.snapshot('August')))).toContain(DAILY_TEXT);
     await waitForRemoteIdle(page);
     await visit(page, '/');
     await expect(blocks).toHaveCount(1);

@@ -2,6 +2,7 @@ import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures } from './utils';
+import { openLeftSidebar } from './state-utils';
 
 // Automatic accessibility sweep over the app's shared chrome and every
 // top-level surface, in both themes. axe-core can only see a subset of real
@@ -14,6 +15,10 @@ import { bootWithFeatures } from './utils';
 // in docs/UX_AUDIT_2026-10.md rather than gating every change.
 
 const blockingViolations = async (page: Page) => {
+    // Colours mid-fade (theme change, dialog entrance) are not what anyone
+    // reads; measure once every finite animation and transition is over.
+    await page.waitForFunction(() => document.getAnimations().every(a =>
+        a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity));
     const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
@@ -46,7 +51,10 @@ const surfaces: Record<string, (page: Page) => Promise<void>> = {
     },
     'settings': async page => {
         await page.goto('/#/pages');
-        await page.getByRole('button', { name: 'Settings' }).click();
+        await page.locator('[data-athens-ready="true"]').waitFor();
+        // The button lives in the left sidebar, a closed drawer on a phone.
+        await openLeftSidebar(page);
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
         await page.getByRole('dialog').waitFor();
     },
     'search': async page => {

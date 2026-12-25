@@ -46,7 +46,7 @@ export const layoutAnimationProps = (openWidth) => ({
  * Instantiate state for an app layout
  */
 export const useLayoutState = (props) => {
-  const { rightSidebarWidth, currentRouteKey, isRightSidebarPersistedOpen } = props;
+  const { rightSidebarWidth, currentRouteKey, isRightSidebarPersistedOpen, rightSidebarItemCount, isGraphLoading } = props;
 
   const mainContentRef = React.useRef();
   const toolbarRef = React.useRef();
@@ -106,24 +106,30 @@ export const useLayoutState = (props) => {
 
   // Every :right-sidebar/open-item caller (block-ref context menus, the
   // kanban card shell's open-in-sidebar button, notifications, router.cljs
-  // navigation, etc.) only ever sets the persisted graph property, with no
-  // way to reach this ephemeral boolean - on a narrow viewport that left
-  // the drawer invisibly closed no matter what was opened underneath it
-  // (confirmed live: tapping a kanban card's open-in-sidebar icon appeared
-  // to do nothing). Mirroring the transition here means every existing and
-  // future caller gets narrow-viewport support for free, rather than each
-  // one needing its own isNarrowViewport branch the way AppToolbar.tsx's
-  // own toggle button already has. One-directional on purpose - closing
-  // the drawer (backdrop tap) must not write back to the persisted
-  // property, so this only ever opens, never closes, to avoid fighting
-  // whatever set isRightSidebarPersistedOpen false last. Now that the
-  // route-change effect above no longer closes the right drawer either,
-  // this is the drawer's only close-fighting concern left.
+  // navigation, etc.) only ever sets persisted graph properties, with no way
+  // to reach this ephemeral boolean - on a narrow viewport that left the
+  // drawer invisibly closed no matter what was opened underneath it
+  // (confirmed live: tapping a kanban card's open-in-sidebar icon appeared to
+  // do nothing). So something being opened while the graph is on screen - the
+  // sidebar switched on, or one more item in it - opens the drawer.
+  //
+  // What the graph already held when it loaded is not "something being
+  // opened": the drawer starts closed (see above). One-directional on
+  // purpose - closing the drawer (backdrop tap) must not write back to the
+  // persisted property.
+  const sidebarSeen = React.useRef<{ isOpen: boolean, itemCount: number } | null>(null);
   React.useEffect(() => {
-    if (isNarrowViewport && isRightSidebarPersistedOpen) {
+    if (isGraphLoading) {
+      sidebarSeen.current = null;
+      return;
+    }
+    const before = sidebarSeen.current;
+    const now = { isOpen: !!isRightSidebarPersistedOpen, itemCount: rightSidebarItemCount };
+    sidebarSeen.current = now;
+    if (before && isNarrowViewport && now.isOpen && (!before.isOpen || now.itemCount > before.itemCount)) {
       setMobileRightDrawerOpen(true);
     }
-  }, [isNarrowViewport, isRightSidebarPersistedOpen]);
+  }, [isGraphLoading, isNarrowViewport, isRightSidebarPersistedOpen, rightSidebarItemCount]);
 
   return {
     mainSidebarWidth,

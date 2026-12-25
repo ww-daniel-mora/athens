@@ -238,6 +238,18 @@ Build the checks first so every later ticket is developed against them.
   - No test is skipped without a comment naming a ticket in this file.
   - The full desktop suite still passes.
 
+- **Done (m0-4).** Notes:
+  - Projects are `mobile-chrome`, `android-tablet` (Galaxy Tab S4
+    landscape, 1138×712; portrait is below the `md` breakpoint) and
+    `firefox-touch`, which reports `(pointer: coarse)` and `(hover: none)`
+    with no browser preference.
+  - App bugs fixed: see the m0-4 commit message.
+  - One skip: the query Backspace test on touch (M2-7). New tickets: M2-7
+    to M2-9 and M3-5 to M3-8.
+  - Four phone visual snapshots changed (both left drawers, dark right
+    drawer, dark search): the drawer backdrop now dims the toolbar icons and
+    block text that used to paint above it.
+
 #### M0-5. Retire the stale roadmap (S)
 
 - **Do:** replace the body of `MOBILE_READINESS_ROADMAP.md` with a short
@@ -414,6 +426,11 @@ Build the checks first so every later ticket is developed against them.
   query are clipped at the right edge, the table's third column and the
   board's second column start off-screen, and the table has no hint that
   more columns exist.
+- **Seen in m0-4, not explained:** after tapping a blank on touch, its
+  list is open but document focus is on `body`.
+- **Seen in m0-4:** tapping a filled blank of the config sentence opens a
+  list filtered by the current value, so the old value has to be erased
+  before another option can be picked.
 - **Do:** the config sentence stacks one field per line below `md`. Table
   follows D7, including its three rules. Board columns scroll sideways with scroll snapping. List
   layout needs no change beyond target sizes. Pinned queries in the left
@@ -424,6 +441,34 @@ Build the checks first so every later ticket is developed against them.
   columns: the title stays in view while scrolling sideways, at least one
   property column is visible before scrolling, and the edge shadow shows
   only while columns are hidden.
+
+#### M2-7. Delete a query block by touch (S)
+
+- **Seen in m0-4:** on a coarse pointer the query block wires no keyboard
+  driver, and the block menu has no delete item, so there is no way to
+  delete a query block on a phone.
+- **Exit criteria:** a mobile e2e deletes a query block by touch. The
+  `test.skip` on the Backspace test in `queries.spec.ts` is replaced by it.
+
+#### M2-8. Remaining touch drags (S)
+
+- **Seen in m0-4:** `Layout/List.tsx` (right sidebar items) still uses
+  only dnd-kit's `PointerSensor`, the setup that could not reorder
+  shortcuts by touch. `DnD/DndContext.tsx` (board) pairs it with a
+  `TouchSensor` that the pointer sensor can pre-empt. Neither is tested by
+  touch. Playwright cannot send Firefox a touch drag, so Firefox needs the
+  device check.
+- **Exit criteria:** a Chromium touch drag reorders sidebar items, board
+  columns and cards, and a swipe still scrolls.
+
+#### M2-9. Editor autosave can overwrite newer text (S)
+
+- **Seen in m0-4:** the outline editor's debounced autosave wrote stale
+  text over a typed block's new title (fixed there). `zoomed-in-view-el`
+  in `types/default/view.cljs` has the same debounce pattern and was not
+  changed or tested.
+- **Exit criteria:** a test that types in the zoomed-in editor, replaces
+  it within two seconds, and finds the newest text kept.
 
 ### M3. Surfaces
 
@@ -499,6 +544,39 @@ Build the checks first so every later ticket is developed against them.
 - **Exit criteria:** an e2e using real touch events (CDP, as the board
   fix did) pans and zooms and asserts the transform changed.
 - **Device check:** pinch feels right and does not zoom the page.
+
+#### M3-5. Comment gutter is not reserved (S)
+
+- **Seen in m0-4, on desktop too:** with comments on, `MainContent` should
+  pad the page by the rail's 320px; the computed `padding-right` was 0px at
+  1138px and 1280px, so block text can run under the rail. m0-4 only put
+  the rail above the text so that its buttons can be clicked.
+- **Exit criteria:** text and rail never overlap at 1100px and above.
+
+#### M3-6. Dialog backdrops can stay up (S)
+
+- **Seen in m0-4:** a closed search dialog's backdrop sometimes stayed and
+  swallowed clicks (1 in 40 in Firefox). Cause: the fade-out ended before
+  the presence machine (`@zag-js/presence` 1.41.2) listened for it. Fixed
+  for search by dropping its exit animation; other dialogs share the
+  library.
+- **Exit criteria:** each other dialog is opened and closed 100 times in
+  `firefox-touch` without a stuck backdrop, or is fixed.
+
+#### M3-7. Reloading a newly created page shows 404 (S)
+
+- **Seen in m0-4, not specific to mobile:** create a page, reload while on
+  `#/page/<uid>`, and "404: Page not found" stays. The loaded graph has no
+  entity with that uid (probably the server assigns its own).
+- **Exit criteria:** the reload shows the page.
+
+#### M3-8. Right sidebar items nest buttons inside a button (S)
+
+- **Seen in m0-4, not specific to mobile:** the sortable wrapper of each
+  right sidebar item has `role="button"` around the item's own buttons; axe
+  reports `nested-interactive` and `button-name` when items are open. The
+  a11y spec does not open an item, so nothing catches it.
+- **Exit criteria:** axe passes with two items open.
 
 ### M4. Installable and fast
 

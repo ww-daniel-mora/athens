@@ -5,7 +5,8 @@ import {
   useSensors,
   closestCenter,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   DragOverlay,
   useSensor
 } from "@dnd-kit/core";
@@ -18,8 +19,16 @@ import {
 import { Item, ItemDragOverlay } from "./Item";
 
 // configuration
-const activationConstraint = {
+// Separate sensors for mouse and touch, as in DnD/DndContext.tsx. With a lone
+// PointerSensor a touch drag never reorders: the browser takes the first
+// movement as a scroll of the sidebar and cancels the pointer. Touch has to
+// hold still first; moving sooner scrolls as usual.
+const mouseActivation = {
   distance: 15,
+}
+const touchActivation = {
+  delay: 250,
+  tolerance: 5,
 }
 
 
@@ -42,7 +51,8 @@ export const List = (props) => {
   }, [outerItems])
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint }),
+    useSensor(MouseSensor, { activationConstraint: mouseActivation }),
+    useSensor(TouchSensor, { activationConstraint: touchActivation }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates
     })

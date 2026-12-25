@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, stamp } from './types-utils';
 
 // The query block (/query, athens.types.query.handlers/convert-block-to-query!).
@@ -17,7 +17,10 @@ test.beforeEach(async ({ page }) => {
   await bootWithFeatures(page, { queries: true, properties: true });
 });
 
-test.afterEach(async ({ page }) => {
+test.afterEach(async ({ page }, testInfo) => {
+  // A skipped test made no page of its own; "the current page" would be
+  // today's note.
+  if (testInfo.expectedStatus === 'skipped') return;
   await deleteCurrentPage(page);
 });
 
@@ -164,9 +167,26 @@ test('the None column does not appear when every entity already has the group-by
   await expect(page.locator('main .board-el').getByRole('heading', { name: 'None', exact: true })).toHaveCount(0);
 });
 
-test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with typed blocks', async ({ page }) => {
+test('the config sentence tabs forward and Shift+Tab reverses the path, same as the mad-libs framework it shares with typed blocks', async ({ page, hasTouch }) => {
   await createPage(page, 'queries-e2e-' + stamp());
   await openQueryCreation(page);
+
+  // On a coarse pointer the sentence does not take over Tab (ADR 0028 rule
+  // 2): every blank is mounted, and the touch path is to tap the one you want,
+  // in any order. Picking a value by touch is ticket M2-6: the list is filtered
+  // by what the blank already says.
+  if (hasTouch) {
+    await waitForRemoteIdle(page);
+    for (const input of [layoutInput, entityTypeInput, sortByInput, sortDirectionInput, groupByInput, layoutInput]) {
+      await input(page).tap();
+      await expect(input(page)).toHaveAttribute('aria-expanded', 'true');
+      // An open list can cover the next blank; a tap outside (on the
+      // sentence's first word) closes it.
+      await page.locator('main').getByText('Show', { exact: true }).tap();
+      await expect(input(page)).toHaveAttribute('aria-expanded', 'false');
+    }
+    return;
+  }
 
   // A plain click (not a Tab) is how focus first lands anywhere in the
   // sentence. athens.madlibs.stepper's own
@@ -220,10 +240,13 @@ const dragColumnHeaderTest = async (page: Page) => {
   await expect(headings).toHaveCount(4);
   const before = await headings.allTextContents();
 
+  // Onto the neighbouring column, whose middle is still on screen on a
+  // phone: a pointer cannot be released outside the screen, and Firefox
+  // leaves the drag hanging if one is.
   const firstColumn = await headings.nth(1).boundingBox();
-  const thirdColumn = await headings.nth(3).boundingBox();
+  const secondColumn = await headings.nth(2).boundingBox();
   expect(firstColumn).toBeTruthy();
-  expect(thirdColumn).toBeTruthy();
+  expect(secondColumn).toBeTruthy();
 
   await page.mouse.move(firstColumn!.x + firstColumn!.width / 2, firstColumn!.y + firstColumn!.height / 2);
   await page.mouse.down();
@@ -232,10 +255,12 @@ const dragColumnHeaderTest = async (page: Page) => {
   // registering as a click (see DndContext.tsx's own comment on why that
   // constraint exists at all).
   await page.mouse.move(firstColumn!.x + firstColumn!.width / 2 + 20, firstColumn!.y + firstColumn!.height / 2, { steps: 5 });
-  await page.mouse.move(thirdColumn!.x + thirdColumn!.width / 2, thirdColumn!.y + thirdColumn!.height / 2, { steps: 15 });
+  await page.mouse.move(secondColumn!.x + secondColumn!.width / 2, secondColumn!.y + secondColumn!.height / 2, { steps: 15 });
   await page.waitForTimeout(100);
   await page.mouse.up();
 
+  // No drag preview (a second copy of a heading) left behind.
+  await expect(headings).toHaveCount(4);
   await expect(async () => {
     const after = await headings.allTextContents();
     expect(after).not.toEqual(before);
@@ -286,7 +311,12 @@ const dragColumnHeaderTest = async (page: Page) => {
 // fields differently and were all reverted after direct user feedback
 // - defaults behaving any differently from a real choice, anywhere in
 // the system, was itself what read as arbitrary.
-test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page }) => {
+test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page, hasTouch }) => {
+  // The query block wires no keyboard driver on a coarse pointer, so there is
+  // no Backspace walk-back, and no other way to delete the block by touch
+  // yet: ticket M2-7 of MOBILE_EXPERIENCE_PLAN.md. That ticket replaces this
+  // skip with a test of the touch path.
+  test.skip(hasTouch, 'MOBILE_EXPERIENCE_PLAN.md M2-7: no touch path to delete a query block');
   test.setTimeout(60000);
   const { typeName, stage, entityType } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item for the backspace-delete board', 'alpha');

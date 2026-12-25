@@ -142,7 +142,22 @@ test('a second thread survives a page reload as a real, persisted, independent t
 // reset to on with every reload because it lived outside :athens/persist.
 
 const commentChip = (page: Page) => page.locator('main .comment-chip');
-const commentsToggle = (page: Page) => page.getByRole('button', { name: /comments$/i }).first();
+// Below 900px the toolbar folds its secondary actions, this one included,
+// into an overflow menu (AppToolbar.tsx).
+const toggleComments = async (page: Page) => {
+  if (page.viewportSize()!.width >= 900) {
+    await page.getByRole('button', { name: /comments$/i }).first().click();
+    return;
+  }
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: /comments$/i }).click();
+};
+
+// Titles of the person pages in the graph. Other specs on the same backend
+// create some (a second account, say), so tests compare before and after.
+const userPageTitles = (page: Page) => page.evaluate(() =>
+  (window as unknown as { __ATHENS_BEHAVIOR__: { snapshot: (p: string) => { title?: string }[] } })
+    .__ATHENS_BEHAVIOR__.snapshot('@').map((p) => p.title));
 
 test('a block with discussion is marked, and stays marked when comments are hidden', async ({ page }) => {
   await openAddComment(page);
@@ -152,7 +167,7 @@ test('a block with discussion is marked, and stays marked when comments are hidd
   // accessible name, so the gold dot is never the only carrier of it.
   await expect(commentChip(page)).toHaveAttribute('aria-label', '1 comment, unresolved');
 
-  await commentsToggle(page).click();
+  await toggleComments(page);
 
   // The conversation goes away...
   await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
@@ -167,7 +182,7 @@ test('a block with discussion is marked, and stays marked when comments are hidd
 test('the hide-comments preference survives a reload', async ({ page }) => {
   await openAddComment(page);
   await writeComment(page, 'preference persistence');
-  await commentsToggle(page).click();
+  await toggleComments(page);
   await expect(commentsPanel(page).getByText('1 comment', { exact: true })).toHaveCount(0);
 
   const pageTitle = await page.locator('h1.page-title').first().innerText();
@@ -186,12 +201,15 @@ test('the hide-comments preference survives a reload', async ({ page }) => {
 
   // Put it back, so this test doesn't leak a hidden-comments preference
   // into whatever runs next against the same browser profile.
-  await commentsToggle(page).click();
+  await toggleComments(page);
 });
 
 test('a comment is attributed to the real account, not the legacy browser name', async ({ page }) => {
+  const before = await userPageTitles(page);
   await openAddComment(page);
   await writeComment(page, 'attribution check');
+  await expect(commentContent(page, 'attribution check')).toBeVisible();
+  await waitForRemoteIdle(page);
 
   // A thread records its members/subscribers by display name, and
   // notifying a name creates that user's page. Authorship used to be
@@ -199,13 +217,11 @@ test('a comment is attributed to the real account, not the legacy browser name',
   // randomly assigned from the greek pantheon and never synced to the
   // real account - so commenting recorded, notified, and thereby created
   // pages for people who do not exist. Asserting on the set of @pages in
-  // the graph catches that directly: there must be exactly one, and it
-  // must be the signed-in account.
-  const userPages = await page.evaluate(() =>
-    (window as unknown as { __ATHENS_BEHAVIOR__: { snapshot: (p: string) => { title?: string }[] } })
-      .__ATHENS_BEHAVIOR__.snapshot('@').map((p) => p.title));
-
-  expect(userPages).toEqual(['@E2E Test']);
+  // the graph catches that directly: the signed-in account's page must be
+  // there, and commenting must not have added any other.
+  const after = await userPageTitles(page);
+  expect(after).toContain('@E2E Test');
+  expect(after.filter(title => !before.includes(title) && title !== '@E2E Test')).toEqual([]);
 });
 
 test('cmd+enter commits a comment instead of injecting TODO markup', async ({ page }) => {

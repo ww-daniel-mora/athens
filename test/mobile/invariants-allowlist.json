@@ -1,254 +1,870 @@
 {
-  "daily notes": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block textarea .block-input-textarea \"Block content\"",
-      "header button \"Open in Main View\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\""
-    ],
-    "P9": [
-      "block textarea .block-input-textarea \"Block content\""
-    ]
+  "mobile-chrome": {
+    "daily notes": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "header button \"Open in Main View\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "page with nested blocks": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .block-toggle \"Block toggle\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "typed block": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "query, table layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, list layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, board layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]",
+        "query-results button \"Open in right sidebar\"",
+        "query-results div[role=button]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "all pages": {
+      "P4": [],
+      "P5": [
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "table button",
+        "table-head button \"Links\"",
+        "table-head button \"Title\""
+      ],
+      "P9": []
+    },
+    "graph": {
+      "P4": [],
+      "P5": [
+        "page button \"ET\"",
+        "page button \"Forces\"",
+        "page button \"Menu\"",
+        "page button \"Nodes\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\""
+      ],
+      "P9": []
+    },
+    "settings": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Close\"",
+        "dialog button \"Create Token\"",
+        "dialog button \"Log out\"",
+        "dialog button \"Presence color\"",
+        "dialog button \"Save name\"",
+        "dialog button[role=tab] \"Administration\"",
+        "dialog button[role=tab] \"User settings\"",
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\"",
+        "dialog input[type=checkbox]"
+      ],
+      "P9": [
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\""
+      ]
+    },
+    "left drawer open": {
+      "P4": [],
+      "P5": [
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": []
+    },
+    "right drawer open": {
+      "P4": [],
+      "P5": [
+        "right-sidebar button \"Block anchor\"",
+        "right-sidebar button \"Close\"",
+        "right-sidebar button \"Page menu\"",
+        "right-sidebar button \"Properties\"",
+        "right-sidebar button \"Unlinked References\"",
+        "right-sidebar button \"mobile-invariants-nested\""
+      ],
+      "P9": []
+    },
+    "search open": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Clear search\""
+      ],
+      "P9": [
+        "dialog input[type=search] \"Find or Create Page\""
+      ]
+    },
+    "block menu open": {
+      "P4": [],
+      "P5": [
+        "menu div[role=menuitem] \"Add comment\"",
+        "menu div[role=menuitem] \"Copy block ref\"",
+        "menu div[role=menuitem] \"Copy unformatted text\"",
+        "menu div[role=menuitem] \"Open block\"",
+        "menu div[role=menuitem] \"Open in right sidebar\"",
+        "menu div[role=menuitem] \"❤️\"",
+        "menu div[role=menuitem] \"👍\"",
+        "menu div[role=menuitem] \"👎\"",
+        "menu div[role=menuitem] \"🔥\"",
+        "menu div[role=menuitem] \"😂\"",
+        "menu div[role=menuitem] \"😡\"",
+        "menu div[role=menuitem] \"😢\"",
+        "menu div[role=menuitem] \"😲\""
+      ],
+      "P9": []
+    },
+    "slash menu open": {
+      "P4": [],
+      "P5": [
+        "block textarea .block-input-textarea \"Block content\"",
+        "dialog button #dropdown-item"
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    }
   },
-  "page with nested blocks": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block button .block-toggle \"Block toggle\"",
-      "block textarea .block-input-textarea \"Block content\"",
-      "footer button \"Unlinked References\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\""
-    ],
-    "P9": [
-      "block textarea .block-input-textarea \"Block content\""
-    ]
+  "firefox-touch": {
+    "daily notes": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "header button \"Open in Main View\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "page with nested blocks": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .block-toggle \"Block toggle\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "typed block": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "query, table layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, list layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, board layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page-title button \"Page menu\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]",
+        "query-results button \"Open in right sidebar\"",
+        "query-results div[role=button]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "all pages": {
+      "P4": [],
+      "P5": [
+        "page button \"ET\"",
+        "page button \"Menu\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "table button",
+        "table-head button \"Links\"",
+        "table-head button \"Title\""
+      ],
+      "P9": []
+    },
+    "graph": {
+      "P4": [],
+      "P5": [
+        "page button \"ET\"",
+        "page button \"Forces\"",
+        "page button \"Menu\"",
+        "page button \"Nodes\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\""
+      ],
+      "P9": []
+    },
+    "settings": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Close\"",
+        "dialog button \"Create Token\"",
+        "dialog button \"Log out\"",
+        "dialog button \"Presence color\"",
+        "dialog button \"Save name\"",
+        "dialog button[role=tab] \"Administration\"",
+        "dialog button[role=tab] \"User settings\"",
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\"",
+        "dialog input[type=checkbox]"
+      ],
+      "P9": [
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\""
+      ]
+    },
+    "left drawer open": {
+      "P4": [],
+      "P5": [
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": []
+    },
+    "right drawer open": {
+      "P4": [],
+      "P5": [
+        "right-sidebar button \"Block anchor\"",
+        "right-sidebar button \"Close\"",
+        "right-sidebar button \"Page menu\"",
+        "right-sidebar button \"Properties\"",
+        "right-sidebar button \"Unlinked References\"",
+        "right-sidebar button \"mobile-invariants-nested\""
+      ],
+      "P9": []
+    },
+    "search open": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Clear search\""
+      ],
+      "P9": [
+        "dialog input[type=search] \"Find or Create Page\""
+      ]
+    },
+    "block menu open": {
+      "P4": [],
+      "P5": [
+        "menu div[role=menuitem] \"Add comment\"",
+        "menu div[role=menuitem] \"Copy block ref\"",
+        "menu div[role=menuitem] \"Copy unformatted text\"",
+        "menu div[role=menuitem] \"Open block\"",
+        "menu div[role=menuitem] \"Open in right sidebar\"",
+        "menu div[role=menuitem] \"❤️\"",
+        "menu div[role=menuitem] \"👍\"",
+        "menu div[role=menuitem] \"👎\"",
+        "menu div[role=menuitem] \"🔥\"",
+        "menu div[role=menuitem] \"😂\"",
+        "menu div[role=menuitem] \"😡\"",
+        "menu div[role=menuitem] \"😢\"",
+        "menu div[role=menuitem] \"😲\""
+      ],
+      "P9": []
+    },
+    "slash menu open": {
+      "P4": [],
+      "P5": [
+        "block textarea .block-input-textarea \"Block content\"",
+        "dialog button #dropdown-item"
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    }
   },
-  "typed block": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block textarea .block-input-textarea \"Block content\"",
-      "footer button \"Unlinked References\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\""
-    ],
-    "P9": [
-      "block textarea .block-input-textarea \"Block content\""
-    ]
-  },
-  "query, table layout": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block button .prop-name \"Property name\"",
-      "footer button \"Unlinked References\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\"",
-      "query-conditions button \"+ Add condition\"",
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]"
-    ],
-    "P9": [
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]"
-    ]
-  },
-  "query, list layout": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block button .prop-name \"Property name\"",
-      "footer button \"Unlinked References\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\"",
-      "query-conditions button \"+ Add condition\"",
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]"
-    ],
-    "P9": [
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]"
-    ]
-  },
-  "query, board layout": {
-    "P4": [],
-    "P5": [
-      "block button \"Block anchor\"",
-      "block button .prop-name \"Property name\"",
-      "footer button \"Unlinked References\"",
-      "header button \"Open in Right sidebar\"",
-      "header button \"Properties\"",
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "page-title button \"Page menu\"",
-      "query-conditions button \"+ Add condition\"",
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]",
-      "query-results button \"Open in right sidebar\"",
-      "query-results div[role=button]"
-    ],
-    "P9": [
-      "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-      "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-      "query-config:layout input[type=text][role=combobox]",
-      "query-config:sort-by input[type=text][role=combobox]",
-      "query-config:sort-direction input[type=text][role=combobox]"
-    ]
-  },
-  "all pages": {
-    "P4": [],
-    "P5": [
-      "page button \"ET\"",
-      "page button \"Menu\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\"",
-      "table button",
-      "table-head button \"Links\"",
-      "table-head button \"Title\""
-    ],
-    "P9": []
-  },
-  "graph": {
-    "P4": [],
-    "P5": [
-      "page button \"ET\"",
-      "page button \"Forces\"",
-      "page button \"Menu\"",
-      "page button \"Nodes\"",
-      "page button \"Notifications\"",
-      "page button \"Show navigation\""
-    ],
-    "P9": []
-  },
-  "settings": {
-    "P4": [],
-    "P5": [
-      "dialog button \"Close\"",
-      "dialog button \"Create Token\"",
-      "dialog button \"Log out\"",
-      "dialog button \"Presence color\"",
-      "dialog button \"Save name\"",
-      "dialog button[role=tab] \"Administration\"",
-      "dialog button[role=tab] \"User settings\"",
-      "dialog input \"Display name\"",
-      "dialog input \"Token name (optional)\"",
-      "dialog input[type=checkbox]"
-    ],
-    "P9": [
-      "dialog input \"Display name\"",
-      "dialog input \"Token name (optional)\""
-    ]
-  },
-  "left drawer open": {
-    "P4": [],
-    "P5": [
-      "footer a",
-      "footer button \"Settings\"",
-      "footer button \"Toggle dark theme\"",
-      "page button \"All Pages\"",
-      "page button \"Daily Notes\"",
-      "page button \"Find or Create a Page\"",
-      "page button \"Graph\"",
-      "page button \"Toggle Widget\"",
-      "page button[role=button]",
-      "pinned-query a",
-      "pinned-query button \"Toggle Widget\""
-    ],
-    "P9": []
-  },
-  "right drawer open": {
-    "P4": [],
-    "P5": [
-      "right-sidebar button \"Block anchor\"",
-      "right-sidebar button \"Close\"",
-      "right-sidebar button \"Page menu\"",
-      "right-sidebar button \"Properties\"",
-      "right-sidebar button \"Unlinked References\"",
-      "right-sidebar button \"mobile-invariants-nested\""
-    ],
-    "P9": []
-  },
-  "search open": {
-    "P4": [],
-    "P5": [
-      "dialog button \"Clear search\""
-    ],
-    "P9": [
-      "dialog input[type=search] \"Find or Create Page\""
-    ]
-  },
-  "block menu open": {
-    "P4": [],
-    "P5": [
-      "menu div[role=menuitem] \"Add comment\"",
-      "menu div[role=menuitem] \"Copy block ref\"",
-      "menu div[role=menuitem] \"Copy unformatted text\"",
-      "menu div[role=menuitem] \"Open block\"",
-      "menu div[role=menuitem] \"Open in right sidebar\"",
-      "menu div[role=menuitem] \"❤️\"",
-      "menu div[role=menuitem] \"👍\"",
-      "menu div[role=menuitem] \"👎\"",
-      "menu div[role=menuitem] \"🔥\"",
-      "menu div[role=menuitem] \"😂\"",
-      "menu div[role=menuitem] \"😡\"",
-      "menu div[role=menuitem] \"😢\"",
-      "menu div[role=menuitem] \"😲\""
-    ],
-    "P9": []
-  },
-  "slash menu open": {
-    "P4": [],
-    "P5": [
-      "block textarea .block-input-textarea \"Block content\"",
-      "dialog button #dropdown-item"
-    ],
-    "P9": [
-      "block textarea .block-input-textarea \"Block content\""
-    ]
+  "android-tablet": {
+    "daily notes": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "header button \"Open in Main View\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "page with nested blocks": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .block-toggle \"Block toggle\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "typed block": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block textarea .block-input-textarea \"Block content\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    },
+    "query, table layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, list layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "query, board layout": {
+      "P4": [],
+      "P5": [
+        "block button \"Block anchor\"",
+        "block button .prop-name \"Property name\"",
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "footer button \"Unlinked References\"",
+        "header button \"Open in Right sidebar\"",
+        "header button \"Properties\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "page-title button \"Page menu\"",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\"",
+        "query-conditions button \"+ Add condition\"",
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]",
+        "query-results button \"Open in right sidebar\"",
+        "query-results div[role=button]"
+      ],
+      "P9": [
+        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
+        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
+        "query-config:layout input[type=text][role=combobox]",
+        "query-config:sort-by input[type=text][role=combobox]",
+        "query-config:sort-direction input[type=text][role=combobox]"
+      ]
+    },
+    "all pages": {
+      "P4": [],
+      "P5": [
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\"",
+        "table button",
+        "table-head button \"Created\"",
+        "table-head button \"Links\"",
+        "table-head button \"Modified\"",
+        "table-head button \"Title\""
+      ],
+      "P9": []
+    },
+    "graph": {
+      "P4": [],
+      "P5": [
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"ET\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Forces\"",
+        "page button \"Graph\"",
+        "page button \"Help\"",
+        "page button \"Hide comments\"",
+        "page button \"Nodes\"",
+        "page button \"Notifications\"",
+        "page button \"Show navigation\"",
+        "page button \"Show right sidebar\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": []
+    },
+    "settings": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Close\"",
+        "dialog button \"Create Token\"",
+        "dialog button \"Log out\"",
+        "dialog button \"Presence color\"",
+        "dialog button \"Save name\"",
+        "dialog button[role=tab] \"Administration\"",
+        "dialog button[role=tab] \"User settings\"",
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\"",
+        "dialog input[type=checkbox]"
+      ],
+      "P9": [
+        "dialog input \"Display name\"",
+        "dialog input \"Token name (optional)\""
+      ]
+    },
+    "left drawer open": {
+      "P4": [],
+      "P5": [
+        "footer a",
+        "footer button \"Settings\"",
+        "footer button \"Toggle dark theme\"",
+        "page button \"All Pages\"",
+        "page button \"Daily Notes\"",
+        "page button \"Find or Create a Page\"",
+        "page button \"Graph\"",
+        "page button \"Toggle Widget\"",
+        "page button[role=button]",
+        "pinned-query a",
+        "pinned-query button \"Toggle Widget\""
+      ],
+      "P9": []
+    },
+    "right drawer open": {
+      "P4": [],
+      "P5": [
+        "right-sidebar button \"Block anchor\"",
+        "right-sidebar button \"Close\"",
+        "right-sidebar button \"Page menu\"",
+        "right-sidebar button \"Properties\"",
+        "right-sidebar button \"Unlinked References\"",
+        "right-sidebar button \"mobile-invariants-nested\""
+      ],
+      "P9": []
+    },
+    "search open": {
+      "P4": [],
+      "P5": [
+        "dialog button \"Clear search\""
+      ],
+      "P9": [
+        "dialog input[type=search] \"Find or Create Page\""
+      ]
+    },
+    "block menu open": {
+      "P4": [],
+      "P5": [
+        "menu div[role=menuitem] \"Add comment\"",
+        "menu div[role=menuitem] \"Copy block ref\"",
+        "menu div[role=menuitem] \"Copy unformatted text\"",
+        "menu div[role=menuitem] \"Open block\"",
+        "menu div[role=menuitem] \"Open in right sidebar\"",
+        "menu div[role=menuitem] \"❤️\"",
+        "menu div[role=menuitem] \"👍\"",
+        "menu div[role=menuitem] \"👎\"",
+        "menu div[role=menuitem] \"🔥\"",
+        "menu div[role=menuitem] \"😂\"",
+        "menu div[role=menuitem] \"😡\"",
+        "menu div[role=menuitem] \"😢\"",
+        "menu div[role=menuitem] \"😲\""
+      ],
+      "P9": []
+    },
+    "slash menu open": {
+      "P4": [],
+      "P5": [
+        "block textarea .block-input-textarea \"Block content\"",
+        "dialog button #dropdown-item"
+      ],
+      "P9": [
+        "block textarea .block-input-textarea \"Block content\""
+      ]
+    }
   }
 }

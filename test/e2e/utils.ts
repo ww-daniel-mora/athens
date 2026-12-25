@@ -35,7 +35,9 @@ export const focusBlockEditor = async (page: Page, text: string) => {
     if (existingIndex >= 0) {
         await editors.nth(existingIndex).click();
     } else {
-        await exactBlock(page, text).click();
+        // Pointing at a block can mount its editor on top of the rendered
+        // text, so aim at the box holding both.
+        await page.locator('.block-content').filter({ has: exactBlock(page, text) }).click();
     }
     const focused = page.locator('.block-input-textarea:focus');
     await focused.waitFor();

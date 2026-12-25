@@ -1,5 +1,5 @@
 import { expect, Page } from '@playwright/test';
-import { waitForRemoteIdle } from './utils';
+import { menuButtonLocator, waitForRemoteIdle } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
 // test/visual/surfaces.spec.ts.
@@ -31,6 +31,24 @@ export const visit = async (page: Page, hash: string) => {
 export const visitPage = async (page: Page, title: string) => {
     await visit(page, `/page-t/${encodeURIComponent(title)}`);
     await expect(page.locator('h1.page-title .block').first()).toHaveText(title);
+};
+
+// Below md the left sidebar is a drawer that starts closed; from md up it is
+// docked and may already be open, where the menu button would close it.
+export const openLeftSidebar = async (page: Page) => {
+    const search = page.getByRole('button', { name: 'Find or Create a Page' });
+    await waitForStableLayout(page);
+    if (!await search.isVisible()) await page.locator(menuButtonLocator).first().click();
+    await expect(search).toBeVisible();
+};
+
+// Closes the left drawer by tapping the dimmed page beside it, so the page
+// behind can be used again. From md up the sidebar is docked: nothing to do.
+export const closeLeftDrawer = async (page: Page) => {
+    const { width, height } = page.viewportSize()!;
+    if (width >= 768) return;
+    await page.touchscreen.tap(width - 10, height / 2);
+    await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeHidden();
 };
 
 // The narrowest element that holds both ends of the left drawer.

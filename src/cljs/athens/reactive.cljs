@@ -35,9 +35,13 @@
 (defonce ^:private tx-report-count (r/atom 0))
 
 (defn watch!
-  "Watch the global datascript database."
+  "Watch the global datascript database.
+  Also recomputes every active pull/q once: the db may have been replaced while
+  unwatched (reset-conn! is not a transaction, so no listener hears of it), and
+  without this a freshly loaded graph is not shown until something else writes."
   []
-  (d/listen! db/dsdb listener-key (fn [_tx-report] (swap! tx-report-count inc))))
+  (d/listen! db/dsdb listener-key (fn [_tx-report] (swap! tx-report-count inc)))
+  (swap! tx-report-count inc))
 
 
 (defn unwatch!

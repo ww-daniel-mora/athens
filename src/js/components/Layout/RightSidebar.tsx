@@ -77,7 +77,10 @@ export const RightSidebar = (props: RightSidebarProps) => {
               position="fixed"
               inset={0}
               bg="blackAlpha.500"
-              zIndex={1}
+              // Above MainContent (also zIndex 1, and later in the DOM), or taps
+              // on the dimmed page reach the page instead of closing the drawer.
+              // The drawer itself is zIndex 2 too and follows, so it stays on top.
+              zIndex={2}
               onClick={() => setMobileRightDrawerOpen(false)}
             />
           )}

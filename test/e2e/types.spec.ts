@@ -1,7 +1,8 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { addTypeProperty, makeCurrentPageAType, runTypeCommand, showSidebar, stamp } from './types-utils';
+import { addTypeProperty, makeCurrentPageAType, runTypeCommand, showSidebar, stamp, openFilledPicker } from './types-utils';
+import { closeLeftDrawer, openLeftSidebar } from './state-utils';
 
 // User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
 // a page marked as a type lists its properties, gets a /Name slash command,
@@ -65,7 +66,7 @@ test('a choice property with a complete value gives the block a working checkbox
   await page.getByRole('button', { name: 'Properties', exact: true }).click();
   // The pickers filter by their current text, so type to narrow first.
   const kindPicker = page.locator('main').getByLabel('Property kind');
-  await kindPicker.click();
+  await openFilledPicker(kindPicker, 'Text');
   await kindPicker.fill('Choice');
   await page.getByRole('option', { name: 'Choice', exact: true }).click();
   await expect(page.locator('main').getByText('Complete value', { exact: true })).toBeVisible();
@@ -210,6 +211,35 @@ test('creating a typed block tabs through its slots, and Enter finishes', async 
   await deleteCurrentPage(page);
 });
 
+test('a title typed right after the slash command is not overwritten by the replaced editor', async ({ page }) => {
+  // The editor the slash command was typed in is replaced by the typed
+  // block's own, and used to leave a 2s autosave behind that then wrote its
+  // empty draft over the new title. The fake clock moves time so that the old
+  // editor's timer comes due while the new one's (which would hide the
+  // damage by saving the title again) has not.
+  await page.clock.install();
+  const id = stamp();
+  const { typeName } = await setUpTwoPropertyType(page, id);
+  await runTypeCommand(page, typeName);
+  await page.clock.fastForward(1_000);
+
+  await page.keyboard.type('Autumn trip');
+  await page.keyboard.press('Tab');
+  const rail = page.locator('main .typed-rail').first();
+  await expect(rail.locator('input')).toBeFocused();
+  await waitForRemoteIdle(page);
+  await page.clock.fastForward(1_200);
+  await page.keyboard.type('Porto');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Grace');
+  await page.keyboard.press('Enter');
+
+  await expect(rail.getByText('Porto', { exact: true })).toBeVisible();
+  await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue('Autumn trip');
+
+  await deleteCurrentPage(page);
+});
+
 test('Shift+Tab from the first slot returns to the title; Escape ends creation', async ({ page }) => {
   const id = stamp();
   const { typeName } = await setUpTwoPropertyType(page, id);
@@ -307,7 +337,7 @@ test('a query filters by a condition, lists results, and can be pinned to the si
 
   // List layout.
   const layout = page.locator('[id^="query-config-layout-"]').locator('input');
-  await layout.click();
+  await openFilledPicker(layout, 'table');
   await layout.fill('list');
   await page.getByRole('option', { name: 'list', exact: true }).click();
   await expect(page.locator('main .query-list .query-list-row')).toHaveCount(1);
@@ -322,7 +352,10 @@ test('a query filters by a condition, lists results, and can be pinned to the si
   await expect(pinned.locator('.pinned-query-count')).toHaveText('1');
   await expect(pinned.locator('.pinned-query-row').getByText('Errand B', { exact: true })).toBeVisible();
 
+  await closeLeftDrawer(page);
   await deleteCurrentPage(page);
+  // Look in the sidebar itself: a closed drawer would pass trivially.
+  await openLeftSidebar(page);
   await expect(page.locator('.pinned-query').filter({ hasText: `types-e2e-${id}` })).toHaveCount(0);
 });
 
@@ -357,5 +390,6 @@ test('a new graph starts with a Task type and a pinned My tasks query that track
   await expect(row).toHaveCount(0);
   await expect(page.locator('main .typed-rail').first().getByText('Done', { exact: true })).toBeVisible();
 
+  await closeLeftDrawer(page);
   await deleteCurrentPage(page);
 });

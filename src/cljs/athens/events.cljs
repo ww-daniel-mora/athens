@@ -282,11 +282,16 @@
     (update db :daily-notes/items (comp vec rseq sort distinct conj) uid)))
 
 
+;; On boot the router and the daily notes view both ask for today, the second
+;; one before the first's page exists. Without :daily-note/pending each would
+;; add its own empty block. :page/new-followup clears it.
 (reg-event-fx
   :daily-note/ensure-day
-  (fn [_ [_ {:keys [uid title]}]]
-    (when-not (db/e-by-av :block/uid uid)
-      {:dispatch [:page/new {:title     title
+  (fn [{:keys [db]} [_ {:keys [uid title]}]]
+    (when-not (or (db/e-by-av :block/uid uid)
+                  (contains? (:daily-note/pending db) title))
+      {:db       (update db :daily-note/pending (fnil conj #{}) title)
+       :dispatch [:page/new {:title     title
                              :block-uid (common.utils/gen-block-uid)
                              :source    :auto-make-daily-note}]})))
 
@@ -887,10 +892,11 @@
 
 (reg-event-fx
   :page/new-followup
-  (fn [_ [_ title shift?]]
+  (fn [{:keys [db]} [_ title shift?]]
     (log/debug ":page/new-followup title" title "shift?" shift?)
     (let [page-uid (common-db/get-page-uid @db/dsdb title)]
-      {:fx [[:dispatch-n [(cond
+      {:db (update db :daily-note/pending disj title)
+       :fx [[:dispatch-n [(cond
                             shift?
                             [:right-sidebar/open-item [:node/title title]]
 

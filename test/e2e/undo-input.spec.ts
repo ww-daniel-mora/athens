@@ -25,7 +25,9 @@ test('undo input test', async ({ page, browserName }) => {
     // process, so without this the suite runs against whatever the previously
     // executed spec happened to leave switched on.
     await bootWithFeatures(page);
-    await createPage(page, 'undo input');
+    // A title of its own: a failed attempt skips the teardown below, and its
+    // blocks would break the retry (and every later project's run).
+    await createPage(page, `undo input ${Date.now().toString(36)}`);
 
     // Make three blocks, but don't make a fourth.
     // Wait a bit for transaction and focus events to be resolved between input.

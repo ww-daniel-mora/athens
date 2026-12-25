@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { createPage, waitForRemoteIdle } from './utils';
 
 // Shared helpers for user-defined types (ADR-0008), used by types.spec.ts
@@ -52,10 +52,22 @@ export const createTypedBlock = async (page: Page, typeName: string, title: stri
   await page.keyboard.press('Enter');
   const focused = page.locator('main textarea.block-input-textarea:focus');
   await expect(focused).toHaveValue(title);
-  await page.keyboard.press('End');
+  // Not the End key: that goes to the end of the visual line, and a phone
+  // wraps titles that fit on one line elsewhere.
+  await focused.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
   await page.keyboard.press('Enter');
   await expect(focused).toHaveValue('');
   await waitForRemoteIdle(page);
+};
+
+// Opens a picker that already has a value, ready to be typed over. The value
+// can arrive after the field renders, and the picker highlights it a frame
+// after opening. Both move the caret to the end, so text typed before then is
+// appended to the current value ("TextChoice", "tablelist").
+export const openFilledPicker = async (picker: Locator, current: string) => {
+  await expect(picker).toHaveValue(current);
+  await picker.click();
+  await expect(picker).toHaveAttribute('aria-activedescendant', /option:/);
 };
 
 // Sets property page `key`'s kind from its Properties panel, e.g. 'Person'.
@@ -63,7 +75,7 @@ export const setPropertyKind = async (page: Page, key: string, kindLabel: string
   await createPage(page, key);
   await page.getByRole('button', { name: 'Properties', exact: true }).click();
   const kindPicker = page.locator('main').getByLabel('Property kind');
-  await kindPicker.click();
+  await openFilledPicker(kindPicker, 'Text');
   await kindPicker.fill(kindLabel);
   await page.getByRole('option', { name: kindLabel, exact: true }).click();
   await expect(kindPicker).toHaveValue(kindLabel);

@@ -18,7 +18,10 @@
     [clojure.string             :as    str]
     [goog.functions             :as    gfns]
     [re-frame.core              :as    rf]
-    [reagent.core               :as    r]))
+    [reagent.core               :as    r])
+  (:import
+    (goog.async
+      Debouncer)))
 
 
 (defn- block-breadcrumb-string
@@ -147,8 +150,14 @@
         last-graph-value             (atom initial-value)
         savep-fn                     (partial db/transact-state-for-uid (or original-uid uid))
         save-fn                      #(savep-fn @local-value :block-save)
-        idle-fn                      (gfns/debounce #(savep-fn @local-value :autosave)
-                                                    2000)
+        autosave-pending?            (atom false)
+        autosave!                    (fn []
+                                       (reset! autosave-pending? false)
+                                       (savep-fn @local-value :autosave))
+        autosaver                    (Debouncer. autosave! 2000)
+        idle-fn                      (fn []
+                                       (reset! autosave-pending? true)
+                                       (.fire autosaver))
         update-fn                    #(reset! local-value %)
         update-old-fn                #(reset! old-value %)
         read-value                   local-value
@@ -161,37 +170,50 @@
                                             :read-value     read-value
                                             :read-old-value read-old-value
                                             :uncontrolled?  true})]
-    (fn render-block
-      [_this block _callbacks]
-      (let [ident                 [:block/uid (or original-uid uid)]
-            block-o               (reactive/get-reactive-block-document ident)
-            {:block/keys [string
-                          _refs]} (merge block-o block)]
+    ;; A pending autosave must not outlive its editor. Converting a block
+    ;; (slash command -> typed block or query) replaces the editor, and the
+    ;; old one's timer would later write its stale draft over whatever had
+    ;; been typed in the new one. So save now, while the draft is still the
+    ;; newest text, and cancel the timer.
+    (r/create-class
+      {:display-name "outline-editor"
+       :component-will-unmount
+       (fn [_]
+         (.stop autosaver)
+         (when @autosave-pending?
+           (autosave!)))
+       :reagent-render
+      (fn render-block
+        [_this block _callbacks]
+        (let [ident                 [:block/uid (or original-uid uid)]
+              block-o               (reactive/get-reactive-block-document ident)
+              {:block/keys [string
+                            _refs]} (merge block-o block)]
 
-        ;; Adopt a graph change only while the editor is clean. A local draft
-        ;; that has diverged from the previous graph value is authoritative
-        ;; until its own save lands; blindly resetting on every render was the
-        ;; split-brain path that turned a typed "/todo" back into "/o".
-        (let [previous-graph-value @last-graph-value]
-          (when (not= previous-graph-value string)
-            (reset! last-graph-value string)
-            (update-old-fn string)
-            (when (= @local-value previous-graph-value)
-              (update-fn string))))
+          ;; Adopt a graph change only while the editor is clean. A local draft
+          ;; that has diverged from the previous graph value is authoritative
+          ;; until its own save lands; blindly resetting on every render was the
+          ;; split-brain path that turned a typed "/todo" back into "/o".
+          (let [previous-graph-value @last-graph-value]
+            (when (not= previous-graph-value string)
+              (reset! last-graph-value string)
+              (update-old-fn string)
+              (when (= @local-value previous-graph-value)
+                (update-fn string))))
 
-        ;; block-editor is a Form-2 component: Reagent skips re-invoking its
-        ;; render fn when this component's own argv is = to last time's,
-        ;; regardless of whether local-value/read-value (a plain, deliberately
-        ;; non-reactive atom - see initial-value above) changed underneath it.
-        ;; That's invisible for ordinary typing (block-editor's own on-change
-        ;; handler drives the DOM directly), but an external graph change
-        ;; landing here - undo/redo, or another user's concurrent edit -
-        ;; updates local-value from outside block-editor's own render, so
-        ;; Reagent needs a real argv change to notice. string is already the
-        ;; correct, freshly-reactive value computed above; folding it into
-        ;; the block map passed down costs nothing when it hasn't changed and
-        ;; is exactly the signal Reagent's diff needs when it has.
-        [editor/block-editor (assoc block :block/string string) state-hooks]))))
+          ;; block-editor is a Form-2 component: Reagent skips re-invoking its
+          ;; render fn when this component's own argv is = to last time's,
+          ;; regardless of whether local-value/read-value (a plain, deliberately
+          ;; non-reactive atom - see initial-value above) changed underneath it.
+          ;; That's invisible for ordinary typing (block-editor's own on-change
+          ;; handler drives the DOM directly), but an external graph change
+          ;; landing here - undo/redo, or another user's concurrent edit -
+          ;; updates local-value from outside block-editor's own render, so
+          ;; Reagent needs a real argv change to notice. string is already the
+          ;; correct, freshly-reactive value computed above; folding it into
+          ;; the block map passed down costs nothing when it hasn't changed and
+          ;; is exactly the signal Reagent's diff needs when it has.
+          [editor/block-editor (assoc block :block/string string) state-hooks]))})))
 
 
 (defn tranclusion-view-el

@@ -24,6 +24,7 @@
     [athens.views.pages.core :as pages]
     [athens.views.pages.settings :as settings]
     [athens.views.right-sidebar.core :as right-sidebar]
+    [athens.views.right-sidebar.shared :as right-sidebar.shared]
     [re-frame.core :as rf]))
 
 
@@ -99,7 +100,9 @@
                              ;; drawer whenever it flips true while narrow,
                              ;; instead of every caller needing its own
                              ;; narrow-viewport awareness.
-                             :isRightSidebarPersistedOpen @right-sidebar-open?}
+                             :isRightSidebarPersistedOpen @right-sidebar-open?
+                             :rightSidebarItemCount (count (right-sidebar.shared/get-items))
+                             :isGraphLoading (boolean @loading)}
            [help-popup]
            [alert]
            [athena-component]

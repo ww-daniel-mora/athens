@@ -25,18 +25,19 @@ test('left sidebar toggles open and closed', async ({ page }) => {
   await bootWithFeatures(page);
 
   const initiallyOpen = await page.locator(sidebarSearchButton).isVisible();
+  const { width, height } = page.viewportSize()!;
+  // Below md the sidebar is a drawer over the page: it covers the menu
+  // button, and tapping the dimmed page beside it closes it.
+  const isDrawer = width < 768;
+  const toggle = async (isOpen: boolean) => {
+    if (isDrawer && isOpen) {
+      await page.touchscreen.tap(width - 10, height / 2);
+    } else {
+      await page.locator(menuButtonLocator).click();
+    }
+    await expect(page.locator(sidebarSearchButton)).toBeVisible({ visible: !isOpen });
+  };
 
-  await page.locator(menuButtonLocator).click();
-  if (initiallyOpen) {
-    await expect(page.locator(sidebarSearchButton)).toBeHidden();
-  } else {
-    await expect(page.locator(sidebarSearchButton)).toBeVisible();
-  }
-
-  await page.locator(menuButtonLocator).click();
-  if (initiallyOpen) {
-    await expect(page.locator(sidebarSearchButton)).toBeVisible();
-  } else {
-    await expect(page.locator(sidebarSearchButton)).toBeHidden();
-  }
+  await toggle(initiallyOpen);
+  await toggle(!initiallyOpen);
 });
