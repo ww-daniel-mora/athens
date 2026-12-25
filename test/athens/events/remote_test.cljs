@@ -1,0 +1,110 @@
+(ns athens.events.remote-test
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
+    [athens.db                            :as db]
+    [athens.events.remote                 :as remote]
+    [athens.undo                          :as undo]
+    [athens.util                          :as util]
+    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [datascript.core                      :as d]
+    [event-sync.core                      :as event-sync]
+    [re-frame.core                        :as rf]
+    [re-frame.db                          :as rf-db]))
+
+
+(def ^:private saved (atom nil))
+
+
+(def ^:private toasts (atom []))
+
+
+(use-fixtures :each
+  {:before (fn []
+             (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db})
+             (let [conn (common-db/create-conn)]
+               (doseq [op [(atomic-ops/make-page-new-op "Page")
+                           (atomic-ops/make-block-new-op "b1" {:page/title "Page" :relation :first})
+                           (atomic-ops/make-block-save-op "b1" "original")]]
+                 (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
+               (d/reset-conn! db/dsdb @conn))
+             (reset! rf-db/app-db
+                     (undo/reset {:remote/event-sync       (event-sync/create-state :athens [:memory :server])
+                                  :remote/rollback-tx-data {}})))
+   :after  (fn []
+             (d/reset-conn! db/dsdb (:dsdb @saved))
+             (reset! rf-db/app-db (:app-db @saved)))})
+
+
+(defn- edit!
+  "Applies op optimistically, as typing does, and returns its event."
+  [op]
+  (let [event (common-events/build-atomic-event op)]
+    (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
+                             first
+                             (undo/push-undo (:event/id event) [@db/dsdb event])))
+    event))
+
+
+(defn- reject!
+  [event]
+  (reset! toasts [])
+  (with-redefs [util/toast #(swap! toasts conj (.-description %))]
+    (rf/dispatch-sync [:remote/reject-forwarded-event
+                       (common-events/build-event-rejected (:event/id event) "Not allowed" {})])))
+
+
+(defn- block-string
+  [uid]
+  (:block/string (d/entity @db/dsdb [:block/uid uid])))
+
+
+(defn- pending-count
+  []
+  (count (event-sync/stage-log (:remote/event-sync @rf-db/app-db) :memory)))
+
+
+(deftest rejected-edit-is-removed
+  (testing "the server's rejection carries only the event id"
+    (let [event (edit! (atomic-ops/make-block-save-op "b1" "rejected"))]
+      (is (= "rejected" (block-string "b1")))
+      (reject! event)
+      (is (= "original" (block-string "b1")))
+      (is (zero? (pending-count)))
+      (is (empty? (:remote/rollback-tx-data @rf-db/app-db)))
+      (is (zero? (undo/count-undo @rf-db/app-db))))))
+
+
+(deftest edits-that-do-not-depend-on-the-rejected-one-survive
+  (let [rejected (edit! (atomic-ops/make-block-save-op "b1" "rejected"))]
+    (edit! (atomic-ops/make-block-new-op "b2" {:page/title "Page" :relation :last}))
+    (edit! (atomic-ops/make-block-save-op "b2" "kept"))
+    (reject! rejected)
+    (is (= "original" (block-string "b1")))
+    (is (= "kept" (block-string "b2")))
+    (is (= 2 (pending-count)))))
+
+
+(deftest edits-that-depend-on-the-rejected-one-have-no-effect
+  (let [created (edit! (atomic-ops/make-block-new-op "b2" {:page/title "Page" :relation :last}))
+        nested  (edit! (atomic-ops/make-block-new-op "b3" {:block/uid "b2" :relation :first}))]
+    (reject! created)
+    (is (nil? (d/entity @db/dsdb [:block/uid "b2"])))
+    (is (nil? (d/entity @db/dsdb [:block/uid "b3"])))
+    (is (= 1 (pending-count)) "the dependent edit waits for the server's own answer")
+    (reject! nested)
+    (is (zero? (pending-count)))
+    (is (= "original" (block-string "b1")))))
+
+
+(deftest refused-text-is-offered-back
+  (testing "text that is not in the graph can still be copied"
+    (reject! (edit! (atomic-ops/make-block-save-op "b1" "what I typed")))
+    (is (= ["what I typed"] @toasts)))
+  (testing "a refused edit without lost text says nothing"
+    (reject! (edit! (atomic-ops/make-block-open-op "b1" false)))
+    (is (= [] @toasts))
+    (reject! (edit! (atomic-ops/make-block-save-op "b1" "original")))
+    (is (= [] @toasts))))
