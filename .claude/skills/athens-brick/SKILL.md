@@ -46,7 +46,8 @@ find. Do not say how.
   `handle` say nothing.
 - Data that crosses the door is described in the docstring of `core`, and is
   not the shape it is stored in.
-
+- If a function takes and returns the whole app state, promise that the rest of
+  it is left alone, and test that for each such function.
 - Try each "nil when it is not an X" on input that is almost an X before you
   write it: an impossible day, extra text at the end, the format of the function
   beside it. If the old code accepts it, that is a bug to report.
