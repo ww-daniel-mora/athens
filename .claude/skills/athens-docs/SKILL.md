@@ -15,7 +15,8 @@ available.
 
 - History: what the code did before, which bug a line fixed, who asked for it.
   That goes in the commit message.
-- Plans: phases, tickets, "not yet", "for now".
+- Plans: phases, tickets, "not yet", "for now". A plan is a file in `plans/`,
+  which git ignores. No document, comment or commit refers to it.
 - The implementation, in a docstring of `core`.
 - Arguments. State the rule. Give a reason only when a reader would break the
   rule without it.
