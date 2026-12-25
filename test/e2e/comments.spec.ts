@@ -375,3 +375,34 @@ test('cmd+alt+M starts a comment on the block being edited', async ({ page }) =>
 
   await expect(commentContent(page, 'reached without the mouse')).toBeVisible();
 });
+
+test('block text stays clear of the comments rail, with and without the right sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await saveLastBlockAndEnter(page, 'long enough to reach the far edge of the page '.repeat(6));
+  const rail = page.getByRole('complementary', { name: 'Comments' });
+  const block = page.locator('main .block-content').last();
+  const rightOf = async (locator: typeof block) => {
+    const box = (await locator.boundingBox())!;
+    return box.x + box.width;
+  };
+  const clear = () => expect(async () =>
+    expect(await rightOf(block)).toBeLessThanOrEqual((await rail.boundingBox())!.x)).toPass();
+
+  for (const width of [1100, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await clear();
+  }
+
+  // The sidebar takes its share of the page, and the rail moves in with it.
+  await page.getByRole('button', { name: 'Page menu' }).first().click();
+  await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+  const sidebar = page.locator('#right-sidebar');
+  await clear();
+  await expect(async () =>
+    expect(await rightOf(rail)).toBeLessThanOrEqual((await sidebar.boundingBox())!.x + 1)).toPass();
+
+  // Saved on the user's page, which other specs share.
+  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(sidebar.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  await waitForRemoteIdle(page);
+});

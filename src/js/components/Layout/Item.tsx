@@ -24,6 +24,7 @@ export const Item = (props) => {
     listeners,
     isDragging,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition
   } = useSortable({ id: props.id });
@@ -33,15 +34,19 @@ export const Item = (props) => {
     transition
   };
 
+  // The item holds buttons of its own, so it cannot be one. A pointer drags it
+  // from anywhere; role, focus and keys belong to the handle alone.
   return (
     <Box
       ref={setNodeRef}
       style={style}
       opacity={isDragging ? 0.5 : 1}
-      {...attributes}
-      {...listeners}
+      onPointerDown={listeners?.onPointerDown}
     >
-      <SidebarItem {...props}></SidebarItem>
+      <SidebarItem
+        {...props}
+        dragHandleProps={{ ref: setActivatorNodeRef, ...attributes, onKeyDown: listeners?.onKeyDown }}
+      ></SidebarItem>
     </Box>
   );
 };

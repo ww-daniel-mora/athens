@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures } from './utils';
+import { bootWithFeatures, createPage, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
 import { openLeftSidebar } from './state-utils';
 
 // Automatic accessibility sweep over the app's shared chrome and every
@@ -74,6 +74,35 @@ for (const dark of [false, true]) {
             if (dark) {
                 await toggleDarkTheme(page);
             }
+        });
+
+        test('right sidebar with two items open has no serious accessibility violations', async ({ page }) => {
+            const stamp = `${dark ? 'dark' : 'light'} ${Date.now().toString(36)}`;
+            const titles = [`axe one ${stamp}`, `axe two ${stamp}`];
+            const sidebar = page.locator('#right-sidebar');
+            const phone = page.viewportSize()!.width < 768;
+            for (const title of titles) {
+                await createPage(page, title);
+                await openCurrentPageInSidebar(page, title);
+                // Tap beside the phone's drawer to get back to the page.
+                if (phone && title !== titles[1]) {
+                    await page.touchscreen.tap(10, page.viewportSize()!.height / 2);
+                    await expect(sidebar).toHaveCount(0);
+                }
+            }
+            for (const title of titles) {
+                await expect(sidebar.getByRole('button', { name: title, exact: true })).toBeVisible();
+            }
+            const violations = await blockingViolations(page);
+
+            // The items are saved on the user's page, which other specs share.
+            for (const title of titles) {
+                const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
+                await header.getByRole('button', { name: 'Close', exact: true }).last().click();
+                await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
+                await waitForRemoteIdle(page);
+            }
+            expect(violations).toEqual([]);
         });
 
         for (const [name, open] of Object.entries(surfaces)) {
