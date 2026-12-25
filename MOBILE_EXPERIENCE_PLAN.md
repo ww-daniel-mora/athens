@@ -36,8 +36,9 @@ It has four parts:
 - Left and right sidebars collapse to drawers below `md`.
 - All Pages table and the query table no longer overflow at phone width.
 - Board cards: swipe scrolls, tap works, hold-and-drag reorders.
-- `playwright.mobile.config.ts` runs the whole e2e suite on iPhone 14,
-  Pixel 7 and iPad profiles.
+- `playwright.mobile.config.ts` runs the whole e2e suite on three
+  Android-only projects (since m0-4): `mobile-chrome`, `android-tablet`
+  and `firefox-touch`.
 - Typed blocks: tapping a slot focuses its editor on WebKit (fixed in
   beta.71).
 
@@ -265,6 +266,14 @@ Build the checks first so every later ticket is developed against them.
   page, graph control panel) to zero differing pixels, and replace its
   `waitForTimeout` calls with waits on state. `npm run client:visual`
   must pass three times in a row afterwards.
+- **Done (m0-5, `5406f6c9`).** Every visual test now allows zero
+  differing pixels (set once in `playwright.visual.config.ts`). The old
+  spec keeps three tests: welcome page light and dark, graph control
+  panel. The welcome images include the seeded "My tasks" pinned query,
+  so a change to seeded content changes them. The unused
+  `playwright.tasks.config.ts` and its npm script were removed after
+  grading. Three source comments and ADR 0028 still cite the retired
+  roadmap; the link lands on its retirement note.
 
 ### M1. Foundations
 
