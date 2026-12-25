@@ -289,6 +289,17 @@
                                         (rf/dispatch [:graph/set-conf :root-links-only? checked?]))}
            "Only root links?"]])])))
 
+;; Android's long press.
+(def ^:private hold-ms 500)
+
+
+(defn- held-touch?
+  "Whether the pointer that went down with `down` and up with `up` was a finger
+  held still."
+  [^js down ^js up]
+  (and (= "touch" (.-pointerType down))
+       (< hold-ms (- (.-timeStamp up) (.-timeStamp down)))))
+
 
 (defn graph-root
   "Main graph-root where react-force-graph comp is rendered
@@ -493,8 +504,11 @@
                                      (.arc ctx x y radius 0 (* js/Math.PI 2))
                                      (.fill ctx)))
                ;; node actions
-               :onNodeClick (fn [^js node ^js event]
-                              (router/navigate-page (.. node -label) event))
+               :onNodeClick (fn [^js node ^js event ^js down]
+                              ;; A finger held on a node only shows its
+                              ;; links, which onNodeHover does.
+                              (when-not (held-touch? down event)
+                                (router/navigate-page (.. node -label) event)))
                :onNodeHover (fn [^js node]
                               ;; Plain deref, not rf/subscribe - this is a
                               ;; third-party (react-force-graph-2d) interop

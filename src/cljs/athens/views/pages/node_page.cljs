@@ -463,7 +463,7 @@
                            :onClose     cancel-fn}]
 
          ;; Header
-         [:> PageHeader
+         [:> PageHeader {}
 
           (when daily-note?
             [:> PageOverline [:> CalendarIcon] "Daily Note"])
@@ -527,7 +527,7 @@
           (when (and @cover-photo-enabled? (-> properties (get ":header/url") :block/string))
             [:> PageHeaderImage {:src (-> properties (get ":header/url") :block/string)}])]
 
-         [:> PageBody
+         [:> PageBody {}
 
           (when-not on-daily-notes?
             [time-controls/slider title])

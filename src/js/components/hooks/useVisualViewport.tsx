@@ -59,6 +59,11 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   if (delta) scrollingAncestor(element)?.scrollBy({ top: delta, behavior: scrollBehavior() });
 };
 
+/** Scrolls the focused field back into view, after content has moved it. */
+export const revealFocusedField = () => {
+  if (window.visualViewport) scrollFocusedIntoView(window.visualViewport);
+};
+
 /**
  * Writes --keyboard-inset on the root element and, when the keyboard takes
  * room away, scrolls the focused field back into view. Mount it once.

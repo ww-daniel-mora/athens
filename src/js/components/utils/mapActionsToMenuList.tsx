@@ -5,14 +5,11 @@ import {
   MenuItemGroupProps,
 } from "@chakra-ui/react";
 import React from "react";
-import { SimpleTooltip } from "./SimpleTooltip";
 
 
 type ActionsListMenuItem = MenuItemProps & {
   type: "action";
   title: React.ReactNode;
-  tooltip?: React.ReactNode;
-  tooltipProps?: any;
   fn: (any) => void;
 }
 
@@ -59,27 +56,13 @@ export const mapActionsToMenuList = ({ target, menuItems }: mapActionsToMenuList
       );
 
     } else if (type === "action") {
-      const { title, tooltip, tooltipProps, fn, onClick, type: _type, ...menuItemProps } = menuItem as ActionsListMenuItem & { onClick?: MenuItemProps["onClick"] };
+      const { title, fn, onClick, type: _type, ...menuItemProps } = menuItem as ActionsListMenuItem & { onClick?: MenuItemProps["onClick"] };
       const niceProps = menuItemProps as MenuItemProps;
       // `fn` is this API's own click handler (called with `target`); an explicit
       // `onClick` passed through MenuItemProps still wins if both are given.
       const handleClick = onClick ?? (fn ? () => fn(target) : undefined);
 
-      if (tooltip) {
-        return (
-          <SimpleTooltip
-            key={"item-" + index}
-            {...tooltipProps}
-            label={tooltip}
-            hasArrow
-            placement="right"
-          >
-            <MenuItem value={String(index)} onClick={handleClick} {...niceProps}>{title}</MenuItem>
-          </SimpleTooltip>
-        );
-      } else {
-        return <MenuItem key={"item-" + index} value={String(index)} onClick={handleClick} {...niceProps}>{title}</MenuItem>
-      }
+      return <MenuItem key={"item-" + index} value={String(index)} onClick={handleClick} {...niceProps}>{title}</MenuItem>
     } else {
       return null;
     }

@@ -63,6 +63,16 @@ const touchTarget = {
 }
 
 const layerStyles = {
+  // Quiet until the pointer is over the `.reveal-scope` around it, or focus is
+  // in it. A finger cannot hover, so under one it always shows. Without that it
+  // would be invisible and still take taps.
+  revealOnHover: {
+    value: {
+      opacity: 0,
+      '.reveal-scope:hover &, &:focus-visible, &:focus-within': { opacity: 1 },
+      '@media (pointer: coarse)': { opacity: 1 },
+    },
+  },
   // For a control that has no recipe (links used as controls): the box grows
   // and its content stays in the middle of it.
   touchTarget: {

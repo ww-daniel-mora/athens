@@ -36,11 +36,10 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
     await createPage(page, titles[1]);
     await openCurrentPageInSidebar(page, titles[1]);
 
-    // Saved on the user's page, so take both out again. Two buttons beside an
-    // item's title are labelled "Close"; the last one removes it.
+    // Saved on the user's page, so take both out again.
     for (const title of titles) {
         const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
-        await header.getByRole('button', { name: 'Close', exact: true }).last().click();
+        await header.getByRole('button', { name: 'Remove from sidebar' }).click();
         await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
         await waitForRemoteIdle(page);
     }
@@ -102,7 +101,7 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
 
     for (const title of titles) {
         const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
-        await header.getByRole('button', { name: 'Close', exact: true }).last().click();
+        await header.getByRole('button', { name: 'Remove from sidebar' }).click();
         await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
         await waitForRemoteIdle(page);
     }

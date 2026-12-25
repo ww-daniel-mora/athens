@@ -98,7 +98,7 @@ for (const dark of [false, true]) {
             // The items are saved on the user's page, which other specs share.
             for (const title of titles) {
                 const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
-                await header.getByRole('button', { name: 'Close', exact: true }).last().click();
+                await header.getByRole('button', { name: 'Remove from sidebar' }).click();
                 await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
                 await waitForRemoteIdle(page);
             }

@@ -109,7 +109,8 @@
                           :zIndex 2
                           :className "inline-presence"
                           :size "xs"
-                          :cursor "default"}
+                          :cursor "default"
+                          :layerStyle "touchTarget"}
           (->> @users
                (map user->person)
                (remove nil?)

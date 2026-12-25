@@ -118,6 +118,9 @@ jobs:
        - name: Check css prop selectors
          run: yarn lint:css-selectors
 
+       - name: Check hiccup props slots
+         run: yarn lint:hiccup-props
+
        - name: Install the browser
          run: npx playwright install --with-deps chromium
 
