@@ -139,21 +139,24 @@
     (get-in db [:madlibs/step flow-id])))
 
 
+(defn- step-changed!
+  "Shows the new step at once, then calls `on-step-change`."
+  [on-step-change]
+  (when on-step-change
+    (r/flush)
+    (on-step-change)))
+
+
 (defn keyboard-driver
   "Returns an onKeyDown handler implementing the shared mad-libs Tab
   contract: Tab advances, Shift+Tab retreats, Enter finishes immediately
   regardless of current step, Escape cancels immediately.
 
-  :on-step-change (optional, a plain 0-arg fn, not a dispatch-vector - it
-  needs to run synchronously via r/after-render right after the
-  triggering dispatch, which a serializable event vector can't express)
-  fires after every successful Tab/Shift-Tab transition, for the
-  caller's own per-step DOM focus management - genuinely caller-specific
-  (each consumer generates its own step-wrapper element ids), so kept out
-  of this generic layer. Every dispatch here is dispatch-sync, matching
-  this mechanism's predecessor (tasks/view.cljs's open-step!) -
-  :on-step-change needs the new step index already committed to app-db
-  by the time it runs.
+  :on-step-change (optional, a plain 0-arg fn, not a dispatch-vector)
+  focuses the control of the new step. Each caller names its own step
+  elements, so focus is not part of this layer. It runs after every Tab,
+  Shift+Tab and Backspace that changes the step, once the new step is on
+  screen and before the next key arrives, so that no key is lost.
 
   :on-backspace-try-clear/:on-backspace-exhausted (optional, plain fns,
   not dispatch-vectors - :on-backspace-try-clear needs a synchronous
@@ -206,7 +209,7 @@
           (if (.-shiftKey e)
             (rf/dispatch-sync [:madlibs.step/retreat! flow-id {:on-cancel on-cancel}])
             (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}]))
-          (when on-step-change (r/after-render on-step-change)))
+          (step-changed! on-step-change))
 
       "Enter"
       (do (.preventDefault e) (.stopPropagation e)
@@ -228,7 +231,7 @@
           (on-backspace-try-clear (nth steps current))
           (if (pos? current)
             (do (rf/dispatch-sync [:madlibs.step/set! flow-id (dec current)])
-                (when on-step-change (r/after-render on-step-change)))
+                (step-changed! on-step-change))
             (on-backspace-exhausted))))
 
       nil)))

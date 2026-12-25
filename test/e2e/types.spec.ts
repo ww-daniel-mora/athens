@@ -249,7 +249,7 @@ test('a title typed right after the slash command is not overwritten by the repl
   await waitForRemoteIdle(page);
   await page.clock.fastForward(1_200);
   await page.keyboard.type('Porto');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
   await page.keyboard.type('Grace');
   await page.keyboard.press('Enter');
 

@@ -322,7 +322,11 @@
   [hide? num-comments last-comment thread-uid resolved? subscribed? userpage]
   [:> HStack {:className "thread-header"
               :align     "flex-start"
-              :gap       0}
+              :gap       0
+              ;; Touch-sized actions leave no room for the disclosure beside
+              ;; them, so they get a row of their own.
+              :css       {"@media (pointer: coarse)" {:flexWrap "wrap"
+                                                      "& > :first-child" {:flexBasis "100%"}}}}
    [comments-disclosure hide? num-comments last-comment]
    [:> HStack {:className "thread-actions"
                :flex      "0 0 auto"
@@ -336,7 +340,9 @@
                :transitionProperty "opacity"
                :transitionDuration "fast"
                :_focusWithin {:opacity 1}
-               :css       {".thread-header:hover &" {:opacity 1}}}
+               :css       {".thread-header:hover &" {:opacity 1}
+                           ;; A finger cannot hover.
+                           "@media (pointer: coarse)" {:opacity 1}}}
     [:> Button {:size     "xs"
                 :variant  "ghost"
                 :color    "foreground.secondary"

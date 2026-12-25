@@ -531,6 +531,18 @@
   (-> coll count dec))
 
 
+(defn- caret-row
+  "Whether the caret, at `top` in `textarea` with rows of `height`, is on the
+  first and on the last row of text. The padding around the text is no row."
+  [textarea {:keys [top height]}]
+  (let [style       (js/getComputedStyle textarea)
+        padding-top (js/parseFloat (.-paddingTop style))
+        text-height (- (.-offsetHeight textarea) padding-top (js/parseFloat (.-paddingBottom style)))
+        row         (js/Math.floor (/ (- top padding-top) height))]
+    {:first-row? (<= row 0)
+     :last-row?  (>= row (dec (js/Math.round (/ text-height height))))}))
+
+
 (defn handle-arrow-key
   [db e uid {:keys [keyboard-navigation?
                     navigation-uid]
@@ -549,12 +561,9 @@
         type                (inline-search.subs/type-value db uid)
         results             (inline-search.subs/results-value db uid)
         index               (inline-search.subs/index-value db uid)
-        textarea-height      (.. target -offsetHeight) ; this height is accurate, but caret-position height is not updating
-        {:keys [top height]} @caret-position
-        rows                 (js/Math.round (/ textarea-height height))
-        row                  (js/Math.ceil (/ top height))
-        top-row?             (= row 1)
-        bottom-row?          (= row rows)
+        {:keys [first-row? last-row?]} (caret-row target @caret-position)
+        top-row?             first-row?
+        bottom-row?          last-row?
         up?                  (= key-code KeyCodes.UP)
         down?                (= key-code KeyCodes.DOWN)
         left?                (= key-code KeyCodes.LEFT)
