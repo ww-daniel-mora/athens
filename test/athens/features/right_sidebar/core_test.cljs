@@ -173,6 +173,27 @@
                (following view-answers #(edit-graph! (atomic-ops/make-page-new-op "Blue")))))))))
 
 
+(deftest every-item-includes-those-not-listed
+  (with-sidebar
+    (fn []
+      (doseq [item [[:page "Blue"] [:graph "Blue"] [:block "green"] [:page "Red"]]]
+        (sidebar/open-item! item))
+      (edit-graph! (atomic-ops/make-page-remove-op "Blue"))
+      (testing "when taking out a page"
+        (sidebar/remove-page! "Blue")
+        (edit-graph! (atomic-ops/make-page-new-op "Blue"))
+        (is (= [[:page "Red"] [:block "green"]] (shown))))
+      (testing "when replacing"
+        (edit-graph! (atomic-ops/make-block-remove-op "green"))
+        (sidebar/replace-item! [:block "green"] [:page "Blue"])
+        (is (= [[:page "Red"] [:page "Blue"]] (shown))))
+      (testing "when clearing"
+        (edit-graph! (atomic-ops/make-page-remove-op "Blue"))
+        (sidebar/clear!)
+        (edit-graph! (atomic-ops/make-page-new-op "Blue"))
+        (is (empty? (shown)))))))
+
+
 (deftest replacing-an-item
   (with-sidebar
     (fn []

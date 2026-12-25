@@ -21,24 +21,33 @@
   [(if (= :block kind) :block/uid :node/title) value])
 
 
+(defn- all-items
+  "Every saved item from top to bottom, whether or not its target exists."
+  [properties]
+  (->> (get-in properties [ITEMS :block/children])
+       (sort-by :block/order)
+       (map (fn [{:block/keys [uid string properties]}]
+              {:id        uid
+               :shows     [(keyword (get-in properties [ITEM-TYPE :block/string] "block")) string]
+               :expanded? (contains? properties ITEM-EXPANDED)}))))
+
+
+(defn- listed?
+  [exists? item]
+  (exists? (eid (:shows item))))
+
+
 (defn state
   "The sidebar that a user page's `properties` describe."
   [properties exists?]
   {:open?  (contains? properties OPEN)
    :width  (or (parse-double (get-in properties [WIDTH :block/string] "")) DEFAULT-WIDTH)
-   :items  (->> (get-in properties [ITEMS :block/children])
-                (sort-by :block/order)
-                (map (fn [{:block/keys [uid string properties]}]
-                       {:id        uid
-                        :shows     [(keyword (get-in properties [ITEM-TYPE :block/string] "block")) string]
-                        :expanded? (contains? properties ITEM-EXPANDED)}))
-                (filterv #(exists? (eid (:shows %)))))})
+   :items  (filterv #(listed? exists? %) (all-items properties))})
 
 
-(defn read-state
+(defn- saved-items
   [db user-page]
-  (state (common-db/get-block-property-document db [:node/title user-page])
-         #(common-db/block-exists? db %)))
+  (all-items (common-db/get-block-property-document db [:node/title user-page])))
 
 
 ;; Operations. A property that stands for "yes" is there or it is not.
@@ -77,13 +86,15 @@
 
 
 (defn remove-items
-  "Takes out the items for which `remove?` is true."
+  "Takes out the items for which `remove?` is true, listed or not. Closes the
+  sidebar when that leaves none listed."
   [db user-page remove?]
-  (let [items (:items (read-state db user-page))
-        gone  (filter remove? items)]
+  (let [items  (saved-items db user-page)
+        gone   (filter remove? items)
+        listed (filter (fn [item] (listed? #(common-db/block-exists? db %) item)) items)]
     (when (seq gone)
       (concat (map #(graph-ops/build-block-remove-op db (:id %)) gone)
-              (when (= (count gone) (count items))
+              (when (and (some remove? listed) (every? remove? listed))
                 (switch-off db [:node/title user-page] OPEN))))))
 
 
@@ -92,7 +103,7 @@
   (mapcat (fn [{:keys [id]}]
             (conj (vec (set-value db id ITEM-TYPE (name kind)))
                   (graph-ops/build-block-save-op db id value)))
-          (filter #(= from (:shows %)) (:items (read-state db user-page)))))
+          (filter #(= from (:shows %)) (saved-items db user-page))))
 
 
 (defn move-item

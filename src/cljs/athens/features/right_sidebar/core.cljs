@@ -21,8 +21,9 @@
 
 
 (defn items
-  "The items from top to bottom, as {:id :shows :expanded?}. Without those
-  whose page or block no longer exists."
+  "The items from top to bottom, as {:id :shows :expanded?}. One whose page or
+  block does not exist is not listed, but is kept: it is listed again when that
+  is back, unless a command has taken it out meanwhile."
   []
   @(rf/subscribe [:right-sidebar/items]))
 
