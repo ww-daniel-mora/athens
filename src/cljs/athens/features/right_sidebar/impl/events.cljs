@@ -5,27 +5,25 @@
     [re-frame.core                            :as rf]))
 
 
-(defn- reg-edit
-  "Registers an event that is one edit of the graph. `ops` gets the graph, the
-  title of the user's page and the arguments of the event."
-  [id ops & effects]
-  (rf/reg-event-fx
-    id
-    (fn [{app-db :db} [_ & args]]
-      (let [user-page (presence.subs/user-page-value app-db)]
-        {:fx (into [[:dispatch [:graph/transact id #(apply ops % user-page args)]]]
-                   effects)}))))
+(defn- edit
+  "A handler that makes one edit of the graph. `ops` gets the graph, the title
+  of the user's page and the arguments of the event."
+  [ops & effects]
+  (fn [{app-db :db} [id & args]]
+    (let [user-page (presence.subs/user-page-value app-db)]
+      {:fx (into [[:dispatch [:graph/transact id #(apply ops % user-page args)]]]
+                 effects)})))
 
 
-(reg-edit ::open-item model/open-item [::scroll-to-top nil])
-(reg-edit ::remove-item (fn [db page id] (model/remove-items db page #(= id (:id %)))))
-(reg-edit ::remove-page (fn [db page title] (model/remove-items db page #(#{[:page title] [:graph title]} (:shows %)))))
-(reg-edit ::replace-item model/replace-item)
-(reg-edit ::move-item (fn [db _page id where other-id] (model/move-item db id where other-id)))
-(reg-edit ::toggle-item (fn [db _page id] (model/toggle-item db id)))
-(reg-edit ::toggle model/toggle)
-(reg-edit ::clear model/clear)
-(reg-edit ::set-width model/set-width)
+(rf/reg-event-fx ::open-item (edit model/open-item [::scroll-to-top nil]))
+(rf/reg-event-fx ::remove-item (edit (fn [db page id] (model/remove-items db page #(= id (:id %))))))
+(rf/reg-event-fx ::remove-page (edit (fn [db page title] (model/remove-items db page #(#{[:page title] [:graph title]} (:shows %))))))
+(rf/reg-event-fx ::replace-item (edit model/replace-item))
+(rf/reg-event-fx ::move-item (edit (fn [db _page id where other-id] (model/move-item db id where other-id))))
+(rf/reg-event-fx ::toggle-item (edit (fn [db _page id] (model/toggle-item db id))))
+(rf/reg-event-fx ::toggle (edit model/toggle))
+(rf/reg-event-fx ::clear (edit model/clear))
+(rf/reg-event-fx ::set-width (edit model/set-width))
 
 
 (rf/reg-fx

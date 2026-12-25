@@ -68,7 +68,8 @@ the server, keeps its name. Say which.
 Run these and paste the last lines of each:
 
 1. `clj-kondo --lint src test` : 0 errors, and no more warnings than before
-2. `npm run -s lint:bricks` and `npm run -s lint:re-frame-names` : no findings
+2. `for l in bricks re-frame-names dom-lookups css-selectors chakra-v2-props
+   input-signals color-tokens; do npm run -s lint:$l; done` : no findings
 3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
    suite, with the command in your task.
 4. **Break it on purpose.** For each `deftest`, make one change in `impl` that
@@ -100,3 +101,5 @@ Read these. Each one was a real miss.
 | All tests passed at the first run, which proves nothing | Do step 5.4 |
 | A number was kept as text because that is how it is saved, and the component got text | Convert in `impl`. The front door gives the type a caller expects. |
 | The view needed `core`, and what the view shows needed `core` too: a cycle | Put the view in `view`, which only the page frame requires |
+| Events were registered through a helper function, and `lint:re-frame-names` could no longer see them | Write `rf/reg-event-fx`, `rf/reg-sub` and `rf/reg-fx` out for each name. A helper may build the handler. |
+| One lint was run, not all of them | Run every check of step 5 and paste its last lines |
