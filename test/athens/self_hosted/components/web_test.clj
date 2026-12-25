@@ -153,6 +153,22 @@
             (is (= 200 (:status result)))
             (is (= :accepted (:event/status (transit-decode (:body result)))))))
 
+        (testing "JSON writes: one op, and a group with a position in it"
+          (let [send! (fn [body]
+                        (:status (post-request 18394 "/api/v1/ops" body
+                                               {"Content-Type"  "application/json"
+                                                "Accept"        "application/json"
+                                                "Authorization" (str "Bearer " token)})))]
+            (is (= 200 (send! "{\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"Via JSON\"}}")))
+            (is (= 200 (send! "{\"op/type\": \"composite/consequence\", \"op/atomic?\": false,
+                                \"op/trigger\": {\"op/type\": \"page/new\"},
+                                \"op/consequences\": [
+                                  {\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"Grouped via JSON\"}},
+                                  {\"op/type\": \"block/new\", \"op/atomic?\": true,
+                                   \"op/args\": {\"block/uid\": \"json-block\",
+                                                 \"block/position\": {\"page/title\": \"Grouped via JSON\", \"relation\": \"first\"}}}]}")))
+            (is (= 400 (send! "{\"op/type\": \"no/such\", \"op/atomic?\": true, \"op/args\": {}}")))))
+
         (testing "plain JSON still works for reads - the generic-tooling fallback"
           (let [result (get-request 18394 "/api/v1/pages"
                                     {"Accept" "application/json"

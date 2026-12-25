@@ -207,7 +207,12 @@
 (def atomic-op
   [:schema
    {:registry
-    {::atomic-op    [:multi {:dispatch :op/type}
+    {::atomic-op    [:multi {:dispatch    :op/type
+                             ;; JSON has no keywords, and the type is looked
+                             ;; at before anything else is decoded.
+                             :decode/json (fn [op]
+                                            (cond-> op
+                                              (string? (:op/type op)) (update :op/type keyword)))}
                      [:block/new       (with-common op-block-new)]
                      [:block/save      (with-common op-block-save)]
                      [:block/open      (with-common op-block-open)]
