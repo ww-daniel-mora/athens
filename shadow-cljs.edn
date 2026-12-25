@@ -37,7 +37,9 @@
                                    ;; nobody remembers to keep in sync.
                                    :closure-defines    {re-frame.trace.trace-enabled? true
                                                         athens.web-utils/VERSION      #shadow/env ["ATHENS_VERSION" "dev"]}
-                                   :output-feature-set :es-next
+                                   ;; Leaves npm code as it is. Closure cannot rewrite private
+                                   ;; class fields, and every browser we support has them.
+                                   :output-feature-set :es-unsupported
                                    :external-config {:devtools/config {:features-to-install [:formatters :hints]}}}
                 :dev              {:compiler-options {:closure-defines {re-frame.trace.trace-enabled?        true
                                                                         day8.re-frame.tracing.trace-enabled? true}
@@ -54,5 +56,6 @@
           :karma-test {:target     :karma
                        :ns-regexp  "-test$"
                        :output-to  "target/karma-test.js"
+                       :compiler-options {:output-feature-set :es-unsupported}
                        :js-options {:resolve {"cldr-data" {:target :file
                                                           :file   "src/js/cldrDataUnavailable.js"}}}}}}
