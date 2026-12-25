@@ -4,6 +4,7 @@
     [athens.common.logging      :as log]
     [athens.self-hosted.auth     :as auth]
     [athens.self-hosted.clients  :as clients]
+    [athens.self-hosted.web.datascript :as web.datascript]
     [datascript.core             :as d]))
 
 
@@ -24,14 +25,17 @@
     ;; Presence sessions carry durable account UIDs. Keep them out of logs;
     ;; operational visibility is the connection counter, not identity data.
     (log/info "Authenticated client joined")
-    (clients/add-client! channel session)
-    (clients/send! channel (common-events/build-presence-session-id-event session-id))
-    (let [datoms (map ; Convert Datoms to just vectors.
-                  (comp vec seq)
-                  (d/datoms @conn :eavt))]
-      (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
-      (clients/send! channel
-                     (common-events/build-db-dump-event datoms)))
+    ;; An edit made between joining the broadcasts and reading the graph would
+    ;; reach this client twice, or not at all.
+    (locking web.datascript/single-writer-guard
+      (clients/add-client! channel session)
+      (clients/send! channel (common-events/build-presence-session-id-event session-id))
+      (let [datoms (map ; Convert Datoms to just vectors.
+                    (comp vec seq)
+                    (d/datoms @conn :eavt))]
+        (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
+        (clients/send! channel
+                       (common-events/build-db-dump-event datoms))))
     (clients/send! channel
                    (common-events/build-presence-all-online-event (clients/get-client-sessions)))
     (clients/broadcast! (common-events/build-presence-online-event session))

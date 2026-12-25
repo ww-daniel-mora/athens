@@ -4,7 +4,6 @@
     [athens.common-events                  :as common-events]
     [athens.common-events.graph.ops        :as graph-ops]
     [athens.common-events.resolver.atomic  :as atomic-resolver]
-    [athens.common-events.schema           :as schema]
     [athens.common.logging                 :as log]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
@@ -33,8 +32,8 @@
     :composite/consequence})
 
 
-;; We use a lock to ensure the order of event log writes and database transacts matches
-;; and occurs in order.
+;; Held while an event is logged, applied and broadcast, and while a new client
+;; is given the graph, so that all of them see one order of events.
 (def single-writer-guard (Object.))
 
 
@@ -228,59 +227,60 @@
           (graph-ops/extract-atomics op)))
 
 
+(defn- log-rejection
+  "Neither the message nor the data of a failed op is logged in full: both can
+  hold text from the graph, and logs are read outside its access control."
+  [id op ex]
+  (log/error "Rejected event-id:" id
+             "op types:" (pr-str (mapv :op/type (graph-ops/extract-atomics op)))
+             "error:" (pr-str (select-keys (ex-data ex) [:type :reason]))
+             "at:" (str (first (.getStackTrace ^Throwable ex)))))
+
+
 (defn exec!
+  "Checks, logs, applies and broadcasts one event as a single step. The lock
+  covers all of it, so every client receives events in the order of the log,
+  and receives the event as the server recorded it."
   [{:keys [conn]} fluree config {:event/keys [id op user-uid] :as event}]
-  (if-not (authorized? @conn op user-uid)
-    (common-events/build-event-rejected id
-                                        "Not authorized to modify this"
-                                        {:auth-error :not-authorized})
-    (locking single-writer-guard
-      (let [start-ns  (System/nanoTime)
-            ;; structural-diff needs the PRE-transaction db to compute
-            ;; old-vs-new links - captured here, before conn moves on, or
-            ;; every diff comes out empty (old-links and new-links would
-            ;; both reflect the already-applied new state).
-            pre-tx-db @conn
-            ;; A composite op resolves and transacts one atomic at a time, so
-            ;; it can fail halfway. Resolving on a private copy first means a
-            ;; failing op reaches neither the log nor the shared graph, and
-            ;; readers never see a composite partly applied.
-            next-conn (d/conn-from-db pre-tx-db)]
-        (try
-          (atomic-resolver/resolve-transact! next-conn event)
-          (when-not (-> config :config :in-memory?)
-            (event-log/add-event! fluree id event))
-          (d/reset-conn! conn @next-conn)
-          (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
-            (when (persistence/throttled-save! persist-base-path conn event)
-              (log/info "Persisted DataScript db as of event id" id)))
-          (metrics/inc! :athens/event-processed-total {:status "accepted"})
-          (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
-          ;; Reuses the exact functions the old, now-deleted client-side
-          ;; PostHog reporting code used for the same computation - the
-          ;; signal moves server-side (derived from the actually-accepted
-          ;; op, not a client's own guess at what it sent), it isn't
-          ;; reinvented.
-          (let [new-pages  (count (graph-ops/ops->new-page-titles op))
-                new-blocks (count (graph-ops/ops->new-block-uids op))
-                [_removed added] (graph-ops/structural-diff pre-tx-db op)]
-            (when (pos? new-pages) (metrics/inc! :athens/pages-created-total nil new-pages))
-            (when (pos? new-blocks) (metrics/inc! :athens/blocks-created-total nil new-blocks))
-            (when (pos? (count added)) (metrics/inc! :athens/refs-created-total nil (count added))))
-          (common-events/build-event-accepted id)
-          (catch ExceptionInfo ex
-            (let [err-msg   (ex-message ex)
-                  err-data  (ex-data ex)
-                  err-cause (ex-cause ex)]
-              (log/error ex (str "Exec event-id: " id
-                                 " FAIL: " (pr-str {:msg   err-msg
-                                                    :data  err-data
-                                                    :cause err-cause})))
-              (metrics/inc! :athens/event-processed-total {:status "rejected"})
-              (common-events/build-event-rejected id err-msg err-data)))
-          (finally
-            (metrics/observe! :athens/event-processing-duration-seconds
-                              (/ (- (System/nanoTime) start-ns) 1e9))))))))
+  (locking single-writer-guard
+    (let [start-ns (System/nanoTime)
+          ;; structural-diff needs the db from before the transaction, to
+          ;; compare old links with new ones.
+          pre-tx-db @conn]
+      (try
+        (if-not (authorized? pre-tx-db op user-uid)
+          (common-events/build-event-rejected id
+                                              "Not authorized to modify this"
+                                              {:auth-error :not-authorized})
+          ;; A composite op resolves and transacts one atomic at a time, so
+          ;; it can fail halfway. Resolving on a private copy first means a
+          ;; failing op reaches neither the log nor the shared graph, and
+          ;; readers never see a composite partly applied.
+          (let [next-conn (d/conn-from-db pre-tx-db)]
+            (atomic-resolver/resolve-transact! next-conn event)
+            (when-not (-> config :config :in-memory?)
+              (event-log/add-event! fluree id event))
+            (d/reset-conn! conn @next-conn)
+            (clients/broadcast! event)
+            (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
+              (when (persistence/throttled-save! persist-base-path conn event)
+                (log/info "Persisted DataScript db as of event id" id)))
+            (metrics/inc! :athens/event-processed-total {:status "accepted"})
+            (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
+            (let [new-pages  (count (graph-ops/ops->new-page-titles op))
+                  new-blocks (count (graph-ops/ops->new-block-uids op))
+                  [_removed added] (graph-ops/structural-diff pre-tx-db op)]
+              (when (pos? new-pages) (metrics/inc! :athens/pages-created-total nil new-pages))
+              (when (pos? new-blocks) (metrics/inc! :athens/blocks-created-total nil new-blocks))
+              (when (pos? (count added)) (metrics/inc! :athens/refs-created-total nil (count added))))
+            (common-events/build-event-accepted id)))
+        (catch ExceptionInfo ex
+          (log-rejection id op ex)
+          (metrics/inc! :athens/event-processed-total {:status "rejected"})
+          (common-events/build-event-rejected id (ex-message ex) (ex-data ex)))
+        (finally
+          (metrics/observe! :athens/event-processing-duration-seconds
+                            (/ (- (System/nanoTime) start-ns) 1e9)))))))
 
 
 (defn atomic-op-handler
@@ -314,31 +314,11 @@
                                           "Not authenticated"
                                           {:auth-error :not-authenticated})
 
-      (not (contains? supported-atomic-ops type))
+      ;; Every op, not just the outer one: a composite can hold any type.
+      (not-every? supported-atomic-ops (cons type (map :op/type (graph-ops/extract-atomics op))))
       (common-events/build-event-rejected id
                                           (str "Under development event: " type)
                                           {:unsuported-type type})
 
       :else
       (exec! datascript fluree config event))))
-
-
-(defn process-event!
-  "Validates, execs, and (on success) broadcasts a server-constructed
-  event to all connected clients - the shared path for every non-WS
-  event source (admin routes, auth/invite completion, OIDC login).
-  web.auth needs this function for invite-completion/login; graph-api's
-  submit-op! (the /api/v1/ops write path) intentionally does NOT call
-  this - see its own docstring for why it replicates these same two
-  responsibilities (schema-validate, broadcast-on-success) directly
-  around exec! instead."
-  [datascript fluree config evt]
-  (when-not (schema/valid-event? evt)
-    (throw (ex-info "Invalid event" {:event   evt
-                                     :explain (schema/explain-event evt)})))
-  (when (->> evt
-             (exec! datascript fluree config)
-             :event/status
-             (= :accepted))
-    (clients/broadcast! evt)
-    evt))

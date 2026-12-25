@@ -200,3 +200,23 @@
             result (handler (upload-request {:session {:user/uid "uploader-uid"}} not-really-an-image "photo.png" "image/png"))]
         (is (= 415 (:status result)))
         (is (zero? (count (d/q '[:find [?e ...] :where [?e :asset/hash]] @conn))))))))
+
+
+(deftest a-file-is-served-as-what-it-is-not-as-the-graph-says
+  (testing "an op may claim any type and name for a stored file; the browser
+            must never be told to run one as a page of this origin"
+    (let [conn    (common-db/create-conn)
+          store   (test-store)
+          handler (api-v1/make-handler {:conn conn} nil (in-memory-config) store *secure-store* (disabled-mailer))
+          _       (active-user! "uploader-uid")
+          served  (fn [^bytes bs claimed-type claimed-name]
+                    (let [hash (web.assets/store! store bs)]
+                      (d/transact! conn [{:asset/hash hash :asset/content-type claimed-type :asset/filename claimed-name}])
+                      (handler (get-request {:session {:user/uid "uploader-uid"}} hash))))]
+      (let [{:keys [headers body]} (served (.getBytes "<script>alert(1)</script>") "text/html" "a\"; x=\"\r\nSet-Cookie: b=c")]
+        (is (= "application/octet-stream" (get headers "Content-Type")))
+        (is (= "nosniff" (get headers "X-Content-Type-Options")))
+        (is (re-matches #"attachment; filename=\"[^\"\r\n]*\"" (get headers "Content-Disposition")))
+        (is (= "<script>alert(1)</script>" (slurp body)) "the bytes read to detect the type are still served"))
+      (testing "a real image claimed to be a page is an image"
+        (is (= "image/png" (get-in (served png-signature-bytes "text/html" "x.html") [:headers "Content-Type"])))))))

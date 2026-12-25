@@ -13,7 +13,8 @@
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
-    [datascript.core                      :as d]))
+    [datascript.core                      :as d]
+    [org.httpkit.server                   :as http]))
 
 
 (def ^:private in-memory-config
@@ -29,8 +30,10 @@
   (helpers/with-store
     (fn [store]
       (try
-        (binding [*secure-store* store]
-          (test-fn))
+        ;; The channels in these tests are strings, not sockets.
+        (with-redefs [http/send! (fn [_channel _msg])]
+          (binding [*secure-store* store]
+            (test-fn)))
         (finally
           (reset! clients/clients {}))))))
 
@@ -279,10 +282,8 @@
           (clients/remove-client! "carol-uid"))))))
 
 
-(deftest process-event!-rejects-rest-shaped-writes-against-another-users-comment
-  (testing "process-event! - the shared path for admin routes and
-            auth/OIDC completion, not just the WS :op/atomic path - independently
-            enforces authorized? (via exec!). A REST-shaped write (event built
+(deftest exec!-rejects-rest-shaped-writes-against-another-users-comment
+  (testing "exec! itself enforces authorized?. A REST-shaped write (event built
             directly, :event/user-uid stamped the way graph-api/submit-op! (the
             /api/v1/ops write path) does, never routed through atomic-op-handler at
             all) against someone else's comment is rejected exactly like the WS
@@ -302,8 +303,8 @@
           (let [rest-evt (-> (graph-ops/build-block-save-op @conn comment-uid "hijacked via rest")
                              common-events/build-atomic-event
                              (common-events/add-user-uid "bob-uid"))
-                result   (web.datascript/process-event! datascript nil in-memory-config rest-evt)]
-            (is (nil? result) "process-event! returns nil on rejection, same as any other failure")
+                result   (web.datascript/exec! datascript nil in-memory-config rest-evt)]
+            (is (= :rejected (:event/status result)))
             (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
                 "the comment's content is untouched")))
         (finally

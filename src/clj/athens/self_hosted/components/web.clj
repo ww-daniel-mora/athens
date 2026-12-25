@@ -24,7 +24,10 @@
     [ring.middleware.session.memory        :as ring.session.memory]
     [ring.util.response                    :as ring.response])
   (:import
-    (org.slf4j MDC)))
+    (java.net
+      URI)
+    (org.slf4j
+      MDC)))
 
 
 ;; WebSocket handlers
@@ -86,10 +89,6 @@
       (log/error "username:" (pr-str username) ", event-id:" (pr-str id) ", type:" (pr-str type) "No result for `valid-event-handler`"))))
 
 
-(def ^:private forwardable-events
-  #{:op/atomic})
-
-
 (defn- make-receive-handler
   [datascript fluree config secure-store http-session]
   (fn receive-handler
@@ -121,7 +120,8 @@
 
           (not (schema/valid-event? data))
           (let [explanation (schema/explain-event data)]
-            (log/warn "username:" username "Invalid event received, explanation:" explanation)
+            ;; The explanation quotes the event, which can hold text from the graph.
+            (log/warn "Invalid event received, event-id:" (:event/id data))
             (clients/send! channel (common-events/build-event-rejected (:event/id data)
                                                                        (str "Invalid event: " (pr-str data))
                                                                        explanation)))
@@ -133,15 +133,21 @@
             (let [{:event/keys [status]
                    :as         result} (valid-event-handler datascript fluree config secure-store channel username http-session data)]
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
-              ;; forward to everyone if accepted
-              (when (and (= :accepted status)
-                         (contains? forwardable-events type))
-                (log/debug "Forwarding accepted event, event-id:" (pr-str id))
-                (clients/broadcast! data))
               ;; acknowledge
               (clients/send! channel result))))
         (finally
           (when event-id (MDC/remove "event-id")))))))
+
+
+(defn- same-origin?
+  "Browsers send the page's origin with a WebSocket request, and the session
+  cookie along with it, whichever site the page is from. CSRF headers cannot be
+  set on such a request, so this check takes their place. Programs that are not
+  browsers send no origin."
+  [{:keys [headers]}]
+  (let [{:strs [origin host]} headers]
+    (or (nil? origin)
+        (= host (.getRawAuthority (URI/create origin))))))
 
 
 (defn- make-websocket-handler
@@ -152,9 +158,11 @@
   [datascript fluree config secure-store]
   (fn websocket-handler
     [request]
-    (http/as-channel request
-                     {:on-close   close-handler
-                      :on-receive (make-receive-handler datascript fluree config secure-store (:session request))})))
+    (if (same-origin? request)
+      (http/as-channel request
+                       {:on-close   close-handler
+                        :on-receive (make-receive-handler datascript fluree config secure-store (:session request))})
+      {:status 403 :body {:error "This origin may not connect."}})))
 
 
 (defn- make-ws-route

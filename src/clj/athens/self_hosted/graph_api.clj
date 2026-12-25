@@ -20,7 +20,6 @@
     [athens.common-events                :as common-events]
     [athens.common-events.graph.ops      :as graph-ops]
     [athens.common-events.schema         :as schema]
-    [athens.self-hosted.clients          :as clients]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
@@ -76,13 +75,6 @@
   GraphApi
 
   (submit-op! [_ sender op]
-    ;; Deliberately doesn't call web.datascript/process-event! - that fn
-    ;; returns the input evt on success or bare nil on rejection (fine
-    ;; for its existing callers, which only ever check truthiness), but
-    ;; submit-op! needs the actual {:event/status :accepted/:rejected ...}
-    ;; result to hand back to an HTTP caller. Replicates process-event!'s
-    ;; two responsibilities (schema-validate, broadcast on success)
-    ;; directly around exec!, which already carries the full result.
     (let [evt (-> op
                   common-events/build-atomic-event
                   (common-events/add-user-uid (:user/uid sender)))]
@@ -102,10 +94,7 @@
           (when-not (schema/valid-event? evt)
             (throw (ex-info "Invalid event" {:event   evt
                                              :explain (schema/explain-event evt)})))
-          (let [result (web.datascript/exec! datascript fluree config evt)]
-            (when (= :accepted (:event/status result))
-              (clients/broadcast! evt))
-            result)))))
+          (web.datascript/exec! datascript fluree config evt)))))
 
   (read-page [_ title]
     (common-db/get-internal-representation @(:conn datascript) [:node/title title]))
