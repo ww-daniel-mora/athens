@@ -23,7 +23,7 @@ for (const { from, to, filename, row } of namespaceUsages) {
   if (!used) continue;
   const part = short(to, used);
   if (user === used) {
-    if (from.endsWith('-test') && part !== 'core') found.push(`${filename}:${row} contract test uses ${to}, not only core`);
+    if (short(from, user) === 'core-test' && part !== 'core') found.push(`${filename}:${row} contract test uses ${to}, not only core`);
     continue;
   }
   if (part !== 'core' && !(part === 'view' && from === PAGE_FRAME)) found.push(`${filename}:${row} ${from} reaches into ${to}`);

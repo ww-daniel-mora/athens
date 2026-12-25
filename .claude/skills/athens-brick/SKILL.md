@@ -12,9 +12,13 @@ and `test/athens/features/right_sidebar/core_test.cljs`. Read both first.
 | File | Holds |
 |---|---|
 | `core` | The front door: every public function, each with a docstring |
-| `impl/` or `impl` | Everything else. Nobody outside requires it. |
+| `impl/` | What is behind the door, when it does not fit in `core`. Nobody outside requires it. |
 | `view` | Only in a feature: what the page frame puts on screen |
 | `core_test`, in the same folder under `test` | The contract. Requires `core` and nothing else of the brick. |
+
+Write no function whose only job is to call another of the same name. A library
+of about 150 lines or less is `core` alone, with private helpers. Use `impl`
+when it hides something: storage, events, a second concern.
 
 A `lib` brick needs no Athens code except other `lib` bricks.
 
@@ -50,7 +54,8 @@ last". Expected values are written out, not computed with the code under test.
 Test the edges the promise names: nothing there, twice, the last one.
 
 Keep every existing test of this code. Move it to the contract if it uses only
-the front door, or to `impl_test` if it checks an inside detail worth keeping.
+the front door, or beside the inside part it checks, as `impl/NAME_test`, if that is worth
+keeping.
 Never delete one because it fails.
 
 ## 4. Move the code
@@ -67,15 +72,18 @@ the server, keeps its name. Say which.
 
 Run these and paste the last lines of each:
 
-1. `clj-kondo --lint src test` : 0 errors, and no more warnings than before
+1. `npm run -s lint:clj` : 0 errors and 0 warnings
 2. `for l in bricks re-frame-names dom-lookups css-selectors chakra-v2-props
    input-signals color-tokens; do npm run -s lint:$l; done` : no findings
 3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
    suite, with the command in your task.
-4. **Break it on purpose.** For each `deftest`, make one change in `impl` that
+4. If a view or a caller in `views` changed: your runner's `build`. The unit run
+   does not compile views.
+5. **Break it on purpose.** For each `deftest`, make one change in `impl` that
    breaks its promise, run, and see that test fail. Several breaks may share a
    run when they fail different tests. Then restore and run again. Paste a
-   table: change, test that failed. A promise that no break can fail is not
+   table: change, test that failed. Go through the list of all `deftest`s, not the
+   number of failures: one that did not fail is not proven. A promise that no break can fail is not
    tested.
 
 ## Stop and report instead of guessing when
@@ -98,8 +106,11 @@ Read these. Each one was a real miss.
 | Miss | Do this |
 |---|---|
 | A public function was left out of the contract test, and nobody saw it until the check ran | Run `npm run -s lint:bricks` before reporting, not after |
-| All tests passed at the first run, which proves nothing | Do step 5.4 |
+| All tests passed at the first run, which proves nothing | Do step 5.5 |
 | A number was kept as text because that is how it is saved, and the component got text | Convert in `impl`. The front door gives the type a caller expects. |
 | The view needed `core`, and what the view shows needed `core` too: a cycle | Put the view in `view`, which only the page frame requires |
 | Events were registered through a helper function, and `lint:re-frame-names` could no longer see them | Write `rf/reg-event-fx`, `rf/reg-sub` and `rf/reg-fx` out for each name. A helper may build the handler. |
 | One lint was run, not all of them | Run every check of step 5 and paste its last lines |
+| `core` repeated every function of `impl` under the same name, so each idea was written twice | Small library: `core` alone |
+| Three new lint warnings were reported as "27, not compared" | There are none now, and the lint fails on one. A number that you did not compare is not a result. |
+| "Restored, not run again" after breaking the code on purpose | Run the tests once more after restoring. That run is the result that counts. |
