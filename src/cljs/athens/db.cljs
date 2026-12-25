@@ -13,12 +13,6 @@
     [re-frame.db                         :as rf-db]))
 
 
-;; -- Example Roam DBs ---------------------------------------------------
-
-(def help-url   "https://raw.githubusercontent.com/athensresearch/athens/master/data/help.datoms")
-(def ego-url    "https://raw.githubusercontent.com/athensresearch/athens/master/data/ego.datoms")
-
-
 ;; -- seed data -----------------------------------------------------------
 
 
@@ -160,77 +154,6 @@
 (defn init-app-db
   [persisted]
   (merge rfdb {:athens/persist (update-persisted persisted)}))
-
-
-;; -- JSON Parsing ----------------------------------------------------
-
-(def str-kw-mappings
-  "Maps attributes from \"Export All as JSON\" to original datascript attributes."
-  {"children" :block/children
-   ;; Roam exports may contain account/email-shaped metadata. Accounts and
-   ;; identity now belong exclusively to SecureStore, so these keys are
-   ;; intentionally discarded rather than admitted as schema-less graph attrs.
-   "create-email" nil
-   "create-time" :create/time
-   "edit-email" nil
-   "edit-time" :edit/time
-   "email" nil
-   "emoji" :ent/emoji
-   "emojis" :ent/emojis
-   "props" :block/props
-   "string" :block/string
-   "text-align" :block/text-align
-   "time" nil
-   "title" :node/title
-   "uid" :block/uid
-   "users" nil
-   "heading" :block/heading})
-
-
-(defn convert-key
-  [k]
-  (get str-kw-mappings k k))
-
-
-(defn parse-hms
-  "Parses JSON retrieved from Roam's \"Export all as JSON\". Not fully functional."
-  [hms]
-  (if (not (coll? hms))
-    hms
-    (map #(reduce (fn [acc [k v]]
-                    (if-some [converted-key (convert-key k)]
-                      (assoc acc converted-key (parse-hms v))
-                      acc))
-                  {}
-                  %)
-         hms)))
-
-
-(defn parse-tuples
-  "Parse tuples exported via method specified in https://roamresearch.com/#/app/ego/page/eJ14YtH2G."
-  [tuples]
-  (->> tuples
-       (partition 3)            ; chunk into 3-tuples
-       rest                     ; drop first tuple which is (?e ?a ?v)
-       (map #(map edn/read-string %))
-       (map #(cons :db/add %))))
-
-
-(defn json-str-to-edn
-  "Convert a JSON str to EDN. May receive JSON through an HTTP request or file upload."
-  [json-str]
-  (->> json-str
-       (js/JSON.parse)
-       (js->clj)))
-
-
-(defn str-to-db-tx
-  "Deserializes a JSON string into EDN and then Datoms."
-  [json-str]
-  (let [edn-data (json-str-to-edn json-str)]
-    (if (coll? (first edn-data))
-      (parse-hms edn-data)
-      (parse-tuples edn-data))))
 
 
 ;; -- Datascript and Posh ------------------------------------------------

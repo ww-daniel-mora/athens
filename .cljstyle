@@ -1,0 +1,2 @@
+;; Forms that take a body, which cljstyle would otherwise align with the first argument.
+{:rules {:indentation {:indents {span [[:block 1]]}}}}

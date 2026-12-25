@@ -1,6 +1,5 @@
 (ns athens.views.pages.core
   (:require
-    [athens.util :refer [toast]]
     [athens.views.pages.all-pages :as all-pages]
     [athens.views.pages.daily-notes :as daily-notes]
     [athens.views.pages.graph :as graph]
@@ -13,10 +12,6 @@
 (defn view
   []
   (let [route-name (rf/subscribe [:current-route/name])]
-    ;; TODO: create a UI to inform the player of the connection status
-    (when (= @(rf/subscribe [:connection-status]) :reconnecting)
-      (toast (clj->js {:status "info"
-                       :title "Reconnecting to server..."})))
     [:<>
      (case @route-name
        :pages         [all-pages/page]

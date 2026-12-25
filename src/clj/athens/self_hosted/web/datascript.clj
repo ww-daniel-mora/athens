@@ -270,10 +270,11 @@
 
 (defn- append!
   [op-log id event]
-  (let [start-ns (System/nanoTime)]
-    (op-log/append! (:connection op-log) id event)
+  (let [start-ns (System/nanoTime)
+        seq      (op-log/append! (:connection op-log) id event)]
     (metrics/observe! :athens/op-log-append-duration-seconds
-                      (/ (- (System/nanoTime) start-ns) 1e9))))
+                      (/ (- (System/nanoTime) start-ns) 1e9))
+    seq))
 
 
 (defn exec!
@@ -292,7 +293,7 @@
       (try
         (cond
           (op-log/seq-of (:connection op-log) id)
-          (common-events/build-event-accepted id)
+          (common-events/build-event-accepted id (op-log/seq-of (:connection op-log) id))
 
           (not (authorized? pre-tx-db op user-uid))
           (common-events/build-event-rejected id
@@ -303,13 +304,13 @@
           ;; Resolved before it is logged, so an op that fails reaches neither
           ;; the log nor the shared graph.
           (let [next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
-                                           (:db (atomic-resolver/apply-event pre-tx-db event)))]
-            (tracing/with-span "append to log" {}
-                               (append! op-log id event))
+                                           (:db (atomic-resolver/apply-event pre-tx-db event)))
+                seq     (tracing/with-span "append to log" {}
+                                           (append! op-log id event))]
             (d/reset-conn! conn next-db)
             (metrics/inc! :athens/event-processed-total {:status "accepted"})
-            (after-commit! conn config pre-tx-db event)
-            (common-events/build-event-accepted id)))
+            (after-commit! conn config pre-tx-db (assoc event :event/seq seq))
+            (common-events/build-event-accepted id seq)))
         (catch ExceptionInfo ex
           (reject ex (ex-message ex) (ex-data ex)))
         (catch Exception ex

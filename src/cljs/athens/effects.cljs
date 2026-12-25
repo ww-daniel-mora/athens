@@ -2,11 +2,9 @@
   (:require
     [athens.async                :as async]
     [athens.autosize             :as autosize]
-    [athens.common-db            :as common-db]
     [athens.common-events.schema :as schema]
     [athens.common.logging       :as log]
     [athens.db                   :as db]
-    [athens.reactive             :as reactive]
     [athens.self-hosted.client   :as client]
     [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
@@ -20,19 +18,6 @@
 
 
 ;; Effects
-
-(rf/reg-fx
-  :reset-conn!
-  (fn [[new-db skip-health-check?]]
-    ;; Remove the reactive watchers will resetting the conn to prevent
-    ;; the watchers from processing a massive tx-report.
-    (reactive/unwatch!)
-    (common-db/reset-conn! db/dsdb new-db)
-    (when-not skip-health-check?
-      (common-db/health-check db/dsdb))
-    (reactive/watch!)
-    (rf/dispatch [:success-reset-conn])))
-
 
 (rf/reg-fx
   :http
@@ -208,11 +193,6 @@
                                        component/start)))
       (fn []
         (log/warn ":remote/client-connect! health-check failure")
-        ;; Same guard as the reconnect-loop's give-up path (see
-        ;; athens.self-hosted.client/delayed-reconnect!) - one place
-        ;; decides whether a connection failure is really an invalidated
-        ;; session, not a re-implementation of that check at every site
-        ;; that happens to notice a connection problem.
         (rf/dispatch [:auth/verify-session-or-redirect [:remote/connection-failed]])
         (rf/dispatch [:stage/fail-db-load])))))
 
@@ -226,6 +206,19 @@
       (reset! self-hosted-client nil))))
 
 
+;; events: those the server has not answered for, oldest first.
+(rf/reg-fx
+  :remote/accept-edits!
+  (fn [events]
+    (client/accept-edits! events)))
+
+
+(rf/reg-fx
+  :remote/reconnect!
+  (fn [_]
+    (client/reconnect!)))
+
+
 (rf/reg-fx
   :remote/send-event-fx!
   (fn [event]
@@ -233,7 +226,7 @@
       ;; valid event let's send it
       (do
         (log/debug "Sending event:" (pr-str event))
-        (let [ret (client/send! event)]
+        (let [ret (client/send-edit! event)]
           (when (= :rejected (:result ret))
             (rf/dispatch [:remote/reject-forwarded-event event])
             (log/warn "Tried to send invalid event. Error:" (pr-str (:reason ret))))))

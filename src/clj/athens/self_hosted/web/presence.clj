@@ -4,6 +4,7 @@
     [athens.common.logging      :as log]
     [athens.self-hosted.auth     :as auth]
     [athens.self-hosted.clients  :as clients]
+    [athens.self-hosted.op-log   :as op-log]
     [athens.self-hosted.web.datascript :as web.datascript]
     [datascript.core             :as d]))
 
@@ -36,8 +37,36 @@
   (select-keys session [:session-id :username :color :block-uid]))
 
 
+(def ^:private max-missed-events
+  "Past this, the whole graph is quicker for a client than what it missed."
+  1000)
+
+
+(defn- missed-events
+  "What was logged after position, or nil if the client has to start over: it
+  knows another log, or has too much to catch up on."
+  [log {:keys [log-id seq]}]
+  (when (and (= log-id (op-log/id log))
+             (<= 0 (- (op-log/last-seq log) seq) max-missed-events))
+    (into []
+          (map (fn [{:keys [seq event]}] (assoc event :event/seq seq)))
+          (op-log/entries log seq))))
+
+
+(defn- send-graph!
+  "Brings the client up to date, from position if it has one."
+  [conn log channel position]
+  (if-some [events (when position (missed-events log position))]
+    (do
+      (log/debug "Sending" (count events) "missed events to authenticated client")
+      (run! #(clients/send! channel %) events))
+    (let [datoms (mapv (comp vec seq) (d/datoms @conn :eavt))]
+      (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
+      (clients/send! channel (common-events/build-db-dump-event datoms (op-log/id log) (op-log/last-seq log))))))
+
+
 (defn- valid-session
-  [conn channel id {:keys [session-intro]} session-user]
+  [conn log channel id {:keys [session-intro position]} session-user]
   (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
         session    (assoc (select-keys session-intro mutable-presence-fields)
@@ -52,12 +81,7 @@
     (locking web.datascript/single-writer-guard
       (clients/add-client! channel session)
       (clients/send! channel (common-events/build-presence-session-id-event session-id))
-      (let [datoms (map ; Convert Datoms to just vectors.
-                    (comp vec seq)
-                    (d/datoms @conn :eavt))]
-        (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
-        (clients/send! channel
-                       (common-events/build-db-dump-event datoms))))
+      (send-graph! conn log channel position))
     (clients/send! channel
                    (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
     (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
@@ -83,9 +107,9 @@
   shared) before its :presence/hello is accepted. There is no
   shared-password or anonymous fallback; a client with no resolvable,
   active account is rejected outright."
-  [conn secure-store channel http-session {:event/keys [id args]}]
+  [conn log secure-store channel http-session {:event/keys [id args]}]
   (if-let [session-user (auth/active-session-user secure-store http-session)]
-    (valid-session conn channel id args session-user)
+    (valid-session conn log channel id args session-user)
     (unauthenticated channel id args)))
 
 
@@ -118,8 +142,8 @@
 
 
 (defn presence-handler
-  [conn secure-store channel http-session {:event/keys [type] :as event}]
+  [conn log secure-store channel http-session {:event/keys [type] :as event}]
   (condp = type
-    :presence/hello  (hello-handler conn secure-store channel http-session event)
+    :presence/hello  (hello-handler conn log secure-store channel http-session event)
     ;; presence/goodbye is called on client close.
     :presence/update (update-handler channel event)))

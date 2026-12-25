@@ -40,13 +40,22 @@
   (.close log))
 
 
+(defn- query-one
+  [log query]
+  (jdbc/execute-one! log query {:builder-fn result-set/as-unqualified-maps}))
+
+
+(defn id
+  "Which log this is. A copy that went through a file is another log."
+  [log]
+  (:id (query-one log ["SELECT id FROM log"])))
+
+
 (defn append!
   "Records event under id and returns its sequence number. Throws if id is
   already there."
   [log ^UUID id event]
-  (:seq (jdbc/execute-one! log
-                           ["INSERT INTO ops (id, data) VALUES (?, ?) RETURNING seq" (str id) (pr-str event)]
-                           {:builder-fn result-set/as-unqualified-maps})))
+  (:seq (query-one log ["INSERT INTO ops (id, data) VALUES (?, ?) RETURNING seq" (str id) (pr-str event)])))
 
 
 (defn append-all!
@@ -60,17 +69,13 @@
 (defn seq-of
   "Sequence number of the event with id, or nil."
   [log id]
-  (:seq (jdbc/execute-one! log
-                           ["SELECT seq FROM ops WHERE id = ?" (str id)]
-                           {:builder-fn result-set/as-unqualified-maps})))
+  (:seq (query-one log ["SELECT seq FROM ops WHERE id = ?" (str id)])))
 
 
 (defn last-seq
   "Sequence number of the newest entry, or 0 when there is none."
   [log]
-  (:seq (jdbc/execute-one! log
-                           ["SELECT coalesce(max(seq), 0) AS seq FROM ops"]
-                           {:builder-fn result-set/as-unqualified-maps})))
+  (:seq (query-one log ["SELECT coalesce(max(seq), 0) AS seq FROM ops"])))
 
 
 (defn entries

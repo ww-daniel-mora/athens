@@ -40,7 +40,8 @@
   [:or
    [:map
     [:event/id uuid?]
-    [:event/status [:= :accepted]]]
+    [:event/status [:= :accepted]]
+    [:event/seq pos-int?]]
    [:map
     [:event/id uuid?]
     [:event/status [:= :rejected]]

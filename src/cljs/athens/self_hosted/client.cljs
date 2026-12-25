@@ -2,7 +2,6 @@
   "Self-Hosted Mode connector."
   (:require
     [athens.common-events              :as common-events]
-    [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common-events.schema       :as schema]
     [athens.common.logging             :as log]
     [athens.subs                       :as subs]
@@ -14,65 +13,104 @@
 (defonce ^:private ws-connection (atom nil))
 
 
+;; Edits are not queued here. They stay in the memory stage (events.remote)
+;; until the server has answered for them, and every connection starts with
+;; sending those again: an edit that got through before is only answered.
+(defonce ^:private accepting-edits? (atom false))
+
+
+(def ^:private no-timers {:attempts 0 :reconnect nil :answer nil})
+
+
+(defonce ^:private timers (atom no-timers))
+
+
+(def ^:private answer-timeout-ms 10000)
+(def ^:private max-reconnect-delay-ms 30000)
+
+
 (declare open-handler)
 (declare message-handler)
 (declare close-handler)
-(declare forwarded-events)
 
 
 (defn- connect-to-self-hosted!
   [url]
   (log/info "WSClient Connecting to:" (pr-str url))
-  (when url
-    (doto (js/WebSocket. url)
-      (.addEventListener "open" open-handler)
-      (.addEventListener "message" message-handler)
-      (.addEventListener "close" close-handler))))
+  (reset! ws-connection
+          (doto (js/WebSocket. url)
+            (.addEventListener "open" open-handler)
+            (.addEventListener "message" message-handler)
+            (.addEventListener "close" close-handler))))
 
 
-(def ^:private send-queue (atom []))
+(defn- remove-listeners!
+  [connection]
+  (doto connection
+    (.removeEventListener "close" close-handler)
+    (.removeEventListener "message" message-handler)
+    (.removeEventListener "open" open-handler)))
 
 
-(def ^:private reconnect-timer (atom nil))
-(def ^:private MAX_RECONNECT_TRY 2)
-(def ^:private reconnect-counter (atom -1))
+(defn- clear-timer!
+  [k]
+  (js/clearTimeout (k @timers))
+  (swap! timers assoc k nil))
 
 
-(defn- reconnecting?
-  "Checks if WebSocket is awaiting reconnection."
+(defn- reconnect-now!
+  [url]
+  (clear-timer! :reconnect)
+  (connect-to-self-hosted! url))
+
+
+(defn- reconnect-later!
+  "Tries again after a second, and then twice as long after every failure. Never
+  gives up: a phone can be without a network for hours."
+  [url]
+  (let [{:keys [attempts]} @timers
+        delay-ms           (min max-reconnect-delay-ms (* 1000 (js/Math.pow 2 attempts)))]
+    (log/info "WSClient scheduling reconnect in" delay-ms "ms to" (pr-str url))
+    (clear-timer! :reconnect)
+    (swap! timers assoc
+           :attempts  (inc attempts)
+           :reconnect (js/setTimeout #(reconnect-now! url) delay-ms))))
+
+
+(defn- abandon!
+  "Stops using connection, and starts over with another."
+  [connection]
+  (clear-timer! :answer)
+  (reset! accepting-edits? false)
+  (remove-listeners! connection)
+  (.close connection)
+  (rf/dispatch [:remote/connection-lost])
+  (reconnect-later! (.-url connection)))
+
+
+(defn- close-handler
+  [event]
+  (log/info "WSClient Disconnected unexpectedly")
+  (abandon! (.-target event)))
+
+
+(defn reconnect!
+  "Drops the connection for a new one, which brings the graph up to date."
   []
-  (some? @reconnect-timer))
+  (when-let [connection @ws-connection]
+    (abandon! connection)))
 
 
-(defn- delayed-reconnect!
-  ([url]
-   (delayed-reconnect! url 3000))
-  ([url delay-ms]
-   (swap! reconnect-counter inc)
-   (log/info "WSClient scheduling reconnect in" (pr-str delay-ms) "ms to" (pr-str url))
-   (if (< @reconnect-counter MAX_RECONNECT_TRY)
-     (let [timer-id (js/setTimeout (fn []
-                                     (reset! reconnect-timer nil)
-                                     (connect-to-self-hosted! url))
-                                   delay-ms)]
-       (reset! reconnect-timer timer-id))
-     (do
-       (log/warn "Reconnect max tries" (pr-str @reconnect-counter) "reached.")
-       ;; Route through the one auth guard (athens.events.auth) rather
-       ;; than assuming this is a real connectivity problem - repeated
-       ;; reconnect failures are exactly what an invalidated session (e.g.
-       ;; after a server restart - sessions are in-memory) looks like from
-       ;; here, same root cause as the explicit-rejection path above, just
-       ;; discovered by giving up instead of being told directly.
-       (rf/dispatch [:auth/verify-session-or-redirect [:remote/connection-failed]])))))
-
-
-(defn- close-reconnect-timer!
-  []
-  (when-let [timer-id @reconnect-timer]
-    (js/clearTimeout timer-id)
-    (reset! reconnect-timer nil)
-    (reset! reconnect-counter -1)))
+(defn- expect-answer!
+  "The server answers everything it is sent. If nothing comes at all, the network
+  went away without telling the browser."
+  [connection]
+  (when-not (:answer @timers)
+    (swap! timers assoc :answer
+           (js/setTimeout (fn []
+                            (log/warn "WSClient got no answer, reconnecting")
+                            (abandon! connection))
+                          answer-timeout-ms))))
 
 
 (defn open?
@@ -100,61 +138,68 @@
 
 
 (defn send!
-  "Sends data over open WebSocket.
-  1st argument `connection` is optional, default is `ws-connection`.
-  `data` is expected to be JSON serializable structure."
+  "Sends an event to the server. Returns {:result :sent}, {:result :not-connected}
+  or, when it can never be sent, {:result :rejected}."
+  [data]
+  (let [connection @ws-connection
+        serialized (delay (common-events/serialize data))
+        rejected   (fn [problem]
+                     (log/warn "Not sending invalid event-id:" (pr-str (:event/id data))
+                               ", type:" (pr-str (:event/type data)) (pr-str problem))
+                     {:result :rejected
+                      :reason :invalid-event-schema})]
+    (cond
+      (not (schema/valid-event? data))
+      (rejected (schema/explain-event data))
 
-  ([data]
-   (send! @ws-connection data))
+      (common-events/validate-serialized-event @serialized)
+      (rejected (common-events/validate-serialized-event @serialized))
 
-  ([connection data]
-   (if (schema/valid-event? data)
-     (if (open? connection)
-       (do
-         (log/debug "event-id:" (pr-str (:event/id data))
-                    ", type:" (pr-str (:event/type data))
-                    "WSClient sending to server")
-         (let [serialized-event (common-events/serialize data)
-               errors           (common-events/validate-serialized-event serialized-event)]
-           (if errors
-             (do (log/warn "Tried sending invalid serialized event:" (pr-str errors))
-                 {:result :rejected
-                  :reason :invalid-event-schema})
-             (do (.send connection serialized-event)
-                 {:result :sent}))))
-       (do
-         (log/warn "event-id:" (pr-str (:event/id data))
-                   ", type:" (pr-str (:event/type data))
-                   "Can't send: WSClient not open")
-         (if (reconnecting?)
-           (do
-             (log/info "event-id:" (pr-str (:event/id data))
-                       ", type:" (pr-str (:event/type data))
-                       "WSClient already reconnecting, queued.")
-             (swap! send-queue (fnil conj []) data)
-             {:result :queued
-              :reason :client-already-reconnecting})
-           (do
-             (log/warn "event-id:" (pr-str (:event/id data))
-                       ", type:" (pr-str (:event/type data))
-                       "WSClient closed & not reconnecting. Reconnecting & queued.")
-             (delayed-reconnect! (.-url connection) 0)
-             (swap! send-queue (fnil conj []) data)
-             {:result :queued
-              :reason :client-started-reconnecting}))))
-     (let [explanation (schema/explain-event data)]
-       (log/warn "event-id:" (pr-str (:event/id data))
-                 ", type:" (pr-str (:event/type data))
-                 "Client tried to send invalid event. Explanation: " (pr-str explanation))
-       {:result :rejected
-        :reason :invalid-event-schema}))))
+      (not (open? connection))
+      {:result :not-connected}
+
+      :else
+      (do
+        (log/debug "event-id:" (pr-str (:event/id data)) ", type:" (pr-str (:event/type data)) "WSClient sending to server")
+        (.send connection @serialized)
+        (expect-answer! connection)
+        {:result :sent}))))
+
+
+(defn send-edit!
+  "Like send!, but only once the server has every edit that was made before."
+  [event]
+  (if @accepting-edits?
+    (send! event)
+    {:result :not-connected}))
+
+
+(defn accept-edits!
+  "Sends the edits the server has not answered for, oldest first. From then on
+  edits are sent as they are made."
+  [events]
+  (log/info "WSClient sending" (count events) "unanswered edits")
+  (reset! accepting-edits? true)
+  (run! send! events))
+
+
+(defn- check-connection!
+  "Called when the network or the user comes back, which is when a connection is
+  likely to be dead or a reconnect worth trying at once."
+  []
+  (when-let [connection (when (= "visible" (.-visibilityState js/document))
+                          @ws-connection)]
+    (cond
+      (:reconnect @timers) (reconnect-now! (.-url connection))
+      @accepting-edits?    (send! (common-events/build-presence-update-event
+                                    (get-in @rf-db/app-db [:presence :session-id]) {})))))
 
 
 (def ^:private await-open-event-id (atom nil))
 
 
 (defn- open-handler
-  [event]
+  [_event]
   (log/info "WSClient Connected")
   ;; A plain, one-off deref, not rf/subscribe - this is a WebSocket "open"
   ;; event listener, never a Reagent render pass, so there's no reaction
@@ -162,55 +207,37 @@
   ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (let [app-db                 @rf-db/app-db
-        connection             (.-target event)
-        username               (subs/username-value app-db)
-        color                  (subs/color-value app-db)
-        session-intro          {:username username
-                                :color    color}
+        session-intro          {:username (subs/username-value app-db)
+                                :color    (subs/color-value app-db)}
         {event-id :event/id
-         :as      hello-event} (common-events/build-presence-hello-event session-intro)]
-    (reset! ws-connection connection)
-    (reset! reconnect-timer nil)
-    (reset! reconnect-counter -1)
+         :as      hello-event} (common-events/build-presence-hello-event session-intro (:remote/position app-db))]
     (reset! await-open-event-id event-id)
-    (send! connection hello-event)))
-
-
-(declare remove-listeners!)
+    (send! hello-event)))
 
 
 (defn- finished-open-handler
   [{:event/keys [status] :as event}]
+  (reset! await-open-event-id nil)
   (if (= :accepted status)
     (do
       (log/info "Successfully connected to Lan-Party.")
-      (reset! await-open-event-id nil)
-      (when (seq @send-queue)
-        (log/info "WSClient sending queued packets #" (pr-str (count @send-queue)))
-        (doseq [data @send-queue]
-          (send! @ws-connection data))
-        (log/info "WSClient sent queued packets.")
-        (reset! send-queue [])))
+      (swap! timers assoc :attempts 0)
+      (rf/dispatch [:remote/connected]))
 
     (do
       (log/warn "Server rejected the connection handshake:" (pr-str event))
 
+      (clear-timer! :answer)
       (remove-listeners! @ws-connection)
-      (close-reconnect-timer!)
       (.close @ws-connection)
       (reset! ws-connection nil)
 
       ;; This is a session problem, not a generic connectivity one - the
       ;; server is reachable (it answered and rejected), just no
-      ;; resolvable account on the session right now (e.g. it just
-      ;; restarted - sessions are in-memory, see web.clj). Redirect
+      ;; resolvable account on the session right now. Redirect
       ;; cleanly to the login page the same way a failed HTTP session
       ;; check already does, instead of alerting - "kicked to the login
-      ;; page like every other app", not a dialog to dismiss. A genuine
-      ;; network-level failure (server unreachable at all) is a different,
-      ;; real case that still goes through :remote/connection-failed's own
-      ;; alert - this path only fires once the server has actually
-      ;; responded and rejected.
+      ;; page like every other app", not a dialog to dismiss.
       (rf/dispatch [:auth/session-invalid]))))
 
 
@@ -218,31 +245,17 @@
   [{:event/keys [id status] :as packet}]
   (log/debug "event-id:" (pr-str id)
              "WSClient: response status:" (pr-str status))
-  ;; is it hello confirmation?
-  (if (= @await-open-event-id id)
-    (finished-open-handler packet)
-    ;; is valid response?
-    (if (schema/valid-event-response? packet)
-      (do
-        (log/debug "event-id:" (pr-str id)
-                   "Received valid response.")
-        (condp = status
-          :accepted
-          (let [{:accepted/keys [tx-id]} packet]
-            (log/debug "event-id:" (pr-str id) "accepted in tx" tx-id))
-          :rejected
-          (let [{:reject/keys [reason]} packet]
-            (log/warn "event-id:" (pr-str id)
-                      "rejected, reason:" (pr-str reason))
-            (rf/dispatch [:remote/reject-forwarded-event packet]))))
-      (let [explanation (schema/explain-event-response packet)]
-        (log/warn "Received invalid response:" (pr-str explanation))))))
+  (cond
+    (= @await-open-event-id id) (finished-open-handler packet)
+    (= :rejected status)        (rf/dispatch [:remote/reject-forwarded-event packet])
+    ;; Only logged events have a number, presence updates do not.
+    (:event/seq packet)         (rf/dispatch [:remote/event-accepted packet])))
 
 
 (defn- db-dump-handler
-  [{:keys [datoms]}]
+  [args]
   (log/debug "Received DB Dump")
-  (rf/dispatch [:db-dump-handler datoms]))
+  (rf/dispatch [:remote/graph-received args]))
 
 
 (defn- presence-session-id-handler
@@ -319,6 +332,7 @@
 
 (defn- message-handler
   [event]
+  (clear-timer! :answer)
   (let [serialized-event (.-data event)
         data             (common-events/deserialize serialized-event)
         errors           (when-not (common-events/ignore-serialized-event-validation? data)
@@ -329,26 +343,6 @@
       :else                               (server-event-handler data))))
 
 
-(defn- remove-listeners!
-  [connection]
-  (doto connection
-    (.removeEventListener "close" close-handler)
-    (.removeEventListener "message" message-handler)
-    (.removeEventListener "open" open-handler)))
-
-
-(defn- close-handler
-  [event]
-  (log/info "WSClient Disconnected unexpectedly, reconnecting:" (pr-str event))
-  (let [connection (.-target event)
-        url        (.-url connection)]
-    (rf/dispatch [:loading/set])
-    (rf/dispatch [:presence/clear])
-    (rf/dispatch [:conn-status :reconnecting])
-    (remove-listeners! connection)
-    (delayed-reconnect! url)))
-
-
 (defrecord WSClient
   [url]
 
@@ -357,17 +351,21 @@
   (start
     [component]
     (log/info "WSClient starting with url:" url)
-    (let [connection (connect-to-self-hosted! url)]
-      (log/debug "WSClient connection started...")
-      (reset! ws-connection connection)
-      component))
+    (.addEventListener js/window "online" check-connection!)
+    (.addEventListener js/document "visibilitychange" check-connection!)
+    (connect-to-self-hosted! url)
+    component)
 
 
   (stop
     [component]
     (log/info "WSClient stopping for url:" url)
+    (.removeEventListener js/window "online" check-connection!)
+    (.removeEventListener js/document "visibilitychange" check-connection!)
     (when-let [connection @ws-connection]
-      (close-reconnect-timer!)
+      (run! clear-timer! [:reconnect :answer])
+      (reset! timers no-timers)
+      (reset! accepting-edits? false)
       (remove-listeners! connection)
       (.close connection)
       (log/info "WSClient closed connection")
@@ -379,38 +377,3 @@
 (defn new-ws-client
   [url]
   (map->WSClient {:url url}))
-
-
-;; REPL Testing
-(comment
-
-  (def ws-url "ws://localhost:3010/ws")
-
-  ;; define a client
-  (def client (new-ws-client ws-url))
-
-  ;; start a client
-  (component/start client)
-
-  ;; check if open?
-  (open?)
-
-  ;; try to send an invalid message
-  (send! {:some :message})
-  ;; => {:result :rejected, :reason :invalid-event-schema}
-
-  ;; send a `:presence/hello` event
-  (send! {:event/id      "test-id"
-          :event/type    :presence/hello
-          :event/args    {:username "Bob's your uncle"}})
-  ;; => {:result :sent}
-
-  ;; test atomic op
-  (send! {:event/id (random-uuid)
-          :event/type :op/atomic
-          :event/args #:op{:type :block/new,
-                           :atomic? true,
-                           :args {:parent-uid "test1", :block-uid "test2", :block-order 2}}})
-
-  (send! (common-events/build-atomic-event
-          (atomic-graph-ops/make-page-new-op "test title"))))

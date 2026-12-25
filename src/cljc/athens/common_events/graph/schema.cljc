@@ -181,6 +181,7 @@
 
 (def asset-id [:asset/hash string?])
 
+
 (def op-asset-create
   [:map
    [:op/args

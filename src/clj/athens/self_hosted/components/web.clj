@@ -76,7 +76,7 @@
     :else
     (if-let [result (cond
                       (contains? presence/supported-event-types type)
-                      (presence/presence-handler (:conn datascript) secure-store channel http-session data)
+                      (presence/presence-handler (:conn datascript) (:connection op-log) secure-store channel http-session data)
 
                       (= :op/atomic type)
                       (datascript/atomic-op-handler datascript op-log config secure-store channel http-session data)

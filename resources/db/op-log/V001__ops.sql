@@ -6,6 +6,14 @@ CREATE TABLE ops (
   data TEXT    NOT NULL
 ) STRICT;
 
+-- Which log this is. Sequence numbers only mean something within one log, so a
+-- client that knows another log starts over.
+CREATE TABLE log (
+  id TEXT NOT NULL
+) STRICT;
+
+INSERT INTO log (id) VALUES (lower(hex(randomblob(16))));
+
 CREATE TRIGGER ops_are_never_changed BEFORE UPDATE ON ops
 BEGIN
   SELECT RAISE(ABORT, 'the op log is append-only');

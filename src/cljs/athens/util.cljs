@@ -82,6 +82,11 @@
   (.create toaster opts))
 
 
+(defn dismiss-toast
+  [id]
+  (.dismiss toaster id))
+
+
 (defn copy-to-clipboard!
   "navigator.clipboard requires a secure context (HTTPS or localhost) - it's
   entirely undefined otherwise, not just permission-denied. Athens is commonly
@@ -454,5 +459,4 @@
 (defonce narrow-viewport-listener
   (when narrow-viewport-mql
     (.addEventListener narrow-viewport-mql "change"
-      (fn [e] (rf/dispatch [:viewport/set-narrow! (.-matches e)])))))
-
+                       (fn [e] (rf/dispatch [:viewport/set-narrow! (.-matches e)])))))
