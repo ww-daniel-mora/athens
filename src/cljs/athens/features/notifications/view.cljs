@@ -70,17 +70,17 @@
   ;; inbox than the one notifications actually land in.
   (let [current-user (rf/subscribe [:auth/current-user])]
     (fn []
-      (let [user-page-title    (str "@" (:user/display-name @current-user))
-            notification-list  (filterv inbox/in-inbox? (inbox/records @db/dsdb user-page-title))
-            navigate-user-page #(router/navigate-page user-page-title)
-            grouped            (group-by :parent-uid notification-list)
-            ;; Unread, not the whole inbox - a badge that never clears
-            ;; after you've actually read everything isn't telling you
-            ;; anything anymore. Rows for read-but-unarchived items still
-            ;; render below; only the count on the bell is unread-only.
-            num-notifications  (count (filter inbox/unread? notification-list))]
+      (when (inbox/enabled?)
+        (let [user-page-title    (str "@" (:user/display-name @current-user))
+              notification-list  (filterv inbox/in-inbox? (inbox/records @db/dsdb user-page-title))
+              navigate-user-page #(router/navigate-page user-page-title)
+              grouped            (group-by :parent-uid notification-list)
+              ;; Unread, not the whole inbox - a badge that never clears
+              ;; after you've actually read everything isn't telling you
+              ;; anything anymore. Rows for read-but-unarchived items still
+              ;; render below; only the count on the bell is unread-only.
+              num-notifications  (count (filter inbox/unread? notification-list))]
 
-        (when (inbox/enabled?)
           [:> PopoverRoot {:closeOnInteractOutside false
                            :size "lg"}
            [:> Box {:position "relative"}
