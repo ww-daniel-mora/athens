@@ -29,14 +29,14 @@
 
 
 (defn notification-ops
-  "The graph ops that tell each of `recipients` (\"[[@Name]]\") about one thing
-  that happened, for the caller to apply; empty when there is nobody to tell.
-  Nobody is told about their own action or twice about the same :trigger-uid
-  until they archive the notification, and nothing is made while the instance
-  has notifications off.
+  "The graph ops that tell each of `recipients` (\"[[@Name]]\") what the
+  signed-in person did, for the caller to apply; empty when there is nobody to
+  tell. Nobody is told about their own action, or a second time with the same
+  :type and :trigger-uid until they archive the first. Nothing is made while
+  the instance has notifications off or nobody is signed in.
 
-  Takes {:db :app-db :type :actor :recipients :trigger-uid :parent-uid :body},
-  :type being :mention, :comment or :assigned."
+  Takes {:db :app-db :type :recipients :trigger-uid :parent-uid :body}, :type
+  being :mention, :comment or :assigned."
   [happening]
   (inbox/notification-ops happening))
 
@@ -46,9 +46,7 @@
   too; empty when there are none or nobody is signed in. Inside a view, the
   view follows the answer."
   []
-  (if-let [display-name (events.auth/current-user-display-name @rf-db/app-db)]
-    (inbox/records @db/dsdb (str "@" display-name))
-    []))
+  (inbox/mine @db/dsdb (events.auth/current-user-display-name @rf-db/app-db)))
 
 
 (defn preferences
@@ -66,7 +64,8 @@
 
 
 (defn internal-property?
-  "Whether a property of this name holds notification data, which is never
-  shown as page content."
+  "Whether this is the name of the property a person's notifications are kept
+  under, \"athens/inbox\", which is never shown as page content. No other name
+  is, not even a property of a single notification."
   [property-name]
   (= inbox/INBOX-PROP property-name))

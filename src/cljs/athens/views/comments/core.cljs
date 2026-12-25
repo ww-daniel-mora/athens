@@ -511,17 +511,8 @@
 ;; Notifications
 
 (defn get-subscribers-for-notifying
-  [db thread-uid author]
-  (->> (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))
-       (filter #(not= (:block/string %) (str "[[@" author "]]")))
-       (map #(:block/string %))))
-
-
-;; Notification construction itself now lives in
-;; athens.features.notifications.core/notification-ops - the single
-;; chokepoint where the feature flag, self-suppression, and
-;; de-duplication are enforced. What belongs here is only the
-;; comments-specific question of *who* should hear about a comment.
+  [db thread-uid]
+  (map :block/string (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))))
 
 
 (defn athens-users
@@ -578,12 +569,9 @@
   pre-transaction snapshot, so neither could see the other's pending
   write: a block author who was also a subscriber got two notifications
   for a single comment. Collecting every recipient into one set and
-  making one call removes that by construction.
-
-  The comment's own author is not filtered out here - never-notify-
-  yourself is enforced once, centrally, in notification-ops."
+  making one call removes that by construction."
   [db app-db thread-uid author comment-string block-author thread-exists?]
-  (cond-> (set (concat (get-subscribers-for-notifying db thread-uid author)
+  (cond-> (set (concat (get-subscribers-for-notifying db thread-uid)
                        (get-all-mentions app-db comment-string author)))
     (and (not thread-exists?)
          (not= author block-author))
@@ -654,7 +642,6 @@
                                                        {:db          @db/dsdb
                                                         :app-db      app-db
                                                         :type        :comment
-                                                        :actor       author
                                                         :recipients  (comment-notification-recipients @db/dsdb app-db thread-uid author
                                                                                                       comment-string block-author thread-exists?)
                                                         :trigger-uid comment-uid

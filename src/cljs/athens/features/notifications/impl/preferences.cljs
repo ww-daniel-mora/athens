@@ -8,7 +8,8 @@
   opt-in and asked for only when the person switches it on."
   (:require
     [athens.features.notifications.impl.registry :as registry]
-    [athens.subs :as subs]
+    ;; registers the :settings sub
+    [athens.subs]
     [re-frame.core :as rf]))
 
 
@@ -29,14 +30,10 @@
     [:notifications :types (registry/pref-key id)]))
 
 
-(defn type-on?
-  [app-db type-key]
-  (get-in (subs/settings-value app-db) (path type-key) true))
-
-
-(defn channel-on?
-  [app-db id]
-  (get-in (subs/settings-value app-db) (path id) (:default (channel id))))
+(defn on?
+  "Whether the switch with this id is on, given the saved settings."
+  [settings id]
+  (get-in settings (path id) (:default (channel id) true)))
 
 
 (defn os-permission
@@ -56,11 +53,11 @@
                           :when (registry/stored? type-key)]
                       {:id    type-key
                        :label label
-                       :on?   (get-in settings (path type-key) true)}))
-     :channels (vec (for [{:keys [id label default]} channels]
+                       :on?   (on? settings type-key)}))
+     :channels (vec (for [{:keys [id label]} channels]
                       {:id       id
                        :label    label
-                       :on?      (get-in settings (path id) default)
+                       :on?      (on? settings id)
                        :blocked? (and (= :os id) (= "denied" (os-permission)))}))}))
 
 

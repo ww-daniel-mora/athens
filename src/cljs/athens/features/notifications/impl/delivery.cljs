@@ -2,14 +2,14 @@
   "Real-time delivery of new notifications: a toast, a document-title badge
   while the tab is hidden, and an opt-in browser notification. It changes
   nothing about what a notification is; it reacts to the same reactive list the
-  popover reads (inbox/records).
+  popover reads (inbox/mine).
 
   Arrival is detected by diffing a seen-set of notification uids kept in
   a plain atom against the current reactive list, not by parsing
   incoming op trees - a local optimistic write and a remote forwarded
   one both just show up in the same reactive query, so this treats them
-  identically with no protocol coupling to keep in sync. init! seeds the
-  set once at boot, so loading the app with an already-populated inbox
+  identically with no protocol coupling to keep in sync. The watcher's first
+  run seeds the set, so loading the app with an already-populated inbox
   never fires a backlog of toasts for things that happened before this
   session existed.
 
@@ -23,6 +23,7 @@
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
     [athens.router                      :as router]
+    [athens.subs                        :as subs]
     [athens.util                        :as util]
     [clojure.set                        :as set]
     [clojure.string                     :as string]
@@ -47,7 +48,7 @@
 (defn- my-current-notifications
   []
   (when-let [username (current-username)]
-    (inbox/records @db/dsdb (str "@" username))))
+    (inbox/mine @db/dsdb username)))
 
 
 (defn- viewing?
@@ -96,14 +97,14 @@
 
 (defn- deliver!
   [arrived]
-  (let [app-db @rf-db/app-db
+  (let [settings (subs/settings-value @rf-db/app-db)
         loud   (->> arrived
                     (remove #(viewing? (:parent-uid %)))
-                    (filterv #(preferences/type-on? app-db (:type %))))]
+                    (filterv #(preferences/on? settings (:type %))))]
     (when (seq loud)
-      (when (preferences/channel-on? app-db :toast)
+      (when (preferences/on? settings :toast)
         (coalesced-toast! loud))
-      (when (and (preferences/channel-on? app-db :os)
+      (when (and (preferences/on? settings :os)
                  (= "granted" (preferences/os-permission))
                  (exists? js/document)
                  js/document.hidden)

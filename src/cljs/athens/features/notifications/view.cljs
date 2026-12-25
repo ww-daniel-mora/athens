@@ -71,8 +71,9 @@
   (let [current-user (rf/subscribe [:auth/current-user])]
     (fn []
       (when (inbox/enabled?)
-        (let [user-page-title    (str "@" (:user/display-name @current-user))
-              notification-list  (filterv inbox/in-inbox? (inbox/records @db/dsdb user-page-title))
+        (let [display-name       (:user/display-name @current-user)
+              user-page-title    (inbox/page-title display-name)
+              notification-list  (filterv inbox/in-inbox? (inbox/mine @db/dsdb display-name))
               navigate-user-page #(router/navigate-page user-page-title)
               grouped            (group-by :parent-uid notification-list)
               ;; Unread, not the whole inbox - a badge that never clears

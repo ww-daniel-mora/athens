@@ -88,6 +88,12 @@
   (str "[[@" display-name "]]"))
 
 
+(defn page-title
+  "The page that holds this person's inbox."
+  [display-name]
+  (str "@" display-name))
+
+
 (defn- plain-name
   "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
   [s]
@@ -251,7 +257,7 @@
   invariants are enforced here, and here only:
 
   1. The :notifications instance flag gates *creation*, not just the bell.
-  2. Nobody is notified about their own action. The actor is read from the
+  2. Nobody is notified about their own action. The actor is the
      authenticated account, because recipients come from the account
      directory and the comparison has to be like-for-like (see
      events.auth/current-user-display-name).
@@ -259,17 +265,17 @@
      event gets no second one: the debounced autosave re-fires
      :check-for-mentions on every idle pause.
   4. Content comes from the registry, so a type can't be half-added."
-  [{:keys [db app-db type actor recipients trigger-uid parent-uid body]}]
-  (let [actor       (or (events.auth/current-user-display-name app-db) actor)
-        actor-plain (plain-name actor)]
-    (when (and (enabled-value? app-db)
+  [{:keys [db app-db type recipients trigger-uid parent-uid body]}]
+  (let [actor (events.auth/current-user-display-name app-db)]
+    (when (and (some? actor)
+               (enabled-value? app-db)
                (registry/stored? type)
                (some? trigger-uid))
       (let [dedupe-key (registry/dedupe-key type trigger-uid)]
         (into []
               (comp
                 (distinct)
-                (remove #(= actor-plain (plain-name %)))
+                (remove #(= actor (plain-name %)))
                 (keep (fn [recipient]
                         (let [{:keys [inbox-uid userpage-inbox-op]} (get-userpage-data db recipient)]
                           (when (and inbox-uid
@@ -280,7 +286,7 @@
                                       [(new-notification-op {:db          db
                                                              :inbox-uid   inbox-uid
                                                              :type        type
-                                                             :actor       actor-plain
+                                                             :actor       actor
                                                              :body        body
                                                              :trigger-uid trigger-uid
                                                              :parent-uid  parent-uid
@@ -326,10 +332,9 @@
 ;; Reading (reactive)
 
 
-(defn records
+(defn- records
   "Every notification in `at-username`'s inbox, newest first, unfiltered, as
-  typed records; reactive. The popover, delivery and core all read through
-  this, so there is one definition of what is in an inbox."
+  typed records; reactive."
   [db at-username]
   ;; The inbox-uid lookup itself must be reactive, not just the final
   ;; children pull - get-inbox-uid-for-user is a plain (non-reactive)
@@ -362,6 +367,16 @@
          (map :block/uid)
          (map #(reactive/get-reactive-block-document [:block/uid %]))
          (mapv #(notification->record db %)))))
+
+
+(defn mine
+  "The records of the person called `display-name`; empty when that is nil,
+  as when nobody is signed in. The popover, delivery and core all read through
+  this."
+  [db display-name]
+  (if display-name
+    (records db (page-title display-name))
+    []))
 
 
 (defn unread?

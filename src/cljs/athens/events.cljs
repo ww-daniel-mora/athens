@@ -789,9 +789,7 @@
     ;; The real authenticated display name, not subs/username-value's
     ;; legacy per-browser one (see events.auth/current-user-display-
     ;; name's own docstring) - get-all-mentions uses this to exclude a
-    ;; self-mention from the recipient list before it even reaches
-    ;; notification-ops' own (redundant, defense-in-depth) actor
-    ;; check; the legacy name would never match a real "[[@Name]]"
+    ;; self-mention from the recipient list; the legacy name would never match a real "[[@Name]]"
     ;; mention, silently turning this exclusion into a no-op.
     (let [username (events.auth/current-user-display-name app-db)
           mentions (comments/get-all-mentions app-db string username)
@@ -799,7 +797,6 @@
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :mention
-                      :actor       username
                       :recipients  mentions
                       ;; The mention lives in this block, and this block
                       ;; is also where you land - so trigger and parent
@@ -824,13 +821,11 @@
   ;; did I hand to others?" is a query, not a notification. The body is
   ;; the block's own text.
   (fn [{app-db :db} [_ uid assignee]]
-    (let [username (events.auth/current-user-display-name app-db)
-          title    (common-db/get-block-string @db/dsdb uid)
+    (let [title    (common-db/get-block-string @db/dsdb uid)
           ops      (notifications/notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :assigned
-                      :actor       username
                       :recipients  (when assignee [assignee])
                       :trigger-uid uid
                       :parent-uid  uid
