@@ -2,7 +2,9 @@ import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, indentLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
-test.skip(({ hasTouch }) => hasTouch, 'native drag and drop needs a mouse');
+// The touch projects run this with the mouse too, which covers the drag source
+// and drop targets in the touch layout but not the long press that starts a drag
+// by finger: emulated touch starts no native drag, so that is a device check.
 
 const row = (page: Page, text: string) =>
     page.locator('.block-container').filter({ has: exactBlock(page, text) }).last();
