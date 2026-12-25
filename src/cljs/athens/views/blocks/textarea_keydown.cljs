@@ -4,6 +4,7 @@
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
+    [athens.editing :as editing]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.lib.dates.core   :as dates]
@@ -24,7 +25,6 @@
     [goog.dom :refer [getElement]]
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
     [goog.events.KeyCodes :refer [isCharacterKey]]
-    [goog.functions :refer [throttle]]
     [re-frame.core :as rf]
     [re-frame.db :as rf-db]
     [reagent.core :as r])
@@ -651,12 +651,12 @@
       (if (fn? tab-handler)
         (tab-handler uid embed-id d-key-down)
         (if shift
-          (rf/dispatch [:unindent {:uid              (or navigation-uid uid)
-                                   :editing-uid      uid
-                                   :d-key-down       d-key-down
-                                   :context-root-uid current-root-uid
-                                   :embed-id         embed-id
-                                   :local-string     local-string}])
+          (editing/unindent! {:uid              (or navigation-uid uid)
+                              :editing-uid      uid
+                              :textarea         (:target d-key-down)
+                              :context-root-uid current-root-uid
+                              :embed-id         embed-id
+                              :string           local-string})
           (rf/dispatch [:indent {:uid          (or navigation-uid uid)
                                  :editing-uid  uid
                                  :d-key-down   d-key-down
@@ -672,10 +672,6 @@
     (if (inline-search.subs/type-value db uid)
       (rf/dispatch-sync [::inline-search.events/close! uid])
       (rf/dispatch [:editing/uid nil]))))
-
-
-(def throttled-dispatch-sync
-  (throttle #(rf/dispatch-sync %) 50))
 
 
 (defn handle-enter
@@ -724,10 +720,9 @@
                                   (set-selection (.. e -target) 0 (count current-prefix))
                                   (replace-selection-with new-prefix)
                                   (set-cursor-position (.. e -target) new-cursor-position))
-      ;; default: may mutate blocks, important action, no delay on 1st event, then throttled
       :else                     (if (fn? enter-handler)
                                   (enter-handler uid d-key-down)
-                                  (throttled-dispatch-sync [:enter uid d-key-down navigation-uid])))))
+                                  (editing/enter! uid d-key-down navigation-uid)))))
 
 
 ;; Pair Chars: auto-balance for backspace and writing chars
@@ -987,7 +982,7 @@
                                                ;; it changes editor ownership.
                                                (.. e preventDefault)
                                                (backspace-handler uid value))
-                                             (rf/dispatch [:backspace uid value]))
+                                             (editing/backspace! uid value))
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
                       (.. e preventDefault)
@@ -1041,7 +1036,7 @@
 
 (defn handle-delete
   "Delete has the same behavior as pressing backspace on the next block."
-  [e uid {:keys [read-value read-old-value delete-handler]}]
+  [e uid {:keys [read-value delete-handler]}]
   (let [{:keys [start end value] :as d-key-down} (destruct-key-down e)]
     (if (fn? delete-handler)
       (delete-handler uid d-key-down)
@@ -1052,12 +1047,10 @@
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
           (let [next-block (db/get-block [:block/uid (-> next-block-uid db/uid-and-embed-id first)])]
-            (rf/dispatch [:backspace
-                          (cond-> next-block-uid
-                            embed-id (str "-embed-" embed-id))
-                          (:block/string next-block)
-                          (when-not (= @read-value @read-old-value)
-                            @read-value)])))))))
+            (editing/backspace! (cond-> next-block-uid
+                                  embed-id (str "-embed-" embed-id))
+                                (:block/string next-block)
+                                [uid @read-value])))))))
 
 
 (defn textarea-key-down

@@ -14,6 +14,7 @@
     ["/components/Block/Taskbox"     :refer [Taskbox]]
     ["/components/Madlibs/FieldSlot" :refer [FieldSlot]]
     ["@chakra-ui/react"              :refer [Badge Box Flex HStack Text]]
+    [athens.editing                 :as editing]
     [athens.madlibs.stepper         :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.reactive                :as reactive]
@@ -258,7 +259,7 @@
                       (rf/dispatch [:editing/uid nil]))
      :enter-handler (fn [uid d-key-down]
                       (rf/dispatch-sync [:typed.creation/end! block-uid])
-                      (rf/dispatch-sync [:enter uid d-key-down nil]))}))
+                      (editing/enter! uid d-key-down nil))}))
 
 
 (defn- backspace-handler

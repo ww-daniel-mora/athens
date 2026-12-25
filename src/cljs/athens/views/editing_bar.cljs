@@ -6,7 +6,7 @@
     [athens.autosize                     :as autosize]
     [athens.common-db                    :as common-db]
     [athens.db                           :as db]
-    [athens.events                       :as events]
+    [athens.editing                      :as editing]
     [athens.events.inline-search         :as inline-search.events]
     [athens.lib.undo.core                :as undo]
     [athens.madlibs.stepper]
@@ -32,9 +32,9 @@
             (.hasAttribute textarea "data-custom-tab"))
       {:can-indent false :can-outdent false}
       (let [parent (common-db/get-parent @db/dsdb eid)]
-        {:can-indent  (boolean (events/indent-target uid))
-         :can-outdent (not (or (events/embed-root? textarea (:block/uid parent) embed-id)
-                               (events/unindent-blocked? parent context-root-uid)))}))))
+        {:can-indent  (boolean (editing/indent-target uid))
+         :can-outdent (not (or (editing/embed-root? textarea (:block/uid parent) embed-id)
+                               (editing/unindent-blocked? parent context-root-uid)))}))))
 
 
 (defn- other-field?
