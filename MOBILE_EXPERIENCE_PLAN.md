@@ -275,6 +275,31 @@ Build the checks first so every later ticket is developed against them.
   grading. Three source comments and ADR 0028 still cite the retired
   roadmap; the link lands on its retirement note.
 
+#### M0-6. Repair the invariants spec (S) — from the 2026-12-25 code review
+
+- **P4 is blind to the page's own sideways scroll.** The spec compares only
+  `document.documentElement.scrollWidth` with `clientWidth`, but
+  `#main-layout` and `.main-content` set `overflowY: auto`, so wide
+  content scrolls inside them and the document never grows. The recorded
+  "P4: 0" in section 6 is therefore unproven. Check `#main-layout`,
+  `.main-content`, each inspected scope, and every descendant that is
+  scrollable sideways without being meant to be (a query table's own
+  scroller is allowed by D7 and must be named as such). Regenerating the
+  P4 baseline once is permitted here, because the old check could not
+  see these; every new entry is listed in the report and assigned to the
+  ticket that fixes it.
+- **Fixture detection is fragile.** `createFixtures` takes "the type page
+  shows `.type-schema`" as proof that every fixture exists, read with a
+  no-wait `isVisible()`. A run that dies halfway leaves a backend where
+  every later attempt skips creation and fails; a late render re-creates
+  fixtures on top of existing ones. Check the last fixture created, with
+  a waiting assertion, as `surfaces.spec.ts` does with its "Seed
+  complete" page.
+- **Exit criteria:** a throwaway wide element inside `.main-content`
+  makes P4 fail on all three projects (shown, then removed); killing the
+  fixture run halfway and rerunning recovers; the full mobile suite
+  passes.
+
 ### M1. Foundations
 
 #### M1-1. Viewport and safe areas (S)
