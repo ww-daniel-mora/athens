@@ -1,6 +1,6 @@
-# Code layout (proposal)
+# Code layout
 
-Status: proposed, 2026-12-25. Nothing has been moved yet.
+Status: approved 2026-12-25. `docs/BRICKS.md` has the plan and what is done.
 
 A new reader should find a behaviour from the folder names alone, and find it
 defined once. Today one feature is spread over several folders by file type,
@@ -11,8 +11,8 @@ and a few files own most of the application.
 1. **A folder is a feature.** Its events, subscriptions and views are in it, and
    its React components are in the folder of the same name under
    `src/js/components`.
-2. **Dependencies go one way:** `app` uses `features`, `features` use `common`.
-   A feature does not reach into another one.
+2. **Dependencies go one way:** `app` uses `features`, `features` use `lib`.
+   Two features never need each other both ways, and `lib` needs only `lib`.
 3. **A feature has one front door.** Other code requires `core.cljs` of a
    feature, never the files behind it.
 4. **An event's name says who owns it.** `:sidebar/close` is registered in
@@ -24,9 +24,7 @@ and a few files own most of the application.
 Rule 5 comes from this repository: `events.cljs` has 1,632 lines and
 `textarea_keydown.cljs` 1,128.
 
-A check enforces rules 2, 3 and 4, or they will not last. clj-kondo, which we
-already run, covers 2 and 3 with its own `:discouraged-namespace` setting per
-group of namespaces; the check for event names is extended for 4.
+`yarn lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
 
 ## Browser, `src/cljs/athens`
 
@@ -41,7 +39,7 @@ group of namespaces; the check for event names is extended for 4.
 | `features/notifications/` | inbox, delivery, toasts | `notifications`, `views/notifications` |
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
-| `common/` | what several features use: graph access, sync, parser, dates | `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, parser, graph access, sync | `dates`, `undo`, `parser`, `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
 
 ## Shared and server
 
@@ -50,18 +48,6 @@ group of namespaces; the check for event names is extended for 4.
 | `src/cljc/athens/graph/` | one home for reading and changing the graph: `common_db.cljc` and `common_events/` |
 | `src/clj/athens/self_hosted/` | stays; `op_log`, `secure_store` and `web` already say what they own |
 | `docs/adr/` | takes the records in `doc/adr` under their own numbers, so there is one folder |
-
-## Order
-
-1. Untangle the pairs that need each other (below). Moving them first would
-   only move the tangle.
-2. Move one feature per commit, with no change in behaviour in that commit:
-   `sidebar`, `notifications`, `comments`, `queries`, `types`, `account`,
-   `editor`, `outline`, `pages`, then `common` and `graph`.
-3. Turn the check on for each feature as it is moved.
-
-It starts after the open mobile tickets are merged, because each move would
-conflict with them.
 
 ## What this is based on
 

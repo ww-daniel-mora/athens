@@ -6,6 +6,7 @@
     ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button]]
     [athens.db :as db]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.notifications.registry :as registry]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
@@ -108,7 +109,7 @@
                            :onDoubleClick navigate-user-page
                            :onClick       (fn [e]
                                             (when (.. e -shiftKey)
-                                              (rf/dispatch [:right-sidebar/open-item [:node/title user-page-title]])))}
+                                              (right-sidebar/open-item! [:page user-page-title])))}
             [:> BellIcon]]]
           (when (> num-notifications 0)
             [:> Badge {:position "absolute"

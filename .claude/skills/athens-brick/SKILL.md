@@ -1,0 +1,102 @@
+---
+name: athens-brick
+description: Turn part of Athens into a brick, a small library with one front door, a hidden implementation and a contract test. Use when converting namespaces or adding a feature or library folder.
+---
+
+# Make a brick
+
+A brick is a folder in `features` (something a user sees or does) or `lib`
+(something code uses). Copy the shape of `src/cljs/athens/features/right_sidebar`
+and `test/athens/features/right_sidebar/core_test.cljs`. Read both first.
+
+| File | Holds |
+|---|---|
+| `core` | The front door: every public function, each with a docstring |
+| `impl/` or `impl` | Everything else. Nobody outside requires it. |
+| `view` | Only in a feature: what the page frame puts on screen |
+| `core_test`, in the same folder under `test` | The contract. Requires `core` and nothing else of the brick. |
+
+A `lib` brick needs no Athens code except other `lib` bricks.
+
+Do the steps in order. Each ends with something to paste in the report.
+
+## 1. Find the API that is really used
+
+Run `node scripts/brick-uses.mjs OLD.NAMESPACE ...`. Paste the lists. The
+functions used from outside are the only candidates for `core`. Read every
+caller in the list before going on.
+
+## 2. Write the promises, before any code
+
+For each function in `core`, one to three short sentences, from the caller's
+point of view. Say what it does, and what comes back when there is nothing to
+find. Do not say how.
+
+- If it takes more than three sentences, or an "and" joins two jobs, split it.
+- If two functions promise the same, keep one.
+- If every caller does the same thing with the result, the brick should do it.
+- Name it for what the caller wants. `-value`, `-2`, `helper`, `util` and
+  `handle` say nothing.
+- Data that crosses the door is described in the docstring of `core`, and is
+  not the shape it is stored in.
+
+Paste the list of promises.
+
+## 3. Write the contract test
+
+One `deftest` per subject, one `testing` per promise, worded so that they read
+as sentences together: `removing-an-item` / "closes the sidebar when it was the
+last". Expected values are written out, not computed with the code under test.
+Test the edges the promise names: nothing there, twice, the last one.
+
+Keep every existing test of this code. Move it to the contract if it uses only
+the front door, or to `impl_test` if it checks an inside detail worth keeping.
+Never delete one because it fails.
+
+## 4. Move the code
+
+Move with `git mv`, then change. Behaviour stays the same. Change every caller
+to `core`, and delete the old namespaces: no forwarding file is left behind.
+A re-frame event or subscription that only the brick uses is `::name` inside
+`impl`; callers use a function of `core`.
+
+An event name that outside code registers against, or that is saved or sent to
+the server, keeps its name. Say which.
+
+## 5. Prove it
+
+Run these and paste the last lines of each:
+
+1. `clj-kondo --lint src test` : 0 errors, and no more warnings than before
+2. `yarn lint:bricks` and `yarn lint:re-frame-names` : no findings
+3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
+   suite, with the command in your task.
+4. **Break it on purpose.** For each `deftest`, make one change in `impl` that
+   breaks its promise, run, and see that test fail. Several breaks may share a
+   run when they fail different tests. Then restore and run again. Paste a
+   table: change, test that failed. A promise that no break can fail is not
+   tested.
+
+## Stop and report instead of guessing when
+
+- a caller needs something you cannot say in a promise
+- keeping the behaviour would keep a bug. Report the bug, with the answers to
+  `athens-review/references/bug-design-questions.md`, and do not fix it here.
+- a file you must change is listed as busy in your task
+- a check can only pass by weakening it, adding an exception or skipping
+
+## Report
+
+The lists of step 1, the promises, the results and table of step 5, bugs found,
+anything not done or not verified. Say "not done" plainly; it is not a failure.
+
+## Learned from earlier bricks
+
+Read these. Each one was a real miss.
+
+| Miss | Do this |
+|---|---|
+| A public function was left out of the contract test, and nobody saw it until the check ran | Run `yarn lint:bricks` before reporting, not after |
+| All tests passed at the first run, which proves nothing | Do step 5.4 |
+| A number was kept as text because that is how it is saved, and the component got text | Convert in `impl`. The front door gives the type a caller expects. |
+| The view needed `core`, and what the view shows needed `core` too: a cycle | Put the view in `view`, which only the page frame requires |

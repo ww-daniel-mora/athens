@@ -46,6 +46,7 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.notifications.registry             :as notif-registry]
     [athens.parse-renderer                     :as parse-renderer]
     [athens.reactive                           :as reactive]
@@ -364,7 +365,7 @@
       "Open block"])
    [:> MenuItem {:value    "open-in-right-sidebar"
                  :onClick  (fn [_]
-                             (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}
+                             (right-sidebar/open-item! [:block uid]))}
     [:> ArrowRightOnBoxIcon]
     "Open in right sidebar"]
    (when (= block-type query-handlers/entity-type)
@@ -634,7 +635,7 @@
                (count _refs)
                (fn [e]
                  (if (.. e -shiftKey)
-                   (rf/dispatch [:right-sidebar/open-item [:block/uid uid]])
+                   (right-sidebar/open-item! [:block uid])
                    (rf/dispatch [::inline-refs.events/toggle-open! uid])))
                @inline-refs-open?])
 
@@ -690,10 +691,9 @@
   [e uid breadcrumb-uid breadcrumb-node-title]
   (let [right-sidebar? (.. e -target (closest "#right-sidebar"))]
     (if right-sidebar?
-      (let [eid (if breadcrumb-node-title
-                  [:node/title breadcrumb-node-title]
-                  [:block/uid breadcrumb-uid])]
-        (rf/dispatch [:right-sidebar/navigate-item uid eid]))
+      (right-sidebar/replace-item! [:block uid] (if breadcrumb-node-title
+                                                  [:page breadcrumb-node-title]
+                                                  [:block breadcrumb-uid]))
       (router/navigate-uid breadcrumb-uid e))))
 
 
@@ -737,7 +737,6 @@
         show-comments?                 (rf/subscribe [:comment/show-comments?])
         show-textarea?                 (rf/subscribe [:comment/show-editor? uid])
         is-editing?                    (rf/subscribe [:editing/is-editing uid])
-        _right-sidebar-contains-items?  (rf/subscribe [:right-sidebar/contains-item? [:block/uid uid]])
         properties-enabled?            (rf/subscribe [:feature-flags/enabled? :properties])]
 
     (fn [block]

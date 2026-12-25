@@ -17,6 +17,7 @@
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
@@ -900,7 +901,7 @@
       {:db (update db :daily-note/pending disj title)
        :fx [[:dispatch-n [(cond
                             shift?
-                            [:right-sidebar/open-item [:node/title title]]
+                            (right-sidebar/open-item [:page title])
 
                             (not (dates/is-daily-note page-uid))
                             [:navigate :page {:id page-uid}])]]]})))

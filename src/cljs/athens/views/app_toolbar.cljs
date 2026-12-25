@@ -3,6 +3,7 @@
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
     [athens.common-db                    :as common-db]
     [athens.db                           :as db]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                       :as router]
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
     [athens.subs]
@@ -29,18 +30,18 @@
     (clj->js
       [{:type "action"
         :title "Show Local Graph"
-        :fn #(rf/dispatch [:right-sidebar/open-item [:node/title title] true])}
+        :fn #(right-sidebar/open-item! [:graph title])}
        {:type "action"
         :title "Open in Sidebar"
         :disabled contains-item?
-        :fn #(rf/dispatch [:right-sidebar/open-item [:node/title title]])}])))
+        :fn #(right-sidebar/open-item! [:page title])}])))
 
 
 (defn app-toolbar
   []
   (let [current-page-title     (rf/subscribe [:current-route/page-title])
         left-open?             (rf/subscribe [:left-sidebar/open])
-        right-open?            (rf/subscribe [:right-sidebar/open])
+        right-open?            (right-sidebar/open?)
         help-open?             (rf/subscribe [:help/open?])
         athena-open?           (rf/subscribe [:athena/open])
         show-comments?         (rf/subscribe [:comment/show-comments?])
@@ -56,7 +57,7 @@
         ;; don't have; this always returned nil for uid-addressed pages).
         resolved-page-title    (or @current-page-title
                                     (common-db/get-page-title @db/dsdb @route-uid))
-        current-page-in-sidebar? (rf/subscribe [:right-sidebar/contains-item? [:node/title resolved-page-title]])
+        current-page-in-sidebar? (right-sidebar/shows? [:page resolved-page-title])
         on-left-sidebar-toggle #(rf/dispatch [:left-sidebar/toggle])
         on-daily-pages         (fn [_]
                                  (router/nav-daily-notes))
@@ -69,7 +70,7 @@
         on-athena              #(rf/dispatch [:athena/toggle])
         on-help                #(rf/dispatch [:help/toggle])
         on-theme               #(rf/dispatch [:theme/toggle])
-        on-right-sidebar       #(rf/dispatch [:right-sidebar/toggle])]
+        on-right-sidebar       right-sidebar/toggle!]
 
     [:> AppToolbar
      (merge
@@ -78,7 +79,7 @@
         :isHelpOpen                @help-open?
         :isThemeDark               @theme-dark
         :isLeftSidebarOpen         @left-open?
-        :isRightSidebarOpen        @right-open?
+        :isRightSidebarOpen        right-open?
         :isCommandBarOpen          @athena-open?
         :onPressLeftSidebarToggle  on-left-sidebar-toggle
         :onPressDailyNotes         on-daily-pages
@@ -90,7 +91,7 @@
         :onPressSettings           on-settings
         :onPressRightSidebarToggle on-right-sidebar
         :currentPageTitle          (or resolved-page-title nil)
-        :locationActions           (location-actions resolved-page-title @current-page-in-sidebar?)
+        :locationActions           (location-actions resolved-page-title current-page-in-sidebar?)
         :presenceDetails           (r/as-element [toolbar-presence-el])}
        (when (notifications/enabled?)
          {:notificationPopover (r/as-element [:f> notifications-popover])

@@ -20,6 +20,13 @@ confirmed bug, and report the design cause beside the bug.
 
 ## Application code
 
-Not yet in this skill. The design, tooling and security checks are being
-moved in from review prototypes; until they land, the only scripted checks
-here are for the Helm chart.
+1. Run `yarn lint`. It includes `scripts/check-bricks.mjs`, which fails when a
+   brick is entered other than by its front door, or promises something its
+   contract test does not cover.
+2. Run `node scripts/measure-design.mjs` and follow `references/bricks.md`.
+   Every design finding names the number, or the failed question, behind it.
+
+A new or changed brick is also reviewed with `references/review-a-brick.md`.
+The skill `athens-brick` says how one is made.
+
+Security checks are not in this skill yet.
