@@ -31,7 +31,8 @@ Rule 5 comes from this repository: `events.cljs` has 1,632 lines and
 | Folder | Holds | Comes from |
 |---|---|---|
 | `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs` |
-| `features/sidebar/` | left and right sidebar, whether each is open on each layout | `views/left_sidebar`, `views/right_sidebar`, part of `useLayoutState.tsx` |
+| `features/right_sidebar/` | the items kept beside the page | `views/right_sidebar` |
+| `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
 | `features/editor/` | what each key does, autocomplete, paste | `textarea_keydown.cljs`, `editor.cljs`, the enter, indent and backspace events |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |

@@ -689,7 +689,7 @@
 (defn breadcrumb-handle-click
   "If block is in main, navigate to page. If in right sidebar, replace right sidebar item."
   [e uid breadcrumb-uid breadcrumb-node-title]
-  (let [right-sidebar? (.. e -target (closest "#right-sidebar"))]
+  (let [right-sidebar? (right-sidebar/inside? (.-target e))]
     (if right-sidebar?
       (right-sidebar/replace-item! [:block uid] (if breadcrumb-node-title
                                                   [:page breadcrumb-node-title]

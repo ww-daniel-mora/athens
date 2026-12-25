@@ -54,6 +54,9 @@ find. Do not say how.
 - An instant says in which time zone.
 - Say exactly what makes two things "the same" or "twice". If the brick ignores
   or overrides an input, say so.
+- A command promises what it does with a kind, id or name it does not know.
+- What a test shows and no promise says, such as "never opens a closed sidebar",
+  is a promise. Write it down.
 - A default, and any count or filter that shows in more than one place, is one
   function that all of them use.
 
@@ -70,6 +73,12 @@ These words in a promise each need a certain test:
 
 - "newest", "first", "in order", "replaces": two or more items, so that the
   place shows.
+- "the view follows the answer": read it inside a reaction (`r/track!`), make the
+  change, `r/flush`, and look at every answer. A plain read always recomputes, so
+  it proves nothing. Do it for each kind of change that alters the answer, such as
+  deleting the thing an answer points to.
+- "every", "all": include an item that is hidden, broken or already gone.
+- "one step to undo": test it for every command that says so.
 - "leaves X alone", "only", "changes nothing": check X too, not just the thing
   that changed.
 - "each", "both", or two functions that mirror each other: test every side in
@@ -103,6 +112,9 @@ If you remove a `try`, list what it caught.
 
 An event name that outside code registers against, or that is saved or sent to
 the server, keeps its name. Say which.
+A new name that is saved or sent to the server, such as an op type, is a plain
+one (`:right-sidebar/open-item`), never `::name`: moving `impl` would change what
+is written.
 
 ## 5. Prove it
 
@@ -123,7 +135,8 @@ Run these and paste the last lines of each:
    the number of failures: one that did not fail is not proven.
 6. `clojure -M:cljstyle check` on the files you changed: no file that was clean
    before is reported.
-7. `git grep OLD.NAMESPACE` in the whole repository, documents too: nothing left.
+7. `git grep` in the whole repository, documents too, for the old namespace, the old
+   event and subscription names, and the DOM ids the brick owns: nothing left.
    Delete comments at callers that repeat what a docstring now says.
 
 ## Stop and report instead of guessing when
@@ -138,6 +151,7 @@ Run these and paste the last lines of each:
 
 The lists of step 1, the promises, the results and table of step 5, bugs found,
 anything not done or not verified. Say "not done" plainly; it is not a failure.
+List every change in behaviour, however small, there and in the commit message.
 
 ## Learned from earlier bricks
 

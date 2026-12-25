@@ -13,6 +13,8 @@
 (def ^:private ITEM-TYPE "athens/right-sidebar/items/type")
 (def ^:private ITEM-EXPANDED "athens/right-sidebar/items/open?")
 (def ^:private DEFAULT-WIDTH 32)
+(def ^:private KINDS #{:page :block :graph})
+(def ^:private PLACES #{:before :after})
 
 
 (defn eid
@@ -21,24 +23,40 @@
   [(if (= :block kind) :block/uid :node/title) value])
 
 
+(defn- all-items
+  "Every saved item from top to bottom, whether or not its target exists."
+  [properties]
+  (->> (get-in properties [ITEMS :block/children])
+       (sort-by :block/order)
+       (map (fn [{:block/keys [uid string properties]}]
+              {:id        uid
+               :shows     [(keyword (get-in properties [ITEM-TYPE :block/string] "block")) string]
+               :expanded? (contains? properties ITEM-EXPANDED)}))))
+
+
+(defn- listed?
+  "Whether this can be shown: a graph can hold a kind that is not known here."
+  [exists? {[kind _ :as shows] :shows}]
+  (and (contains? KINDS kind)
+       (exists? (eid shows))))
+
+
 (defn state
   "The sidebar that a user page's `properties` describe."
   [properties exists?]
   {:open?  (contains? properties OPEN)
    :width  (or (parse-double (get-in properties [WIDTH :block/string] "")) DEFAULT-WIDTH)
-   :items  (->> (get-in properties [ITEMS :block/children])
-                (sort-by :block/order)
-                (map (fn [{:block/keys [uid string properties]}]
-                       {:id        uid
-                        :shows     [(keyword (get-in properties [ITEM-TYPE :block/string] "block")) string]
-                        :expanded? (contains? properties ITEM-EXPANDED)}))
-                (filterv #(exists? (eid (:shows %)))))})
+   :items  (filterv #(listed? exists? %) (all-items properties))})
 
 
-(defn read-state
+(defn- saved-items
   [db user-page]
-  (state (common-db/get-block-property-document db [:node/title user-page])
-         #(common-db/block-exists? db %)))
+  (all-items (common-db/get-block-property-document db [:node/title user-page])))
+
+
+(defn- item?
+  [db user-page id]
+  (some #(= id (:id %)) (saved-items db user-page)))
 
 
 ;; Operations. A property that stands for "yes" is there or it is not.
@@ -64,45 +82,54 @@
 
 (defn open-item
   [db user-page [kind value]]
-  (let [page               [:node/title user-page]
-        [items-uid to-items] (graph-ops/build-path db page [ITEMS])]
-    (concat to-items
-            (bfs/internal-representation->atomic-ops
-              db
-              [#:block{:string     value
-                       :properties {ITEM-TYPE     #:block{:string (name kind)}
-                                    ITEM-EXPANDED #:block{:string ""}}}]
-              {:block/uid items-uid :relation :first})
-            (switch-on db page OPEN))))
+  (when (contains? KINDS kind)
+    (let [page                 [:node/title user-page]
+          [items-uid to-items] (graph-ops/build-path db page [ITEMS])]
+      (concat to-items
+              (bfs/internal-representation->atomic-ops
+                db
+                [#:block{:string     value
+                         :properties {ITEM-TYPE     #:block{:string (name kind)}
+                                      ITEM-EXPANDED #:block{:string ""}}}]
+                {:block/uid items-uid :relation :first})
+              (switch-on db page OPEN)))))
 
 
 (defn remove-items
-  "Takes out the items for which `remove?` is true."
+  "Takes out the items for which `remove?` is true, listed or not. Closes the
+  sidebar when that leaves none listed."
   [db user-page remove?]
-  (let [items (:items (read-state db user-page))
-        gone  (filter remove? items)]
+  (let [items  (saved-items db user-page)
+        gone   (filter remove? items)
+        listed (filter (fn [item] (listed? #(common-db/block-exists? db %) item)) items)]
     (when (seq gone)
       (concat (map #(graph-ops/build-block-remove-op db (:id %)) gone)
-              (when (= (count gone) (count items))
+              (when (and (some remove? listed) (every? remove? listed))
                 (switch-off db [:node/title user-page] OPEN))))))
 
 
 (defn replace-item
   [db user-page from [kind value]]
-  (mapcat (fn [{:keys [id]}]
-            (conj (vec (set-value db id ITEM-TYPE (name kind)))
-                  (graph-ops/build-block-save-op db id value)))
-          (filter #(= from (:shows %)) (:items (read-state db user-page)))))
+  (when (contains? KINDS kind)
+    (mapcat (fn [{:keys [id]}]
+              (conj (vec (set-value db id ITEM-TYPE (name kind)))
+                    (graph-ops/build-block-save-op db id value)))
+            (filter #(= from (:shows %)) (saved-items db user-page)))))
 
 
 (defn move-item
-  [db id where other-id]
-  [(graph-ops/build-block-move-op db id {:relation where :block/uid other-id})])
+  [db user-page id where other-id]
+  (when (and (contains? PLACES where)
+             (not= id other-id)
+             (item? db user-page id)
+             (item? db user-page other-id))
+    [(graph-ops/build-block-move-op db id {:relation where :block/uid other-id})]))
 
 
 (defn toggle-item
-  [db id]
-  (or (switch-off db id ITEM-EXPANDED) (switch-on db id ITEM-EXPANDED)))
+  [db user-page id]
+  (when (item? db user-page id)
+    (or (switch-off db id ITEM-EXPANDED) (switch-on db id ITEM-EXPANDED))))
 
 
 (defn toggle
