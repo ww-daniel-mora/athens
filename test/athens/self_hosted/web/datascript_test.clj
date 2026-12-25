@@ -536,7 +536,7 @@
         session    (add-account+session! conn "author-uid" "a@example.com" "Author")
         new-page!  #(dispatch! datascript "author-uid" session (atomic-graph-ops/make-page-new-op %))]
     (testing "before the event is applied: as a rejection that says nothing about the cause"
-      (with-redefs [atomic-resolver/resolve-transact! (fn [& _] (throw (IllegalStateException. "secret detail")))]
+      (with-redefs [atomic-resolver/apply-event (fn [& _] (throw (IllegalStateException. "secret detail")))]
         (let [result (new-page! "Lost")]
           (is (= :rejected (:event/status result)))
           (is (not (re-find #"secret detail" (pr-str result))))))

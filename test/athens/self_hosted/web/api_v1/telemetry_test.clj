@@ -15,12 +15,15 @@
   assert on tools.logging output without touching stdout/logback at all."
   (:require
     [athens.common-db                                :as common-db]
+    [athens.common.telemetry-limits                  :as limits]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.secure-store-test-helpers    :as helpers]
     [athens.self-hosted.web.api-v1                   :as api-v1]
+    [athens.self-hosted.web.api-v1.schema            :as schema]
     [clojure.test                                     :as t :refer [deftest is testing]]
     [clojure.tools.logging                           :as log]
-    [clojure.tools.logging.impl                       :as log.impl]))
+    [clojure.tools.logging.impl                       :as log.impl]
+    [malli.core                                       :as m]))
 
 
 (def ^:dynamic *secure-store* nil)
@@ -167,3 +170,13 @@
       (let [too-many {:entries (vec (repeat 21 (first (:entries valid-body))))}
             result   (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} too-many))]
         (is (= 400 (:status result)))))))
+
+
+(deftest whatever-a-client-reports-is-small-enough-to-be-accepted
+  (let [long-text (apply str (repeat 20000 "x"))
+        entry     (assoc (into {} (map (fn [field] [field long-text]))
+                               [:message :stack :route :app-version :client-time :user-agent :event-id])
+                         :level "error"
+                         :breadcrumbs (repeat 100 long-text))]
+    (is (not (m/validate schema/telemetry-body {:entries [entry]})))
+    (is (m/validate schema/telemetry-body {:entries [(limits/fit entry)]}))))

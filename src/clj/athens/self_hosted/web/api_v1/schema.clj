@@ -22,7 +22,8 @@
   get-internal-representation's own remove-ks-on-match strips them in a
   documented case, not because this schema is hedging."
   (:require
-    [athens.common-events.graph.schema :as graph-schema]))
+    [athens.common-events.graph.schema :as graph-schema]
+    [athens.common.telemetry-limits    :as telemetry-limits]))
 
 
 (def ops-body
@@ -321,24 +322,25 @@
   [:map [:hash :string]])
 
 
+(defn- at-most
+  [field]
+  [:string {:max (telemetry-limits/max-chars field)}])
+
+
 (def telemetry-entry
   "One client-side warn/error signal, see docs/adr/0006 - bounded string
   lengths are the actual payload-size protection here, since this
   codebase has no global body-size middleware to fall back on."
-  [:map
-   [:level [:enum "warn" "error"]]
-   [:message [:string {:max 2000}]]
-   [:stack {:optional true} [:maybe [:string {:max 8000}]]]
-   [:route {:optional true} [:maybe [:string {:max 200}]]]
-   [:app-version {:optional true} [:maybe [:string {:max 100}]]]
-   [:client-time {:optional true} [:maybe [:string {:max 64}]]]
-   [:user-agent {:optional true} [:maybe [:string {:max 300}]]]
-   [:event-id {:optional true} [:maybe [:string {:max 100}]]]
-   [:breadcrumbs {:optional true} [:vector {:max 30} [:string {:max 300}]]]])
+  (into [:map
+         [:level [:enum "warn" "error"]]
+         [:message (at-most :message)]
+         [:breadcrumbs {:optional true} [:vector {:max telemetry-limits/max-breadcrumbs} (at-most :breadcrumb)]]]
+        (for [field [:stack :route :app-version :client-time :user-agent :event-id]]
+          [field {:optional true} [:maybe (at-most field)]])))
 
 
 (def telemetry-body
-  [:map [:entries [:vector {:min 1 :max 20} telemetry-entry]]])
+  [:map [:entries [:vector {:min 1 :max telemetry-limits/max-entries} telemetry-entry]]])
 
 
 (def telemetry-accepted

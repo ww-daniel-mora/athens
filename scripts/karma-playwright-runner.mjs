@@ -47,7 +47,8 @@ async function waitForKarma() {
       throw new Error(`Karma exited before capture (${JSON.stringify(karmaExit)})`);
     }
     try {
-      const response = await fetch(karmaUrl);
+      // A request that arrives while Karma is starting may never be answered.
+      const response = await fetch(karmaUrl, { signal: AbortSignal.timeout(2_000) });
       if (response.ok) return;
     } catch (_error) {
       // The server is still starting.

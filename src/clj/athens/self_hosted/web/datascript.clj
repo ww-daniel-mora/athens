@@ -285,17 +285,14 @@
           (common-events/build-event-rejected id
                                               "Not authorized to modify this"
                                               {:auth-error :not-authorized})
-          ;; A composite op resolves and transacts one atomic at a time, so
-          ;; it can fail halfway. Resolving on a private copy first means a
-          ;; failing op reaches neither the log nor the shared graph, and
-          ;; readers never see a composite partly applied.
-          (let [next-conn (d/conn-from-db pre-tx-db)]
-            (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
-              (atomic-resolver/resolve-transact! next-conn event))
+          ;; Resolved before it is logged, so an op that fails reaches neither
+          ;; the log nor the shared graph.
+          (let [next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
+                          (:db (atomic-resolver/apply-event pre-tx-db event)))]
             (when-not (-> config :config :in-memory?)
               (tracing/with-span "append to log" {}
                 (event-log/add-event! fluree id event)))
-            (d/reset-conn! conn @next-conn)
+            (d/reset-conn! conn next-db)
             (metrics/inc! :athens/event-processed-total {:status "accepted"})
             (after-commit! conn config pre-tx-db event)
             (common-events/build-event-accepted id)))

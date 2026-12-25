@@ -140,17 +140,14 @@
   "Resolve and transact an optimistic event again, returning its tx-data.
   An event can stop resolving when what it was built on is gone, for example
   a save to a block whose creation the server rejected. Such an event has no
-  effect: the graph is put back as it was and the tx-data is empty. It stays in
-  the memory stage until the server answers for it."
+  effect and its tx-data is empty. It stays in the memory stage until the server
+  answers for it."
   [conn {:event/keys [id] :as event}]
-  (let [db-before @conn]
-    (try
-      (atomic-resolver/resolve-transact! conn event)
-      (catch :default e
-        (log/warn "rollforward could not reapply event id" (pr-str id) (ex-message e))
-        (when-not (identical? db-before @conn)
-          (d/reset-conn! conn db-before))
-        []))))
+  (try
+    (atomic-resolver/resolve-transact! conn event)
+    (catch :default e
+      (log/warn "rollforward could not reapply event id" (pr-str id) (ex-message e))
+      [])))
 
 
 (defn- rollforward!

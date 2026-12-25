@@ -274,7 +274,7 @@
          (cond
            ;; There's no page in these pull results, log and exit.
            (nil? b)        (do
-                             (log/warn "No parent found in" (pr-str pull-results))
+                             (log/warn "No parent found in" (mapv :block/uid res))
                              [])
            ;; Found the page.
            (:node/title b) (conj res b)
