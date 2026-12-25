@@ -1,0 +1,31 @@
+# Design questions for every bug
+
+A bug that was hard to see is two findings: the bug, and the design that hid
+it. Answer these for each confirmed bug, from the code, before proposing a fix.
+
+1. **What rule was broken?** One sentence. Where does the code state it? If
+   nowhere, that is part of the finding.
+2. **What made the wrong code look right?** A misleading name, a discarded
+   result, two similar values in scope, a sentinel that looks like data.
+3. **Why did nothing fail?** Name the layer that should have stopped it (type,
+   schema, resolver, lint, test) and why it stayed silent.
+4. **What hid the symptom?** A swallowed error, a "rejected" reply after the
+   change was made, a reload that repairs state.
+5. **Where else does the same shape occur?** Search for it. List the places.
+6. **What design makes this class impossible, or loud?** Prefer, in order: the
+   wrong state cannot be expressed; one place enforces the rule; a
+   deterministic check finds it; a test covers it.
+
+Report the bug fix and the design fix separately, each with its own test. Do
+not hide a refactor inside a bug fix. A bug whose design was sound is a valid
+answer: say so, and do not invent a refactor.
+
+## Causes seen in this repository
+
+| Cause | Bugs it hid | Design fix |
+|---|---|---|
+| Checking an edit and applying it are one step (`resolve-transact!`) | Rejected edit stayed on screen; composite edit half applied; edit logged before it was known to be valid | A pure `apply-event` returning a new graph or an error, shared by server, client and replay |
+| Missing is treated as valid: absent things get a stand-in value or are created on write | Socket with no account passed the gate as `"<unknown>"`; presence update registered it; saving a deleted block creates one with no parent | Lookups return nil; each op states what must exist, checked in one place |
+| Names are not checked across a boundary, and an unknown name does nothing | Event registered under one name and dispatched under another; error colours that are not theme tokens; `:on-drag-stop`; CSS selectors that match nothing | A check comparing names used with names defined |
+| The value that was checked is not the value that is used | Broadcast sends the client's event, not the one stamped with the author; a rule applied to the outer op misses ops nested inside | Build the trusted value once at the edge and pass only that on |
+| A check that has never been seen to fail | Sideways-scroll test measuring the wrong element; `(is x y)` assertions; a spec file whose name is never matched | Break the code on purpose once for every new check |

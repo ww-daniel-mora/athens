@@ -13,8 +13,13 @@ files: a finding is fixed, not recorded.
 
 Run `scripts/review-helm.sh`, then follow `references/helm.md`.
 
+## Every bug found
+
+Answer the questions in `references/bug-design-questions.md` for each
+confirmed bug, and report the design cause beside the bug.
+
 ## Application code
 
 Not yet in this skill. The design, tooling and security checks are being
-moved in from review prototypes; until they land, this skill covers the
-Helm chart only.
+moved in from review prototypes; until they land, the only scripted checks
+here are for the Helm chart.
