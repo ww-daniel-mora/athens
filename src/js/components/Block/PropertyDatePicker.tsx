@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { DatePicker, IconButton, Portal } from '@chakra-ui/react';
+import { DatePicker, IconButton, Input, Portal } from '@chakra-ui/react';
 import { parseDate, CalendarDate } from '@internationalized/date';
 import { CalendarIcon } from '@/Icons/Icons';
+import { usePointerCoarse } from '../hooks/usePointerCoarse';
 
 export interface PropertyDatePickerProps {
   value: string;
@@ -30,6 +31,24 @@ const toDateValue = (iso: string): CalendarDate[] => {
 
 export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
   const { value, onChange, id, placeholder } = props;
+  const isCoarse = usePointerCoarse();
+
+  // A finger gets the system's date picker: it is built for thumbs and needs
+  // no room on the page.
+  if (isCoarse) {
+    return (
+      <Input
+        type="date"
+        id={id}
+        size="sm"
+        width="auto"
+        aria-label={placeholder || 'Date'}
+        key={value}
+        defaultValue={toDateValue(value)[0]?.toString() ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  }
 
   return (
     <DatePicker.Root

@@ -31,3 +31,4 @@ src/js/components/hooks/usePointerCoarse.tsx | pointer:coarse | input-mode | med
 src/js/components/hooks/usePointerCoarse.tsx | usePointerCoarse | input-mode | hook definition
 src/js/components/hooks/useVisualViewport.tsx | pointer:coarse | input-mode | only a touch device has a keyboard that resizes the window, so only there is that a reason to scroll the focused field
 src/js/components/Block/Autocomplete.tsx | usePointerCoarse | input-mode | menus stay inside the visual viewport where an on-screen keyboard may be up
+src/js/components/Block/PropertyDatePicker.tsx | usePointerCoarse | input-mode | a touch device gets the system date picker in place of the calendar popover

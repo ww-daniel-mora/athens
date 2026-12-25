@@ -116,6 +116,8 @@ export const EnumPicker = (props: EnumPickerProps) => {
     if (e.key !== 'Enter' || api.highlightedValue) return;
     const trimmed = inputValue.trim();
     if (!trimmed) return;
+    // The commit may focus another field before this key press ends.
+    e.preventDefault();
     e.stopPropagation();
     api.setValue([trimmed]);
   };

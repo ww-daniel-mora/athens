@@ -13,7 +13,7 @@
   (:require
     ["/components/Block/Taskbox"     :refer [Taskbox]]
     ["/components/Madlibs/FieldSlot" :refer [FieldSlot]]
-    ["@chakra-ui/react"              :refer [Badge Box Flex HStack Text]]
+    ["@chakra-ui/react"              :refer [Badge Box Button Flex HStack Text]]
     [athens.editing                 :as editing]
     [athens.madlibs.stepper         :as stepper]
     [athens.parse-renderer          :as parser]
@@ -191,10 +191,15 @@
         ;; On a touch screen, committing a value is the advance gesture
         ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2); with a
         ;; keyboard, Tab advances.
+        finish!         (fn []
+                          (hold-keyboard!)
+                          (rf/dispatch-sync [:typed.creation/finish! block-uid]))
         advance!        #(when coarse-pointer?
-                           (hold-keyboard!)
-                           (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
-                           (focus-current!))
+                           (if (= step-idx (dec (count steps)))
+                             (finish!)
+                             (do (hold-keyboard!)
+                                 (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
+                                 (focus-current!))))
         driver          (stepper/keyboard-driver
                           {:flow-id                flow-id
                            :steps                  steps
@@ -212,11 +217,23 @@
         current-key     (some->> step-idx (nth steps))]
     [:> HStack {:gap 1.5 :flexWrap "wrap" :align "center" :className "typed-rail"
                 :onKeyDown (fn [e]
-                             (if (= "Escape" (.-key e))
+                             (cond
+                               (= "Escape" (.-key e))
                                (do (.preventDefault e) (.stopPropagation e)
                                    (some-> js/document.activeElement .blur)
                                    (rf/dispatch [:typed.creation/end! block-uid])
                                    (rf/dispatch [:editing/uid nil]))
+
+                               ;; On a touch screen Enter commits and moves on
+                               ;; (doc/adr/0028, Rule 2). An editor that commits
+                               ;; on Enter has done both and prevented the
+                               ;; default; the driver's Enter would finish.
+                               (and coarse-pointer? (= "Enter" (.-key e)))
+                               (when-not (.-defaultPrevented e)
+                                 (.preventDefault e)
+                                 (advance!))
+
+                               :else
                                (driver e)))}
      [type-badge title]
      (doall
@@ -231,7 +248,15 @@
                                 (hold-keyboard!)
                                 (rf/dispatch-sync [:madlibs.step/set! flow-id idx])
                                 (focus-slot! block-uid key)))
-                :on-commit! advance!}]))]))
+                :on-commit! advance!}]))
+     ;; A keyboard finishes with Enter. A finger needs a control for it.
+     (when coarse-pointer?
+       [:> Button {:size    "xs"
+                   :variant "ghost"
+                   :onClick (fn [e]
+                              (.stopPropagation e)
+                              (finish!))}
+        "Done"])]))
 
 
 (defn- creation-callbacks

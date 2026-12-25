@@ -90,16 +90,20 @@
         ;; worked fine.
         closest-dropdown     (.. e -target (closest ".autocomplete-popover"))
         closest-context-menu (.. e -target (closest ".app-context-menu"))
+        ;; A property picker's list is portalled out of its block.
+        closest-picker       (.. e -target (closest "[data-scope=\"combobox\"]"))
         ;; The editing bar acts on the block being edited.
         closest-editing-bar  (.. e -target (closest ".editing-bar"))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
-                                 closest-editing-bar)]
+                                 closest-editing-bar closest-picker)]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))
     (when (and (nil? closest)
                editing-uid)
-      (dispatch [:editing/uid nil]))))
+      ;; Before this returns: a tap's mousedown and click arrive together, and
+      ;; a queued event would blur what the click has just focused.
+      (dispatch-sync [:editing/uid nil]))))
 
 
 ;; -- Hotkeys ------------------------------------------------------------
