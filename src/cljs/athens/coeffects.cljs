@@ -8,4 +8,3 @@
   :local-storage
   (fn [coeffects k]
     (assoc coeffects :local-storage (util/local-storage-get (str k)))))
-

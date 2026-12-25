@@ -61,7 +61,7 @@
   window.onerror capture."
   []
   {:route        (try (some-> (router/current-route-name-value @rf-db/app-db) safe-str)
-                       (catch :default _ nil))
+                      (catch :default _ nil))
    :app-version  (try (util/athens-version) (catch :default _ nil))
    :client-time  (.toISOString (js/Date.))
    :user-agent   (try js/navigator.userAgent (catch :default _ nil))

@@ -54,7 +54,7 @@
         ;; (:node/title), not get-block-string (:block/string, which pages
         ;; don't have; this always returned nil for uid-addressed pages).
         resolved-page-title    (or @current-page-title
-                                    (common-db/get-page-title @db/dsdb @route-uid))
+                                   (common-db/get-page-title @db/dsdb @route-uid))
         current-page-in-sidebar? (right-sidebar/shows? [:page resolved-page-title])
         on-left-sidebar-toggle #(rf/dispatch [:left-sidebar/toggle])
         on-daily-pages         (fn [_]

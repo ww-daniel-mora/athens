@@ -425,6 +425,14 @@ confirmed plus pending reapplied. This is the existing rollback and rollforward 
 | `op {seq, id, actor, op}` | server to everyone | Strictly increasing; a gap means the client asks for a resume |
 | `presence {...}` | both | Ephemeral, never logged, throttled to about 10 per second |
 
+*As built (stage 2a, 2026-12-25).* The first message is still the event `:presence/hello`; it
+carries `last-seq` and `log-id`. The server answers with the missed ops, or with the whole graph
+over the socket when the lineage differs or too much was missed. There is no separate `resume`
+message. Everyone receives an op before its sender gets the `ack`. When the connection returns,
+the client sends every edit that has no answer yet, with its old id, and the server logs an id
+only once. The HTTP snapshot, the smaller client graph and IndexedDB are the rest of stage 2;
+until IndexedDB, unsent edits live only as long as the page does.
+
 **A refused optimistic edit** (R2). On `reject` the client undoes its pending transactions from
 the saved tx-data, drops the rejected op from the queue *without resolving it again*, and
 reapplies the rest. Pending ops that no longer resolve because they depended on it are dropped

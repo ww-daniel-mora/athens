@@ -33,7 +33,8 @@
              (reset! rf-db/app-db
                      (undo/reset {:current-route           {:template "/home"}
                                   :remote/event-sync       (event-sync/create-state :athens [:memory :server])
-                                  :remote/rollback-tx-data {}})))
+                                  :remote/rollback-tx-data {}
+                                  :remote/position         {:log-id "log" :seq 0}})))
    :after  (fn []
              (d/reset-conn! db/dsdb (:dsdb @saved))
              (reset! rf-db/app-db (:app-db @saved)))})
@@ -59,7 +60,8 @@
 
 (defn- from-server!
   [event]
-  (rf/dispatch-sync [:remote/apply-forwarded-event event]))
+  (let [seq (inc (get-in @rf-db/app-db [:remote/position :seq]))]
+    (rf/dispatch-sync [:remote/apply-forwarded-event (assoc event :event/seq seq)])))
 
 
 (defn- late-save!

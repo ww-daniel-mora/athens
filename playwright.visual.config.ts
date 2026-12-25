@@ -12,17 +12,8 @@ import { baseConfig } from './playwright.config';
 // There are two backends because the two spec files need different worlds:
 //   3001  visual.spec.ts - the seed data only
 //   3002  surfaces.spec.ts - a fixed set of fixtures, the same for every test
-//
-// Each gets its own empty SecureStore and DataScript directory. Without that
-// both default to /srv/athens, so accounts and instance features would carry
-// over from earlier runs (see docs/SECURE_STORE.md).
 const backend = (port: number, nreplPort: number) => ({
-  command: 'd=$(mktemp -d) && ATHENS_DEBUG=true CONFIG_EDN="'
-    + `{:http {:port ${port}} :nrepl {:port ${nreplPort}} :in-memory? true `
-    + ':bootstrap-token \\"e2e-test-bootstrap-token-not-for-real-use\\" '
-    + ':secure-store {:path \\"$d/athens.sqlite\\"} '
-    + ':datascript {:persist-base-path \\"$d/persist/\\"}}'
-    + '" clojure -M:athens',
+  command: `scripts/test-server.sh ${port} ${nreplPort}`,
   port,
   timeout: 120 * 1000,
   reuseExistingServer: !process.env.CI,

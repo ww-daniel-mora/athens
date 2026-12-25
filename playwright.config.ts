@@ -29,7 +29,7 @@ const config: PlaywrightTestConfig = {
   // Dependency upgrade methodology in MODERNIZATION_PLAN.md.
   retries: process.env.CI ? 3 : 2,
   webServer: {
-    command: 'yarn client:e2e:server',
+    command: 'scripts/test-server.sh',
     // NB: This is the same port as the shadow-cljs web app server,
     // so it will be reused if available.
     port: 3000,

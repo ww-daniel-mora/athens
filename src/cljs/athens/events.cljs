@@ -248,25 +248,10 @@
 
 ;; Connection status
 
-(reg-event-fx
+(reg-event-db
   :conn-status
-  (fn [{:keys [db]} [_ to-status]]
-    (let [from-status (:connection-status db)]
-      {:db (assoc db :connection-status to-status)
-       :dispatch-n [(condp = [from-status to-status]
-                      [:reconnecting :connected]    [:loading/unset]
-                      [:connected :reconnecting]    [:loading/set]
-                      ;; A dropped connection that never recovers (see
-                      ;; events/remote.cljs's :remote/connection-failed,
-                      ;; reached after self-hosted/client.cljs exhausts
-                      ;; its reconnect attempts) leaves :loading? stuck
-                      ;; true forever without this - it was set true on
-                      ;; the [:connected :reconnecting] transition above,
-                      ;; and nothing else ever unsets it for this exit
-                      ;; path, since the app is already past the initial
-                      ;; boot's own :stage/fail-db-load handling by then.
-                      [:reconnecting :disconnected] [:loading/unset]
-                      nil)]})))
+  (fn [db [_ to-status]]
+    (assoc db :connection-status to-status)))
 
 
 ;; Daily Notes
@@ -343,17 +328,6 @@
 
 ;; -- event-fx and Datascript Transactions -------------------------------
 
-;; Import/Export
-
-
-(reg-event-fx
-  :http-success/get-db
-  (fn [_ [_ json-str]]
-    (let [datoms (db/str-to-db-tx json-str)
-          new-db (d/db-with common-db/empty-db datoms)]
-      {:dispatch [:reset-conn new-db]})))
-
-
 (reg-event-fx
   :theme/set
   (fn [{:keys [db]} _]
@@ -388,51 +362,6 @@
   :fail-resolve-forward-transact
   (fn [_ [_ _event]]
     {}))
-
-
-(reg-event-fx
-  :reset-conn
-  (fn-traced [_ [_ db skip-health-check?]]
-             {:reset-conn! [db skip-health-check?]}))
-
-
-(reg-event-fx
-  :success-reset-conn
-  (fn [_ _]
-    (log/debug ":success-reset-conn")
-    {}))
-
-
-(defn datom->tx-entry
-  [[e a v :as datom]]
-  (if (and (string/includes? (name a) "+")
-           (nil? (second v)))
-    (log/warn "Offending attribute entity (it has `nil` for `:block/key` value):" (pr-str datom))
-    [:db/add e a v]))
-
-
-(reg-event-fx
-  :db-dump-handler
-  (fn-traced [{:keys [db]} [_ datoms]]
-             (let [;; TODO: this new-db should be derived from an internal representation transact event instead.
-                   new-db (d/db-with common-db/empty-db
-                                    (into [] (map datom->tx-entry) datoms))]
-               {:db         db
-                :async-flow {:id             :db-dump-handler-async-flow ; NOTE do not ever use id that is defined event
-                             :db-path        [:async-flow :db-dump-handler]
-                             :first-dispatch [:reset-conn new-db true]
-                             :rules          [{:when       :seen?
-                                               :events     :success-reset-conn
-                                               :dispatch-n [[:remote/start-event-sync]
-                                                            [:db/sync]
-                                                            [:remote/connected]]}
-                                              {:when       :seen-all-of?
-                                               :events     [:success-reset-conn
-                                                            :remote/start-event-sync
-                                                            :db/sync
-                                                            :remote/connected]
-                                               :dispatch-n [[:stage/success-db-load]]
-                                               :halt?      true}]}})))
 
 
 (reg-event-fx
@@ -727,10 +656,10 @@
   ([id-kw event success-dispatch-n]
    (transact-async-flow id-kw event success-dispatch-n []))
   ([id-kw event success-dispatch-n failure-dispatch-n]
-  ;; :id/:db-path include the event's own unique :event/id so concurrent
-  ;; same-type operations (e.g. two :enter/split-block calls in a row) get
-  ;; independent async-flow-fx tracking instead of clobbering each other's -
-  ;; see wait-for-rft's docstring for the full story.
+   ;; :id/:db-path include the event's own unique :event/id so concurrent
+   ;; same-type operations (e.g. two :enter/split-block calls in a row) get
+   ;; independent async-flow-fx tracking instead of clobbering each other's -
+   ;; see wait-for-rft's docstring for the full story.
    [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
                  :db-path        [:async-flow id-kw (:event/id event)]
                  :first-dispatch [:resolve-transact-forward event]
@@ -904,9 +833,9 @@
   (fn [_ [_ {:keys [uid value prev-block-uid embed-id prev-block] :as args}]]
     (log/debug ":backspace/delete-merge-block args:" (pr-str args))
     (let [op         (graph-ops/build-block-remove-merge-op @db/dsdb
-                                                             uid
-                                                             prev-block-uid
-                                                             value)
+                                                            uid
+                                                            prev-block-uid
+                                                            value)
           event      (common-events/build-atomic-event  op)]
       {:fx [(transact-async-flow :backspace-delete-merge-block event
                                  [(focus-on-uid prev-block-uid embed-id
@@ -918,10 +847,10 @@
   (fn [_ [_ {:keys [uid value prev-block-uid embed-id local-update] :as args}]]
     (log/debug ":backspace/delete-merge-block-with-save args:" (pr-str args))
     (let [op         (graph-ops/build-block-merge-with-updated-op @db/dsdb
-                                                                   uid
-                                                                   prev-block-uid
-                                                                   value
-                                                                   local-update)
+                                                                  uid
+                                                                  prev-block-uid
+                                                                  value
+                                                                  local-update)
           event      (common-events/build-atomic-event  op)]
       {:fx [(transact-async-flow :backspace-delete-merge-block-with-save event
                                  [(focus-on-uid prev-block-uid embed-id (count local-update))])]})))
@@ -936,7 +865,7 @@
     (log/debug ":enter/add-child args:" (pr-str args))
     (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
                                                                           (:block/uid block))
-                                                            :relation  :first})
+                                                           :relation  :first})
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
       {:fx [(transact-async-flow :enter-add-child event [(focus-on-uid new-uid embed-id)])]})))
 
@@ -946,12 +875,12 @@
   (fn [_ [_ {:keys [uid new-uid value index embed-id navigation-uid relation] :as args}]]
     (log/debug ":enter/split-block" (pr-str args))
     (let [op         (graph-ops/build-block-split-op @db/dsdb
-                                                      {:old-block-uid  uid
-                                                       :new-block-uid  new-uid
-                                                       :string         value
-                                                       :index          index
-                                                       :navigation-uid navigation-uid
-                                                       :relation       relation})
+                                                     {:old-block-uid  uid
+                                                      :new-block-uid  new-uid
+                                                      :string         value
+                                                      :index          index
+                                                      :navigation-uid navigation-uid
+                                                      :relation       relation})
           event      (common-events/build-atomic-event op)]
       ;; Each half is checked against the block that actually ends up
       ;; holding it (build-block-split-op leaves [0,index) on uid and
@@ -970,7 +899,7 @@
   (fn [_ [_ {:keys [uid new-uid embed-id navigation-uid] :as args}]]
     (log/debug ":enter/bump-up args" (pr-str args))
     (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid uid)
-                                                            :relation  :before})
+                                                           :relation  :before})
           event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
       {:fx [(transact-async-flow :enter-bump-up event [(focus-on-uid new-uid embed-id)])]})))
 
@@ -985,8 +914,8 @@
           block-open-op           (atomic-graph-ops/make-block-open-op block-uid
                                                                        true)
           position                (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
-                                                                                       (:block/uid block))
-                                                                        :relation  :first})
+                                                                                      (:block/uid block))
+                                                                       :relation  :first})
           add-child-op            (atomic-graph-ops/make-block-new-op new-uid position)
           open-block-add-child-op (composite-ops/make-consequence-op {:op/type :open-block-add-child}
                                                                      [block-open-op
@@ -1208,7 +1137,7 @@
       (when (and prev-block-uid
                  (not first-block?))
         {:fx [(transact-async-flow :indent event
-                                    [[:cursor/set-position (or editing-uid uid) start end]])]}))))
+                                   [[:cursor/set-position (or editing-uid uid) start end]])]}))))
 
 
 (reg-event-fx
@@ -1263,8 +1192,8 @@
       (log/debug ":unindent do-nothing?" do-nothing?)
       (when-not do-nothing?
         {:fx [(transact-async-flow :unindent event
-                                    [(focus-on-uid (or editing-uid uid) embed-id)
-                                     [:cursor/set-position (or editing-uid uid) start end]])]}))))
+                                   [(focus-on-uid (or editing-uid uid) embed-id)
+                                    [:cursor/set-position (or editing-uid uid) start end]])]}))))
 
 
 (reg-event-fx
@@ -1543,7 +1472,7 @@
                              common-events/build-atomic-event)]
               (if (or (seq on-success) (seq on-failure))
                 {:fx [(transact-async-flow
-                      :graph-update-in event
+                        :graph-update-in event
                         (or on-success [])
                         (or on-failure []))]}
                 {:fx [[:dispatch [:resolve-transact-forward event]]]}))

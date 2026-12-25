@@ -80,16 +80,6 @@
        vec))
 
 
-(defn type-properties
-  "Non-reactive type-properties-reactive."
-  [db title]
-  (let [uid (-> (common-db/get-block-property-document db [:node/title title])
-                (get properties-key) :block/uid)]
-    (->> (when uid (:block/children (common-db/get-block-document db [:block/uid uid])))
-         (keep property-entry)
-         vec)))
-
-
 (defn creation-keys
   [type-props]
   (into [] (comp (remove :skip-creation?) (map :key)) type-props))
@@ -110,8 +100,3 @@
   outside render)."
   [db]
   (->> (d/q all-types-query db properties-key) sort vec))
-
-
-(defn all-types-reactive
-  []
-  (->> @(reactive/q all-types-query db/dsdb properties-key) sort vec))

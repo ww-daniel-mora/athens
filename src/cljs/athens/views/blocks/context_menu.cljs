@@ -56,5 +56,3 @@
   [e uid]
   (rf/dispatch [:comment/show-editor uid (common.utils/gen-block-uid)])
   (.. e preventDefault))
-
-

@@ -315,7 +315,7 @@
              :gridTemplateColumns (when-not narrow? "12rem 1fr")
              :padding "0.25rem 0.5rem"
              :css {"&:nth-of-type(odd)"
-                  {:bg "background.floor"}}}
+                   {:bg "background.floor"}}}
      [:> Text {:display "flex"
                :justify-content "space-between"}
       ;; Position of the example changes if there is a shortcut or not.
@@ -364,5 +364,3 @@
                               (for [item (:items group)]
                                 ^{:key item}
                                 [help-item item]))]))]))]]]]))
-
-

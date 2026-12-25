@@ -30,4 +30,3 @@
       (parser/parse-to-ast string))
     (log/debug "walk-string" (pr-str @data))
     @data))
-

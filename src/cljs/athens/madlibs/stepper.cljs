@@ -74,7 +74,7 @@
 (defonce coarse-pointer-listener
   (when coarse-pointer-mql
     (.addEventListener coarse-pointer-mql "change"
-      (fn [e] (rf/dispatch [:madlibs.pointer/set-coarse! (.-matches e)])))))
+                       (fn [e] (rf/dispatch [:madlibs.pointer/set-coarse! (.-matches e)])))))
 
 
 (defn- clear-step

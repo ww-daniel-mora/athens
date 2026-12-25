@@ -27,26 +27,26 @@
         (tc/quick-check
           #?(:clj 200 :cljs 10)
           (prop/for-all [steps (gen/vector generators/step 1 25)]
-            (let [conn (common-db/create-conn)]
-              (every? (fn [step]
-                        (let [event  (common-events/build-atomic-event (generators/op @conn step))
-                              before @conn
-                              once   (attempt before event)
-                              again  (attempt before event)]
-                          (if once
-                            (let [datoms (atomic-resolver/resolve-transact! conn event)]
-                              (and (= once again @conn)
-                                   (generators/well-formed? @conn)
-                                   ;; What the client does to roll back.
-                                   (= (set (d/datoms before :eavt))
-                                      (set (d/datoms (d/db-with @conn (generators/reversed datoms)) :eavt)))))
-                            (and (nil? again)
-                                 (try
-                                   (atomic-resolver/resolve-transact! conn event)
-                                   false
-                                   (catch #?(:clj Exception :cljs :default) _
-                                     (identical? before @conn)))))))
-                      steps))))]
+                        (let [conn (common-db/create-conn)]
+                          (every? (fn [step]
+                                    (let [event  (common-events/build-atomic-event (generators/op @conn step))
+                                          before @conn
+                                          once   (attempt before event)
+                                          again  (attempt before event)]
+                                      (if once
+                                        (let [datoms (atomic-resolver/resolve-transact! conn event)]
+                                          (and (= once again @conn)
+                                               (generators/well-formed? @conn)
+                                               ;; What the client does to roll back.
+                                               (= (set (d/datoms before :eavt))
+                                                  (set (d/datoms (d/db-with @conn (generators/reversed datoms)) :eavt)))))
+                                        (and (nil? again)
+                                             (try
+                                               (atomic-resolver/resolve-transact! conn event)
+                                               false
+                                               (catch #?(:clj Exception :cljs :default) _
+                                                 (identical? before @conn)))))))
+                                  steps))))]
     (is (:pass? result) (pr-str (:shrunk result) (:seed result)))))
 
 

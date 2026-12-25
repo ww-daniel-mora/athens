@@ -40,7 +40,8 @@
   [:or
    [:map
     [:event/id uuid?]
-    [:event/status [:= :accepted]]]
+    [:event/status [:= :accepted]]
+    [:event/seq pos-int?]]
    [:map
     [:event/id uuid?]
     [:event/status [:= :rejected]]
@@ -64,10 +65,6 @@
 ;; call sites still return the older {:error string} shape. Remove once
 ;; every /api/v1 error response has moved to problem-response (tracked in
 ;; the unified-API plan's later tickets).
-(def error-response
-  [:map [:error :string]])
-
-
 (def account
   "The safe subset of a SecureStore account api-v1.actor/public-account
   ever attaches to a request or returns in a response - mirrors

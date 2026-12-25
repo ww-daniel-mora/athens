@@ -57,7 +57,7 @@
         (fn [message source lineno colno error]
           (try
             (telemetry/report-uncaught! message {:source source :lineno lineno :colno colno}
-                                         (some-> error .-stack))
+                                        (some-> error .-stack))
             (catch :default _ nil))
           false)))
 

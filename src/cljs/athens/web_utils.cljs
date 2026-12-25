@@ -6,8 +6,8 @@
 
 
 ;; Overridden at build time via shadow-cljs.edn's :closure-defines, sourced
-;; from package.json's version (see scripts/deploy.sh). "dev" is what shows
-;; for any build outside deploy.sh's own release path, not a stale semver.
+;; from package.json's version (see .github/workflows/release.yml). "dev" is what shows
+;; for any build outside a release, not a stale semver.
 (goog-define VERSION "dev")
 
 

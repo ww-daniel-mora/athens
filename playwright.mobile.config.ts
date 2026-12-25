@@ -10,18 +10,6 @@ import { baseConfig } from './playwright.config';
 // pressure) makes the full suite x 3 projects a long serial run - expected,
 // not a bug in the config.
 
-// Its own empty SecureStore and DataScript directory per run, as in
-// playwright.visual.config.ts: without that both default to /srv/athens, so
-// accounts and instance features would carry over from earlier runs (see
-// docs/SECURE_STORE.md). Same port, nREPL port and bootstrap token as
-// package.json's client:e2e:server.
-const backend = 'd=$(mktemp -d) && ATHENS_DEBUG=true CONFIG_EDN="'
-  + '{:http {:port 3000} :nrepl {:port 8300} :in-memory? true '
-  + ':bootstrap-token \\"e2e-test-bootstrap-token-not-for-real-use\\" '
-  + ':secure-store {:path \\"$d/athens.sqlite\\"} '
-  + ':datascript {:persist-base-path \\"$d/persist/\\"}}'
-  + '" clojure -M:athens';
-
 const config: PlaywrightTestConfig = {
   ...baseConfig,
   testDir: './test/e2e',
@@ -30,7 +18,7 @@ const config: PlaywrightTestConfig = {
   globalTimeout: 4 * 60 * 60 * 1000,
   retries: process.env.CI ? 2 : 0,
   webServer: {
-    command: backend,
+    command: 'scripts/test-server.sh',
     port: 3000,
     timeout: 120 * 1000,
     reuseExistingServer: !process.env.CI,

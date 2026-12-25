@@ -202,4 +202,3 @@
                  (with-out-str
                    (pp/pprint undo-ops)))
       undo-ops)))
-

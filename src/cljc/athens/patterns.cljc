@@ -99,4 +99,3 @@
                    (conj (subs s last-idx word-start-idx))
                    (conj (subs s word-start-idx word-end-idx')))))
       (conj ret (subs s last-idx)))))
-

@@ -127,17 +127,54 @@
 
 
 (defn- join!
-  "Connects as `uid` and says hello."
-  [uid]
+  "Connects as `uid` and says hello, knowing the graph up to position if given."
+  [uid & [position]]
   (let [client (connect (login uid) (str "http://localhost:" port))]
-    (say! client (common-events/build-presence-hello-event {:username uid :color "#fff"}))
-    (assert (eventually #(some (comp #{:datascript/db-dump} :event/type) @(:received client))))
+    (say! client (common-events/build-presence-hello-event {:username uid :color "#fff"} position))
+    (assert (eventually #(some (comp #{:accepted} :event/status) @(:received client))))
     client))
 
 
 (defn- edits
   [{:keys [received]}]
   (filterv (comp #{:op/atomic} :event/type) @received))
+
+
+(defn- dumps
+  [{:keys [received]}]
+  (into [] (comp (filter (comp #{:datascript/db-dump} :event/type)) (map :event/args)) @received))
+
+
+(defn- new-page!
+  "Has client create a page and waits for the answer."
+  [client title]
+  (let [{:event/keys [id] :as event} (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op title))]
+    (say! client event)
+    (assert (eventually (fn [] (some #(and (= id (:event/id %)) (:event/status %)) @(:received client)))))
+    event))
+
+
+(deftest a-client-that-was-away-gets-only-what-it-missed
+  (let [bob                  (join! "bob")
+        {:keys [log-id seq]} (first (dumps bob))
+        events               (mapv #(new-page! bob (str "Page " %)) (range 3))
+        ids                  (map :event/id events)]
+    (is (= [(+ seq 1) (+ seq 2) (+ seq 3)] (map :event/seq (edits bob))) "events are numbered without gaps")
+    (testing "nothing, one and all of them"
+      (doseq [missed [0 1 3]]
+        (let [alice (join! "alice" {:log-id log-id :seq (- (+ seq 3) missed)})]
+          (is (= (drop (- 3 missed) ids) (map :event/id (edits alice))))
+          (is (empty? (dumps alice))))))
+    (testing "and the whole graph if its position means nothing here"
+      (doseq [position [{:log-id "another log" :seq seq} {:log-id log-id :seq (+ seq 4)}]]
+        (let [alice (join! "alice" position)]
+          (is (= [(+ seq 3)] (map :seq (dumps alice))))
+          (is (empty? (edits alice))))))
+    (testing "an edit sent again gets its number and is not repeated to others"
+      (say! bob (first events))
+      (is (eventually (fn [] (= 2 (count (filter #(and (= (first ids) (:event/id %)) (:event/status %)) @(:received bob)))))))
+      (is (= #{(+ seq 1)} (set (keep #(when (= (first ids) (:event/id %)) (:event/seq %)) @(:received bob)))))
+      (is (= 3 (count (edits bob)))))))
 
 
 (deftest only-this-origin-may-connect

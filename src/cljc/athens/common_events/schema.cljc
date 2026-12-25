@@ -98,11 +98,19 @@
      session-id]))
 
 
+(def position
+  "How far into which op log."
+  [:map
+   [:log-id string?]
+   [:seq nat-int?]])
+
+
 (def presence-hello
   [:map
    [:event/args
     [:map
-     [:session-intro session-intro]]]])
+     [:session-intro session-intro]
+     [:position {:optional true} position]]]])
 
 
 (def presence-session-id
@@ -138,6 +146,11 @@
 (def graph-ops-atomic
   [:map
    [:event/op graph-schema/atomic-op]])
+
+
+(def logged-atomic
+  "As the server sends it: with its place in the op log."
+  (mu/assoc graph-ops-atomic :event/seq pos-int?))
 
 
 (def event
@@ -180,7 +193,7 @@
 
 (def event-response
   [:multi {:dispatch :event/status}
-   [:accepted event-response-common]
+   [:accepted (mu/assoc event-response-common [:event/seq {:optional true}] pos-int?)]
    [:rejected (mu/merge event-response-common
                         response-rejected)]])
 
@@ -203,10 +216,12 @@
 (def db-dump
   [:map
    [:event/args
-    [:map
-     [:datoms
-      ;; NOTE: this is because after serialization & deserialization data is represented differently
-      [:sequential datom]]]]])
+    (mu/merge
+      position
+      [:map
+       [:datoms
+        ;; NOTE: this is because after serialization & deserialization data is represented differently
+        [:sequential datom]]])]])
 
 
 (def users-directory-updated
@@ -234,7 +249,7 @@
    (dispatch :users/directory-updated users-directory-updated true)
 
    ;; ⚛️ Atomic Graph Ops
-   (dispatch :op/atomic graph-ops-atomic true)])
+   (dispatch :op/atomic logged-atomic true)])
 
 
 (def valid-server-event?

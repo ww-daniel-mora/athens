@@ -77,9 +77,9 @@
           (clj->js {:title  (str author " " (registry/verb type))
                     :type   "info"
                     :action {:label   "View"
-                            :onClick (fn []
-                                       (inbox/set-flag! uid :read? true)
-                                       (router/navigate-uid parent-uid))}})))
+                             :onClick (fn []
+                                        (inbox/set-flag! uid :read? true)
+                                        (router/navigate-uid parent-uid))}})))
       (util/toast
         (clj->js {:title (str n " new notifications")
                   :type  "info"})))))

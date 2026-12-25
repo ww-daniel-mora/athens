@@ -100,5 +100,3 @@
         [:f> types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
       ;; roam actually hides the brackets around [[embed]]
       [:span "{{" content "}}"])))
-
-

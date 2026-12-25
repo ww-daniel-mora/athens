@@ -103,7 +103,8 @@
   with what is on it, and the number of facts of each kind, which gives away
   leftovers that are on no page."
   [db]
-  (letfn [(node [e]
+  (letfn [(node
+            [e]
             {:uid        (:block/uid e)
              :title      (:node/title e)
              :string     (:block/string e)

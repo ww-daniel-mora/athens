@@ -49,4 +49,3 @@
   ::set-focus!
   (fn [db [_ uid focus?]]
     (assoc-in db [:inline-refs uid :state :focus?] focus?)))
-

@@ -3,6 +3,7 @@
     [athens.common-db                              :as common-db]
     [athens.common-events                          :as common-events]
     [athens.self-hosted.clients                    :as clients]
+    [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.secure-store               :as secure-store]
     [athens.self-hosted.secure-store-test-helpers  :as helpers]
     [athens.self-hosted.web.presence               :as presence]
@@ -30,6 +31,7 @@
   (helpers/with-store
     (fn [store]
       (let [conn    (common-db/create-conn)
+            log     (op-log/open-temporary!)
             admin   (helpers/bootstrap-admin! store)
             channel :fake-channel
             sent    (atom [])]
@@ -37,14 +39,14 @@
           (testing "missing and unknown sessions are rejected"
             (is (= :rejected
                    (:event/status
-                     (presence/hello-handler conn store channel nil (hello-event "nobody")))))
+                     (presence/hello-handler conn log store channel nil (hello-event "nobody")))))
             (is (= :rejected
                    (:event/status
-                     (presence/hello-handler conn store channel {:user/uid "missing"}
+                     (presence/hello-handler conn log store channel {:user/uid "missing"}
                                              (hello-event "nobody"))))))
           (testing "the display name comes from SQLite, not client input"
             (let [result (presence/hello-handler
-                           conn store channel {:user/uid (:user/uid admin)}
+                           conn log store channel {:user/uid (:user/uid admin)}
                            (hello-event "forged-name"))]
               (is (= :accepted (:event/status result)))
               (is (= "Admin" (:username (clients/get-client-session channel))))
@@ -57,6 +59,7 @@
   (helpers/with-store
     (fn [store]
       (let [conn   (common-db/create-conn)
+            log    (op-log/open-temporary!)
             admin  (helpers/bootstrap-admin! store)
             invite (secure-store/create-link-invite! store (:user/uid admin) :member)
             member (secure-store/consume-password-invite!
@@ -68,7 +71,7 @@
         (with-redefs [http/send! (fn [& _])]
           (is (= :rejected
                  (:event/status
-                   (presence/hello-handler conn store :channel
+                   (presence/hello-handler conn log store :channel
                                            {:user/uid (:user/uid member)}
                                            (hello-event "Member"))))))))))
 
@@ -77,12 +80,13 @@
   (helpers/with-store
     (fn [store]
       (let [conn    (common-db/create-conn)
+            log     (op-log/open-temporary!)
             admin   (helpers/bootstrap-admin! store)
             uid     (:user/uid admin)
             channel :fake-channel
             sent    (atom [])]
         (with-redefs [http/send! (fn [_channel msg] (swap! sent conj msg))]
-          (presence/hello-handler conn store channel {:user/uid uid} (hello-event "Admin"))
+          (presence/hello-handler conn log store channel {:user/uid uid} (hello-event "Admin"))
           (reset! sent [])
           (let [result (presence/update-handler
                          channel

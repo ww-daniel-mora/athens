@@ -86,10 +86,13 @@
 ;; - confirmation events
 
 (defn build-event-accepted
-  "Builds ACK Event Response accepting this event."
-  [id]
-  {:event/id     id
-   :event/status :accepted})
+  "Builds ACK Event Response accepting this event. seq is its place in the op
+  log, for events that are logged."
+  ([id]
+   {:event/id     id
+    :event/status :accepted})
+  ([id seq]
+   (assoc (build-event-accepted id) :event/seq seq)))
 
 
 (defn build-event-rejected
@@ -104,12 +107,15 @@
 ;; - datascript events
 
 (defn build-db-dump-event
-  "Builds `:datascript/db-dump` events with `datoms`."
-  [datoms]
+  "Builds `:datascript/db-dump` events with `datoms`: the graph as of entry
+  `seq` of the op log `log-id`."
+  [datoms log-id seq]
   (let [event-id (utils/gen-event-id)]
     {:event/id   event-id
      :event/type :datascript/db-dump
-     :event/args {:datoms datoms}}))
+     :event/args {:datoms datoms
+                  :log-id log-id
+                  :seq    seq}}))
 
 
 ;; - presence events
@@ -118,12 +124,16 @@
   "Builds `:presence/hello` event with `session-intro`. No password - the
   handshake used to optionally carry one, but the backend's actual auth
   decision has always been the HTTP session cookie
-  (athens.self-hosted.auth/active-session-user), never this field."
-  [session-intro]
+  (athens.self-hosted.auth/active-session-user), never this field.
+
+  `position` is the {:log-id :seq} up to which the client has the graph, or nil.
+  The server then sends what came after, or the whole graph if it cannot."
+  [session-intro position]
   (let [event-id (utils/gen-event-id)]
     {:event/id   event-id
      :event/type :presence/hello
-     :event/args {:session-intro session-intro}}))
+     :event/args (cond-> {:session-intro session-intro}
+                   position (assoc :position position))}))
 
 
 (defn build-presence-session-id-event

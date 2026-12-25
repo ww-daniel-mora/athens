@@ -37,4 +37,3 @@
   ::state-embed-id
   (fn [db [_ uid]]
     (get-in db [:inline-refs uid :state :focus?])))
-

@@ -7,6 +7,7 @@
     [clojure.test                         :as t :refer [deftest is testing]]
     [datascript.core                      :as d]))
 
+
 (defn- resolve-transact-as!
   "Mirrors fixture.cljc's op-resolve-transact!, but also stamps a sender
   uid via add-user-uid first - needed here since :asset/create's own

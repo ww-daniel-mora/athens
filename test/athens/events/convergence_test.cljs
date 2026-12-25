@@ -1,7 +1,8 @@
 (ns athens.events.convergence-test
   "A browser shows its own edits at once and other people's as they arrive. Once
   every message is delivered it must show exactly what the server has, whatever
-  the order was and whatever the server refused."
+  the order was, whatever the server refused and however often the connection was
+  lost."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -37,14 +38,30 @@
 
 
 (defn- serve
-  "Has the server handle event. Returns its new db and what it sends back."
-  [db event]
-  (try
-    {:db (:db (atomic-resolver/apply-event db event)) :message [:remote/apply-forwarded-event event]}
-    (catch :default e
-      {:db      db
-       :message [:remote/reject-forwarded-event
-                 (common-events/build-event-rejected (:event/id event) (ex-message e) {})]})))
+  "Has the server handle event."
+  [{:keys [db log] :as server} {:event/keys [id] :as event}]
+  (if-let [logged (first (filter #(= id (:event/id %)) log))]
+    {:server server :messages [[:remote/event-accepted logged]]}
+    (try
+      (let [logged (assoc event :event/seq (inc (count log)))]
+        {:server   {:db (:db (atomic-resolver/apply-event db event)) :log (conj log logged)}
+         :messages [[:remote/apply-forwarded-event logged] [:remote/event-accepted logged]]})
+      (catch :default e
+        {:server   server
+         :messages [[:remote/reject-forwarded-event
+                     (common-events/build-event-rejected id (ex-message e) {})]]}))))
+
+
+(defn- welcome
+  "What the server sends to a browser that connects again."
+  [{:keys [db log]} whole-graph?]
+  (conj (if whole-graph?
+          [[:remote/graph-received {:datoms (mapv (comp vec seq) (d/datoms db :eavt))
+                                    :log-id "log"
+                                    :seq    (count log)}]]
+          (mapv #(vector :remote/apply-forwarded-event %)
+                (drop (get-in @rf-db/app-db [:remote/position :seq]) log)))
+        [:remote/connected]))
 
 
 (defn- edit!
@@ -64,36 +81,52 @@
 
 
 (defmethod act :edit
-  [state [_ step]]
+  [{:keys [connected?] :as state} [_ step]]
   (let [event (edit! step)]
-    (cond-> state event (update :to-server conj event))))
+    (cond-> state (and event connected?) (update :to-server conj event))))
+
+
+(defn- server-handles
+  "Its answers go to the browser, except those meant for another person."
+  [state event other-person?]
+  (let [{:keys [server messages]} (serve (:server state) event)]
+    (-> state
+        (assoc :server server)
+        (update :to-browser into (cond->> messages
+                                   other-person? (filter (comp #{:remote/apply-forwarded-event} first)))))))
 
 
 (defmethod act :other-person
-  [{:keys [server] :as state} [_ step]]
-  (let [{:keys [db message]} (serve server (step->event server step))]
-    (cond-> (assoc state :server db)
-      (= :remote/apply-forwarded-event (first message)) (update :to-browser conj message))))
+  [state [_ step]]
+  (server-handles state (step->event (:db (:server state)) step) true))
 
 
 (defmethod act :server-handles
-  [{:keys [server to-server] :as state} _]
+  [{:keys [to-server] :as state} _]
   (if-let [event (peek to-server)]
-    (let [{:keys [db message]} (serve server event)]
-      (-> state
-          (assoc :server db)
-          (update :to-server pop)
-          (update :to-browser conj message)))
+    (server-handles (update state :to-server pop) event false)
     state))
 
 
 (defmethod act :browser-receives
   [{:keys [to-browser] :as state} _]
-  (if-let [message (peek to-browser)]
+  (if-let [[message-type :as message] (peek to-browser)]
     (do
       (rf/dispatch-sync message)
-      (update state :to-browser pop))
+      (cond-> (update state :to-browser pop)
+        (= :remote/connected message-type)
+        (assoc :connected? true
+               :to-server  (into #queue [] (vals (get-in @rf-db/app-db [:remote/event-sync :stages :memory]))))))
     state))
+
+
+;; Everything that was on its way is lost, and the browser connects again.
+(defmethod act :connection-lost
+  [state [_ whole-graph?]]
+  (assoc state
+         :connected? false
+         :to-server  #queue []
+         :to-browser (into #queue [] (welcome (:server state) whole-graph?))))
 
 
 (defn- run
@@ -104,12 +137,16 @@
     (reset! rf-db/app-db
             (undo/reset {:current-route           {:template "/home"}
                          :remote/event-sync       (event-sync/create-state :athens [:memory :server])
-                         :remote/rollback-tx-data {}}))
+                         :remote/rollback-tx-data {}
+                         :remote/position         {:log-id "log" :seq 0}}))
     (loop [state (reduce act
-                         {:server start :to-server #queue [] :to-browser #queue []}
+                         {:server     {:db start :log []}
+                          :connected? true
+                          :to-server  #queue []
+                          :to-browser #queue []}
                          actions)]
       (if (and (empty? (:to-server state)) (empty? (:to-browser state)))
-        (:server state)
+        (:db (:server state))
         (recur (-> state (act [:server-handles]) (act [:browser-receives])))))))
 
 
@@ -117,30 +154,32 @@
   (gen/vector (gen/frequency [[4 (gen/tuple (gen/return :edit) generators/step)]
                               [3 (gen/tuple (gen/return :other-person) generators/step)]
                               [3 (gen/return [:server-handles])]
-                              [3 (gen/return [:browser-receives])]])
+                              [3 (gen/return [:browser-receives])]
+                              [1 (gen/tuple (gen/return :connection-lost) gen/boolean)]])
               1 40))
 
 
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
-    (= (generators/content (run actions))
-       (generators/content @db/dsdb))))
+                (= (generators/content (run actions))
+                   (generators/content @db/dsdb))))
 
 
 (deftest browser-and-server-end-up-with-the-same-graph
   (async done
-    (let [original-toast util/toast
-          start          (js/Date.now)
-          finish         (fn []
-                           (set! util/toast original-toast)
-                           (println "convergence:" (- (js/Date.now) start) "ms")
-                           (done))]
-      (set! util/toast (constantly nil))
-      ;; In batches, so that the browser can answer the test runner in between.
-      ((fn batch [n]
-         (let [result (tc/quick-check 3 delivered-in-any-order :max-size (* 12 n))]
-           (is (:pass? result) (pr-str (:shrunk result) (:seed result)))
-           (if (and (:pass? result) (< n 10))
-             (js/setTimeout batch 0 (inc n))
-             (finish))))
-       1))))
+         (let [original-toast util/toast
+               start          (js/Date.now)
+               finish         (fn []
+                                (set! util/toast original-toast)
+                                (println "convergence:" (- (js/Date.now) start) "ms")
+                                (done))]
+           (set! util/toast (constantly nil))
+           ;; In batches, so that the browser can answer the test runner in between.
+           ((fn batch
+              [n]
+              (let [result (tc/quick-check 3 delivered-in-any-order :max-size (* 12 n))]
+                (is (:pass? result) (pr-str (:shrunk result) (:seed result)))
+                (if (and (:pass? result) (< n 10))
+                  (js/setTimeout batch 0 (inc n))
+                  (finish))))
+            1))))

@@ -166,7 +166,7 @@
   (let [active-id (some-> ^js args .-active .-id str)]
     (if (column-id? active-id)
       (let [filtered (.filter ^js (.-droppableContainers args)
-                               (fn [c] (column-id? (str (.-id c)))))]
+                              (fn [c] (column-id? (str (.-id c)))))]
         (closestCorners (js/Object.assign #js {} args #js {:droppableContainers filtered})))
       (closestCorners args))))
 
@@ -262,7 +262,7 @@
                        ;; live reorder-preview transform silently stayed
                        ;; null for the whole drag.
                        [:> Sortable {:id sort-id :transition column-transition
-                                    :handle (r/as-element (column-header value cards-here true))}
+                                     :handle (r/as-element (column-header value cards-here true))}
                         (fn [handle-el dragging?]
                           (r/as-element
                             [:> SortableContext {:id id

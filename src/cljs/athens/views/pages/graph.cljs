@@ -446,67 +446,67 @@
              [:> ForceGraph2D
               {:graphData        {:nodes nodes
                                   :links links}
-              ;; example data
-              #_{:nodes [{"id" "foo", "name" "name1", "val" 1}
+               ;; example data
+               #_{:nodes [{"id" "foo", "name" "name1", "val" 1}
                         {"id" "bar", "name" "name2", "val" 10}]
                 :links [{"source" "foo", "target" "bar"}]}
-              :width            (:width  @dimensions)
-              :height           (:height @dimensions)
-              :ref              force-graph-ref
-              ;; link
-              :linkColor        (fn [] (:graph-link-normal theme))
-              ;; node
-              :nodeCanvasObject (fn [^js node ^js ctx global-scale]
-                                  (let [label            (.. node -label)
-                                        val              (.. node -val)
-                                        node-id          (.. node -id)
-                                        x                (.. node -x)
-                                        y                (.. node -y)
-                                        scale-factor     3
-                                        font-size        (/ 10 global-scale)
-                                        text-width       (.. ctx (measureText label) -width)
-                                        radius           (max 1.3 (-> (js/Math.sqrt val)
-                                                                      (/ global-scale)
-                                                                      (* scale-factor)))
-                                        highlighted?     (contains? @highlight-nodes node-id)
-                                        local-root-node? (and local-node-eid node-id (= local-node-eid node-id))]
+               :width            (:width  @dimensions)
+               :height           (:height @dimensions)
+               :ref              force-graph-ref
+               ;; link
+               :linkColor        (fn [] (:graph-link-normal theme))
+               ;; node
+               :nodeCanvasObject (fn [^js node ^js ctx global-scale]
+                                   (let [label            (.. node -label)
+                                         val              (.. node -val)
+                                         node-id          (.. node -id)
+                                         x                (.. node -x)
+                                         y                (.. node -y)
+                                         scale-factor     3
+                                         font-size        (/ 10 global-scale)
+                                         text-width       (.. ctx (measureText label) -width)
+                                         radius           (max 1.3 (-> (js/Math.sqrt val)
+                                                                       (/ global-scale)
+                                                                       (* scale-factor)))
+                                         highlighted?     (contains? @highlight-nodes node-id)
+                                         local-root-node? (and local-node-eid node-id (= local-node-eid node-id))]
 
-                                    ;; node color
-                                    (set! (.-fillStyle ctx)
-                                          (cond
-                                            local-root-node? (:graph-node-hlt theme)
-                                            (and highlighted? (not local-node-eid)) (:graph-node-hlt theme)
-                                            :else (:graph-node-normal theme)))
+                                     ;; node color
+                                     (set! (.-fillStyle ctx)
+                                           (cond
+                                             local-root-node? (:graph-node-hlt theme)
+                                             (and highlighted? (not local-node-eid)) (:graph-node-hlt theme)
+                                             :else (:graph-node-normal theme)))
 
-                                    ;; text
-                                    (when (> global-scale 1.75)
-                                      (set! (.-font ctx) (str (when (and highlighted? (not local-node-eid))
-                                                                "bold ")
-                                                              font-size "px IBM Plex Sans, Sans-Serif"))
-                                      (.fillText ctx label
-                                                 (- x (/ text-width 2))
-                                                 (+ y radius font-size)))
+                                     ;; text
+                                     (when (> global-scale 1.75)
+                                       (set! (.-font ctx) (str (when (and highlighted? (not local-node-eid))
+                                                                 "bold ")
+                                                               font-size "px IBM Plex Sans, Sans-Serif"))
+                                       (.fillText ctx label
+                                                  (- x (/ text-width 2))
+                                                  (+ y radius font-size)))
 
-                                    (.beginPath ctx)
-                                    ;; https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/arc
-                                    (.arc ctx x y radius 0 (* js/Math.PI 2))
-                                    (.fill ctx)))
-              ;; node actions
-              :onNodeClick (fn [^js node ^js event]
-                             (router/navigate-page (.. node -label) event))
-              :onNodeHover (fn [^js node]
-                             ;; Plain deref, not rf/subscribe - this is a
-                             ;; third-party (react-force-graph-2d) interop
-                             ;; callback, fired on every canvas hover
-                             ;; entirely outside Reagent's render cycle -
-                             ;; see :component-did-mount above.
-                             (let [graph-conf (graph-conf-value @rf-db/app-db)
-                                   next-highlight
-                                   (if-let [node-id (some-> node (.. -id))]
-                                     (n-level-linked all-links node-id (:hlt-link-levels graph-conf))
-                                     #{})]
-                               (when-not (= next-highlight @highlight-nodes)
-                                 (reset! highlight-nodes next-highlight))))}]]))}))))
+                                     (.beginPath ctx)
+                                     ;; https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/arc
+                                     (.arc ctx x y radius 0 (* js/Math.PI 2))
+                                     (.fill ctx)))
+               ;; node actions
+               :onNodeClick (fn [^js node ^js event]
+                              (router/navigate-page (.. node -label) event))
+               :onNodeHover (fn [^js node]
+                              ;; Plain deref, not rf/subscribe - this is a
+                              ;; third-party (react-force-graph-2d) interop
+                              ;; callback, fired on every canvas hover
+                              ;; entirely outside Reagent's render cycle -
+                              ;; see :component-did-mount above.
+                              (let [graph-conf (graph-conf-value @rf-db/app-db)
+                                    next-highlight
+                                    (if-let [node-id (some-> node (.. -id))]
+                                      (n-level-linked all-links node-id (:hlt-link-levels graph-conf))
+                                      #{})]
+                                (when-not (= next-highlight @highlight-nodes)
+                                  (reset! highlight-nodes next-highlight))))}]]))}))))
 
 
 (defn page

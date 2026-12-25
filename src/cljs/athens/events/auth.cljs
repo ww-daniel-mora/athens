@@ -167,11 +167,11 @@
   :auth/session-checked
   (fn [{:keys [db]} [_ selected-db user]]
     {:db         (-> db
-                    (assoc :auth/current-user (keywordize-user user))
-                    (assoc :auth/oidc-enabled? (:oidc-enabled? user))
-                    (assoc :auth/smtp-enabled? (:smtp-enabled? user))
-                    (assoc :auth/instance-features (:instance-features user))
-                    (assoc :auth/status :authenticated))
+                     (assoc :auth/current-user (keywordize-user user))
+                     (assoc :auth/oidc-enabled? (:oidc-enabled? user))
+                     (assoc :auth/smtp-enabled? (:smtp-enabled? user))
+                     (assoc :auth/instance-features (:instance-features user))
+                     (assoc :auth/status :authenticated))
      :dispatch-n [[:remote/connect! selected-db]
                   [:users/fetch-directory!]]}))
 
@@ -188,10 +188,10 @@
     ;; boot async-flow's own success/fail rules, neither of which will
     ;; fire on this path (we never reach :remote/connect! at all).
     {:db       (-> db
-                  (assoc :auth/status :unauthenticated)
-                  (assoc :auth/bootstrap-available? (:bootstrap-available? body))
-                  (assoc :auth/oidc-enabled? (:oidc-enabled? body))
-                  (assoc :auth/smtp-enabled? (:smtp-enabled? body)))
+                   (assoc :auth/status :unauthenticated)
+                   (assoc :auth/bootstrap-available? (:bootstrap-available? body))
+                   (assoc :auth/oidc-enabled? (:oidc-enabled? body))
+                   (assoc :auth/smtp-enabled? (:smtp-enabled? body)))
      :dispatch [:loading/unset]}))
 
 
@@ -325,8 +325,8 @@
   :auth/logout-success
   (fn [{:keys [db]} _]
     {:db       (-> db
-                  (dissoc :auth/current-user)
-                  (assoc :auth/status :unauthenticated))
+                   (dissoc :auth/current-user)
+                   (assoc :auth/status :unauthenticated))
      :dispatch [:remote/disconnect!]}))
 
 
@@ -398,7 +398,7 @@
     ;; link. Resolve it here so the admin always copies a shareable absolute
     ;; URL; email invitations still require ATHENS_PUBLIC_URL server-side.
     {:db       (cond-> db url (assoc :auth/just-created-invite-url
-                                    (.-href (js/URL. url (.-origin js/location)))))
+                                     (.-href (js/URL. url (.-origin js/location)))))
      :dispatch [:auth/fetch-users!]}))
 
 

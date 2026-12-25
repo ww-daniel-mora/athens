@@ -147,4 +147,3 @@
   [in]
   (let [parse-result (insta/parse structure-parser in :total true)]
     (insta/transform transformations parse-result)))
-

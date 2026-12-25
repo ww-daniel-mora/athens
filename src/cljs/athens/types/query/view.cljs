@@ -227,10 +227,10 @@
                                   :onFocus #(rf/dispatch-sync [:madlibs.step/set! flow-id idx])
                                   :onBlur  #(rf/dispatch-sync [:madlibs.step/set! flow-id nil])}
                     [:> EnumPicker {:value            (or value "")
-                                        :options           options
-                                        :placeholder       placeholder
-                                        :creatable         false
-                                        :onSelectExisting  on-select!}]])
+                                    :options           options
+                                    :placeholder       placeholder
+                                    :creatable         false
+                                    :onSelectExisting  on-select!}]])
         step->value {:entity-type select :layout layout :sort-by s-by
                      :sort-direction s-direction :group-by g-by}
         ;; Declares, per step, what its current/default values are and
@@ -246,11 +246,11 @@
         ;; does mean nil for every step alike, not "matches some other
         ;; value nobody chose."
         fields (into {}
-                 (map (fn [[step prop-key]]
-                        [step {:value   (get step->value step)
-                               :default nil
-                               :clear!  #(handlers/clear-namespaced-property! handlers/prefix uid prop-key)}]))
-                 STEP->PROP-KEY)]
+                     (map (fn [[step prop-key]]
+                            [step {:value   (get step->value step)
+                                   :default nil
+                                   :clear!  #(handlers/clear-namespaced-property! handlers/prefix uid prop-key)}]))
+                     STEP->PROP-KEY)]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?
                    (let [drive (stepper/keyboard-driver
@@ -340,7 +340,7 @@
               title   (get row ":block/string")]
           [:<>
            [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
-                      :borderTop "1px solid" :borderColor "separator.border"}
+                     :borderTop "1px solid" :borderColor "separator.border"}
             (if (string/blank? title)
               "Untitled"
               [parser/parse-and-render title row-uid])]
@@ -539,6 +539,7 @@
   (text-view
     [_this block-data _attr]
     (str "Query: " (:block/uid block-data)))
+
 
   (inline-ref-view
     [_this _block-data _attr _ref-uid _uid _callbacks _with-breadcrumb?])

@@ -9,6 +9,7 @@
     [athens.common.utils                  :as utils]
     [athens.db                            :as db]
     [athens.lib.undo.core                 :as undo]
+    [athens.reactive                      :as reactive]
     [athens.util                          :as util]
     [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
@@ -27,11 +28,48 @@
      :fx                     [[:dispatch [:conn-status :connecting]]]}))
 
 
+;; Losing a connection for a moment is normal on a phone and nothing to report.
+(def ^:private offline-notice-delay-ms 5000)
+
+
+(rf/reg-event-fx
+  :remote/connection-lost
+  (fn [_ _]
+    {:dispatch-n     [[:presence/clear]
+                      [:conn-status :reconnecting]]
+     :dispatch-later [{:ms offline-notice-delay-ms :dispatch [:remote/still-offline]}]}))
+
+
+(rf/reg-event-fx
+  :remote/still-offline
+  (fn [{:keys [db]} _]
+    (when (= :reconnecting (:connection-status db))
+      {:remote/offline-notice true})))
+
+
+(rf/reg-fx
+  :remote/offline-notice
+  (fn [show?]
+    (if show?
+      (util/toast #js {:id          "offline"
+                       :status      "warning"
+                       :title       "No connection"
+                       :description "You can keep editing. Keep this page open: your changes are sent when the connection is back."
+                       :duration    js/Infinity})
+      (util/dismiss-toast "offline"))))
+
+
+;; The server has sent what we missed, and now waits for what it missed.
 (rf/reg-event-fx
   :remote/connected
-  (fn [_ _]
-    (log/info ":remote/connected")
-    {:fx [[:dispatch [:conn-status :connected]]]}))
+  (fn [{:keys [db]} _]
+    (let [unanswered (vals (get-in db [:remote/event-sync :stages :memory]))]
+      (log/info ":remote/connected")
+      {:remote/offline-notice false
+       :fx [[:remote/accept-edits! unanswered]
+            [:dispatch [:conn-status :connected]]
+            (when (empty? unanswered)
+              [:dispatch [:db/sync]])]})))
 
 
 (rf/reg-event-fx
@@ -46,6 +84,7 @@
   :remote/disconnect!
   (fn [_ _]
     {:remote/client-disconnect! nil
+     :remote/offline-notice     false
      :dispatch-n                [[:remote/stop-event-sync]
                                  [:presence/clear]]}))
 
@@ -237,18 +276,43 @@
 
 ;; Remote graph related events
 
-(rf/reg-event-db
-  :remote/start-event-sync
-  (fn [db _]
-    (assoc db
-           :remote/event-sync (event-sync/create-state :athens [:memory :server])
-           :remote/rollback-tx-data {})))
+(defn- datom->tx-entry
+  [[e a v :as datom]]
+  (if (and (string/includes? (name a) "+")
+           (nil? (second v)))
+    (log/warn "Offending attribute entity (it has `nil` for `:block/key` value):" (pr-str datom))
+    [:db/add e a v]))
+
+
+(defn- replace-graph!
+  [datoms]
+  ;; Unwatched, because the watchers would process it all as one change.
+  (reactive/unwatch!)
+  (common-db/reset-conn! db/dsdb (d/db-with common-db/empty-db (into [] (keep datom->tx-entry) datoms)))
+  (reactive/watch!))
+
+
+;; The whole graph, when connecting for the first time or after missing too much.
+;; Edits the server has not answered for go on top of it.
+(rf/reg-event-fx
+  :remote/graph-received
+  (fn [{:keys [db]} [_ {:keys [datoms log-id seq]}]]
+    (replace-graph! datoms)
+    (let [unanswered (get-in db [:remote/event-sync :stages :memory])
+          [db']      (rollforward! [(assoc db
+                                           :remote/event-sync (cond-> (event-sync/create-state :athens [:memory :server])
+                                                                unanswered (assoc-in [:stages :memory] unanswered))
+                                           :remote/rollback-tx-data {}
+                                           :remote/position {:log-id log-id :seq seq})
+                                    db/dsdb])]
+      {:db db'
+       :fx [[:dispatch [:stage/success-db-load]]]})))
 
 
 (rf/reg-event-db
   :remote/stop-event-sync
   (fn [db _]
-    (dissoc db :remote/event-sync :remote/rollback-tx-data)))
+    (dissoc db :remote/event-sync :remote/rollback-tx-data :remote/position)))
 
 
 (rf/reg-event-fx
@@ -258,6 +322,13 @@
                  #(event-sync/remove % :server
                                      (utils/uuid->string (:event/id event))
                                      event))}))
+
+
+(defn- all-answered-fx
+  "Marks the graph as synced when there is no edit left to wait for."
+  [db]
+  (when (empty? (event-sync/stage-log (:remote/event-sync db) :memory))
+    [:dispatch [:db/sync]]))
 
 
 (def ^:private block-deleted-title
@@ -335,18 +406,30 @@
                          (remove-memory-event! event)
                          rollforward!)
           db''       (undo/forget-edit db' (:event/id event))
-          memory-log (event-sync/stage-log (:remote/event-sync db') :memory)
           text       (when own-event (refused-text @db/dsdb own-event))]
       {:db db''
-       :fx [;; If there's no events to reapply mark as synced.
-            [:dispatch-n (when (empty? memory-log)
-                           [[:db/sync]])]
+       :fx [(all-answered-fx db')
             (when-not (string/blank? text)
               [:remote/offer-unsaved-text!
                {:title (if (= :block-missing (get-in event [:reject/data :reason]))
                          block-deleted-title
                          "Your edit wasn't saved")
                 :text  text}])]})))
+
+
+;; Everyone receives an edit before its sender is told that it was accepted. Only
+;; an edit that was already part of the graph we received is still waiting here.
+(rf/reg-event-fx
+  :remote/event-accepted
+  (fn [{:keys [db]} [_ {:event/keys [id seq] :as event}]]
+    (when (and (get-in db [:remote/event-sync :stages :memory (utils/uuid->string id)])
+               (<= seq (get-in db [:remote/position :seq])))
+      (let [[db'] (-> [db db/dsdb]
+                      rollback!
+                      (remove-memory-event! event)
+                      rollforward!)]
+        {:db db'
+         :fx [(all-answered-fx db')]}))))
 
 
 (defn current-page-removed?
@@ -364,36 +447,39 @@
     (= current-page-title title)))
 
 
+(defn- apply-forwarded-event
+  [db {:event/keys [seq] :as event}]
+  (let [;; Check if the current page will be removed before processing the event.
+        page-removed (graph-ops/contains-op? (:event/op event) :page/remove)
+        page-title   (when page-removed
+                       (-> page-removed first :op/args :page/title))
+        removed?     (when page-title
+                       (current-page-removed? db page-title))
+        was-editing  (editing-block db @db/dsdb)
+        ;; Process events.
+        [db']        (or (promote-event! [db db/dsdb] event)
+                         (-> [db db/dsdb]
+                             rollback!
+                             (add-server-event! event)
+                             rollforward!))
+        db'          (-> db'
+                         (note-deleted-while-editing was-editing @db/dsdb)
+                         (assoc-in [:remote/position :seq] seq))]
+    {:db db'
+     :fx [(all-answered-fx db')
+          (when removed?
+            [:dispatch-n [[:alert/js (str "This page \"" page-title "\" has being deleted by other player.")]
+                          [:navigate :home]]])
+          ;; Remove the server event after everything is done.
+          [:dispatch [:remote/clear-server-event event]]]}))
+
+
 (rf/reg-event-fx
   :remote/apply-forwarded-event
-  (fn [{db :db} [_ event]]
+  (fn [{:keys [db]} [_ {:event/keys [seq] :as event}]]
     (log/debug ":remote/apply-forwarded-event event:" (pr-str event))
-    (let [;; Check if the current page will be removed before processing the event.
-          page-removed (graph-ops/contains-op? (:event/op event) :page/remove)
-          page-title   (when page-removed
-                         (-> page-removed first :op/args :page/title))
-          removed?     (when page-title
-                         (current-page-removed? db page-title))
-          was-editing  (editing-block db @db/dsdb)
-          ;; Process events.
-          [db']        (or (promote-event! [db db/dsdb] event)
-                           (-> [db db/dsdb]
-                               rollback!
-                               (add-server-event! event)
-                               rollforward!))
-          db'          (note-deleted-while-editing db' was-editing @db/dsdb)
-          memory-log   (event-sync/stage-log (:remote/event-sync db') :memory)]
-      {:db db'
-       :fx [[:dispatch-n (cond-> []
-                           ;; Mark as synced if there's no events left in memory.
-                           (empty? memory-log)
-                           (into [[:db/sync]])
-
-                           ;; When the current page was removed
-                           removed?
-                           (into [[:alert/js (str "This page \"" page-title "\" has being deleted by other player.")]
-                                  [:navigate :home]])
-
-                           ;; Remove the server event after everything is done.
-                           true
-                           (into [[:remote/clear-server-event event]]))]]})))
+    (let [next-seq (inc (get-in db [:remote/position :seq]))]
+      (cond
+        (= seq next-seq) (apply-forwarded-event db event)
+        ;; We missed one. Connecting again gets everything after our position.
+        (> seq next-seq) {:remote/reconnect! nil}))))
