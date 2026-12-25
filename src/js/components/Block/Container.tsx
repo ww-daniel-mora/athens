@@ -177,6 +177,22 @@ export const Container = forwardRef((props, ref) => {
         "& .block-content": {
           gridArea: "content",
         },
+        // Touch targets (P5): a 24px line in a 44px row, and a 44px column for
+        // the bullet. The textarea and the rendered text are padded alike so
+        // that editing does not move the text.
+        "@media (pointer: coarse)": {
+          "--control-height": "44px",
+          "& .block-body": {
+            gridTemplateColumns: "1em auto 44px 1fr auto calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
+          },
+          "& .block-content textarea, & .block-content > span": {
+            paddingBlock: "10px",
+          },
+          // Under the middle of the bullet.
+          "&.show-tree-indicator:before": {
+            left: "calc(1em + 21px)",
+          },
+        },
         "&.isMenuOpen": { bg: "background.attic" },
         "& .block-container": {
           marginLeft: "2em",

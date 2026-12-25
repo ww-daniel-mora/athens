@@ -60,6 +60,12 @@ export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
       w: "auto",
       fontSize: "inherit",
       p: 0,
+      // Under a finger the row is 44px (see Container), and the glyph sits
+      // level with the first line of text.
+      "@media (pointer: coarse)": {
+        minWidth: "44px",
+        alignItems: "center",
+      },
       // Every nested key here needs a literal `&` somewhere to be
       // recognized as a selector at all (Chakra v3's css prop treats a
       // bare key like "svg" or "svg path" as an invalid style property,

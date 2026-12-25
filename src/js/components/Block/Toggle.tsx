@@ -36,6 +36,13 @@ export const Toggle = (props: ToggleProps) => {
         w: "auto",
         fontSize: "inherit",
         p: 0,
+        // Wider than its grid column: it reaches left into the indent, or the
+        // page padding, which hold nothing else.
+        "@media (pointer: coarse)": {
+          minWidth: "44px",
+          alignItems: "center",
+          justifySelf: "end",
+        },
         // Missing `&` meant this generated no CSS at all (see
         // AllPagesTable.tsx's columnWidthCss for the mechanism) - the
         // arrow icon itself stayed correctly sized only because

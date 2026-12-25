@@ -17,6 +17,11 @@ src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | side
 src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout | full-screen settings dialog below md
 
 # Pointer type
+src/js/components/Block/Anchor.tsx | pointer:coarse | input-mode | 44px bullet hit area (ticket M1-4)
+src/js/components/Block/Container.tsx | pointer:coarse | input-mode | 44px block rows and bullet column (ticket M1-4)
+src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px property name (ticket M1-4)
+src/js/components/Block/Toggle.tsx | pointer:coarse | input-mode | 44px collapse toggle (ticket M1-4)
+src/js/theme/theme.js | pointer:coarse | input-mode | touch targets are at least 44px under a finger (ticket M1-4)
 src/cljs/athens/madlibs/stepper.cljs | pointer/coarse? | input-mode | defines the coarse-pointer sub
 src/cljs/athens/madlibs/stepper.cljs | pointer:coarse | input-mode | media query behind the coarse-pointer sub
 src/cljs/athens/types/query/view.cljs | pointer/coarse? | input-mode | Tab interception is not wired up on touch

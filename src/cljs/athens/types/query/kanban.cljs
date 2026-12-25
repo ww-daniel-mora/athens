@@ -138,7 +138,10 @@
   for a person- or page-grouped one - not plain text."
   [value cards-here draggable?]
   [:> Flex {:color "foreground.secondary" :gap 2 :px 4 :py 1 :alignItems "center"
-            :cursor (when draggable? "grab")}
+            :cursor (when draggable? "grab")
+            ;; The column's drag handle.
+            :layerStyle "touchTarget"
+            :width "100%"}
    [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
     (or (shared/resolve-property-label value) "None")]
    [:> Text {:fontWeight "medium" :fontSize "sm"} (str (count cards-here))]])

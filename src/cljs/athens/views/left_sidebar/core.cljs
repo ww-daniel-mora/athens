@@ -83,11 +83,13 @@
        [:> Flex {:alignItems "center" :py 4}
         [:> Flex {:flex 1 :gap 2}
          [:> Link {:fontWeight "semibold"
+                   :layerStyle "touchTarget"
                    :display "inline-block"
                    :href "https://github.com/ww-daniel-mora/athens/issues/new/choose"
                    :target "_blank"}
           "Athens"]
          [:> Link {:color "foreground.secondary"
+                   :layerStyle "touchTarget"
                    :display "inline-block"
                    :href "https://github.com/ww-daniel-mora/athens/blob/main/CHANGELOG.md"
                    :target "_blank"}
