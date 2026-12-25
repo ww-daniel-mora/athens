@@ -1,27 +1,43 @@
-# UPDATE: Athens is no longer being actively maintained
+# Athens
 
-Some links are provided below for posterity.
+Athens is a self-hosted knowledge graph that several people edit at the same
+time. You write in outlines. Pages and blocks link to each other, and queries
+collect them into lists, tables, and boards.
 
-## Migration
+Athens runs in the browser. The server keeps the graph on your own machine.
 
-Migration: If you've been using Athens, you can try to export your data using https://github.com/bshepherdson/athens-export, which converts your pages to markdown and a logseq-compatible directory. This seems to have worked for my personal graph, but it is not an officially supported project, so your mileage may vary.
+## Install
 
+Athens installs on Kubernetes with Helm:
 
----
+```sh
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace
+```
 
-Athens helps teams capture and synthesize knowledge together. Built on a graph database, Athens helps map and communicate complex knowledge in complex domains.
+The [chart's README](helm/athens/README.md) lists the settings.
 
-**[You can demo Athens in your browser (no changes are saved)](https://athensresearch.github.io/athens)**
+## Documentation
 
-**[You can download the free and OSS desktop app](https://github.com/athensresearch/athens/releases)**
+- [Library reference](https://ww-daniel-mora.github.io/athens/): the public
+  functions of each internal library.
+- [HTTP API](docs/API.md): reading and writing the graph from other programs.
+- [Code layout](docs/CODE_LAYOUT.md): where each part of the code lives.
+- [Principles](docs/PRINCIPLES.md) and [security](SECURITY.md).
 
-**[Documentation (not guaranteed to be up to date)](https://athensresearch.github.io/docs/developer_guide/running)**
+## Develop
 
+You need Java 25, the Clojure CLI, and Node.js.
 
-# Thank You
+```sh
+npm ci
+npm run client:dev-build
+scripts/test-server.sh
+```
 
-Thank you to the Sponsors and Contributors who supported us along the way. Thank you.
+The last command serves Athens at http://localhost:3000 with a temporary graph.
 
-[![Sponsors](https://athensresearch.ghost.io/content/images/size/w1140/2021/04/spnosors.png)](https://opencollective.com/athens)
+## Credits
 
-![Contributors](https://user-images.githubusercontent.com/8952138/111184984-c1d83180-856e-11eb-9b7f-136de40d8252.png)
+[Athens Research](https://github.com/athensresearch/athens) and its contributors
+and sponsors created Athens. This repository is a fork of their work, under the
+[Eclipse Public License 1.0](LICENSE).
