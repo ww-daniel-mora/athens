@@ -212,40 +212,9 @@
 (defn textarea-change
   [e uid {:keys [idle-fn update-fn]}]
   (let [target (.. e -target)
-        value  (.. target -value)
-        pos    (.. target -selectionStart)
-        end    (.. target -selectionEnd)]
+        value  (.. target -value)]
     (update-fn value)
     (idle-fn)
-    ;; Confirmed directly (instrumenting HTMLTextAreaElement.prototype's own
-    ;; "value" setter before the app boots, so React's internal value
-    ;; tracker - which caches a direct reference to it per node - couldn't
-    ;; evade the patch): on EVERY keystroke, React's own controlled-input
-    ;; reconciliation (restoreStateOfTarget, then commitUpdate) writes
-    ;; target.value twice before yielding back to this handler's caller -
-    ;; once reverting to the pre-keystroke string, once committing the
-    ;; final one - regardless of whether the string actually changed.
-    ;; Assigning .value always resets selectionStart/End to the end of the
-    ;; string, even to an identical string (native browser behavior, not
-    ;; Athens' own doing). This is a real, general React 18+
-    ;; controlled-textarea limitation - the same one React-bound rich text
-    ;; editors like CodeMirror/Slate work around the same way: capture the
-    ;; selection the moment native editing has already placed it correctly
-    ;; (right here, before React's reconciliation has a chance to run for
-    ;; this same event), and declare it to be re-applied via
-    ;; r/after-render - synchronous with Reagent's own next commit, the
-    ;; same guarantee useLayoutEffect gives - once React's own write has
-    ;; already happened and settled. It's invisible for the overwhelmingly
-    ;; common case of typing at the end of a block (end-of-string already
-    ;; is the reset position), which is why this went unnoticed even
-    ;; though it breaks any keystroke that isn't at the very end - page
-    ;; name completion inside "[[", the search dropdown, and any ordinary
-    ;; mid-block edit alike.
-    (r/after-render
-      (fn []
-        (when (= (.. target -value) value)
-          (set! (.-selectionStart target) pos)
-          (set! (.-selectionEnd target) end))))
     ;; Typing is just typing - the open half of an auto-paired char (e.g.
     ;; either "[" of "[[") is never intercepted, so it lands here as a
     ;; completely ordinary, already-inserted keystroke. This reacts to that
@@ -324,7 +293,7 @@
         last-key-w-shift?      (r/atom nil)
         last-event             (r/atom nil)]
     (fn block-editor-render
-      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus uncontrolled? aria-label enter-key-hint] :as state-hooks}]
+      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus aria-label enter-key-hint] :as state-hooks}]
       (let [{:block/keys [uid original-uid]} block
             editing? (or @show-edit?
                          @is-editing?
@@ -335,35 +304,36 @@
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?
             [autosize/textarea
-             (cond-> {:placeholder    (or placeholder "")
-                      :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
-                      :style          style
-                      :auto-focus     auto-focus?
-                      :aria-label     (or aria-label "Block content")
-                      ;; Phone keyboards: the hint names what this field's
-                      ;; Enter does, so a field with its own enter-handler
-                      ;; that does not break a line says so.
-                      :enterKeyHint   (or enter-key-hint "enter")
-                      :autoCapitalize "sentences"
-                      :id             (str "editable-uid-" uid)
-                      :on-focus       (fn [e]
-                                        ;; Native focus is the ownership
-                                        ;; boundary for keyboard input. Keep
-                                        ;; re-frame's navigation/presence
-                                        ;; state in lockstep with it before
-                                        ;; the browser can deliver a keydown.
-                                        (when-not @is-editing?
-                                          (rf/dispatch-sync [:editing/uid uid]))
-                                        (when on-focus (on-focus e)))
-                      :on-change      (fn [e] (textarea-change e uid state-hooks))
-                      :on-paste       (fn [e] (textarea-paste e uid state-hooks last-key-w-shift?))
-                      :on-key-down    (fn [e] (textarea-keydown/textarea-key-down e uid state-hooks caret-position last-key-w-shift? last-event))
-                      :on-blur        save-fn
-                      :on-click       (fn [e] (textarea-click e uid))
-                      :on-mouse-enter (fn [e] (textarea-mouse-enter e uid))
-                      :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}
-               uncontrolled? (assoc :default-value @read-value)
-               (not uncontrolled?) (assoc :value @read-value))])
+             ;; The textarea owns the draft: a controlled value is written back
+             ;; a frame after each key and loses the keys typed meanwhile.
+             {:default-value  @read-value
+              :placeholder    (or placeholder "")
+              :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
+              :style          style
+              :auto-focus     auto-focus?
+              :aria-label     (or aria-label "Block content")
+              ;; Phone keyboards: the hint names what this field's
+              ;; Enter does, so a field with its own enter-handler
+              ;; that does not break a line says so.
+              :enterKeyHint   (or enter-key-hint "enter")
+              :autoCapitalize "sentences"
+              :id             (str "editable-uid-" uid)
+              :on-focus       (fn [e]
+                                ;; Native focus is the ownership
+                                ;; boundary for keyboard input. Keep
+                                ;; re-frame's navigation/presence
+                                ;; state in lockstep with it before
+                                ;; the browser can deliver a keydown.
+                                (when-not @is-editing?
+                                  (rf/dispatch-sync [:editing/uid uid]))
+                                (when on-focus (on-focus e)))
+              :on-change      (fn [e] (textarea-change e uid state-hooks))
+              :on-paste       (fn [e] (textarea-paste e uid state-hooks last-key-w-shift?))
+              :on-key-down    (fn [e] (textarea-keydown/textarea-key-down e uid state-hooks caret-position last-key-w-shift? last-event))
+              :on-blur        save-fn
+              :on-click       (fn [e] (textarea-click e uid))
+              :on-mouse-enter (fn [e] (textarea-mouse-enter e uid))
+              :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}])
           [parse-and-render @read-value (or original-uid uid)]]
          [autocomplete-search/inline-search-el block state-hooks last-event]
          [autocomplete-slash/slash-menu-el block state-hooks last-event]]))))

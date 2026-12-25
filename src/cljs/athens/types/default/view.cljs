@@ -4,6 +4,7 @@
   (:require
     ["/components/Icons/Icons"  :refer [PencilIcon]]
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton Text]]
+    [athens.autosize            :as    autosize]
     [athens.common-db           :as common-db]
     [athens.common.utils        :as utils]
     [athens.db                  :as    db]
@@ -16,7 +17,6 @@
     [athens.util                :as    util]
     [athens.views.blocks.editor :as    editor]
     [clojure.string             :as    str]
-    [goog.functions             :as    gfns]
     [re-frame.core              :as    rf]
     [reagent.core               :as    r])
   (:import
@@ -32,36 +32,105 @@
        (str/join " >\n")))
 
 
-(defn zoomed-in-view-el
-  [_this block-data callbacks]
+(defn- block-string-editor
+  "The editor of a block's own string, shared by the outline and the zoomed-in
+  block page. `hooks` adds what differs between the two."
+  [block-data _hooks]
   (let [{:block/keys [uid
-                      original-uid
-                      string]}       block-data
-        local-value                  (r/atom string)
-        show-edit-atom?              (r/atom true)
+                      original-uid]} block-data
+        ;; Native textarea input owns the live draft. Plain atoms mirror it
+        ;; for command/save handlers without scheduling a Reagent render for
+        ;; every character; a controlled ratom was able to replay the older
+        ;; graph value between consecutive key events and lose characters.
+        initial-value                (:block/string block-data "")
+        local-value                  (atom initial-value)
+        old-value                    (atom initial-value)
+        last-graph-value             (atom initial-value)
         savep-fn                     (partial db/transact-state-for-uid (or original-uid uid))
         save-fn                      #(savep-fn @local-value :block-save)
-        idle-fn                      (gfns/debounce #(savep-fn @local-value :autosave)
-                                                    2000)
+        autosave-pending?            (atom false)
+        autosave!                    (fn []
+                                       (reset! autosave-pending? false)
+                                       (savep-fn @local-value :autosave))
+        autosaver                    (Debouncer. autosave! 2000)
+        idle-fn                      (fn []
+                                       (reset! autosave-pending? true)
+                                       (.fire autosaver))
         update-fn                    #(reset! local-value %)
-        enter-handler                (fn [uid d-key-down]
-                                       (let [[uid embed-id]         (common-db/uid-and-embed-id uid)
-                                             new-uid               (utils/gen-block-uid)
-                                             {:keys [start value]}  d-key-down]
-                                         (rf/dispatch [:enter/split-block {:uid uid
-                                                                           :value             value
-                                                                           :index             start
-                                                                           :new-uid           new-uid
-                                                                           :embed-id          embed-id
-                                                                           :relation          :first}])))
-        state-hooks                  (merge callbacks
-                                            {:save-fn        save-fn
-                                             :idle-fn        idle-fn
-                                             :update-fn      update-fn
-                                             :show-edit?     show-edit-atom?
-                                             :read-value     local-value
-                                             :enter-handler  enter-handler})]
-    [editor/block-editor block-data state-hooks]))
+        update-old-fn                #(reset! old-value %)
+        state-hooks                  {:save-fn        save-fn
+                                      :idle-fn        idle-fn
+                                      :update-fn      update-fn
+                                      :update-old-fn  update-old-fn
+                                      :read-value     local-value
+                                      :read-old-value old-value}]
+    ;; A pending autosave must not outlive its editor. Converting a block
+    ;; (slash command -> typed block or query) replaces the editor, and the
+    ;; old one's timer would later write its stale draft over whatever had
+    ;; been typed in the new one. So save now, while the draft is still the
+    ;; newest text, and cancel the timer.
+    (r/create-class
+      {:display-name "block-string-editor"
+       :component-will-unmount
+       (fn [_]
+         (.stop autosaver)
+         (when @autosave-pending?
+           (autosave!)))
+       :reagent-render
+       (fn render-block
+         [block hooks]
+         (let [ident                 [:block/uid (or original-uid uid)]
+               block-o               (reactive/get-reactive-block-document ident)
+               {:block/keys [string
+                             _refs]} (merge block-o block)]
+
+           ;; Adopt a graph change only while the editor is clean. A local draft
+           ;; that has diverged from the previous graph value is authoritative
+           ;; until its own save lands; blindly resetting on every render was the
+           ;; split-brain path that turned a typed "/todo" back into "/o".
+           (let [previous-graph-value @last-graph-value]
+             (when (not= previous-graph-value string)
+               (reset! last-graph-value string)
+               (update-old-fn string)
+               (when (= @local-value previous-graph-value)
+                 (update-fn string)
+                 ;; A mounted textarea does not follow its default value, and
+                 ;; the next key would save what it still shows.
+                 (when-let [node (autosize/registered-node (str "editable-uid-" (:block/uid block)))]
+                   (when (not= (.-value node) string)
+                     (set! (.-value node) string))))))
+
+           ;; block-editor is a Form-2 component: Reagent skips re-invoking its
+           ;; render fn when this component's own argv is = to last time's,
+           ;; regardless of whether local-value/read-value (a plain, deliberately
+           ;; non-reactive atom - see initial-value above) changed underneath it.
+           ;; That's invisible for ordinary typing (block-editor's own on-change
+           ;; handler drives the DOM directly), but an external graph change
+           ;; landing here - undo/redo, or another user's concurrent edit -
+           ;; updates local-value from outside block-editor's own render, so
+           ;; Reagent needs a real argv change to notice. string is already the
+           ;; correct, freshly-reactive value computed above; folding it into
+           ;; the block map passed down costs nothing when it hasn't changed and
+           ;; is exactly the signal Reagent's diff needs when it has.
+           [editor/block-editor (assoc block :block/string string) (merge hooks state-hooks)]))})))
+
+
+(defn zoomed-in-view-el
+  [_this block-data callbacks]
+  (let [show-edit-atom? (r/atom true)
+        enter-handler   (fn [uid d-key-down]
+                          (let [[uid embed-id]        (common-db/uid-and-embed-id uid)
+                                new-uid               (utils/gen-block-uid)
+                                {:keys [start value]} d-key-down]
+                            (rf/dispatch [:enter/split-block {:uid      uid
+                                                              :value    value
+                                                              :index    start
+                                                              :new-uid  new-uid
+                                                              :embed-id embed-id
+                                                              :relation :first}])))]
+    [block-string-editor block-data (merge callbacks
+                                           {:show-edit?    show-edit-atom?
+                                            :enter-handler enter-handler})]))
 
 
 (defn inline-ref-view-el
@@ -138,82 +207,7 @@
 
 (defn outline-view-el
   [_this block-data callbacks]
-  (let [{:block/keys [uid
-                      original-uid]} block-data
-        ;; Native textarea input owns the live draft. Plain atoms mirror it
-        ;; for command/save handlers without scheduling a Reagent render for
-        ;; every character; a controlled ratom was able to replay the older
-        ;; graph value between consecutive key events and lose characters.
-        initial-value                (:block/string block-data "")
-        local-value                  (atom initial-value)
-        old-value                    (atom initial-value)
-        last-graph-value             (atom initial-value)
-        savep-fn                     (partial db/transact-state-for-uid (or original-uid uid))
-        save-fn                      #(savep-fn @local-value :block-save)
-        autosave-pending?            (atom false)
-        autosave!                    (fn []
-                                       (reset! autosave-pending? false)
-                                       (savep-fn @local-value :autosave))
-        autosaver                    (Debouncer. autosave! 2000)
-        idle-fn                      (fn []
-                                       (reset! autosave-pending? true)
-                                       (.fire autosaver))
-        update-fn                    #(reset! local-value %)
-        update-old-fn                #(reset! old-value %)
-        read-value                   local-value
-        read-old-value               old-value
-        state-hooks                  (merge callbacks
-                                            {:save-fn        save-fn
-                                             :idle-fn        idle-fn
-                                             :update-fn      update-fn
-                                            :update-old-fn  update-old-fn
-                                            :read-value     read-value
-                                            :read-old-value read-old-value
-                                            :uncontrolled?  true})]
-    ;; A pending autosave must not outlive its editor. Converting a block
-    ;; (slash command -> typed block or query) replaces the editor, and the
-    ;; old one's timer would later write its stale draft over whatever had
-    ;; been typed in the new one. So save now, while the draft is still the
-    ;; newest text, and cancel the timer.
-    (r/create-class
-      {:display-name "outline-editor"
-       :component-will-unmount
-       (fn [_]
-         (.stop autosaver)
-         (when @autosave-pending?
-           (autosave!)))
-       :reagent-render
-      (fn render-block
-        [_this block _callbacks]
-        (let [ident                 [:block/uid (or original-uid uid)]
-              block-o               (reactive/get-reactive-block-document ident)
-              {:block/keys [string
-                            _refs]} (merge block-o block)]
-
-          ;; Adopt a graph change only while the editor is clean. A local draft
-          ;; that has diverged from the previous graph value is authoritative
-          ;; until its own save lands; blindly resetting on every render was the
-          ;; split-brain path that turned a typed "/todo" back into "/o".
-          (let [previous-graph-value @last-graph-value]
-            (when (not= previous-graph-value string)
-              (reset! last-graph-value string)
-              (update-old-fn string)
-              (when (= @local-value previous-graph-value)
-                (update-fn string))))
-
-          ;; block-editor is a Form-2 component: Reagent skips re-invoking its
-          ;; render fn when this component's own argv is = to last time's,
-          ;; regardless of whether local-value/read-value (a plain, deliberately
-          ;; non-reactive atom - see initial-value above) changed underneath it.
-          ;; That's invisible for ordinary typing (block-editor's own on-change
-          ;; handler drives the DOM directly), but an external graph change
-          ;; landing here - undo/redo, or another user's concurrent edit -
-          ;; updates local-value from outside block-editor's own render, so
-          ;; Reagent needs a real argv change to notice. string is already the
-          ;; correct, freshly-reactive value computed above; folding it into
-          ;; the block map passed down costs nothing when it hasn't changed and
-          ;; is exactly the signal Reagent's diff needs when it has.
-          [editor/block-editor (assoc block :block/string string) state-hooks]))})))
+  [block-string-editor block-data callbacks])
 
 
 (defn tranclusion-view-el
