@@ -21,11 +21,12 @@ const dragBullet = async (page: Page, from: string, to: string, half: 'upper' | 
     await waitForRemoteIdle(page);
 };
 
+// Every block with text, indented by its depth. Leaves out the empty block that Enter opens.
 const outline = (page: Page) => page.locator('main .block-container').evaluateAll(els => els.map(el => {
     let depth = 0;
     for (let p = el.parentElement; p; p = p.parentElement) if (p.matches('.block-container')) depth++;
     return '-'.repeat(depth) + (el.querySelector('span.block')?.textContent ?? '');
-}));
+}).filter(line => !/^-*$/.test(line)));
 
 test('dragging a block moves it, but never into itself', async ({ page }) => {
     await bootWithFeatures(page);
@@ -37,7 +38,7 @@ test('dragging a block moves it, but never into itself', async ({ page }) => {
     await saveLastBlockAndEnter(page, 'child');
     await page.keyboard.press('Escape');
     const before = await outline(page);
-    expect(before.slice(0, 3)).toEqual(['first', 'parent', '-child']);
+    expect(before).toEqual(['first', 'parent', '-child']);
 
     for (const half of ['upper', 'lower'] as const) {
         await dragBullet(page, 'parent', 'child', half);
@@ -45,5 +46,5 @@ test('dragging a block moves it, but never into itself', async ({ page }) => {
     }
 
     await dragBullet(page, 'parent', 'first', 'upper');
-    await expect.poll(async () => (await outline(page)).slice(0, 3)).toEqual(['parent', '-child', 'first']);
+    await expect.poll(() => outline(page)).toEqual(['parent', '-child', 'first']);
 });
