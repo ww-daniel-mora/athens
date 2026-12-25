@@ -1,17 +1,11 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
-import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import {
+    bootWithFeatures, createPage, deleteCurrentPage, exactBlock, openCurrentPageInSidebar, saveLastBlockAndEnter,
+    waitForRemoteIdle,
+} from './utils';
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
-
-// Waits for the item to be on screen before waiting for the server: the menu
-// click is handled asynchronously, so the queue can still look idle.
-const openCurrentPageInSidebar = async (page: Page, title: string) => {
-    await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
-    await expect(page.locator('#right-sidebar').getByText(title).first()).toBeAttached();
-    await waitForRemoteIdle(page);
-};
 
 // Regression, two halves. The graph replaces the whole database when it loads,
 // and views that did not hear of it showed an empty sidebar until something was
@@ -34,9 +28,9 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
     const sidebar = page.locator('#right-sidebar');
     await expect(sidebar.getByText(titles[0]).first()).toBeAttached();
 
-    // Close the drawer by tapping the dimmed page beside it.
+    // The drawer covers the page.
     if (isPhone(page)) {
-        await page.touchscreen.tap(10, page.viewportSize()!.height / 2);
+        await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
         await expect(sidebar).toHaveCount(0);
     }
     await createPage(page, titles[1]);
@@ -50,4 +44,111 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
         await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
         await waitForRemoteIdle(page);
     }
+});
+
+test('sidebar items can be reordered with the mouse and with the keyboard', async ({ page }) => {
+    await bootWithFeatures(page, {});
+    const stamp = Date.now().toString(36);
+    const titles = [`sidebar drag ${stamp}`, `sidebar drop ${stamp}`];
+    const sidebar = page.locator('#right-sidebar');
+    const headers = sidebar.getByRole('button', { name: new RegExp(`^sidebar (drag|drop) ${stamp}`) });
+    for (const title of titles) {
+        await createPage(page, title);
+        await openCurrentPageInSidebar(page, title);
+        // The drawer covers the page.
+        if (isPhone(page)) {
+            await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
+            await expect(sidebar).toHaveCount(0);
+        }
+    }
+    if (isPhone(page)) {
+        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
+    }
+    await expect(headers).toHaveCount(2);
+    const before = await headers.allInnerTexts();
+    const swapped = [before[1], before[0]];
+
+    // Close both items so that their headers are on screen together. At the
+    // left end: in a narrow drawer the item's buttons cover the middle.
+    for (const index of [0, 1]) {
+        await headers.nth(index).click({ position: { x: 8, y: 10 } });
+        await expect(headers.nth(index).locator('xpath=../..').locator('.node-page')).toHaveCount(0);
+        await waitForRemoteIdle(page);
+    }
+
+    const from = (await headers.nth(1).boundingBox())!;
+    const to = (await headers.nth(0).boundingBox())!;
+    await page.mouse.move(from.x + 8, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 8, to.y + 2, { steps: 20 });
+    await page.mouse.up();
+    await expect(headers).toHaveText(swapped);
+    await waitForRemoteIdle(page);
+
+    // Shown only while it has focus; it is the keyboard's way to drag.
+    const handle = sidebar.getByRole('button', { name: `Reorder ${swapped[1]}`, exact: true });
+    await handle.focus();
+    await page.keyboard.press('Space');
+    await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ArrowUp');
+    // The announcement follows the move, so the drop lands on the new place.
+    // Over the other item, not merely over itself, which it is from the start.
+    await expect(page.getByRole('status').filter({ hasText: /item (\S+) was moved over droppable area (?!\1\b)/ }))
+        .toBeAttached();
+    await page.keyboard.press('Space');
+    await expect(headers).toHaveText(before);
+    await waitForRemoteIdle(page);
+
+    for (const title of titles) {
+        const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
+        await header.getByRole('button', { name: 'Close', exact: true }).last().click();
+        await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
+        await waitForRemoteIdle(page);
+    }
+});
+
+// Regression: the breadcrumb looked for a class that no element had, so it
+// always left for the page and the sidebar stayed as it was.
+test('a breadcrumb in the sidebar changes the sidebar, not the page', async ({ page }) => {
+    await bootWithFeatures(page, {});
+    const title = `sidebar crumb ${Date.now().toString(36)}`;
+    await createPage(page, title);
+    await saveLastBlockAndEnter(page, 'crumb block');
+    await exactBlock(page, 'crumb block').first().locator('xpath=ancestor::*[contains(@class,"block-container")][1]')
+        .locator('.anchor').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+    const sidebar = page.locator('#right-sidebar');
+    // The item and the page in it both carry the class.
+    await expect(sidebar.locator('.block-page')).not.toHaveCount(0);
+    const url = page.url();
+
+    await sidebar.locator('.block-page').first().getByText(title, { exact: true }).click();
+    await expect(sidebar.locator('.node-page')).not.toHaveCount(0);
+    await expect(sidebar.locator('.block-page')).toHaveCount(0);
+    expect(page.url()).toBe(url);
+});
+
+// Regression, two halves: deleting a page passed its title where the item's
+// uid was expected, so the item stayed; and removing the last item toggled the
+// sidebar instead of closing it, which opened one that was closed.
+test('deleting a page takes it out of the sidebar and leaves a closed sidebar closed', async ({ page }) => {
+    test.skip(isPhone(page), 'a phone drawer has its own open state');
+    await bootWithFeatures(page, {});
+    const title = `sidebar delete ${Date.now().toString(36)}`;
+    await createPage(page, title);
+    await openCurrentPageInSidebar(page, title);
+    const toolbar = page.locator('.toolbar');
+    await toolbar.getByRole('button', { name: 'Hide right sidebar' }).click();
+    await expect(toolbar.getByRole('button', { name: 'Show right sidebar' })).toBeVisible();
+    await waitForRemoteIdle(page);
+
+    await deleteCurrentPage(page);
+    await expect(toolbar.getByRole('button', { name: 'Show right sidebar' })).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Show right sidebar' }).click();
+    await expect(page.locator('#right-sidebar')).toBeVisible();
+    // An item left behind shows again as soon as a page has that title.
+    await createPage(page, title);
+    await expect(page.locator('#right-sidebar').getByText(title)).toHaveCount(0);
+    await deleteCurrentPage(page);
 });

@@ -137,7 +137,7 @@
 
 
 (defn outline-view-el
-  [_this block-data callbacks]
+  [_this block-data _callbacks]
   (let [{:block/keys [uid
                       original-uid]} block-data
         ;; Native textarea input owns the live draft. Plain atoms mirror it
@@ -162,14 +162,13 @@
         update-old-fn                #(reset! old-value %)
         read-value                   local-value
         read-old-value               old-value
-        state-hooks                  (merge callbacks
-                                            {:save-fn        save-fn
-                                             :idle-fn        idle-fn
-                                             :update-fn      update-fn
-                                            :update-old-fn  update-old-fn
-                                            :read-value     read-value
-                                            :read-old-value read-old-value
-                                            :uncontrolled?  true})]
+        draft-hooks                  {:save-fn        save-fn
+                                      :idle-fn        idle-fn
+                                      :update-fn      update-fn
+                                      :update-old-fn  update-old-fn
+                                      :read-value     read-value
+                                      :read-old-value read-old-value
+                                      :uncontrolled?  true}]
     ;; A pending autosave must not outlive its editor. Converting a block
     ;; (slash command -> typed block or query) replaces the editor, and the
     ;; old one's timer would later write its stale draft over whatever had
@@ -184,7 +183,7 @@
            (autosave!)))
        :reagent-render
       (fn render-block
-        [_this block _callbacks]
+        [_this block callbacks]
         (let [ident                 [:block/uid (or original-uid uid)]
               block-o               (reactive/get-reactive-block-document ident)
               {:block/keys [string
@@ -213,7 +212,7 @@
           ;; correct, freshly-reactive value computed above; folding it into
           ;; the block map passed down costs nothing when it hasn't changed and
           ;; is exactly the signal Reagent's diff needs when it has.
-          [editor/block-editor (assoc block :block/string string) state-hooks]))})))
+          [editor/block-editor (assoc block :block/string string) (merge callbacks draft-hooks)]))})))
 
 
 (defn tranclusion-view-el

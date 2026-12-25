@@ -1,6 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
+import { visitPage } from './state-utils';
 
 // BETA_COMPLETION_ROADMAP.md's Comments entry named one real remaining
 // gap: only one thread per block was ever possible
@@ -374,4 +375,76 @@ test('cmd+alt+M starts a comment on the block being edited', async ({ page }) =>
   await page.keyboard.press('Enter');
 
   await expect(commentContent(page, 'reached without the mouse')).toBeVisible();
+});
+
+test('block text stays clear of the comments rail, with and without the right sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await saveLastBlockAndEnter(page, 'long enough to reach the far edge of the page '.repeat(6));
+  const rail = page.getByRole('complementary', { name: 'Comments' });
+  const block = page.locator('main .block-content').last();
+  const rightOf = async (locator: typeof block) => {
+    const box = (await locator.boundingBox())!;
+    return box.x + box.width;
+  };
+  const clear = () => expect(async () =>
+    expect(await rightOf(block)).toBeLessThanOrEqual((await rail.boundingBox())!.x)).toPass();
+
+  for (const width of [1100, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await clear();
+  }
+
+  // The sidebar takes its share of the page, and the rail moves in with it.
+  await page.getByRole('button', { name: 'Page menu' }).first().click();
+  await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+  const sidebar = page.locator('#right-sidebar');
+  await clear();
+  await expect(async () =>
+    expect(await rightOf(rail)).toBeLessThanOrEqual((await sidebar.boundingBox())!.x + 1)).toPass();
+
+  // Saved on the user's page, which other specs share.
+  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(sidebar.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  await waitForRemoteIdle(page);
+});
+
+// Regression: a comment was drawn again from scratch whenever its text changed,
+// which threw away what someone was typing into it. Two tabs are two clients.
+test('text typed into a comment survives an edit of it from elsewhere', async ({ page, context }) => {
+  await openAddComment(page);
+  await writeComment(page, 'first version');
+  await expect(commentContent(page, 'first version')).toBeVisible();
+  await waitForRemoteIdle(page);
+  const title = (await page.locator('h1.page-title .block').first().innerText()).trim();
+
+  const other = await context.newPage();
+  await waitForBoot(other);
+  await visitPage(other, title);
+  if (!await commentContent(other, 'first version').isVisible()) {
+    await commentsPanel(other).getByRole('button', { name: /1 comment/ }).click();
+  }
+
+  const edit = async (tab: Page) => {
+    await commentsPanel(tab).getByRole('button', { name: 'Comment actions' }).first().click();
+    await tab.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    const editor = commentsPanel(tab).locator('textarea.block-input-textarea').first();
+    await expect(editor).toHaveValue('first version');
+    await editor.click();
+    await tab.keyboard.press('End');
+    return editor;
+  };
+  const mine = await edit(page);
+  await page.keyboard.type(' and my words');
+  await edit(other);
+  await other.keyboard.type(', changed');
+  await other.keyboard.press('Enter');
+  await waitForRemoteIdle(other);
+  await expect(commentContent(other, 'first version, changed')).toBeVisible();
+  // The change has reached this tab when its graph has it.
+  await page.waitForFunction(() => JSON.stringify((window as unknown as
+    { __ATHENS_BEHAVIOR__: { snapshot: (p: string) => unknown } }).__ATHENS_BEHAVIOR__.snapshot('comments-e2e'))
+    .includes('first version, changed'));
+
+  await expect(mine).toHaveValue('first version and my words');
+  await other.close();
 });

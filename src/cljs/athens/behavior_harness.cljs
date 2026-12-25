@@ -4,12 +4,17 @@
   not implementation objects or mutable database handles."
   (:require
     [athens.common-db :as common-db]
+    [athens.common-events :as common-events]
+    [athens.common-events.graph.ops :as graph-ops]
     [athens.db       :as db]
     [athens.events.auth :as events.auth]
     [athens.self-hosted.client :as self-hosted-client]
+    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.undo     :as undo]
     [athens.views.notifications.core :as notifications]
+    [athens.views.right-sidebar.shared :as right-sidebar]
     [datascript.core :as d]
+    [re-frame.core   :as rf]
     [re-frame.db     :as rf-db]))
 
 
@@ -117,6 +122,23 @@
                          {:error (ex-message e)}))}))
 
 
+(defn reset-right-sidebar!
+  "Close the right sidebar and drop its items. They are saved on the user's
+  page, which all end-to-end tests share."
+  []
+  (let [db-value @db/dsdb
+        page-uid (common-db/get-page-uid db-value (presence.subs/user-page-value @rf-db/app-db))
+        props    (when page-uid
+                   (common-db/get-block-property-document db-value [:block/uid page-uid]))]
+    (doseq [suffix ["/open?" "/items"]
+            :let   [uid (:block/uid (get props (right-sidebar/ns-str suffix)))]
+            :when  uid]
+      (rf/dispatch-sync
+        [:resolve-transact-forward
+         (common-events/build-atomic-event
+           (graph-ops/build-block-remove-op db-value uid))]))))
+
+
 (defn init!
   []
   (set! (.-__ATHENS_BEHAVIOR__ js/window)
@@ -124,6 +146,7 @@
                          (clj->js (snapshot title-prefix)))
              :users       (fn [] (clj->js (users)))
              :synced      synced?
+             :resetRightSidebar reset-right-sidebar!
              :dropConnection self-hosted-client/close-for-behavior-harness!
              :diagnostics (fn [] (clj->js (diagnostics)))
              :myNotifications (fn [] (clj->js (my-notifications-debug)))}))

@@ -16,7 +16,7 @@ export const layoutAnimationTransition = {
 };
 
 // Every caller of layoutAnimationProps spreads its result onto a Chakra
-// component with `as={motion.div}` (RightSidebar, MainSidebar, MainContent,
+// component with `as={motion.div}` (RightSidebar, MainSidebar,
 // AppToolbar). That combination is a documented Chakra/framer-motion
 // conflict when a *top-level* `transition` prop is also passed directly to
 // the component - Chakra's style layer treats `transition` as a CSS style

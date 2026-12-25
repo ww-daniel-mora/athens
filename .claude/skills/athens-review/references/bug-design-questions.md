@@ -1,8 +1,16 @@
 # Design questions for every bug
 
-A bug that was hard to see is two findings: the bug, and the design that hid
-it. Answer these for each confirmed bug, from the code, before proposing a fix.
+Every bug is a design miss: a plain reading of the code did not match what it
+does. Surprising code is poorly written code. So each bug is two findings, the
+bug and the surprise. Answer these for each one, from the code, before
+proposing a fix. Bugs noticed in passing count too.
 
+0. **What does a plain reading say, and what happens instead?** The fix is done
+   when the two match, not when the symptom is gone.
+
+   Then: **who owns this behaviour?** Name the one place. If there are two, or
+   none, or a reader could not find it from the folder names, that is the design
+   fault. Name the abstraction that was missing.
 1. **What rule was broken?** One sentence. Where does the code state it? If
    nowhere, that is part of the finding.
 2. **What made the wrong code look right?** A misleading name, a discarded
@@ -17,8 +25,8 @@ it. Answer these for each confirmed bug, from the code, before proposing a fix.
    deterministic check finds it; a test covers it.
 
 Report the bug fix and the design fix separately, each with its own test. Do
-not hide a refactor inside a bug fix. A bug whose design was sound is a valid
-answer: say so, and do not invent a refactor.
+not hide a refactor inside a bug fix. "The design was sound" is not an answer.
+A comment that explains a surprise is not a fix for it.
 
 ## Causes seen in this repository
 
@@ -29,3 +37,6 @@ answer: say so, and do not invent a refactor.
 | Names are not checked across a boundary, and an unknown name does nothing | Event registered under one name and dispatched under another; error colours that are not theme tokens; `:on-drag-stop`; CSS selectors that match nothing | A check comparing names used with names defined |
 | The value that was checked is not the value that is used | Broadcast sends the client's event, not the one stamped with the author; a rule applied to the outer op misses ops nested inside | Build the trusted value once at the edge and pass only that on |
 | A check that has never been seen to fail | Sideways-scroll test measuring the wrong element; `(is x y)` assertions; a spec file whose name is never matched | Break the code on purpose once for every new check |
+| Two sides hold different versions of one contract, and the receiver drops what it does not know | Client error reports longer than the server's limit; a menu given an element where it takes a component; padding passed to framer through `as={motion.main}`, which Chakra never forwards, so the page did not make way for the sidebar | One shared definition; a lint rule against the form that is dropped; a test that measures the result, not the prop |
+| State outlives the place it was made for | A test left the sidebar open on the account all tests share, and later tests failed; a width saved on a desktop left a phone's drawer 130px wide | Every test sets its starting state and never relies on another's cleanup; saved sizes apply only to the layout they came from |
+| Ownership is guessed from a name | Scripts that ended every process with a matching name, other people's builds included | Keep the id of what was started, and act on that |

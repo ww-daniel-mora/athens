@@ -6,6 +6,19 @@ them when writing code and when reviewing it. Security rules are in
 [SECURITY.md](../SECURITY.md), visual ones in
 [ATHENS_DESIGN_LANGUAGE.md](../ATHENS_DESIGN_LANGUAGE.md).
 
+0. **Code does what a plain reading says.** Every bug is a place where it did
+   not, so every bug is a design miss as well. Change the code until the two
+   match; a comment explaining the surprise does not count.
+   *Bugs: an event named close-item also opened the sidebar; an editor took new
+   key handlers and went on using the first ones.*
+
+   **Each behaviour is defined once, in one place that owns it**, and the folder
+   names lead a new reader there. When two places decide the same thing, or a
+   caller has to bend a neighbouring function to its need, an abstraction is
+   missing.
+   *Bug: nothing owned "is the sidebar open", so the button, the drawer and the
+   delete action each had their own answer.*
+
 1. **One event means one result.** The browser, the server and a replay of the
    log each apply an event for themselves. Whatever applying it depends on has
    to be in the event: no clock, no random number.

@@ -215,12 +215,14 @@
 
 
 (defn menu-dropdown
-  [node _daily-note? _on-daily-notes?]
-  (let [contains-item? (subscribe [:right-sidebar/contains-item? [:node/title (:node/title node)]])]
-    (fn [node daily-note? on-daily-notes?]
-      (let [{:block/keys [uid]
-             sidebar :page/sidebar
-             title :node/title} node]
+  [_node _daily-note? _on-daily-notes?]
+  (fn [node daily-note? on-daily-notes?]
+    (let [{:block/keys [uid]
+           sidebar :page/sidebar
+           title :node/title} node
+          ;; Not held over from the first render: the component stays mounted
+          ;; from one page to the next.
+          contains-item? (subscribe [:right-sidebar/contains-item? [:node/title title]])]
         [:> (.-Root Menu) {:size "sm"}
          [:> (.-Trigger Menu) {:asChild true}
           [:> IconButton {"aria-label"  "Page menu"
@@ -280,7 +282,7 @@
                           :onClick (fn []
                                      ;; if page being deleted is in right sidebar, remove from right sidebar
                                      (when @contains-item?
-                                       (dispatch [:right-sidebar/close-item [:node/title title]]))
+                                       (dispatch [:right-sidebar/close-page title]))
                                      ;; if page being deleted is open, navigate to back. A
                                      ;; plain, one-off deref, not rf/subscribe - this onClick
                                      ;; handler only fires later, imperatively, outside any
@@ -297,7 +299,7 @@
                                        (dispatch [:daily-note/delete uid title])
                                        (dispatch [:page/delete title])))}
              [:> TrashIcon]
-             "Delete Page"]]]]]))))
+             "Delete Page"]]]]])))
 
 
 (defn ref-comp
