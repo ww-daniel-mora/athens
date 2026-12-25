@@ -125,17 +125,6 @@
 ;; and cursor goes to apt position rather than last visited point in the block(current)
 ;; inspirations - intelli-j's up/down
 (rf/reg-fx
-  :set-cursor-position
-  (fn [[uid start end]]
-    (js/setTimeout (fn []
-                     (when-let [target (js/document.querySelector (str "#editable-uid-" uid))]
-                       (.focus target)
-                       (set! (.-selectionStart target) start)
-                       (set! (.-selectionEnd target) end)))
-                   100)))
-
-
-(rf/reg-fx
   :alert/js!
   (fn [message]
     (js/alert message)))

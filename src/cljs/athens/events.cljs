@@ -680,18 +680,6 @@
     idx]))
 
 
-;; Thin event wrapper around the :set-cursor-position effect (effects.cljs)
-;; so it can be included in a transact-async-flow's success-dispatch-n
-;; (which dispatches events, not raw effects) instead of being fired
-;; independently alongside it, as :indent/:unindent used to - a blind
-;; :set-cursor-position timer racing the real write instead of running only
-;; once it's actually landed.
-(reg-event-fx
-  :cursor/set-position
-  (fn [_ [_ uid start end]]
-    {:set-cursor-position [uid start end]}))
-
-
 (reg-event-fx
   :backspace/delete-only-child
   (fn [_ [_ uid]]
@@ -1112,7 +1100,7 @@
 
 (reg-event-fx
   :indent
-  (fn [{:keys [_db]} [_ {:keys [uid d-key-down local-string editing-uid] :as args}]]
+  (fn [{:keys [_db]} [_ {:keys [uid local-string] :as args}]]
     ;; - `block-zero`: The first block in a page
     ;; - `value`     : The current string inside the block being indented. Otherwise, if user changes block string and indents,
     ;;                 the local string  is reset to original value, since it has not been unfocused yet (which is currently the
@@ -1128,7 +1116,6 @@
                                          (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid]))
           sib-block-open-op         (when block-closed?
                                       (atomic-graph-ops/make-block-open-op sib-uid true))
-          {:keys [start end]}       d-key-down
           block-save-block-move-op  (block-save-block-move-composite-op uid
                                                                         prev-block-uid
                                                                         target-rel
@@ -1143,8 +1130,7 @@
                  ", first-block?" first-block?)
       (when (and prev-block-uid
                  (not first-block?))
-        {:fx [(transact-async-flow :indent event
-                                   [[:cursor/set-position (or editing-uid uid) start end]])]}))))
+        {:fx [(transact-async-flow :indent event [])]}))))
 
 
 (reg-event-fx
@@ -1190,7 +1176,6 @@
           do-nothing?              (or is-parent-root-embed?
                                        (:node/title parent)
                                        (= context-root-uid (:block/uid parent)))
-          {:keys [start end]}      d-key-down
           block-save-block-move-op (cond
                                      property-key        (block-save-block-move-composite-op uid parent-of-parent {:page/title property-key} local-string)
                                      is-parent-property? (block-save-block-move-composite-op uid parent-of-parent :first local-string)
@@ -1199,8 +1184,7 @@
       (log/debug ":unindent do-nothing?" do-nothing?)
       (when-not do-nothing?
         {:fx [(transact-async-flow :unindent event
-                                   [(focus-on-uid (or editing-uid uid) embed-id)
-                                    [:cursor/set-position (or editing-uid uid) start end]])]}))))
+                                   [(focus-on-uid (or editing-uid uid) embed-id)])]}))))
 
 
 (reg-event-fx

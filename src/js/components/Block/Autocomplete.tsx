@@ -100,6 +100,9 @@ export const AutocompleteButton = (props: ButtonProps) => {
       textAlign="left"
       justifyContent="flex-start"
       data-active={isActive || undefined}
+      // Keep focus in the editor: a blur queues a save of the text still
+      // holding the trigger, which can undo what the item writes.
+      onMouseDown={(e) => e.preventDefault()}
       textOverflow="ellipsis"
       whiteSpace="nowrap"
       fontWeight="normal"
