@@ -1,17 +1,11 @@
 (ns athens.common-events.atomic-ops.page-merge-test
   (:require
     [athens.common-db                     :as common-db]
-    [athens.common-events                 :as common-events]
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
-    [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                         :as t]
-    [datascript.core                      :as d])
-  #?(:clj
-     (:import
-       (clojure.lang
-         ExceptionInfo))))
+    [datascript.core                      :as d]))
 
 
 (t/use-fixtures :each (partial fixture/integration-test-fixture []))

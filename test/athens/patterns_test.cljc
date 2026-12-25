@@ -1,7 +1,6 @@
 (ns athens.patterns-test
   (:require
     [athens.patterns :as patterns]
-    [clojure.string :as string]
     [clojure.test :refer [deftest is are]]))
 
 

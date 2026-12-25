@@ -7,9 +7,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.logging                :as log]
-    [clojure.pprint                       :as pp]
-    [clojure.test                         :as t]
-    [datascript.core                      :as d]))
+    [clojure.test                         :as t]))
 
 
 (t/use-fixtures :each (partial fixture/integration-test-fixture []))
@@ -521,7 +519,6 @@
       (t/is (= 0 (get-block-order block-0-uid)) "Move block 0 after block 1")
       (t/is (= 1 (get-block-order block-1-uid)) "Move block 0 after block 1")
       (move! block-1-uid :first "test-page")
-      (clojure.pprint/pprint (common-db/get-block @@fixture/connection [:node/title "test-page"]))
       (t/is (= 1 (get-block-order block-0-uid)) "Move source uid (block-0-uid) after target uid (block-1-uid)")
       (t/is (= 0 (get-block-order block-1-uid)) "Move source uid (block-0-uid) after target uid (block-1-uid)")
       (fixture/teardown! setup-repr))))

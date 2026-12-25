@@ -1,9 +1,7 @@
 (ns athens.common-events.atomic-ops.block-split-test
   (:require
-    [athens.common-db                     :as common-db]
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.ops       :as graph-ops]
-    [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                         :as t]))
 
 
