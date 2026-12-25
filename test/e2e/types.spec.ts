@@ -56,6 +56,26 @@ test('a page made a type gets a slash command, and its blocks show live slots', 
   await deleteCurrentPage(page);
 });
 
+test('a picker that already has a value opens with every option, and typing replaces the value', async ({ page }) => {
+  await createPage(page, `Picker${stamp()}`);
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  const picker = page.locator('main').getByLabel('Property kind');
+  await expect(picker).toHaveValue('Text');
+
+  await picker.click();
+  const options = page.getByRole('option');
+  await expect(options.filter({ hasText: /^Text$/ })).toBeVisible();
+  await expect(options.filter({ hasText: /^Choice$/ })).toBeVisible();
+
+  await expect.poll(() => picker.evaluate((el: HTMLInputElement) =>
+    el.value.slice(el.selectionStart!, el.selectionEnd!))).toBe('Text');
+  await page.keyboard.type('Cho');
+  await expect(picker).toHaveValue('Cho');
+  await expect(options).toHaveText(['Choice']);
+  await options.first().click();
+  await expect(picker).toHaveValue('Choice');
+});
+
 test('a choice property with a complete value gives the block a working checkbox', async ({ page }) => {
   const id = stamp();
   const typeName = `Chore${id}`;
@@ -64,7 +84,6 @@ test('a choice property with a complete value gives the block a working checkbox
   // The property page: kind Choice, two values, the second one complete.
   await createPage(page, state);
   await page.getByRole('button', { name: 'Properties', exact: true }).click();
-  // The pickers filter by their current text, so type to narrow first.
   const kindPicker = page.locator('main').getByLabel('Property kind');
   await openFilledPicker(kindPicker, 'Text');
   await kindPicker.fill('Choice');

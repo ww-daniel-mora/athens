@@ -72,7 +72,6 @@ const placeInVisualViewport = (position, anchorHeight) => {
     top: anchorTop,
     placement: flip ? 'top-start' as const : 'bottom-start' as const,
     maxHeight: Math.max(flip ? above : below, 0),
-    maxWidth: viewport.width - 2 * EDGE,
   };
 }
 
@@ -228,7 +227,7 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
             bg="background.vibrancy"
             borderColor="separator.divider"
             backdropFilter="blur(20px)"
-            maxWidth={placed ? `min(max-content, ${placed.maxWidth}px)` : "max-content"}
+            maxWidth="max-content"
             ref={menuRef}
             p={0}
             overflow="auto"

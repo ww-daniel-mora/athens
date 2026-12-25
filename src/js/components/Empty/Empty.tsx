@@ -17,7 +17,6 @@ const emptyBaseStyles = {
     alignItems: "center",
     flexDirection: "column",
     height: "100%",
-    maxHeight: "min(30em, max-content)",
   },
   icon: {
     color: 'foreground.tertiary',

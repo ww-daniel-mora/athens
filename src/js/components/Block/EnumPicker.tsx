@@ -30,6 +30,11 @@ export interface EnumPickerProps {
 export const EnumPicker = (props: EnumPickerProps) => {
   const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true } = props;
   const [inputValue, setInputValue] = React.useState(value ?? '');
+  // What the user typed since the list opened. Not the same as inputValue,
+  // which starts as the current value: filtering by that would open the list
+  // with every other option hidden.
+  const [typed, setTyped] = React.useState('');
+  const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     setInputValue(value ?? '');
@@ -43,10 +48,10 @@ export const EnumPicker = (props: EnumPickerProps) => {
   // filtering anything - confirmed live: every option (including
   // "Unassigned") stayed visible regardless of what was typed.
   const filteredOptions = React.useMemo(() => {
-    const needle = inputValue.trim().toLowerCase();
+    const needle = typed.trim().toLowerCase();
     if (!needle) return options;
     return options.filter((option) => option.toLowerCase().includes(needle));
-  }, [options, inputValue]);
+  }, [options, typed]);
 
   const collection = React.useMemo(
     () => createListCollection({ items: filteredOptions }),
@@ -65,7 +70,23 @@ export const EnumPicker = (props: EnumPickerProps) => {
     // Default false - clicking the field should show existing options
     // immediately, like a normal picker, not require typing first.
     openOnClick: true,
-    onInputValueChange: (details) => setInputValue(details.inputValue),
+    onInputValueChange: (details) => {
+      setInputValue(details.inputValue);
+      setTyped(details.reason === 'input-change' ? details.inputValue : '');
+    },
+    onOpenChange: (details) => {
+      if (!details.open) {
+        setTyped('');
+      } else if (details.reason !== 'input-change') {
+        // Typing replaces the current value instead of adding to it. A frame
+        // later, because the combobox puts the caret at the end as it opens.
+        const { value: opened } = inputRef.current ?? {};
+        requestAnimationFrame(() => {
+          const input = inputRef.current;
+          if (input && input === document.activeElement && input.value === opened) input.select();
+        });
+      }
+    },
     onValueChange: (details) => {
       const selected = details.value[0];
       if (selected == null) return;
@@ -100,7 +121,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
   return (
     <Combobox.RootProvider value={api} id={id}>
       <Combobox.Control onKeyDownCapture={handleKeyDownCapture}>
-        <Combobox.Input placeholder={placeholder} />
+        <Combobox.Input ref={inputRef} placeholder={placeholder} />
       </Combobox.Control>
       <Portal>
         <Combobox.Positioner>
@@ -108,7 +129,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
             <Combobox.Empty>
               {creatable
                 ? (inputValue.trim() ? `Create "${inputValue.trim()}"` : 'No options')
-                : 'No matching users'}
+                : 'No matches'}
             </Combobox.Empty>
             {filteredOptions.map((option) => (
               <Combobox.Item key={option} item={option}>
