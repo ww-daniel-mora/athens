@@ -184,12 +184,28 @@
     txs))
 
 
+(defn- page-uid-for
+  "Uid of the page `title` that the event at `event-ref` creates.
+
+   Every client, the server and every replay of the event log resolve the
+   same event for themselves, so the uid may only depend on the event. One
+   event can create several pages, hence the title."
+  [event-ref title]
+  (let [event-uid (str (if (map? event-ref)
+                         (:event/uid event-ref)
+                         (second event-ref)))]
+    ;; `hash` of a string is the same in Clojure and ClojureScript.
+    (str (subs event-uid (max 0 (- (count event-uid) 9)))
+         "-"
+         (bit-and (hash title) 0x7fffffff))))
+
+
 (defmethod resolve-atomic-op-to-tx :page/new
   [db {:op/keys [args]} event-ref]
   (let [{:page/keys [title]} args
         page-exists?         (common-db/e-by-av db :node/title title)
         page-uid             (or (-> title dates/title-to-date dates/date-to-day :uid)
-                                 (utils/gen-block-uid))
+                                 (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid
                               :block/children []

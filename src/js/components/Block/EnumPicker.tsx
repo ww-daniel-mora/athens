@@ -75,17 +75,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
       setTyped(details.reason === 'input-change' ? details.inputValue : '');
     },
     onOpenChange: (details) => {
-      if (!details.open) {
-        setTyped('');
-      } else if (details.reason !== 'input-change') {
-        // Typing replaces the current value instead of adding to it. A frame
-        // later, because the combobox puts the caret at the end as it opens.
-        const { value: opened } = inputRef.current ?? {};
-        requestAnimationFrame(() => {
-          const input = inputRef.current;
-          if (input && input === document.activeElement && input.value === opened) input.select();
-        });
-      }
+      if (!details.open) setTyped('');
     },
     onValueChange: (details) => {
       const selected = details.value[0];
@@ -98,6 +88,18 @@ export const EnumPicker = (props: EnumPickerProps) => {
       onCommit?.();
     },
   });
+
+  // Typing replaces the current value instead of adding to it. This waits for
+  // the list to be open because the combobox itself moves the caret to the end
+  // as part of opening, after it has called onOpenChange.
+  React.useEffect(() => {
+    if (!api.open) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (input && input === document.activeElement && input.value === value) input.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [api.open, value]);
 
   // Zag's allowCustomValue only stops the input from being reverted on
   // close - it does NOT auto-commit a typed custom value as the combobox's
