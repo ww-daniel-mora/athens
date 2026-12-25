@@ -3,6 +3,25 @@
 Written 2026-12-25 against branch `modernization`. Nothing in the repository was changed.
 Spike scripts and raw numbers are beside this file (`spike/`, `results/`).
 
+## Decision (2026-12-25)
+
+The owner asked for one choice, with live multiplayer as the primary use case and time travel
+wanted. The choice is option 2:
+
+- **SQLite op log** is the system of record (stages 0 to 3, built first).
+- **Fluree v5** is the graph and time-travel database, fed from the log (stage 4). It is not on
+  the typing path and can be rebuilt from the log.
+
+TerminusDB was the other candidate for the second role. It has the better licence (Apache-2.0)
+and the fuller git model, and was passed over for three reasons, all from its documentation and
+not measured: its docs describe reading or comparing one or two commits at a time, not a query across
+history, and put fast document history in the paid edition; its backup and restore API is also paid;
+and its change subscriptions, search and MCP server are only in the 12.1 release candidates.
+Because the log is the record, changing this second choice later means writing a new projector,
+not migrating data.
+
+Still open: private pages (section 13, item 3), needed before stage 2.
+
 ## 1. Recommendation
 
 **Adopt Fluree v5, but as a native-graph read model fed from the op log, not as the system of
