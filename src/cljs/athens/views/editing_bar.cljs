@@ -8,9 +8,9 @@
     [athens.db                           :as db]
     [athens.events                       :as events]
     [athens.events.inline-search         :as inline-search.events]
+    [athens.lib.undo.core                :as undo]
     [athens.madlibs.stepper]
     [athens.reactive                     :as reactive]
-    [athens.undo                         :as undo]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
