@@ -209,6 +209,7 @@ export const KanbanSwimlane = forwardRef((props, ref) => {
         {name}
       </Heading>
       <HStack
+        className="query-board-scroller"
         flex="1 1 100%"
         gap={2}
         alignItems="stretch"

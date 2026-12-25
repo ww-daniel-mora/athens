@@ -112,7 +112,9 @@
       ]
     },
     "query, board layout": {
-      "P4": [],
+      "P4": [
+        "query-results div .query-board-scroller"
+      ],
       "P5": [
         "block button \"Block anchor\"",
         "block button .prop-name \"Property name\"",
@@ -366,7 +368,9 @@
       ]
     },
     "query, board layout": {
-      "P4": [],
+      "P4": [
+        "query-results div .query-board-scroller"
+      ],
       "P5": [
         "block button \"Block anchor\"",
         "block button .prop-name \"Property name\"",

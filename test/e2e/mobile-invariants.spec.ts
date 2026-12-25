@@ -4,13 +4,14 @@ import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import {
     athenaInputFieldLocator, bootWithFeatures, createPage,
-    saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle,
+    saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
 import { chooseOption, leftDrawer, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Ticket M0-1 of MOBILE_EXPERIENCE_PLAN.md. On every route/state below:
-//   P4  no sideways page scroll
+//   P4  no sideways scroll: of the document, or of any element that is not
+//       meant to scroll sideways
 //   P5  every visible control is at least 44x44 CSS px (links inside running
 //       block text are exempt)
 //   P9  every visible text input and textarea has `enterkeyhint`
@@ -47,6 +48,10 @@ const PROPERTY = 'MobileAuthor';
 const NESTED_PAGE = 'mobile-invariants-nested';
 const TYPED_PAGE = 'mobile-invariants-typed';
 const QUERY_PAGE = 'mobile-invariants-query';
+// Created last: its presence says the fixtures are complete.
+const SEEDED_PAGE = 'mobile-invariants-seeded';
+// Every page the fixtures create, referencing pages before referenced ones.
+const FIXTURE_PAGES = [SEEDED_PAGE, QUERY_PAGE, TYPED_PAGE, NESTED_PAGE, TYPE, PROPERTY];
 
 // Collects violations among the controls inside `root` (and `root` itself).
 // Runs in the browser.
@@ -113,7 +118,8 @@ const measure = (root: Element) => {
     // Containers whose controls are named after the user's data.
     const DATA_CONTEXTS = ['listbox', 'query-list', 'query-results', 'pinned-query', 'table', 'block'];
 
-    const identify = (el: Element) => {
+    // `byText: false` for containers, whose text is all of their content.
+    const identify = (el: Element, byText = true) => {
         const tag = el.tagName.toLowerCase();
         const role = el.getAttribute('role');
         const type = tag === 'input' ? el.getAttribute('type') : null;
@@ -130,7 +136,7 @@ const measure = (root: Element) => {
             || '';
         // Visible text names a static control. In a link or a data container
         // it is the user's data, so it stays out of the key.
-        if (!name && !isData && tag !== 'a' && role !== 'link' && role !== 'option'
+        if (!name && byText && !isData && tag !== 'a' && role !== 'link' && role !== 'option'
             && !['input', 'textarea', 'select'].includes(tag)) {
             name = el.textContent ?? '';
         }
@@ -145,6 +151,7 @@ const measure = (root: Element) => {
             tag + (type ? `[type=${type}]` : '') + (role ? `[role=${role}]` : ''),
             classes.length ? '.' + classes.join('.') : '',
             generatedId ? `#${generatedId}` : '',
+            el.id === 'main-layout' ? '#main-layout' : '',
             name ? `"${normalize(name).slice(0, 60)}"` : '',
         ].filter(Boolean).join(' ');
     };
@@ -166,6 +173,16 @@ const measure = (root: Element) => {
         }
         return el;
     };
+
+    // Elements the user can drag sideways. `overflow-y: auto` alone is
+    // enough to make one, since it computes overflow-x to auto as well. A
+    // query table's own scroller is meant to (decision D7).
+    const P4 = [root, ...Array.from(root.querySelectorAll('*'))]
+        .filter(el => /auto|scroll/.test(getComputedStyle(el).overflowX)
+            && el.scrollWidth > el.clientWidth
+            && el.checkVisibility({ checkVisibilityCSS: true })
+            && !el.matches('.query-table-scroller'))
+        .map(el => identify(el, false));
 
     const P5: string[] = [];
     const P9: string[] = [];
@@ -190,13 +207,14 @@ const measure = (root: Element) => {
             P9.push(identify(el));
         }
     }
-    return { controls, P5, P9 };
+    return { controls, P4, P5, P9 };
 };
 
 // `scopes` is what the user can interact with in this state: the whole body for
 // a page, only the overlay when a drawer, dialog or menu covers the page.
 const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
     await waitForStableLayout(page);
+    const P4: string[] = [];
     const P5: string[] = [];
     const P9: string[] = [];
     let controls = 0;
@@ -204,34 +222,58 @@ const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
         await expect(scope).toBeVisible();
         const result = await scope.evaluate(measure);
         controls += result.controls;
+        P4.push(...result.P4);
         P5.push(...result.P5);
         P9.push(...result.P9);
     }
     // A state that measured nothing was not really reached.
     expect(controls, 'no controls measured').toBeGreaterThan(0);
-    const overflows = await page.evaluate(() =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    // The page scrolls inside #main-layout and .main-content, not in the
+    // document, and an overlay's scopes do not include them.
+    await expect(page.locator('#main-layout .main-content')).toHaveCount(1);
+    P4.push(...(await page.locator('#main-layout').evaluate(measure)).P4);
+    if (await page.evaluate(() =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth)) {
+        P4.push('document');
+    }
     const unique = (keys: string[]) => Array.from(new Set(keys)).sort();
-    return { P4: overflows ? ['document'] : [], P5: unique(P5), P9: unique(P9) };
+    return { P4: unique(P4), P5: unique(P5), P9: unique(P9) };
 };
+
+// Read once, without waiting: waitForBoot returns only after the whole graph
+// is loaded.
+const pageTitles = (page: Page): Promise<string[]> => page.evaluate(() =>
+    (window as any).__ATHENS_BEHAVIOR__.snapshot('').map((p: any) => p.title));
 
 const createFixtures = async (page: Page) => {
     // A backend that is already running (reuseExistingServer) still has them
-    // from the last run.
+    // from the last run, or part of them if that run died: start those over.
+    const titles = await pageTitles(page);
+    if (titles.includes(SEEDED_PAGE)) return;
+    for (const title of FIXTURE_PAGES.filter(t => titles.includes(t))) {
+        await visitPage(page, title);
+        await deleteCurrentPage(page);
+    }
+
     await createPage(page, TYPE);
-    if (await page.locator('main .type-schema').isVisible()) return;
     await makeCurrentPageAType(page);
     await addTypeProperty(page, PROPERTY);
 
     await createPage(page, NESTED_PAGE);
     await saveLastBlockAndEnter(page, 'parent block');
-    // Each indent is a graph write that re-renders the block; let it land
-    // before typing into it.
-    await indentLastBlock(page);
-    await waitForRemoteIdle(page);
+    // Indenting re-renders the block and puts the caret back afterwards. Wait
+    // until the block has moved before typing into it: the save queue can look
+    // idle before the indent has even been sent.
+    const indent = async () => {
+        const editor = page.locator('main textarea.block-input-textarea:focus');
+        const before = (await editor.boundingBox())!.x;
+        await indentLastBlock(page);
+        await expect.poll(async () => (await editor.boundingBox())?.x).toBeGreaterThan(before);
+        await waitForRemoteIdle(page);
+    };
+    await indent();
     await saveLastBlockAndEnter(page, 'child block');
-    await indentLastBlock(page);
-    await waitForRemoteIdle(page);
+    await indent();
     await saveLastBlockAndEnter(page, 'grandchild block');
 
     await createPage(page, TYPED_PAGE);
@@ -257,6 +299,8 @@ const createFixtures = async (page: Page) => {
     await chooseOption(page, 'entity-type', `[[${TYPE}]]`);
     await chooseOption(page, 'group-by', PROPERTY);
 
+    await createPage(page, SEEDED_PAGE);
+    await waitForRemoteIdle(page);
 };
 
 // `close` puts back anything the state saved that later tests would see.
