@@ -2,6 +2,259 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.0 (2026-12-25)
+
+### BREAKING CHANGE
+
+- values and resource names differ from chart 0.2.0.
+
+### Feat
+
+- enable self hosting web client * Removed proposed athens-web.dockerfile * Reverted package.json changes * Updated nginx.dockerfile to include static resources * Updated nginx.conf to route /athens to static resources
+- **sync**: resume after a lost connection, and send what was written meanwhile
+- **op-log**: keep the graph's record in SQLite instead of Fluree 2
+- **helm**: send traces through the opentelemetry java agent
+- **observability**: trace requests and edits with opentelemetry
+- **mobile**: m1-3 input attributes for phone keyboards
+- **mobile**: m1-2 keep the typed block and its menus clear of the keyboard
+- **mobile**: m1-1 viewport-fit=cover, safe-area padding and theme-color
+- **types**: pinned queries, query conditions, and Task as starter content
+- **types**: tab through a new typed block's slots
+- **types**: add user-defined types with slash commands and live slots
+- **properties**: add property kinds and kind-aware editors
+- **comments**: resolve, reopen, unfollow, and a keyboard way in
+- **comments**: conversations move to a margin rail, and the prose stops moving
+- **comments**: a block always shows that it carries discussion
+- **comments**: thread state - resolve, reopen, and a working unsubscribe
+- **notifications**: real-time delivery, plus a live-inbox reactivity bug found along the way
+- **notifications**: one registry, one constructor, one reader
+- **board**: materialize layout/sort-by/sort-direction at creation
+- **madlibs**: backspace deletes characters before clearing a field
+- **madlibs**: backspace clears entries, then deletes the block
+- **board**: let users drag-reorder kanban columns, durably
+
+### Fix
+
+- **types**: a key pressed right after choosing a type reaches the new title
+- **mobile**: m2-4 inline menus by touch, pairs and `::` typed without delay
+- **editor**: m2-9 one string editor for outline and zoomed view, so no autosave outlives it
+- **yarn.lock**: restore app functionality
+- minor spacing changes and add clear some warnings
+- Remove deprecated libraries
+- **types**: keep the second Enter after finishing a typed block
+- **right-sidebar**: change the item on a breadcrumb click, never open on delete
+- **comments**: keep a draft when the comment changes elsewhere
+- **ui**: m3-5 reserve the comments gutter and make way for the right sidebar
+- **a11y**: m3-8 take the button role off right sidebar items
+- **sync**: m3-7 give a new page the same uid everywhere
+- **ui**: give the phone's right drawer the whole screen, and say hide when it is open
+- **tools**: read a damaged Fluree ledger from its blocks
+- **blocks**: open the block's context menu again
+- **ui**: stop losing blocks and fields, and catch dead names in the linter
+- **telemetry**: make client error reports small enough for the server to accept
+- **graph**: apply an event whole or not at all, with one function everywhere
+- **web**: say what type each client file is
+- **security**: keep sessions in the secure store and close the review's open findings
+- **security**: tie edits, connections and files to what the server knows
+- **ui**: let tab leave a filled picker, and commit what was typed on blur
+- **sync**: m3-7 give a new page the same uid everywhere
+- **ui**: select a picker's text after it opens so typing replaces it
+- **ui**: open a filled picker with every option, and drop two invalid css sizes
+- **scripts**: clean up only orphaned processes of this checkout
+- **sync**: offer unsaved text back when someone else deletes the block
+- **security**: show text katex cannot render as text, not html
+- **sync**: remove a refused edit and offer its text back
+- **sync**: refuse edits to a block that no longer exists
+- **sync**: never log or half-apply an op that fails to resolve
+- **security**: refuse websocket events from channels that never said hello
+- **a11y**: name every control, fix landmarks, and keep route titles
+- **theme**: make dark-mode controls legible and status colors distinct
+- **comments**: a comment reads as speech, and the composer empties after sending
+- **comments**: cmd+enter sends the comment instead of writing TODO markup
+- **users**: broadcast the account directory live when someone joins
+- **madlibs**: default text gets no special treatment under backspace
+- **madlibs**: backspace steps back one field at a time, never skips
+- **board**: stop showing an empty None column when nothing lacks the property
+- **board**: make sibling columns actually animate out of the way while hovering
+- **board**: stop column drop from double-jumping, stabilize column ids
+- **board**: give column drag a real lift, fix reorder-preview and stray hover tint
+- **comments**: stop dropping characters in comment textareas
+- **layout**: stop navigation from permanently closing the right drawer
+- **board**: stop TouchSensor from swallowing taps on the card's icon button
+- **page**: stop header padding from collapsing a title in a narrow embed
+- **board**: fix kanban touch interactions and open-in-sidebar on mobile
+- **board**: use a plain-text ref resolver instead of parse-to-text for labels
+- **board**: resolve raw ref syntax in two more places found by auditing for the bug
+- **board**: resolve block/page-ref property values instead of showing raw syntax
+- **board**: fix table title column and sticky-column scroll glitch
+- **help**: stack label/content below md instead of a fixed 12rem grid column
+- **editor**: auto-close bracket pairs and external graph updates on uncontrolled textarea
+- **mobile**: audit and batch-fix hardcoded-desktop-width columns; widen mobile CI
+- **mobile**: stop the All Pages table from overflowing at narrow widths
+- **mobile**: collapse sidebars below md; wire the madlibs tap-driver seam
+- **deploy**: squash the version and compose bumps into one commit
+
+### Refactor
+
+- remove unused definitions
+- **helm**: rebuild the chart on the standard scaffold
+- **query**: make the generic board the one query block
+- **ui**: apply design tokens, motion rules, and copy fixes across the UI
+- **madlibs**: centralize backspace-clear decision logic
+
+## v2.1.0-beta.32 (2026-08-23)
+
+### Fix
+
+- **query**: keep QueryRadioMenu buttons a consistent height when unset
+
+### Refactor
+
+- **madlibs**: generalize Task's tab-through pattern; migrate Task and Board onto it
+
+## v2.1.0-beta.31 (2026-08-23)
+
+### Feat
+
+- **board**: delightful kanban cards via BlockTypeProtocol dispatch
+
+## v2.1.0-beta.30 (2026-08-23)
+
+## v2.1.0-beta.29 (2026-08-22)
+
+### Feat
+
+- **tracing**: wire up Telemere spans, targeted at troubleshooting Board
+
+## v2.1.0-beta.28 (2026-08-22)
+
+### Feat
+
+- **telemetry**: unify client/backend logging via :event/id correlation
+
+## v2.1.0-beta.27 (2026-08-22)
+
+### Refactor
+
+- remove Sentry entirely
+
+## v2.1.0-beta.26 (2026-08-22)
+
+### Fix
+
+- **logging**: route every remaining call site through common.logging
+
+## v2.1.0-beta.25 (2026-08-22)
+
+### Feat
+
+- **telemetry**: self-hosted client warn/error telemetry, no third party
+
+## v2.1.0-beta.24 (2026-08-22)
+
+### Refactor
+
+- remove the vestigial remote-db? predicate
+
+## v2.1.0-beta.23 (2026-08-22)
+
+### Fix
+
+- **comments**: drop the disclosure button's redundant :_expanded bg
+- **comments**: grow the disclosure button for its second snippet line
+
+## v2.1.0-beta.22 (2026-08-22)
+
+### Fix
+
+- **comments**: close design-review gaps in the multi-thread UI
+
+## v2.1.0-beta.21 (2026-08-22)
+
+## v2.1.0-beta.20 (2026-08-22)
+
+### Feat
+
+- **comments**: support multiple independent threads per block
+
+## v2.1.0-beta.19 (2026-08-19)
+
+### Fix
+
+- **reframe**: part 2 - remaining rf/subscribe-outside-reactive-context sites
+
+## v2.1.0-beta.18 (2026-08-19)
+
+### Fix
+
+- **reframe**: stop calling rf/subscribe outside a reactive context
+
+## v2.1.0-beta.17 (2026-08-19)
+
+### Feat
+
+- **board**: add generic /board slash command alongside /query
+
+## v2.1.0-beta.16 (2026-08-18)
+
+### Feat
+
+- **queries**: give Queries a real creation entry point (/query)
+
+## v2.1.0-beta.15 (2026-08-18)
+
+### Fix
+
+- **tasks**: ctrl+enter status toggle, and real fallback when the tasks flag is off
+
+## v2.1.0-beta.14 (2026-08-18)
+
+### Feat
+
+- **tasks**: move saved-task editing to native inline rail; fix creation-flow UX bugs
+
+## v2.1.0-beta.13 (2026-08-16)
+
+### Fix
+
+- **tasks**: align status control with title
+
+## v2.1.0-beta.12 (2026-08-16)
+
+### Fix
+
+- **startup**: validate DataScript cache lineage
+
+## v2.1.0-beta.11 (2026-08-16)
+
+### Feat
+
+- **tasks**: rebuild task creation interactions
+
+## v2.1.0-beta.10 (2026-08-16)
+
+### Fix
+
+- **tasks**: guard convert-block-to-task! against a live data-corrupting race
+
+## v2.1.0-beta.9 (2026-08-16)
+
+### Feat
+
+- **tasks**: change default priorities to Low/Medium/High/Critical
+
+### Fix
+
+- **tasks**: give the tags input real horizontal padding
+- **tasks**: shift+tab now steps backward through the creation flow
+
+## v2.1.0-beta.8 (2026-08-16)
+
+### Fix
+
+- **tasks**: portal the tags suggestion dropdown so it isn't clipped
+- **router**: make page-by-title's existence check reactive
+
 ## [2.1.0-beta.71](https://github.com/athensresearch/athens/compare/v2.1.0-beta.70...v2.1.0-beta.71) (2026-11-23)
 
 
