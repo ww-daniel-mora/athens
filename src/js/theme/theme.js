@@ -341,9 +341,19 @@ const slotRecipes = {
       size: 'sm',
     },
   }),
+  // No exit animation on any dialog. Closing one often renders a page in the
+  // same tick; if that blocks the main thread for longer than the fade, its
+  // animationend fires before Zag's presence machine listens, and an invisible
+  // backdrop stays up swallowing every click. With no animation name Zag
+  // unmounts it at once.
   dialog: defineSlotRecipe({
-    slots: ['positioner', 'content'],
+    slots: ['backdrop', 'positioner', 'content'],
     base: {
+      backdrop: {
+        _closed: {
+          animationName: 'none',
+        },
+      },
       positioner: {
         _focus: {
           outline: 'none',
@@ -354,6 +364,19 @@ const slotRecipes = {
         border: '1px solid',
         borderColor: 'separator.divider',
         bg: 'background.upper',
+      },
+    },
+    // The default motion preset names the content's exit animation, and a
+    // variant outranks the base above.
+    variants: {
+      motionPreset: {
+        scale: {
+          content: {
+            _closed: {
+              animationName: 'none',
+            },
+          },
+        },
       },
     },
   }),

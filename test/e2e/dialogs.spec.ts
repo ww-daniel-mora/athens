@@ -1,0 +1,26 @@
+import { expect } from '@playwright/test';
+import { test } from './web-test';
+import { waitForBoot } from './utils';
+
+// A dialog that fades out can leave its backdrop behind, swallowing clicks:
+// when the page is busy the fade ends before anything listens for its end. That
+// race is too rare to test directly, so this holds the styles to the rule that
+// avoids it, no exit animation.
+for (const [name, event] of [['help', 'help/toggle'], ['settings', 'settings/toggle-open'], ['search', 'athena/toggle']]) {
+    test(`the ${name} dialog closes without an exit animation`, async ({ page }) => {
+        await waitForBoot(page);
+        await page.evaluate(([ns, key]) => {
+            const w: any = window;
+            const c = w.cljs.core;
+            w.re_frame.core.dispatch(c.vector(c.keyword(ns, key)));
+        }, event.split('/'));
+        await expect(page.getByRole('dialog')).toBeVisible();
+
+        const exits = await page.locator('[data-scope="dialog"]:is([data-part="backdrop"], [data-part="content"])')
+            .evaluateAll(parts => parts.map(part => {
+                part.setAttribute('data-state', 'closed');
+                return `${part.getAttribute('data-part')}: ${getComputedStyle(part).animationName}`;
+            }));
+        expect(exits.sort()).toEqual(['backdrop: none', 'content: none']);
+    });
+}
