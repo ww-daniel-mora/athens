@@ -1,9 +1,11 @@
 (ns athens.common-events.atomic-ops.page-new-test
   (:require
     [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                         :as t]))
 
 
@@ -25,6 +27,19 @@
       (->> (atomic-graph-ops/make-page-new-op title)
            fixture/op-resolve-transact!)
       (t/is (= uid (common-db/get-page-uid @@fixture/connection title))))))
+
+
+(t/deftest page-new-uid-comes-from-the-event
+  ;; Each client, the server and every replay of the event log resolve the
+  ;; event for themselves, and have to agree on the uid.
+  (let [event   (assoc (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "same everywhere"))
+                       :event/id #uuid "6f1c2a10-0000-4000-8000-0123456789ab")
+        resolve #(let [conn (common-db/create-conn)]
+                   (atomic-resolver/resolve-transact! conn event)
+                   (common-db/get-page-uid @conn "same everywhere"))]
+    ;; A literal, so the JVM and the browser build are held to one value.
+    (t/is (= "3456789ab-29377943" (resolve)))
+    (t/is (= (resolve) (resolve)))))
 
 
 (t/deftest page-new-composite-test
