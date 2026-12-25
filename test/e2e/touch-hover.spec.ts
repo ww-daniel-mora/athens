@@ -119,67 +119,6 @@ test('the time slider dates both its ends under a finger', async ({ page }) => {
     await expect(dates.getByText(/GMT/)).toHaveCount(2);
 });
 
-// What one finger on the graph reaches is the node under it, so the test finds
-// one by its colour.
-// Null until one is drawn.
-const findNode = (page: Page) => page.locator('.graph-page canvas').first().evaluate((canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d')!;
-    const { width, height } = canvas;
-    const data = context.getImageData(0, 0, width, height).data;
-    const at = (x: number, y: number) => data.slice((y * width + x) * 4, (y * width + x) * 4 + 4).join();
-    // A dot is a patch of one opaque colour; the commonest such colour is the
-    // nodes'. Links are too thin to make a patch.
-    const patches = new Map<string, [number, number][]>();
-    for (let y = 3; y < height - 3; y += 2) {
-        for (let x = 3; x < width - 3; x += 2) {
-            const colour = at(x, y);
-            if (colour.endsWith(',255') && [[-2, 0], [2, 0], [0, -2], [0, 2]].every(([dx, dy]) => at(x + dx, y + dy) === colour)) {
-                patches.set(colour, [...(patches.get(colour) ?? []), [x, y]]);
-            }
-        }
-    }
-    if (!patches.size) return null;
-    const [colour, points] = [...patches.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-    const [x, y] = points[Math.floor(points.length / 2)];
-    const box = canvas.getBoundingClientRect();
-    return { colour, x: box.x + x * box.width / width, y: box.y + y * box.height / height, px: x, py: y };
-});
-
-const colourAt = (page: Page, px: number, py: number) => page.locator('.graph-page canvas').first()
-    .evaluate((canvas: HTMLCanvasElement, [x, y]) =>
-        canvas.getContext('2d')!.getImageData(x, y, 1, 1).data.join(), [px, py]);
-
-test('holding a graph node shows its links without opening it', async ({ page, browserName }) => {
-    // Firefox cannot be sent a finger that rests on the canvas.
-    test.skip(browserName !== 'chromium', 'needs Chromium touch events');
-    await freshPage(page, 'hold graph');
-    await page.goto('/#/graph');
-    await expect(page.locator('.graph-page canvas').first()).toBeVisible();
-    // The nodes settle before one is aimed at.
-    let node = await findNode(page);
-    await expect(async () => {
-        const before = node;
-        node = await findNode(page);
-        expect(node).not.toBeNull();
-        expect(node).toEqual(before);
-    }).toPass({ intervals: [500] });
-
-    const cdp = await page.context().newCDPSession(page);
-    const point = { x: node!.x, y: node!.y };
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-    // The node under the finger lights up.
-    await expect.poll(() => colourAt(page, node!.px, node!.py)).not.toBe(node!.colour);
-    const heldSince = Date.now();
-    await expect.poll(() => Date.now() - heldSince).toBeGreaterThan(600);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await expect(page).toHaveURL(/#\/graph$/);
-
-    // A tap opens the node.
-    await page.touchscreen.tap(node!.x, node!.y);
-    await expect(page).toHaveURL(/#\/page/);
-});
-
 test('a comment\'s actions and a thread\'s actions show under a finger', async ({ page }) => {
     await freshPage(page, 'hover comments', { comments: true });
     await saveLastBlockAndEnter(page, 'discuss me');

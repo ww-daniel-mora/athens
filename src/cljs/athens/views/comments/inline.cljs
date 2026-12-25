@@ -2,8 +2,8 @@
   (:require
     ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
-    ["/components/hooks/useVisualViewport" :refer [revealFocusedField]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
+    ["/components/hooks/useVisualViewport" :refer [revealFocusedField]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
     ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem Button Box MenuSeparator Text VStack HStack Badge]]

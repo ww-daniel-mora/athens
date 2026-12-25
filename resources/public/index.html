@@ -9,6 +9,9 @@
     <title>Athens</title>
       <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg" />
       <link rel="shortcut icon" type="image/png" href="favicon.png" />
+      <!-- A browser fetches the manifest without cookies unless told otherwise,
+           which a login proxy in front of the server would refuse. -->
+      <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
       <link href="./css/katex.min.css" rel="stylesheet" />
       <noscript>
         JavaScript must be enabled in your browser

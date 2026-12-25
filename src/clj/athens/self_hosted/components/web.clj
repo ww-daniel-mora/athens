@@ -262,7 +262,8 @@
                          (ring.resource/wrap-resource "public")
                          ;; Browsers are told not to guess the type
                          ;; (see wrap-security-headers).
-                         ring.content-type/wrap-content-type
+                         (ring.content-type/wrap-content-type
+                           {:mime-types {"webmanifest" "application/manifest+json"}})
                          wrap-no-cache))
 
 

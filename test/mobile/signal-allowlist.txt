@@ -29,6 +29,7 @@ src/cljs/athens/madlibs/stepper.cljs | pointer:coarse | input-mode | media query
 src/cljs/athens/features/bottom_bar/view.cljs | pointer/coarse? | input-mode | the editing bar stands in for keys a touch device does not have
 src/cljs/athens/types/query/view.cljs | pointer/coarse? | input-mode | Tab interception is not wired up on touch
 src/cljs/athens/types/user_types/view.cljs | pointer/coarse? | input-mode | committing a value advances to the next slot on touch
+src/cljs/athens/views/pages/graph.cljs | pointer/coarse? | input-mode | a finger cannot hover, hits a finger-wide area and pans where it drags
 src/js/components/hooks/usePointerCoarse.tsx | pointer:coarse | input-mode | media query behind the hook
 src/js/components/hooks/usePointerCoarse.tsx | usePointerCoarse | input-mode | hook definition
 src/js/components/hooks/useVisualViewport.tsx | pointer:coarse | input-mode | only a touch device has a keyboard that resizes the window, so only there is that a reason to scroll the focused field
