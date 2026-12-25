@@ -22,6 +22,8 @@
     [org.httpkit.server                    :as http]
     [ring.middleware.anti-forgery          :as anti-forgery]
     [ring.middleware.content-type          :as ring.content-type]
+    [ring.middleware.gzip                  :as ring.gzip]
+    [ring.middleware.not-modified          :as ring.not-modified]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
     [ring.middleware.x-headers             :as ring.x-headers]
@@ -194,16 +196,10 @@
 
 
 (defn wrap-no-cache
-  "Static build assets (index.html, js/compiled/app.js, css) never change
-  filename between deploys - no content hash, no version query string -
-  so with no explicit cache directive, a browser's own heuristic caching
-  can silently keep serving a stale build indefinitely after a deploy.
-  This happened for real (see MODERNIZATION_LEARNINGS.md): a fixed bug
-  looked unfixed because the browser never re-fetched app.js. `no-cache`
-  (not `no-store`) still lets the browser keep a local copy, but forces
-  it to revalidate with the server (a cheap conditional GET, answered
-  from the existing Last-Modified support) before ever using it, so a
-  new deploy is picked up on the very next request."
+  "Makes the browser ask before it uses its copy of a client file. The files
+  keep their names from one version to the next, so without this a browser
+  could go on using an old one. An unchanged file is answered with 304 and no
+  body: see `web-client`."
   [handler]
   (fn [request]
     (when-let [response (handler request)]
@@ -264,6 +260,10 @@
                          ;; (see wrap-security-headers).
                          (ring.content-type/wrap-content-type
                            {:mime-types {"webmanifest" "application/manifest+json"}})
+                         ;; Inside wrap-gzip, which would otherwise compress a
+                         ;; body that a 304 then throws away.
+                         ring.not-modified/wrap-not-modified
+                         ring.gzip/wrap-gzip
                          wrap-no-cache))
 
 

@@ -14,6 +14,7 @@
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [clojure.java.io                   :as io]
     [clojure.test                      :as t :refer [deftest is testing]]
     [cognitect.transit                 :as transit]
     [com.stuartsierra.component        :as component]
@@ -287,3 +288,38 @@
                                :op/args {:block/uid "b" :block/string "x"}}})))
     (finally
       (reset! clients/clients {}))))
+
+
+(defn- client-file
+  [uri headers]
+  (web/web-client {:request-method :get :scheme :http :uri uri :headers headers}))
+
+
+(defn- body-size
+  [{:keys [body]}]
+  (with-open [out (ByteArrayOutputStream.)]
+    (io/copy body out)
+    (.size out)))
+
+
+(deftest client-files-are-sent-compressed-and-once
+  (doseq [uri ["/" "/css/katex.min.css"]]
+    (testing uri
+      (let [plain  (client-file uri {})
+            zipped (client-file uri {"accept-encoding" "gzip, deflate, br"})]
+        (testing "a browser that takes gzip gets it"
+          (is (= "gzip" (get-in zipped [:headers "Content-Encoding"])))
+          (is (= "Accept-Encoding" (get-in zipped [:headers "Vary"])))
+          (is (< (body-size zipped) (body-size plain))))
+        (testing "one that does not gets the file as it is"
+          (is (nil? (get-in plain [:headers "Content-Encoding"]))))
+        (testing "a browser asks each time, and is sent only what changed"
+          (is (= "no-cache" (get-in zipped [:headers "Cache-Control"])))
+          (let [kept    (get-in zipped [:headers "Last-Modified"])
+                answer  (client-file uri {"accept-encoding"   "gzip, deflate, br"
+                                          "if-modified-since" kept})
+                changed (client-file uri {"if-modified-since" "Thu, 01 Jan 1970 00:00:00 GMT"})]
+            (is (= 304 (:status answer)))
+            (is (nil? (:body answer)))
+            (is (= "no-cache" (get-in answer [:headers "Cache-Control"])))
+            (is (= 200 (:status changed)))))))))
