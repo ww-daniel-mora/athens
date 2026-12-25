@@ -48,6 +48,7 @@ export const NamePrompt = ({
               <Field.Label>{label || 'Name'}</Field.Label>
               <Input
                 ref={inputRef}
+                enterKeyHint="done"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={(e) => {

@@ -14,9 +14,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "page with nested blocks": {
       "P4": [],
@@ -33,9 +31,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "typed block": {
       "P4": [],
@@ -51,9 +47,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "query, table layout": {
       "P4": [],
@@ -75,13 +69,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, list layout": {
       "P4": [],
@@ -103,13 +91,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, board layout": {
       "P4": [],
@@ -133,13 +115,7 @@
         "query-results button \"Open in right sidebar\"",
         "query-results div[role=button]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "all pages": {
       "P4": [],
@@ -180,10 +156,7 @@
         "dialog input \"Token name (optional)\"",
         "dialog input[type=checkbox]"
       ],
-      "P9": [
-        "dialog input \"Display name\"",
-        "dialog input \"Token name (optional)\""
-      ]
+      "P9": []
     },
     "left drawer open": {
       "P4": [],
@@ -219,9 +192,7 @@
       "P5": [
         "dialog button \"Clear search\""
       ],
-      "P9": [
-        "dialog input[type=search] \"Find or Create Page\""
-      ]
+      "P9": []
     },
     "block menu open": {
       "P4": [],
@@ -248,9 +219,7 @@
         "block textarea .block-input-textarea \"Block content\"",
         "dialog button #dropdown-item"
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     }
   },
   "firefox-touch": {
@@ -268,9 +237,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "page with nested blocks": {
       "P4": [],
@@ -287,9 +254,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "typed block": {
       "P4": [],
@@ -305,9 +270,7 @@
         "page button \"Show navigation\"",
         "page-title button \"Page menu\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "query, table layout": {
       "P4": [],
@@ -329,13 +292,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, list layout": {
       "P4": [],
@@ -357,13 +314,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, board layout": {
       "P4": [],
@@ -387,13 +338,7 @@
         "query-results button \"Open in right sidebar\"",
         "query-results div[role=button]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "all pages": {
       "P4": [],
@@ -434,10 +379,7 @@
         "dialog input \"Token name (optional)\"",
         "dialog input[type=checkbox]"
       ],
-      "P9": [
-        "dialog input \"Display name\"",
-        "dialog input \"Token name (optional)\""
-      ]
+      "P9": []
     },
     "left drawer open": {
       "P4": [],
@@ -473,9 +415,7 @@
       "P5": [
         "dialog button \"Clear search\""
       ],
-      "P9": [
-        "dialog input[type=search] \"Find or Create Page\""
-      ]
+      "P9": []
     },
     "block menu open": {
       "P4": [],
@@ -502,9 +442,7 @@
         "block textarea .block-input-textarea \"Block content\"",
         "dialog button #dropdown-item"
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     }
   },
   "android-tablet": {
@@ -535,9 +473,7 @@
         "pinned-query a",
         "pinned-query button \"Toggle Widget\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "page with nested blocks": {
       "P4": [],
@@ -567,9 +503,7 @@
         "pinned-query a",
         "pinned-query button \"Toggle Widget\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "typed block": {
       "P4": [],
@@ -598,9 +532,7 @@
         "pinned-query a",
         "pinned-query button \"Toggle Widget\""
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     },
     "query, table layout": {
       "P4": [],
@@ -635,13 +567,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, list layout": {
       "P4": [],
@@ -676,13 +602,7 @@
         "query-config:sort-by input[type=text][role=combobox]",
         "query-config:sort-direction input[type=text][role=combobox]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "query, board layout": {
       "P4": [],
@@ -719,13 +639,7 @@
         "query-results button \"Open in right sidebar\"",
         "query-results div[role=button]"
       ],
-      "P9": [
-        "query-config:entity-type input[type=text][role=combobox] \"Pick a type…\"",
-        "query-config:group-by input[type=text][role=combobox] \"Pick a property…\"",
-        "query-config:layout input[type=text][role=combobox]",
-        "query-config:sort-by input[type=text][role=combobox]",
-        "query-config:sort-direction input[type=text][role=combobox]"
-      ]
+      "P9": []
     },
     "all pages": {
       "P4": [],
@@ -794,10 +708,7 @@
         "dialog input \"Token name (optional)\"",
         "dialog input[type=checkbox]"
       ],
-      "P9": [
-        "dialog input \"Display name\"",
-        "dialog input \"Token name (optional)\""
-      ]
+      "P9": []
     },
     "left drawer open": {
       "P4": [],
@@ -833,9 +744,7 @@
       "P5": [
         "dialog button \"Clear search\""
       ],
-      "P9": [
-        "dialog input[type=search] \"Find or Create Page\""
-      ]
+      "P9": []
     },
     "block menu open": {
       "P4": [],
@@ -862,9 +771,7 @@
         "block textarea .block-input-textarea \"Block content\"",
         "dialog button #dropdown-item"
       ],
-      "P9": [
-        "block textarea .block-input-textarea \"Block content\""
-      ]
+      "P9": []
     }
   }
 }

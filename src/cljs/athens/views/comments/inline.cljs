@@ -177,6 +177,7 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     :enter-key-hint          "done"
                                      ;; Without an override, cmd/ctrl-Enter falls
                                      ;; through to textarea_keydown's generic
                                      ;; TODO-prefix cycling and writes a literal
@@ -487,6 +488,7 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     :enter-key-hint          "send"
                                      ;; See comment-el's own cmd-enter-handler
                                      ;; above: without this, cmd/ctrl-Enter writes
                                      ;; a literal "{{[[TODO]]}} " into the comment

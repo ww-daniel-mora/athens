@@ -490,6 +490,7 @@
             (when-not daily-note?
               [autosize/textarea
                {:value       (:title/local @state)
+                :enterKeyHint "enter"
                 :aria-label  "Page title"
                 :id          (str "editable-uid-" uid)
                 :class       (when @(subscribe [:editing/is-editing uid]) "is-editing")
@@ -530,6 +531,7 @@
              [:> (.-Root Field)
               [:> (.-Label Field) "Header Image URL"]
               [:> Input {:defaultValue (-> properties (get ":header/url") :block/string)
+                         :enterKeyHint "done"
                          :onBlur (fn [e]
                                    (dispatch [:graph/update-in [:node/title title] [":header/url"]
                                               (fn [db uid] [(graph-ops/build-block-save-op db uid (.. e -target -value))])]))}]]])

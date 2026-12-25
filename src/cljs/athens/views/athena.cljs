@@ -314,6 +314,9 @@
                                 :maxWidth "calc(100vw - 4rem)"}
         [:> Input
          {:type "search"
+          :inputMode "search"
+          :enterKeyHint "search"
+          :autoCapitalize "off"
           :autoComplete "off"
           :width "100%"
           :border 0

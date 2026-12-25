@@ -441,6 +441,7 @@
                   [:> Input {:size         "sm"
                              :width        width
                              :inputMode    input-mode
+                             :enterKeyHint "done"
                              :defaultValue value
                              :placeholder  placeholder
                              :onBlur       #(let [v (.. % -target -value)]
