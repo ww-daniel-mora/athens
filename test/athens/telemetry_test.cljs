@@ -1,8 +1,11 @@
 (ns athens.telemetry-test
   (:require
+    [athens.common.logging    :as log]
+    [athens.common.tracing    :as tracing]
     [athens.event-correlation :as event-correlation]
-    [athens.telemetry :as telemetry]
-    [cljs.test         :refer-macros [deftest is testing use-fixtures]]))
+    [athens.telemetry         :as telemetry]
+    [cljs.test                :refer-macros [deftest is testing use-fixtures]]
+    [taoensso.telemere        :as tel]))
 
 
 (defn- reset-state!
@@ -42,6 +45,21 @@
     (telemetry/breadcrumb-handler {:level :warn :msg_ (delay (throw (js/Error. "forced failure")))})
     (is (empty? @telemetry/breadcrumbs)
         "the handler caught its own failure rather than adding a broken entry")))
+
+
+(deftest logging-builds-messages-only-when-they-are-wanted-test
+  (let [built (atom 0)]
+    (log/debug "expensive" (swap! built inc))
+    (is (zero? @built))))
+
+
+(deftest breadcrumbs-hold-no-graph-content-test
+  (tel/add-handler! ::breadcrumbs telemetry/breadcrumb-handler {:async nil})
+  (tracing/span ::edit
+    [:block/string "private words"])
+  (tel/remove-handler! ::breadcrumbs)
+  (is (= 1 (count @telemetry/breadcrumbs)))
+  (is (re-matches #"info: :athens.telemetry-test/edit [\d.]+ms" (first @telemetry/breadcrumbs))))
 
 
 (deftest http-handler-accumulates-into-pending-test

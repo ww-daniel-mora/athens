@@ -231,10 +231,9 @@
           (let [{:accepted/keys [tx-id]} packet]
             (log/debug "event-id:" (pr-str id) "accepted in tx" tx-id))
           :rejected
-          (let [{:reject/keys [reason data]} packet]
+          (let [{:reject/keys [reason]} packet]
             (log/warn "event-id:" (pr-str id)
-                      "rejected, reason:" (pr-str reason)
-                      ", rejection-data:" (pr-str data))
+                      "rejected, reason:" (pr-str reason))
             (rf/dispatch [:remote/reject-forwarded-event packet]))))
       (let [explanation (schema/explain-event-response packet)]
         (log/warn "Received invalid response:" (pr-str explanation))))))

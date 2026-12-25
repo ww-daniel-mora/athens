@@ -40,8 +40,10 @@
 
 
 (defn signal->breadcrumb-line
-  [{:keys [level msg_]}]
-  (str (name level) ": " (safe-str (force msg_))))
+  [{:keys [level msg_ id run-nsecs]}]
+  (if run-nsecs
+    (str (name level) ": " id " " (/ (js/Math.round (/ run-nsecs 1e5)) 10) "ms")
+    (str (name level) ": " (safe-str (force msg_)))))
 
 
 (defn breadcrumb-handler
