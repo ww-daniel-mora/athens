@@ -325,7 +325,7 @@
                                                            {:throwOnError false}))
                                    (catch :default e
                                      (log/warn "Unexpected KaTeX error" e)
-                                     (aset el "innerHTML" text)))))}])
+                                     (set! (.-textContent el) text)))))}])
      :newline (fn [_]
                 [:br])}
     tree))
