@@ -4,9 +4,13 @@ import { bootWithFeatures, createPage, saveLastBlockAndEnter, exactBlock } from 
 
 // CI runs this over the release build (`yarn prod`); the other specs run over
 // the development build, which needs eval.
+// This test replaces the page's response, after which Chrome no longer counts
+// the page as local and refuses its connection to the local server.
+test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks'] } });
+
 test('the release build works under the policy a real server sends', async ({ page, request }) => {
     const app = await (await request.get('/js/compiled/app.js')).text();
-    test.skip(app.includes('shadow.cljs.devtools.client'), 'this is the development build');
+    test.skip(app.includes('SHADOW_ENV'), 'this is the development build');
 
     const blocked: string[] = [];
     await page.exposeFunction('reportBlocked', (what: string) => { blocked.push(what); });
