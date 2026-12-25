@@ -2,7 +2,7 @@ import * as React from "react";
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "./useLayoutState";
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
-import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon } from '@/Icons/Icons';
+import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
 import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useInView } from 'react-intersection-observer';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
@@ -132,7 +132,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
   );
 };
 
-export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, children }) => {
+export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, dragHandleProps, children }) => {
   const className = { "page": "node-page", "block": "block-page", "graph": "graph-page" }[type];
   return (
     <VStack
@@ -196,6 +196,14 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           px={2}
           py={1}
         >
+          {/* The keyboard's way to drag. A pointer drags the header itself,
+              so this shows only while it has focus. */}
+          <IconButton
+            {...dragHandleProps}
+            aria-label={`Reorder ${title}`}
+            srOnly
+            _focusVisible={{ srOnly: false }}
+          ><MenuIcon /></IconButton>
           <SimpleTooltip label="Open">
             <IconButton
               onClick={onNavigate}

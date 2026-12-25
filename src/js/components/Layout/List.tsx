@@ -5,13 +5,15 @@ import {
   useSensors,
   closestCenter,
   PointerSensor,
+  KeyboardSensor,
   DragOverlay,
   useSensor
 } from "@dnd-kit/core";
 import {
   SortableContext,
   verticalListSortingStrategy,
-  arrayMove
+  arrayMove,
+  sortableKeyboardCoordinates
 } from "@dnd-kit/sortable";
 import { Item, ItemDragOverlay } from "./Item";
 
@@ -39,6 +41,7 @@ export const List = (props) => {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const handleDragStart = (e) => {
