@@ -1,14 +1,9 @@
 (ns athens.copy-paste-test
   (:require
-    [athens.common-db :as common-db]
     [athens.common-events.bfs :as bfs]
     [athens.common-events.fixture :as fixture]
-    [athens.common-events.graph.ops :as graph-ops]
-    [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.views.blocks.internal-representation :as internal-representation]
-    [cljs.test :as t]
-    [clojure.test :refer [deftest is]]
-    [datascript.core :as d]))
+    [clojure.test :refer [deftest is use-fixtures]]))
 
 
 (deftest test-update-strings-with-new-uids
@@ -63,7 +58,7 @@
                                               replace-uids-for-testing))))
 
 
-(t/use-fixtures :each (partial fixture/integration-test-fixture []))
+(use-fixtures :each (partial fixture/integration-test-fixture []))
 
 
 (deftest paste-internal-event
