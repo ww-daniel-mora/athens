@@ -1,0 +1,357 @@
+(ns athens.features.notifications.core-test
+  "What notifications promise. Uses only their public functions. The property
+  names and strings written out here are what is saved in people's graphs."
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
+    [athens.db                            :as db]
+    [athens.features.notifications.core   :as notifications]
+    [athens.reactive                      :as reactive]
+    [athens.subs]
+    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [datascript.core                      :as d]
+    [day8.re-frame.test                   :refer-macros [run-test-sync]]
+    [re-frame.db                          :as rf-db]
+    [reagent.core                         :as r]))
+
+
+(def ^:private saved-graph (atom nil))
+
+
+;; Uids like the app's own.
+(def ^:private mention "a1f3c9e20")
+(def ^:private parent "b7d240a18")
+(def ^:private other "c05e8b6d4")
+
+
+(defn- edit-graph!
+  [op]
+  (atomic-resolver/resolve-transact! db/dsdb (common-events/build-atomic-event op)))
+
+
+(use-fixtures :each
+  {:before (fn []
+             (reset! saved-graph @db/dsdb)
+             (d/reset-conn! db/dsdb @(common-db/create-conn))
+             (reactive/watch!)
+             (edit-graph! (atomic-ops/make-page-new-op "Notes"))
+             (doseq [[uid text] [[mention "ask bob about this"]
+                                 [parent "Standup notes"]
+                                 [other "another thought"]]]
+               (edit-graph! (atomic-ops/make-block-new-op uid {:page/title "Notes" :relation :last}))
+               (edit-graph! (graph-ops/build-block-save-op @db/dsdb uid text))))
+   :after  (fn []
+             (reactive/unwatch!)
+             (d/reset-conn! db/dsdb @saved-graph))})
+
+
+(defn- signed-in
+  [display-name]
+  {:auth/instance-features {:notifications true}
+   :auth/current-user      {:user/display-name display-name}})
+
+
+(defn- as
+  "What `display-name` gets from `ask`."
+  [display-name ask]
+  (let [before @rf-db/app-db]
+    (reset! rf-db/app-db (signed-in display-name))
+    (let [answer (ask)]
+      (reset! rf-db/app-db before)
+      answer)))
+
+
+(defn- inbox-of
+  [display-name]
+  (as display-name notifications/my-notifications))
+
+
+(defn- ops
+  "What alice mentioning bob leads to, with `changes`."
+  [changes]
+  (notifications/notification-ops
+    (merge {:db          @db/dsdb
+            :app-db      (signed-in "alice")
+            :type        :mention
+            :recipients  ["[[@bob]]"]
+            :trigger-uid mention
+            :parent-uid  parent
+            :body        "hey [[@bob]]"}
+           changes)))
+
+
+(defn- tell!
+  "Applies those ops and returns how many there were."
+  [& {:as changes}]
+  (let [made (ops changes)]
+    (run! edit-graph! made)
+    (count made)))
+
+
+(defn- following
+  "Every answer a view gets from `ask`, before and after `change!`."
+  [ask change!]
+  (let [answers (atom [])
+        view    (r/track! #(swap! answers conj (ask)))]
+    (change!)
+    (r/flush)
+    (r/dispose! view)
+    @answers))
+
+
+(defn- saved
+  "A saved property of bob's newest notification."
+  [property]
+  (get (common-db/get-block-property-document
+         @db/dsdb [:block/uid (:uid (first (inbox-of "bob")))])
+       property))
+
+
+(defn- save!
+  [property value]
+  (edit-graph! (graph-ops/build-block-save-op @db/dsdb (:block/uid (saved property)) value)))
+
+
+(deftest telling-someone
+  (testing "makes one notification for each of them, once"
+    (is (= 2 (tell! :recipients ["[[@bob]]" "[[@carol]]" "[[@bob]]"])))
+    (doseq [who ["bob" "carol"]]
+      (is (= [["alice" mention]] (map (juxt :author :trigger-uid) (inbox-of who)))))))
+
+
+(deftest nobody-to-tell
+  (testing "makes nothing without recipients"
+    (is (empty? (ops {:recipients []})))
+    (is (empty? (ops {:recipients nil}))))
+  (testing "makes nothing about your own action"
+    (is (empty? (ops {:recipients ["[[@alice]]"]})))
+    (is (empty? (ops {:recipients ["alice"]}))))
+  (testing "makes nothing while the instance has notifications off"
+    (is (empty? (ops {:app-db (assoc (signed-in "alice") :auth/instance-features {:notifications false})}))))
+  (testing "makes nothing when nobody is signed in"
+    (is (empty? (ops {:app-db (dissoc (signed-in "alice") :auth/current-user)}))))
+  (testing "makes nothing for a type that is never saved"
+    (is (empty? (ops {:type :due}))))
+  (testing "makes nothing about no block"
+    (is (empty? (ops {:trigger-uid nil})))))
+
+
+(deftest telling-someone-again
+  (tell!)
+  (testing "with the same type about the same block does nothing"
+    (is (zero? (tell!)))
+    (is (= 1 (count (inbox-of "bob")))))
+  (testing "with another type about the same block tells them"
+    (is (= 1 (tell! :type :comment))))
+  (testing "about another block tells them"
+    (is (= 1 (tell! :trigger-uid other)))
+    (is (= 3 (count (inbox-of "bob")))))
+  (testing "after they archived it tells them"
+    (save! "athens/notification/is-archived" "true")
+    (is (= 1 (tell! :trigger-uid other)))
+    (is (= 4 (count (inbox-of "bob"))))))
+
+
+(deftest what-is-saved
+  (tell!)
+  (testing "keeps the names and strings of earlier versions"
+    (is (= "[[athens/notification]]" (:block/string (saved ":entity/type"))))
+    (is (= "[[athens/notification/type/mention]]" (:block/string (saved "athens/notification/type"))))
+    (is (= "((a1f3c9e20))" (:block/string (saved "athens/notification/trigger"))))
+    (is (= "((b7d240a18))" (:block/string (saved "athens/notification/trigger/parent"))))
+    (is (= "[[@alice]]" (:block/string (saved "athens/notification/trigger/author"))))
+    (is (= "hey [[@bob]]" (:block/string (saved "athens/notification/body"))))
+    (is (= "athens/notification/type/mention|a1f3c9e20" (:block/string (saved "athens/notification/dedupe-key"))))
+    (is (= "false" (:block/string (saved "athens/notification/is-read"))))
+    (is (= "false" (:block/string (saved "athens/notification/is-archived")))))
+  (testing "keeps each type under its own string"
+    (tell! :type :comment)
+    (is (= "[[athens/notification/type/comment]]" (:block/string (saved "athens/notification/type"))))
+    (tell! :type :assigned)
+    (is (= "[[athens/notification/type/task/assigned/to]]" (:block/string (saved "athens/notification/type"))))))
+
+
+(deftest my-own-notifications
+  (testing "are none before anyone tells me anything"
+    (is (= [] (inbox-of "bob"))))
+  (testing "are followed by a view"
+    (reset! rf-db/app-db (signed-in "bob"))
+    (is (= [0 1] (following #(count (notifications/my-notifications)) tell!)))
+    (reset! rf-db/app-db {}))
+  (testing "are none when nobody is signed in"
+    (is (= [] (as nil notifications/my-notifications))))
+  (testing "are records of what happened"
+    (is (= {:type          :mention
+            :unknown-type? false
+            :read?         false
+            :archived?     false
+            :author        "alice"
+            :body          "hey [[@bob]]"
+            :trigger-uid   mention
+            :parent-uid    parent
+            :parent-title  "Standup notes"
+            :deleted?      false}
+           (dissoc (first (inbox-of "bob")) :uid :created-ts)))
+    (is (string? (:uid (first (inbox-of "bob")))))
+    (is (number? (:created-ts (first (inbox-of "bob"))))))
+  (testing "are newest first"
+    (tell! :trigger-uid other)
+    (is (= [other mention] (map :trigger-uid (inbox-of "bob")))))
+  (testing "include the archived and the read ones"
+    (save! "athens/notification/is-archived" "true")
+    (save! "athens/notification/is-read" "true")
+    (is (= [true false] (map :archived? (inbox-of "bob"))))
+    (is (= [true false] (map :read? (inbox-of "bob"))))))
+
+
+(deftest a-notification-about-a-deleted-block
+  (tell!)
+  (edit-graph! (graph-ops/build-block-remove-op @db/dsdb mention))
+  (testing "keeps its text and says the block is gone"
+    (let [record (first (inbox-of "bob"))]
+      (is (= "hey [[@bob]]" (:body record)))
+      (is (true? (:deleted? record))))))
+
+
+(deftest a-notification-of-a-type-not-known-here
+  (tell!)
+  (save! "athens/notification/type" "[[athens/notification/type/task/assigned/by]]")
+  (testing "says so"
+    (let [record (first (inbox-of "bob"))]
+      (is (nil? (:type record)))
+      (is (true? (:unknown-type? record))))))
+
+
+(defn- with-switches
+  "Runs `check` in a browser where nobody has touched a switch and whose answer
+  to a permission question is `permission`. `check` gets the count of questions."
+  [permission check]
+  (let [browser js/window.Notification
+        asked   (atom 0)]
+    (run-test-sync
+      (reset! rf-db/app-db {})
+      (set! js/window.Notification #js {:permission        permission
+                                        :requestPermission #(swap! asked inc)})
+      (try
+        (check asked)
+        (finally (set! js/window.Notification browser))))))
+
+
+(defn- switched
+  [group]
+  (into {} (map (juxt :id :on?)) (group (notifications/preferences))))
+
+
+(deftest the-switches
+  (with-switches "default"
+    (fn [_]
+      (testing "are the types that are saved, then the ways of telling, in order"
+        (is (= {:types    [{:id :mention :label "Mentions" :on? true}
+                           {:id :comment :label "Comments" :on? true}
+                           {:id :assigned :label "Assignments" :on? true}]
+                :channels [{:id :toast :label "Show a toast" :on? true :blocked? false}
+                           {:id :os :label "Browser notifications when the tab is hidden" :on? false :blocked? false}]}
+               (notifications/preferences)))))))
+
+
+(deftest a-browser-that-refuses
+  (with-switches "denied"
+    (fn [_]
+      (testing "blocks its own notifications and nothing else"
+        (is (= [false true] (map :blocked? (:channels (notifications/preferences)))))))))
+
+
+(deftest setting-a-switch
+  (with-switches "default"
+    (fn [asked]
+      (testing "is followed by a view"
+        (is (= [true false]
+               (following #(:mention (switched :types))
+                          (fn [] (notifications/set-preference! :mention false)))))
+        (notifications/set-preference! :mention true))
+      (testing "turns that one off and on"
+        (notifications/set-preference! :comment false)
+        (notifications/set-preference! :toast false)
+        (is (= {:mention true :comment false :assigned true} (switched :types)))
+        (is (= {:toast false :os false} (switched :channels)))
+        (notifications/set-preference! :comment true)
+        (is (= {:mention true :comment true :assigned true} (switched :types)))
+        (is (= {:toast false :os false} (switched :channels))))
+      (testing "keeps it under the names of earlier versions"
+        (notifications/set-preference! :assigned false)
+        (is (= {:types {:mentions true :comments true :assignments false} :toast false}
+               (get-in @rf-db/app-db [:athens/persist :settings :notifications]))))
+      (testing "asks the browser only when its own notifications are turned on"
+        (notifications/set-preference! :os false)
+        (is (zero? @asked))
+        (notifications/set-preference! :os true)
+        (is (= 1 @asked))
+        (is (true? (:os (switched :channels))))))))
+
+
+(deftest notification-data-on-a-page
+  (testing "is kept under one property"
+    (is (true? (notifications/internal-property? "athens/inbox")))
+    (is (false? (notifications/internal-property? "athens/inbox/archive")))
+    (is (false? (notifications/internal-property? "athens/notification/type")))
+    (is (false? (notifications/internal-property? "inbox")))))
+
+
+(defn- unread-of
+  [display-name]
+  (as display-name notifications/unread-count))
+
+
+(defn- tell-twice!
+  "Bob gets a mention, then a comment, which is the newest."
+  []
+  (tell!)
+  (tell! :type :comment :trigger-uid other))
+
+
+(deftest the-unread-count
+  (testing "is zero before anyone tells me anything"
+    (is (= 0 (unread-of "bob"))))
+  (testing "is followed by a view"
+    (reset! rf-db/app-db (signed-in "bob"))
+    (is (= [0 1] (following notifications/unread-count tell!)))
+    (reset! rf-db/app-db {}))
+  (testing "is how many of mine I have not read"
+    (tell! :type :comment :trigger-uid other)
+    (is (= 2 (unread-of "bob")))
+    (is (= 0 (unread-of "alice"))))
+  (testing "is zero when nobody is signed in"
+    (is (= 0 (as nil notifications/unread-count))))
+  (testing "leaves out the read ones"
+    (save! "athens/notification/is-read" "true")
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest an-archived-notification
+  (tell-twice!)
+  (save! "athens/notification/is-archived" "true")
+  (testing "is not counted, though unread"
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest a-type-not-known-here
+  (tell-twice!)
+  (save! "athens/notification/type" "[[athens/notification/type/task/assigned/by]]")
+  (testing "is not counted"
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest a-muted-type
+  (tell-twice!)
+  (run-test-sync
+    (reset! rf-db/app-db (signed-in "bob"))
+    (testing "is not counted"
+      (notifications/set-preference! :comment false)
+      (is (= 1 (notifications/unread-count)))
+      (is (= 2 (count (notifications/my-notifications)))))
+    (testing "is counted again once turned on"
+      (notifications/set-preference! :comment true)
+      (is (= 2 (notifications/unread-count))))))

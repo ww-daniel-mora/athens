@@ -46,8 +46,8 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.features.notifications.core        :as notifications]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.notifications.registry             :as notif-registry]
     [athens.parse-renderer                     :as parse-renderer]
     [athens.reactive                           :as reactive]
     [athens.router                             :as router]
@@ -402,7 +402,7 @@
    ;; There used to be an "Archive" item here, shown when the block being
    ;; right-clicked was itself a raw notification block. It was only ever
    ;; reachable because notification blocks leaked into the outline as
-   ;; ordinary content (see notif-registry/internal-property?); now that
+   ;; ordinary content (see notifications/internal-property?); now that
    ;; the inbox is hidden, no notification block renders as a block at
    ;; all, so the item could never appear. Archiving lives in the
    ;; notification popover, where the notification is actually shown.
@@ -657,7 +657,7 @@
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
              (for [prop  (->> (common-db/sort-block-properties properties)
-                              (remove #(-> % :block/key :node/title notif-registry/internal-property?))
+                              (remove #(-> % :block/key :node/title notifications/internal-property?))
                               ;; A typed block's own slots are shown in its
                               ;; metadata rail, not again as child blocks.
                               (remove #(-> % :block/key :node/title typed-slot-keys)))

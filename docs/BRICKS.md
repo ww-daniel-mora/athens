@@ -43,4 +43,4 @@ and `db` repeats parts of it.
 | `features/right_sidebar` | yes | no | no | |
 | `lib/dates` | yes | yes | no | 3 block, 9 should fix; being fixed. Found an old bug: "February 30" is read as February 28 |
 | `lib/undo` | yes | yes | yes | 7 block, 3 should fix, then 1 in the final review; all fixed |
-| `features/notifications` | yes | yes | no | 3 block, 6 should fix; being fixed. Found an old bug: unread is counted in three ways |
+| `features/notifications` | yes | yes | yes | 3 block, 6 should fix; all fixed. Found an old bug: unread was counted in three ways |

@@ -5,9 +5,9 @@ import {
 } from './utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
-// Phase 1 (athens.notifications.registry, build-notification-ops,
+// Phase 1 (athens.features.notifications, notification-ops,
 // notification->record/set-flag!) and Phase 2 (toast/title-badge/OS
-// delivery, athens.views.notifications.delivery; preferences,
+// delivery, athens.features.notifications.impl.delivery; preferences,
 // settings.cljs's notifications-comp) of the notification feature - see
 // BETA_COMPLETION_ROADMAP.md. Mentions/comments/assignments are genuinely
 // cross-user: the actor (this suite's own e2e admin account) and the

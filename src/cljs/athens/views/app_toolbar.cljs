@@ -8,8 +8,6 @@
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
     [athens.subs]
     [athens.views.comments.core          :as comments]
-    [athens.views.notifications.core     :as notifications]
-    [athens.views.notifications.popover  :refer [notifications-popover]]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -38,7 +36,8 @@
 
 
 (defn app-toolbar
-  []
+  "`notification-popover` is handed in by the page frame."
+  [{:keys [notification-popover]}]
   (let [current-page-title     (rf/subscribe [:current-route/page-title])
         left-open?             (rf/subscribe [:left-sidebar/open])
         right-open?            (right-sidebar/open?)
@@ -48,7 +47,6 @@
         route-name             (rf/subscribe [:current-route/name])
         route-uid              (rf/subscribe [:current-route/uid])
         theme-dark             (rf/subscribe [:theme/dark])
-        notificationsPopoverOpen? (rf/subscribe [:notification/show-popover?])
         ;; The :page-by-title route (navigating via a [[title]] link) fills
         ;; current-page-title directly; the :page route (e.g. a freshly
         ;; created page, addressed by uid) leaves it nil, so the page's
@@ -92,10 +90,8 @@
         :onPressRightSidebarToggle on-right-sidebar
         :currentPageTitle          (or resolved-page-title nil)
         :locationActions           (location-actions resolved-page-title current-page-in-sidebar?)
-        :presenceDetails           (r/as-element [toolbar-presence-el])}
-       (when (notifications/enabled?)
-         {:notificationPopover (r/as-element [:f> notifications-popover])
-          :isNotificationsPopoverOpen @notificationsPopoverOpen?})
+        :presenceDetails           (r/as-element [toolbar-presence-el])
+        :notificationPopover       (r/as-element [:f> notification-popover])}
        (when (comments/enabled?)
          {:isShowComments  @show-comments?
           :onClickComments #(rf/dispatch [:comment/toggle-comments])}))]))

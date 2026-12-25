@@ -11,7 +11,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
-    [athens.notifications.registry        :as notif-registry]
+    [athens.features.notifications.core   :as notifications]
     [athens.types.property-ops            :as property-ops]
     [athens.types.user-types.db           :as types-db]
     [clojure.string                       :as str]
@@ -118,7 +118,7 @@
   [properties]
   (->> (keys properties)
        (remove #{types-db/entity-type-key})
-       (remove notif-registry/internal-property?)
+       (remove notifications/internal-property?)
        (remove #(str/starts-with? % "athens/"))
        sort
        vec))

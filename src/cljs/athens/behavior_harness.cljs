@@ -6,10 +6,10 @@
     [athens.common-db :as common-db]
     [athens.db       :as db]
     [athens.events.auth :as events.auth]
+    [athens.features.notifications.core :as notifications]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.undo.core :as undo]
     [athens.self-hosted.client :as self-hosted-client]
-    [athens.views.notifications.core :as notifications]
     [datascript.core :as d]
     [re-frame.db     :as rf-db]))
 
@@ -95,23 +95,21 @@
   "The current user's own notification inbox exactly as the popover/
   delivery watcher would see it - display name resolution, inbox lookup,
   and the resulting records - for diagnosing a delivery mismatch without
-  guessing which of those three steps is wrong."
+  guessing which of those steps is wrong."
   []
   (let [app-db       @rf-db/app-db
         display-name (events.auth/current-user-display-name app-db)
         at-username  (when display-name (str "@" display-name))
         db-value     @db/dsdb
         page-uid     (when at-username (common-db/get-page-uid db-value at-username))
-        inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))
-        inbox-uid    (when at-username (notifications/get-inbox-uid-for-user db-value at-username))]
+        inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))]
     {:current-user   (:auth/current-user app-db)
      :display-name   display-name
      :at-username    at-username
      :page-uid       page-uid
      :inbox-doc-keys (some-> inbox-doc keys vec)
-     :inbox-uid      inbox-uid
      :notifications  (try
-                       (when at-username (notifications/my-notifications db-value at-username))
+                       (notifications/my-notifications)
                        (catch :default e
                          {:error (ex-message e)}))}))
 
