@@ -2,6 +2,7 @@
   (:require
     ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
+    ["/components/hooks/useVisualViewport" :refer [revealFocusedField]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
@@ -273,7 +274,9 @@
                                 :right 0
                                 :borderBottom "1px solid"
                                 :borderBottomColor "separator.divider"}
-                    "&:hover::after" {:opacity 0}}
+                    "&:hover::after" {:opacity 0}
+                    ;; :minHeight above replaces the recipe's touch target.
+                    "@media (pointer: coarse)" {:minHeight "44px"}}
               :onClick        #(reset! hide? (not @hide?))}
    ;; v3's Button has no leftIcon prop (v2-only) - a leading child achieves
    ;; the same look.
@@ -349,6 +352,21 @@
        "Unfollow"])]])
 
 
+(defn- keep-composer-in-view
+  "Puts a focused composer back on screen when a comment lands above it."
+  [_num-comments _composer]
+  (let [node (atom nil)]
+    (r/create-class
+      {:display-name         "keep-composer-in-view"
+       :component-did-update (fn [this [_ had]]
+                               (let [[_ has] (r/argv this)]
+                                 (when (and (< had has)
+                                            (.contains @node (.-activeElement js/document)))
+                                   (revealFocusedField))))
+       :reagent-render       (fn [_num-comments composer]
+                               [:div {:ref #(reset! node %)} composer])})))
+
+
 (defn inline-thread
   "One thread's disclosure + comment list + reply compose box - the
   per-thread unit, stacked N times (plus, sometimes, one more not-yet-
@@ -364,24 +382,13 @@
   [block-uid thread-uid _data _resolved? _subscribed?]
   (let [force-open?     @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])
         hide?           (r/atom (not force-open?))
-        compose-uid     (common.utils/gen-block-uid)
+        ;; A new one after each send: the composer's editor is uncontrolled, so
+        ;; only a new one comes up empty.
+        compose-uid     (r/atom (common.utils/gen-block-uid))
         ;; Plain atom, not r/atom - see comment-el's value-atom above for
         ;; why: a reactive ratom backing a controlled textarea drops
         ;; characters while typing fast.
         value-atom      (atom "")
-        ;; Bumped on every send, and mixed into the compose editor's
-        ;; React key so it remounts.
-        ;;
-        ;; The textarea is deliberately uncontrolled (see value-atom
-        ;; above), which means React only ever applies defaultValue on
-        ;; mount - clearing value-atom therefore leaves the DOM showing
-        ;; whatever was just sent. Confirmed live: after sending, the
-        ;; composer still displayed the comment, which reads as the send
-        ;; having failed. Remounting is the honest fix for an
-        ;; uncontrolled field; writing .value by hand would need a ref
-        ;; the editor does not expose and would desync React's own idea
-        ;; of the node.
-        sent-count      (r/atom 0)
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid data resolved? subscribed?]
       (let [num-comments (count data)
@@ -408,7 +415,7 @@
             ;; thread, but the compose box's own uid isn't accessible
             ;; globally
             focus-textarea-if-opening-first-time #(when (zero? num-comments)
-                                                    (rf/dispatch [:editing/uid compose-uid]))]
+                                                    (rf/dispatch [:editing/uid @compose-uid]))]
 
         [:> VStack (merge
                      ;; No :gridArea here - inline-comments-panel's own
@@ -459,9 +466,12 @@
               ^{:key (:block/uid item)}
               [comment-el item])
 
-            (let [block-o           {:block/uid      compose-uid
+            (let [block-o           {:block/uid      @compose-uid
                                      :block/children []}
-                  save-fn           #(when (not (seq @value-atom))
+                  ;; Left empty, a composer that has no thread yet goes away.
+                  ;; A thread's own composer is part of the thread.
+                  save-fn           #(when (and (zero? num-comments)
+                                                (not (seq @value-atom)))
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
                   idle-fn           #(log/debug "idle-fn" (pr-str %))
@@ -470,8 +480,12 @@
                                         ;; Passing username because we need the username for other ops before the block is created.
                                         (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
                                         (reset! value-atom "")
-                                        (swap! sent-count inc)
-                                        (rf/dispatch [:editing/uid compose-uid])))
+                                        ;; The next composer is on screen and focused before
+                                        ;; the key or tap that sent this one returns, so a
+                                        ;; phone keeps its keyboard up.
+                                        (reset! compose-uid (common.utils/gen-block-uid))
+                                        (r/flush)
+                                        (rf/dispatch-sync [:editing/uid @compose-uid])))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
                                       (submit!))
@@ -501,21 +515,22 @@
                                      :style                   {:opacity 1}
                                      :placeholder             "Write your comment here"}]
               (focus-textarea-if-opening-first-time)
-              [:> Box {:px                       2
-                       :pl                       2
-                       :ml                       8
-                       :mt                       4
-                       :borderRadius             "sm"
-                       :bg                       "background.attic"
-                       :cursor                   "text"
-                       :transitionTimingFunction "ease-in-out"
-                       :transitionProperty       "common"
-                       :transitionDuration       "fast"
-                       :css                       {".block-content" {:p 1}}
-                       :shadow                   "focusPlaceholder"
-                       :_focusWithin             {:shadow "focus"}}
-               ^{:key (str compose-uid "-" @sent-count)}
-               [editor/block-editor block-o state-hooks]])])]))))
+              [keep-composer-in-view num-comments
+               [:> Box {:px                       2
+                        :pl                       2
+                        :ml                       8
+                        :mt                       4
+                        :borderRadius             "sm"
+                        :bg                       "background.attic"
+                        :cursor                   "text"
+                        :transitionTimingFunction "ease-in-out"
+                        :transitionProperty       "common"
+                        :transitionDuration       "fast"
+                        :css                       {".block-content" {:p 1}}
+                        :shadow                   "focusPlaceholder"
+                        :_focusWithin             {:shadow "focus"}}
+                ^{:key @compose-uid}
+                [editor/block-editor block-o state-hooks]]])])]))))
 
 
 (defn start-new-thread-button
@@ -525,7 +540,6 @@
               :justifyContent "flex-start"
               :color    "foreground.secondary"
               :my 1
-              :minHeight 6
               ;; Deliberately borderless. This used to carry a collapsed
               ;; thread's exact border/radius so it would read as a peer
               ;; in the same list - but it isn't a peer, it's the action
@@ -593,11 +607,17 @@
           ;; on wide ones - so nothing downstream (styles, tests) should be
           ;; identifying it by which ancestor it happens to sit under.
           [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
+           ;; One list for the threads and the one being written, so that it
+           ;; stays the same component when its first comment makes it real and
+           ;; its composer keeps focus.
            (doall
-             (for [{thread-uid :block/uid} (if @show-resolved? threads open-threads)]
+             (for [thread-uid (cond-> (mapv :block/uid (if @show-resolved? threads open-threads))
+                                pending? (conj pending-uid))]
                ^{:key thread-uid}
                [inline-thread block-uid thread-uid
-                (comments.core/get-comments-in-thread @db/dsdb thread-uid)
+                (if (contains? real-uids thread-uid)
+                  (comments.core/get-comments-in-thread @db/dsdb thread-uid)
+                  [])
                 (resolved? thread-uid)
                 (subscribed? thread-uid)]))
            (when (pos? resolved-n)
@@ -605,13 +625,7 @@
                          :variant "ghost"
                          :justifyContent "flex-start"
                          :color "foreground.secondary"
-                         :minHeight 6
                          :onClick #(swap! show-resolved? not)}
               (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
-           (cond
-             pending?
-             ^{:key pending-uid}
-             [inline-thread block-uid pending-uid [] false false]
-
-             (seq threads)
+           (when (and (not pending?) (seq threads))
              [start-new-thread-button block-uid])])))))
