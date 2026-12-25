@@ -54,10 +54,16 @@ export const RightSidebar = (props: RightSidebarProps) => {
   // `transition` here must stay nested inside `animate`, never a top-level
   // prop on the Box below (Box uses as={motion.div}) - see
   // useLayoutState.tsx's layoutAnimationProps comment for why.
+  // The saved width is a share of a desktop window. On a phone that is too
+  // narrow to read, so the drawer covers the page.
+  const width = isNarrowViewport
+    ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
+    : unsavedRightSidebarWidth + "vw";
+
   const layoutAnimation = {
-    ...layoutAnimationProps(unsavedRightSidebarWidth + "vw"),
+    ...layoutAnimationProps(width),
     animate: {
-      width: unsavedRightSidebarWidth + "vw",
+      width,
       opacity: 1,
       transition: isResizingLayout ? {
         ...layoutAnimationTransition,
@@ -77,7 +83,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
           transitionDuration="fast"
-          borderLeft="1px solid"
+          // Full screen has no edge to draw, and a border would widen it.
+          borderLeft={isNarrowViewport ? undefined : "1px solid"}
           borderColor="separator.divider"
           // The phone drawer covers the navigation bar.
           height={isNarrowViewport ? "var(--screen-height)" : "var(--app-height)"}
@@ -90,17 +97,14 @@ export const RightSidebar = (props: RightSidebarProps) => {
           right="var(--safe-area-inset-right)"
           boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.floor}"
         >
-          <RightSidebarResizeControl
+          {/* The drawer's width is not the saved one, so there is nothing to resize. */}
+          {!isNarrowViewport && <RightSidebarResizeControl
             onResizeSidebar={onResize}
-          />
+          />}
           <Box
             className="right-sidebar-content"
             pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
-            // The saved width is a share of a desktop window. On a phone that is
-            // too narrow to read, so the drawer covers the page.
-            width={isNarrowViewport
-              ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
-              : unsavedRightSidebarWidth + "vw"}
+            width={width}
             overflowX="hidden"
             overflowY="auto"
             height="100%"

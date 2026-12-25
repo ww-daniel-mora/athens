@@ -225,6 +225,25 @@ test.describe('on a narrow screen', () => {
             expect(await page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
         });
 
+        test('the right sidebar takes the screen and back closes it', async ({ page }) => {
+            const pageName = await open(page, 'nav sidebar');
+            await stopEditing(page);
+            await page.getByRole('button', { name: 'Page menu' }).first().tap();
+            await page.getByRole('menuitem', { name: 'Open in Sidebar' }).tap();
+            const sidebar = page.locator('#right-sidebar');
+            await expect(sidebar.getByRole('button', { name: 'Close right sidebar' })).toBeVisible();
+            await fillsTheScreen(page, sidebar);
+            await page.goBack();
+            await expect(sidebar).toHaveCount(0);
+            await expect(title(page)).toHaveText(pageName);
+            // The sidebar is saved on the user's page: take the item out again.
+            await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
+            await page.getByRole('menuitem', { name: 'Show right sidebar' }).tap();
+            await sidebar.getByRole('button', { name: 'Close', exact: true }).last().tap();
+            await expect(sidebar.getByRole('button', { name: pageName, exact: true })).toHaveCount(0);
+            await waitForRemoteIdle(page);
+        });
+
         test('the bar passes axe in both themes', async ({ page }) => {
             await open(page, 'nav axe');
             await stopEditing(page);
