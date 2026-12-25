@@ -20,11 +20,15 @@ export const isOverlayEntry = () => !!window.history.state?.[MARK];
 const arm = () => {
   // A pending pop would undo the push; the pop's handler arms again.
   if (expected || !layers.length || isOverlayEntry()) return;
+  // Both entries show the same page, so there is no scrolling to restore between
+  // them. Firefox would, and gives a closed drawer's position to the next one.
+  window.history.scrollRestoration = "manual";
   window.history.pushState({ ...window.history.state, [MARK]: true }, "");
   markedUrl = window.location.href;
 };
 
 const onPop = (event: PopStateEvent) => {
+  if (!isOverlayEntry()) window.history.scrollRestoration = "auto";
   if (expected) {
     expected--;
     event.stopImmediatePropagation();

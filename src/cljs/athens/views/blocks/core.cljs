@@ -15,7 +15,8 @@
                                                        ChatBubbleIcon
                                                        ExpandIcon
                                                        TemplateIcon
-                                                       TextIcon]]
+                                                       TextIcon
+                                                       TrashIcon]]
     ["/components/Page/Page"                   :refer [Page
                                                        PageHeader
                                                        PageBody
@@ -42,6 +43,7 @@
     [athens.common-db                          :as common-db]
     [athens.common.logging                     :as log]
     [athens.db                                 :as db]
+    [athens.editing                            :as editing]
     [athens.events.dragging                    :as drag.events]
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
@@ -374,6 +376,14 @@
                      :onClick #(query-handlers/set-pinned! uid (not pinned?))}
         [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
         (if pinned? "Unpin from sidebar" "Pin to sidebar")]))
+   ;; A query block has no text to empty with Backspace on a touch screen,
+   ;; so the menu is its way out.
+   (when (and (= block-type query-handlers/entity-type)
+              (empty? (:block/children block-o)))
+     [:> MenuItem {:value   "delete-query"
+                   :onClick #(query-handlers/delete-block! :query/menu-delete uid)}
+      [:> TrashIcon]
+      "Delete query"])
    (when (and (nil? block-type)
               (seq (type-handlers/type-candidate-keys (:block/properties block-o))))
      [:> MenuItem {:value   "make-type"
@@ -766,14 +776,14 @@
                                          (.. e preventDefault)
                                          (if (.. e -shiftKey)
                                            (router/navigate-uid uid e)
-                                           (rf/dispatch [:editing/uid uid])))}
+                                           (editing/edit! uid)))}
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]
 
          ;; Same shared predicate as the outline call site - see
          ;; comments/show-panel? for why these two must not spell it out
          ;; separately.
-         [:> PageBody
+         [:> PageBody {}
           (when (comments/show-panel? @show-comments? @show-textarea? threads)
             (if (comments-rail/active?)
               ^{:key uid}

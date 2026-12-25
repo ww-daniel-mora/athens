@@ -297,6 +297,7 @@
                             :size           {:base "full" :md "md"}
                             :motionPreset   "none"
                             :closeOnEscape  true
+                            :initialFocusEl #(getElement "athena-input")
                             :open           @athena-open?
                             :onOpenChange   (fn [details]
                                               (when-not (.-open details)
@@ -347,7 +348,6 @@
             :padding {:base "1.5rem 7rem 1.5rem 1.5rem" :md "1.5rem 4rem 1.5rem 1.5rem"}
             :cursor "text"
             :id "athena-input"
-            :auto-focus true
             :required true
             :_focus {:outline "none"}
             :css {"::placeholder" {:color "foreground.secondary"}

@@ -42,7 +42,7 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
     }
   }
   if (isPhone(page)) {
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
   }
   await expect(headers).toHaveCount(2);
@@ -81,10 +81,9 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
   await expect(headers).toHaveText(swapped);
   await waitForRemoteIdle(page);
 
-  // Saved on the user's page, so take both out again. The last button beside an
-  // item's title removes it.
+  // Saved on the user's page, so take both out again.
   for (const name of titles) {
-    await headers.filter({ hasText: name }).getByRole('button', { name: 'Close', exact: true }).last().click();
+    await headers.filter({ hasText: name }).getByRole('button', { name: 'Remove from sidebar' }).click();
     await expect(title(name)).toHaveCount(0);
     await waitForRemoteIdle(page);
   }
@@ -141,8 +140,12 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
     }
   }
 
+  // Dragging leaves the page where it is, whichever field was used last.
+  const pageScroll = () => page.locator('#main-layout').evaluate(el => el.scrollTop);
+  const before = await pageScroll();
   await drag(page, finger, await centre(header('alpha')), onScreen(await centre(header('beta'))), header('alpha'));
   await expect(headings).toHaveText(['beta', 'alpha']);
+  expect(Math.abs(await pageScroll() - before)).toBeLessThan(20);
   await waitForRemoteIdle(page);
   await rewind();
 
@@ -162,7 +165,7 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
   await page.mouse.up();
   const sidebar = page.locator('#right-sidebar');
   await expect(sidebar.getByText('card one').first()).toBeVisible();
-  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
   await expect(sidebar.getByText('card one')).toHaveCount(0);
   await waitForRemoteIdle(page);
   if (isPhone(page)) {

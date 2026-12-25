@@ -26,5 +26,3 @@ mkdir -p icons
 png 192 icon-192.png < favicon.svg
 png 512 icon-512.png < favicon.svg
 on_square 160 | png 512 icon-maskable-512.png
-# iOS rounds the corners itself and paints transparency black.
-on_square 140 | png 180 apple-touch-icon.png

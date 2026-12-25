@@ -92,6 +92,13 @@
     (is (= #{"A" "B"} (titles (start (log-of (new-page "A") bad (new-page "B")) nil))))))
 
 
+(deftest logged-page-new-that-would-rename-a-page-is-skipped
+  (let [day    "March 13, 2021"
+        rename (common-events/build-atomic-event (atomic-graph-ops/make-page-rename-op day "Renamed day"))
+        db     (start (log-of (new-page day) rename (new-page day) (new-page "After")) nil)]
+    (is (= #{"Renamed day" "After"} (titles db)))))
+
+
 (deftest long-replay-is-saved-as-a-snapshot
   (let [path   (snapshot-path)
         events (mapv #(new-page (str "Page " %)) (range (inc persistence/frequency)))]

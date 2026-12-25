@@ -6,8 +6,8 @@
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton Text]]
     [athens.autosize            :as    autosize]
     [athens.common-db           :as common-db]
-    [athens.common.utils        :as utils]
     [athens.db                  :as    db]
+    [athens.editing             :as    editing]
     [athens.parse-renderer      :as    parser]
     [athens.reactive            :as    reactive]
     [athens.router              :as    router]
@@ -160,15 +160,12 @@
   [_this block-data callbacks]
   (let [show-edit-atom? (r/atom true)
         enter-handler   (fn [uid d-key-down]
-                          (let [[uid embed-id]        (common-db/uid-and-embed-id uid)
-                                new-uid               (utils/gen-block-uid)
+                          (let [[uid _]               (common-db/uid-and-embed-id uid)
                                 {:keys [start value]} d-key-down]
-                            (rf/dispatch [:enter/split-block {:uid      uid
-                                                              :value    value
-                                                              :index    start
-                                                              :new-uid  new-uid
-                                                              :embed-id embed-id
-                                                              :relation :first}])))]
+                            (editing/split-block! {:uid      uid
+                                                   :value    value
+                                                   :index    start
+                                                   :relation :first})))]
     [block-string-editor block-data (merge callbacks
                                            {:show-edit?    show-edit-atom?
                                             :enter-handler enter-handler})]))

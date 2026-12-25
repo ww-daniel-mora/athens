@@ -58,8 +58,7 @@
            (doall
              (for [[i [text icon _expansion kbd _pos section :as item] prev-section]
                    (map list (range) results sections)]
-               ^{:key (str i "-" text)}
-               [:<>
+               [:<> {:key (str i "-" text)}
                 ;; A section label (e.g. "Your types") before the first item
                 ;; of each section. Not an item itself, so keyboard indexes
                 ;; over the results are unaffected.

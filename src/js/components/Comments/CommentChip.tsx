@@ -52,6 +52,7 @@ export const CommentChip = ({
         onOpen?.();
       }}
       className="comment-chip"
+      layerStyle="touchTarget"
       gap={1.5}
       flex="none"
       alignSelf="center"

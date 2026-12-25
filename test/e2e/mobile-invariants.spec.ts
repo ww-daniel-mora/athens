@@ -404,11 +404,10 @@ const states: State[] = [
             await expect(drawer.getByText('grandchild block').first()).toBeVisible();
             return [drawer];
         },
-        // The open sidebar is saved on the user's page. Two buttons in an
-        // item's header are labelled "Close"; the last one removes it.
+        // The open sidebar is saved on the user's page.
         close: async page => {
             const drawer = page.locator('#right-sidebar');
-            await drawer.getByRole('button', { name: 'Close', exact: true }).last().click();
+            await drawer.getByRole('button', { name: 'Remove from sidebar' }).click();
             await expect(drawer.getByText('grandchild block')).toHaveCount(0);
             await waitForRemoteIdle(page);
         },

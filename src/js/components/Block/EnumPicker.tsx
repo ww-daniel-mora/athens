@@ -85,7 +85,10 @@ export const EnumPicker = (props: EnumPickerProps) => {
       } else if (creatable) {
         onCreateNew?.(selected);
       }
-      onCommit?.();
+      // This runs inside the combobox's flushSync, where nothing else can
+      // render. After it, a commit can replace the field and focus the next one
+      // at once, and the combobox has no field left to take the focus back to.
+      if (onCommit) queueMicrotask(onCommit);
     },
   });
 
@@ -116,6 +119,8 @@ export const EnumPicker = (props: EnumPickerProps) => {
     if (e.key !== 'Enter' || api.highlightedValue) return;
     const trimmed = inputValue.trim();
     if (!trimmed) return;
+    // The commit may focus another field before this key press ends.
+    e.preventDefault();
     e.stopPropagation();
     api.setValue([trimmed]);
   };

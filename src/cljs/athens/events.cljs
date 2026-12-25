@@ -13,6 +13,7 @@
     [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.editing                       :as editing]
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
@@ -125,15 +126,6 @@
      :editing/focus [uid index]
      :dispatch-n    [(when uid
                        [:presence/send-update {:block-uid (util/embed-uid->original-uid uid)}])]}))
-
-
-(reg-event-fx
-  :editing/target
-  (fn [_ [_ target]]
-    (let [uid (-> (.. target -id)
-                  (string/split "editable-uid-")
-                  second)]
-      {:dispatch [:editing/uid uid]})))
 
 
 (reg-event-fx
@@ -416,7 +408,13 @@
           (catch :default e
             (event-correlation/untrack! (:event/id event))
             (log/error ":resolve-transact-forward failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
-            {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}))))))
+            {:fx (cond-> [[:dispatch [:fail-resolve-forward-transact event]]]
+                   ;; The one refusal that a person can cause and act on: the
+                   ;; change that linked to the day is not made either.
+                   (= :uid-taken (:reason (ex-data e)))
+                   (into (util/toast (clj->js {:status      "error"
+                                               :title       (ex-message e)
+                                               :description (:page/title (ex-data e))}))))}))))))
 
 
 (reg-event-fx
@@ -503,77 +501,6 @@
     (let [next-block-uid (db/next-block-uid uid)]
       #_(log/debug ::down (pr-str {:uid uid :target-pos target-pos :next-block-uid next-block-uid}))
       {:dispatch [:editing/uid (or next-block-uid uid) target-pos]})))
-
-
-(defn backspace
-  "If root and 0th child, 1) if value, no-op, 2) if blank value, delete only block.
-  No-op if parent is missing.
-  No-op if parent is prev-block and block has children.
-  No-op if prev-sibling-block has children.
-  Otherwise delete block and join with previous block
-  If prev-block has children"
-  ([uid value]
-   (backspace uid value nil))
-  ([uid value maybe-local-updates]
-   (let [root-embed?     (= (some-> (str "#editable-uid-" uid)
-                                    js/document.querySelector
-                                    (.. (closest ".block-embed"))
-                                    (. -firstChild)
-                                    (.getAttribute "data-uid"))
-                            uid)
-         db              @db/dsdb
-         [uid embed-id]  (common-db/uid-and-embed-id uid)
-         block           (common-db/get-block db [:block/uid uid])
-         children-uids   (common-db/sorted-prop+children-uids @db/dsdb [:block/uid uid])
-         parent          (common-db/get-parent db [:block/uid uid])
-         prev-block-uid  (db/prev-block-uid uid)
-         prev-block      (common-db/get-block db [:block/uid prev-block-uid])
-         prev-sib        (db/nth-sibling uid :before)
-         prev-sib-children-uids (common-db/sorted-prop+children-uids @db/dsdb [:block/uid (:block/uid prev-sib)])
-         event           (cond
-                           (or (not parent)
-                               root-embed?
-                               (and (seq children-uids) (seq prev-sib-children-uids))
-                               (and (seq children-uids) (= parent prev-block)))
-                           nil
-
-                           (:block/key block)
-                           [:block/move {:source-uid uid
-                                         :target-uid (:block/uid parent)
-                                         :target-rel :first
-                                         :local-string value}]
-
-                           (and (empty? children-uids) (:node/title parent)
-                                (= uid (first children-uids)) (clojure.string/blank? value))
-                           [:backspace/delete-only-child uid]
-
-                           maybe-local-updates
-                           [:backspace/delete-merge-block-with-save {:uid            uid
-                                                                     :value          value
-                                                                     :prev-block-uid prev-block-uid
-                                                                     :embed-id       embed-id
-                                                                     :prev-block     prev-block
-                                                                     :local-update   maybe-local-updates}]
-                           :else
-                           [:backspace/delete-merge-block {:uid uid
-                                                           :value value
-                                                           :prev-block-uid prev-block-uid
-                                                           :embed-id embed-id
-                                                           :prev-block prev-block}])]
-     (log/debug "[Backspace] args:" (pr-str {:uid uid
-                                             :value value})
-                ", event:" (pr-str event))
-     (when event
-       {:fx [[:dispatch event]]}))))
-
-
-;; todo(abhinav) -- stateless backspace
-;; will pick db value of backspace/delete instead of current state
-;; which might not be same as blur is not yet called
-(reg-event-fx
-  :backspace
-  (fn [_ [_ uid value maybe-local-updates]]
-    (backspace uid value maybe-local-updates)))
 
 
 ;; Atomic events start ==========
@@ -677,25 +604,6 @@
     (str uid (when embed-id
                (str "-embed-" embed-id)))
     idx]))
-
-
-(reg-event-fx
-  :backspace/delete-only-child
-  (fn [_ [_ uid]]
-    (log/debug ":backspace/delete-only-child:" (pr-str uid))
-    (let [op          (graph-ops/build-block-remove-op @db/dsdb uid)
-          event       (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :backspace-delete-only-child event [[:editing/uid nil]])]})))
-
-
-(reg-event-fx
-  :enter/new-block
-  (fn [_ [_ {:keys [block parent new-uid embed-id]}]]
-    (log/debug ":enter/new-block" (pr-str block) (pr-str parent) (pr-str new-uid))
-    (let [op          (atomic-graph-ops/make-block-new-op new-uid {:block/uid (:block/uid block)
-                                                                   :relation  :after})
-          event       (common-events/build-atomic-event op)]
-      {:fx [(transact-async-flow :enter-new-block event [(focus-on-uid new-uid embed-id)])]})))
 
 
 (reg-event-fx
@@ -814,6 +722,10 @@
     (let [page-uid (common-db/get-page-uid @db/dsdb title)]
       {:db (update db :daily-note/pending disj title)
        :fx [[:dispatch-n [(cond
+                            ;; The page was refused.
+                            (not page-uid)
+                            nil
+
                             shift?
                             (right-sidebar/open-item [:page title])
 
@@ -821,304 +733,7 @@
                             [:navigate :page {:id page-uid}])]]]})))
 
 
-(reg-event-fx
-  :backspace/delete-merge-block
-  (fn [_ [_ {:keys [uid value prev-block-uid embed-id prev-block] :as args}]]
-    (log/debug ":backspace/delete-merge-block args:" (pr-str args))
-    (let [op         (graph-ops/build-block-remove-merge-op @db/dsdb
-                                                            uid
-                                                            prev-block-uid
-                                                            value)
-          event      (common-events/build-atomic-event  op)]
-      {:fx [(transact-async-flow :backspace-delete-merge-block event
-                                 [(focus-on-uid prev-block-uid embed-id
-                                                (count (:block/string prev-block)))])]})))
-
-
-(reg-event-fx
-  :backspace/delete-merge-block-with-save
-  (fn [_ [_ {:keys [uid value prev-block-uid embed-id local-update] :as args}]]
-    (log/debug ":backspace/delete-merge-block-with-save args:" (pr-str args))
-    (let [op         (graph-ops/build-block-merge-with-updated-op @db/dsdb
-                                                                  uid
-                                                                  prev-block-uid
-                                                                  value
-                                                                  local-update)
-          event      (common-events/build-atomic-event  op)]
-      {:fx [(transact-async-flow :backspace-delete-merge-block-with-save event
-                                 [(focus-on-uid prev-block-uid embed-id (count local-update))])]})))
-
-
 ;; Atomic events end ==========
-
-
-(reg-event-fx
-  :enter/add-child
-  (fn [_ [_ {:keys [block new-uid embed-id navigation-uid] :as args}]]
-    (log/debug ":enter/add-child args:" (pr-str args))
-    (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
-                                                                          (:block/uid block))
-                                                           :relation  :first})
-          event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-add-child event [(focus-on-uid new-uid embed-id)])]})))
-
-
-(reg-event-fx
-  :enter/split-block
-  (fn [_ [_ {:keys [uid new-uid value index embed-id navigation-uid relation] :as args}]]
-    (log/debug ":enter/split-block" (pr-str args))
-    (let [op         (graph-ops/build-block-split-op @db/dsdb
-                                                     {:old-block-uid  uid
-                                                      :new-block-uid  new-uid
-                                                      :string         value
-                                                      :index          index
-                                                      :navigation-uid navigation-uid
-                                                      :relation       relation})
-          event      (common-events/build-atomic-event op)]
-      ;; Each half is checked against the block that actually ends up
-      ;; holding it (build-block-split-op leaves [0,index) on uid and
-      ;; moves [index,end) to new-uid). This used to pass the whole
-      ;; pre-split string tagged with the old uid, so a mention that
-      ;; landed in the new block produced a notification pointing at the
-      ;; old one - whose committed text no longer contained the mention
-      ;; at all.
-      {:fx [(transact-async-flow :enter-split-block event [(focus-on-uid new-uid embed-id)])
-            [:dispatch [:check-for-mentions uid (subs value 0 index)]]
-            [:dispatch [:check-for-mentions new-uid (subs value index)]]]})))
-
-
-(reg-event-fx
-  :enter/bump-up
-  (fn [_ [_ {:keys [uid new-uid embed-id navigation-uid] :as args}]]
-    (log/debug ":enter/bump-up args" (pr-str args))
-    (let [position    (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid uid)
-                                                           :relation  :before})
-          event       (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op new-uid position))]
-      {:fx [(transact-async-flow :enter-bump-up event [(focus-on-uid new-uid embed-id)])]})))
-
-
-(reg-event-fx
-  :enter/open-block-add-child
-  (fn [_ [_ {:keys [block new-uid embed-id navigation-uid]}]]
-    ;; Triggered when there is a closed embeded block with no content in the top level block
-    ;; and then one presses enter in the embeded block.
-    (log/debug ":enter/open-block-add-child" (pr-str block) (pr-str new-uid))
-    (let [block-uid               (:block/uid block)
-          block-open-op           (atomic-graph-ops/make-block-open-op block-uid
-                                                                       true)
-          position                (common-db/compat-position @db/dsdb {:block/uid (or navigation-uid
-                                                                                      (:block/uid block))
-                                                                       :relation  :first})
-          add-child-op            (atomic-graph-ops/make-block-new-op new-uid position)
-          open-block-add-child-op (composite-ops/make-consequence-op {:op/type :open-block-add-child}
-                                                                     [block-open-op
-                                                                      add-child-op])
-          event                   (common-events/build-atomic-event open-block-add-child-op)]
-      {:fx [(transact-async-flow :enter-open-block-add-child event [(focus-on-uid new-uid embed-id)])]})))
-
-
-(defn enter
-  "- If block is a property, always open and create a new child
-  - If block is open, has children, and caret at end, create new child
-  - If block is CLOSED, has children, and caret at end, add a sibling block.
-  - If value is empty and a root block, add a sibling block.
-  - If caret is not at start, split block in half.
-  - If block has children and is closed, if at end, just add another child.
-  - If block has children and is closed and is in middle of block, split block.
-  - If value is empty, unindent.
-  - If caret is at start and there is a value, create new block below but keep same block index."
-  [rfdb uid d-key-down navigation-uid]
-  (let [root-embed?                         (= (some-> d-key-down :target
-                                                       (.. (closest ".block-embed"))
-                                                       (. -firstChild)
-                                                       (.getAttribute "data-uid"))
-                                               uid)
-        [uid embed-id]                      (db/uid-and-embed-id uid)
-        block                               (db/get-block [:block/uid uid])
-        block-properties                    (common-db/get-block-property-document @db/dsdb [:block/uid uid])
-        has-comments?                       (not-empty (get block-properties ":comment/threads"))
-        block-has-comments-but-no-children? (and has-comments?
-                                                 (empty? (:block/children block)))
-        {parent-uid :block/uid
-         :as        parent}                 (db/get-parent [:block/uid uid])
-        is-parent-root-embed?               (= (some-> d-key-down :target
-                                                       (.. (closest ".block-embed"))
-                                                       (. -firstChild)
-                                                       (.getAttribute "data-uid"))
-                                               (str parent-uid "-embed-" embed-id))
-        root-block?                         (boolean (:node/title parent))
-        context-root-uid                    (get-in rfdb [:current-route :path-params :id])
-        new-uid                             (common.utils/gen-block-uid)
-        ;; A typed block's slot properties live in its rail, not the
-        ;; outline - counting them made Enter at the end of its title add a
-        ;; child instead of a sibling.
-        has-children?                       (seq (common-db/outline-prop+children-uids @db/dsdb [:block/uid uid]))
-        {:keys [value start]}               d-key-down
-        caret-at-the-end-of-text            (= start
-                                               (count value))
-        caret-at-the-start-of-text          (and (zero? start)
-                                                 value)
-        event                               (cond
-                                              (and block-has-comments-but-no-children?
-                                                   caret-at-the-end-of-text)
-                                              [:enter/new-block {:block          block
-                                                                 :parent         parent
-                                                                 :new-uid        new-uid
-                                                                 :embed-id       embed-id
-                                                                 :navigation-uid navigation-uid}]
-
-                                              (:block/key block)
-                                              [:enter/split-block {:uid            uid
-                                                                   :value          value
-                                                                   :index          start
-                                                                   :new-uid        new-uid
-                                                                   :embed-id       embed-id
-                                                                   :navigation-uid navigation-uid
-                                                                   :relation       :first}]
-
-                                              (and (:block/open block)
-                                                   has-children?
-                                                   caret-at-the-end-of-text)
-                                              [:enter/add-child {:block          block
-                                                                 :new-uid        new-uid
-                                                                 :embed-id       embed-id
-                                                                 :navigation-uid navigation-uid}]
-
-                                              (and embed-id root-embed?
-                                                   caret-at-the-end-of-text)
-                                              [:enter/open-block-add-child {:block          block
-                                                                            :new-uid        new-uid
-                                                                            :embed-id       embed-id
-                                                                            :navigation-uid navigation-uid}]
-
-                                              (and (not (:block/open block))
-                                                   has-children?
-                                                   caret-at-the-end-of-text)
-                                              [:enter/new-block {:block          block
-                                                                 :parent         parent
-                                                                 :new-uid        new-uid
-                                                                 :embed-id       embed-id
-                                                                 :navigation-uid navigation-uid}]
-
-                                              (and (empty? value)
-                                                   (or (= context-root-uid (:block/uid parent))
-                                                       root-block?))
-                                              [:enter/new-block {:block          block
-                                                                 :parent         parent
-                                                                 :new-uid        new-uid
-                                                                 :embed-id       embed-id
-                                                                 :navigation-uid navigation-uid}]
-
-                                              (and (:block/open block)
-                                                   embed-id root-embed?
-                                                   (not caret-at-the-end-of-text))
-                                              [:enter/split-block {:uid            uid
-                                                                   :value          value
-                                                                   :index          start
-                                                                   :new-uid        new-uid
-                                                                   :embed-id       embed-id
-                                                                   :navigation-uid navigation-uid
-                                                                   :relation       :first}]
-
-                                              (and (empty? value) embed-id (not is-parent-root-embed?))
-                                              [:unindent {:uid              uid
-                                                          :d-key-down       d-key-down
-                                                          :context-root-uid context-root-uid
-                                                          :embed-id         embed-id
-                                                          :local-string     ""
-                                                          :navigation-uid   navigation-uid}]
-
-                                              (and (empty? value) embed-id is-parent-root-embed?)
-                                              [:enter/new-block {:block          block
-                                                                 :parent         parent
-                                                                 :new-uid        new-uid
-                                                                 :embed-id       embed-id
-                                                                 :navigation-uid navigation-uid}]
-
-                                              (not caret-at-the-start-of-text)
-                                              [:enter/split-block {:uid            uid
-                                                                   :value          value
-                                                                   :index          start
-                                                                   :new-uid        new-uid
-                                                                   :embed-id       embed-id
-                                                                   :navigation-uid navigation-uid
-                                                                   :relation       :after}]
-
-                                              (empty? value)
-                                              [:unindent {:uid              uid
-                                                          :d-key-down       d-key-down
-                                                          :context-root-uid context-root-uid
-                                                          :embed-id         embed-id
-                                                          :local-string     ""
-                                                          :navigation-uid   navigation-uid}]
-
-                                              caret-at-the-start-of-text
-                                              [:enter/bump-up {:uid            uid
-                                                               :new-uid        new-uid
-                                                               :embed-id       embed-id
-                                                               :navigation-uid navigation-uid}])]
-    (log/debug "[Enter] ->" (pr-str event))
-    (assert parent-uid (str "[Enter] no parent for block-uid: " uid))
-    {:fx [[:dispatch event]]}))
-
-
-(reg-event-fx
-  :enter
-  (fn [{rfdb :db} [_ uid d-event navigation-uid]]
-    (enter rfdb uid d-event navigation-uid)))
-
-
-(defn get-prev-block-uid-and-target-rel
-  [uid]
-  (let [db                        @db/dsdb
-        prev-block-uid            (:block/uid (db/nth-sibling uid :before))
-        prev-block-children?      (if prev-block-uid
-                                    (seq (common-db/sorted-prop+children-uids db [:block/uid prev-block-uid]))
-                                    nil)
-        prop-key                  (common-db/property-key db [:block/uid uid])
-        target-rel                (cond
-                                    prop-key             {:page/title prop-key}
-                                    prev-block-children? :last
-                                    :else                :first)]
-    [prev-block-uid target-rel]))
-
-
-(defn block-save-block-move-composite-op
-  [source-uid ref-uid relation string]
-  (let [db                        @db/dsdb
-        block-save-op             (graph-ops/build-block-save-op db source-uid string)
-        position                  (common-db/compat-position db {:block/uid ref-uid
-                                                                 :relation relation})
-        block-move-op             (graph-ops/build-block-move-op db source-uid position)
-        block-save-block-move-op  (composite-ops/make-consequence-op {:op/type :block-save-block-move}
-                                                                     [block-save-op
-                                                                      block-move-op])]
-    block-save-block-move-op))
-
-
-(defn indent-target
-  "The uid of the block that indenting `uid` would move it under, or nil when it
-  cannot be indented."
-  [uid]
-  (when-not (= uid (first (db/sibling-uids uid)))
-    (first (get-prev-block-uid-and-target-rel uid))))
-
-
-(defn embed-root?
-  "Is `parent-uid` the block that the embed around `textarea` shows?"
-  [textarea parent-uid embed-id]
-  (= (some-> textarea
-             (.. (closest ".block-embed"))
-             (. -firstChild)
-             (.getAttribute "data-uid"))
-     (str parent-uid "-embed-" embed-id)))
-
-
-(defn unindent-blocked?
-  "Is a block under `parent` already as far out as this view lets it go?"
-  [parent context-root-uid]
-  (boolean (or (:node/title parent)
-               (= context-root-uid (:block/uid parent)))))
 
 
 (reg-event-fx
@@ -1129,7 +744,7 @@
     ;;                 the local string  is reset to original value, since it has not been unfocused yet (which is currently the
     ;;                 transaction that updates the string).
     (let [[prev-block-uid
-           target-rel]              (get-prev-block-uid-and-target-rel uid)
+           target-rel]              (editing/get-prev-block-uid-and-target-rel uid)
           sib-block                 (common-db/get-block @db/dsdb [:block/uid prev-block-uid])
           ;; if sibling block is closed with children, open
           {sib-open     :block/open
@@ -1138,16 +753,16 @@
                                          (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid]))
           sib-block-open-op         (when block-closed?
                                       (atomic-graph-ops/make-block-open-op sib-uid true))
-          block-save-block-move-op  (block-save-block-move-composite-op uid
-                                                                        prev-block-uid
-                                                                        target-rel
-                                                                        local-string)
+          block-save-block-move-op  (editing/block-save-block-move-composite-op uid
+                                                                                prev-block-uid
+                                                                                target-rel
+                                                                                local-string)
           composite-ops             (composite-ops/make-consequence-op {:op/type :indent}
                                                                        (cond-> [block-save-block-move-op]
                                                                          block-closed? (conj sib-block-open-op)))
           event                     (common-events/build-atomic-event composite-ops)]
       (log/debug ":indent args:" (pr-str args))
-      (when (indent-target uid)
+      (when (editing/indent-target uid)
         {:fx [(transact-async-flow :indent event [])]}))))
 
 
@@ -1159,7 +774,7 @@
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
           [prev-block-uid
-           target-rel]             (get-prev-block-uid-and-target-rel f-uid)
+           target-rel]             (editing/get-prev-block-uid-and-target-rel f-uid)
           same-parent?             (common-db/same-parent? dsdb sanitized-selected-uids)
           first-block?             (= f-uid (first (db/sibling-uids f-uid)))]
       (log/debug ":indent/multi same-parent?" same-parent?
@@ -1171,31 +786,6 @@
                                                                   :target-uid  prev-block-uid
                                                                   :drag-target target-rel}]
                             :rules          (wait-for-rft-any-event [])}]]}))))
-
-
-(reg-event-fx
-  :unindent
-  (fn [{:keys [_db]} [_ {:keys [uid d-key-down context-root-uid embed-id local-string editing-uid] :as args}]]
-    (log/debug ":unindent args" (pr-str args))
-    (let [db                       @db/dsdb
-          property-key             (common-db/property-key db [:block/uid uid])
-          parent                   (common-db/get-parent db (common-db/e-by-av db :block/uid uid))
-          is-parent-property?      (:block/key parent)
-          parent-of-parent         (->> parent
-                                        :db/id
-                                        (common-db/get-parent db)
-                                        :block/uid)
-          do-nothing?              (or (embed-root? (:target d-key-down) (:block/uid parent) embed-id)
-                                       (unindent-blocked? parent context-root-uid))
-          block-save-block-move-op (cond
-                                     property-key        (block-save-block-move-composite-op uid parent-of-parent {:page/title property-key} local-string)
-                                     is-parent-property? (block-save-block-move-composite-op uid parent-of-parent :first local-string)
-                                     :else               (block-save-block-move-composite-op uid (:block/uid parent) :after local-string))
-          event                    (common-events/build-atomic-event block-save-block-move-op)]
-      (log/debug ":unindent do-nothing?" do-nothing?)
-      (when-not do-nothing?
-        {:fx [(transact-async-flow :unindent event
-                                   [(focus-on-uid (or editing-uid uid) embed-id)])]}))))
 
 
 (reg-event-fx
@@ -1238,7 +828,7 @@
     (log/debug ":block/move args" (pr-str args))
     (let [local-string (or local-string
                            (:block/string (common-db/get-block-document @db/dsdb [:block/uid source-uid])))
-          event     (-> (block-save-block-move-composite-op source-uid target-uid target-rel local-string)
+          event     (-> (editing/block-save-block-move-composite-op source-uid target-uid target-rel local-string)
                         common-events/build-atomic-event)]
       {:fx [(transact-async-flow :block-move event [(focus-on-uid source-uid nil)])]})))
 

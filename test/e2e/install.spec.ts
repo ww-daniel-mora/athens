@@ -28,8 +28,6 @@ test('the server offers a manifest with icons of the sizes it names', async ({ p
     for (const icon of icons) {
         expect(await sizeOf(page, new URL(icon.src, url).href), icon.src).toBe(icon.sizes);
     }
-    const touchIcon = await page.locator('link[rel="apple-touch-icon"]').evaluate((el: HTMLLinkElement) => el.href);
-    expect(await sizeOf(page, touchIcon)).toBe('180x180');
 });
 
 // Android cuts a maskable icon down to as little as a circle of 80% of its

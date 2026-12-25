@@ -403,8 +403,8 @@ test('block text stays clear of the comments rail, with and without the right si
     expect(await rightOf(rail)).toBeLessThanOrEqual((await sidebar.boundingBox())!.x + 1)).toPass();
 
   // Saved on the user's page, which other specs share.
-  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
-  await expect(sidebar.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
+  await expect(sidebar.getByRole('button', { name: 'Remove from sidebar' })).toHaveCount(0);
   await waitForRemoteIdle(page);
 });
 
