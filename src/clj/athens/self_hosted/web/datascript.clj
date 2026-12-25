@@ -237,14 +237,20 @@
     (locking single-writer-guard
       (let [start-ns  (System/nanoTime)
             ;; structural-diff needs the PRE-transaction db to compute
-            ;; old-vs-new links - captured here, before resolve-transact!
-            ;; mutates conn, or every diff comes out empty (old-links and
-            ;; new-links would both reflect the already-applied new state).
-            pre-tx-db @conn]
+            ;; old-vs-new links - captured here, before conn moves on, or
+            ;; every diff comes out empty (old-links and new-links would
+            ;; both reflect the already-applied new state).
+            pre-tx-db @conn
+            ;; A composite op resolves and transacts one atomic at a time, so
+            ;; it can fail halfway. Resolving on a private copy first means a
+            ;; failing op reaches neither the log nor the shared graph, and
+            ;; readers never see a composite partly applied.
+            next-conn (d/conn-from-db pre-tx-db)]
         (try
+          (atomic-resolver/resolve-transact! next-conn event)
           (when-not (-> config :config :in-memory?)
             (event-log/add-event! fluree id event))
-          (atomic-resolver/resolve-transact! conn event)
+          (d/reset-conn! conn @next-conn)
           (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
             (when (persistence/throttled-save! persist-base-path conn event)
               (log/info "Persisted DataScript db as of event id" id)))

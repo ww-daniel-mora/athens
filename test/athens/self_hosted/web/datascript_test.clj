@@ -9,6 +9,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
+    [athens.self-hosted.event-log         :as event-log]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
@@ -413,3 +414,61 @@
     (d/transact! conn tx)
     (is (= "acct-1" (:event/user (d/entity @conn ref))))
     (is (empty? (d/q '[:find ?e :where [?e :user/uid _]] @conn)))))
+
+
+(defn- seeded-conn
+  []
+  (let [conn (common-db/create-conn)]
+    (doseq [op [(atomic-graph-ops/make-page-new-op "Page")
+                (atomic-graph-ops/make-block-new-op "b1" {:page/title "Page" :relation :first})
+                (atomic-graph-ops/make-block-save-op "b1" "original")]]
+      (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
+    conn))
+
+
+(defn- block-string
+  [conn uid]
+  (:block/string (d/entity @conn [:block/uid uid])))
+
+
+(defn- exec-logged!
+  "Runs exec! with a stubbed log. Returns the response status, the logged ids
+  and what add-event! saw of b1 at the moment it was called."
+  [conn event add-event!]
+  (let [logged (atom [])]
+    (with-redefs [event-log/add-event! (fn [_ id _]
+                                         (add-event!)
+                                         (swap! logged conj id))]
+      {:status (:event/status (web.datascript/exec! {:conn conn} nil {:config {:in-memory? false}} event))
+       :logged @logged})))
+
+
+(deftest accepted-op-is-logged-once-and-applied
+  (let [conn  (seeded-conn)
+        event (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "edited"))]
+    (is (= {:status :accepted :logged [(:event/id event)]}
+           (exec-logged! conn event (constantly nil))))
+    (is (= "edited" (block-string conn "b1")))))
+
+
+(deftest failing-composite-op-leaves-graph-and-log-untouched
+  (let [conn      (seeded-conn)
+        db-before @conn
+        event     (common-events/build-atomic-event
+                    (composite-ops/make-consequence-op
+                      {:op/type :test/composite}
+                      [(atomic-graph-ops/make-block-save-op "b1" "half applied")
+                       (atomic-graph-ops/make-block-new-op "b2" {:block/uid "missing" :relation :first})]))]
+    (is (= {:status :rejected :logged []}
+           (exec-logged! conn event (constantly nil))))
+    (is (= "original" (block-string conn "b1")))
+    (is (= db-before @conn))))
+
+
+(deftest op-that-cannot-be-logged-is-not-applied
+  (testing "the graph never gets ahead of the durable log"
+    (let [conn  (seeded-conn)
+          event (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "unlogged"))]
+      (is (= {:status :rejected :logged []}
+             (exec-logged! conn event #(throw (ex-info "log unavailable" {})))))
+      (is (= "original" (block-string conn "b1"))))))
