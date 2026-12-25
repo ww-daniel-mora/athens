@@ -1,8 +1,16 @@
 # Design questions for every bug
 
-A bug that was hard to see is two findings: the bug, and the design that hid
-it. Answer these for each confirmed bug, from the code, before proposing a fix.
+Every bug is a design miss: a plain reading of the code did not match what it
+does. Surprising code is poorly written code. So each bug is two findings, the
+bug and the surprise. Answer these for each one, from the code, before
+proposing a fix. Bugs noticed in passing count too.
 
+0. **What does a plain reading say, and what happens instead?** The fix is done
+   when the two match, not when the symptom is gone.
+
+   Then: **who owns this behaviour?** Name the one place. If there are two, or
+   none, or a reader could not find it from the folder names, that is the design
+   fault. Name the abstraction that was missing.
 1. **What rule was broken?** One sentence. Where does the code state it? If
    nowhere, that is part of the finding.
 2. **What made the wrong code look right?** A misleading name, a discarded
@@ -17,8 +25,8 @@ it. Answer these for each confirmed bug, from the code, before proposing a fix.
    deterministic check finds it; a test covers it.
 
 Report the bug fix and the design fix separately, each with its own test. Do
-not hide a refactor inside a bug fix. A bug whose design was sound is a valid
-answer: say so, and do not invent a refactor.
+not hide a refactor inside a bug fix. "The design was sound" is not an answer.
+A comment that explains a surprise is not a fix for it.
 
 ## Causes seen in this repository
 
