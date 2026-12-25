@@ -102,7 +102,7 @@ export const Page = forwardRef((props, ref) => {
   const { children, size, variant, colorScheme, ...rest } = props;
 
   return (
-    <ErrorBoundary FallbackComponent={() => <Text>I broke</Text>}>
+    <ErrorBoundary FallbackComponent={() => <Text p={4}>This page couldn't be shown. Reload to try again.</Text>}>
       <chakra.article
         ref={ref}
         css={pageStyles.container}
@@ -120,6 +120,7 @@ export const PageHeader = forwardRef((props, ref) => {
   return (
     <chakra.header
       ref={ref}
+      className="page-header"
       css={pageStyles.header}
       {...rest}
     >
@@ -222,7 +223,7 @@ export const PageNotFound = ({ title, onClickHome, children }) => {
     {onClickHome
       ? <Button onClick={onClickHome}>Return home</Button>
       : <Button as="a" href="/">Return home</Button>}
-    {children && (<><Separator /> children</>)}
+    {children && (<><Separator />{children}</>)}
   </Center>
 }
 

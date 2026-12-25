@@ -1,6 +1,13 @@
 apiVersion: v2
 name: athens
-description: Athens - a self-hosted knowledge graph (athens + fluree ledger)
+description: A self-hosted, multiplayer knowledge graph
 type: application
-version: 0.2.0
-appVersion: "2.1.0-beta.5"
+version: 1.0.0
+appVersion: "2.1.0-beta.71"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/ww-daniel-mora/athens
+sources:
+  - https://github.com/ww-daniel-mora/athens
+maintainers:
+  - name: ww-daniel-mora
+    url: https://github.com/ww-daniel-mora

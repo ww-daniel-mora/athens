@@ -72,15 +72,6 @@ jobs:
        - name: Run Karma tests
          run: yarn client:test
 
-       # TODO: these tests cause the test runner to never exist, so they
-       # can't be ran on CI. Please run them manually for now.
-       # See https://github.com/fluree/db/issues/163.
-       # - name: Start Fluree process
-       #   run: yarn server:fluree
-
-       # - name: Run Fluree tests
-       #   run: yarn server:test:fluree
-
 
    e2e:
      runs-on: ubuntu-latest
@@ -126,8 +117,8 @@ jobs:
        - name: Compile JS Assets for production
          run: yarn prod
 
-      #  - name: Run client e2e tests over the prod build
-      #    run: yarn client:e2e
+       - name: Check that the production build runs under the server's policy
+         run: yarn client:e2e release-build.spec.ts
 
        - name: Upload built app for release-web
          uses: actions/upload-artifact@v7

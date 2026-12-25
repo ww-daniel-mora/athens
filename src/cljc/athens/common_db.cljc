@@ -82,7 +82,7 @@
 
 (def v7-schema
   {;; Uploaded file metadata - see athens.self-hosted.web.assets. The
-   ;; actual bytes never live in DataScript/Fluree (see AssetStore and
+   ;; actual bytes never live in the graph (see AssetStore and
    ;; event_log.clj's size-ceiling comment); this is only the small,
    ;; durably-logged record of what was uploaded and where to find it.
    ;; :asset/hash is :db.unique/identity both for O(1) lookup and so re-uploading
@@ -536,63 +536,70 @@
       :block/uid))
 
 
+(defn- replace-tags
+  "Replaces each #tag in text with what f gives for its name. A name ends where
+  the parser says it does (hashtag-naked in athens.parser.impl), so #a is not
+  found inside #apple."
+  [text f]
+  (string/replace text #"#([^ +!@#$%^&*()?\";:\]\[]+)" (fn [[_ title]] (f title))))
+
+
+(defn- tag
+  "The shortest way to write `title` as a tag that the parser reads back whole."
+  [title]
+  (if (re-matches #"[^ +!@#$%^&*()?\";:\]\[]+" title)
+    (str "#" title)
+    (str "#[[" title "]]")))
+
+
+(defn- rename-mentions
+  [text old-title new-title]
+  (-> text
+      (string/replace (str "[[" old-title "]]") (str "[[" new-title "]]"))
+      (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
+
+
+(defn- unlink
+  "text with the mentions of a page or block replaced by its plain title or string."
+  [text {:keys [block/string node/title]}]
+  (if title
+    (-> text
+        (string/replace (str "#[[" title "]]") title)
+        (string/replace (str "[[" title "]]") title)
+        (replace-tags #(if (= title %) title (str "#" %))))
+    (string/replace text (str "((" string "))") string)))
+
+
 (defn map-new-refs
   "Find and replace linked ref with new linked ref, based on title change."
   [linked-refs old-title new-title]
   (map (fn [{:block/keys [uid string] :node/keys [title]}]
-         (let [[text kw]      (if title
-                                [title :node/title]
-                                [string :block/string])
-               has-spaces?    (string/includes? new-title " ")
-               old-wrapped    (str "[[" old-title "]]")
-               new-wrapped    (str "[[" new-title "]]")
-               old-naked-hash (str "#" old-title)
-               new-naked-hash (if has-spaces?
-                                (str "#[[" new-title "]]")
-                                (str "#" new-title))
-               new-str        (-> text
-                                  (string/replace old-wrapped new-wrapped)
-                                  (string/replace old-naked-hash new-naked-hash))]
+         (let [[text kw] (if title
+                           [title :node/title]
+                           [string :block/string])]
            {:db/id [:block/uid uid]
-            kw     new-str}))
+            kw     (rename-mentions text old-title new-title)}))
        linked-refs))
 
 
 (defn replace-linked-refs-tx
-  "For a given block, unlinks [[brackets]], #[[brackets]], #brackets, or ((brackets))."
+  "Tx-data that turns every [[link]], #[[tag]], #tag or ((ref)) to the given
+  pages and blocks into plain text."
   [db refered-blocks]
   (let [refering-blocks-ids (sequence (comp (mapcat #(:block/_refs %))
                                             (map :db/id)
                                             (distinct))
                                       refered-blocks)
-        refering-blocks     (d/pull-many db [:db/id
-                                             :block/string
-                                             :node/title]
-                                         refering-blocks-ids)]
-    (into []
-          (map (fn [refering-block]
-                 (let [updated-string-content (reduce (fn [content {:keys [block/string node/title]}]
-                                                        (when content
-                                                          (string/replace content
-                                                                          (if title
-                                                                            (str "[[" title "]]")
-                                                                            (str "((" string "))"))
-                                                                          (or title string))))
-                                                      (:block/string refering-block)
-                                                      refered-blocks)
-                       updated-title-content  (reduce (fn [content {:keys [block/string node/title]}]
-                                                        (when content
-                                                          (string/replace content
-                                                                          (if title
-                                                                            (str "[[" title "]]")
-                                                                            (str "((" string "))"))
-                                                                          (or title string))))
-                                                      (:node/title refering-block)
-                                                      refered-blocks)]
-                   (cond-> refering-block
-                     (seq updated-string-content) (assoc :block/string updated-string-content)
-                     (seq updated-title-content)  (assoc :node/title updated-title-content)))))
-          refering-blocks)))
+        unlink-all          (fn [text]
+                              (when text
+                                (reduce unlink text refered-blocks)))]
+    (mapv (fn [refering-block]
+            (let [string (unlink-all (:block/string refering-block))
+                  title  (unlink-all (:node/title refering-block))]
+              (cond-> refering-block
+                (seq string) (assoc :block/string string)
+                (seq title)  (assoc :node/title title))))
+          (d/pull-many db [:db/id :block/string :node/title] refering-blocks-ids))))
 
 
 (defn get-page-document
@@ -1247,16 +1254,6 @@
     (tracing/span :athens.db/orderkeeper (orderkeeper db linkmaker-txs))))
 
 
-(defn transact-with-middleware!
-  "Transact tx-data enriched with middleware txs into conn."
-  [conn tx-data]
-  ;; 🎶 Sia "Cheap Thrills"
-  (let [processed-tx-data (tracing/span :athens.db/tx-with-middleware
-                             (tx-with-middleware @conn tx-data))]
-    (tracing/span :athens.db/ds-transact
-      (d/transact! conn processed-tx-data))))
-
-
 (defn health-check
   [conn]
   ;; NB: these could be events as well, and then we wouldn't always rerun them.
@@ -1268,14 +1265,14 @@
         block-nil-eater-txs (block-uid-nil-eater @conn)]
     (when-not (empty? linkmaker-txs)
       (log/warn "linkmaker fixes#:" (count linkmaker-txs))
-      (log/info "linkmaker fixes:" (pr-str linkmaker-txs))
+      (log/debug "linkmaker fixes:" (pr-str linkmaker-txs))
       (d/transact! conn linkmaker-txs))
     (when-not (empty? orderkeeper-txs)
       (log/warn "orderkeeper fixes#:" (count orderkeeper-txs))
-      (log/info "orderkeeper fixes:" (pr-str orderkeeper-txs))
+      (log/debug "orderkeeper fixes:" (pr-str orderkeeper-txs))
       (d/transact! conn orderkeeper-txs))
     (when-not (empty? block-nil-eater-txs)
       (log/warn "block-uid-nil-eater fixes#:" (count block-nil-eater-txs))
-      (log/info "block-uid-nil-eater fixes:" (pr-str block-nil-eater-txs))
+      (log/debug "block-uid-nil-eater fixes:" (pr-str block-nil-eater-txs))
       (d/transact! conn block-nil-eater-txs))
     (log/info "✅ Knowledge graph health check.")))

@@ -41,12 +41,12 @@ Source for each is the Helm documentation page named in brackets.
 - `serviceAccount.create` / `serviceAccount.name` and the
   `<chart>.serviceAccountName` helper exist. [rbac]
 - Value keys are camelCase; no dashes or underscores. [values]
-- Every top-level key in `values.yaml` has a comment starting with its
-  name. [values]
+- Every top-level key in `values.yaml` has a comment. [values]
 - `values.schema.json` exists (it is enforced by install, upgrade, lint
   and template). [charts]
 - `templates/tests/` holds at least one `helm.sh/hook: test` pod. [chart_tests]
-- `README.md` exists and `helm-docs --check` reports it current.
+- `README.md` equals what `helm-docs` renders, and every value has a
+  description.
 - `Chart.yaml` `appVersion` equals `package.json` `version`.
 - Rendered manifests pass `kubeconform -strict` for the target
   Kubernetes version.
@@ -62,7 +62,7 @@ scaffold uses at top level: `image.repository`, `image.pullPolicy`,
 `securityContext`, `service.type`, `service.port`, `ingress`, `resources`,
 `livenessProbe`, `readinessProbe`, `volumes`, `volumeMounts`,
 `nodeSelector`, `tolerations`, `affinity`. For a second workload, nest the
-same keys under its name (`fluree.image.tag`), do not rename them.
+same keys under its name (`worker.image.tag`), do not rename them.
 
 ## Judgement items (not scriptable)
 

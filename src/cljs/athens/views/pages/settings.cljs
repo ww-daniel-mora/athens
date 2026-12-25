@@ -233,7 +233,7 @@
         [status-pill {:ok? smtp-enabled? :label (if smtp-enabled? "SMTP configured" "SMTP not configured")}]
         [status-pill {:ok? metrics-enabled? :label (if metrics-enabled? "Metrics on" "Metrics off")}]
         [status-pill {:ok? (:datascript health) :label "DataScript"}]
-        [status-pill {:ok? (:fluree health) :label "Fluree"}]
+        [status-pill {:ok? (:op-log health) :label "Change log"}]
         [status-pill {:ok? (:secure-store health) :label "SecureStore"}]]])))
 
 
@@ -269,6 +269,7 @@
        [:> Flex {:align "center" :gap "0.9rem"}
         [:> SimpleAvatar {:name (:user/display-name @user) :bg @color}]
         [:> Input {:width "12rem"
+                   :enterKeyHint "done"
                    :aria-label "Display name"
                    :value (or @display-name "")
                    :onChange #(reset! display-name (.. % -target -value))}]
@@ -307,6 +308,7 @@
              [:option {:value "email"} "email"])]]
          (when (= @kind "email")
            [:> Input {:placeholder "Email to invite"
+                      :enterKeyHint "done"
                       :type        "email"
                       :width       "16rem"
                       :value       @email
@@ -391,7 +393,7 @@
                       :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
        (when @invite-url [just-created-invite @invite-url])
        [invite-form]
-       (when @error [:> Text {:color "text.error"} @error])
+       (when @error [:> Text {:color "error"} @error])
        (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u (= current-uid (:user/uid u))]) @users))
        [:> Heading {:size "sm" :mt 2} "Invitations"]
        (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))])))
@@ -413,6 +415,7 @@
     (fn []
       [:> Flex {:gap 2 :align "center"}
        [:> Input {:placeholder "Token name (optional)"
+                  :enterKeyHint "done"
                   :width       "16rem"
                   :value       @display-name
                   :onChange    #(reset! display-name (.. % -target -value))}]
@@ -447,7 +450,7 @@
                       :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role — treat it like a password."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
-       (when @error [:> Text {:color "text.error"} @error])
+       (when @error [:> Text {:color "error"} @error])
        (into [:> Box] (map (fn [t] ^{:key (:api-token/uid t)} [token-row t]) @tokens))])))
 
 

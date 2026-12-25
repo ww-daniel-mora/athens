@@ -7,24 +7,30 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.health             :as health]
+    [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
+    [athens.self-hosted.web.session        :as session]
+    [clojure.string                        :as str]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [iapetos.collector.ring                :as iapetos.ring]
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
     [ring.middleware.anti-forgery          :as anti-forgery]
+    [ring.middleware.content-type          :as ring.content-type]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
-    [ring.middleware.session               :as ring.session]
-    [ring.middleware.session.memory        :as ring.session.memory]
+    [ring.middleware.x-headers             :as ring.x-headers]
     [ring.util.response                    :as ring.response])
   (:import
-    (org.slf4j MDC)))
+    (java.net
+      URI)
+    (org.slf4j
+      MDC)))
 
 
 ;; WebSocket handlers
@@ -44,7 +50,7 @@
   - :presence/hello and :op/atomic both need it, to resolve a trusted
   identity live against the db instead of a client-supplied or cached
   one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
-  [datascript fluree config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
+  [datascript op-log config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
     ;; A channel is registered only by an accepted :presence/hello, which
     ;; checks the HTTP session against the SecureStore. Until then nothing
@@ -73,7 +79,7 @@
                       (presence/presence-handler (:conn datascript) secure-store channel http-session data)
 
                       (= :op/atomic type)
-                      (datascript/atomic-op-handler datascript fluree config secure-store channel http-session data)
+                      (datascript/atomic-op-handler datascript op-log config secure-store channel http-session data)
 
                       :else
                       (do
@@ -86,12 +92,8 @@
       (log/error "username:" (pr-str username) ", event-id:" (pr-str id) ", type:" (pr-str type) "No result for `valid-event-handler`"))))
 
 
-(def ^:private forwardable-events
-  #{:op/atomic})
-
-
 (defn- make-receive-handler
-  [datascript fluree config secure-store http-session]
+  [datascript op-log config secure-store http-session]
   (fn receive-handler
     [channel msg]
     (let [username (clients/get-client-username channel)
@@ -121,7 +123,8 @@
 
           (not (schema/valid-event? data))
           (let [explanation (schema/explain-event data)]
-            (log/warn "username:" username "Invalid event received, explanation:" explanation)
+            ;; The explanation quotes the event, which can hold text from the graph.
+            (log/warn "Invalid event received, event-id:" (:event/id data))
             (clients/send! channel (common-events/build-event-rejected (:event/id data)
                                                                        (str "Invalid event: " (pr-str data))
                                                                        explanation)))
@@ -131,17 +134,25 @@
             (log/info "Received valid event" "username:" username ", event-id:" id ", type:" (common-events/find-event-or-atomic-op-type data))
             (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
             (let [{:event/keys [status]
-                   :as         result} (valid-event-handler datascript fluree config secure-store channel username http-session data)]
+                   :as         result} (tracing/with-span "receive event" {:athens.event/id   (str id)
+                                                                           :athens.event/type (str (common-events/find-event-or-atomic-op-type data))}
+                                                          (valid-event-handler datascript op-log config secure-store channel username http-session data))]
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
-              ;; forward to everyone if accepted
-              (when (and (= :accepted status)
-                         (contains? forwardable-events type))
-                (log/debug "Forwarding accepted event, event-id:" (pr-str id))
-                (clients/broadcast! data))
               ;; acknowledge
               (clients/send! channel result))))
         (finally
           (when event-id (MDC/remove "event-id")))))))
+
+
+(defn- same-origin?
+  "Browsers send the page's origin with a WebSocket request, and the session
+  cookie along with it, whichever site the page is from. CSRF headers cannot be
+  set on such a request, so this check takes their place. Programs that are not
+  browsers send no origin."
+  [{:keys [headers]}]
+  (let [{:strs [origin host]} headers]
+    (or (nil? origin)
+        (= host (.getRawAuthority (URI/create origin))))))
 
 
 (defn- make-websocket-handler
@@ -149,26 +160,28 @@
   its :session (populated by wrap-session, see make-handler) is captured
   once per connection and closed over by the receive-handler, so
   :presence/hello can trust it instead of the client-supplied identity."
-  [datascript fluree config secure-store]
+  [datascript op-log config secure-store]
   (fn websocket-handler
     [request]
-    (http/as-channel request
-                     {:on-close   close-handler
-                      :on-receive (make-receive-handler datascript fluree config secure-store (:session request))})))
+    (if (same-origin? request)
+      (http/as-channel request
+                       {:on-close   close-handler
+                        :on-receive (make-receive-handler datascript op-log config secure-store (:session request))})
+      {:status 403 :body {:error "This origin may not connect."}})))
 
 
 (defn- make-ws-route
-  [datascript fluree config secure-store]
+  [datascript op-log config secure-store]
   (compojure/routes
     (compojure/GET "/ws" []
-                   (make-websocket-handler datascript fluree config secure-store))))
+                   (make-websocket-handler datascript op-log config secure-store))))
 
 
 (defn- make-health-check-route
-  [datascript fluree config secure-store]
+  [datascript op-log secure-store]
   (compojure/routes
     (compojure/GET "/health-check" []
-                   (let [status (health/check datascript fluree config secure-store)]
+                   (let [status (health/check datascript op-log secure-store)]
                      (if (every? true? (vals status))
                        {:status  200
                         :headers {"Content-Type" "text/html; charset=utf-8"
@@ -230,6 +243,7 @@
   (let [protected (anti-forgery/wrap-anti-forgery
                     handler
                     {:safe-header    csrf-safe-header
+                     :strategy       session/header-only-csrf
                      ;; Plain map, no manual Content-Type - matches every
                      ;; other error response in this codebase (e.g.
                      ;; api-v1's wrap-bearer-auth), letting the global
@@ -243,8 +257,12 @@
 
 
 (compojure/defroutes web-client
-                     (-> (compojure/GET "/" [] (ring.response/resource-response "public/index.html"))
+                     (-> (compojure/GET "/" [] (-> (ring.response/resource-response "public/index.html")
+                                                   (ring.response/content-type "text/html; charset=utf-8")))
                          (ring.resource/wrap-resource "public")
+                         ;; Browsers are told not to guess the type
+                         ;; (see wrap-security-headers).
+                         ring.content-type/wrap-content-type
                          wrap-no-cache))
 
 
@@ -272,6 +290,36 @@
       exposed)))
 
 
+(defn- content-security-policy
+  "Scripts only from here. Pages may show images and embed pages from anywhere,
+  which is what their authors' links ask for. The development build of the
+  client loads its code with eval; the release build does not."
+  [debug?]
+  (str/join "; " ["default-src 'self'"
+                  (cond-> "script-src 'self'" debug? (str " 'unsafe-eval'"))
+                  "style-src 'self' 'unsafe-inline'"
+                  "img-src * data: blob:"
+                  "media-src * data: blob:"
+                  "font-src 'self' data:"
+                  "connect-src 'self' ws: wss:"
+                  "frame-src http: https:"
+                  "object-src 'none'"
+                  "base-uri 'self'"
+                  "form-action 'self'"
+                  "frame-ancestors 'self'"]))
+
+
+(defn- wrap-security-headers
+  [handler debug?]
+  (let [headers {"Content-Security-Policy" (content-security-policy debug?)
+                 "Referrer-Policy"         "same-origin"}]
+    (-> (fn [request]
+          (some-> (handler request)
+                  (update :headers #(merge headers %))))
+        (ring.x-headers/wrap-content-type-options :nosniff)
+        (ring.x-headers/wrap-frame-options :sameorigin))))
+
+
 (defn make-handler
   "Wrapped with iapetos' wrap-instrumentation, which records
   http_requests_total/http_request_latency_seconds RED metrics for every
@@ -281,8 +329,7 @@
   start and docs/OBSERVABILITY.md) - so \"don't publish/route that port\"
   is sufficient to keep metrics private, with no path to remember
   excluding from whatever fronts the main port. Also wrapped with
-  ring.middleware.session (in-memory store - sessions don't survive a
-  restart, an acceptable v1 tradeoff, see docs/AUTH_DESIGN.md) so
+  web.session (sessions kept in the SecureStore) so
   POST /api/v1/auth/login and /complete-invite can establish an identity
   later requests, and the WS handshake (see make-websocket-handler), can
   read via (:session request), and (when :oidc is configured) with
@@ -306,23 +353,25 @@
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [datascript fluree config metrics oidc secure-store invitation-mailer]
+  [datascript op-log config metrics oidc secure-store invitation-mailer]
   (let [asset-store (web.assets/make-store (-> config :config :assets))]
     (-> (compojure/routes web-client
-                          (make-health-check-route datascript fluree config secure-store)
+                          (make-health-check-route datascript op-log secure-store)
                           (web.oidc/make-routes secure-store config oidc)
-                          (make-ws-route datascript fluree config secure-store)
-                          (api-v1/make-handler datascript fluree config asset-store secure-store invitation-mailer))
+                          (make-ws-route datascript op-log config secure-store)
+                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer))
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
+        tracing/wrap-server-span
         muuntaja.mw/wrap-format
         ring.params/wrap-params
-        (ring.session/wrap-session {:store (ring.session.memory/memory-store)}))))
+        (session/wrap-session secure-store)
+        (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit datascript fluree metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit datascript op-log metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -333,7 +382,7 @@
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
       (let [;; select only the fields we care about for the startup log
-            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl :metrics]))
+            printable-config (-> config :config (select-keys [:http :op-log :datascript :nrepl :metrics]))
             metrics-config   (-> config :config :metrics)]
         (log/info "Starting WebServer with config:" (pr-str printable-config))
         ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
@@ -344,7 +393,7 @@
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
-                       (http/run-server (make-handler datascript fluree config metrics oidc secure-store invitation-mailer)
+                       (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer)
                                         (-> config :config :http)))
           ;; A separate listener, only started at all when explicitly
           ;; enabled - no open socket for /metrics otherwise. :token falls

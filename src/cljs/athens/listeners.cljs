@@ -74,7 +74,6 @@
         selected-items?      (not-empty (select-subs/items-value db))
         editing-uid          (subs/editing-uid-value db)
         closest-block        (.. e -target (closest ".block-content"))
-        closest-block-header (.. e -target (closest ".block-header"))
         closest-page-header  (.. e -target (closest ".page-header"))
         closest-bullet       (.. e -target (closest ".anchor"))
         ;; The slash-command menu (/task, /todo, ...) and the [[/# inline
@@ -92,7 +91,7 @@
         closest-context-menu (.. e -target (closest ".app-context-menu"))
         ;; The editing bar acts on the block being edited.
         closest-editing-bar  (.. e -target (closest ".editing-bar"))
-        closest              (or closest-block closest-block-header closest-page-header closest-dropdown closest-context-menu
+        closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
                                  closest-editing-bar)]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
@@ -153,9 +152,6 @@
                                                                 (dispatch [:comment/show-editor
                                                                            editing-uid
                                                                            (common.utils/gen-block-uid)]))
-                                           KeyCodes.EQUALS    (dispatch [:zoom/in])
-                                           KeyCodes.DASH      (dispatch [:zoom/out])
-                                           KeyCodes.ZERO      (dispatch [:zoom/reset])
                                            KeyCodes.K         (do
                                                                 (dispatch [:athena/toggle])
                                                                 (.. e preventDefault))

@@ -22,7 +22,8 @@
   get-internal-representation's own remove-ks-on-match strips them in a
   documented case, not because this schema is hedging."
   (:require
-    [athens.common-events.graph.schema :as graph-schema]))
+    [athens.common-events.graph.schema :as graph-schema]
+    [athens.common.telemetry-limits    :as telemetry-limits]))
 
 
 (def ops-body
@@ -189,8 +190,8 @@
   instance, whether to offer an OIDC login button, and whether email
   invites are usable."
   (into problem-response [[:bootstrap-available? :boolean]
-                           [:oidc-enabled? :boolean]
-                           [:smtp-enabled? :boolean]]))
+                          [:oidc-enabled? :boolean]
+                          [:smtp-enabled? :boolean]]))
 
 
 (def login-body
@@ -281,7 +282,7 @@
   instance, none of them sensitive values themselves (booleans, a version
   string, a byte count, and a backend-type enum), just gated because
   they're operational detail no non-admin needs. :health exposes
-  health/check's own {:datascript :fluree :secure-store} map directly
+  health/check's own {:datascript :op-log :secure-store} map directly
   rather than collapsing it into one boolean - a caller that only wants
   the aggregate can still (every? true? (vals health)) client-side."
   [:map
@@ -293,7 +294,7 @@
    [:metrics-enabled? :boolean]
    [:health [:map
              [:datascript :boolean]
-             [:fluree :boolean]
+             [:op-log :boolean]
              [:secure-store :boolean]]]])
 
 
@@ -321,24 +322,25 @@
   [:map [:hash :string]])
 
 
+(defn- at-most
+  [field]
+  [:string {:max (telemetry-limits/max-chars field)}])
+
+
 (def telemetry-entry
   "One client-side warn/error signal, see docs/adr/0006 - bounded string
   lengths are the actual payload-size protection here, since this
   codebase has no global body-size middleware to fall back on."
-  [:map
-   [:level [:enum "warn" "error"]]
-   [:message [:string {:max 2000}]]
-   [:stack {:optional true} [:maybe [:string {:max 8000}]]]
-   [:route {:optional true} [:maybe [:string {:max 200}]]]
-   [:app-version {:optional true} [:maybe [:string {:max 100}]]]
-   [:client-time {:optional true} [:maybe [:string {:max 64}]]]
-   [:user-agent {:optional true} [:maybe [:string {:max 300}]]]
-   [:event-id {:optional true} [:maybe [:string {:max 100}]]]
-   [:breadcrumbs {:optional true} [:vector {:max 30} [:string {:max 300}]]]])
+  (into [:map
+         [:level [:enum "warn" "error"]]
+         [:message (at-most :message)]
+         [:breadcrumbs {:optional true} [:vector {:max telemetry-limits/max-breadcrumbs} (at-most :breadcrumb)]]]
+        (for [field [:stack :route :app-version :client-time :user-agent :event-id]]
+          [field {:optional true} [:maybe (at-most field)]])))
 
 
 (def telemetry-body
-  [:map [:entries [:vector {:min 1 :max 20} telemetry-entry]]])
+  [:map [:entries [:vector {:min 1 :max telemetry-limits/max-entries} telemetry-entry]]])
 
 
 (def telemetry-accepted

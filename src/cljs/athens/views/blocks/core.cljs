@@ -85,7 +85,7 @@
 
 
 (defn block-drag-over
-  "If block or ancestor has CSS dragging class, do not show drop indicator; do not allow block to drop onto itself.
+  "If block or ancestor has CSS is-dragging class, do not show drop indicator; do not allow block to drop onto itself.
   If above midpoint, show drop indicator above block.
   If no children and over X pixels from the left, show child drop indicator.
   If below midpoint, show drop indicator below."
@@ -104,8 +104,7 @@
         closest-container    (.. e -target (closest ".block-container"))
         {:keys [x y]}        (util/mouse-offset e closest-container)
         middle-y             (util/vertical-center closest-container)
-        dragging-ancestor    (.. e -target (closest ".dragging"))
-        dragging?            dragging-ancestor
+        dragging?            (.. e -target (closest ".is-dragging"))
         is-selected?         (select-subs/selected?-value app-db uid)
         target               (cond
                                dragging?           nil
@@ -487,7 +486,7 @@
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component (r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?])
+             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?])
              [ref in-view?] (useInView {:delay 250})
              _              (react/useEffect (fn []
                                                (on-block-mount)
@@ -552,7 +551,7 @@
                                                  (router/navigate-page (:node/title key) e))
                                 :on-drag-start (fn [e]
                                                  (block-bullet/bullet-drag-start e uid))
-                                :on-drag-stop  (fn [e]
+                                :on-drag-end   (fn [e]
                                                  (block-bullet/bullet-drag-end e uid))}])
 
             [:> Anchor {:isClosedWithChildren   (when (and (seq children)
@@ -689,7 +688,7 @@
 (defn breadcrumb-handle-click
   "If block is in main, navigate to page. If in right sidebar, replace right sidebar item."
   [e uid breadcrumb-uid breadcrumb-node-title]
-  (let [right-sidebar? (.. e -target (closest ".right-sidebar"))]
+  (let [right-sidebar? (.. e -target (closest "#right-sidebar"))]
     (if right-sidebar?
       (let [eid (if breadcrumb-node-title
                   [:node/title breadcrumb-node-title]
@@ -808,4 +807,7 @@
 (defn page
   [ident opts]
   (let [block (reactive/get-reactive-block-document ident)]
+    ;; A component per block, as for pages in node-page: this one's
+    ;; subscriptions and draft belong to the block it was made for.
+    ^{:key (:block/uid block)}
     [block-page-el block opts]))

@@ -1,61 +1,51 @@
 (ns athens.common.logging
   "Athens logging for both clj & cljs.
 
-  The :cljs side delegates to Telemere (taoensso.telemere) rather than
-  raw js/console.* - Telemere auto-registers a :default/console handler
-  at namespace load (see its own impl/on-init), so console output keeps
-  working with no extra wiring, while every OTHER handler registered
-  against it (athens.telemetry's breadcrumb buffer and HTTP-telemetry
-  handler, see docs/adr/0006) also receives the exact same signal for
-  free - warn/error/debug/info call sites across the codebase are
-  unchanged, only this namespace's own implementation changed."
-  #?(:clj
-     (:require
-       [clojure.tools.logging :as log])
-     :cljs
-     (:require
-       [clojure.string      :as str]
-       [taoensso.telemere   :as tel])))
+  In clj this is clojure.tools.logging. In cljs it is Telemere, whose signals
+  also reach athens.telemetry: its breadcrumbs, and for warnings and errors the
+  server's log (docs/adr/0006). So never put what people wrote in a message of
+  level info or above; name the thing by its id.
+
+  These are macros so that a message is only built when its level is enabled.
+  Many debug messages print whole transactions."
+  (:require
+    #?(:clj  [clojure.tools.logging]
+       :cljs [taoensso.telemere])
+    [clojure.string :as str])
+  #?(:cljs
+     (:require-macros
+       [athens.common.logging])))
 
 
-#?(:cljs
-   (defn- args->msg
-     "Telemere's :msg is a single value, not N variadic args the way
-     js/console.* took them - joins heterogeneous args (strings kept
-     as-is, everything else pr-str'd) into one line, matching what
-     console output already looked like for most existing multi-arg
-     call sites."
-     [args]
-     (str/join " " (map #(if (string? %) % (pr-str %)) args))))
+(defn args->msg
+  "Joins args into one message: strings as they are, everything else printed."
+  [args]
+  (str/join " " (map #(if (string? %) % (pr-str %)) args)))
 
 
-#?(:clj (defmacro error
-          [& args]
-          `(log/error ~@args))
-   :cljs (defn error
-           [& args]
-           (tel/log! :error (args->msg args))))
+(defmacro error
+  [& args]
+  (if (:ns &env)
+    `(taoensso.telemere/log! :error (args->msg [~@args]))
+    `(clojure.tools.logging/error ~@args)))
 
 
-#?(:clj (defmacro warn
-          [& args]
-          `(log/warn ~@args))
-   :cljs (defn warn
-           [& args]
-           (tel/log! :warn (args->msg args))))
+(defmacro warn
+  [& args]
+  (if (:ns &env)
+    `(taoensso.telemere/log! :warn (args->msg [~@args]))
+    `(clojure.tools.logging/warn ~@args)))
 
 
-#?(:clj (defmacro info
-          [& args]
-          `(log/info ~@args))
-   :cljs (defn info
-           [& args]
-           (tel/log! :info (args->msg args))))
+(defmacro info
+  [& args]
+  (if (:ns &env)
+    `(taoensso.telemere/log! :info (args->msg [~@args]))
+    `(clojure.tools.logging/info ~@args)))
 
 
-#?(:clj (defmacro debug
-          [& args]
-          `(log/debug ~@args))
-   :cljs (defn debug
-           [& args]
-           (tel/log! :debug (args->msg args))))
+(defmacro debug
+  [& args]
+  (if (:ns &env)
+    `(taoensso.telemere/log! :debug (args->msg [~@args]))
+    `(clojure.tools.logging/debug ~@args)))

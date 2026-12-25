@@ -10,21 +10,45 @@
     [clojure.string                        :as str]
     [com.stuartsierra.component            :as component])
   (:import
-    (io.github.resilience4j.core IntervalFunction)
-    (io.github.resilience4j.retry Retry RetryConfig)
-    (jakarta.mail AuthenticationFailedException Message$RecipientType MessagingException Session)
-    (jakarta.mail.internet InternetAddress MimeMessage)
-    (java.net ConnectException SocketException SocketTimeoutException URI URLEncoder)
-    (java.nio.charset StandardCharsets)
-    (java.util Date Properties)
-    (java.util.function Predicate)
-    (org.eclipse.angus.mail.smtp SMTPAddressFailedException SMTPSendFailedException)
-    (org.eclipse.angus.mail.util MailConnectException)))
+    (io.github.resilience4j.core
+      IntervalFunction)
+    (io.github.resilience4j.retry
+      Retry
+      RetryConfig)
+    (jakarta.mail
+      AuthenticationFailedException
+      Message$RecipientType
+      MessagingException
+      Session)
+    (jakarta.mail.internet
+      InternetAddress
+      MimeMessage)
+    (java.net
+      ConnectException
+      SocketException
+      SocketTimeoutException
+      URI
+      URLEncoder)
+    (java.nio.charset
+      StandardCharsets)
+    (java.util
+      Date
+      Properties)
+    (java.util.function
+      Predicate)
+    (org.eclipse.angus.mail.smtp
+      SMTPAddressFailedException
+      SMTPSendFailedException)
+    (org.eclipse.angus.mail.util
+      MailConnectException)))
 
 
 (defprotocol InvitationMailer
+
   (enabled? [this])
+
   (invitation-url [this raw-token])
+
   (send-invitation-email! [this invite raw-token]))
 
 
@@ -290,7 +314,8 @@
                      (.intervalFunction interval)
                      (.retryOnException
                        (reify Predicate
-                         (test [_ ex]
+                         (test
+                           [_ ex]
                            (and (< (System/nanoTime) deadline-nanos)
                                 (transient-transport-error? ex)))))
                      (.build))]
@@ -314,29 +339,39 @@
     (+ (* attempts (long timeout-ms)) max-backoff-ms)))
 
 
-(defrecord SmtpInvitationMailer [smtp-config]
+(defrecord SmtpInvitationMailer
+  [smtp-config]
+
   component/Lifecycle
 
-  (start [component]
+  (start
+    [component]
     (let [smtp-config (config-from-env)]
       (log/info (if (:enabled? smtp-config)
                   "SMTP invitation delivery configured"
                   "SMTP invitation delivery disabled"))
       (assoc component :smtp-config smtp-config)))
 
-  (stop [component]
+
+  (stop
+    [component]
     (assoc component :smtp-config nil))
+
 
   InvitationMailer
 
   (enabled? [_] (boolean (:enabled? smtp-config)))
 
-  (invitation-url [_ raw-token]
+
+  (invitation-url
+    [_ raw-token]
     (str (or (:public-url smtp-config) "")
          "/#/invite/"
          (URLEncoder/encode raw-token StandardCharsets/UTF_8)))
 
-  (send-invitation-email! [this invite raw-token]
+
+  (send-invitation-email!
+    [this invite raw-token]
     (when-not (enabled? this)
       (throw (ex-info "Email invitations are unavailable because SMTP is not configured"
                       {:invitation-mailer/error :not-configured})))
@@ -347,7 +382,8 @@
                         (* 1000000 (maximum-request-ms smtp-config)))
           retry      (retry-instance smtp-config deadline)
           callable   (reify java.util.concurrent.Callable
-                       (call [_]
+                       (call
+                         [_]
                          (let [attempt (swap! attempts inc)]
                            (when (> attempt 1)
                              (metrics/inc! :athens/invitation-email-retries-total))
@@ -372,4 +408,6 @@
             (throw ex)))))))
 
 
-(defn new-invitation-mailer [] (map->SmtpInvitationMailer {}))
+(defn new-invitation-mailer
+  []
+  (map->SmtpInvitationMailer {}))

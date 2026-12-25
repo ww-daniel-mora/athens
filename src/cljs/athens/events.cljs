@@ -26,7 +26,6 @@
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
     [athens.views.notifications.core      :as notifications]
-    [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
     [day8.re-frame.async-flow-fx]
@@ -385,7 +384,7 @@
 
 
 (reg-event-fx
-  :fail-resolve-transact-forward
+  :fail-resolve-forward-transact
   (fn [_ [_ _event]]
     {}))
 
@@ -454,8 +453,7 @@
         (let [explanation (-> schema/event
                               (m/explain event)
                               (me/humanize))]
-          (log/warn "Not sending invalid event. Error:" (with-out-str (pp/pprint explanation))
-                    "\nInvalid event was:" (with-out-str (pp/pprint event)))
+          (log/warn "Not sending invalid event" (:event/id event) "Error:" explanation)
           (event-correlation/untrack! (:event/id event))
           {:fx [[:dispatch [:fail-resolve-forward-transact event]]]})
 
@@ -489,7 +487,7 @@
           ;; Bork bork, still need to clean up.
           (catch :default e
             (event-correlation/untrack! (:event/id event))
-            (log/error ":resolve-transact-forward failed with event " event " with error " e)
+            (log/error ":resolve-transact-forward failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
             {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}))))))
 
 

@@ -5,11 +5,14 @@
     [athens.common-events.graph.ops    :as graph-ops]
     [athens.common.utils               :as common.utils]
     [athens.self-hosted.graph-api      :as graph-api]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.web.assets     :as web.assets]
     [clojure.test                      :as t :refer [deftest is testing]])
   (:import
-    (java.nio.file Files)
-    (java.nio.file.attribute FileAttribute)))
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)))
 
 
 (def ^:private in-memory-config
@@ -25,7 +28,7 @@
 
 (defn- new-api
   [conn]
-  (graph-api/new-graph-api {:conn conn} nil in-memory-config (test-asset-store)))
+  (graph-api/new-graph-api {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store)))
 
 
 (deftest submit-op!-allows-content-ops-for-any-active-account
@@ -34,11 +37,11 @@
             anything for the content op types"
     (let [conn   (common-db/create-conn)
           api    (new-api conn)
-          member {:user/uid "member-uid" :user/role :member}]
-      (let [result (graph-api/submit-op! api member
-                                        (atomic-graph-ops/make-page-new-op "A New Page"))]
-        (is (= :accepted (:event/status result)))
-        (is (some? (common-db/e-by-av @conn :node/title "A New Page")))))))
+          member {:user/uid "member-uid" :user/role :member}
+          result (graph-api/submit-op! api member
+                                       (atomic-graph-ops/make-page-new-op "A New Page"))]
+      (is (= :accepted (:event/status result)))
+      (is (some? (common-db/e-by-av @conn :node/title "A New Page"))))))
 
 
 (deftest read-and-list-reuse-common-db-directly
@@ -50,7 +53,7 @@
           block-uid (common.utils/gen-block-uid)]
       (graph-api/submit-op! api admin (atomic-graph-ops/make-page-new-op "Readable Page"))
       (graph-api/submit-op! api admin (graph-ops/build-block-new-op @conn block-uid
-                                        {:relation :last :page/title "Readable Page"}))
+                                                                    {:relation :last :page/title "Readable Page"}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn block-uid "hello"))
 
       (testing "read-page returns the page's internal representation"
@@ -82,12 +85,12 @@
           prop-uid    (common.utils/gen-block-uid)]
       (graph-api/submit-op! api admin (atomic-graph-ops/make-page-new-op "Thread Page"))
       (graph-api/submit-op! api admin (graph-ops/build-block-new-op @conn parent-uid
-                                        {:relation :last :page/title "Thread Page"}))
+                                                                    {:relation :last :page/title "Thread Page"}))
       (graph-api/submit-op! api admin (graph-ops/build-block-new-op @conn comment-uid
-                                        {:relation :last :block/uid parent-uid}))
+                                                                    {:relation :last :block/uid parent-uid}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn comment-uid "a real comment"))
       (graph-api/submit-op! api admin (graph-ops/build-block-new-op @conn prop-uid
-                                        {:relation {:page/title ":entity/type"} :block/uid comment-uid}))
+                                                                    {:relation {:page/title ":entity/type"} :block/uid comment-uid}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn prop-uid "[[athens/comment]]"))
 
       (let [comments (graph-api/list-blocks-by-property api ":entity/type" "[[athens/comment]]")]

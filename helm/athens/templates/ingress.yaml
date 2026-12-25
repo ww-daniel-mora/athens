@@ -1,18 +1,10 @@
-{{/*
-fluree is intentionally not exposed via Ingress - docker-compose.yml itself
-only ever port-maps fluree for host-level debugging (8090), the actual client
-(this chart's users) only ever talks to athens, which proxies all real
-traffic (websocket + the served web client, see MODERNIZATION_PLAN.md
-Phase 0.2) to fluree internally.
-*/}}
-{{- if .Values.ingress.enabled }}
+{{- if .Values.ingress.enabled -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "athens.athens.fullname" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "athens.fullname" . }}
   labels:
-    {{- include "athens.labels" (merge (dict "component" "athens") .) | nindent 4 }}
+    {{- include "athens.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -21,19 +13,31 @@ spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
-  {{- with .Values.ingress.tls }}
+  {{- if .Values.ingress.tls }}
   tls:
-    {{- toYaml . | nindent 4 }}
+    {{- range .Values.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
   {{- end }}
   rules:
-    - host: {{ .Values.ingress.host | quote }}
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
       http:
         paths:
-          - path: /
-            pathType: Prefix
+          {{- range .paths }}
+          - path: {{ .path }}
+            {{- with .pathType }}
+            pathType: {{ . }}
+            {{- end }}
             backend:
               service:
-                name: {{ include "athens.athens.fullname" . }}
+                name: {{ include "athens.fullname" $ }}
                 port:
-                  number: {{ .Values.athens.service.port }}
+                  number: {{ $.Values.service.port }}
+          {{- end }}
+    {{- end }}
 {{- end }}

@@ -1,6 +1,8 @@
 {:http       {:port 3010}
- ;; Default fluree address and datascript path on docker compose setup.
- :fluree     {:servers ["http://fluree:8090"]}
+ ;; Every change to the graph, in order: the record to back up. A copy taken
+ ;; while Athens runs must be made by SQLite (or `athens-cli save`), not cp.
+ :op-log     {:path "/srv/athens/datascript/op-log.sqlite"}
+ ;; The graph as of some event, to start faster. Can be deleted.
  :datascript {:persist-base-path "/srv/athens/datascript/persist/"}
  ;; Transactional account, invitation, and API-token state. Flyway applies
  ;; versioned migrations automatically before HTTP starts. Back up this file

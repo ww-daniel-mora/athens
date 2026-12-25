@@ -21,21 +21,27 @@
     (update db :typed.creation/creating (fnil conj #{}) uid)))
 
 
+(defn- end
+  [db uid]
+  (-> db
+      (update :typed.creation/creating disj uid)
+      (update :madlibs/step dissoc (flow-id uid))))
+
+
 (rf/reg-event-db
   :typed.creation/end!
   (fn [db [_ uid]]
-    (-> db
-        (update :typed.creation/creating disj uid)
-        (update :madlibs/step dissoc (flow-id uid)))))
+    (end db uid)))
 
 
 (rf/reg-event-fx
   :typed.creation/finish!
   ;; Ends creation and puts the cursor back in the title, so Enter from
-  ;; there makes the next block as usual.
-  (fn [_ [_ uid]]
-    {:fx [[:dispatch [:typed.creation/end! uid]]
-          [:dispatch [:editing/uid uid]]]}))
+  ;; there makes the next block as usual. One event, not two in a row: until
+  ;; the title has focus, what is typed goes nowhere.
+  (fn [{:keys [db]} [_ uid]]
+    {:db            (assoc (end db uid) :editing/uid uid)
+     :editing/focus [uid]}))
 
 
 (rf/reg-sub

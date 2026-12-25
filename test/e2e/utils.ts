@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { expect, Page } from '@playwright/test';
 
 export const isMac = process.platform === "darwin";
 
@@ -157,6 +157,10 @@ export const waitForBoot = async (page: Page) => {
     // This marker is set only after the remote DB dump, reset, initial sync,
     // router initialization, and the rest of the boot async-flow complete.
     await page.waitForSelector('[data-athens-ready="true"]');
+    // Saved on the user's page, and every spec signs in as the same user: a
+    // test that failed with the sidebar open must not decide how this one starts.
+    await page.evaluate(() => window.__ATHENS_BEHAVIOR__?.resetRightSidebar?.());
+    await waitForRemoteIdle(page);
 }
 
 // Every instance feature, so a spec states the whole world it wants
@@ -270,4 +274,16 @@ export const todaysDate = () => {
         day: '2-digit',
         year: 'numeric',
     }).format(new Date());
+};
+
+// Waits for the item to be on screen before waiting for the server: the menu
+// click is handled asynchronously, so the queue can still look idle.
+export const openCurrentPageInSidebar = async (page: Page, title: string) => {
+    // Items in the sidebar have page menus too, so wait for the new page to
+    // be the first one.
+    await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
+    await page.getByRole('button', { name: 'Page menu' }).first().click();
+    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+    await expect(page.locator('#right-sidebar').getByText(title).first()).toBeAttached();
+    await waitForRemoteIdle(page);
 };

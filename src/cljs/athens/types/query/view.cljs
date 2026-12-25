@@ -189,17 +189,8 @@
 
 
 (defn- focus-config-step!
-  "Unlike Task's steps (swapped between a compact pill and a real widget,
-  so the target field's input is always freshly mounted right before this
-  runs), every one of the query block's fields stays a live EnumPicker/Zag
-  combobox at all times - confirmed live that focusing the next field
-  synchronously (or on the next r/after-render, the same timing Task's own
-  focus-step! uses successfully) lost focus to <body> here specifically,
-  a combobox-to-combobox transition Task's own tab sequence never hits
-  (its own assignee->tags step blurs a combobox into a non-combobox
-  field). Zag's combobox appears to run its own blur/close cleanup
-  asynchronously and steals focus back before a same-tick/rAF re-focus
-  lands; a macrotask (setTimeout 0) runs after that settles."
+  "Moves focus back a field after Backspace emptied one. The combobox being
+  left takes focus back while it closes, so this waits until that is done."
   [uid step]
   (js/setTimeout
     #(some-> (.getElementById js/document (config-step-wrapper-id uid step))
@@ -215,12 +206,13 @@
   QueryRadioMenus - see the mad-libs-framework plan for why. Unlike
   Task's flow, there's nothing to finish or cancel here: every field is
   always live and commits independently the moment a value is picked
-  (update-query-property, unchanged), so the stepper is only used for
-  Tab/Shift-Tab traversal and the :active outline, not for gating what
-  renders.
+  (update-query-property, unchanged). Every field is also always on the
+  page, in reading order, so Tab is left to the browser and the current step
+  follows the focus. The stepper's keyboard driver adds only Backspace, Enter
+  and Escape.
 
   On a coarse pointer (doc/adr/0028-mobile-responsive-web.md's Rule 2:
-  the query block needs no tap-driver at all), Tab-interception is simply never
+  the query block needs no tap-driver at all), the keyboard driver is never
   wired up - every field here is already always-mounted and independently
   tappable, so there's nothing a mobile driver would need to add."
   [{:keys [uid parsed-properties entity-types group-options]}]
@@ -230,7 +222,10 @@
         step-idx @(rf/subscribe [:madlibs.step/current flow-id])
         coarse-pointer? @(rf/subscribe [:madlibs.pointer/coarse?])
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
-                   [:> FieldSlot {:id (config-step-wrapper-id uid step) :active (= step-idx idx)}
+                   [:> FieldSlot {:id      (config-step-wrapper-id uid step)
+                                  :active  (= step-idx idx)
+                                  :onFocus #(rf/dispatch-sync [:madlibs.step/set! flow-id idx])
+                                  :onBlur  #(rf/dispatch-sync [:madlibs.step/set! flow-id nil])}
                     [:> EnumPicker {:value            (or value "")
                                         :options           options
                                         :placeholder       placeholder
@@ -258,20 +253,23 @@
                  STEP->PROP-KEY)]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?
-                   (stepper/keyboard-driver
-                     {:flow-id flow-id
-                      :steps CONFIG-STEPS
-                      :on-step-change
-                      (fn []
-                        (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                          (focus-config-step! uid (nth CONFIG-STEPS idx))))
-                      :on-backspace-try-clear (stepper/clear-from-fields fields)
-                      ;; entity-type is already the first/outermost
-                      ;; field - once it's also empty, there's nothing
-                      ;; left to hand off to, so the next Backspace
-                      ;; deletes the board block itself (real-children
-                      ;; guarded, same as Task's own title-backspace).
-                      :on-backspace-exhausted #(handlers/delete-query-via-backspace! uid)}))
+                   (let [drive (stepper/keyboard-driver
+                                 {:flow-id flow-id
+                                  :steps CONFIG-STEPS
+                                  :on-step-change
+                                  (fn []
+                                    (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
+                                      (focus-config-step! uid (nth CONFIG-STEPS idx))))
+                                  :on-backspace-try-clear (stepper/clear-from-fields fields)
+                                  ;; entity-type is already the first/outermost
+                                  ;; field - once it's also empty, there's nothing
+                                  ;; left to hand off to, so the next Backspace
+                                  ;; deletes the board block itself (real-children
+                                  ;; guarded, same as Task's own title-backspace).
+                                  :on-backspace-exhausted #(handlers/delete-query-via-backspace! uid)})]
+                     (fn [e]
+                       (when-not (= "Tab" (.-key e))
+                         (drive e)))))
       :items
       ["Show"
        (r/as-element (field 0 :entity-type
@@ -327,7 +325,9 @@
         title-col          (if narrow? "minmax(8em, 1fr)" "minmax(20em, 1fr)")
         property-col-width (if narrow? "8em" "12em")
         grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))]
-    [:> Flex {:flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
+    ;; The class is how mobile-invariants.spec.ts allows this scroller (D7).
+    [:> Flex {:className "query-table-scroller"
+              :flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
      [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
       [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0 :bg "background.floor"} "Title"]
       (for [column columns]
@@ -441,6 +441,7 @@
                   [:> Input {:size         "sm"
                              :width        width
                              :inputMode    input-mode
+                             :enterKeyHint "done"
                              :defaultValue value
                              :placeholder  placeholder
                              :onBlur       #(let [v (.. % -target -value)]

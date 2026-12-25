@@ -215,12 +215,14 @@
 
 
 (defn menu-dropdown
-  [node _daily-note? _on-daily-notes?]
-  (let [contains-item? (subscribe [:right-sidebar/contains-item? [:node/title (:node/title node)]])]
-    (fn [node daily-note? on-daily-notes?]
-      (let [{:block/keys [uid]
-             sidebar :page/sidebar
-             title :node/title} node]
+  [_node _daily-note? _on-daily-notes?]
+  (fn [node daily-note? on-daily-notes?]
+    (let [{:block/keys [uid]
+           sidebar :page/sidebar
+           title :node/title} node
+          ;; Not held over from the first render: the component stays mounted
+          ;; from one page to the next.
+          contains-item? (subscribe [:right-sidebar/contains-item? [:node/title title]])]
         [:> (.-Root Menu) {:size "sm"}
          [:> (.-Trigger Menu) {:asChild true}
           [:> IconButton {"aria-label"  "Page menu"
@@ -280,7 +282,7 @@
                           :onClick (fn []
                                      ;; if page being deleted is in right sidebar, remove from right sidebar
                                      (when @contains-item?
-                                       (dispatch [:right-sidebar/close-item [:node/title title]]))
+                                       (dispatch [:right-sidebar/close-page title]))
                                      ;; if page being deleted is open, navigate to back. A
                                      ;; plain, one-off deref, not rf/subscribe - this onClick
                                      ;; handler only fires later, imperatively, outside any
@@ -297,7 +299,7 @@
                                        (dispatch [:daily-note/delete uid title])
                                        (dispatch [:page/delete title])))}
              [:> TrashIcon]
-             "Delete Page"]]]]]))))
+             "Delete Page"]]]]])))
 
 
 (defn ref-comp
@@ -451,15 +453,10 @@
   [_]
   (let [state         (r/atom init-state)
         unlinked-refs (r/atom [])
-        block-uid     (r/atom nil)
         properties-open?  (r/atom false)
         properties-enabled? (subscribe [:feature-flags/enabled? :properties])
         cover-photo-enabled? (subscribe [:feature-flags/enabled? :cover-photo])]
     (fn [node opts]
-      (when (not= @block-uid (:block/uid node))
-        (reset! state init-state)
-        (reset! unlinked-refs [])
-        (reset! block-uid (:block/uid node)))
       (let [{:block/keys [children uid properties] title :node/title}           node
             {:alert/keys [message confirm-fn cancel-fn confirm-text] alert-show :alert/show} @state
             daily-note?                                                         (dates/is-daily-note uid)
@@ -490,6 +487,7 @@
             (when-not daily-note?
               [autosize/textarea
                {:value       (:title/local @state)
+                :enterKeyHint "enter"
                 :aria-label  "Page title"
                 :id          (str "editable-uid-" uid)
                 :class       (when @(subscribe [:editing/is-editing uid]) "is-editing")
@@ -530,6 +528,7 @@
              [:> (.-Root Field)
               [:> (.-Label Field) "Header Image URL"]
               [:> Input {:defaultValue (-> properties (get ":header/url") :block/string)
+                         :enterKeyHint "done"
                          :onBlur (fn [e]
                                    (dispatch [:graph/update-in [:node/title title] [":header/url"]
                                               (fn [db uid] [(graph-ops/build-block-save-op db uid (.. e -target -value))])]))}]]])
@@ -579,4 +578,7 @@
 (defn page
   [ident opts]
   (let [node (reactive/get-reactive-node-document ident)]
+    ;; The key gives every page its own component. Without it a page took over
+    ;; the open panels, half-typed fields and menu state of the one before it.
+    ^{:key (:block/uid node)}
     [node-page-el node opts]))

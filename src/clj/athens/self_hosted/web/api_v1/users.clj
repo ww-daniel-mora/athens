@@ -13,12 +13,14 @@
   a display-name change is rejected before any domain call - see
   update-account-handler."
   (:require
+    [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.actor   :as actor]
     [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- list-directory-handler
@@ -58,9 +60,11 @@
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      {:status 200
-       :body   {:user (actor/public-account
-                         (secure-store/revoke-account! store (:user/uid actor) (get-in parameters [:path :uid])))}}
+      (let [account (secure-store/revoke-account! store (:user/uid actor) (get-in parameters [:path :uid]))]
+        ;; An open connection would go on receiving every edit.
+        (clients/disconnect-user! (:user/uid account))
+        {:status 200
+         :body   {:user (actor/public-account account)}})
       (catch ExceptionInfo ex
         (or (problem/from-secure-store-exception ex) (throw ex))))))
 

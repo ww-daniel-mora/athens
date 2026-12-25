@@ -53,12 +53,6 @@
 
 
 (rf/reg-sub
-  :alert
-  (fn [db _]
-    (:alert db)))
-
-
-(rf/reg-sub
   :loading?
   (fn [db _]
     (:loading? db)))

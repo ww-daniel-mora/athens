@@ -1,8 +1,12 @@
 (ns athens.telemetry-test
   (:require
+    [athens.common.logging    :as log]
+    [athens.common.telemetry-limits :as limits]
+    [athens.common.tracing    :as tracing]
     [athens.event-correlation :as event-correlation]
-    [athens.telemetry :as telemetry]
-    [cljs.test         :refer-macros [deftest is testing use-fixtures]]))
+    [athens.telemetry         :as telemetry]
+    [cljs.test                :refer-macros [deftest is testing use-fixtures]]
+    [taoensso.telemere        :as tel]))
 
 
 (defn- reset-state!
@@ -29,12 +33,12 @@
 
 (deftest breadcrumb-ring-buffer-bounds-test
   (testing "stays within max-breadcrumbs, dropping the oldest first"
-    (dotimes [i (+ telemetry/max-breadcrumbs 5)]
+    (dotimes [i (+ limits/max-breadcrumbs 5)]
       (telemetry/breadcrumb-handler {:level :debug :msg_ (delay (str "line " i))}))
-    (is (= telemetry/max-breadcrumbs (count @telemetry/breadcrumbs)))
+    (is (= limits/max-breadcrumbs (count @telemetry/breadcrumbs)))
     (is (= "debug: line 5" (first @telemetry/breadcrumbs))
         "the oldest 5 were pushed out, first surviving one is line 5")
-    (is (= (str "debug: line " (dec (+ telemetry/max-breadcrumbs 5))) (last @telemetry/breadcrumbs)))))
+    (is (= (str "debug: line " (dec (+ limits/max-breadcrumbs 5))) (last @telemetry/breadcrumbs)))))
 
 
 (deftest breadcrumb-handler-never-throws-on-a-bad-signal-test
@@ -42,6 +46,21 @@
     (telemetry/breadcrumb-handler {:level :warn :msg_ (delay (throw (js/Error. "forced failure")))})
     (is (empty? @telemetry/breadcrumbs)
         "the handler caught its own failure rather than adding a broken entry")))
+
+
+(deftest logging-builds-messages-only-when-they-are-wanted-test
+  (let [built (atom 0)]
+    (log/debug "expensive" (swap! built inc))
+    (is (zero? @built))))
+
+
+(deftest breadcrumbs-hold-no-graph-content-test
+  (tel/add-handler! ::breadcrumbs telemetry/breadcrumb-handler {:async nil})
+  (tracing/span ::edit
+    [:block/string "private words"])
+  (tel/remove-handler! ::breadcrumbs)
+  (is (= 1 (count @telemetry/breadcrumbs)))
+  (is (re-matches #"info: :athens.telemetry-test/edit [\d.]+ms" (first @telemetry/breadcrumbs))))
 
 
 (deftest http-handler-accumulates-into-pending-test
@@ -55,9 +74,9 @@
 
 (deftest http-handler-batch-is-bounded-test
   (testing "the pending batch never exceeds max-batch-size, even under a burst"
-    (dotimes [i (+ telemetry/max-batch-size 10)]
+    (dotimes [i (+ limits/max-entries 10)]
       (telemetry/http-telemetry-handler {:level :error :msg_ (delay (str "e" i))}))
-    (is (= telemetry/max-batch-size (count @telemetry/pending)))))
+    (is (= limits/max-entries (count @telemetry/pending)))))
 
 
 (deftest http-handler-entry-includes-current-breadcrumbs-test

@@ -114,26 +114,7 @@ ledger, the DataScript in-memory graph).
 | `athens_event_processed_total` | counter | `status` (`accepted`/`rejected`) | wraps `web/datascript.clj`'s `exec!` — status is already `exec!`'s own return distinction |
 | `athens_event_processing_duration_seconds` | histogram | — | wraps `exec!` |
 | `athens_datascript_conn_datoms` | gauge | — | `(count (:eavt @conn))` — confirmed O(1) (persistent-sorted-set implements `Counted`), sampled on every `exec!` call rather than a fixed timer, which is actually more useful for this gauge (updates exactly when the graph changes) |
-| `athens_fluree_operation_duration_seconds` | histogram | `op` (`transact`/`query`) | **declared, not yet wired up** — see "Deferred" below |
-| `athens_fluree_write_retries_total` | counter | — | **declared, not yet wired up** — see "Deferred" below |
-
-### Deferred: Fluree-specific instrumentation
-
-`athens_fluree_operation_duration_seconds`/`athens_fluree_write_retries_total`
-are registered (so they exist as a documented contract) but not yet
-incremented anywhere. Instrumenting them properly means touching
-`fluree/utils.clj`'s `transact!`/`query` — but those are *generic*,
-widely-shared utilities called from many places across the backend (reads in
-`common_db.cljc`, `event_log.clj`, etc.), not just the single-writer write
-path. Threading a metrics call through there either means instrumenting
-every caller's concern indiscriminately (reads and writes alike, most of
-which aren't part of the USE story this metric is meant to tell) or
-restructuring `event_log.clj`'s already-isolated `add-event!` retry loop in
-a way that breaks its existing arity conventions and touches its handful of
-callers (`web/datascript.clj`, `save_load.clj`, a test) for a signature
-change unrelated to what those callers actually care about. Both are real
-costs worth a separate, focused pass rather than folding into this one —
-noted here explicitly rather than silently shipping less than designed.
+| `athens_op_log_append_duration_seconds` | histogram | — | one write to the op log, to disk, in `web/datascript.clj` |
 
 ## Bug fixed in this pass: `/health-check`
 

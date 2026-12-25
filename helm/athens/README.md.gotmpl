@@ -1,0 +1,23 @@
+# {{ template "chart.name" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.versionBadge" . }} {{ template "chart.appVersionBadge" . }}
+
+## Install
+
+```sh
+helm install athens ./helm/athens --namespace athens --create-namespace
+```
+
+On a new installation, open Athens and create the first administrator with the
+token from the `athens-bootstrap` secret; the install notes show the command.
+
+Athens runs as one replica: the graph lives in its memory and one process
+writes its files. The volume claim is kept when the release is uninstalled.
+
+Passwords and keys are read from existing secrets, never from values.
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}

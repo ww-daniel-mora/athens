@@ -3,7 +3,9 @@
     [athens.self-hosted.components.config :as config]
     [clojure.edn                          :as edn]
     [clojure.java.io                      :as io]
+    [clojure.string                       :as str]
     [clojure.test                         :as t :refer [deftest is testing]]
+    [clojure.tools.logging.test           :as log.test]
     [com.stuartsierra.component           :as component]
     [config.core                          :as cfg]))
 
@@ -28,7 +30,7 @@
     (let [default-config (-> "config.default.edn" io/resource slurp edn/read-string)]
       (is (map? default-config))
       (is (= 3010 (get-in default-config [:http :port])))
-      (is (= ["http://fluree:8090"] (get-in default-config [:fluree :servers])))
+      (is (= "/srv/athens/datascript/op-log.sqlite" (get-in default-config [:op-log :path])))
       (is (= "/srv/athens/datascript/persist/" (get-in default-config [:datascript :persist-base-path])))
       (is (false? (:in-memory? default-config))))))
 
@@ -47,11 +49,11 @@
       (is (nil? (:nrepl merged)))))
 
   (testing "deep-merges nested maps rather than replacing them wholesale"
-    (let [default-config {:fluree {:servers ["http://fluree:8090"]} :http {:port 3010}}
+    (let [default-config {:op-log {:path "/log"} :http {:port 3010}}
           config-edn     {:http {:port 4000}}
           merged         (cfg/merge-maps default-config {} config-edn)]
-      ;; :fluree is untouched by the :http-only override.
-      (is (= ["http://fluree:8090"] (get-in merged [:fluree :servers])))
+      ;; :op-log is untouched by the :http-only override.
+      (is (= "/log" (get-in merged [:op-log :path])))
       (is (= 4000 (get-in merged [:http :port]))))))
 
 
@@ -69,3 +71,25 @@
       (fn []
         (let [started (component/start (config/new-config))]
           (is (true? (-> started :config :in-memory?))))))))
+
+
+(defn- started-config
+  [env]
+  (with-redefs [cfg/reload-env (constantly env)]
+    (:config (component/start (config/new-config)))))
+
+
+(deftest bootstrap-token
+  (testing "comes from the environment"
+    (is (= "from-env" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"})))))
+  (testing "CONFIG_EDN has the last word"
+    (is (= "from-edn" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"
+                                                         :config-edn {:bootstrap-token "from-edn"}})))))
+  (testing "empty means not set, not an empty token that anyone could send"
+    (is (nil? (:bootstrap-token (started-config {:athens-bootstrap-token ""}))))))
+
+
+(deftest configuration-is-never-logged
+  (log.test/with-log
+    (started-config {:assets-s3-secret-access-key "hush"})
+    (is (not-any? #(str/includes? (str (:message %)) "hush") (log.test/the-log)))))

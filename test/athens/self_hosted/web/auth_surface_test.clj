@@ -15,6 +15,7 @@
     [athens.self-hosted.auth-surface       :as auth-surface]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web     :as web]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.string                        :as str]
     [clojure.test                          :as t :refer [deftest is testing]]
@@ -22,7 +23,8 @@
     [iapetos.collector.ring                :as iapetos.ring]
     [iapetos.core                          :as prometheus])
   (:import
-    (java.io ByteArrayInputStream)))
+    (java.io
+      ByteArrayInputStream)))
 
 
 (defn- test-registry
@@ -53,7 +55,7 @@
   (let [conn   (common-db/create-conn)
         config {:config {:in-memory? true}}]
     (web/make-handler
-      {:conn conn} nil config {:registry (test-registry)} {}
+      {:conn conn} (op-log-helpers/new-op-log) config {:registry (test-registry)} {}
       *secure-store* (mailer/map->SmtpInvitationMailer
                        {:smtp-config {:enabled? false}}))))
 

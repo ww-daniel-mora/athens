@@ -4,7 +4,7 @@
     <!-- encoders are assigned the type
          ch.qos.logback.classic.encoder.PatternLayoutEncoder by default -->
     <encoder>
-      <pattern>%d{HH:mm:ss.SSS} %-5level [%thread{20}] %logger{36} event-id=%X{event-id:-} - %msg%n</pattern>
+      <pattern>%d{HH:mm:ss.SSS} %-5level [%thread{20}] %logger{36} event-id=%X{event-id:-} trace_id=%X{trace_id:-} - %msg%n</pattern>
     </encoder>
   </appender>
 

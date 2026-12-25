@@ -3,7 +3,8 @@
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.oidc                  :as web.oidc]
-    [clojure.test                                  :refer [deftest is testing]]))
+    [clojure.test                                  :refer [deftest is testing]]
+    [ring.middleware.oauth2                        :as oauth2]))
 
 
 (deftest oidc-invite-requires-verified-email-and-binds-issuer-subject
@@ -18,15 +19,34 @@
                     :name "OIDC User"
                     :sub "subject-123"}]
         (is (thrown? clojure.lang.ExceptionInfo
-                     (#'web.oidc/complete-or-login!
-                       store issuer (:raw-token invite)
-                       (assoc claim :email_verified false))))
+              (#'web.oidc/complete-or-login!
+               store issuer (:raw-token invite)
+               (assoc claim :email_verified false))))
         (let [user (#'web.oidc/complete-or-login!
-                     store issuer (:raw-token invite) claim)]
+                    store issuer (:raw-token invite) claim)]
           (is (= :oidc (:user/auth-method user)))
           (is (= (:user/uid user)
                  (:user/uid (#'web.oidc/complete-or-login!
-                              store issuer nil claim)))))
+                             store issuer nil claim)))))
         (testing "email alone cannot select or take over an identity"
           (is (nil? (#'web.oidc/complete-or-login!
-                      store issuer nil (assoc claim :sub "attacker")))))))))
+                     store issuer nil (assoc claim :sub "attacker")))))))))
+
+
+(deftest callback-without-state-is-refused
+  (let [exchanged (atom 0)
+        handler   (web.oidc/wrap-oidc (constantly {:status 404})
+                                      {:profile {:authorize-uri    "https://idp.example.com/authorize"
+                                                 :access-token-uri "https://idp.example.com/token"
+                                                 :client-id        "id"
+                                                 :client-secret    "secret"
+                                                 :scopes           [:openid]
+                                                 :launch-uri       "/oidc/login"
+                                                 :redirect-uri     "/oidc/callback"
+                                                 :landing-uri      "/oidc/complete"}})
+        callback  #(handler {:request-method :get :uri "/oidc/callback" :session {} :scheme :https
+                             :headers {"host" "athens.example.com"} :query-params %})]
+    (with-redefs [oauth2/get-access-token (fn [& _] (swap! exchanged inc) {:token "t"})]
+      (doseq [params [{"code" "attacker"} {"code" "attacker" "state" ""} {"code" "attacker" "state" "guess"}]]
+        (is (= 400 (:status (callback params))) (pr-str params)))
+      (is (zero? @exchanged)))))

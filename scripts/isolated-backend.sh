@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start/stop/check a disposable, in-memory Athens backend for isolated
-# verification - never touches the live athens-data/ volume, Fluree, or the
+# verification - never touches the live athens-data/ volume or the
 # production :3010 instance. Use this instead of hand-tracking pids via
 # `ps aux`/`lsof` each time.
 #

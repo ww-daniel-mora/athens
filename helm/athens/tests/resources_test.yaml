@@ -1,0 +1,27 @@
+suite: other resources
+tests:
+  - it: keeps the volume claim on uninstall
+    template: templates/persistentvolumeclaim.yaml
+    asserts:
+      - equal: {path: 'metadata.annotations["helm.sh/resource-policy"]', value: keep}
+  - it: creates no claim when one is given
+    template: templates/persistentvolumeclaim.yaml
+    set: {persistence.existingClaim: mine}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: scrapes the metrics port only when asked to
+    template: templates/servicemonitor.yaml
+    set: {metrics.enabled: true}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: scrapes with the token from the secret
+    template: templates/servicemonitor.yaml
+    set: {metrics.enabled: true, metrics.serviceMonitor.enabled: true, metrics.existingSecret: tok}
+    asserts:
+      - equal: {path: 'spec.endpoints[0].port', value: metrics}
+      - equal: {path: 'spec.endpoints[0].authorization.credentials.name', value: tok}
+  - it: rejects a misspelled value
+    template: templates/service.yaml
+    set: {service.prot: 1}
+    asserts:
+      - failedTemplate: {errorPattern: prot}

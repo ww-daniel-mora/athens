@@ -16,8 +16,8 @@ cd "$REPO_ROOT"
 # warning baseline is not part of the source-clean gate.
 LINT_PATHS="${*:-src}"
 
-echo "== running backend test suite (excluding :fluree-tagged tests) =="
-if ! clojure -X:test :excludes '[:fluree]'; then
+echo "== running backend test suite =="
+if ! clojure -X:test; then
   echo "FAIL: backend test suite" >&2
   exit 1
 fi

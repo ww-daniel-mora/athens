@@ -1,68 +1,111 @@
 (ns athens.self-hosted.components.datascript-test
   (:require
-    [athens.common-db :as common-db]
-    [athens.common-events.resolver.atomic :as atomic]
-    [athens.self-hosted.components.datascript :as datascript]
-    [athens.self-hosted.event-log :as event-log]
-    [athens.self-hosted.web.persistence :as persistence]
-    [clojure.test :refer [deftest is testing]]
-    [com.stuartsierra.component :as component]))
+    [athens.common-db                              :as common-db]
+    [athens.common-events                          :as common-events]
+    [athens.common-events.graph.atomic             :as atomic-graph-ops]
+    [athens.common-events.resolver.atomic          :as atomic]
+    [athens.self-hosted.components.datascript      :as datascript]
+    [athens.self-hosted.components.op-log          :as op-log-component]
+    [athens.self-hosted.op-log                     :as op-log]
+    [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
+    [athens.self-hosted.web.persistence            :as persistence]
+    [clojure.test                                  :refer [deftest is testing]]
+    [com.stuartsierra.component                    :as component]
+    [datascript.core                               :as d])
+  (:import
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)))
 
 
-(deftest stale-persisted-view-is-rebuilt-from-the-authoritative-log
-  (let [persist-path       "/unused/test/persist"
-        persisted-id      (random-uuid)
-        durable-id        (random-uuid)
-        persisted-db      @(common-db/create-conn)
-        durable-event     {:event/id durable-id}
-        event-requests    (atom [])
-        cleared-paths     (atom [])
-        reset-dbs         (atom [])
-        resolved-events   (atom [])
-        saved-checkpoints (atom [])
-        graph-health      (atom 0)]
-    (with-redefs [persistence/load            (fn [_] [persisted-db persisted-id])
-                  persistence/clear!          (fn [path] (swap! cleared-paths conj path))
-                  persistence/save!           (fn [_ _ id] (swap! saved-checkpoints conj id))
-                  persistence/throttled-save! (constantly nil)
-                  event-log/events            (fn [_ & {:keys [since-event-id]}]
-                                                (swap! event-requests conj since-event-id)
-                                                (if since-event-id
-                                                  (throw (ex-info "Cannot find starting id"
-                                                                  {:event-log/error event-log/missing-starting-id-error
-                                                                   :since-event-id  since-event-id}))
-                                                  [[durable-id durable-event]]))
-                  common-db/reset-conn!        (fn [_ db] (swap! reset-dbs conj db))
-                  atomic/resolve-transact!     (fn [_ event] (swap! resolved-events conj event))
-                  common-db/health-check       (fn [_] (swap! graph-health inc))]
-      (component/start
-        (datascript/map->Datascript
-          {:config {:config {:in-memory? false
-                             :datascript {:persist-base-path persist-path}}}
-           :fluree ::durable-log}))
-
-      (testing "the missing checkpoint is tested before its cached graph is installed"
-        (is (= [persisted-id nil] @event-requests))
-        (is (empty? @reset-dbs)))
-      (testing "the invalid view is removed and only durable events are replayed"
-        (is (= [persist-path] @cleared-paths))
-        (is (= [durable-event] @resolved-events))
-        (is (= 1 @graph-health)))
-      (testing "even a log below the normal checkpoint cadence stores the rebuilt view"
-        (is (= [durable-id] @saved-checkpoints))))))
+(defn- new-page
+  [title]
+  (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op title)))
 
 
-(deftest unexpected-resume-errors-remain-fatal
-  (let [persisted-id (random-uuid)]
-    (with-redefs [persistence/load (fn [_] [@(common-db/create-conn) persisted-id])
-                  event-log/events (fn [& _]
-                                     (throw (ex-info "transport failed"
-                                                     {:event-log/error ::transport-failed})))]
-      (is (thrown-with-msg?
-            clojure.lang.ExceptionInfo
-            #"transport failed"
-            (component/start
-              (datascript/map->Datascript
-                {:config {:config {:in-memory? false
-                                   :datascript {:persist-base-path "/unused/test/persist"}}}
-                 :fluree ::durable-log})))))))
+(defn- log-of
+  [& events]
+  (let [op-log (op-log-helpers/new-op-log)]
+    (op-log/append-all! (:connection op-log) (map (juxt :event/id identity) events))
+    op-log))
+
+
+(defn- snapshot-path
+  []
+  (str (Files/createTempDirectory "athens-snapshot" (make-array FileAttribute 0)) "/persist/"))
+
+
+(defn- db-with-pages
+  [& titles]
+  (let [conn (common-db/create-conn)]
+    (run! #(atomic/resolve-transact! conn (new-page %)) titles)
+    @conn))
+
+
+(defn- start
+  "Starts the component and returns its db."
+  [op-log path]
+  (-> (datascript/map->Datascript {:config {:config {:datascript {:persist-base-path path}}}
+                                   :op-log op-log})
+      component/start :conn deref))
+
+
+(defn- titles
+  [db]
+  (set (d/q '[:find [?t ...] :where [_ :node/title ?t]] db)))
+
+
+(deftest graph-is-rebuilt-from-the-log
+  (is (= #{"A" "B"} (titles (start (log-of (new-page "A") (new-page "B")) nil)))))
+
+
+(deftest snapshot-is-continued-from-its-own-event
+  (let [[a b]  [(new-page "A") (new-page "B")]
+        path   (snapshot-path)]
+    ;; Only the snapshot has this page, which shows that it was used.
+    (persistence/save! path (db-with-pages "A" "Only in the snapshot") (:event/id a))
+    (is (= #{"A" "Only in the snapshot" "B"} (titles (start (log-of a b) path))))))
+
+
+(deftest snapshot-of-another-log-is-discarded
+  (let [path (snapshot-path)]
+    (persistence/save! path (db-with-pages "Of another graph") (random-uuid))
+    (is (= #{"A"} (titles (start (log-of (new-page "A")) path))))
+    (is (nil? (persistence/load path)))))
+
+
+(deftest snapshot-with-identity-data-is-never-loaded
+  (let [a    (new-page "A")
+        path (snapshot-path)]
+    (persistence/save! path
+                       (d/db-with (db-with-pages "A") [{:user/uid "u1" :user/password-hash "argon2-hash"}])
+                       (:event/id a))
+    (let [db (start (log-of a) path)]
+      (is (= #{"A"} (titles db)))
+      (is (empty? (filter (comp #{"user"} namespace :a) (d/datoms db :eavt)))))
+    (is (nil? (persistence/load path)))))
+
+
+(deftest event-that-cannot-be-applied-does-not-stop-the-start
+  (let [bad (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "missing" "text"))]
+    (is (= #{"A" "B"} (titles (start (log-of (new-page "A") bad (new-page "B")) nil))))))
+
+
+(deftest long-replay-is-saved-as-a-snapshot
+  (let [path   (snapshot-path)
+        events (mapv #(new-page (str "Page " %)) (range (inc persistence/frequency)))]
+    (start (apply log-of events) path)
+    (is (= (:event/id (peek events)) (second (persistence/load path))))))
+
+
+(deftest new-graph-starts-with-the-welcome-page
+  (testing "in memory and in a file alike, and only once"
+    (doseq [config [{:in-memory? true}
+                    {:op-log {:path (str (snapshot-path) "op-log.sqlite")}}]]
+      (let [start-log #(component/start (assoc (op-log-component/new-op-log) :config {:config config}))
+            op-log    (start-log)
+            events    (op-log-helpers/events op-log)]
+        (is (contains? (titles (start op-log nil)) "Welcome"))
+        (component/stop op-log)
+        (is (= events (op-log-helpers/events (start-log))))))))

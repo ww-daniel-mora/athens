@@ -2,7 +2,7 @@
 
 Athens keeps identity state and collaborative graph state in separate stores.
 SQLite SecureStore is authoritative for accounts, roles, status, password and
-OIDC credentials, invitations, and personal access tokens. Fluree/DataScript
+OIDC credentials, invitations, and personal access tokens. The op log and DataScript
 contains collaborative content only; content attribution is an immutable
 scalar user UID such as `:event/user "7ce..."` or
 `:asset/uploader "7ce..."`. There are no user entities in the graph.
@@ -58,13 +58,18 @@ short display prefix. Token list/revoke SQL includes the owning user UID in its
 predicate. Revoking an account revokes all of its active tokens in the same
 transaction.
 
-Sessions are currently in-memory and disappear on restart. They do not contain
-credentials and cannot override live role or status.
+Sessions live in the SecureStore and end 30 days after login, or at logout.
+They survive a restart. The cookie holds a random token and the database only
+its hash. Signing in always starts a new session, and a visitor who is not
+signed in has none. A session holds no credentials and cannot override live
+role or status.
+
+Login attempts are limited per email: ten, then one every 30 seconds.
 
 ## Graph authorization
 
 Only graph-content operations are accepted by the graph event vocabulary.
-Account, invitation, and API-token operations cannot enter Fluree. The server
+Account, invitation, and API-token operations cannot enter the op log. The server
 stamps the authenticated scalar UID onto accepted events. Comment edits and
 reaction mutations compare scalar attribution to the live authenticated UID.
 

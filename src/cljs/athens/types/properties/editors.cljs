@@ -149,6 +149,7 @@
                :size         "sm"
                :width        (if (= kind "number") "8ch" "24ch")
                :inputMode    (when (= kind "number") "decimal")
+               :enterKeyHint "done"
                :defaultValue raw
                :placeholder  placeholder
                :onBlur       (fn [e]

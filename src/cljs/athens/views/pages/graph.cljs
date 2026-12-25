@@ -228,6 +228,8 @@
           [:> (.-Root Field)
            [:> (.-Label Field) "Highlighted link levels"]
            [:> Input {:type "number"
+                      :enterKeyHint "done"
+                      :inputMode "numeric"
                       :value (or (:hlt-link-levels graph-conf) 1)
                       :min 1
                       :max 5
@@ -247,6 +249,8 @@
         [:> (.-Root Field)
          [:> (.-Label Field) "Link distance"]
          [:> Input {:type "number"
+                    :enterKeyHint "done"
+                    :inputMode "numeric"
                     :value (:link-distance graph-conf)
                     :min 5
                     :max 95
@@ -257,6 +261,9 @@
         [:> (.-Root Field)
          [:> (.-Label Field) "Attraction force"]
          [:> Input {:type "number"
+                    :enterKeyHint "done"
+                    ;; No :inputMode: it only takes negative values, and a
+                    ;; numeric keypad may have no minus key.
                     :value (:charge-strength graph-conf)
                     :min -30
                     :max 0
@@ -269,6 +276,8 @@
           [:> (.-Root Field)
            [:> (.-Label Field) "Local depth"]
            [:> Input {:type "number"
+                      :enterKeyHint "done"
+                      :inputMode "numeric"
                       :value (:local-depth graph-conf)
                       :min 1
                       :max 5
@@ -337,15 +346,16 @@
             ;; successive swaps sent two distinct graphData objects through
             ;; the force-graph React wrapper during mount.
             (reset! dimensions
-                    {:width  (.-clientWidth measured)
-                     ;; Without .main-content's safe-area padding, or the
-                     ;; canvas would make the page scroll by that much.
-                     :height (if local-node-eid
-                               (.-clientHeight measured)
-                               (let [style (js/getComputedStyle measured)]
-                                 (- (.-clientHeight measured)
-                                    (js/parseFloat (.-paddingTop style))
-                                    (js/parseFloat (.-paddingBottom style)))))})
+                    (if local-node-eid
+                      {:width  (.-clientWidth measured)
+                       :height (.-clientHeight measured)}
+                      ;; Without .main-content's padding (safe areas, comments
+                      ;; rail), or the canvas would make the page scroll by
+                      ;; that much.
+                      (let [style (js/getComputedStyle measured)
+                            px    #(js/parseFloat (aget style %))]
+                        {:width  (- (.-clientWidth measured) (px "paddingLeft") (px "paddingRight"))
+                         :height (- (.-clientHeight measured) (px "paddingTop") (px "paddingBottom"))})))
             ;; set init forces for graph
             (when graph-ref
               (.. (.. graph-ref (d3Force "charge"))

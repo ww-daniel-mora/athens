@@ -5,9 +5,13 @@
     [com.stuartsierra.component                 :as component]
     [next.jdbc                                  :as jdbc])
   (:import
-    (java.nio.file Files Path)
-    (java.nio.file.attribute FileAttribute)
-    (java.time Instant)))
+    (java.nio.file
+      Files
+      Path)
+    (java.nio.file.attribute
+      FileAttribute)
+    (java.time
+      Instant)))
 
 
 (defn test-config

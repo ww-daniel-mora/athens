@@ -38,13 +38,13 @@
 
 
 (defn inline-search-el
-  [block {:as state-hooks} last-event]
+  [block _state-hooks last-event]
   (let [block-uid             (:block/uid block)
         inline-search-type    (rf/subscribe [::inline-search.subs/type block-uid])
         inline-search-index   (rf/subscribe [::inline-search.subs/index block-uid])
         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
         inline-search-query   (rf/subscribe [::inline-search.subs/query block-uid])]
-    (fn [block {:as _state-hooks} _last-event _state]
+    (fn [block state-hooks _last-event _state]
       (let [is-open (some #(= % @inline-search-type) [:page :block :hashtag :template :property])]
         [:> Autocomplete {:event   @last-event
                           :isOpen  is-open

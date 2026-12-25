@@ -28,6 +28,7 @@
    :unauthorized         "Unauthorized"
    :forbidden            "Forbidden"
    :conflict             "Conflict"
+   :too-many-requests    "Too Many Requests"
    :unavailable          "Service Unavailable"
    :internal-error       "Internal Error"})
 

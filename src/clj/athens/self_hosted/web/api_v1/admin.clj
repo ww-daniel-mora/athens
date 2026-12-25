@@ -22,7 +22,8 @@
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.assets                   :as web.assets])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- expected-error-response
@@ -72,8 +73,8 @@
       (secure-store/mark-email-invite-sent! store (:invite/uid invite) attempts)
       {:status 201
        :body   {:invite (assoc invite
-                                :invite/email-delivery-status :sent
-                                :invite/email-delivery-attempts attempts)}})
+                               :invite/email-delivery-status :sent
+                               :invite/email-delivery-attempts attempts)}})
     (catch ExceptionInfo ex
       (if (= :delivery-failed (:invitation-mailer/error (ex-data ex)))
         (let [{:keys [attempts error-code]} (ex-data ex)]
@@ -131,7 +132,7 @@
 
 
 (defn- instance-status-handler
-  [store invitation-mailer datascript fluree config]
+  [store invitation-mailer datascript op-log config]
   (fn [{:keys [actor]}]
     (try
       (secure-store/assert-admin! store (:user/uid actor))
@@ -143,13 +144,13 @@
                 :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
                                         web.assets/default-max-upload-bytes)
                 :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
-                :health             (health/check datascript fluree config store)}}
+                :health             (health/check datascript op-log store)}}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
 
 (defn routes
-  [store invitation-mailer datascript fluree config]
+  [store invitation-mailer datascript op-log config]
   ["/admin"
    ["/users"
     {:get {:summary   "Every account and pending/past invitation - admin only."
@@ -187,4 +188,4 @@
     {:get {:summary   "Admin-only instance facts: OIDC/SMTP configuration, assets backend, metrics enablement, DB/ledger health."
            :responses {200 {:body v1-schema/instance-status-response}
                        403 {:body v1-schema/problem-response}}
-           :handler   (instance-status-handler store invitation-mailer datascript fluree config)}}]])
+           :handler   (instance-status-handler store invitation-mailer datascript op-log config)}}]])

@@ -46,6 +46,12 @@
   like Telemere's own trace!."
   [id & body]
   (if (:ns &env)
-    `(taoensso.telemere/trace! {:id ~id, :data {:event-id (athens.event-correlation/current)}}
+    `(taoensso.telemere/trace! {:id       ~id
+                                 :data     {:event-id (athens.event-correlation/current)}
+                                 ;; By default a span also prints its code and
+                                 ;; its result, which here is graph content.
+                                 :run-form nil
+                                 :run-val  nil
+                                 :msg      nil}
        (do ~@body))
     `(do ~@body)))

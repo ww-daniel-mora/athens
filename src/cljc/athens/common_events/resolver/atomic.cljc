@@ -74,6 +74,16 @@
                                              :reason    :block-missing}))))
 
 
+(defn- assert-page-exists!
+  "Throws unless there is a page `title`. Writing to one that is not there would
+  create a page without a uid, which nothing can hold on to."
+  [db title op-type]
+  (when-not (common-db/e-by-av db :node/title title)
+    (throw (ex-info "Page does not exist." {:page/title title
+                                            :op/type    op-type
+                                            :reason     :page-missing}))))
+
+
 ;; This is Atomic Graph Op, there is also composite version of it
 (defmethod resolve-atomic-op-to-tx :block/save
   [db {:op/keys [args]} event-ref]
@@ -108,10 +118,15 @@
   (let [{:block/keys [uid position]} args
         _valid-block-uid             (when (common-db/get-page-title db uid)
                                        (throw (ex-info "Block to be moved is a page, cannot move pages." args)))
+        _next-to-itself              (when (= uid (:block/uid position))
+                                       (throw (ex-info "Cannot move a block under or next to itself." args)))
         [_ new-parent-uid]           (common-db/position->uid+parent db position)
         {old-parent-uid :block/uid}  (common-db/get-parent db [:block/uid uid])
-        _move-parent-to-child        (when ((set (common-db/get-parent-eids db [:block/uid new-parent-uid]))
-                                            [:block/uid uid])
+        ;; The new parent itself counts too: next to a direct child, it is the
+        ;; block being moved.
+        _move-parent-to-child        (when (or (= new-parent-uid uid)
+                                               ((set (common-db/get-parent-eids db [:block/uid new-parent-uid]))
+                                                [:block/uid uid]))
                                        (throw (ex-info "Cannot move parent under own children." args)))
         same-parent?                 (= new-parent-uid old-parent-uid)
         old-position-type            (-> (common-db/get-position db uid)
@@ -184,12 +199,28 @@
     txs))
 
 
+(defn- page-uid-for
+  "Uid of the page `title` that the event at `event-ref` creates.
+
+   Every client, the server and every replay of the event log resolve the
+   same event for themselves, so the uid may only depend on the event. One
+   event can create several pages, hence the title."
+  [event-ref title]
+  (let [event-uid (str (if (map? event-ref)
+                         (:event/uid event-ref)
+                         (second event-ref)))]
+    ;; `hash` of a string is the same in Clojure and ClojureScript.
+    (str (subs event-uid (max 0 (- (count event-uid) 9)))
+         "-"
+         (bit-and (hash title) 0x7fffffff))))
+
+
 (defmethod resolve-atomic-op-to-tx :page/new
   [db {:op/keys [args]} event-ref]
   (let [{:page/keys [title]} args
         page-exists?         (common-db/e-by-av db :node/title title)
         page-uid             (or (-> title dates/title-to-date dates/date-to-day :uid)
-                                 (utils/gen-block-uid))
+                                 (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid
                               :block/children []
@@ -221,83 +252,106 @@
       (throw (ex-info "Page you've tried to rename doesn't exist." args)))))
 
 
+(defn- in-order
+  "The tx-data of several steps, each a function of the db that the steps before
+  it leave behind."
+  [db & steps]
+  (:tx (reduce (fn [{:keys [db tx]} step]
+                 (let [step-tx (vec (step db))]
+                   {:db (d/db-with db step-tx)
+                    :tx (into tx step-tx)}))
+               {:db db :tx []}
+               steps)))
+
+
+(defn- property-uids-named
+  "Uids of the properties, on any block or page, that are named `title`."
+  [db title]
+  (sort (d/q '[:find [?uid ...]
+               :in $ ?title
+               :where
+               [?key :node/title ?title]
+               [?property :block/key ?key]
+               [?property :block/uid ?uid]]
+             db title)))
+
+
+(defn- remove-block-step
+  "Step for in-order that removes the block, unless an earlier step removed it
+  along with one it was in."
+  [uid event-ref]
+  (fn [db]
+    (when (common-db/e-by-av db :block/uid uid)
+      (common-db/retract-uid-recursively-tx db event-ref uid))))
+
+
 (defmethod resolve-atomic-op-to-tx :page/merge
   [db {:op/keys [args]} event-ref]
-  (let [from-name       (-> args :page/title)
-        to-name         (-> args :target :page/title)
-        linked-refs     (common-db/get-linked-refs-by-page-title db from-name)
-        new-linked-refs (common-db/map-new-refs linked-refs from-name to-name)
-        from-children   (common-db/get-children-uids db [:node/title from-name])
-        to-children     (common-db/get-children-uids db [:node/title to-name])
-        to-children'    (reduce #(order/insert %1 %2 :last nil) to-children from-children)
-        reorder-map-fn  (fn [n x]
-                          {:block/uid       x
-                           :block/order     n
-                           :block/_children [:node/title to-name]})
-        reorder         (order/reorder to-children to-children' reorder-map-fn)
-        ;; Move paged properties, or delete if key is already there.
-        from-properties (->> [:node/title from-name] (common-db/get-page db) :block/properties)
-        to-property-ks  (->> [:node/title to-name] (common-db/get-page db) :block/properties keys set)
-        properties      (->> from-properties
-                             (mapcat (fn [[k {:block/keys [uid]}]]
-                                       (if (to-property-ks k)
-                                         (common-db/retract-uid-recursively-tx db event-ref uid)
-                                         (position/add-property db uid {:page/title to-name
-                                                                        :relation   {:page/title k}} event-ref)))))
-        ;; Delete linked props that would end up duplicated on parent.
-        linked-props    (->> [:node/title from-name]
-                             (common-db/get-page db)
-                             :block/_key
-                             (map :db/id)
-                             (map (partial common-db/get-parent db))
-                             (mapcat (fn [{:block/keys [properties]}]
-                                       (if (get properties to-name)
-                                         (->> (get properties from-name)
-                                              :block/uid
-                                              (common-db/retract-uid-recursively-tx db event-ref))
-                                         []))))
-        delete-page     [:db/retractEntity [:node/title from-name]]
-        new-datoms      (concat []
-                                new-linked-refs
-                                reorder
-                                properties
-                                linked-props
-                                [delete-page])]
-
-    (log/debug ":page/merge args:" (pr-str args) ", resolved-tx:" (pr-str new-datoms))
-    new-datoms))
+  (let [from-name     (-> args :page/title)
+        to-name       (-> args :target :page/title)
+        ;; Whatever has a property of both names keeps the one it has under the
+        ;; new name.
+        name-property (fn [uid]
+                        (fn [db]
+                          (when-let [owner (common-db/get-parent db [:block/uid uid])]
+                            (if (get-in owner [:block/properties to-name])
+                              ((remove-block-step uid event-ref) db)
+                              [[:db/add [:block/uid uid] :block/key [:node/title to-name]]]))))
+        move-children (fn [db]
+                        (let [children  (common-db/get-children-uids db [:node/title to-name])
+                              children' (reduce #(order/insert %1 %2 :last nil)
+                                                children
+                                                (common-db/get-children-uids db [:node/title from-name]))]
+                          (order/reorder children children'
+                                         (fn [n uid]
+                                           {:block/uid       uid
+                                            :block/order     n
+                                            :block/_children [:node/title to-name]}))))
+        move-property (fn [[title {:block/keys [uid]}]]
+                        (fn [db]
+                          (if (get-in (common-db/get-page db [:node/title to-name]) [:block/properties title])
+                            ((remove-block-step uid event-ref) db)
+                            (position/add-property db uid {:page/title to-name
+                                                           :relation   {:page/title title}} event-ref))))]
+    (log/debug ":page/merge args:" (pr-str args))
+    (when (= from-name to-name)
+      (throw (ex-info "Cannot merge a page into itself." args)))
+    (assert-page-exists! db from-name :page/merge)
+    (assert-page-exists! db to-name :page/merge)
+    (in-order db
+              (fn [db]
+                (common-db/map-new-refs (common-db/get-linked-refs-by-page-title db from-name) from-name to-name))
+              (fn [db]
+                (apply in-order db (map name-property (property-uids-named db from-name))))
+              move-children
+              (fn [db]
+                (->> (common-db/get-page db [:node/title from-name])
+                     :block/properties
+                     (sort-by key)
+                     (map move-property)
+                     (apply in-order db)))
+              (constantly [[:db/retractEntity [:node/title from-name]]]))))
 
 
 (defmethod resolve-atomic-op-to-tx :page/remove
   [db {:op/keys [args]} event-ref]
   (log/debug "atomic-resolver: :page/remove: " (pr-str args))
   (let [{:page/keys [title]} args
-        page-uid             (common-db/get-page-uid db title)
-        retract-blocks       (when page-uid
-                               (common-db/retract-uid-recursively-tx db event-ref page-uid))
-        delete-linked-refs   (when page-uid
-                               (->> page-uid
-                                    (vector :block/uid)
-                                    (common-db/get-block db)
-                                    vector
-                                    (common-db/replace-linked-refs-tx db)))
-        delete-linked-props  (when page-uid
-                               (->> [:node/title title]
-                                    (common-db/get-page db)
-                                    :block/_key
-                                    (map :db/id)
-                                    (map (partial common-db/get-block-uid db))
-                                    (mapcat (partial common-db/retract-uid-recursively-tx db event-ref))))
-        tx-data              (if page-uid
-                               (concat retract-blocks
-                                       delete-linked-refs
-                                       delete-linked-props)
-                               [])]
-    tx-data))
+        page-uid             (common-db/get-page-uid db title)]
+    (if page-uid
+      ;; The page goes last. Text that mentions it is also rewritten in its own
+      ;; blocks, and writing to a block that is already gone brings it back.
+      (apply in-order db
+             (fn [db]
+               (common-db/replace-linked-refs-tx db [(common-db/get-block db [:block/uid page-uid])]))
+             (map #(remove-block-step % event-ref)
+                  (concat (property-uids-named db title) [page-uid])))
+      [])))
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/new
   [db {:op/keys [args]} _event-ref]
+  (assert-page-exists! db (:page/title args) :shortcut/new)
   (let [{:page/keys [title]} args
         titles               (common-db/get-sidebar-titles db)
         titles'              (order/insert titles title :last nil)
@@ -377,39 +431,55 @@
     [tx ref]))
 
 
+(defn apply-event
+  "The db that `event` makes of `db`, as {:db :tx-data}. Throws, having changed
+  nothing, when any part of the event does not resolve.
+
+  The browser, the server and a replay of the log all apply events through
+  this. They only agree if the result depends on nothing but the arguments.
+
+  With `middleware?` false, links and orders are left as the ops wrote them."
+  ([db event]
+   (apply-event db event true))
+  ([db event middleware?]
+   (let [[event-tx event-ref] (resolve-event-tx event)
+         transact             (fn [acc tx]
+                                (let [{:keys [db-after tx-data]}
+                                      (d/with (:db acc)
+                                              (if middleware?
+                                                (common-db/tx-with-middleware (:db acc) tx)
+                                                tx))]
+                                  {:db      db-after
+                                   :tx-data (into (:tx-data acc) tx-data)}))]
+     ;; Each atomic op resolves against the result of the one before it. A
+     ;; composite (e.g. Board's :graph/update-in) holds several; a span for each
+     ;; shows which one took the time.
+     (reduce (fn [acc atomic]
+               (tracing/span (keyword "athens.resolve" (name (or (:op/type atomic) :unknown)))
+                 (transact acc (resolve-to-tx (:db acc) atomic event-ref))))
+             (transact {:db db :tx-data []} event-tx)
+             (if (graph-ops/atomic-composite? event)
+               (graph-ops/extract-atomics event)
+               [event])))))
+
+
+(defn- written-datoms
+  "tx-data without the tuples, which DataScript derives from other attributes and
+  refuses to have written or retracted."
+  [db tx-data]
+  (let [tuple? (fn [a] (get-in db [:schema a :db/tupleAttrs]))]
+    (into [] (remove (comp tuple? :a)) tx-data)))
+
+
 (defn resolve-transact!
-  "Iteratively resolve and transact event optionally with middleware (defaults to true).
-  Returns :tx-data from datascript/transact!."
+  "Applies `event` to conn in one transaction, or throws and leaves conn as it
+  was. Returns the datoms written, which can be reversed to undo the event."
   ([conn event]
    (resolve-transact! conn event true))
   ([conn {:event/keys [id] :as event} middleware?]
-   (log/debug "resolve-transact! event-id:" (pr-str id))
-   (let [transact! (if middleware?
-                     common-db/transact-with-middleware!
-                     d/transact!)
-         ;; Using an atom as an accumulator here isn't very kosher, but it is
-         ;; the right way of observing the doseq semantics while using transact!
-         tx-data (atom [])
-         transact-and-store! (fn [txs]
-                               (->> (transact! conn txs)
-                                    :tx-data
-                                    (swap! tx-data concat)))
-         [event-tx event-ref] (resolve-event-tx event)]
-     (utils/log-time
-       (str "resolve-transact! event-id: " (pr-str id) " took")
-       (do
-         ;; Transact the event entity first.
-         (transact-and-store! event-tx)
-         ;; Transact each atomic op, storing the tx-report. A composite
-         ;; event (e.g. Board's :graph/update-in) decomposes into several
-         ;; of these in one doseq - spanning each individually surfaces a
-         ;; per-op timing/ordering breakdown, not just one number for the
-         ;; whole composite.
-         (doseq [atomic (if (graph-ops/atomic-composite? event)
-                          (graph-ops/extract-atomics event)
-                          [event])
-                 :let   [atomic-txs (resolve-to-tx @conn atomic event-ref)]]
-           (tracing/span (keyword "athens.resolve" (name (or (:op/type atomic) :unknown)))
-             (transact-and-store! atomic-txs)))
-         ;; Return the concatenated tx-reports.
-         @tx-data)))))
+   (utils/log-time
+     (str "resolve-transact! event-id: " (pr-str id) " took")
+     (let [{:keys [tx-data]} (apply-event @conn event middleware?)
+           datoms            (written-datoms @conn tx-data)]
+       (d/transact! conn datoms)
+       datoms))))

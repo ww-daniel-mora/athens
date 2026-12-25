@@ -1,0 +1,4 @@
+{:paths    ["src"]
+ :deps     {org.clojure/clojure {:mvn/version "1.12.5"}
+            com.fluree/db       {:mvn/version "2.0.3"}}
+ :aliases  {:export {:main-opts ["-m" "fluree-v2-export.core"]}}}

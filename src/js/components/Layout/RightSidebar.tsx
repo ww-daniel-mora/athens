@@ -2,7 +2,7 @@ import * as React from "react";
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "./useLayoutState";
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
-import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon } from '@/Icons/Icons';
+import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
 import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useInView } from 'react-intersection-observer';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
@@ -66,24 +66,6 @@ export const RightSidebar = (props: RightSidebarProps) => {
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
-        <>
-          {isNarrowViewport && (
-            <Box
-              as={motion.div}
-              key="right sidebar backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              position="fixed"
-              inset={0}
-              bg="blackAlpha.500"
-              // Above MainContent (also zIndex 1, and later in the DOM), or taps
-              // on the dimmed page reach the page instead of closing the drawer.
-              // The drawer itself is zIndex 2 too and follows, so it stays on top.
-              zIndex={2}
-              onClick={() => setMobileRightDrawerOpen(false)}
-            />
-          )}
           <Box
           as={motion.div}
           {...layoutAnimation}
@@ -108,8 +90,13 @@ export const RightSidebar = (props: RightSidebarProps) => {
             onResizeSidebar={onResize}
           />
           <Box
+            className="right-sidebar-content"
             pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
-            width={unsavedRightSidebarWidth + "vw"}
+            // The saved width is a share of a desktop window. On a phone that is
+            // too narrow to read, so the drawer covers the page.
+            width={isNarrowViewport
+              ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
+              : unsavedRightSidebarWidth + "vw"}
             overflowX="hidden"
             overflowY="auto"
             height="100%"
@@ -123,16 +110,24 @@ export const RightSidebar = (props: RightSidebarProps) => {
               height="20px"
               top={0}
             />
+            {isNarrowViewport && (
+              <Flex justifyContent="flex-end" px={4}>
+                <IconButton
+                  aria-label="Close right sidebar"
+                  variant="ghost"
+                  onClick={() => setMobileRightDrawerOpen(false)}
+                ><XmarkIcon /></IconButton>
+              </Flex>
+            )}
             {children}
           </Box>
           </Box>
-        </>
       )}
     </AnimatePresence>
   );
 };
 
-export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, children }) => {
+export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, dragHandleProps, children }) => {
   const className = { "page": "node-page", "block": "block-page", "graph": "graph-page" }[type];
   return (
     <VStack
@@ -196,6 +191,14 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           px={2}
           py={1}
         >
+          {/* The keyboard's way to drag. A pointer drags the header itself,
+              so this shows only while it has focus. */}
+          <IconButton
+            {...dragHandleProps}
+            aria-label={`Reorder ${title}`}
+            srOnly
+            _focusVisible={{ srOnly: false }}
+          ><MenuIcon /></IconButton>
           <SimpleTooltip label="Open">
             <IconButton
               onClick={onNavigate}

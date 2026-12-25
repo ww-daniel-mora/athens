@@ -1,16 +1,5 @@
 {:paths ["src/clj" "src/cljs" "src/cljc" "src/js" "src/gen" "test" "resources"]
 
- ;; fluree/db's client uses Netty, which tries a reflective fast path via
- ;; jdk.internal.misc.Unsafe for direct buffer access - blocked by the JDK
- ;; module system since JDK 9, and since JDK 17 the reflection fallback
- ;; Netty used to use is blocked too, so it just logs both exceptions as
- ;; warnings and falls back to a slower-but-working path (confirmed
- ;; harmless: identical warning appears, and every operation still
- ;; succeeds, under both JDK 17 and JDK 25). This restores the fast path
- ;; and silences the noise, applied globally so it's automatic for every
- ;; `clojure` invocation rather than something each caller has to add.
- :jvm-opts ["--add-opens" "java.base/jdk.internal.misc=ALL-UNNAMED"]
-
  :deps
  {org.clojure/clojure                   #:mvn{:version "1.12.5"}
   org.clojure/clojurescript             #:mvn{:version "1.12.145"}
@@ -40,14 +29,15 @@
   com.stuartsierra/component            #:mvn{:version "1.2.0"}
   ;;   configuration mgmt
   yogthos/config                        #:mvn{:version "1.2.1"}
-  ;;   Fluree
-  com.fluree/db                         #:mvn{:version "2.0.3"}
   ;; web server
   http-kit/http-kit                     #:mvn{:version "2.8.1"}
   compojure/compojure                   #:mvn{:version "1.7.2"}
   ring-basic-authentication/ring-basic-authentication #:mvn{:version "1.2.0"}
   ring/ring-core                        #:mvn{:version "1.15.5"}
   ring/ring-anti-forgery                #:mvn{:version "1.4.0"}
+  ring/ring-headers                     #:mvn{:version "0.4.0"}
+  com.bucket4j/bucket4j_jdk17-core      #:mvn{:version "8.23.0"}
+  com.github.ben-manes.caffeine/caffeine #:mvn{:version "3.3.1"}
   metosin/muuntaja                      #:mvn{:version "0.6.11"}
   ;; password hashing
   buddy/buddy-hashers                   #:mvn{:version "2.0.167"}
@@ -71,6 +61,8 @@
   ;; metrics
   clj-commons/iapetos                   #:mvn{:version "0.1.15"}
   io.prometheus/simpleclient_hotspot    #:mvn{:version "0.16.0"}
+  ;; tracing; does nothing unless the OpenTelemetry Java agent is attached
+  com.github.steffan-westcott/clj-otel-api #:mvn{:version "0.2.11"}
   ;; S3-compatible asset storage (opt-in :assets {:backend :s3} - see
   ;; self_hosted.web.assets/S3AssetStore). :endpoint-override lets this
   ;; talk to any S3-compatible target (Garage, SeaweedFS, real AWS S3),
@@ -156,7 +148,8 @@
    :extra-deps  {io.github.cognitect-labs/test-runner
                  {:git/url "https://github.com/cognitect-labs/test-runner.git"
                   :sha     "5e91ee0989d93115cfb5e15b6f242f5ec7ab762e"
-                  :git/tag "v0.5.1"}}
+                  :git/tag "v0.5.1"}
+                 io.opentelemetry/opentelemetry-sdk-testing #:mvn{:version "1.67.0"}}
    :main-opts   ["-m" "cognitect.test-runner"]
    :exec-fn     cognitect.test-runner.api/test}
 
@@ -181,9 +174,7 @@
   {:extra-paths ["dev/clj"]
    :main-opts   ["-m" "athens.self-hosted.save-load"]}
 
-  ;; Clerk and Fluree publish incompatible implementations of the same
-  ;; `alphabase.*` namespaces. Notebooks only need the shared parser source, so
-  ;; run them on a deliberately minimal classpath which cannot inherit Fluree.
+  ;; Notebooks only need the shared parser source.
   :notebooks-deps
   {:replace-paths ["src/cljc" "dev/notebooks"]
    :replace-deps  {org.clojure/clojure         #:mvn{:version "1.12.5"}

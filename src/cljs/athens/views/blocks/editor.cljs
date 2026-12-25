@@ -324,7 +324,7 @@
         last-key-w-shift?      (r/atom nil)
         last-event             (r/atom nil)]
     (fn block-editor-render
-      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus uncontrolled? aria-label] :as state-hooks}]
+      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus uncontrolled? aria-label enter-key-hint] :as state-hooks}]
       (let [{:block/keys [uid original-uid]} block
             editing? (or @show-edit?
                          @is-editing?
@@ -340,6 +340,11 @@
                       :style          style
                       :auto-focus     auto-focus?
                       :aria-label     (or aria-label "Block content")
+                      ;; Phone keyboards: the hint names what this field's
+                      ;; Enter does, so a field with its own enter-handler
+                      ;; that does not break a line says so.
+                      :enterKeyHint   (or enter-key-hint "enter")
+                      :autoCapitalize "sentences"
                       :id             (str "editable-uid-" uid)
                       ;; Tab does something of this editor's own here, not
                       ;; indent: the editing bar disables those two buttons.

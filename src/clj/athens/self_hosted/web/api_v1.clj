@@ -39,6 +39,7 @@
   through, extended to cover this surface too."
   (:require
     [athens.self-hosted.graph-api           :as graph-api]
+    [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
     [athens.self-hosted.web.api-v1.assets   :as v1-assets]
@@ -127,8 +128,8 @@
 
 
 (defn make-router
-  [datascript fluree config asset-store secure-store invitation-mailer]
-  (let [api (graph-api/new-graph-api datascript fluree config asset-store)]
+  [datascript op-log config asset-store secure-store invitation-mailer]
+  (let [api (graph-api/new-graph-api datascript op-log config asset-store)]
     (ring/router
       [;; Unauthenticated by design - the generated spec/docs describe the
        ;; shape of the API, they don't serve any account's data, and
@@ -144,7 +145,7 @@
         ["/docs/*"
          {:get {:no-doc  true
                 :handler (swagger-ui/create-swagger-ui-handler
-                          {:url "/api/v1/openapi.json"})}}]]
+                           {:url "/api/v1/openapi.json"})}}]]
 
        ;; Unauthenticated by design, same as openapi.json/docs above but for
        ;; a different reason: there's no credential yet to resolve an actor
@@ -155,7 +156,8 @@
        ;; shapes) and still CSRF-gated on the unsafe methods, just not
        ;; behind wrap-actor.
        ["/api/v1"
-        {:middleware [rrc/coerce-exceptions-middleware
+        {:middleware [tracing/wrap-route
+                      rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]
          :coercion   rcm/coercion}
@@ -171,7 +173,8 @@
         ;; the router-level :data (outside every route's own :middleware)
         ;; instead, an unauthenticated POST /api/v1/ops with an empty body
         ;; got 400, not 401.
-        {:middleware [[actor/wrap-actor secure-store]
+        {:middleware [tracing/wrap-route
+                      [actor/wrap-actor secure-store]
                       rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]
@@ -227,7 +230,7 @@
                 :handler    (type-blocks-handler api)}}]
 
         (v1-tokens/routes secure-store)
-        (v1-admin/routes secure-store invitation-mailer datascript fluree config)
+        (v1-admin/routes secure-store invitation-mailer datascript op-log config)
         (v1-instance-features/routes secure-store)
         (v1-users/routes secure-store)
         (v1-telemetry/routes)
@@ -237,5 +240,5 @@
 
 
 (defn make-handler
-  [datascript fluree config asset-store secure-store invitation-mailer]
-  (ring/ring-handler (make-router datascript fluree config asset-store secure-store invitation-mailer)))
+  [datascript op-log config asset-store secure-store invitation-mailer]
+  (ring/ring-handler (make-router datascript op-log config asset-store secure-store invitation-mailer)))

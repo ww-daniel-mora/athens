@@ -25,6 +25,8 @@ export const InlineCommentInput = ({ onSubmitComment }: InlineCommentInputProps)
   return (<HStack align="stretch" _first={{ mt: 4 }}>
     <Textarea
       placeholder="Comment"
+      enterKeyHint="send"
+      autoCapitalize="sentences"
       defaultValue={commentString}
       m={0}
       variant="filled"

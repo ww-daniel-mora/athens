@@ -9,11 +9,13 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
-    [athens.self-hosted.event-log         :as event-log]
+    [athens.self-hosted.op-log            :as op-log]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
-    [datascript.core                      :as d]))
+    [datascript.core                      :as d]
+    [org.httpkit.server                   :as http]))
 
 
 (def ^:private in-memory-config
@@ -29,8 +31,10 @@
   (helpers/with-store
     (fn [store]
       (try
-        (binding [*secure-store* store]
-          (test-fn))
+        ;; The channels in these tests are strings, not sockets.
+        (with-redefs [http/send! (fn [_channel _msg])]
+          (binding [*secure-store* store]
+            (test-fn)))
         (finally
           (reset! clients/clients {}))))))
 
@@ -64,7 +68,7 @@
 
 (defn- dispatch!
   [datascript channel http-session op]
-  (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
+  (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
                                     channel http-session (make-atomic-op-event op)))
 
 
@@ -75,8 +79,8 @@
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           op           (atomic-graph-ops/make-page-new-op "Test Page")
           event        (make-atomic-op-event op)
-          result       (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                          nil http-session event)]
+          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                         nil http-session event)]
       (try
         (is (= :accepted (:event/status result)))
         (is (= (:event/id event) (:event/id result)))
@@ -91,8 +95,8 @@
           datascript   {:conn conn}
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           event        (make-atomic-op-event {:op/type :not-a-real-op :op/atomic? true})
-          result       (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                          nil http-session event)]
+          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                         nil http-session event)]
       (try
         (is (= :rejected (:event/status result)))
         (is (= :not-a-real-op (get-in result [:reject/data :unsuported-type])))
@@ -109,14 +113,14 @@
           datascript {:conn conn}
           op         (atomic-graph-ops/make-page-new-op "Test Page")]
       (testing "nil session"
-        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                        nil nil (make-atomic-op-event op))]
+        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                       nil nil (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
           (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
       (testing "session naming an account that doesn't exist"
-        (let [result (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                        nil {:user/uid "no-such-uid"}
-                                                        (make-atomic-op-event op))]
+        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                       nil {:user/uid "no-such-uid"}
+                                                       (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
           (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
       (is (nil? (common-db/e-by-av @conn :node/title "Test Page"))
@@ -140,8 +144,8 @@
         (clients/add-client! channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
         (let [op         (atomic-graph-ops/make-page-new-op "Cache Disagreement Page")
               event      (make-atomic-op-event op)
-              result     (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                            channel http-session event)
+              result     (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                           channel http-session event)
               page-eid   (common-db/e-by-av @conn :node/title "Cache Disagreement Page")
               event-eid  (:db/id (:block/create (d/entity @conn page-eid)))
               linked-uid (:event/user (d/entity @conn event-eid))]
@@ -171,8 +175,8 @@
           user-uid     "some-user-uid"
           http-session (add-account+session! conn user-uid "u@example.com" "Real Name")]
       (try
-        (let [result   (web.datascript/atomic-op-handler datascript nil in-memory-config *secure-store*
-                                                          channel http-session event)
+        (let [result   (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+                                                         channel http-session event)
               page-eid (common-db/e-by-av @conn :node/title "Test Page")
               event-eid (:db/id (:block/create (d/entity @conn page-eid)))
               linked-uid (:event/user (d/entity @conn event-eid))]
@@ -198,7 +202,7 @@
          db
          [#:block{:uid comment-uid :string "hello"
                   :properties {":entity/type" #:block{:string "[[athens/comment]]"
-                                                       :uid    (common.utils/gen-block-uid)}}}]
+                                                      :uid    (common.utils/gen-block-uid)}}}]
          {:block/uid parent-uid :relation :last})
        (composite-ops/make-consequence-op {:op/type :new-comment})))
 
@@ -279,10 +283,8 @@
           (clients/remove-client! "carol-uid"))))))
 
 
-(deftest process-event!-rejects-rest-shaped-writes-against-another-users-comment
-  (testing "process-event! - the shared path for admin routes and
-            auth/OIDC completion, not just the WS :op/atomic path - independently
-            enforces authorized? (via exec!). A REST-shaped write (event built
+(deftest exec!-rejects-rest-shaped-writes-against-another-users-comment
+  (testing "exec! itself enforces authorized?. A REST-shaped write (event built
             directly, :event/user-uid stamped the way graph-api/submit-op! (the
             /api/v1/ops write path) does, never routed through atomic-op-handler at
             all) against someone else's comment is rejected exactly like the WS
@@ -302,8 +304,8 @@
           (let [rest-evt (-> (graph-ops/build-block-save-op @conn comment-uid "hijacked via rest")
                              common-events/build-atomic-event
                              (common-events/add-user-uid "bob-uid"))
-                result   (web.datascript/process-event! datascript nil in-memory-config rest-evt)]
-            (is (nil? result) "process-event! returns nil on rejection, same as any other failure")
+                result   (web.datascript/exec! datascript (op-log-helpers/new-op-log) in-memory-config rest-evt)]
+            (is (= :rejected (:event/status result)))
             (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
                 "the comment's content is untouched")))
         (finally
@@ -432,15 +434,16 @@
 
 
 (defn- exec-logged!
-  "Runs exec! with a stubbed log. Returns the response status, the logged ids
-  and what add-event! saw of b1 at the moment it was called."
-  [conn event add-event!]
-  (let [logged (atom [])]
-    (with-redefs [event-log/add-event! (fn [_ id _]
-                                         (add-event!)
-                                         (swap! logged conj id))]
-      {:status (:event/status (web.datascript/exec! {:conn conn} nil {:config {:in-memory? false}} event))
-       :logged @logged})))
+  "Runs exec! with a log of its own, calling before-append! first. Returns the
+  response status and the logged ids."
+  [conn event before-append!]
+  (let [log     (op-log/open-temporary!)
+        append! op-log/append!]
+    (with-redefs [op-log/append! (fn [log id event]
+                                   (before-append!)
+                                   (append! log id event))]
+      {:status (:event/status (web.datascript/exec! {:conn conn} {:connection log} {} event))
+       :logged (into [] (map :id) (op-log/entries log 0))})))
 
 
 (deftest accepted-op-is-logged-once-and-applied
@@ -449,6 +452,17 @@
     (is (= {:status :accepted :logged [(:event/id event)]}
            (exec-logged! conn event (constantly nil))))
     (is (= "edited" (block-string conn "b1")))))
+
+
+(deftest event-that-arrives-twice-is-applied-once
+  (let [conn   (seeded-conn)
+        op-log (op-log-helpers/new-op-log)
+        exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log {} %))
+        first-edit  (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "first"))
+        second-edit (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "second"))]
+    (is (= [:accepted :accepted :accepted] (mapv exec! [first-edit second-edit first-edit])))
+    (is (= "second" (block-string conn "b1")) "the first edit does not come back over the second")
+    (is (= [first-edit second-edit] (op-log-helpers/events op-log)))))
 
 
 (deftest failing-composite-op-leaves-graph-and-log-untouched
@@ -487,3 +501,60 @@
           (is (= {:status :rejected :logged []}
                  (exec-logged! conn late (constantly nil))))
           (is (nil? (d/entity @conn [:block/uid "b1"]))))))))
+
+
+(deftest a-comment-cannot-be-taken-over-through-its-properties
+  (let [conn        (common-db/create-conn)
+        datascript  {:conn conn}
+        parent-uid  (common.utils/gen-block-uid)
+        comment-uid (common.utils/gen-block-uid)
+        alice       (add-account+session! conn "alice-uid" "alice@example.com" "Alice")
+        bob         (add-account+session! conn "bob-uid" "bob@example.com" "Bob")
+        do!         (fn [uid session op] (:event/status (dispatch! datascript uid session op)))
+        as-alice    (partial do! "alice-uid" alice)
+        as-bob      (partial do! "bob-uid" bob)
+        new-op      atomic-graph-ops/make-block-new-op]
+    (as-alice (atomic-graph-ops/make-page-new-op "Thread"))
+    (as-alice (graph-ops/build-block-new-op @conn parent-uid {:relation :last :page/title "Thread"}))
+    (is (= :accepted (as-alice (new-comment-op @conn comment-uid parent-uid))))
+    (let [type-uid (->> (d/entity @conn [:block/uid comment-uid]) :block/_property-of first :block/uid)]
+      (is (string? type-uid))
+      (testing "someone else cannot turn it into an ordinary block first"
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-save-op type-uid "x"))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-remove-op type-uid))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-move-op type-uid {:block/uid parent-uid :relation :last}))))
+        (is (= :rejected (as-bob (new-op (common.utils/gen-block-uid) {:block/uid comment-uid :relation {:page/title ":other"}})))))
+      (testing "nor move it, nor rename the page its type refers to"
+        (is (= :rejected (as-bob (atomic-graph-ops/make-block-move-op comment-uid {:page/title "Thread" :relation :last}))))
+        (is (= :rejected (as-bob (atomic-graph-ops/make-page-rename-op "athens/comment" "mine")))))
+      (testing "reactions: in one's own name only, also by creating or moving the block alone"
+        (let [[reactions emoji] (repeatedly common.utils/gen-block-uid)
+              leaf              #(new-op (common.utils/gen-block-uid) {:block/uid emoji :relation {:page/title %}})]
+          (doseq [title [":reactions" ":+1:" "bob-uid" "alice-uid"]]
+            (as-alice (atomic-graph-ops/make-page-new-op title)))
+          (is (= :accepted (as-bob (new-op reactions {:block/uid comment-uid :relation {:page/title ":reactions"}}))))
+          (is (= :accepted (as-bob (new-op emoji {:block/uid reactions :relation {:page/title ":+1:"}}))))
+          (is (= :rejected (as-bob (leaf "alice-uid"))))
+          (is (= :accepted (as-bob (leaf "bob-uid"))))
+          (is (= :rejected (as-alice (atomic-graph-ops/make-block-move-op emoji {:block/uid parent-uid :relation :last}))))))
+      (testing "anyone may answer beneath it, and its author may still change it"
+        (is (= :accepted (as-bob (new-op (common.utils/gen-block-uid) {:block/uid comment-uid :relation :last}))))
+        (is (= :accepted (as-alice (graph-ops/build-block-save-op @conn comment-uid "edited"))))
+        (is (= :accepted (as-alice (atomic-graph-ops/make-block-remove-op type-uid))))))))
+
+
+(deftest an-unexpected-failure-is-answered
+  (let [conn       (common-db/create-conn)
+        datascript {:conn conn}
+        session    (add-account+session! conn "author-uid" "a@example.com" "Author")
+        new-page!  #(dispatch! datascript "author-uid" session (atomic-graph-ops/make-page-new-op %))]
+    (testing "before the event is applied: as a rejection that says nothing about the cause"
+      (with-redefs [atomic-resolver/apply-event (fn [& _] (throw (IllegalStateException. "secret detail")))]
+        (let [result (new-page! "Lost")]
+          (is (= :rejected (:event/status result)))
+          (is (not (re-find #"secret detail" (pr-str result))))))
+      (is (nil? (d/entity @conn [:node/title "Lost"]))))
+    (testing "after it is applied: as accepted, because it was"
+      (with-redefs [clients/broadcast! (fn [_] (throw (ex-info "broken" {})))]
+        (is (= :accepted (:event/status (new-page! "Kept")))))
+      (is (some? (d/entity @conn [:node/title "Kept"]))))))

@@ -76,12 +76,8 @@
 
 
 (defn comment-el
-  [item]
-  (let [{:keys [string time author block/uid is-followup? edited?]} item
-        linked-refs       (reactive/get-reactive-linked-references [:block/uid uid])
-        linked-refs-count (count linked-refs)
-        current-username  (rf/subscribe [:presence/current-username])
-        human-timestamp   (timeAgo time)
+  [{:keys [string block/uid]}]
+  (let [current-username  (rf/subscribe [:presence/current-username])
         is-editing        (rf/subscribe [:editing/is-editing uid])
         ;; Plain atom, not r/atom: the native textarea owns the live
         ;; draft (see outline-view-el's identical fix in
@@ -97,8 +93,13 @@
         current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
-    (fn []
-      (let [current-user-is-author? (= author @current-username)
+    (fn [{:keys [string time author is-followup? edited?] :as item}]
+      ;; The draft follows the comment until someone starts to edit it.
+      (when-not @is-editing
+        (reset! value-atom string))
+      (let [linked-refs-count       (count (reactive/get-reactive-linked-references [:block/uid uid]))
+            human-timestamp         (timeAgo time)
+            current-user-is-author? (= author @current-username)
             reactions-enabled?      (:reactions @feature-flags)
             user-id                 (:user/uid @current-user)
             properties              (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))
@@ -177,6 +178,7 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     :enter-key-hint          "done"
                                      ;; Without an override, cmd/ctrl-Enter falls
                                      ;; through to textarea_keydown's generic
                                      ;; TODO-prefix cycling and writes a literal
@@ -456,7 +458,7 @@
          (when-not @hide?
            [:> Box {:p 2}
             (for [item data]
-              ^{:key item}
+              ^{:key (:block/uid item)}
               [comment-el item])
 
             (let [block-o           {:block/uid      compose-uid
@@ -487,6 +489,7 @@
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
+                                     :enter-key-hint          "send"
                                      ;; See comment-el's own cmd-enter-handler
                                      ;; above: without this, cmd/ctrl-Enter writes
                                      ;; a literal "{{[[TODO]]}} " into the comment

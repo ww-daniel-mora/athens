@@ -4,7 +4,8 @@
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                  :refer [deftest is testing]])
   (:import
-    (clojure.lang ExceptionInfo)))
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- domain-error
@@ -227,5 +228,11 @@
                       :password "a sufficiently long password"})]
         (is (= :admin-required
                (domain-error #(secure-store/update-instance-features!
-                                 store (:user/uid member) {:queries true}))))
+                                store (:user/uid member) {:queries true}))))
         (is (false? (:queries (secure-store/instance-features store))))))))
+
+
+(deftest password-length
+  (doseq [password [nil "" "1234567" (apply str (repeat 257 "a"))]]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"8 to 256" (secure-store/hash-password password))))
+  (is (string? (secure-store/hash-password "12345678"))))
