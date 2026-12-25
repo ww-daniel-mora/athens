@@ -58,6 +58,11 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
         justifyContent="stretch"
         display="flex"
         overflowY="auto"
+        // Clears the toolbar's extra height at the top and the gesture bar
+        // below the last block. Left and right are padded on #main-layout
+        // (views.cljs), since paddingRight here is already animated.
+        pt="var(--safe-area-inset-top)"
+        pb="var(--safe-area-inset-bottom)"
         css={{
           "--app-header-height": toolbarHeight,
         }}

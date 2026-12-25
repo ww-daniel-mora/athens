@@ -134,6 +134,10 @@
                                 :gap 0
                                 :overflowY "auto"
                                 :height "var(--app-height)"
+                                ;; Landscape cutouts. The fixed toolbar and
+                                ;; sidebars pad themselves.
+                                :pl "var(--safe-area-inset-left)"
+                                :pr "var(--safe-area-inset-right)"
                                 :bg "background.floor"
                                 :transitionDuration "fast"
                                 :transitionProperty "background"

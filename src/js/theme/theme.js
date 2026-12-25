@@ -613,6 +613,13 @@ const config = defineConfig({
   globalCss: {
     ':root': {
       '--app-height': '100vh',
+      // The one place env() safe-area insets are read (display cutouts, the
+      // gesture bar; viewport-fit=cover in index.html). Everything that has to
+      // stay clear of an edge uses these, so a test can override them.
+      '--safe-area-inset-top': 'env(safe-area-inset-top, 0px)',
+      '--safe-area-inset-right': 'env(safe-area-inset-right, 0px)',
+      '--safe-area-inset-bottom': 'env(safe-area-inset-bottom, 0px)',
+      '--safe-area-inset-left': 'env(safe-area-inset-left, 0px)',
       '@supports (height: 100dvh)': {
         '--app-height': '100dvh',
       },

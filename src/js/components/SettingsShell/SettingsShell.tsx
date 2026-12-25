@@ -38,7 +38,17 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
             maxW instead of being clipped/wrapped where it occurs. Confirmed
             live: without this chain, Members & invitations' row content
             pushed the whole dialog wider than its own bounds. */}
-        <Dialog.Content minWidth={0} overflowX="hidden">
+        <Dialog.Content
+          minWidth={0}
+          overflowX="hidden"
+          // Full screen reaches the edges; the centred modal does not.
+          {...(size === 'full' && {
+            pt: "var(--safe-area-inset-top)",
+            pr: "var(--safe-area-inset-right)",
+            pb: "var(--safe-area-inset-bottom)",
+            pl: "var(--safe-area-inset-left)",
+          })}
+        >
           <Dialog.Header
             display="flex"
             alignItems="center"
@@ -47,7 +57,11 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
             borderColor="separator.divider"
           >
             <Dialog.Title>Settings</Dialog.Title>
-            <Dialog.CloseTrigger asChild>
+            {/* Positioned from the content's edge, so its padding does not move it. */}
+            <Dialog.CloseTrigger
+              asChild
+              {...(size === 'full' && { mt: "var(--safe-area-inset-top)", mr: "var(--safe-area-inset-right)" })}
+            >
               <CloseButton />
             </Dialog.CloseTrigger>
           </Dialog.Header>

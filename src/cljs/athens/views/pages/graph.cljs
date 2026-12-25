@@ -218,7 +218,9 @@
                   :borderRadius "md"
                   :align "stretch"
                   :gap 0
-                  :bottom 2
+                  ;; The page-wide graph's panel sits at the screen's bottom
+                  ;; edge; a local graph's sits inside its card.
+                  :bottom (if local-node-eid 2 "calc(0.5rem + var(--safe-area-inset-bottom))")
                   :right 2
                   :data-testid "graph-controls"}
        (when-not local-node-eid
@@ -336,7 +338,14 @@
             ;; the force-graph React wrapper during mount.
             (reset! dimensions
                     {:width  (.-clientWidth measured)
-                     :height (.-clientHeight measured)})
+                     ;; Without .main-content's safe-area padding, or the
+                     ;; canvas would make the page scroll by that much.
+                     :height (if local-node-eid
+                               (.-clientHeight measured)
+                               (let [style (js/getComputedStyle measured)]
+                                 (- (.-clientHeight measured)
+                                    (js/parseFloat (.-paddingTop style))
+                                    (js/parseFloat (.-paddingBottom style)))))})
             ;; set init forces for graph
             (when graph-ref
               (.. (.. graph-ref (d3Force "charge"))

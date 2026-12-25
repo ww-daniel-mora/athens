@@ -99,18 +99,22 @@ export const RightSidebar = (props: RightSidebarProps) => {
           id="right-sidebar"
           inset={0}
           left="auto"
+          // Stands clear of a cutout on the right, where MainContent's reserved
+          // space ends too, keeping its width. The shadow paints the strip left.
+          right="var(--safe-area-inset-right)"
+          boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.floor}"
         >
           <RightSidebarResizeControl
             onResizeSidebar={onResize}
           />
           <Box
-            pt={`calc(${toolbarHeight} + 0.5rem)`}
+            pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
             width={unsavedRightSidebarWidth + "vw"}
             overflowX="hidden"
             overflowY="auto"
             height="100%"
             position="relative"
-            pb={10}
+            pb="calc(2.5rem + var(--safe-area-inset-bottom))"
           >
             <Box
               aria-hidden

@@ -1,5 +1,6 @@
 (ns athens.events
   (:require
+    ["/components/theme/themeColor"       :refer [setThemeColor] :rename {setThemeColor set-theme-color!}]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
@@ -356,9 +357,11 @@
 (reg-event-fx
   :theme/set
   (fn [{:keys [db]} _]
-    (util/switch-body-classes (if (-> db :athens/persist :theme/dark)
-                                ["is-theme-light" "is-theme-dark"]
-                                ["is-theme-dark" "is-theme-light"]))
+    (let [dark? (boolean (-> db :athens/persist :theme/dark))]
+      (util/switch-body-classes (if dark?
+                                  ["is-theme-light" "is-theme-dark"]
+                                  ["is-theme-dark" "is-theme-light"]))
+      (set-theme-color! dark?))
     {}))
 
 

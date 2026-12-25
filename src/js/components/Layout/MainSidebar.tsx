@@ -53,7 +53,8 @@ export const MainSidebar = (props) => {
             transitionProperty="background"
             transitionTimingFunction="ease-in-out"
             transitionDuration="fast"
-            pt={toolbarHeight}
+            pt={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
+            pb="var(--safe-area-inset-bottom)"
             height="var(--app-height)"
             position="sticky"
             overflow="hidden"
@@ -65,7 +66,14 @@ export const MainSidebar = (props) => {
               position: "fixed",
               inset: 0,
               right: "auto",
-              zIndex: 2
+              zIndex: 2,
+              // The drawer reaches the screen's left edge, so it grows by the
+              // inset rather than squeezing its content: content-box adds the
+              // padding to the animated width. Height then comes from inset: 0,
+              // which (unlike an explicit one) still takes off the padding.
+              height: "auto",
+              boxSizing: "content-box",
+              pl: "var(--safe-area-inset-left)"
             })}
           >
             <Flex

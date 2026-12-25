@@ -170,6 +170,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const onPressRightSidebarToggle = isNarrowViewport
     ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
     : handlePressRightSidebarToggle;
+  const isLeftSidebarDocked = isLeftSidebarOpen && !isNarrowViewport;
   const commentsToggleToastRef = React.useRef(null);
   const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
 
@@ -222,7 +223,9 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       <Flex
         as={motion.div}
         key="leftSidebar tools"
-        {...layoutAnimationProps(isLeftSidebarOpen ? mainSidebarWidth + "px" : "auto")}
+        // Lines up with a docked sidebar. A drawer docks nothing, and the saved
+        // preference followed onto a phone pushed the right-hand controls off screen.
+        {...layoutAnimationProps(isLeftSidebarDocked ? mainSidebarWidth + "px" : "auto")}
         justifyContent="space-between"
         flexShrink={0}
       >
@@ -269,7 +272,9 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       key="location tools"
       alignItems="center"
       px={2}
-      flex="0 0 auto"
+      // On a phone a long title gives way, so the controls after it stay on screen.
+      flex={isNarrowViewport ? "0 1 auto" : "0 0 auto"}
+      {...(isNarrowViewport && { minWidth: 0, overflow: "hidden" })}
       display="flex"
       justifyContent="flex-start"
     >
@@ -287,7 +292,8 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       alignItems="center"
       key="content tools"
       px={1}
-      flex="1 1 100%"
+      // A zero basis on a phone: only the title above should give up width.
+      flex={isNarrowViewport ? "1 1 0%" : "1 1 100%"}
       display="flex"
       justifyContent="center"
     />
@@ -309,7 +315,10 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       flex={1}
       width="100vw"
       ref={toolbarRef}
-      height={toolbarHeight}
+      height={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
+      pt="var(--safe-area-inset-top)"
+      pl="var(--safe-area-inset-left)"
+      pr="var(--safe-area-inset-right)"
       alignItems="center"
       position="fixed"
       inset={0}
@@ -353,12 +362,15 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
             zIndex={-1}
             borderBottom="1px solid"
             borderColor="separator.divider"
-            height={toolbarHeight}
+            height="100%"
+            top={0}
+            // A docked sidebar starts after the left inset; `left` below does not count it.
+            marginLeft={isLeftSidebarDocked ? "var(--safe-area-inset-left)" : 0}
             right={0}
-            initial={{ opacity: 0, left: isLeftSidebarOpen ? mainSidebarWidth : 0 }}
+            initial={{ opacity: 0, left: isLeftSidebarDocked ? mainSidebarWidth : 0 }}
             variants={variants}
             animate={[
-              isLeftSidebarOpen && "isLeftSidebarOpen",
+              isLeftSidebarDocked && "isLeftSidebarOpen",
               shouldShowUnderlay && "visible"
             ].filter(Boolean)}
             exit={{ opacity: 0 }}

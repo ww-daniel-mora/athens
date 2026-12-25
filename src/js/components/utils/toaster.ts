@@ -5,4 +5,13 @@ import { createToaster } from '@chakra-ui/react';
 // "Comments hidden/shown" message) - v3's createToaster store has no bare-callable form the way
 // v2's useToast()-returned function did, so every caller uses toaster.create/toaster.update
 // directly instead of a hook.
-export const toaster = createToaster({ placement: 'bottom' });
+// Zag's default 1rem offsets, widened where a safe-area inset is larger.
+export const toaster = createToaster({
+  placement: 'bottom',
+  offsets: {
+    top: 'max(1rem, var(--safe-area-inset-top))',
+    right: 'max(1rem, var(--safe-area-inset-right))',
+    bottom: 'max(1rem, var(--safe-area-inset-bottom))',
+    left: 'max(1rem, var(--safe-area-inset-left))',
+  },
+});

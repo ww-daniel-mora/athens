@@ -197,10 +197,13 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     return () => window.removeEventListener("resize", updateSize);
   }, [])
 
+  // MainContent pads the safe-area insets, so the table takes what is left.
+  const tableHeight = "calc(var(--app-height) - var(--safe-area-inset-top) - var(--safe-area-inset-bottom))";
+
   return <Box
     flex="1 1 100%"
     alignSelf="stretch"
-    height="var(--app-height)"
+    height={tableHeight}
     px={4}
     css={{
       "--margin-top": "2rem",
@@ -208,7 +211,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
     }}
   >
     <TableRoot as="div" role="table" striped
-      height="var(--app-height)"
+      height={tableHeight}
       css={getColumnWidthCss(isNarrowViewport)}
     >
       <Thead as="div" role="rowgroup">
@@ -251,7 +254,7 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
         position="relative"
         display="flex"
         width="100%"
-        height="calc(var(--app-height) - var(--thead-height))"
+        height={`calc(${tableHeight} - var(--thead-height))`}
         ref={containerRef}
         css={{
           // target the container that renders the row items - `&` anchors
