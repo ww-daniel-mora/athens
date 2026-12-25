@@ -9,6 +9,7 @@
     [athens.common.utils                  :as utils]
     [athens.db                            :as db]
     [athens.undo                          :as undo]
+    [athens.util                          :as util]
     [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
@@ -135,6 +136,23 @@
         [db' conn]))))
 
 
+(defn- reapply-event!
+  "Resolve and transact an optimistic event again, returning its tx-data.
+  An event can stop resolving when what it was built on is gone, for example
+  a save to a block whose creation the server rejected. Such an event has no
+  effect: the graph is put back as it was and the tx-data is empty. It stays in
+  the memory stage until the server answers for it."
+  [conn {:event/keys [id] :as event}]
+  (let [db-before @conn]
+    (try
+      (atomic-resolver/resolve-transact! conn event)
+      (catch :default e
+        (log/warn "rollforward could not reapply event id" (pr-str id) (ex-message e))
+        (when-not (identical? db-before @conn)
+          (d/reset-conn! conn db-before))
+        []))))
+
+
 (defn- rollforward!
   "Apply all events in the :memory stage of event-sync via resolve.
   Should only be used preceded by rollback."
@@ -156,7 +174,7 @@
             (log/debug "rollforward apply event id" (pr-str id))
             (swap! reapplied-tx-data assoc
                    (utils/uuid->string id)
-                   (atomic-resolver/resolve-transact! conn event)))
+                   (reapply-event! conn event)))
 
           ;; Add new txs to rollback-tx-data.
           (let [db' (update db :remote/rollback-tx-data merge @reapplied-tx-data)]
@@ -209,11 +227,11 @@
 
 (defn- remove-memory-event!
   "Remove an event from the memory stage.
-  Should only be used between rollback and rollforward."
+  Should only be used between rollback and rollforward: rollback has already
+  taken the event's changes out of the graph, so there is nothing to apply."
   [[db conn] {:event/keys [id] :as event}]
   (log/debug "remove-memory-event apply event id" (pr-str id))
   (let [id' (utils/uuid->string id)
-        _   (atomic-resolver/resolve-transact! conn event)
         db' (-> db
                 (update :remote/event-sync #(event-sync/remove % :memory id' event))
                 (update :remote/rollback-tx-data dissoc id'))]
@@ -245,20 +263,49 @@
                                      event))}))
 
 
+(defn- refused-text
+  "Text the user typed in event that is not in the graph now that the event is gone."
+  [db event]
+  (->> (graph-ops/extract-atomics (:event/op event))
+       (filter #(= :block/save (:op/type %)))
+       (map :op/args)
+       (remove (fn [{:block/keys [uid string]}]
+                 (or (string/blank? string)
+                     (= string (:block/string (d/entity db [:block/uid uid]))))))
+       (map :block/string)
+       (string/join "\n")))
+
+
+(rf/reg-fx
+  :remote/offer-refused-text!
+  (fn [text]
+    (util/toast (clj->js {:status      "error"
+                          :title       "Your edit wasn't saved"
+                          :description text
+                          :duration    js/Infinity
+                          :action      {:label   "Copy text"
+                                        :onClick #(util/copy-to-clipboard! text)}}))))
+
+
 (rf/reg-event-fx
   :remote/reject-forwarded-event
   (fn [{db :db} [_ event]]
     (log/debug ":remote/reject-forwarded-event event:" (pr-str event))
-    (let [[db']      (-> [db db/dsdb]
+    (let [;; A rejection carries only the id; what was typed is in our own copy.
+          own-event  (get-in db [:remote/event-sync :stages :memory (utils/uuid->string (:event/id event))])
+          [db']      (-> [db db/dsdb]
                          rollback!
                          (remove-memory-event! event)
                          rollforward!)
-          db''       (undo/remove db (:event/id event))
-          memory-log (event-sync/stage-log (:remote/event-sync db') :memory)]
+          db''       (undo/remove db' (:event/id event))
+          memory-log (event-sync/stage-log (:remote/event-sync db') :memory)
+          text       (when own-event (refused-text @db/dsdb own-event))]
       {:db db''
-       ;; If there's no events to reapply mark as synced.
-       :fx [[:dispatch-n (when (empty? memory-log)
-                           [[:db/sync]])]]})))
+       :fx [;; If there's no events to reapply mark as synced.
+            [:dispatch-n (when (empty? memory-log)
+                           [[:db/sync]])]
+            (when-not (string/blank? text)
+              [:remote/offer-refused-text! text])]})))
 
 
 (defn current-page-removed?
