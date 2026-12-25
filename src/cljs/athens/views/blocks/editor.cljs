@@ -251,7 +251,8 @@
   [e _uid]
   (.. e stopPropagation)
   (when (false? (.. e -shiftKey))
-    (rf/dispatch [:editing/target (.. e -target)])
+    ;; The editor's focus handler moves the cursor, before the next key. A
+    ;; queued move from here would run after it.
     ;; Plain deref, not rf/subscribe - see textarea-click above.
     (let [mouse-down (subs/mouse-down-value @rf-db/app-db)]
       (when (false? mouse-down)

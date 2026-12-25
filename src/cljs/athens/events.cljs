@@ -128,15 +128,6 @@
 
 
 (reg-event-fx
-  :editing/target
-  (fn [_ [_ target]]
-    (let [uid (-> (.. target -id)
-                  (string/split "editable-uid-")
-                  second)]
-      {:dispatch [:editing/uid uid]})))
-
-
-(reg-event-fx
   :editing/first-child
   (fn [_ [_ uid]]
     (when-let [first-block-uid (db/get-first-child-uid uid @db/dsdb)]
