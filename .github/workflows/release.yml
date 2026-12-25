@@ -1,0 +1,122 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+
+concurrency: release
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  checks:
+    uses: ./.github/workflows/build.yml
+
+  bump:
+    needs: checks
+    if: "!startsWith(github.event.head_commit.message, 'bump:')"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      # Empty when no commit since the last release asks for a new version.
+      version: ${{ steps.cz.outputs.previous_version != steps.cz.outputs.version && steps.cz.outputs.version || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: cz
+        uses: commitizen-tools/commitizen-action@0.27.1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prerelease: beta
+          changelog_increment_filename: body.md
+          git_redirect_stderr: true
+
+      - uses: softprops/action-gh-release@v3
+        if: steps.cz.outputs.previous_version != steps.cz.outputs.version
+        with:
+          body_path: body.md
+          tag_name: v${{ steps.cz.outputs.version }}
+          prerelease: true
+
+  # The tag pushed above starts no other workflow, so the rest follows here.
+  image:
+    needs: bump
+    if: needs.bump.outputs.version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.bump.outputs.version }}
+      - uses: ./.github/custom-actions/clojure-env
+      - uses: ./.github/custom-actions/node-env
+
+      - name: Compile JS assets for production
+        run: yarn prod
+        env:
+          ATHENS_VERSION: ${{ needs.bump.outputs.version }}
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Check that the production build runs under the server's policy
+        run: yarn client:e2e release-build.spec.ts
+
+      - name: Compile server code
+        run: yarn server:compile
+
+      - name: Build server uberjar
+        run: yarn server:uberjar
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: type=semver,pattern={{version}},value=v${{ needs.bump.outputs.version }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          file: athens.dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  chart:
+    needs: [bump, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.bump.outputs.version }}
+      - uses: azure/setup-helm@v5
+
+      - name: Publish the chart
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login "$REGISTRY" --username "${{ github.actor }}" --password-stdin
+          helm package helm/athens
+          helm push athens-*.tgz "oci://$REGISTRY/${{ github.repository_owner }}/charts"

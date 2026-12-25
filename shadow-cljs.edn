@@ -28,10 +28,10 @@
                 :compiler-options {:closure-warnings   {:global-this :off}
                                    :infer-externs      :auto
                                    ;; athens.web-utils/VERSION - baked from package.json's
-                                   ;; version at deploy time (see scripts/deploy.sh's
-                                   ;; ATHENS_VERSION export), mirroring how the backend
+                                   ;; version by .github/workflows/release.yml's
+                                   ;; ATHENS_VERSION, mirroring how the backend
                                    ;; bakes its own version.clj/athens-version.txt.
-                                   ;; "dev" when unset (any build outside deploy.sh) -
+                                   ;; "dev" when unset (any build outside a release) -
                                    ;; same "dev when not baked" convention version.clj
                                    ;; already uses, rather than a hardcoded semver
                                    ;; nobody remembers to keep in sync.

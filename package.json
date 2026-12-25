@@ -11,10 +11,6 @@
     "postinstall": "patch-package",
     "prepare": "husky",
     "// repo scripts": "",
-    "update:dry": "standard-version --dry-run --prerelease beta --releaseCommitMessageFormat v{{currentTag}}",
-    "update": "standard-version --prerelease beta --releaseCommitMessageFormat v{{currentTag}}",
-    "release:stable:dry": "standard-version --dry-run --releaseCommitMessageFormat v{{currentTag}}",
-    "release:stable": "standard-version --releaseCommitMessageFormat v{{currentTag}}",
     "clean": "rimraf resources/public/**/*.js resources/public/**/*.js.map target .shadow-cljs src/gen",
     "lint": "clojure -M:clj-kondo --lint src && yarn lint:css-selectors && yarn lint:chakra-v2-props && yarn lint:input-signals && yarn lint:re-frame-names && yarn lint:color-tokens && yarn lint:dom-lookups",
     "lint:dom-lookups": "node scripts/check-dom-lookups.mjs",
@@ -132,7 +128,6 @@
     "serve": "^14.2.6",
     "shadow-cljs": "3.4.12",
     "source-map-support": "^0.5.19",
-    "standard-version": "^9.5.0",
     "typescript": "^7.0.2",
     "xvfb-maybe": "^0.2.1"
   },
@@ -141,56 +136,5 @@
   },
   "resolutions": {
     "ua-parser-js": "0.7.28"
-  },
-  "standard-version": {
-    "types": [
-      {
-        "type": "docs",
-        "section": "Documentation"
-      },
-      {
-        "type": "enhance",
-        "section": "Enhancements"
-      },
-      {
-        "type": "feat",
-        "section": "Features"
-      },
-      {
-        "type": "fix",
-        "section": "Bug Fixes"
-      },
-      {
-        "type": "refactor",
-        "section": "Refactors"
-      },
-      {
-        "type": "wip",
-        "section": "Work in Progress"
-      },
-      {
-        "type": "perf",
-        "section": "Performance"
-      },
-      {
-        "type": "revert",
-        "section": "Reverts"
-      },
-      {
-        "type": "style"
-      },
-      {
-        "type": "chore"
-      },
-      {
-        "type": "test"
-      },
-      {
-        "type": "build"
-      },
-      {
-        "type": "ci"
-      }
-    ]
   }
 }

@@ -1,7 +1,11 @@
 name: build
 
 on:
+  # release.yml calls this for main.
+  workflow_call:
   push:
+    branches-ignore:
+      - main
     paths-ignore:
       - '*.md'
       - 'docs/**'
@@ -9,10 +13,6 @@ on:
     paths-ignore:
       - '*.md'
       - 'docs/**'
-
-env:
-  # Github container registry https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
-  REGISTRY: ghcr.io
 
 jobs:
    lint:
@@ -28,6 +28,20 @@ jobs:
 
        - name: Lint
          run: clj-kondo --lint src
+
+   chart:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v7
+       - uses: azure/setup-helm@v5
+
+       - name: Lint
+         run: helm lint helm/athens --strict
+
+       - name: Unit tests
+         run: |
+           helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0 --verify=false
+           helm unittest helm/athens
 
 
    style:
@@ -66,6 +80,9 @@ jobs:
        - name: Check css prop selectors
          run: yarn lint:css-selectors
 
+       - name: Install the browser
+         run: npx playwright install --with-deps chromium
+
        - name: Run JVM tests
          run: yarn server:test
 
@@ -95,6 +112,9 @@ jobs:
        - name: Compile JS assets for dev
          run: yarn client:dev-build
 
+       - name: Install the browser
+         run: npx playwright install --with-deps chromium
+
        # client:e2e:server (started automatically by playwright.config.ts's
        # webServer block) boots a real, disposable, in-memory self-hosted
        # backend (clojure-env above provides the JVM/deps needed) - the web
@@ -103,147 +123,3 @@ jobs:
        # is no longer sufficient to exercise it end-to-end.
        - name: Run client e2e tests over dev build
          run: yarn client:e2e
-
-
-   build-app:
-     needs: [test, lint, style, carve]
-     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-     runs-on: ubuntu-latest
-     steps:
-       - uses: actions/checkout@v7
-       - uses: ./.github/custom-actions/clojure-env
-       - uses: ./.github/custom-actions/node-env
-
-       - name: Compile JS Assets for production
-         run: yarn prod
-
-       - name: Check that the production build runs under the server's policy
-         run: yarn client:e2e release-build.spec.ts
-
-       - name: Upload built app for release-web
-         uses: actions/upload-artifact@v7
-         with:
-           name: app
-           path: resources
-
-
-   release-web:
-     needs: [build-app]
-     # Only deploy on v2.* tag pushes to the default branch (main).
-     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2.')
-     runs-on: ubuntu-latest
-     steps:
-       - uses: actions/checkout@v7
-       - uses: ./.github/custom-actions/node-env
-
-       - name: Download built app
-         uses: actions/download-artifact@v8
-         with:
-           name: app
-           path: resources
-
-       - name: Copy built app to a vercel prod deploy folder
-         run: mkdir -p vercel-release/vercel-static/athens && cp -R resources/public/. vercel-release/vercel-static/athens/
-
-       - uses: amondnet/vercel-action@v42
-         with:
-           vercel-token: ${{ secrets.VERCEL_TOKEN }}
-           vercel-org-id: ${{ secrets.VERCEL_ORG_ID}}
-           vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID}}
-           scope: athens-research
-           vercel-args: './vercel-release/'
-           # Poor mans ternary operator https://github.com/actions/runner/issues/409#issuecomment-727565588
-           alias-domains: ${{ env.PRERELEASE == 'true' && env.PRERELEASE_DOMAIN || env.RELEASE_DOMAIN }}
-         env:
-           PRERELEASE: ${{ contains(github.ref, '-alpha.') || contains(github.ref, '-beta.') || contains(github.ref, '-rc.')}}
-           PRERELEASE_DOMAIN: beta.athensresearch.org
-           RELEASE_DOMAIN: web.athensresearch.org
-
-
-   release-server:
-     runs-on: ubuntu-latest
-     needs: [test, lint, style, carve, build-app]
-     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-
-     steps:
-       - uses: actions/checkout@v7
-       - uses: ./.github/custom-actions/clojure-env
-
-       - name: Download built app
-         uses: actions/download-artifact@v8
-         with:
-           name: app
-           path: resources
-
-       - name: Compile server code
-         run: yarn server:compile
-
-       - name: Build server executable uberjar
-         run: yarn server:uberjar
-
-       # we need QEMU for multi-arch build
-       - name: Set up QEMU
-         uses: docker/setup-qemu-action@v4
-
-       - name: Set up Docker Buildx
-         uses: docker/setup-buildx-action@v4
-
-       - name: Login to Github Container registry
-         uses: docker/login-action@v4
-         with:
-           registry: ${{ env.REGISTRY }}
-           username: ${{ github.actor }}
-           password: ${{ secrets.GITHUB_TOKEN }}
-
-       - name: Extract server metadata (tags, labels) for athens docker image
-         id: athens-meta
-         uses: docker/metadata-action@v6
-         with:
-           images: ${{ env.REGISTRY }}/${{ github.repository }}
-
-       - name: Extract server metadata (tags, labels) for nginx docker image
-         id: nginx-meta
-         uses: docker/metadata-action@v6
-         with:
-           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/nginx
-
-       - name: Build and push athens
-         uses: docker/build-push-action@v7
-         with:
-           # Use the current folder as context instead of the branch.
-           # Needed to use artifacts like the server jar.
-           context: .
-           platforms: linux/amd64,linux/arm64
-           file: athens.dockerfile
-           push: true
-           tags: ${{ steps.athens-meta.outputs.tags }}
-           labels: ${{ steps.athens-meta.outputs.labels }}
-           # Use GitHub actions cache.
-           # https://github.com/docker/build-push-action/blob/master/docs/advanced/cache.md#github-cache
-           cache-from: type=gha
-           cache-to: type=gha,mode=max
-
-       - name: Build and push nginx
-         uses: docker/build-push-action@v7
-         with:
-           context: .
-           platforms: linux/amd64,linux/arm64
-           file: nginx.dockerfile
-           push: true
-           tags: ${{ steps.nginx-meta.outputs.tags }}
-           labels: ${{ steps.nginx-meta.outputs.labels }}
-           cache-from: type=gha
-           cache-to: type=gha,mode=max
-
-
-       - name: Replace version in docker-compose
-         run: sed -i.bk 's/:latest/:${{ steps.athens-meta.outputs.version }}/' docker-compose.yml
-
-       - name: Publish Docker compose
-         uses: ncipollo/release-action@v1
-         with:
-           artifacts: "docker-compose.yml"
-           token: ${{ secrets.GITHUB_TOKEN }}
-           allowUpdates: true
-           prerelease: true
-           draft: true
