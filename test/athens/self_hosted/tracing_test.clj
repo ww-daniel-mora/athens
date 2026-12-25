@@ -5,6 +5,7 @@
     [athens.common-db                     :as common-db]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.self-hosted.components.web    :as web]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.tracing           :as tracing]
     [athens.self-hosted.web.datascript    :as web.datascript]
@@ -61,7 +62,7 @@
 (deftest failed-span-records-only-the-kind-of-error
   (is (thrown? Exception
         (tracing/with-span "work" {}
-          (throw (ex-info (str "message " secret) {:type :some/problem :text secret})))))
+                           (throw (ex-info (str "message " secret) {:type :some/problem :text secret})))))
   (let [span (named "work")]
     (is (= "ERROR" (str (.getStatusCode (.getStatus ^SpanData span)))))
     (is (= ":some/problem" (get (attributes span) "athens.error")))
@@ -71,21 +72,22 @@
 
 (deftest edits-are-traced-without-their-text
   (let [conn   (common-db/create-conn)
-        exec!  #(web.datascript/exec! {:conn conn} nil {:config {:in-memory? true}}
+        op-log (op-log-helpers/new-op-log)
+        exec!  #(web.datascript/exec! {:conn conn} op-log {:config {:in-memory? true}}
                                       {:event/id (random-uuid) :event/type :op/atomic :event/op %})]
     (testing "accepted"
       (is (= :accepted (:event/status (exec! (atomic-graph-ops/make-page-new-op secret)))))
       (is (= ":page/new" (get (attributes (named "resolve op")) "athens.op.type"))))
     (testing "rejected"
       (is (= :rejected (:event/status (exec! (atomic-graph-ops/make-block-save-op secret secret))))))
-    (is (= 2 (count (spans))))
+    (is (= ["resolve op" "append to log" "resolve op"] (map #(.getName ^SpanData %) (spans))))
     (is (not (str/includes? (str (spans)) secret)))))
 
 
 (deftest requests-are-named-by-route-without-query-path-or-address
   (helpers/with-store
     (fn [store]
-      (let [handler (web/make-handler {:conn (common-db/create-conn)} nil
+      (let [handler (web/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
                                       {:config {:in-memory? true}}
                                       {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                                       {} store nil)

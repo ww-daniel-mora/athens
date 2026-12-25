@@ -1,182 +1,71 @@
 (ns athens.self-hosted.save-load
+  "Copies a graph's op log to a text file and back.
+
+  The file is EDN: a vector of [id event], oldest first."
   (:gen-class)
   (:require
-    [athens.common.logging :as log]
-    [athens.self-hosted.components.fluree :as fluree-comp]
-    [athens.self-hosted.event-log :as event-log]
-    [clojure.edn :as edn]
-    [clojure.string :as string]
-    [clojure.tools.cli :refer [parse-opts]]
-    [fluree.db.api :as fdb])
+    [athens.self-hosted.op-log :as op-log]
+    [clojure.edn               :as edn]
+    [clojure.java.io           :as io]
+    [clojure.tools.cli         :as cli])
   (:import
     (java.util
       UUID)))
 
 
-(defn save-log
-  [args]
-  (let [{:keys [fluree-address
-                filename]} args
-        comp               (fluree-comp/create-fluree-comp fluree-address)
-        events             (event-log/events comp)]
-    ;; Save the ledger on file
-    ;; TODO : Who should discover the name for file to save?
-    (spit filename
-          (pr-str (doall events)))
-    (-> comp :conn-atom deref fdb/close)))
+(defn save!
+  "Returns the number of events written."
+  [log-path file]
+  (when-not (.exists (io/file log-path))
+    (throw (ex-info (str "There is no log at " log-path) {})))
+  (let [log (op-log/open! log-path)]
+    (try
+      (with-open [out (io/writer file)]
+        (binding [*out* out, *print-length* nil, *print-level* nil]
+          (println "[")
+          (let [total (reduce (fn [n {:keys [id event]}]
+                                (prn [id event])
+                                (inc n))
+                              0
+                              (op-log/entries log 0))]
+            (println "]")
+            total)))
+      (finally
+        (op-log/close! log)))))
 
 
-(defn recover-log
-  [args]
-  (let [{:keys [fluree-address
-                filename]} args
-        comp               (fluree-comp/create-fluree-comp fluree-address)
-        events             (event-log/recovered-events comp)]
-    (spit filename
-          (pr-str (doall events)))
-    (-> comp :conn-atom deref fdb/close)))
+(defn load!
+  "Creates a log from file. Never adds to one that exists. Returns the number of
+  events read."
+  [log-path file]
+  (when (.exists (io/file log-path))
+    (throw (ex-info (str "There is already a log at " log-path ". Move it away first.") {})))
+  (let [entries (edn/read-string (slurp file))
+        log     (op-log/open! log-path)]
+    (try
+      ;; Files from older versions have the id as a string.
+      (op-log/append-all! log (map (fn [[id event]] [(UUID/fromString (str id)) event]) entries))
+      (count entries)
+      (finally
+        (op-log/close! log)))))
 
 
-(defn- ->uuid
-  "Backups saved by older Athens versions stored the event id half of each
-  [id data] pair as a plain string rather than a #uuid literal (deserialize
-  itself has always returned a proper UUID; only the pr-str'd id at the pair's
-  top level was affected). event-log/add-event! asserts (uuid? id), so coerce
-  here rather than loosening that assertion for normal (in-process) callers."
-  [id]
-  (if (uuid? id) id (UUID/fromString id)))
-
-
-(defn- load-events
-  [comp previous-events progress total]
-  (event-log/init! comp [])
-  (doseq [[id data] previous-events]
-    (swap! progress inc)
-    (log/info "Processing" id (str "#" @progress "/" total))
-    (event-log/add-event! comp (->uuid id) data)))
-
-
-(defn load-log
-  [args]
-  (let [{:keys [fluree-address
-                filename
-                resume]}       args
-        comp                   (fluree-comp/create-fluree-comp fluree-address)
-        conn                    (-> comp
-                                    :conn-atom
-                                    deref)
-        previous-events        (edn/read-string (slurp filename))
-        total                  (count previous-events)
-        ledger-exists?         (seq  @(fdb/ledger-info conn event-log/default-ledger))
-        progress               (atom 0)
-        last-added-event-id    (when resume
-                                 (event-log/last-event-id comp))
-        previous-events-since-last-added-event
-        (when last-added-event-id
-          (drop-while (fn [[id]] (not= (->uuid id) last-added-event-id))
-                      previous-events))]
-
-    (cond
-      (and ledger-exists? (not resume))
-      (do
-        (log/info "Deleting the current ledger before loading data....")
-        @(fdb/delete-ledger conn
-                            event-log/default-ledger)
-        (log/warn "Please restart the fluree docker."))
-
-      (and (not ledger-exists?) resume)
-      (log/warn "Cannot resume because there's no ledger")
-
-      (and ledger-exists? resume (nil? last-added-event-id))
-      (log/warn "Cannot resume because there are no events in the ledger to resume from")
-
-      (and ledger-exists? resume last-added-event-id (empty? previous-events-since-last-added-event))
-      (log/warn "Cannot resume because the last ledger event (" last-added-event-id ") is not in the backup")
-
-      (and ledger-exists? resume last-added-event-id previous-events-since-last-added-event)
-      (do
-        (log/info "Resuming load from event" last-added-event-id)
-        ;; The first item is the event we already added, drop it.
-        (let [previous-events-after-last-added-event (rest previous-events-since-last-added-event)]
-          (reset! progress (- total (count previous-events-after-last-added-event)))
-          (load-events comp previous-events-after-last-added-event progress total)))
-
-      :else
-      (do
-        (log/info "Recreating ledger...")
-        (event-log/init! comp [])
-        (log/info "Loading all events...")
-        (load-events comp previous-events progress total)))))
-
-
-(def cli-options
-  ;; An option with a required argument
-  [["-a" "--fluree-address ADDRESS" "Fluree address"
-    :default "http://localhost:8090"]
-   ["-f" "--filename FILENAME" "Name of the file to be saved or loaded"
-    :default []]
-   ["-r" "--resume" "Attempt to resume a load attempt from the last saved event."
-    :default false]
+(def ^:private options
+  [["-l" "--log PATH" "The op log, a SQLite file"
+    :default "/srv/athens/datascript/op-log.sqlite"]
+   ["-f" "--file FILE" "The text file to write or read"]
    ["-h" "--help"]])
-
-
-(defn usage
-  [options-summary]
-  (->> ["Save or load a ledger"
-        ""
-        "Usage: program-name [options] action"
-        ""
-        "Options:"
-        options-summary
-        ""
-        "Actions:"
-        "  save     Save the current ledger"
-        "  load     Load the passed ledger"
-        "  recover  Recover failed transactions from the current ledger"
-        ""
-        "Please refer to the manual page for more information."]
-       (string/join \newline)))
-
-
-(defn error-msg
-  [errors]
-  (str "The following errors occurred while parsing your command:\n\n"
-       (string/join \newline errors)))
-
-
-(defn validate-args
-  "Validate command line arguments. Either return a map indicating the program
-  should exit (with an error message, and optional ok status), or a map
-  indicating the action the program should take and the options provided."
-  [args]
-  (let [{:keys [options arguments errors summary]} (parse-opts args cli-options)]
-    (cond
-      ;; help => exit OK with usage summary
-      (:help options)           {:exit-message (usage summary) :ok? true}
-      ;; errors => exit with description of errors
-      errors                    {:exit-message (error-msg errors)}
-      ;; custom validation on arguments
-      (and (= 1 (count arguments))
-           (#{"save" "load" "recover"}
-            (first arguments))) {:action (first arguments) :options options}
-      ;; failed custom validation => exit with usage summary
-      :else                     {:exit-message (usage summary)})))
-
-
-(defn exit
-  [status msg]
-  (println msg)
-  (System/exit status))
 
 
 (defn -main
   [& args]
-  (let [{:keys [action options exit-message ok?]} (validate-args args)]
-    (if exit-message
-      (exit (if ok? 0 1) exit-message)
+  (let [{:keys [summary errors arguments] {:keys [log file help]} :options} (cli/parse-opts args options)
+        command ({"save" save! "load" load!} (first arguments))]
+    (if (or help errors (nil? command) (nil? file))
       (do
-        (case action
-          "save"    (save-log options)
-          "load"    (load-log options)
-          "recover" (recover-log options))
-        (System/exit 0)))))
+        (run! println errors)
+        (println "Usage: athens-cli save|load --file FILE [--log PATH]")
+        (println "Stop Athens before using load. save works while it runs.")
+        (println summary)
+        (System/exit (if help 0 1)))
+      (println (first arguments) (command log file) "events"))))

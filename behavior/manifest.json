@@ -47,8 +47,7 @@
   ],
   "explicitlyOutOfScope": [
     "live-identity-provider-round-trip",
-    "helm-cluster-smoke",
-    "fluree-deployment-cutover"
+    "helm-cluster-smoke"
   ],
   "visual": {
     "enabled": true,

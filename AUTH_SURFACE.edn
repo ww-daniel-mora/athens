@@ -33,7 +33,7 @@
   :signed-off? true}
 
  {:method :get  :path "/health-check"                   :auth :none
-  :justification "Liveness probe (docker-compose healthcheck). Read-only, returns only \"ok\"/\"unhealthy\" plus internal db/fluree booleans - no user data."
+  :justification "Liveness probe (docker-compose healthcheck). Read-only, returns only \"ok\"/\"unhealthy\" plus one boolean per store - no user data."
   :signed-off? true}
 
  {:method :get  :path "/metrics"                        :auth :none

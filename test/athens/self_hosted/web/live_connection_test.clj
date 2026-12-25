@@ -8,6 +8,7 @@
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.data.json                            :as json]
@@ -49,6 +50,7 @@
                        (web/map->WebServer
                          {:config       {:config {:in-memory? true :http {:port port}}}
                           :datascript   {:conn conn}
+                          :op-log       (op-log-helpers/new-op-log)
                           :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                           :oidc         {}
                           :invitation-mailer (reify mailer/InvitationMailer
@@ -99,14 +101,17 @@
         closed?  (atom false)
         partial  (StringBuilder.)
         listener (reify WebSocket$Listener
-                   (onText [_ socket data last?]
+                   (onText
+                     [_ socket data last?]
                      (.append partial data)
                      (when last?
                        (swap! received conj (common-events/deserialize (str partial)))
                        (.setLength partial 0))
                      (.request ^WebSocket socket 1)
                      nil)
+
                    (onClose [_ _ _ _] (reset! closed? true) nil)
+
                    (onError [_ _ _] (reset! closed? true)))
         builder  (.newWebSocketBuilder ^HttpClient http-client)]
     (when cookie (.header builder "Cookie" cookie))

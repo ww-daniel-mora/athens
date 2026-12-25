@@ -26,29 +26,41 @@
 
 
 (defprotocol GraphApi
-  (submit-op! [this sender op]
+
+  (submit-op!
+    [this sender op]
     "sender is a resolved account map (at least :user/uid and :user/role -
     see athens.self-hosted.auth/active-session-user and the Bearer-token
     equivalent). Rejects outright, before exec! ever runs, if sender's
     role doesn't permit op's type(s) - see
     web.datascript/op-type-role-authorized?. Returns exec!'s
     accepted/rejected result.")
-  (read-page [this title]
+
+  (read-page
+    [this title]
     "Internal-representation map for the page titled `title`, or nil.")
-  (read-block [this uid]
+
+  (read-block
+    [this uid]
     "Internal-representation map for the block `uid`, or nil.")
-  (list-pages [this]
+
+  (list-pages
+    [this]
     "Every page in the graph - see common-db/get-all-pages.")
-  (list-blocks-by-property [this prop-key prop-value]
+
+  (list-blocks-by-property
+    [this prop-key prop-value]
     "Internal-representation of every block/page carrying an own property
     keyed prop-key - matching prop-value exactly if given, or any value
     at all if prop-value is nil. The generic primitive comments (`prop-
     key` \":entity/type\", value \"[[athens/comment]]\"\") /
     reactions / tasks listing are all built from, rather than one
     bespoke query per resource type.")
-  (changes-since [this cursor]
+
+  (changes-since
+    [this cursor]
     "Not yet implemented - see CSRF/API plan's deferred change-feed
-    design (needs a cursor over Fluree's durable event log)."))
+    design (needs a cursor over the op log)."))
 
 
 (defn- asset-create-blobs-exist?
@@ -72,10 +84,13 @@
           (graph-ops/extract-atomics op)))
 
 
-(defrecord DatascriptGraphApi [datascript fluree config asset-store]
+(defrecord DatascriptGraphApi
+  [datascript op-log config asset-store]
+
   GraphApi
 
-  (submit-op! [_ sender op]
+  (submit-op!
+    [_ sender op]
     (let [evt (-> op
                   common-events/build-atomic-event
                   (common-events/add-user-uid (:user/uid sender)))]
@@ -95,18 +110,26 @@
           (when-not (schema/valid-event? evt)
             (throw (ex-info "Invalid event" {:event   evt
                                              :explain (schema/explain-event evt)})))
-          (web.datascript/exec! datascript fluree config evt)))))
+          (web.datascript/exec! datascript op-log config evt)))))
 
-  (read-page [_ title]
+
+  (read-page
+    [_ title]
     (common-db/get-internal-representation @(:conn datascript) [:node/title title]))
 
-  (read-block [_ uid]
+
+  (read-block
+    [_ uid]
     (common-db/get-internal-representation @(:conn datascript) [:block/uid uid]))
 
-  (list-pages [_]
+
+  (list-pages
+    [_]
     (common-db/get-all-pages @(:conn datascript)))
 
-  (list-blocks-by-property [_ prop-key prop-value]
+
+  (list-blocks-by-property
+    [_ prop-key prop-value]
     (let [db      @(:conn datascript)
           matches (if (some? prop-value)
                     (d/q '[:find [?parent ...]
@@ -126,10 +149,12 @@
                          db prop-key))]
       (into [] (map #(common-db/get-internal-representation db %)) matches)))
 
-  (changes-since [_ _cursor]
-    (throw (ex-info "changes-since is not yet implemented - needs a cursor over Fluree's durable event log, see the API plan's deferred section" {}))))
+
+  (changes-since
+    [_ _cursor]
+    (throw (ex-info "changes-since is not yet implemented - needs a cursor over the op log, see the API plan's deferred section" {}))))
 
 
 (defn new-graph-api
-  [datascript fluree config asset-store]
-  (->DatascriptGraphApi datascript fluree config asset-store))
+  [datascript op-log config asset-store]
+  (->DatascriptGraphApi datascript op-log config asset-store))

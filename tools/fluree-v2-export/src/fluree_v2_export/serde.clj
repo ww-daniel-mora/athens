@@ -1,4 +1,4 @@
-(ns athens.self-hosted.fluree.serde
+(ns fluree-v2-export.serde
   (:require
     [fluree.db.serde.json :as json]
     [fluree.db.serde.protocol :as serde]))

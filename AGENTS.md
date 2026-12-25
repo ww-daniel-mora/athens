@@ -2,7 +2,7 @@
 
 Athens is a self-hosted knowledge graph. The application is a Clojure/http-kit
 backend with a ClojureScript (shadow-cljs, re-frame, Reagent) browser client.
-DataScript is the application graph and Fluree is the durable event log.
+DataScript is the application graph and a SQLite op log is its durable record.
 
 ## Project tools
 
@@ -58,20 +58,18 @@ A successful compile is not proof that browser runtime behavior works.
 
 `docker-compose.yml` is associated with a real personal Athens deployment and
 the `athens-data/` volume may contain live data. Do not run `docker compose
-up`, `docker compose down`, `server:fluree`, `server:fluree:down`,
-`server:fluree:wipe`, or `server:wipe` without explicit user approval.
+up`, `docker compose down` or `server:wipe` without explicit user approval.
 
 Prefer `scripts/isolated-backend.sh` for local verification; it uses an
-in-memory backend and does not touch Fluree or the live data volume. The
-Fluree beta17-to-1.0.5 deployment cutover is a separately approved operation:
-fresh backup and event export, isolated replay rehearsal, rollback plan, then
-explicit maintenance-window approval.
+in-memory backend and does not touch the live data volume. A graph from before
+December 2026 is in a Fluree ledger; `tools/fluree-v2-export` reads it. Only
+ever run that on a copy.
 
 ## Useful commands
 
 - `npm run components` — regenerate compiled TSX components before a full
   ClojureScript build when JavaScript component sources changed.
-- `npm run server:test` — backend tests excluding Fluree integration tests.
+- `npm run server:test` — backend tests.
 - `npm run clj:outdated` / `npm outdated` — dependency-currency checks.
 - `clojure -M:clj-kondo --lint src` — lint source; compare against the
   documented baseline instead of assuming the repository is warning-free.

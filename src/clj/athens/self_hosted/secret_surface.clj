@@ -1,8 +1,8 @@
 (ns athens.self-hosted.secret-surface
   "Fails closed when credential/account-shaped fields enter the graph schema
   or graph operation arguments without explicit review. SecureStore fields are
-  intentionally outside this scan; this guard protects the Fluree/DataScript
-  event surface from regaining account or secret state."
+  intentionally outside this scan; this guard protects the graph and its
+  op log from regaining account or secret state."
   (:require
     [athens.common-db                  :as common-db]
     [athens.common-events.graph.schema :as graph-schema]

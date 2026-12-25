@@ -1,6 +1,6 @@
 (ns athens.self-hosted.components.oidc
   "OIDC discovery + ring-oauth2 profile setup. See docs/AUTH_DESIGN.md.
-  A no-op component (like :fluree in :in-memory? mode) when :oidc isn't
+  A no-op component when :oidc isn't
   present in config - OIDC is opt-in, the password-account auth method
   keeps working unchanged when it's absent."
   (:require

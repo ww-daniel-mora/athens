@@ -233,7 +233,7 @@
         [status-pill {:ok? smtp-enabled? :label (if smtp-enabled? "SMTP configured" "SMTP not configured")}]
         [status-pill {:ok? metrics-enabled? :label (if metrics-enabled? "Metrics on" "Metrics off")}]
         [status-pill {:ok? (:datascript health) :label "DataScript"}]
-        [status-pill {:ok? (:fluree health) :label "Fluree"}]
+        [status-pill {:ok? (:op-log health) :label "Change log"}]
         [status-pill {:ok? (:secure-store health) :label "SecureStore"}]]])))
 
 

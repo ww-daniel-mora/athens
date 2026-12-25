@@ -82,7 +82,7 @@
 
 (def v7-schema
   {;; Uploaded file metadata - see athens.self-hosted.web.assets. The
-   ;; actual bytes never live in DataScript/Fluree (see AssetStore and
+   ;; actual bytes never live in the graph (see AssetStore and
    ;; event_log.clj's size-ceiling comment); this is only the small,
    ;; durably-logged record of what was uploaded and where to find it.
    ;; :asset/hash is :db.unique/identity both for O(1) lookup and so re-uploading

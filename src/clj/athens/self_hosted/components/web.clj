@@ -50,7 +50,7 @@
   - :presence/hello and :op/atomic both need it, to resolve a trusted
   identity live against the db instead of a client-supplied or cached
   one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
-  [datascript fluree config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
+  [datascript op-log config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
     ;; A channel is registered only by an accepted :presence/hello, which
     ;; checks the HTTP session against the SecureStore. Until then nothing
@@ -79,7 +79,7 @@
                       (presence/presence-handler (:conn datascript) secure-store channel http-session data)
 
                       (= :op/atomic type)
-                      (datascript/atomic-op-handler datascript fluree config secure-store channel http-session data)
+                      (datascript/atomic-op-handler datascript op-log config secure-store channel http-session data)
 
                       :else
                       (do
@@ -93,7 +93,7 @@
 
 
 (defn- make-receive-handler
-  [datascript fluree config secure-store http-session]
+  [datascript op-log config secure-store http-session]
   (fn receive-handler
     [channel msg]
     (let [username (clients/get-client-username channel)
@@ -135,8 +135,8 @@
             (metrics/inc! :athens/websocket-messages-total {:type (str type) :direction "in"})
             (let [{:event/keys [status]
                    :as         result} (tracing/with-span "receive event" {:athens.event/id   (str id)
-                                                                                   :athens.event/type (str (common-events/find-event-or-atomic-op-type data))}
-                                         (valid-event-handler datascript fluree config secure-store channel username http-session data))]
+                                                                           :athens.event/type (str (common-events/find-event-or-atomic-op-type data))}
+                                                          (valid-event-handler datascript op-log config secure-store channel username http-session data))]
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
               ;; acknowledge
               (clients/send! channel result))))
@@ -160,28 +160,28 @@
   its :session (populated by wrap-session, see make-handler) is captured
   once per connection and closed over by the receive-handler, so
   :presence/hello can trust it instead of the client-supplied identity."
-  [datascript fluree config secure-store]
+  [datascript op-log config secure-store]
   (fn websocket-handler
     [request]
     (if (same-origin? request)
       (http/as-channel request
                        {:on-close   close-handler
-                        :on-receive (make-receive-handler datascript fluree config secure-store (:session request))})
+                        :on-receive (make-receive-handler datascript op-log config secure-store (:session request))})
       {:status 403 :body {:error "This origin may not connect."}})))
 
 
 (defn- make-ws-route
-  [datascript fluree config secure-store]
+  [datascript op-log config secure-store]
   (compojure/routes
     (compojure/GET "/ws" []
-                   (make-websocket-handler datascript fluree config secure-store))))
+                   (make-websocket-handler datascript op-log config secure-store))))
 
 
 (defn- make-health-check-route
-  [datascript fluree config secure-store]
+  [datascript op-log secure-store]
   (compojure/routes
     (compojure/GET "/health-check" []
-                   (let [status (health/check datascript fluree config secure-store)]
+                   (let [status (health/check datascript op-log secure-store)]
                      (if (every? true? (vals status))
                        {:status  200
                         :headers {"Content-Type" "text/html; charset=utf-8"
@@ -353,13 +353,13 @@
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [datascript fluree config metrics oidc secure-store invitation-mailer]
+  [datascript op-log config metrics oidc secure-store invitation-mailer]
   (let [asset-store (web.assets/make-store (-> config :config :assets))]
     (-> (compojure/routes web-client
-                          (make-health-check-route datascript fluree config secure-store)
+                          (make-health-check-route datascript op-log secure-store)
                           (web.oidc/make-routes secure-store config oidc)
-                          (make-ws-route datascript fluree config secure-store)
-                          (api-v1/make-handler datascript fluree config asset-store secure-store invitation-mailer))
+                          (make-ws-route datascript op-log config secure-store)
+                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer))
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
@@ -371,7 +371,7 @@
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit datascript fluree metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit datascript op-log metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -382,7 +382,7 @@
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
       (let [;; select only the fields we care about for the startup log
-            printable-config (-> config :config (select-keys [:http :fluree :datascript :nrepl :metrics]))
+            printable-config (-> config :config (select-keys [:http :op-log :datascript :nrepl :metrics]))
             metrics-config   (-> config :config :metrics)]
         (log/info "Starting WebServer with config:" (pr-str printable-config))
         ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
@@ -393,7 +393,7 @@
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
-                       (http/run-server (make-handler datascript fluree config metrics oidc secure-store invitation-mailer)
+                       (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer)
                                         (-> config :config :http)))
           ;; A separate listener, only started at all when explicitly
           ;; enabled - no open socket for /metrics otherwise. :token falls
