@@ -416,7 +416,13 @@
           (catch :default e
             (event-correlation/untrack! (:event/id event))
             (log/error ":resolve-transact-forward failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
-            {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}))))))
+            {:fx (cond-> [[:dispatch [:fail-resolve-forward-transact event]]]
+                   ;; The one refusal that a person can cause and act on: the
+                   ;; change that linked to the day is not made either.
+                   (= :uid-taken (:reason (ex-data e)))
+                   (into (util/toast (clj->js {:status      "error"
+                                               :title       (ex-message e)
+                                               :description (:page/title (ex-data e))}))))}))))))
 
 
 (reg-event-fx
@@ -720,6 +726,10 @@
     (let [page-uid (common-db/get-page-uid @db/dsdb title)]
       {:db (update db :daily-note/pending disj title)
        :fx [[:dispatch-n [(cond
+                            ;; The page was refused.
+                            (not page-uid)
+                            nil
+
                             shift?
                             (right-sidebar/open-item [:page title])
 
