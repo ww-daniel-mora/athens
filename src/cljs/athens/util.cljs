@@ -269,11 +269,6 @@
      :alt      alt}))
 
 
-(defn js-event->val
-  [event]
-  (.. event -target -value))
-
-
 ;; -- specter --------------------------------------------------------
 
 

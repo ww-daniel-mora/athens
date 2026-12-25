@@ -39,3 +39,10 @@ athens.common-events.graph.schema/valid-atomic-op?
 athens.common-events.graph.schema/explain-atomic-op
 athens.style/unzoom
 athens.views.jetsam/jetsam-component
+athens.madlibs.stepper/coarse-pointer-listener
+athens.util/narrow-viewport-listener
+athens.views.comments.rail/wide-listener
+athens.views.notifications.delivery/visibility-listener
+athens.views.notifications.delivery/watcher
+athens.import.roam/merge-modal
+athens.types.user-types.handlers/remove-type-from-block!

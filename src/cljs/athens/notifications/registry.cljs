@@ -94,16 +94,6 @@
   (some? (get-in TYPES [type-key :graph-id])))
 
 
-(defn stored-types
-  []
-  (filterv stored? (keys TYPES)))
-
-
-(defn label
-  [type-key]
-  (get-in TYPES [type-key :label]))
-
-
 (defn verb
   [type-key]
   (get-in TYPES [type-key :verb]))

@@ -16,7 +16,6 @@
   The value helpers and condition matching below are pure; only the
   *-reactive readers subscribe."
   (:require
-    [athens.common-db :as common-db]
     [athens.dates     :as dates]
     [athens.reactive  :as reactive]
     [clojure.string   :as str]
@@ -49,15 +48,6 @@
 ;; Reading kinds and choice values
 
 
-(defn property-kind
-  "Kind of property `key` in `db` (non-reactive)."
-  [db key]
-  (-> (common-db/get-block-property-document db [:node/title key])
-      (get kind-key)
-      :block/string
-      normalize-kind))
-
-
 (defn- enum-children
   [page-doc]
   (-> page-doc :block/properties (get enum-key) :block/children))
@@ -82,17 +72,6 @@
   [key]
   (->> (enum-children (reactive/get-reactive-node-document [:node/title key]))
        (mapv choice-entry)))
-
-
-(defn choice-values
-  "Non-reactive choice-values-reactive."
-  [db key]
-  (let [enum-uid (-> (common-db/get-block-property-document db [:node/title key])
-                     (get enum-key) :block/uid)]
-    (when enum-uid
-      (->> (common-db/get-block-document db [:block/uid enum-uid])
-           :block/children
-           (mapv choice-entry)))))
 
 
 (defn complete-uid

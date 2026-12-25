@@ -18,11 +18,6 @@
     [reagent.core :as r]))
 
 
-(defn login-path?
-  []
-  (= "#/login" (.. js/window -location -hash)))
-
-
 (defn invite-path?
   []
   (re-find #"^#/invite/" (.. js/window -location -hash)))
