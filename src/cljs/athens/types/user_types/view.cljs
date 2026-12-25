@@ -50,14 +50,14 @@
   hardware keyboard."
   []
   (let [proxy (or (.getElementById js/document "typed-focus-proxy")
-                  (let [el (.createElement js/document "input")]
-                    (set! (.-id el) "typed-focus-proxy")
-                    (.setAttribute el "aria-hidden" "true")
-                    (.setAttribute el "tabindex" "-1")
-                    (set! (.. el -style -cssText)
-                          "position:fixed;top:0;left:-9999px;width:1px;height:1px;opacity:0;font-size:16px;")
-                    (.appendChild (.-body js/document) el)
-                    el))]
+                (let [el (.createElement js/document "input")]
+                  (set! (.-id el) "typed-focus-proxy")
+                  (.setAttribute el "aria-hidden" "true")
+                  (.setAttribute el "tabindex" "-1")
+                  (set! (.. el -style -cssText)
+                        "position:fixed;top:0;left:-9999px;width:1px;height:1px;opacity:0;font-size:16px;")
+                  (.appendChild (.-body js/document) el)
+                  el))]
     (.focus proxy)))
 
 
@@ -69,7 +69,8 @@
   for a few animation frames, since the editor may not have rendered yet
   (WebKit runs the timeout before Reagent's render)."
   [block-uid key]
-  (letfn [(attempt [frames-left]
+  (letfn [(attempt
+            [frames-left]
             (if-let [el (some-> (.getElementById js/document (slot-wrapper-id block-uid key))
                                 (.querySelector "input, select, button"))]
               (.focus el)
@@ -148,15 +149,15 @@
    [:> FieldSlot {:id     (slot-wrapper-id block-uid key)
                   :active (boolean active?)}
     (if editing?
-     [editors/property-editor {:block-uid   block-uid
-                               :key         key
-                               :placeholder key
-                               :on-commit!  on-commit!}]
-     [editors/property-pill {:block-uid block-uid
-                             :key       key
-                             :on-click  (fn [e]
-                                          (.stopPropagation e)
-                                          (on-open!))}])]])
+      [editors/property-editor {:block-uid   block-uid
+                                :key         key
+                                :placeholder key
+                                :on-commit!  on-commit!}]
+      [editors/property-pill {:block-uid block-uid
+                              :key       key
+                              :on-click  (fn [e]
+                                           (.stopPropagation e)
+                                           (on-open!))}])]])
 
 
 (defn- browse-rail

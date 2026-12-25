@@ -186,61 +186,60 @@
                            :size                   "lg"}
        [:> (.-Backdrop Dialog)]
        [:> (.-Positioner Dialog)
-       [:> (.-Content Dialog)
-        [:> (.-Header Dialog)
-         "Merge from Roam"]
-        [:> (.-CloseTrigger Dialog) {:asChild true}
-         [:> CloseButton]]
-        (if (nil? @transformed-roam-db)
-          (let [inputRef (atom nil)]
-            [:> (.-Body Dialog)
-             [:input {:ref #(reset! inputRef %)
-                      :style {:display "none"}
-                      :type "file"
-                      :accept ".edn"
-                      :on-change #(file-cb % transformed-roam-db roam-db-filename)}]
-             [:> Heading {:size "md" :as "h2"} "How to merge from Roam"]
-             [:> Box {:position "relative"
-                      :padding-bottom "56.25%"
-                      :margin         "1rem 0 0"
-                      :borderRadius  "md"
-                      :overflow "hidden"
-                      :flex "1 1 100%"
-                      :width          "100%"}
-              [:iframe {:src                   "https://www.loom.com/embed/787ed48da52c4149b031efb8e17c0939?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true"
-                        :frameBorder           "0"
-                        :webkitallowfullscreen "true"
-                        :mozallowfullscreen    "true"
-                        :allowFullScreen       true
-                        :style                 {:position "absolute"
-                                                :top      0
-                                                :left     0
-                                                :width    "100%"
-                                                :height   "100%"}}]]
-             [:> (.-Footer Dialog)
-              [:> ButtonGroup
-               [:> Button
-                {:onClick #(.click @inputRef)}
-                "Upload workspace"]]]])
-          (let [athens-db @athens.db/dsdb
-                roam-db @transformed-roam-db
-                [shared-pages roam-pages] (shared-and-non-shared-pages athens-db roam-db)]
-            [:> (.-Body Dialog)
-             [:> Text {:size "md"} (str "Your Roam DB had " (count roam-pages)) " pages. " (count shared-pages) " of these pages were also found in your Athens DB. Press Merge to continue merging your DB."]
-             [:> Separator {:my 4}]
-             [:> Heading {:size "md" :as "h3"} "Shared Pages"]
-             [:> VStack {:as "ol"
-                         :align "stretch"
-                         :maxHeight "400px"
-                         :overflowY "auto"}
-              (for [x shared-pages]
-                ^{:key x}
-                [:li [:> Text (str "[[" x "]]")]])]
-             [:> (.-Footer Dialog)
-              [:> ButtonGroup
-               [:> Button {:onClick (fn []
-                                      (process-import athens-db roam-db @roam-db-filename progress)
-                                      (close-modal))}
+        [:> (.-Content Dialog)
+         [:> (.-Header Dialog)
+          "Merge from Roam"]
+         [:> (.-CloseTrigger Dialog) {:asChild true}
+          [:> CloseButton]]
+         (if (nil? @transformed-roam-db)
+           (let [inputRef (atom nil)]
+             [:> (.-Body Dialog)
+              [:input {:ref #(reset! inputRef %)
+                       :style {:display "none"}
+                       :type "file"
+                       :accept ".edn"
+                       :on-change #(file-cb % transformed-roam-db roam-db-filename)}]
+              [:> Heading {:size "md" :as "h2"} "How to merge from Roam"]
+              [:> Box {:position "relative"
+                       :padding-bottom "56.25%"
+                       :margin         "1rem 0 0"
+                       :borderRadius  "md"
+                       :overflow "hidden"
+                       :flex "1 1 100%"
+                       :width          "100%"}
+               [:iframe {:src                   "https://www.loom.com/embed/787ed48da52c4149b031efb8e17c0939?hide_owner=true&hide_share=true&hide_title=true&hideEmbedTopBar=true"
+                         :frameBorder           "0"
+                         :webkitallowfullscreen "true"
+                         :mozallowfullscreen    "true"
+                         :allowFullScreen       true
+                         :style                 {:position "absolute"
+                                                 :top      0
+                                                 :left     0
+                                                 :width    "100%"
+                                                 :height   "100%"}}]]
+              [:> (.-Footer Dialog)
+               [:> ButtonGroup
+                [:> Button
+                 {:onClick #(.click @inputRef)}
+                 "Upload workspace"]]]])
+           (let [athens-db @athens.db/dsdb
+                 roam-db @transformed-roam-db
+                 [shared-pages roam-pages] (shared-and-non-shared-pages athens-db roam-db)]
+             [:> (.-Body Dialog)
+              [:> Text {:size "md"} (str "Your Roam DB had " (count roam-pages)) " pages. " (count shared-pages) " of these pages were also found in your Athens DB. Press Merge to continue merging your DB."]
+              [:> Separator {:my 4}]
+              [:> Heading {:size "md" :as "h3"} "Shared Pages"]
+              [:> VStack {:as "ol"
+                          :align "stretch"
+                          :maxHeight "400px"
+                          :overflowY "auto"}
+               (for [x shared-pages]
+                 ^{:key x}
+                 [:li [:> Text (str "[[" x "]]")]])]
+              [:> (.-Footer Dialog)
+               [:> ButtonGroup
+                [:> Button {:onClick (fn []
+                                       (process-import athens-db roam-db @roam-db-filename progress)
+                                       (close-modal))}
 
-                "Merge"]]]]))]]])))
-
+                 "Merge"]]]]))]]])))

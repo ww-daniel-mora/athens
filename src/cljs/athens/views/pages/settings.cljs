@@ -5,9 +5,9 @@
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
     ["@chakra-ui/react" :refer [Text Heading Box Flex Field Grid Input
-                               NativeSelectRoot NativeSelectField Button
-                               PopoverRoot PopoverTrigger PopoverPositioner
-                               PopoverContent PopoverBody]]
+                                NativeSelectRoot NativeSelectField Button
+                                PopoverRoot PopoverTrigger PopoverPositioner
+                                PopoverContent PopoverBody]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
     [athens.notifications.registry :as notif-registry]
@@ -375,7 +375,7 @@
                 :onClick #(do
                             (util/copy-to-clipboard! url)
                             (util/toast (clj->js {:status "info" :position "top-right"
-                                                 :title "Invitation link copied"})))} "Copy"]
+                                                  :title "Invitation link copied"})))} "Copy"]
     [:> Button {:size "sm" :variant "ghost" :onClick #(dispatch [:auth/invite-url-dismissed])} "Dismiss"]]])
 
 

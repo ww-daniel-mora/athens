@@ -42,5 +42,3 @@
                   (with-out-str
                     (pp/pprint undo-op)))
         (t/is (nil? (get-page new-page-title)))))))
-
-

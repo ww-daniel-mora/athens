@@ -34,6 +34,7 @@
 
 (defonce ^:private tx-report-count (r/atom 0))
 
+
 (defn watch!
   "Watch the global datascript database.
   Also recomputes every active pull/q once: the db may have been replaced while

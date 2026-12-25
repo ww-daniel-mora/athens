@@ -92,32 +92,32 @@
                   :borderBottomColor "ref.foreground"
                   :cursor            "alias"
                   :css                {"WebkitBoxDecorationBreak" "clone"
-                                      :h1 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :h2 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :h3 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :h4 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :h5 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :h6 {:marginBlock 0
-                                           "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
-                                           :fontSize "inherit"
-                                           :display "inline-block"}
-                                      :p {:display "inline-block"
-                                          :marginBlock 0}}
+                                       :h1 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :h2 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :h3 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :h4 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :h5 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :h6 {:marginBlock 0
+                                            "&:not(:last-child)" {:paddingInlineEnd "0.35ch"}
+                                            :fontSize "inherit"
+                                            :display "inline-block"}
+                                       :p {:display "inline-block"
+                                           :marginBlock 0}}
                   :_hover            {:textDecoration    "none"
                                       :borderBottomColor "transparent"
                                       :bg                "ref.background"}
@@ -182,37 +182,37 @@
          (when @autosave-pending?
            (autosave!)))
        :reagent-render
-      (fn render-block
-        [_this block callbacks]
-        (let [ident                 [:block/uid (or original-uid uid)]
-              block-o               (reactive/get-reactive-block-document ident)
-              {:block/keys [string
-                            _refs]} (merge block-o block)]
+       (fn render-block
+         [_this block callbacks]
+         (let [ident                 [:block/uid (or original-uid uid)]
+               block-o               (reactive/get-reactive-block-document ident)
+               {:block/keys [string
+                             _refs]} (merge block-o block)]
 
-          ;; Adopt a graph change only while the editor is clean. A local draft
-          ;; that has diverged from the previous graph value is authoritative
-          ;; until its own save lands; blindly resetting on every render was the
-          ;; split-brain path that turned a typed "/todo" back into "/o".
-          (let [previous-graph-value @last-graph-value]
-            (when (not= previous-graph-value string)
-              (reset! last-graph-value string)
-              (update-old-fn string)
-              (when (= @local-value previous-graph-value)
-                (update-fn string))))
+           ;; Adopt a graph change only while the editor is clean. A local draft
+           ;; that has diverged from the previous graph value is authoritative
+           ;; until its own save lands; blindly resetting on every render was the
+           ;; split-brain path that turned a typed "/todo" back into "/o".
+           (let [previous-graph-value @last-graph-value]
+             (when (not= previous-graph-value string)
+               (reset! last-graph-value string)
+               (update-old-fn string)
+               (when (= @local-value previous-graph-value)
+                 (update-fn string))))
 
-          ;; block-editor is a Form-2 component: Reagent skips re-invoking its
-          ;; render fn when this component's own argv is = to last time's,
-          ;; regardless of whether local-value/read-value (a plain, deliberately
-          ;; non-reactive atom - see initial-value above) changed underneath it.
-          ;; That's invisible for ordinary typing (block-editor's own on-change
-          ;; handler drives the DOM directly), but an external graph change
-          ;; landing here - undo/redo, or another user's concurrent edit -
-          ;; updates local-value from outside block-editor's own render, so
-          ;; Reagent needs a real argv change to notice. string is already the
-          ;; correct, freshly-reactive value computed above; folding it into
-          ;; the block map passed down costs nothing when it hasn't changed and
-          ;; is exactly the signal Reagent's diff needs when it has.
-          [editor/block-editor (assoc block :block/string string) (merge callbacks draft-hooks)]))})))
+           ;; block-editor is a Form-2 component: Reagent skips re-invoking its
+           ;; render fn when this component's own argv is = to last time's,
+           ;; regardless of whether local-value/read-value (a plain, deliberately
+           ;; non-reactive atom - see initial-value above) changed underneath it.
+           ;; That's invisible for ordinary typing (block-editor's own on-change
+           ;; handler drives the DOM directly), but an external graph change
+           ;; landing here - undo/redo, or another user's concurrent edit -
+           ;; updates local-value from outside block-editor's own render, so
+           ;; Reagent needs a real argv change to notice. string is already the
+           ;; correct, freshly-reactive value computed above; folding it into
+           ;; the block map passed down costs nothing when it hasn't changed and
+           ;; is exactly the signal Reagent's diff needs when it has.
+           [editor/block-editor (assoc block :block/string string) (merge callbacks draft-hooks)]))})))
 
 
 (defn tranclusion-view-el
@@ -232,9 +232,9 @@
                  :position "relative"
                  :display  "flex"
                  :css       {"> .block-container" {:ml        0
-                                                  :flex      1
-                                                  :pr        "1.3rem"
-                                                  "textarea" {:background "transparent"}}}}
+                                                   :flex      1
+                                                   :pr        "1.3rem"
+                                                   "textarea" {:background "transparent"}}}}
          [:<>
           [:f> block-el
            (util/recursively-modify-block-for-embed block embed-id)

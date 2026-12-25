@@ -27,4 +27,3 @@
   (t/is (dates/is-daily-note "10-22-2021"))
   (t/is (not (dates/is-daily-note "1-1-2021")))
   (t/is (not (dates/is-daily-note "bork bork"))))
-

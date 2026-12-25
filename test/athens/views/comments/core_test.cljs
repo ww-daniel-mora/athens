@@ -99,8 +99,8 @@
     (let [new-thread-uid "new-thread-uid"
           {:keys [new-thread-op]} (comments/new-thread @@fixture/connection new-thread-uid "" "commented-uid" "bob")
           move-op        (graph-ops/build-block-move-op
-                            @@fixture/connection new-thread-uid
-                            {:block/uid container-uid :relation :last})
+                           @@fixture/connection new-thread-uid
+                           {:block/uid container-uid :relation :last})
           {:keys [comment-op]} (comments/new-comment @@fixture/connection new-thread-uid "a second, independent thread")]
       (doseq [op [new-thread-op move-op comment-op]]
         (fixture/op-resolve-transact! op))

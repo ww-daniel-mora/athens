@@ -453,10 +453,10 @@
        (do
          (replace-range! state-hooks target value (- start-idx 2) start "" (- start-idx 2))
          (rf/dispatch [:block/move {:source-uid block-uid
-                                 :target-uid parent-uid
-                                 :target-rel {:page/title title}
-                                 :local-string (str (subs @read-value 0 start-idx)
-                                                    (subs @read-value end))}])
+                                    :target-uid parent-uid
+                                    :target-rel {:page/title title}
+                                    :local-string (str (subs @read-value 0 start-idx)
+                                                       (subs @read-value end))}])
          (rf/dispatch [::inline-search.events/close! block-uid]))))))
 
 
@@ -545,8 +545,8 @@
                   (and down? bottom-row?)) (do
                                              (.. target blur)
                                              (rf/dispatch [::select-events/add-item uid (cond
-                                                                                       up?   :first
-                                                                                       down? :last)])))
+                                                                                          up?   :first
+                                                                                          down? :last)])))
 
       ;; Control (Command on mac): fold or unfold blocks
       (shortcut-key? meta ctrl)
@@ -627,15 +627,15 @@
         (tab-handler uid embed-id d-key-down)
         (if shift
           (rf/dispatch [:unindent {:uid              (or navigation-uid uid)
-                                :editing-uid      uid
-                                :d-key-down       d-key-down
-                                :context-root-uid current-root-uid
-                                :embed-id         embed-id
-                                :local-string     local-string}])
+                                   :editing-uid      uid
+                                   :d-key-down       d-key-down
+                                   :context-root-uid current-root-uid
+                                   :embed-id         embed-id
+                                   :local-string     local-string}])
           (rf/dispatch [:indent {:uid          (or navigation-uid uid)
-                              :editing-uid  uid
-                              :d-key-down   d-key-down
-                              :local-string local-string}]))))))
+                                 :editing-uid  uid
+                                 :d-key-down   d-key-down
+                                 :local-string local-string}]))))))
 
 
 (defn handle-escape
@@ -805,9 +805,9 @@
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
                                         (rf/dispatch [:page/new {:title     link
-                                                              :block-uid block-uid
-                                                              :shift?    shift
-                                                              :source    :kbd-ctrl-o}]))))
+                                                                 :block-uid block-uid
+                                                                 :shift?    shift
+                                                                 :source    :kbd-ctrl-o}]))))
 
                                   ;; same logic as link
                                   (and (re-find #"(?s)#" head)
@@ -818,9 +818,9 @@
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
                                         (rf/dispatch [:page/new {:title     link
-                                                              :block-uid block-uid
-                                                              :shift?    shift
-                                                              :source    :kbd-ctrl-o}]))))
+                                                                 :block-uid block-uid
+                                                                 :shift?    shift
+                                                                 :source    :kbd-ctrl-o}]))))
 
                                   (and (re-find #"(?s)\(\(" head)
                                        (re-find #"(?s)\)\)" tail)
@@ -1074,11 +1074,11 @@
         (when (and no-selection? end? next-block-uid)
           (let [next-block (db/get-block [:block/uid (-> next-block-uid db/uid-and-embed-id first)])]
             (rf/dispatch [:backspace
-                       (cond-> next-block-uid
-                         embed-id (str "-embed-" embed-id))
-                       (:block/string next-block)
-                       (when-not (= @read-value @read-old-value)
-                         @read-value)])))))))
+                          (cond-> next-block-uid
+                            embed-id (str "-embed-" embed-id))
+                          (:block/string next-block)
+                          (when-not (= @read-value @read-old-value)
+                            @read-value)])))))))
 
 
 (defn textarea-key-down

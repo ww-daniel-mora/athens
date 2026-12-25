@@ -17,13 +17,6 @@
      (:require
        [athens.event-correlation]
        [taoensso.telemere]))
-  ;; Self-require-macros - matches athens.common.utils's own ns form
-  ;; (which has an identical self-reference for its `log-time` macro).
-  ;; Confirmed via a live shadow-cljs nREPL: without this, `span` is NOT
-  ;; discoverable as a macro from other .cljc/.cljs files via a plain
-  ;; :require, even though the macro itself is a bare, unconditional
-  ;; defmacro (matching log-time's own shape) - this self-reference is
-  ;; what registers it into shadow-cljs's cross-file macro-discovery graph.
   #?(:cljs
      (:require-macros
        [athens.common.tracing])))
@@ -47,11 +40,11 @@
   [id & body]
   (if (:ns &env)
     `(taoensso.telemere/trace! {:id       ~id
-                                 :data     {:event-id (athens.event-correlation/current)}
-                                 ;; By default a span also prints its code and
-                                 ;; its result, which here is graph content.
-                                 :run-form nil
-                                 :run-val  nil
-                                 :msg      nil}
-       (do ~@body))
+                                :data     {:event-id (athens.event-correlation/current)}
+                                ;; By default a span also prints its code and
+                                ;; its result, which here is graph content.
+                                :run-form nil
+                                :run-val  nil
+                                :msg      nil}
+                               (do ~@body))
     `(do ~@body)))

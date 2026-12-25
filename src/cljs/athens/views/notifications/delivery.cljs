@@ -51,8 +51,8 @@
 (defn type-enabled?
   [app-db type-key]
   (get-in (subs/settings-value app-db)
-           [:notifications :types (registry/pref-key type-key)]
-           true))
+          [:notifications :types (registry/pref-key type-key)]
+          true))
 
 
 (defn channel-enabled?
@@ -130,9 +130,9 @@
           (clj->js {:title  (str author " " (registry/verb type))
                     :type   "info"
                     :action {:label   "View"
-                            :onClick (fn []
-                                       (notifications/set-flag! uid :read? true)
-                                       (router/navigate-uid parent-uid))}})))
+                             :onClick (fn []
+                                        (notifications/set-flag! uid :read? true)
+                                        (router/navigate-uid parent-uid))}})))
       (util/toast
         (clj->js {:title (str n " new notifications")
                   :type  "info"})))))

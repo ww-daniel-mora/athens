@@ -9,9 +9,9 @@
   These are macros so that a message is only built when its level is enabled.
   Many debug messages print whole transactions."
   (:require
+    [clojure.string :as str]
     #?(:clj  [clojure.tools.logging]
-       :cljs [taoensso.telemere])
-    [clojure.string :as str])
+       :cljs [taoensso.telemere]))
   #?(:cljs
      (:require-macros
        [athens.common.logging])))

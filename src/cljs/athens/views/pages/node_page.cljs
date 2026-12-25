@@ -140,13 +140,13 @@
                       local]} @state
         do-nothing?           (= initial local)]
     (log/debug "handle-blur: do-nothing?" do-nothing?
-              ", local:" (pr-str local)
-              ", page-uid:" page-uid)
+               ", local:" (pr-str local)
+               ", page-uid:" page-uid)
     (when-not do-nothing?
       (let [existing-page-uid (common-db/get-page-uid @db/dsdb local)
             merge?            (not (nil?  existing-page-uid))]
         (log/debug "new-page-name:" (pr-str local)
-                  ", existing-page-uid:" (pr-str existing-page-uid))
+                   ", existing-page-uid:" (pr-str existing-page-uid))
         (if-not merge?
           (dispatch [:page/rename {:page-uid page-uid
                                    :old-name initial
@@ -157,8 +157,8 @@
                 confirm-fn (fn []
                              (router/navigate-page local)
                              (dispatch [:page/merge {:from-name initial
-                                                        :to-name   local
-                                                        :callback  cancel-fn}]))]
+                                                     :to-name   local
+                                                     :callback  cancel-fn}]))]
             ;; display alert
             ;; NOTE: alert should be global reusable component, not local to node_page
             (swap! state assoc
@@ -223,83 +223,83 @@
           ;; Not held over from the first render: the component stays mounted
           ;; from one page to the next.
           contains-item? (subscribe [:right-sidebar/contains-item? [:node/title title]])]
-        [:> (.-Root Menu) {:size "sm"}
-         [:> (.-Trigger Menu) {:asChild true}
-          [:> IconButton {"aria-label"  "Page menu"
-                          :gridArea     "menu"
-                          :justifySelf  "flex-end"
-                          :size         "sm"
-                          :alignSelf    "center"
-                          :fontSize     "xs"
-                          :color        "foreground.secondary"
-                          :bg           "transparent"
-                          :borderRadius "full"
-                          :css           {"span" {:display "contents"}}}
-           [:> EllipsisHorizontalIcon]]]
-         [:> Portal
-          [:> (.-Positioner Menu)
-           [:> (.-Content Menu)
+      [:> (.-Root Menu) {:size "sm"}
+       [:> (.-Trigger Menu) {:asChild true}
+        [:> IconButton {"aria-label"  "Page menu"
+                        :gridArea     "menu"
+                        :justifySelf  "flex-end"
+                        :size         "sm"
+                        :alignSelf    "center"
+                        :fontSize     "xs"
+                        :color        "foreground.secondary"
+                        :bg           "transparent"
+                        :borderRadius "full"
+                        :css           {"span" {:display "contents"}}}
+         [:> EllipsisHorizontalIcon]]]
+       [:> Portal
+        [:> (.-Positioner Menu)
+         [:> (.-Content Menu)
+          [:<>
+           (if sidebar
+             [:> MenuItem {:value "remove-shortcut" :onClick #(dispatch [:left-sidebar/remove-shortcut title])}
+              [:> BookmarkFillIcon]
+              "Remove Shortcut"]
+             [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
+              [:> BookmarkIcon]
+              [:span "Add Shortcut"]])
+           (if (types-db/type-page-reactive? title)
+             [:> MenuItem {:value "unmake-type" :onClick #(type-handlers/unmake-type! title)}
+              [:> TemplateIcon]
+              "Stop being a type"]
+             [:> MenuItem {:value "make-type" :onClick #(type-handlers/make-page-a-type! title)}
+              [:> TemplateIcon]
+              "Make this page a type"])
+           [:> MenuItem {:value "show-local-graph" :onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])}
+            [:> GraphIcon]
+            "Show Local Graph"]
+           [:> MenuItem {:value    "open-in-sidebar"
+                         :onClick  #(dispatch [:right-sidebar/open-item [:node/title title]])
+                         :disabled @contains-item?}
+            [:> ArrowRightOnBoxIcon]
+            "Open in Sidebar"]]
+          (when (and (not on-daily-notes?)
+                     (time-controls/enabled?))
             [:<>
-             (if sidebar
-               [:> MenuItem {:value "remove-shortcut" :onClick #(dispatch [:left-sidebar/remove-shortcut title])}
-                [:> BookmarkFillIcon]
-                "Remove Shortcut"]
-               [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
-                [:> BookmarkIcon]
-                [:span "Add Shortcut"]])
-             (if (types-db/type-page-reactive? title)
-               [:> MenuItem {:value "unmake-type" :onClick #(type-handlers/unmake-type! title)}
-                [:> TemplateIcon]
-                "Stop being a type"]
-               [:> MenuItem {:value "make-type" :onClick #(type-handlers/make-page-a-type! title)}
-                [:> TemplateIcon]
-                "Make this page a type"])
-             [:> MenuItem {:value "show-local-graph" :onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])}
-              [:> GraphIcon]
-              "Show Local Graph"]
-             [:> MenuItem {:value    "open-in-sidebar"
-                           :onClick  #(dispatch [:right-sidebar/open-item [:node/title title]])
-                           :disabled @contains-item?}
-              [:> ArrowRightOnBoxIcon]
-              "Open in Sidebar"]]
-            (when (and (not on-daily-notes?)
-                       (time-controls/enabled?))
-              [:<>
-               [:> MenuItem {:value "toggle-time-slider"
-                             :onClick (fn []
-                                        (dispatch [:time/set-page-range title])
-                                        (dispatch [:time/toggle-slider]))}
-                [:> TimeNowIcon]
-                "Toggle Time Slider"]
-               [:> MenuItem {:value "toggle-time-heatmap"
-                             :onClick (fn []
-                                        (dispatch [:time/set-page-range title])
-                                        (dispatch [:time/toggle-heatmap]))}
-                [:> TimeNowIcon]
-                "Toggle Time Heatmap"]])
-            [:> (.-Separator Menu)]
-            [:> MenuItem {:value "delete-page"
-                          :onClick (fn []
-                                     ;; if page being deleted is in right sidebar, remove from right sidebar
-                                     (when @contains-item?
-                                       (dispatch [:right-sidebar/close-page title]))
-                                     ;; if page being deleted is open, navigate to back. A
-                                     ;; plain, one-off deref, not rf/subscribe - this onClick
-                                     ;; handler only fires later, imperatively, outside any
-                                     ;; Reagent render pass - see
-                                     ;; athens.views.blocks.textarea-keydown/textarea-key-down's
-                                     ;; own docstring for the full reasoning (first fixed
-                                     ;; there).
-                                     (let [app-db @rf-db/app-db]
-                                       (when (or (= (router/current-route-page-title-value app-db) title)
-                                                 (= (router/current-route-uid-value app-db) uid))
-                                         (.back js/window.history)))
-                                     ;; if daily note, delete page and remove from daily notes, otherwise just delete page
-                                     (if daily-note?
-                                       (dispatch [:daily-note/delete uid title])
-                                       (dispatch [:page/delete title])))}
-             [:> TrashIcon]
-             "Delete Page"]]]]])))
+             [:> MenuItem {:value "toggle-time-slider"
+                           :onClick (fn []
+                                      (dispatch [:time/set-page-range title])
+                                      (dispatch [:time/toggle-slider]))}
+              [:> TimeNowIcon]
+              "Toggle Time Slider"]
+             [:> MenuItem {:value "toggle-time-heatmap"
+                           :onClick (fn []
+                                      (dispatch [:time/set-page-range title])
+                                      (dispatch [:time/toggle-heatmap]))}
+              [:> TimeNowIcon]
+              "Toggle Time Heatmap"]])
+          [:> (.-Separator Menu)]
+          [:> MenuItem {:value "delete-page"
+                        :onClick (fn []
+                                   ;; if page being deleted is in right sidebar, remove from right sidebar
+                                   (when @contains-item?
+                                     (dispatch [:right-sidebar/close-page title]))
+                                   ;; if page being deleted is open, navigate to back. A
+                                   ;; plain, one-off deref, not rf/subscribe - this onClick
+                                   ;; handler only fires later, imperatively, outside any
+                                   ;; Reagent render pass - see
+                                   ;; athens.views.blocks.textarea-keydown/textarea-key-down's
+                                   ;; own docstring for the full reasoning (first fixed
+                                   ;; there).
+                                   (let [app-db @rf-db/app-db]
+                                     (when (or (= (router/current-route-page-title-value app-db) title)
+                                               (= (router/current-route-uid-value app-db) uid))
+                                       (.back js/window.history)))
+                                   ;; if daily note, delete page and remove from daily notes, otherwise just delete page
+                                   (if daily-note?
+                                     (dispatch [:daily-note/delete uid title])
+                                     (dispatch [:page/delete title])))}
+           [:> TrashIcon]
+           "Delete Page"]]]]])))
 
 
 (defn ref-comp
@@ -427,20 +427,20 @@
               [:> ReferenceBlock
                {:key (str "ref-" (:block/uid block))
                 :actions (r/as-element [:> Button {:marginTop "1.5em"
-                                                     :size "xs"
-                                                     :flex "0 0"
-                                                     :float "right"
-                                                     :variant "link"
-                                                     :onClick (fn []
-                                                                (let [hm                (into (hash-map) @unlinked-refs)
-                                                                      new-unlinked-refs (->> (update-in hm [group-title] #(filter (fn [{:keys [block/uid]}]
-                                                                                                                                    (= uid (:block/uid block)))
-                                                                                                                                  %))
-                                                                                             seq)]
-                                                                  ;; ctrl-z doesn't work though, because Unlinked Refs aren't reactive to datascript.
-                                                                  (reset! unlinked-refs new-unlinked-refs)
-                                                                  (dispatch [:unlinked-references/link block title])))}
-                                          "Link"])}
+                                                   :size "xs"
+                                                   :flex "0 0"
+                                                   :float "right"
+                                                   :variant "link"
+                                                   :onClick (fn []
+                                                              (let [hm                (into (hash-map) @unlinked-refs)
+                                                                    new-unlinked-refs (->> (update-in hm [group-title] #(filter (fn [{:keys [block/uid]}]
+                                                                                                                                  (= uid (:block/uid block)))
+                                                                                                                                %))
+                                                                                           seq)]
+                                                                ;; ctrl-z doesn't work though, because Unlinked Refs aren't reactive to datascript.
+                                                                (reset! unlinked-refs new-unlinked-refs)
+                                                                (dispatch [:unlinked-references/link block title])))}
+                                        "Link"])}
                [ref-comp block]]))]))]))
 
 

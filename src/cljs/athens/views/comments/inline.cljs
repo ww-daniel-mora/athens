@@ -566,55 +566,55 @@
   ;; would be rebuilt on every re-render and the toggle would never
   ;; appear to do anything.
   (let [show-resolved? (r/atom false)]
-   (fn [block-uid threads]
-    (when (comments.core/enabled?)
-     (let [show-editor  @(rf/subscribe [:comment/show-editor])
-          real-uids    (set (map :block/uid threads))
-          pending-uid  (when (= block-uid (:block-uid show-editor))
-                         (:thread-uid show-editor))
-          pending?     (and pending-uid (not (contains? real-uids pending-uid)))
-          ;; Resolved threads leave the default view but stay retrievable
-          ;; - resolving is the opposite of deleting, so the record has to
-          ;; survive it. thread->record reads straight off the reactive
-          ;; property map each thread already carries, so this needs no
-          ;; extra query.
-          records      (into {} (map (juxt :block/uid comments.core/thread->record)) threads)
-          resolved?    #(get-in records [% :resolved?])
-          ;; Derived from the reactive record and passed down as an
-          ;; argument rather than read live from db/dsdb inside the row.
-          ;; dsdb is a plain atom, so dereferencing it creates no reactive
-          ;; dependency, and Reagent skips re-rendering a component whose
-          ;; arguments are all = - so unfollowing genuinely removed the
-          ;; subscriber from the graph while the button carried on
-          ;; claiming otherwise.
-          me           (str "[[@" @(rf/subscribe [:presence/current-username]) "]]")
-          subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
-          open-threads (remove #(resolved? (:block/uid %)) threads)
-          resolved-n   (- (count threads) (count open-threads))]
-      ;; A stable hook for this surface. It renders in two places now -
-      ;; inline under the block on narrow viewports, in the margin rail
-      ;; on wide ones - so nothing downstream (styles, tests) should be
-      ;; identifying it by which ancestor it happens to sit under.
-      [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
-       (doall
-         (for [{thread-uid :block/uid} (if @show-resolved? threads open-threads)]
-           ^{:key thread-uid}
-           [inline-thread block-uid thread-uid
-            (comments.core/get-comments-in-thread @db/dsdb thread-uid)
-            (resolved? thread-uid)
-            (subscribed? thread-uid)]))
-       (when (pos? resolved-n)
-         [:> Button {:size "xs"
-                     :variant "ghost"
-                     :justifyContent "flex-start"
-                     :color "foreground.secondary"
-                     :minHeight 6
-                     :onClick #(swap! show-resolved? not)}
-          (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
-       (cond
-         pending?
-         ^{:key pending-uid}
-         [inline-thread block-uid pending-uid [] false false]
+    (fn [block-uid threads]
+      (when (comments.core/enabled?)
+        (let [show-editor  @(rf/subscribe [:comment/show-editor])
+              real-uids    (set (map :block/uid threads))
+              pending-uid  (when (= block-uid (:block-uid show-editor))
+                             (:thread-uid show-editor))
+              pending?     (and pending-uid (not (contains? real-uids pending-uid)))
+              ;; Resolved threads leave the default view but stay retrievable
+              ;; - resolving is the opposite of deleting, so the record has to
+              ;; survive it. thread->record reads straight off the reactive
+              ;; property map each thread already carries, so this needs no
+              ;; extra query.
+              records      (into {} (map (juxt :block/uid comments.core/thread->record)) threads)
+              resolved?    #(get-in records [% :resolved?])
+              ;; Derived from the reactive record and passed down as an
+              ;; argument rather than read live from db/dsdb inside the row.
+              ;; dsdb is a plain atom, so dereferencing it creates no reactive
+              ;; dependency, and Reagent skips re-rendering a component whose
+              ;; arguments are all = - so unfollowing genuinely removed the
+              ;; subscriber from the graph while the button carried on
+              ;; claiming otherwise.
+              me           (str "[[@" @(rf/subscribe [:presence/current-username]) "]]")
+              subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
+              open-threads (remove #(resolved? (:block/uid %)) threads)
+              resolved-n   (- (count threads) (count open-threads))]
+          ;; A stable hook for this surface. It renders in two places now -
+          ;; inline under the block on narrow viewports, in the margin rail
+          ;; on wide ones - so nothing downstream (styles, tests) should be
+          ;; identifying it by which ancestor it happens to sit under.
+          [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
+           (doall
+             (for [{thread-uid :block/uid} (if @show-resolved? threads open-threads)]
+               ^{:key thread-uid}
+               [inline-thread block-uid thread-uid
+                (comments.core/get-comments-in-thread @db/dsdb thread-uid)
+                (resolved? thread-uid)
+                (subscribed? thread-uid)]))
+           (when (pos? resolved-n)
+             [:> Button {:size "xs"
+                         :variant "ghost"
+                         :justifyContent "flex-start"
+                         :color "foreground.secondary"
+                         :minHeight 6
+                         :onClick #(swap! show-resolved? not)}
+              (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
+           (cond
+             pending?
+             ^{:key pending-uid}
+             [inline-thread block-uid pending-uid [] false false]
 
-         (seq threads)
-         [start-new-thread-button block-uid])])))))
+             (seq threads)
+             [start-new-thread-button block-uid])])))))

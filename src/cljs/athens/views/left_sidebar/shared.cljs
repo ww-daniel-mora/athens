@@ -11,5 +11,3 @@
    (str NS s))
   ([s & ss]
    (apply str NS s ss)))
-
-

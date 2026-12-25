@@ -172,7 +172,6 @@
                (and show-comments? (seq threads)))))
 
 
-
 (defn thread-child->comment
   [comment-block]
   (let [{:block/keys [uid string create properties]} comment-block]
@@ -231,7 +230,7 @@
       (nil? container)                        []
       (thread-entity? db (:block/uid container)) [container]
       :else                                   (->> (:block/children container)
-                                                    (filter #(thread-entity? db (:block/uid %)))))))
+                                                   (filter #(thread-entity? db (:block/uid %)))))))
 
 
 (defn thread-entity-map?
@@ -267,7 +266,7 @@
       (nil? container)              []
       (thread-entity-map? container) [container]
       :else                         (->> (:block/children container)
-                                          (filter thread-entity-map?)))))
+                                         (filter thread-entity-map?)))))
 
 
 (defn resolve-thread-container-ops
@@ -303,11 +302,11 @@
         [new-container-uid
          (into path-ops
                [(graph-ops/build-block-new-op db new-container-uid
-                  {:block/uid parent-block-uid :relation :last})
+                                              {:block/uid parent-block-uid :relation :last})
                 (graph-ops/build-block-move-op db existing-uid
-                  {:block/uid new-container-uid :relation :first})
+                                               {:block/uid new-container-uid :relation :first})
                 (graph-ops/build-block-move-op db new-container-uid
-                  {:block/uid parent-block-uid :relation {:page/title PROP-THREADS}})])])
+                                               {:block/uid parent-block-uid :relation {:page/title PROP-THREADS}})])])
       [existing-uid path-ops])))
 
 
@@ -624,7 +623,7 @@
           ;; sentinel.
           thread-exists?                             (thread-entity? @db/dsdb thread-uid)
           [container-uid container-ops]              (when-not thread-exists?
-                                                        (resolve-thread-container-ops @db/dsdb uid))
+                                                       (resolve-thread-container-ops @db/dsdb uid))
           block-author                               (-> (common-db/get-block-document @db/dsdb [:block/uid uid])
                                                          :block/create
                                                          :event/auth

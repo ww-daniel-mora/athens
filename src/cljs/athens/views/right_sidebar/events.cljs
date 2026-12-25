@@ -136,4 +136,3 @@
                          (graph-ops/build-block-move-op @athens.db/dsdb source-uid {:relation  before-after
                                                                                     :block/uid target-uid}))]
       {:fx [[:dispatch [:resolve-transact-forward evt]]]})))
-

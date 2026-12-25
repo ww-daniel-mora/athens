@@ -49,25 +49,25 @@
   (let [this (r/current-component)]
     (into [:> Box {:as "span"
                    :css {"& .link" {:color "link"
-                                 :borderRadius "1px"
-                                 :cursor "pointer"
-                                 :minWidth "0"
-                                 :whiteSpace "inherit"
-                                 :wordBreak "inherit"
-                                 :alignItems "flex-start"
-                                 :justifyContent "flex-start"
-                                 :lineHeight "unset"
-                                 :position "relative"
-                                 :textAlign "inherit"
-                                 :display "inline"
-                                 :fontSize "inherit"
-                                 :fontWeight "inherit"
-                                 :textDecoration "none"}
-                        "& .fmt" (merge {:whiteSpace "nowrap"
-                                       :display "inline"
-                                       :color "foreground.secondary"
-                                       :fontWeight "normal"
-                                       :opacity "0.3"})}}]
+                                    :borderRadius "1px"
+                                    :cursor "pointer"
+                                    :minWidth "0"
+                                    :whiteSpace "inherit"
+                                    :wordBreak "inherit"
+                                    :alignItems "flex-start"
+                                    :justifyContent "flex-start"
+                                    :lineHeight "unset"
+                                    :position "relative"
+                                    :textAlign "inherit"
+                                    :display "inline"
+                                    :fontSize "inherit"
+                                    :fontWeight "inherit"
+                                    :textDecoration "none"}
+                         "& .fmt" (merge {:whiteSpace "nowrap"
+                                          :display "inline"
+                                          :color "foreground.secondary"
+                                          :fontWeight "normal"
+                                          :opacity "0.3"})}}]
           (r/children this))))
 
 
