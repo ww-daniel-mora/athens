@@ -1,0 +1,16 @@
+blocks 5000 datoms 46654
+dump EDN bytes 1411208 serialize ms 107
+init-db (sorted bulk load, best case) ms 144
+db-with tx-entries (what :db-dump-handler does) ms 411
+backlinks query ms 7.461173 rows 5
+backlinks via index ms 0.175503 rows 5
+substring scan over all block strings ms 2 hits 11
+heap used MB after GC 13
+blocks 100000 datoms 933798
+dump EDN bytes 30263955 serialize ms 1303
+init-db (sorted bulk load, best case) ms 1113
+db-with tx-entries (what :db-dump-handler does) ms 6286
+backlinks query ms 24.654197 rows 11
+backlinks via index ms 0.201493 rows 11
+substring scan over all block strings ms 20 hits 292
+heap used MB after GC 64

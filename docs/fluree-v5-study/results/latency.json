@@ -1,0 +1,157 @@
+{
+ "one_triple_insert_ms": {
+  "n": 300,
+  "p50": 1.12,
+  "p95": 4.23,
+  "p99": 9.2,
+  "max": 32.1,
+  "mean": 1.65
+ },
+ "block_save_ms": {
+  "n": 300,
+  "p50": 1.53,
+  "p95": 3.75,
+  "p99": 7.8,
+  "max": 13.39,
+  "mean": 1.9
+ },
+ "block_save_receipt_example": {
+  "ledger_id": "lat2:main",
+  "t": 601,
+  "tx-id": "fluree:tx:sha256:0198fe24e16db844d796ef1d86366c5fa1a316e4837a753ffe093bfd29b3728a",
+  "commit": {
+   "hash": "bagaybqabciqi6tziyt7bplzwr72npd6rs5r3wio2a2znorw2jj24ntusgxxq66y"
+  }
+ },
+ "block_save_jsonld_ms": {
+  "n": 200,
+  "p50": 1.28,
+  "p95": 2.99,
+  "p99": 8.35,
+  "max": 9.54,
+  "mean": 1.59
+ },
+ "block_new_10_triples_ms": {
+  "n": 200,
+  "p50": 1.35,
+  "p95": 3.64,
+  "p99": 6.86,
+  "max": 7.27,
+  "mean": 1.65
+ },
+ "burst_sequential": {
+  "n": 1000,
+  "seconds": 2.305,
+  "commits_per_s": 433.8
+ },
+ "burst_8_writers": {
+  "commits": 1200,
+  "failed": 0,
+  "fail_codes": [],
+  "seconds": 2.099,
+  "commits_per_s": 571.6,
+  "latency_ms": {
+   "n": 1200,
+   "p50": 11.51,
+   "p95": 27.87,
+   "p99": 69.69,
+   "max": 113.2,
+   "mean": 13.93
+  }
+ },
+ "sse_snapshot_events": [
+  {
+   "event": "ns-record",
+   "data": "{\"action\":\"ns-record\",\"kind\":\"ledger\",\"resource_id\":\"lat2:main\",\"record\":{\"ledger_id\":\"lat2:main\",\"branch\":\"main\",\"commit_head_id\":\"bagaybqabciqhihwiiaz2rwr7y74wbihelzatobkoatuvfdkrcs4bgopdrvne44a\",\"commit_t\":3201,\"index_head_id\":\"baghybqabciqk6dxjywoqyjpztwfjuqqvuhz7nzcgmvddrrofixcaa4o544p6ejq\",\"index_t\":3182,\"index_seq\":397,\"retracted\":false,\"source_branch\":null,\"branches\":0,\"storage_root\":\"lat2/@01MANSB1Y2E5BSVKRCR9PKSZ3M\",\"config_version\":0,\"instance\":\"01MANSB1Y2E5BSVKRCR9PKSZ3M\"},\"emitted_at\":\"2026-12-25T05:03:59.425565295+00:00\"}"
+  },
+  {
+   "event": "snapshot-complete",
+   "data": "{\"action\":\"snapshot-complete\",\"records\":1,\"emitted_at\":\"2026-12-25T05:03:59.425576730+00:00\",\"erasures\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}"
+  }
+ ],
+ "sse_event_after_send_ms": {
+  "n": 44,
+  "p50": 3.1,
+  "p95": 8.65,
+  "p99": 10.41,
+  "max": 10.41,
+  "mean": 3.72
+ },
+ "sse_live_event_example": "{\"action\":\"ns-record\",\"kind\":\"ledger\",\"resource_id\":\"lat2:main\",\"record\":{\"ledger_id\":\"lat2:main\",\"branch\":\"main\",\"commit_head_id\":\"bagaybqabciqezebdmjnichhqzj5jezpv32yxwj67ub6n6njibomp36hn4yz263q\",\"commit_t\":3245,\"index_head_id\":\"baghybqabciqpex3yoqxfv5tyoepwdz6czqpkbqtsmwl33stzazbymq43trwtojq\",\"index_t\":3243,\"index_seq\":432,\"retracted\":false,\"source_branch\":null,\"branches\":0,\"storage_root\":\"lat2/@01MANSB1Y2E5BSVKRCR9PKSZ3M\",\"config_version\":0,\"instance\":\"01MANSB1Y2E5BSVKRCR9PKSZ3M\"},\"emitted_at\":\"2026-12-25T05:04:00.120451125+00:00\"}",
+ "show_commit_ms": {
+  "n": 50,
+  "p50": 0.62,
+  "p95": 2.55,
+  "p99": 5.84,
+  "max": 5.84,
+  "mean": 0.9
+ },
+ "show_commit_bytes": {
+  "n": 50,
+  "p50": 520,
+  "p95": 520,
+  "p99": 558,
+  "max": 558,
+  "mean": 520.38
+ },
+ "show_commit_example": {
+  "id": "bagaybqabciqffdzvnpvdlgczdcuzdkjvnvtpqq6crqhvzstd7ppvpidxtntrtoq",
+  "t": 3251,
+  "time": "2026-12-25T05:04:15.207471022+00:00",
+  "size": 232,
+  "parents": [
+   "bagaybqabciqndujkqtp7vqvq4a2mz4psuhcsstupsuxvk3mw4ijgfe74xtmx37y"
+  ],
+  "asserts": 1,
+  "retracts": 1,
+  "@context": {},
+  "flakes": [
+   [
+    "https://athens.example/ns/b/s1",
+    "https://athens.example/ns/string",
+    "sse 48",
+    "http://www.w3.org/2001/XMLSchema#string",
+    false
+   ],
+   [
+    "https://athens.example/ns/b/s1",
+    "https://athens.example/ns/string",
+    "sse 49",
+    "http://www.w3.org/2001/XMLSchema#string",
+    true
+   ]
+  ]
+ },
+ "catch_up_50_commits_via_show_ms": 21.0,
+ "head_t": 3251,
+ "info_after": {
+  "alias": "lat2:main",
+  "t": 3251,
+  "commit-t": 3251,
+  "index-t": 3251,
+  "flakes": 25656,
+  "size": 804460,
+  "named-graphs": [
+   {
+    "iri": "urn:default",
+    "g-id": 0,
+    "flakes": 2900,
+    "size": 90931,
+    "placement": "dedicated"
+   },
+   {
+    "iri": "urn:fluree:lat2:main#txn-meta",
+    "g-id": 1,
+    "flakes": 22756,
+    "size": 713529,
+    "placement": "dedicated"
+   },
+   {
+    "iri": "urn:fluree:lat2:main#config",
+    "g-id": 2,
+    "flakes": 0,
+    "size": 0
+   }
+  ]
+ }
+}
