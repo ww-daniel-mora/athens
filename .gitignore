@@ -78,5 +78,6 @@ scripts/.explore-screenshots/
 
 # Styles that `vale sync` downloads
 /.vale/styles/Google/
+
 # Plans and working notes. They stay on this machine.
 /plans/
