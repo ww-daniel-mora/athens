@@ -1,0 +1,270 @@
+(ns athens.self-hosted.web.live-connection-test
+  "Who may hold a WebSocket and what arrives on it, over real sockets."
+  (:require
+    [athens.common-db                             :as common-db]
+    [athens.common-events                         :as common-events]
+    [athens.common-events.graph.atomic            :as atomic-graph-ops]
+    [athens.common-events.graph.composite         :as composite-ops]
+    [athens.self-hosted.clients                   :as clients]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.components.web            :as web]
+    [athens.self-hosted.secure-store              :as secure-store]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [clojure.data.json                            :as json]
+    [clojure.test                                 :refer [deftest is testing use-fixtures]]
+    [com.stuartsierra.component                   :as component]
+    [datascript.core                              :as d]
+    [iapetos.collector.ring                       :as iapetos.ring]
+    [iapetos.core                                 :as prometheus]
+    [next.jdbc                                    :as jdbc])
+  (:import
+    (java.net
+      URI)
+    (java.net.http
+      HttpClient
+      HttpRequest
+      HttpRequest$BodyPublishers
+      HttpResponse$BodyHandlers
+      WebSocket
+      WebSocket$Listener)))
+
+
+(def ^:private port 18395)
+(def ^:private password "test-only-password")
+(def ^:private http-client (HttpClient/newHttpClient))
+(def ^:dynamic *conn* nil)
+(def ^:dynamic *store* nil)
+
+
+(use-fixtures :each
+  (fn [test-fn]
+    (reset! clients/clients {})
+    (helpers/with-store
+      (fn [store]
+        (doseq [[uid role] [["alice" :admin] ["bob" :member]]]
+          (helpers/insert-account! store {:uid uid :email (str uid "@example.com")
+                                          :display-name uid :role role}))
+        (let [conn   (common-db/create-conn)
+              server (component/start
+                       (web/map->WebServer
+                         {:config       {:config {:in-memory? true :http {:port port}}}
+                          :datascript   {:conn conn}
+                          :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
+                          :oidc         {}
+                          :invitation-mailer (reify mailer/InvitationMailer
+                                               (enabled? [_] false)
+
+                                               (invitation-url [_ _] nil)
+
+                                               (send-invitation-email! [_ _ _] nil))
+                          :secure-store store}))]
+          (try
+            (binding [*conn* conn *store* store] (test-fn))
+            (finally (component/stop server)
+                     (reset! clients/clients {}))))))))
+
+
+(defn- request
+  [method path cookie body & [headers]]
+  (let [builder (-> (HttpRequest/newBuilder (URI. (str "http://localhost:" port path)))
+                    (.header "Content-Type" "application/json")
+                    (.header "X-Requested-With" "test")
+                    (.method method (if body
+                                      (HttpRequest$BodyPublishers/ofString (json/write-str body))
+                                      (HttpRequest$BodyPublishers/noBody))))]
+    (when cookie (.header builder "Cookie" cookie))
+    (doseq [[k v] headers] (.header builder k v))
+    (.send http-client (.build builder) (HttpResponse$BodyHandlers/ofString))))
+
+
+(defn- login
+  [uid]
+  (let [response (request "POST" "/api/v1/auth/login" nil {:email (str uid "@example.com") :password password})]
+    (assert (= 200 (.statusCode response)) (.body response))
+    (first (.split (.get (.firstValue (.headers response) "set-cookie")) ";"))))
+
+
+(defn- eventually
+  [pred]
+  (loop [n 0]
+    (or (pred)
+        (when (< n 200) (Thread/sleep 25) (recur (inc n))))))
+
+
+(defn- connect
+  "Opens a socket. Everything received goes to :received, and :closed? tells
+  when the server closed it."
+  [cookie origin]
+  (let [received (atom [])
+        closed?  (atom false)
+        partial  (StringBuilder.)
+        listener (reify WebSocket$Listener
+                   (onText [_ socket data last?]
+                     (.append partial data)
+                     (when last?
+                       (swap! received conj (common-events/deserialize (str partial)))
+                       (.setLength partial 0))
+                     (.request ^WebSocket socket 1)
+                     nil)
+                   (onClose [_ _ _ _] (reset! closed? true) nil)
+                   (onError [_ _ _] (reset! closed? true)))
+        builder  (.newWebSocketBuilder ^HttpClient http-client)]
+    (when cookie (.header builder "Cookie" cookie))
+    (when origin (.header builder "Origin" origin))
+    {:socket   (.join (.buildAsync builder (URI. (str "ws://localhost:" port "/ws")) listener))
+     :received received
+     :closed?  closed?}))
+
+
+(defn- say!
+  [{:keys [^WebSocket socket]} event]
+  (.join (.sendText socket (common-events/serialize event) true)))
+
+
+(defn- join!
+  "Connects as `uid` and says hello."
+  [uid]
+  (let [client (connect (login uid) (str "http://localhost:" port))]
+    (say! client (common-events/build-presence-hello-event {:username uid :color "#fff"}))
+    (assert (eventually #(some (comp #{:datascript/db-dump} :event/type) @(:received client))))
+    client))
+
+
+(defn- edits
+  [{:keys [received]}]
+  (filterv (comp #{:op/atomic} :event/type) @received))
+
+
+(deftest only-this-origin-may-connect
+  (testing "another site's page, with the user's cookie"
+    (let [failure (try (connect (login "alice") "https://evil.example") nil
+                       (catch Exception ex (or (ex-cause ex) ex)))]
+      (is (some? failure))
+      (is (empty? @clients/clients))))
+  (testing "the app's own page"
+    (is (some? (:socket (connect (login "alice") (str "http://localhost:" port))))))
+  (testing "a program that is not a browser"
+    (is (some? (:socket (connect (login "alice") nil))))))
+
+
+(deftest revoking-an-account-closes-its-connections
+  (let [bob   (join! "bob")
+        alice (join! "alice")]
+    (is (= 200 (.statusCode (request "DELETE" "/api/v1/users/bob" (login "alice") nil))))
+    (is (eventually #(deref (:closed? bob))))
+    (is (not @(:closed? alice)))))
+
+
+(deftest others-receive-the-event-as-the-server-recorded-it
+  (let [alice (join! "alice")
+        bob   (join! "bob")]
+    (say! bob (assoc (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Forged"))
+                     :event/user-uid "alice"))
+    (is (eventually #(seq (edits alice))))
+    (is (= ["bob"] (map :event/user-uid (edits alice))))))
+
+
+(deftest everyone-receives-edits-in-the-order-of-the-log
+  (let [people (mapv join! ["alice" "bob" "alice" "bob"])
+        n      25]
+    (run! deref (doall (map-indexed (fn [i person]
+                                      (future
+                                        (dotimes [k n]
+                                          (say! person (common-events/build-atomic-event
+                                                         (atomic-graph-ops/make-page-new-op (str "page " i " " k)))))))
+                                    people)))
+    (is (eventually (fn [] (every? #(= (* n (count people)) (count (edits %))) people))))
+    (let [titles (fn [person] (mapv (comp :page/title :op/args :event/op) (edits person)))
+          logged (->> (d/datoms @*conn* :aevt :node/title) (sort-by :e) (map :v) (filter (set (titles (first people)))) vec)]
+      (is (= (* n (count people)) (count logged)))
+      (doseq [person people]
+        (is (= logged (titles person)))))))
+
+
+(deftest an-op-type-is-checked-inside-a-composite-too
+  (let [alice (join! "alice")
+        event (common-events/build-atomic-event
+                (composite-ops/make-consequence-op
+                  {:op/type :block/save}
+                  [(atomic-graph-ops/make-asset-create-op (apply str (repeat 64 "a")) "x.html" "text/html" 10)]))]
+    (say! alice event)
+    (is (eventually #(some (comp #{(:event/id event)} :event/id) @(:received alice))))
+    (is (= [:rejected] (keep :event/status (filter (comp #{(:event/id event)} :event/id) @(:received alice)))))
+    (is (empty? (d/datoms @*conn* :aevt :asset/hash)))))
+
+
+(defn- session-count
+  []
+  (:n (jdbc/execute-one! (:datasource *store*) ["SELECT count(*) AS n FROM sessions"])))
+
+
+(defn- set-cookie
+  [response]
+  (.orElse (.firstValue (.headers response) "set-cookie") nil))
+
+
+(defn- login-request
+  [cookie password & [headers]]
+  (request "POST" "/api/v1/auth/login" cookie {:email "alice@example.com" :password password} headers))
+
+
+(deftest sessions
+  (testing "a visitor who is not signed in creates none"
+    (request "GET" "/api/v1/auth/session" nil nil)
+    (request "GET" "/" nil nil)
+    (is (zero? (session-count))))
+  (testing "signing in again replaces the session: the old id stops working"
+    (let [before (login "alice")
+          after  (first (.split (set-cookie (login-request before password)) ";"))]
+      (is (not= before after))
+      (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" before nil))))
+      (is (= 200 (.statusCode (request "GET" "/api/v1/auth/session" after nil))))
+      (is (= 1 (session-count)))
+      (testing "the database does not hold the cookie's value"
+        (is (nil? (jdbc/execute-one! (:datasource *store*) ["SELECT 1 FROM sessions WHERE token_hash = ?"
+                                                            (second (.split ^String after "="))]))))
+      (testing "it ends at its expiry"
+        (jdbc/execute-one! (:datasource *store*) ["UPDATE sessions SET expires_at = '2020-01-01T00:00:00Z'"])
+        (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" after nil)))))))
+  (testing "signing out ends it on the server too"
+    (let [cookie (login "alice")]
+      (request "POST" "/api/v1/auth/logout" cookie nil)
+      (is (= 401 (.statusCode (request "GET" "/api/v1/auth/session" cookie nil)))))))
+
+
+(deftest session-cookie-attributes
+  (let [plain  (set-cookie (login-request nil password))
+        secure (set-cookie (login-request nil password {"X-Forwarded-Proto" "https"}))]
+    (is (re-find #"HttpOnly" plain))
+    (is (re-find #"SameSite=Lax" plain))
+    (is (not (re-find #"Secure" plain)))
+    (is (re-find #"Secure" secure))))
+
+
+(deftest guessing-a-password
+  (testing "is slowed down, for that email only"
+    (is (= (repeat 10 401) (repeatedly 10 #(.statusCode (login-request nil "wrong password")))))
+    (is (= 429 (.statusCode (login-request nil password))))
+    (is (string? (login "bob"))))
+  (testing "takes as long for an email without an account"
+    (let [hashes (atom [])
+          verify secure-store/valid-password?]
+      (with-redefs [secure-store/valid-password? (fn [password stored-hash]
+                                                   (swap! hashes conj stored-hash)
+                                                   (verify password stored-hash))]
+        (is (nil? (secure-store/authenticate-password *store* "nobody@example.com" "some password")))
+        (is (= 1 (count @hashes)))
+        (is (re-find #"^argon2id" (str (first @hashes))) "a real hash is checked")))))
+
+
+(deftest client-files-say-what-they-are
+  (doseq [[path content-type] {"/"                   "text/html; charset=utf-8"
+                               "/css/codemirror.css" "text/css"}]
+    (is (= [content-type] (get (.map (.headers (request "GET" path nil nil))) "content-type")) path)))
+
+
+(deftest security-headers
+  (let [headers (.map (.headers (request "GET" "/" nil nil)))]
+    (is (= ["nosniff"] (get headers "x-content-type-options")))
+    (is (= ["SAMEORIGIN"] (get headers "x-frame-options")))
+    (is (re-find #"script-src 'self';" (first (get headers "content-security-policy"))))))

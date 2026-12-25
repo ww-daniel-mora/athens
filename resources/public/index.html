@@ -17,29 +17,6 @@
   <body>
     <div id="app">
     </div>
-    <script>
-      var userAgent = navigator.userAgent.toLowerCase();
-      function isElectron() {
-        return userAgent.indexOf("electron/") > -1
-      }
-      function show10x() {
-        localStorage.setItem("day8.re-frame-10x.show-panel","\"true\"")
-        localStorage.setItem("day8.re-frame-10x.using-trace?","\"true\"")
-      }
-    </script>
-    <script>
-      var electron = isElectron()
-      var src = ""
-      if (electron) {
-         src = "js/compiled/renderer.js"
-         show10x() // 10x exists on DOM by default, but athens.style hides via CSS
-      } else {
-         src = "js/compiled/app.js"
-      }
-
-      var script = document.createElement("script");
-      script.setAttribute("src", src);
-      document.getElementsByTagName("head")[0].appendChild(script);
-    </script>
+    <script src="js/compiled/app.js"></script>
   </body>
 </html>

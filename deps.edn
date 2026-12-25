@@ -48,6 +48,9 @@
   ring-basic-authentication/ring-basic-authentication #:mvn{:version "1.2.0"}
   ring/ring-core                        #:mvn{:version "1.15.5"}
   ring/ring-anti-forgery                #:mvn{:version "1.4.0"}
+  ring/ring-headers                     #:mvn{:version "0.4.0"}
+  com.bucket4j/bucket4j_jdk17-core      #:mvn{:version "8.23.0"}
+  com.github.ben-manes.caffeine/caffeine #:mvn{:version "3.3.1"}
   metosin/muuntaja                      #:mvn{:version "0.6.11"}
   ;; password hashing
   buddy/buddy-hashers                   #:mvn{:version "2.0.167"}
@@ -71,6 +74,8 @@
   ;; metrics
   clj-commons/iapetos                   #:mvn{:version "0.1.15"}
   io.prometheus/simpleclient_hotspot    #:mvn{:version "0.16.0"}
+  ;; tracing; does nothing unless the OpenTelemetry Java agent is attached
+  com.github.steffan-westcott/clj-otel-api #:mvn{:version "0.2.11"}
   ;; S3-compatible asset storage (opt-in :assets {:backend :s3} - see
   ;; self_hosted.web.assets/S3AssetStore). :endpoint-override lets this
   ;; talk to any S3-compatible target (Garage, SeaweedFS, real AWS S3),
@@ -156,7 +161,8 @@
    :extra-deps  {io.github.cognitect-labs/test-runner
                  {:git/url "https://github.com/cognitect-labs/test-runner.git"
                   :sha     "5e91ee0989d93115cfb5e15b6f242f5ec7ab762e"
-                  :git/tag "v0.5.1"}}
+                  :git/tag "v0.5.1"}
+                 io.opentelemetry/opentelemetry-sdk-testing #:mvn{:version "1.67.0"}}
    :main-opts   ["-m" "cognitect.test-runner"]
    :exec-fn     cognitect.test-runner.api/test}
 

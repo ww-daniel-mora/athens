@@ -27,6 +27,7 @@
     [cognitect.aws.client.api              :as aws]
     [cognitect.aws.credentials             :as aws.credentials])
   (:import
+    (java.io BufferedInputStream)
     (java.net URI)
     (java.security MessageDigest)))
 
@@ -227,6 +228,16 @@
   [^bytes bs]
   (some (fn [[sig content-type]] (when (matches-signature? bs sig) content-type))
         signatures))
+
+
+(defn peek-content-type
+  "The type of a stored file by its first bytes, which stay readable."
+  [^BufferedInputStream stream]
+  (let [length (apply max (map (comp count first) signatures))]
+    (.mark stream length)
+    (let [bs (.readNBytes stream length)]
+      (.reset stream)
+      (detect-content-type bs))))
 
 
 (defn sanitize-filename

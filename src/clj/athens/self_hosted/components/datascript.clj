@@ -6,8 +6,8 @@
     [athens.common.logging                :as log]
     [athens.self-hosted.event-log         :as event-log]
     [athens.self-hosted.web.persistence   :as persistence]
-    [clojure.pprint                       :as pp]
-    [com.stuartsierra.component           :as component])
+    [com.stuartsierra.component           :as component]
+    [datascript.core                      :as d])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -23,6 +23,15 @@
     :api-token/revoke})
 
 
+(defn- holds-identity-data?
+  "Whether a snapshot was written before accounts moved to the SecureStore.
+  Every client is sent the whole graph, so such a snapshot would hand out
+  password hashes and token hashes."
+  [db]
+  (boolean (some #(contains? #{"user" "api-token"} (namespace (:a %)))
+                 (d/datoms db :eavt))))
+
+
 (defn- replay-source
   "Selects the graph state and event stream from one consistent log lineage.
 
@@ -31,7 +40,18 @@
   If the log was restored or replaced, discard the view and replay that log
   from its beginning instead of combining state from two lineages."
   [fluree persisted-db persisted-id]
-  (if (and persisted-db persisted-id)
+  (cond
+    (not (and persisted-db persisted-id))
+    {:events (event-log/events fluree)}
+
+    (holds-identity-data? persisted-db)
+    (do
+      (log/warn "Persisted DataScript checkpoint holds identity data; rebuilding the materialized view"
+                (pr-str persisted-id))
+      {:discarded-checkpoint persisted-id
+       :events               (event-log/events fluree)})
+
+    :else
     (try
       {:db     persisted-db
        :events (event-log/events fluree :since-event-id persisted-id)}
@@ -42,8 +62,7 @@
                       (pr-str persisted-id))
             {:discarded-checkpoint persisted-id
              :events               (event-log/events fluree)})
-          (throw exception))))
-    {:events (event-log/events fluree)}))
+          (throw exception))))))
 
 
 (defrecord Datascript
@@ -90,16 +109,11 @@
               (reset! last-id id)
               (when (persistence/throttled-save! persist-base-path conn data)
                 (log/info "Persisted DataScript db as of event id" id))
-              (catch Error err
-                (log/warn "Event that we've failed to process was:"
-                          (with-out-str
-                            (pp/pprint data)))
-                (log/error err "Error during processing" (pr-str id)))
-              (catch ExceptionInfo ex
-                (log/warn "Event that we've failed to process was:"
-                          (with-out-str
-                            (pp/pprint data)))
-                (log/error ex "Exception during processing" (pr-str id))))))
+              ;; Not the event, nor the message: both can hold graph text.
+              (catch Throwable ex
+                (log/error "Skipped event" (pr-str id) op-type
+                           "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
+                           "at:" (str (first (.getStackTrace ex))))))))
         (when (and discarded-checkpoint @last-id)
           ;; The normal checkpoint cadence may not be reached by a small log.
           ;; Persist the completed rebuild so future starts resume normally.

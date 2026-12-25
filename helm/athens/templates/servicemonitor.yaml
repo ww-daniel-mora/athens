@@ -1,58 +1,25 @@
-{{/*
-Optional Prometheus Operator ServiceMonitor - mirrors the exact
-metrics.enabled + metrics.serviceMonitor.{enabled,interval,labels}
-convention this chart's sibling self-hosted charts already use (see e.g.
-k3s-gitops/k3s/apps/diun's own templates/servicemonitor.yaml), so this
-chart plugs into a kube-prometheus-stack-based cluster the same way every
-other app there already does - lets Prometheus scrape /metrics entirely
-over the in-cluster network. Both flags default false: unlike this
-chart's own homelab deployment, an arbitrary cluster installing this
-chart may not have the Prometheus Operator CRDs installed at all, and a
-ServiceMonitor resource referencing a missing CRD would fail the install
-outright - this must be explicitly opted into, not on by default.
-
-Like diun, Athens serves /metrics on its own dedicated port, separate
-from the main app (see components/web.clj's make-metrics-handler and
-WebServer's start) - this targets the athens Service's "metrics" port,
-never "http". When metrics.token is set, the Deployment's own
-METRICS_TOKEN env var (see deployment.yaml) means the endpoint requires
-Bearer auth - bearerTokenSecret below points Prometheus's own scrape at
-the exact same Secret, so an enabled ServiceMonitor keeps working rather
-than 401ing against itself.
-
-Note: if you're deploying this into a NetworkPolicy default-deny
-namespace (see k3s-gitops/k3s/apps/networkpolicies.yaml's own
-prometheus-scrape-apps policy for the pattern), this ServiceMonitor
-alone isn't sufficient - Prometheus's pods also need an explicit
-NetworkPolicy allow-rule to actually reach the athens Service's port
-from the monitoring namespace, the same way diun/authelia/etc. already
-have one there.
-*/}}
 {{- if and .Values.metrics.enabled .Values.metrics.serviceMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "athens.athens.fullname" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "athens.fullname" . }}
   labels:
-    {{- include "athens.labels" (merge (dict "component" "athens") .) | nindent 4 }}
+    {{- include "athens.labels" . | nindent 4 }}
     {{- with .Values.metrics.serviceMonitor.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
 spec:
   selector:
     matchLabels:
-      {{- include "athens.selectorLabels" (merge (dict "component" "athens") .) | nindent 6 }}
-  namespaceSelector:
-    matchNames:
-      - {{ .Release.Namespace }}
+      {{- include "athens.selectorLabels" . | nindent 6 }}
   endpoints:
     - port: metrics
       path: /metrics
       interval: {{ .Values.metrics.serviceMonitor.interval }}
-      {{- if .Values.metrics.token }}
-      bearerTokenSecret:
-        name: {{ printf "%s-metrics-token" (include "athens.athens.fullname" .) }}
-        key: token
+      {{- if .Values.metrics.existingSecret }}
+      authorization:
+        credentials:
+          name: {{ .Values.metrics.existingSecret }}
+          key: {{ .Values.metrics.tokenKey }}
       {{- end }}
 {{- end }}

@@ -4,12 +4,12 @@
     [athens.common-events                  :as common-events]
     [athens.common-events.graph.ops        :as graph-ops]
     [athens.common-events.resolver.atomic  :as atomic-resolver]
-    [athens.common-events.schema           :as schema]
     [athens.common.logging                 :as log]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.event-log          :as event-log]
+    [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.persistence    :as persistence]
     [datascript.core                       :as d])
   (:import
@@ -33,8 +33,8 @@
     :composite/consequence})
 
 
-;; We use a lock to ensure the order of event log writes and database transacts matches
-;; and occurs in order.
+;; Held while an event is logged, applied and broadcast, and while a new client
+;; is given the graph, so that all of them see one order of events.
 (def single-writer-guard (Object.))
 
 
@@ -48,18 +48,6 @@
   (-> (d/entity db block-eid)
       :block/create
       :event/user))
-
-
-(defn- comment-authorized?
-  [db {:op/keys [type args]} sender-uid]
-  (let [target-uid (:block/uid args)]
-    (or (not (#{:block/save :block/remove} type))
-        (not target-uid)
-        (let [eid [:block/uid target-uid]]
-          (or (not (d/entity db eid))
-              (not (comment-block? db eid))
-              (let [author-uid (comment-author-uid db eid)]
-                (or (nil? author-uid) (= author-uid sender-uid))))))))
 
 
 (defn- op-creating
@@ -98,20 +86,42 @@
              (:page/title position) [:node/title (:page/title position)])])))))
 
 
-(defn- ancestor-keys
-  "Walks up to n levels from target-uid, collecting each level's own
-  property key - [own-key parent-key grandparent-key ...] - stopping
-  early (with a shorter result) if resolution fails at some level, e.g.
-  because a level isn't a property node at all (an ordinary block/page
-  has no :block/key of its own)."
-  [db atomic-ops target-uid n]
-  (loop [ref [:block/uid target-uid], n n, acc []]
-    (if (or (zero? n) (nil? ref))
-      acc
-      (let [[k parent-ref] (key+parent-ref db atomic-ops ref)]
-        (if k
-          (recur parent-ref (dec n) (conj acc k))
-          acc)))))
+(defn- property-path
+  "Walks up from ref while it is a property. :keys are the property keys on the
+  way, the lowest first, and :owner is the first block or page that is not a
+  property itself. A property belongs to its owner: whoever may not change a
+  comment may not change its type either."
+  [db atomic-ops ref]
+  (loop [ref ref, path []]
+    (let [[k parent-ref] (when ref (key+parent-ref db atomic-ops ref))]
+      (if k
+        (recur parent-ref (conj path k))
+        {:keys path :owner ref}))))
+
+
+(defn- position-path
+  "The property-path that something put at `position` gets."
+  [db atomic-ops {:keys [relation] :block/keys [uid] :page/keys [title]}]
+  (let [ref    (if uid [:block/uid uid] [:node/title title])
+        parent (property-path db atomic-ops ref)]
+    (if-let [k (:page/title relation)]
+      (update parent :keys #(into [k] %))
+      parent)))
+
+
+(defn- touched-paths
+  "The property-paths that an op writes to: where its target is, and where it
+  puts it."
+  [db atomic-ops {:op/keys [type args]}]
+  (let [{:block/keys [uid position]} args]
+    (cond-> []
+      (#{:block/save :block/remove :block/move} type)
+      (conj (property-path db atomic-ops [:block/uid uid]))
+
+      ;; An ordinary child does not change its parent.
+      (and (#{:block/new :block/move} type)
+           (map? (:relation position)))
+      (conj (position-path db atomic-ops position)))))
 
 
 (defn- reaction-descendant-claims
@@ -127,63 +137,62 @@
           (:block/_property-of (d/entity db ref))))
 
 
+(defn- comment-authorized?
+  "Only its author may change a comment. Anyone may react to one: reactions are
+  checked by reaction-authorized?."
+  [db {:keys [keys owner]} sender-uid]
+  (or (= ":reactions" (peek keys))
+      (not (d/entity db owner))
+      (not (comment-block? db owner))
+      (let [author-uid (comment-author-uid db owner)]
+        (or (nil? author-uid) (= author-uid sender-uid)))))
+
+
 (defn- reaction-authorized?
-  "Rejects a :block/save or :block/remove targeting a reaction whose
-  claimed user-id (path shape [\":reactions\" emoji user-id], recognized
-  by property key regardless of whether the target already exists in db
-  or is only about to be created in this same event - see
-  key+parent-ref) doesn't match the sender's own uid - the reactions
-  analogue of comment-authorized?, closing the gap documented at length
-  in reactions.cljs's toggle-reaction docstring (now stale - superseded
-  by this check). Symmetric across both directions per the plan's
-  'obviously wrong' framing: adding a reaction that claims to be someone
-  else's is exactly as forbidden as removing someone else's.
+  "Nobody may add, move or remove a reaction in someone else's name. A reaction
+  is the property path [user-id emoji \":reactions\"], from the bottom up.
 
-  Removing a whole emoji-node or the entire :reactions container at once
-  (rather than a single leaf) is allowed only when EVERY descendant
-  leaf's claimed user-id is the sender's own - removing a shared node
-  must not become a side-channel for deleting just one other person's
-  reaction by removing the group it happens to sit in."
-  [db atomic-ops {:op/keys [type args]} sender-uid]
-  (let [target-uid (:block/uid args)]
-    (or (not target-uid)
-        (not (#{:block/save :block/remove} type))
-        (let [[own-key parent-key grandparent-key] (ancestor-keys db atomic-ops target-uid 3)]
-          (cond
-            ;; target is a reaction leaf itself - own key is the claimed user-id.
-            (= ":reactions" grandparent-key)
-            (= sender-uid own-key)
+  Removing or moving a whole emoji, or all reactions, is allowed only when every
+  reaction in it is the sender's own."
+  [db {:op/keys [type args]} {path :keys} sender-uid]
+  (let [own-group? #(every? #{sender-uid} (reaction-descendant-claims db [:block/uid (:block/uid args)]))
+        depth      (when (= ":reactions" (peek path)) (count path))]
+    (cond
+      (nil? depth) true
+      (<= 3 depth) (= sender-uid (nth path (- depth 3)))
+      (and (#{:block/remove :block/move} type)
+           (common-db/block-exists? db [:block/uid (:block/uid args)])) (own-group?)
+      :else        true)))
 
-            ;; target is a whole emoji-node being removed.
-            (and (= :block/remove type) (= ":reactions" parent-key))
-            (every? #{sender-uid} (reaction-descendant-claims db [:block/uid target-uid]))
 
-            ;; target is the whole :reactions container being removed.
-            (and (= :block/remove type) (= ":reactions" own-key))
-            (every? #{sender-uid} (reaction-descendant-claims db [:block/uid target-uid]))
-
-            :else true)))))
+(def ^:private system-pages
+  "Pages whose title is part of how the checks here recognise a comment or a
+  reaction. Renaming one would take the protection off all of them."
+  #{"athens/comment" ":entity/type" ":reactions"})
 
 
 (defn- atomic-op-authorized?
   "The check for a single, already-flattened atomic op - see authorized?
   for the composite-aware entry point every write path actually calls.
-  atomic-ops is the full flattened list this op came from - needed by
-  reaction-authorized? to resolve a freshly-created reaction leaf's
-  ancestry (see key+parent-ref)."
-  [db atomic-ops op sender-uid]
-  (and (comment-authorized? db op sender-uid)
-       (reaction-authorized? db atomic-ops op sender-uid)))
+  atomic-ops is the full flattened list this op came from - needed to resolve
+  the path of a block that this same event creates (see key+parent-ref)."
+  [db atomic-ops {:op/keys [type args] :as op} sender-uid]
+  (and (not (and (#{:page/rename :page/merge :page/remove} type)
+                 (system-pages (:page/title args))))
+       (every? (fn [path]
+                 (and (comment-authorized? db path sender-uid)
+                      (reaction-authorized? db op path sender-uid)))
+               (touched-paths db atomic-ops op))))
 
 
 (defn authorized?
   "A narrow, additive check, not a general per-block ACL system (see
-  docs/AUTH_DESIGN.md's explicit non-goal on that): rejects a :block/save
-  or :block/remove op that targets either (a) an *existing comment*
-  block whose recorded author (:block/create's :event/user, see
-  common_db.cljc's v5-schema) resolves to a different account than the
-  sender, or (b) a reaction whose claimed user-id doesn't match the
-  sender - see comment-authorized? and reaction-authorized?. Ops on
+  docs/AUTH_DESIGN.md's explicit non-goal on that): rejects an op that
+  changes (a) an *existing comment*, including its properties, whose recorded
+  author (:block/create's :event/user, see common_db.cljc's v5-schema) is a
+  different account than the sender, (b) a reaction whose claimed user-id
+  doesn't match the sender, or (c) the name of a page these checks rely on -
+  see comment-authorized?, reaction-authorized? and system-pages. Ops on
   anything else - ordinary content, a comment with no recorded author
   (content without attribution), a target that doesn't exist and isn't
   recognizable as a reaction being created - are always allowed. These
@@ -228,59 +237,77 @@
           (graph-ops/extract-atomics op)))
 
 
+(defn- log-failure
+  "Neither the message nor the data of a failed op is logged in full: both can
+  hold text from the graph, and logs are read outside its access control."
+  [what id op ex]
+  (log/error what "event-id:" id
+             "op types:" (pr-str (mapv :op/type (graph-ops/extract-atomics op)))
+             "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
+             "at:" (str (first (.getStackTrace ^Throwable ex)))))
+
+
+(defn- after-commit!
+  "What follows once an event is in the log and in the graph. A failure here
+  must not reach the sender as a rejection: the event did happen."
+  [conn config pre-tx-db {:event/keys [id op] :as event}]
+  (try
+    (clients/broadcast! event)
+    (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
+      (when (persistence/throttled-save! persist-base-path conn event)
+        (log/info "Persisted DataScript db as of event id" id)))
+    (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
+    (let [new-pages  (count (graph-ops/ops->new-page-titles op))
+          new-blocks (count (graph-ops/ops->new-block-uids op))
+          ;; Compares old links with new ones, so it needs the db from before.
+          [_removed added] (graph-ops/structural-diff pre-tx-db op)]
+      (when (pos? new-pages) (metrics/inc! :athens/pages-created-total nil new-pages))
+      (when (pos? new-blocks) (metrics/inc! :athens/blocks-created-total nil new-blocks))
+      (when (pos? (count added)) (metrics/inc! :athens/refs-created-total nil (count added))))
+    (catch Exception ex
+      (log-failure "Failed after applying" id op ex))))
+
+
 (defn exec!
+  "Checks, logs, applies and broadcasts one event as a single step. The lock
+  covers all of it, so every client receives events in the order of the log,
+  and receives the event as the server recorded it."
   [{:keys [conn]} fluree config {:event/keys [id op user-uid] :as event}]
-  (if-not (authorized? @conn op user-uid)
-    (common-events/build-event-rejected id
-                                        "Not authorized to modify this"
-                                        {:auth-error :not-authorized})
-    (locking single-writer-guard
-      (let [start-ns  (System/nanoTime)
-            ;; structural-diff needs the PRE-transaction db to compute
-            ;; old-vs-new links - captured here, before conn moves on, or
-            ;; every diff comes out empty (old-links and new-links would
-            ;; both reflect the already-applied new state).
-            pre-tx-db @conn
-            ;; A composite op resolves and transacts one atomic at a time, so
-            ;; it can fail halfway. Resolving on a private copy first means a
-            ;; failing op reaches neither the log nor the shared graph, and
-            ;; readers never see a composite partly applied.
-            next-conn (d/conn-from-db pre-tx-db)]
-        (try
-          (atomic-resolver/resolve-transact! next-conn event)
-          (when-not (-> config :config :in-memory?)
-            (event-log/add-event! fluree id event))
-          (d/reset-conn! conn @next-conn)
-          (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
-            (when (persistence/throttled-save! persist-base-path conn event)
-              (log/info "Persisted DataScript db as of event id" id)))
-          (metrics/inc! :athens/event-processed-total {:status "accepted"})
-          (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
-          ;; Reuses the exact functions the old, now-deleted client-side
-          ;; PostHog reporting code used for the same computation - the
-          ;; signal moves server-side (derived from the actually-accepted
-          ;; op, not a client's own guess at what it sent), it isn't
-          ;; reinvented.
-          (let [new-pages  (count (graph-ops/ops->new-page-titles op))
-                new-blocks (count (graph-ops/ops->new-block-uids op))
-                [_removed added] (graph-ops/structural-diff pre-tx-db op)]
-            (when (pos? new-pages) (metrics/inc! :athens/pages-created-total nil new-pages))
-            (when (pos? new-blocks) (metrics/inc! :athens/blocks-created-total nil new-blocks))
-            (when (pos? (count added)) (metrics/inc! :athens/refs-created-total nil (count added))))
-          (common-events/build-event-accepted id)
-          (catch ExceptionInfo ex
-            (let [err-msg   (ex-message ex)
-                  err-data  (ex-data ex)
-                  err-cause (ex-cause ex)]
-              (log/error ex (str "Exec event-id: " id
-                                 " FAIL: " (pr-str {:msg   err-msg
-                                                    :data  err-data
-                                                    :cause err-cause})))
-              (metrics/inc! :athens/event-processed-total {:status "rejected"})
-              (common-events/build-event-rejected id err-msg err-data)))
-          (finally
-            (metrics/observe! :athens/event-processing-duration-seconds
-                              (/ (- (System/nanoTime) start-ns) 1e9))))))))
+  (locking single-writer-guard
+    (let [start-ns  (System/nanoTime)
+          pre-tx-db @conn
+          reject    (fn [ex message data]
+                      (log-failure "Rejected" id op ex)
+                      (metrics/inc! :athens/event-processed-total {:status "rejected"})
+                      (common-events/build-event-rejected id message data))]
+      (try
+        (if-not (authorized? pre-tx-db op user-uid)
+          (common-events/build-event-rejected id
+                                              "Not authorized to modify this"
+                                              {:auth-error :not-authorized})
+          ;; A composite op resolves and transacts one atomic at a time, so
+          ;; it can fail halfway. Resolving on a private copy first means a
+          ;; failing op reaches neither the log nor the shared graph, and
+          ;; readers never see a composite partly applied.
+          (let [next-conn (d/conn-from-db pre-tx-db)]
+            (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
+              (atomic-resolver/resolve-transact! next-conn event))
+            (when-not (-> config :config :in-memory?)
+              (tracing/with-span "append to log" {}
+                (event-log/add-event! fluree id event)))
+            (d/reset-conn! conn @next-conn)
+            (metrics/inc! :athens/event-processed-total {:status "accepted"})
+            (after-commit! conn config pre-tx-db event)
+            (common-events/build-event-accepted id)))
+        (catch ExceptionInfo ex
+          (reject ex (ex-message ex) (ex-data ex)))
+        (catch Exception ex
+          ;; Unexpected, so its message was not written for anyone to read. The
+          ;; sender still needs an answer: without one it waits forever.
+          (reject ex "The server could not apply this change" {:type :internal-error}))
+        (finally
+          (metrics/observe! :athens/event-processing-duration-seconds
+                            (/ (- (System/nanoTime) start-ns) 1e9)))))))
 
 
 (defn atomic-op-handler
@@ -314,31 +341,11 @@
                                           "Not authenticated"
                                           {:auth-error :not-authenticated})
 
-      (not (contains? supported-atomic-ops type))
+      ;; Every op, not just the outer one: a composite can hold any type.
+      (not-every? supported-atomic-ops (cons type (map :op/type (graph-ops/extract-atomics op))))
       (common-events/build-event-rejected id
                                           (str "Under development event: " type)
                                           {:unsuported-type type})
 
       :else
       (exec! datascript fluree config event))))
-
-
-(defn process-event!
-  "Validates, execs, and (on success) broadcasts a server-constructed
-  event to all connected clients - the shared path for every non-WS
-  event source (admin routes, auth/invite completion, OIDC login).
-  web.auth needs this function for invite-completion/login; graph-api's
-  submit-op! (the /api/v1/ops write path) intentionally does NOT call
-  this - see its own docstring for why it replicates these same two
-  responsibilities (schema-validate, broadcast-on-success) directly
-  around exec! instead."
-  [datascript fluree config evt]
-  (when-not (schema/valid-event? evt)
-    (throw (ex-info "Invalid event" {:event   evt
-                                     :explain (schema/explain-event evt)})))
-  (when (->> evt
-             (exec! datascript fluree config)
-             :event/status
-             (= :accepted))
-    (clients/broadcast! evt)
-    evt))

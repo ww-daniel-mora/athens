@@ -52,19 +52,28 @@
                        :onChange #(todo-on-click uid #"\{\{\[\[DONE\]\]\}\}" "{{[[TODO]]}}")}]])
 
 
+(def ^:private embed-sandbox
+  "An embedded page runs as itself, but cannot navigate this one away."
+  "allow-scripts allow-same-origin allow-popups allow-forms allow-presentation")
+
+
 (defmethod component :youtube
   [content _uid]
   [span-click-stop
    [:div.media-16-9
     [:iframe {:src   (str "https://www.youtube.com/embed/" (get (re-find #".*v=([a-zA-Z0-9_\-]+)" content) 1))
-              :allow "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"}]]])
+              :allow "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+              ;; YouTube refuses to play without knowing the embedding site.
+              :referrerPolicy "strict-origin-when-cross-origin"
+              :sandbox embed-sandbox}]]])
 
 
 (defmethod component :iframe
   [content _uid]
   [span-click-stop
    [:div.media-16-9
-    [:iframe {:src (re-find #"http.*" content)}]]])
+    [:iframe {:src     (re-find #"http.*" content)
+              :sandbox embed-sandbox}]]])
 
 
 (defmethod component :self

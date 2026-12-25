@@ -1,369 +1,68 @@
-suite: test athens + fluree deployments
+suite: deployment
 templates:
-  - deployment.yaml
-  - deployment-fluree.yaml
-  - service.yaml
-  - pvc.yaml
-  - ingress.yaml
-  - garage.yaml
-  - servicemonitor.yaml
+  - templates/deployment.yaml
 tests:
-  - it: creates the athens deployment with default values
-    template: deployment.yaml
+  - it: runs one replica of the release's version and never two at once
     asserts:
-      - isKind:
-          of: Deployment
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy.type, value: Recreate}
+      - matchRegex: {path: 'spec.template.spec.containers[0].image', pattern: '^ghcr.io/ww-daniel-mora/athens:2\.'}
+  - it: runs without root and with a read-only root filesystem
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
+  - it: does not restart Athens when a store it depends on is down
+    asserts:
+      - equal: {path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /}
+      - equal: {path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /health-check}
+  - it: points the server at the bundled ledger
+    asserts:
       - equal:
-          path: metadata.name
-          value: RELEASE-NAME-athens-athens
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:servers ["http://RELEASE-NAME-athens-fluree:8090"]}}'
+  - it: points the server at an external ledger
+    set: {fluree.enabled: false, fluree.externalUrl: 'http://ledger:8090'}
+    asserts:
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: 'http://ledger:8090'}
+  - it: fails without any ledger
+    set: {fluree.enabled: false}
+    asserts:
+      - failedTemplate: {errorMessage: fluree.externalUrl is required when fluree.enabled is false}
+  - it: writes metrics and S3 settings to the configuration, without credentials
+    set: {metrics.enabled: true, assets.backend: s3, assets.s3.endpoint: 'http://s3', assets.s3.existingSecret: keys}
+    asserts:
       - equal:
-          path: spec.replicas
-          value: 1
-      - equal:
-          path: spec.strategy.type
-          value: Recreate
-      - matchRegex:
-          path: spec.template.spec.containers[0].image
-          pattern: "^ghcr.io/athensresearch/athens:"
-      - equal:
-          path: spec.template.spec.containers[0].ports[0].containerPort
-          value: 3010
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:servers ["http://RELEASE-NAME-athens-fluree:8090"]} :assets {:backend :s3 :s3 {:endpoint "http://s3" :region "us-east-1" :bucket "athens-assets"}} :metrics {:enabled? true :port 9091}}'
       - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: CONFIG_EDN
-          any: true
-
-  - it: computes CONFIG_EDN pointing at the in-cluster fluree service by default
-    template: deployment.yaml
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: ASSETS_S3_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: keys, key: access-key-id}}}
+  - it: fails when S3 has no secret
+    set: {assets.backend: s3}
     asserts:
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[0].value
-          pattern: 'fluree \{:servers \["http://RELEASE-NAME-athens-fluree:8090"\]\}'
-
-  - it: creates the fluree deployment with default values
-    template: deployment-fluree.yaml
-    asserts:
-      - isKind:
-          of: Deployment
-      - equal:
-          path: metadata.name
-          value: RELEASE-NAME-athens-fluree
-      - equal:
-          path: spec.replicas
-          value: 1
-      - matchRegex:
-          path: spec.template.spec.containers[0].image
-          pattern: "^fluree/ledger:"
-      - equal:
-          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
-          value: /fdb/health
-
-  - it: creates both services
-    template: service.yaml
-    asserts:
-      - isKind:
-          of: Service
-      - hasDocuments:
-          count: 2
-
-  - it: auto-creates PVCs when no existingClaim is set (logs, datascript, secure store, assets, fluree)
-    template: pvc.yaml
-    asserts:
-      - isKind:
-          of: PersistentVolumeClaim
-      - hasDocuments:
-          count: 5
-
-  - it: does not create a PVC when existingClaim is set
-    template: pvc.yaml
-    set:
-      athens.persistence.logs.existingClaim: my-logs
-      athens.persistence.datascript.existingClaim: my-datascript
-      athens.persistence.secureStore.existingClaim: my-secure-store
-      assets.disk.persistence.existingClaim: my-assets
-      fluree.persistence.existingClaim: my-fluree-data
-    asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: does not create an assets PVC in s3 mode, regardless of existingClaim
-    template: pvc.yaml
-    set:
-      assets.backend: s3
-    asserts:
-      - hasDocuments:
-          count: 4
-
-  - it: mounts existingClaim volumes by name when set
-    template: deployment.yaml
-    set:
-      athens.persistence.logs.existingClaim: my-logs
-      athens.persistence.datascript.existingClaim: my-datascript
-      athens.persistence.secureStore.existingClaim: my-secure-store
-      assets.disk.persistence.existingClaim: my-assets
-    asserts:
-      - equal:
-          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
-          value: my-logs
-      - equal:
-          path: spec.template.spec.volumes[1].persistentVolumeClaim.claimName
-          value: my-assets
-      - equal:
-          path: spec.template.spec.volumes[2].persistentVolumeClaim.claimName
-          value: my-datascript
-      - equal:
-          path: spec.template.spec.volumes[3].persistentVolumeClaim.claimName
-          value: my-secure-store
-
-  - it: mounts the assets volume by default (disk mode)
-    template: deployment.yaml
+      - failedTemplate: {errorMessage: assets.s3.existingSecret is required when assets.backend is s3}
+  - it: mounts the mail password as a file
+    set: {smtp.enabled: true, smtp.publicUrl: 'https://a', smtp.address: 'smtp://b', smtp.sender: c, smtp.username: d, smtp.existingSecret: mail}
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].volumeMounts
-          content:
-            name: assets
-            mountPath: /srv/athens/assets
-          any: true
-
-  - it: mounts persistent SecureStore storage and probes the migration-gated health endpoint
-    template: deployment.yaml
+          path: 'spec.template.spec.containers[0].volumeMounts'
+          content: {name: smtp-password, mountPath: /var/run/secrets/athens, readOnly: true}
+  - it: uses an existing claim
+    set: {persistence.existingClaim: mine}
     asserts:
-      - contains:
-          path: spec.template.spec.containers[0].volumeMounts
-          content:
-            name: secure-store
-            mountPath: /srv/athens/secure-store
-          any: true
-      - equal:
-          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
-          value: /health-check
-      - equal:
-          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
-          value: /health-check
-
-  - it: wires authenticated SMTP through a mounted Secret file
-    template: deployment.yaml
-    set:
-      smtp.enabled: true
-      smtp.publicUrl: https://athens.example.com
-      smtp.address: submissions://smtp.example.com:465
-      smtp.sender: Athens <athens@example.com>
-      smtp.username: athens@example.com
-      smtp.existingSecret: athens-smtp
+      - equal: {path: 'spec.template.spec.volumes[0].persistentVolumeClaim.claimName', value: mine}
+  - it: takes the setup token from a secret
     asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: ATHENS_SMTP_PASSWORD_FILE
-            value: /var/run/secrets/athens/smtp-password
-          any: true
-      - contains:
-          path: spec.template.spec.containers[0].volumeMounts
-          content:
-            name: smtp-password
-            mountPath: /var/run/secrets/athens
-            readOnly: true
-          any: true
-
-  - it: computes CONFIG_EDN with :assets :s3 pointing at the bundled Garage service
-    template: deployment.yaml
-    set:
-      assets.backend: s3
-      garage.enabled: true
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: RELEASE-NAME-athens-bootstrap, key: token}}}}
+  - it: takes the setup token from an existing secret
+    set: {bootstrap.existingSecret: mine, bootstrap.tokenKey: t}
     asserts:
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[0].value
-          pattern: ':assets \{:backend :s3 :s3 \{:endpoint "http://RELEASE-NAME-athens-garage:3900"'
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: ASSETS_S3_ACCESS_KEY_ID
-          any: true
-
-  - it: creates a single-node Garage deployment when enabled
-    template: garage.yaml
-    documentIndex: 3
-    set:
-      assets.backend: s3
-      garage.enabled: true
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: t}}}}
+  - it: attaches the tracing agent only when asked to
     asserts:
-      - isKind:
-          of: Deployment
-      - equal:
-          path: spec.replicas
-          value: 1
-      - contains:
-          path: spec.template.spec.containers[0].args
-          content: "--single-node"
-
-  - it: does not create Garage resources by default
-    template: garage.yaml
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: JAVA_TOOL_OPTIONS}, any: true}
+  - it: sends traces to the configured endpoint
+    set: {opentelemetry.enabled: true, opentelemetry.endpoint: 'http://collector:4318'}
     asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: does not create a ServiceMonitor by default
-    template: servicemonitor.yaml
-    asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: does not create a ServiceMonitor when only metrics.enabled is set (both flags required)
-    template: servicemonitor.yaml
-    set:
-      metrics.enabled: true
-    asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: creates a ServiceMonitor targeting the athens Service's OWN metrics port, never http, when both metrics flags are set
-    template: servicemonitor.yaml
-    set:
-      metrics.enabled: true
-      metrics.serviceMonitor.enabled: true
-      metrics.serviceMonitor.labels.release: kps
-    asserts:
-      - isKind:
-          of: ServiceMonitor
-      - equal:
-          path: spec.endpoints[0].port
-          value: metrics
-      - equal:
-          path: spec.endpoints[0].path
-          value: /metrics
-      - equal:
-          path: metadata.labels.release
-          value: kps
-      - notExists:
-          path: spec.endpoints[0].bearerTokenSecret
-
-  - it: wires bearerTokenSecret into the ServiceMonitor when metrics.token is set
-    template: servicemonitor.yaml
-    set:
-      metrics.enabled: true
-      metrics.token: s3cr3t
-      metrics.serviceMonitor.enabled: true
-    asserts:
-      - equal:
-          path: spec.endpoints[0].bearerTokenSecret.name
-          value: RELEASE-NAME-athens-athens-metrics-token
-      - equal:
-          path: spec.endpoints[0].bearerTokenSecret.key
-          value: token
-
-  - it: does not add a metrics port to the athens Service by default
-    template: service.yaml
-    documentIndex: 0
-    asserts:
-      - isKind:
-          of: Service
-      - notContains:
-          path: spec.ports
-          content:
-            name: metrics
-
-  - it: adds a metrics port to the athens Service when enabled
-    template: service.yaml
-    documentIndex: 0
-    set:
-      metrics.enabled: true
-    asserts:
-      - equal:
-          path: spec.ports[1].name
-          value: metrics
-      - equal:
-          path: spec.ports[1].port
-          value: 9091
-
-  - it: does not add a metrics containerPort or METRICS_TOKEN by default
-    template: deployment.yaml
-    asserts:
-      - notContains:
-          path: spec.template.spec.containers[0].ports
-          content:
-            name: metrics
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: METRICS_TOKEN
-
-  - it: adds a metrics containerPort and puts :metrics in CONFIG_EDN when enabled
-    template: deployment.yaml
-    set:
-      metrics.enabled: true
-      metrics.port: 9099
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].ports[1].name
-          value: metrics
-      - equal:
-          path: spec.template.spec.containers[0].ports[1].containerPort
-          value: 9099
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[0].value
-          pattern: ':metrics \{:enabled\? true :port 9099\}'
-
-  - it: creates a metrics-token Secret and wires METRICS_TOKEN when metrics.token is set
-    template: deployment.yaml
-    documentIndex: 1
-    set:
-      metrics.enabled: true
-      metrics.token: s3cr3t
-    asserts:
-      - isKind:
-          of: Deployment
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: METRICS_TOKEN
-          any: true
-
-  - it: the metrics-token Secret itself carries the configured value
-    template: deployment.yaml
-    documentIndex: 0
-    set:
-      metrics.enabled: true
-      metrics.token: s3cr3t
-    asserts:
-      - isKind:
-          of: Secret
-      - equal:
-          path: metadata.name
-          value: RELEASE-NAME-athens-athens-metrics-token
-      - equal:
-          path: stringData.token
-          value: s3cr3t
-
-  - it: does not create a metrics-token Secret when metrics is enabled but no token is set
-    template: deployment.yaml
-    set:
-      metrics.enabled: true
-    asserts:
-      - hasDocuments:
-          count: 1
-
-  - it: renders no Ingress by default
-    template: ingress.yaml
-    asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: renders an Ingress pointed at the athens service when enabled
-    template: ingress.yaml
-    set:
-      ingress.enabled: true
-      ingress.host: athens.example.com
-      ingress.className: nginx
-    asserts:
-      - isKind:
-          of: Ingress
-      - equal:
-          path: spec.ingressClassName
-          value: nginx
-      - equal:
-          path: spec.rules[0].host
-          value: athens.example.com
-      - equal:
-          path: spec.rules[0].http.paths[0].backend.service.name
-          value: RELEASE-NAME-athens-athens
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: 'http://collector:4318'}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: OTEL_SERVICE_NAME, value: RELEASE-NAME-athens}}

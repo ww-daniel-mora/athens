@@ -7,11 +7,12 @@
   (:require
     [athens.self-hosted.secure-store.queries :as queries]
     [buddy.hashers                          :as hashers]
+    [clojure.edn                            :as edn]
     [clojure.string                         :as str]
     [next.jdbc                              :as jdbc])
   (:import
     (java.security MessageDigest SecureRandom)
-    (java.time Instant)
+    (java.time Duration Instant)
     (java.util Base64 Locale)
     (org.sqlite SQLiteException)))
 
@@ -80,8 +81,8 @@
   "Derive an Argon2id hash for a human-chosen password. Raw passwords are
   accepted only at this domain boundary and are never persisted."
   [raw-password]
-  (when (str/blank? raw-password)
-    (fail! :invalid-password "A password is required."))
+  (when-not (<= 8 (count raw-password) 256)
+    (fail! :invalid-password "A password needs 8 to 256 characters."))
   (hashers/derive raw-password password-hash-opts))
 
 
@@ -272,18 +273,28 @@
         (->account (account-row-by-uid tx user-uid))))))
 
 
+(def ^:private absent-account-hash
+  "Verified against when there is no such account, so that the time an answer
+  takes does not tell which emails have one."
+  (delay (hash-password (random-token ""))))
+
+
 (defn authenticate-password
   [store email password]
-  (try
-    (when-let [account (account-by-email store email)]
-      (when (and (= :active (:user/status account))
-                 (= :password (:user/auth-method account))
-                 (valid-password? password (:user/password-hash account)))
-        account))
-    (catch clojure.lang.ExceptionInfo ex
-      (if (= :invalid-email (:secure-store/error (ex-data ex)))
-        nil
-        (throw ex)))))
+  (let [account    (try
+                     (account-by-email store email)
+                     (catch clojure.lang.ExceptionInfo ex
+                       (when-not (= :invalid-email (:secure-store/error (ex-data ex)))
+                         (throw ex))))
+        candidate? (and (= :active (:user/status account))
+                        (= :password (:user/auth-method account)))
+        ;; Hashing is slow on purpose; an endless password must not be slower.
+        password   (when (<= (count password) 256) password)
+        valid?     (valid-password? password (if candidate?
+                                               (:user/password-hash account)
+                                               @absent-account-hash))]
+    (when (and candidate? valid?)
+      account)))
 
 
 (defn list-accounts
@@ -623,3 +634,42 @@
             :cover_photo   (if (:cover-photo merged) 1 0)
             :comments      (if (:comments merged) 1 0)})
       merged)))
+
+
+(def session-lifetime (Duration/ofDays 30))
+
+
+(defn read-session
+  [store raw-token]
+  (when-not (str/blank? raw-token)
+    (some-> (queries/session-by-token-hash (:datasource store)
+                                           {:token_hash (hash-token raw-token) :now (now)})
+            :data
+            edn/read-string)))
+
+
+(defn create-session!
+  "Returns the raw token, which is not stored."
+  [store data]
+  (let [raw-token (random-token "")]
+    (jdbc/with-transaction [tx (:datasource store)]
+      (queries/delete-expired-sessions! tx {:now (now)})
+      (queries/insert-session! tx {:token_hash (hash-token raw-token)
+                                   :data       (pr-str data)
+                                   :expires_at (str (.plus (Instant/now) session-lifetime))}))
+    raw-token))
+
+
+(defn update-session!
+  "Returns false when the session no longer exists."
+  [store raw-token data]
+  (affected? (queries/update-session! (:datasource store)
+                                      {:token_hash (hash-token raw-token)
+                                       :data       (pr-str data)
+                                       :now        (now)})))
+
+
+(defn delete-session!
+  [store raw-token]
+  (when-not (str/blank? raw-token)
+    (queries/delete-session! (:datasource store) {:token_hash (hash-token raw-token)})))

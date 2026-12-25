@@ -34,11 +34,11 @@
             anything for the content op types"
     (let [conn   (common-db/create-conn)
           api    (new-api conn)
-          member {:user/uid "member-uid" :user/role :member}]
-      (let [result (graph-api/submit-op! api member
-                                        (atomic-graph-ops/make-page-new-op "A New Page"))]
-        (is (= :accepted (:event/status result)))
-        (is (some? (common-db/e-by-av @conn :node/title "A New Page")))))))
+          member {:user/uid "member-uid" :user/role :member}
+          result (graph-api/submit-op! api member
+                                       (atomic-graph-ops/make-page-new-op "A New Page"))]
+      (is (= :accepted (:event/status result)))
+      (is (some? (common-db/e-by-av @conn :node/title "A New Page"))))))
 
 
 (deftest read-and-list-reuse-common-db-directly

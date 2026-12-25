@@ -29,7 +29,7 @@
     [datascript.core                       :as d]
     [ring.middleware.multipart-params      :as multipart-params])
   (:import
-    (java.io File)
+    (java.io BufferedInputStream File)
     (java.nio.file Files)))
 
 
@@ -93,14 +93,22 @@
       (if-not entity
         (problem/not-found "Asset not found.")
         (if-let [{:keys [stream size]} (web.assets/fetch asset-store hash)]
-          (let [content-type (:asset/content-type entity)
+          ;; The type and name in the graph are whatever the op said, so
+          ;; neither is used as it is: a page served as an image's type, or
+          ;; as HTML, would run in this origin.
+          (let [stream       (BufferedInputStream. stream)
+                content-type (or (web.assets/peek-content-type stream)
+                                 "application/octet-stream")
                 image?       (str/starts-with? content-type "image/")]
             {:status  200
              :headers {"Content-Type"        content-type
                        "Content-Disposition" (if image?
                                                 "inline"
-                                                (str "attachment; filename=\"" (:asset/filename entity) "\""))
-                       "Cache-Control"       "public, max-age=31536000, immutable"
+                                                (str "attachment; filename=\""
+                                                     (web.assets/sanitize-filename (:asset/filename entity))
+                                                     "\""))
+                       "X-Content-Type-Options" "nosniff"
+                       "Cache-Control"       "private, max-age=31536000, immutable"
                        "Content-Length"      (str size)}
              :body    stream})
           ;; Metadata exists but the blob doesn't - store misconfigured/

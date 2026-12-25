@@ -6,7 +6,8 @@
     [athens.self-hosted.event-log :as event-log]
     [athens.self-hosted.web.persistence :as persistence]
     [clojure.test :refer [deftest is testing]]
-    [com.stuartsierra.component :as component]))
+    [com.stuartsierra.component :as component]
+    [datascript.core :as d]))
 
 
 (deftest stale-persisted-view-is-rebuilt-from-the-authoritative-log
@@ -66,3 +67,24 @@
                 {:config {:config {:in-memory? false
                                    :datascript {:persist-base-path "/unused/test/persist"}}}
                  :fluree ::durable-log})))))))
+
+
+(deftest snapshot-with-identity-data-is-never-loaded
+  (let [persisted-id  (random-uuid)
+        old-db        (d/db-with @(common-db/create-conn) [{:user/uid "u1" :user/password-hash "argon2-hash"}])
+        requested     (atom [])
+        cleared-paths (atom [])]
+    (with-redefs [persistence/load            (fn [_] [old-db persisted-id])
+                  persistence/clear!          (fn [path] (swap! cleared-paths conj path))
+                  event-log/events            (fn [_ & {:keys [since-event-id]}]
+                                                (swap! requested conj since-event-id)
+                                                [])
+                  common-db/health-check      (constantly nil)]
+      (let [{:keys [conn]} (component/start
+                             (datascript/map->Datascript
+                               {:config {:config {:in-memory? false
+                                                  :datascript {:persist-base-path "/unused/test/persist"}}}
+                                :fluree ::durable-log}))]
+        (is (= [nil] @requested) "the log is replayed from its beginning")
+        (is (= ["/unused/test/persist"] @cleared-paths))
+        (is (empty? (filter (comp #{"user"} namespace :a) (d/datoms @conn :eavt))))))))
