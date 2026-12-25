@@ -27,7 +27,6 @@
     [athens.types.user-types.db     :as types-db]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]
-    [re-frame.db                    :as rf-db]
     [reagent.core                   :as r]))
 
 
@@ -273,22 +272,6 @@
       (query-handlers/delete-block-via-backspace! :type/backspace-delete block-uid))))
 
 
-(defn- refocus-on-mount
-  "Re-requests editing focus for `uid` when this title editor mounts while
-  the block is the one being edited. A block that becomes typed gets a new
-  editor; :editing/focus may already have landed on the old textarea by
-  then, leaving the new one unfocused."
-  [uid _child]
-  (r/create-class
-    {:display-name "typed-title"
-     :component-did-mount
-     (fn [_]
-       (when (= uid (:editing/uid @rf-db/app-db))
-         (rf/dispatch [:editing/uid uid])))
-     :reagent-render
-     (fn [_uid child] child)}))
-
-
 (defn typed-outline-el
   [_this _block-data _callbacks]
   (let [editing-key (r/atom nil)
@@ -311,7 +294,7 @@
           (when checkbox
             [:> Box {:pt 0.5} [checkbox-el uid checkbox]])
           [:> Box {:flex "1 1 auto" :minWidth 0}
-           [refocus-on-mount uid (types/outline-view default block callbacks)]]]
+           (types/outline-view default block callbacks)]]
          (if creating?
            [creating-rail uid title type-props steps step-idx]
            [browse-rail uid title type-props editing-key])]))))

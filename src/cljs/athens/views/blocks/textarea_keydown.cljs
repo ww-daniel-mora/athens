@@ -26,7 +26,8 @@
     [goog.events.KeyCodes :refer [isCharacterKey]]
     [goog.functions :refer [throttle]]
     [re-frame.core :as rf]
-    [re-frame.db :as rf-db])
+    [re-frame.db :as rf-db]
+    [reagent.core :as r])
   (:import
     (goog.events
       KeyCodes)))
@@ -306,17 +307,13 @@
 
        (and (vector? expansion) (= :create-typed (first expansion)))
        (do
-         ;; Remove the "/Type" trigger, then convert with the cleaned text
-         ;; saved in the same event (convert-block-to-type-event), applied
-         ;; synchronously so the next keystroke lands in the typed block's
-         ;; editor. Creation mode follows: the cursor stays in the title and
-         ;; Tab walks the type's slots (athens.types.user-types.creation).
-         ;; The editor remounts for the new renderer, so focus is
-         ;; re-requested.
+         ;; The next key belongs to the typed block's title, so its editor
+         ;; replaces this one before returning. The new editor takes over
+         ;; focus, caret and text (athens.types.default.view/resume-draft!).
          (replace-range! state-hooks target value start-idx start "" start-idx)
          (rf/dispatch-sync [:typed.creation/start! block-uid])
          (type-handlers/convert-block-to-type! block-uid (second expansion) @(:read-value state-hooks))
-         (rf/dispatch [:editing/uid block-uid]))
+         (r/flush))
 
        (= expansion :create-query)
        (do
