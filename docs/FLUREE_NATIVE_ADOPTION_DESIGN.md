@@ -20,6 +20,26 @@ and its change subscriptions, search and MCP server are only in the 12.1 release
 Because the log is the record, changing this second choice later means writing a new projector,
 not migrating data.
 
+### Several graphs on one server
+
+The owner wants one server to hold more than one graph. Today there is one of each: one DataScript
+connection, one writer lock (`single-writer-guard`), one ledger name (`events/log`), one snapshot
+folder and one map of connected clients. Each becomes part of a graph:
+
+1. **A graph has an opaque id** that never changes; its name can. Accounts belong to the server.
+   Which accounts belong to which graph, and with what role, is stored in the SecureStore.
+2. **One op log file per graph,** with its own sequence numbers and writer lock. A graph can then
+   be backed up, moved, exported or deleted as a unit, and a busy one does not hold up another.
+3. **One Fluree ledger per graph,** and one asset folder per graph.
+4. **Graphs load when first opened** and can be unloaded when idle, so memory follows use.
+5. **`hello`, every op, API route, token and page link carries the graph id.** A connection serves
+   one graph. Nothing falls back to a default graph: a missing id is an error.
+6. **Links between graphs are out of scope.** `[[Page]]` always means a page in the same graph.
+
+Stage 1 creates the log per graph, with a single graph in it, so nothing has to be split later.
+Creating and switching graphs comes after stage 2. The permission question below becomes "can this
+account see this page in this graph", and membership of the graph is checked first.
+
 ### Private pages: later, but designed for now
 
 The owner wants to be able to add private pages later (section 13, item 3). The feature stays in
