@@ -120,15 +120,23 @@ test('/query creates a real query block, not a blank/broken one', async ({ page 
   await expect(page.locator('main').getByText('Pick an entity type above to get started.')).toBeVisible();
 });
 
-test('the entity-type picker lists real, currently-existing types, not a hardcoded list', async ({ page }) => {
+test('the entity-type picker lists the types that blocks have, not every type there is', async ({ page }) => {
   const { typeName, entityType } = await setUpType(page);
+  const option = page.getByRole('option', { name: entityType, exact: true });
+
+  // One listed type, so that a list still empty cannot pass for one without it.
+  const other = await setUpType(page);
+  await createTypedBlock(page, other.typeName, 'an item to list', 'alpha');
+  await openQueryCreation(page);
+  await entityTypeInput(page).click();
+  await expect(page.getByRole('option', { name: other.entityType, exact: true })).toBeVisible();
+  await expect(option).toHaveCount(0);
+
+  await createPage(page, 'queries-e2e-' + stamp());
   await createTypedBlock(page, typeName, 'an item to discover', 'alpha');
   await openQueryCreation(page);
   await entityTypeInput(page).click();
-
-  await expect(page.getByRole('option', { name: entityType, exact: true })).toBeVisible();
-  // Nothing this suite ever creates should show up as a hardcoded/fake type.
-  await expect(page.getByRole('option', { name: '[[athens/comment-thread]]', exact: true })).toHaveCount(0);
+  await expect(option).toBeVisible();
 });
 
 test('picking a real entity type and board layout renders real per-property columns, not the empty-state prompt', async ({ page }) => {
