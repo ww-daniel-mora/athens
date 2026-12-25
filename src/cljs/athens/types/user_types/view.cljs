@@ -240,35 +240,23 @@
                 :on-commit! advance!}]))]))
 
 
-(defn- save-title!
-  "Saves the title's current text before creation mode ends - leaving
-  creation remounts the title editor (it is keyed on creation mode), and
-  an unsaved draft would be lost."
-  [block-uid value]
-  (when (some? value)
-    (rf/dispatch-sync [:block/save {:uid block-uid :string value}])))
-
-
 (defn- creation-callbacks
   "Title hooks while the block is in creation mode: Tab enters the first
   slot (or finishes when the type asks nothing), Escape and Enter finish
   - Enter then also does what Enter always does."
   [block-uid steps]
   (let [flow-id (creation/flow-id block-uid)]
-    {:tab-handler   (fn [_uid _embed-id {:keys [shift value]}]
+    {:tab-handler   (fn [_uid _embed-id {:keys [shift]}]
                       (when-not shift
                         (if (seq steps)
                           (do (some-> js/document.activeElement .blur)
                               (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
                               (r/after-render #(focus-slot! block-uid (first steps))))
-                          (do (save-title! block-uid value)
-                              (rf/dispatch [:typed.creation/finish! block-uid])))))
-     :esc-handler   (fn [e _uid]
-                      (save-title! block-uid (.. e -target -value))
+                          (rf/dispatch [:typed.creation/finish! block-uid]))))
+     :esc-handler   (fn [_e _uid]
                       (rf/dispatch [:typed.creation/end! block-uid])
                       (rf/dispatch [:editing/uid nil]))
-     :enter-handler (fn [uid {:keys [value] :as d-key-down}]
-                      (save-title! block-uid value)
+     :enter-handler (fn [uid d-key-down]
                       (rf/dispatch-sync [:typed.creation/end! block-uid])
                       (rf/dispatch-sync [:enter uid d-key-down nil]))}))
 
@@ -286,10 +274,9 @@
 
 (defn- refocus-on-mount
   "Re-requests editing focus for `uid` when this title editor mounts while
-  the block is the one being edited. The editor remounts when the block
-  becomes typed and when creation mode starts or ends; :editing/focus may
-  already have landed on the old textarea by then, leaving the new one
-  unfocused."
+  the block is the one being edited. A block that becomes typed gets a new
+  editor; :editing/focus may already have landed on the old textarea by
+  then, leaving the new one unfocused."
   [uid _child]
   (r/create-class
     {:display-name "typed-title"
@@ -323,9 +310,6 @@
           (when checkbox
             [:> Box {:pt 0.5} [checkbox-el uid checkbox]])
           [:> Box {:flex "1 1 auto" :minWidth 0}
-           ;; Keyed on creation mode so the editor picks up the creation
-           ;; hooks when they change.
-           ^{:key (str uid creating?)}
            [refocus-on-mount uid (types/outline-view default block callbacks)]]]
          (if creating?
            [creating-rail uid title type-props steps step-idx]

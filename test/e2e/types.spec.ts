@@ -308,6 +308,34 @@ const newTypedBlockAfterCurrent = async (page: Page, typeName: string, title: st
   await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue(title);
 };
 
+// Regression: finishing a typed block replaced its title field, and a key
+// pressed at that moment went to the old one.
+test('Enter twice in a row finishes a typed block and starts the next one', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Quick${id}`;
+  await createPage(page, typeName);
+  await makeCurrentPageAType(page);
+  await addTypeProperty(page, `Where${id}`);
+  await createPage(page, `types-e2e-${id}`);
+
+  await runTypeCommand(page, typeName);
+  await page.keyboard.type('Errand A');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('main .typed-rail input')).toBeFocused();
+  await page.keyboard.type('home');
+  await page.keyboard.press('Enter');
+  // The time between two presses of someone who types very quickly.
+  await page.waitForTimeout(60);
+  await page.keyboard.press('Enter');
+
+  const editor = page.locator('main textarea.block-input-textarea:focus');
+  await expect(editor).toHaveValue('');
+  await page.keyboard.type('next block');
+  await expect(editor).toHaveValue('next block');
+  await expect(page.locator('main .typed-block').first()).toContainText('Errand A');
+  await deleteCurrentPage(page);
+});
+
 test('a query filters by a condition, lists results, and can be pinned to the sidebar', async ({ page }) => {
   const id = stamp();
   const typeName = `Errand${id}`;
