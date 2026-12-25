@@ -48,6 +48,9 @@
   ring-basic-authentication/ring-basic-authentication #:mvn{:version "1.2.0"}
   ring/ring-core                        #:mvn{:version "1.15.5"}
   ring/ring-anti-forgery                #:mvn{:version "1.4.0"}
+  ring/ring-headers                     #:mvn{:version "0.4.0"}
+  com.bucket4j/bucket4j_jdk17-core      #:mvn{:version "8.23.0"}
+  com.github.ben-manes.caffeine/caffeine #:mvn{:version "3.3.1"}
   metosin/muuntaja                      #:mvn{:version "0.6.11"}
   ;; password hashing
   buddy/buddy-hashers                   #:mvn{:version "2.0.167"}

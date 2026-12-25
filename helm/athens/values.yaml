@@ -120,6 +120,13 @@ persistence:
   # -- annotations for the claim
   annotations: {}
 
+# bootstrap: the token that creates the first administrator
+bootstrap:
+  # -- secret holding the token; one is generated when empty
+  existingSecret: ""
+  # -- key of the token in the secret
+  tokenKey: token
+
 # -- replaces the generated CONFIG_EDN
 configEdn: ""
 

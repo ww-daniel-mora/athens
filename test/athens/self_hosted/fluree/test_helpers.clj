@@ -1,7 +1,6 @@
 (ns athens.self-hosted.fluree.test-helpers
   (:require
     [athens.self-hosted.fluree.serde :as serde]
-    [athens.self-hosted.fluree.utils :as utils]
     [athens.self-hosted.fluree.utils :as fu]
     [clojure.string :as str]
     [fluree.db.api :as fdb]))
@@ -46,14 +45,14 @@
 
 (defn transact!
   [tx-data]
-  (let [res (utils/transact! @conn-atom @ledger-atom tx-data)]
+  (let [res (fu/transact! @conn-atom @ledger-atom tx-data)]
     (reset! last-transacted-block-atom (:block res))
     res))
 
 
 (defn query
   [q-data]
-  (utils/query @conn-atom @ledger-atom q-data))
+  (fu/query @conn-atom @ledger-atom q-data))
 
 
 (defn wait-for-block
@@ -62,4 +61,4 @@
   ([]
    (wait-for-block @last-transacted-block-atom))
   ([expected-block]
-   (utils/wait-for-block @conn-atom @ledger-atom expected-block)))
+   (fu/wait-for-block @conn-atom @ledger-atom expected-block)))

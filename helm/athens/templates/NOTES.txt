@@ -8,8 +8,7 @@ Open Athens:
   http://localhost:{{ .Values.service.port }}/
 {{- end }}
 
-On a new installation the first administrator is created with a one-time token
-that the server prints to its log:
-  kubectl --namespace {{ .Release.Namespace }} logs deploy/{{ include "athens.fullname" . }}
+On a new installation the first administrator is created with this token:
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }} -o jsonpath='{.data.{{ .Values.bootstrap.tokenKey }}}' | base64 -d
 
 The volume claims are kept when the release is uninstalled.

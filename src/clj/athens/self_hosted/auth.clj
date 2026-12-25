@@ -15,9 +15,11 @@
 
 
 (defn session-for
+  "The session of someone who just signed in. It gets a new id: whoever knew
+  the id from before the login does not get the account."
   [user]
-  {:user/uid  (:user/uid user)
-   :user/role (:user/role user)})
+  (with-meta {:user/uid (:user/uid user)}
+             {:recreate true}))
 
 
 (defn active-session-user
@@ -80,7 +82,7 @@
   credential and so has to persist - once any-users? is true this token
   is permanently irrelevant regardless of its value. An operator can
   override this default with an explicit, known value via CONFIG_EDN's
-  :bootstrap-token (see web.api-v1.auth's expected-bootstrap-token) for
+  :bootstrap-token or the ATHENS_BOOTSTRAP_TOKEN env var (see web.api-v1.auth's expected-bootstrap-token) for
   non-interactive/infra-as-code first-run setups, mirroring Pi-hole's
   FTLCONF_webserver_api_password env var escape hatch from having to
   scrape logs at all."}

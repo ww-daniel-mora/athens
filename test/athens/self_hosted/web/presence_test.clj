@@ -42,14 +42,15 @@
                    (:event/status
                      (presence/hello-handler conn store channel {:user/uid "missing"}
                                              (hello-event "nobody"))))))
-          (testing "the display name and role come from SQLite, not client input"
+          (testing "the display name comes from SQLite, not client input"
             (let [result (presence/hello-handler
                            conn store channel {:user/uid (:user/uid admin)}
                            (hello-event "forged-name"))]
               (is (= :accepted (:event/status result)))
               (is (= "Admin" (:username (clients/get-client-session channel))))
-              (is (= :admin (:user/role (clients/get-client-session channel))))
-              (is (= 4 (count @sent))))))))))
+              (is (= 4 (count @sent)))
+              (is (not-any? #(re-find #"role|admin|forged" %) @sent)
+                  "neither the role nor what the client sent reaches anyone"))))))))
 
 
 (deftest revoked-account-cannot-join

@@ -4,7 +4,6 @@
     [athens.common.logging      :as log]
     [clojure.edn                :as edn]
     [clojure.java.io            :as io]
-    [clojure.pprint             :as pp]
     [com.stuartsierra.component :as component]
     [config.core                :as cfg]))
 
@@ -30,10 +29,12 @@
                            (do
                              (log/warn "in-memory? was requested but ATHENS_DEBUG is not set; forcing in-memory? false")
                              (assoc merged-config :in-memory? false))
-                           merged-config)]
+                           merged-config)
+          merged-config  (update merged-config :bootstrap-token
+                                 #(or % (not-empty (:athens-bootstrap-token config))))]
+      ;; Never log the configuration itself: it includes every environment
+      ;; variable, and so every secret given to this process.
       (log/info "Starting configuration component")
-      (log/debug "Merged configuration:" (with-out-str
-                                           (pp/pprint merged-config)))
       (assoc component :config merged-config)))
 
 

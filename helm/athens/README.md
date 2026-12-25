@@ -10,8 +10,8 @@ A self-hosted, multiplayer knowledge graph
 helm install athens ./helm/athens --namespace athens --create-namespace
 ```
 
-On a new installation the server prints a one-time token to its log. Open
-Athens and use the token to create the first administrator.
+On a new installation, open Athens and create the first administrator with the
+token from the `athens-bootstrap` secret; the install notes show the command.
 
 Athens runs as one replica: the graph lives in its memory and one process
 writes its files. The volume claims are kept when the release is uninstalled.
@@ -34,6 +34,8 @@ Kubernetes: `>=1.29.0-0`
 | assets.s3.existingSecret | string | `""` | secret that holds the credentials |
 | assets.s3.region | string | `"us-east-1"` | region |
 | assets.s3.secretAccessKeyKey | string | `"secret-access-key"` | key of the secret access key in the secret |
+| bootstrap.existingSecret | string | `""` | secret holding the token; one is generated when empty |
+| bootstrap.tokenKey | string | `"token"` | key of the token in the secret |
 | configEdn | string | `""` | replaces the generated CONFIG_EDN |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
 | fluree.enabled | bool | `true` | run the bundled ledger |

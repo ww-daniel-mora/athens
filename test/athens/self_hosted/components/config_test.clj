@@ -3,7 +3,9 @@
     [athens.self-hosted.components.config :as config]
     [clojure.edn                          :as edn]
     [clojure.java.io                      :as io]
+    [clojure.string                       :as str]
     [clojure.test                         :as t :refer [deftest is testing]]
+    [clojure.tools.logging.test           :as log.test]
     [com.stuartsierra.component           :as component]
     [config.core                          :as cfg]))
 
@@ -69,3 +71,25 @@
       (fn []
         (let [started (component/start (config/new-config))]
           (is (true? (-> started :config :in-memory?))))))))
+
+
+(defn- started-config
+  [env]
+  (with-redefs [cfg/reload-env (constantly env)]
+    (:config (component/start (config/new-config)))))
+
+
+(deftest bootstrap-token
+  (testing "comes from the environment"
+    (is (= "from-env" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"})))))
+  (testing "CONFIG_EDN has the last word"
+    (is (= "from-edn" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"
+                                                         :config-edn {:bootstrap-token "from-edn"}})))))
+  (testing "empty means not set, not an empty token that anyone could send"
+    (is (nil? (:bootstrap-token (started-config {:athens-bootstrap-token ""}))))))
+
+
+(deftest configuration-is-never-logged
+  (log.test/with-log
+    (started-config {:assets-s3-secret-access-key "hush"})
+    (is (not-any? #(str/includes? (str (:message %)) "hush") (log.test/the-log)))))

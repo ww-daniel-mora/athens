@@ -46,45 +46,53 @@
 
 
 ;; Public send API
-(defn send!
-  "Send data to a client via `channel`"
-  [channel data]
-  (let [username              (get-client-username channel)
-        valid-event-response? (schema/valid-event-response? data)
-        valid-server-event?   (schema/valid-server-event? data)]
-    (if (or valid-event-response?
-            valid-server-event?)
-      (let [type             (common-events/find-event-or-atomic-op-type data)
-            status           (:event/status data)
-            serialized-event (common-events/serialize data)
+
+(defn- serialize-valid
+  "The event as sent to clients, or nil when it is not valid: that is logged."
+  [data]
+  (let [type (common-events/find-event-or-atomic-op-type data)]
+    (if (or (schema/valid-event-response? data)
+            (schema/valid-server-event? data))
+      (let [serialized-event (common-events/serialize data)
             errors           (when-not (common-events/ignore-serialized-event-validation? data)
                                (common-events/validate-serialized-event serialized-event))]
         (if errors
-          (log/error "Not sending invalid event to username:" username
-                     ", event-id:" (:event/id data)
-                     ", type:" (common-events/find-event-or-atomic-op-type data)
-                     ", invalid serialized event:"
-                     "event-response take:" (str errors))
-          (do
-            (log/debug "Sending to username:" username
-                       ", event-id:" (:event/id data)
-                       (if type
-                         (str ", type: " type)
-                         (str ", status: " status)))
-            (metrics/inc! :athens/websocket-messages-total {:type (str (or type "response")) :direction "out"})
-            (http/send! channel serialized-event))))
+          (log/error "Not sending event-id:" (:event/id data) ", type:" type
+                     ", invalid serialized event:" (str errors))
+          serialized-event))
       ;; TODO internal failure mode, collect in reporting
-      (log/error "Not sending invalid event to username:" username
-                 ", event-id:" (:event/id data)
-                 ", type:" (common-events/find-event-or-atomic-op-type data)
-                 ", invalid schema:"
+      (log/error "Not sending event-id:" (:event/id data) ", type:" type ", invalid schema:"
                  "event-response take:" (str (schema/explain-event-response data))
                  ", server-event take:" (str (schema/explain-server-event data))))))
+
+
+(defn- send-serialized!
+  [channel data serialized-event]
+  (let [type (common-events/find-event-or-atomic-op-type data)]
+    (metrics/inc! :athens/websocket-messages-total {:type (str (or type "response")) :direction "out"})
+    (http/send! channel serialized-event)))
+
+
+(defn send!
+  "Send data to a client via `channel`"
+  [channel data]
+  (when-let [serialized-event (serialize-valid data)]
+    (send-serialized! channel data serialized-event)))
 
 
 (defn broadcast!
   "Broadcasts event to all connected clients"
   [{:event/keys [id] :as event}]
   (log/debug "Broadcasting event-id:" id "type:" (common-events/find-event-or-atomic-op-type event))
-  (doseq [client (keys @clients)]
-    (send! client event)))
+  (when (seq @clients)
+    (when-let [serialized-event (serialize-valid event)]
+      (doseq [channel (keys @clients)]
+        (send-serialized! channel event serialized-event)))))
+
+
+(defn disconnect-user!
+  "Closes every connection of an account."
+  [user-uid]
+  (doseq [[channel session] @clients
+          :when (= user-uid (:user/uid session))]
+    (http/close channel)))

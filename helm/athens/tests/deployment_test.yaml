@@ -51,6 +51,13 @@ tests:
     set: {persistence.existingClaim: mine}
     asserts:
       - equal: {path: 'spec.template.spec.volumes[0].persistentVolumeClaim.claimName', value: mine}
+  - it: takes the setup token from a secret
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: RELEASE-NAME-athens-bootstrap, key: token}}}}
+  - it: takes the setup token from an existing secret
+    set: {bootstrap.existingSecret: mine, bootstrap.tokenKey: t}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: t}}}}
   - it: attaches the tracing agent only when asked to
     asserts:
       - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: JAVA_TOOL_OPTIONS}, any: true}

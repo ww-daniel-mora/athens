@@ -54,6 +54,11 @@ spec:
           env:
             - name: CONFIG_EDN
               value: {{ include "athens.configEdn" . | quote }}
+            - name: ATHENS_BOOTSTRAP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }}
+                  key: {{ .Values.bootstrap.tokenKey }}
             {{- if and .Values.metrics.enabled .Values.metrics.existingSecret }}
             - name: METRICS_TOKEN
               valueFrom:
