@@ -367,11 +367,6 @@ test('Tab right after opening a field moves on, however slowly the screen redraw
 });
 
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page, hasTouch }) => {
-  // The query block wires no keyboard driver on a coarse pointer, so there is
-  // no Backspace walk-back, and no other way to delete the block by touch
-  // yet: ticket M2-7 of MOBILE_EXPERIENCE_PLAN.md. That ticket replaces this
-  // skip with a test of the touch path.
-  test.skip(hasTouch, 'MOBILE_EXPERIENCE_PLAN.md M2-7: no touch path to delete a query block');
   test.setTimeout(60000);
   const { typeName, stage, entityType } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item for the backspace-delete board', 'alpha');
@@ -381,6 +376,17 @@ test('Backspace deletes each field character by character, defaults included, th
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
+
+  // A touch screen has no Backspace walk-back: the block's menu deletes it.
+  if (hasTouch) {
+    const query = page.locator('main .block-container').filter({ has: page.locator('.board-el') }).last();
+    await query.getByRole('button', { name: 'Block anchor' }).first().tap();
+    await page.getByRole('menuitem', { name: 'Delete query' }).tap();
+    await expect(page.locator('main .board-el')).toHaveCount(0);
+    await waitForRemoteIdle(page);
+    await expect(entityTypeInput(page)).toHaveCount(0);
+    return;
+  }
 
   // sort-by/sort-direction are deliberately left untouched (still at
   // their defaults, ":create/time"/"desc"). Each Tab's own refocus lands

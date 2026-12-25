@@ -11,8 +11,8 @@
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.logging :as log]
-    [athens.common.utils :as utils]
     [athens.db :as db :refer [get-unlinked-references]]
+    [athens.editing :as editing]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
@@ -42,13 +42,7 @@
 
 (defn handle-new-first-child-block-click
   [parent-uid]
-  (let [new-uid               (utils/gen-block-uid)
-        [parent-uid embed-id] (db/uid-and-embed-id parent-uid)
-        parent-block          (db/get-block [:block/uid parent-uid])]
-    (dispatch [:enter/add-child {:block     parent-block
-                                 :new-uid   new-uid
-                                 :embed-id  embed-id}])
-    (dispatch [:editing/uid new-uid])))
+  (editing/add-child! (first (db/uid-and-embed-id parent-uid))))
 
 
 (defn handle-enter
@@ -56,16 +50,13 @@
   (.. e preventDefault)
   (let [node-page             (.. e -target (closest ".node-page"))
         block-page            (.. e -target (closest ".block-page"))
-        [uid embed-id]        (common-db/uid-and-embed-id uid)
-        new-uid               (utils/gen-block-uid)
+        [uid _]               (common-db/uid-and-embed-id uid)
         {:keys [start value]} (textarea-keydown/destruct-key-down e)]
     (cond
-      block-page (dispatch [:enter/split-block {:uid        uid
-                                                :value      value
-                                                :index      start
-                                                :new-uid    new-uid
-                                                :embed-id   embed-id
-                                                :relation   :first}])
+      block-page (editing/split-block! {:uid      uid
+                                        :value    value
+                                        :index    start
+                                        :relation :first})
       node-page (if (empty? children)
                   (handle-new-first-child-block-click uid)
                   (dispatch [:down uid])))))

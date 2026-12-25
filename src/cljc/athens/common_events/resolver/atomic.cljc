@@ -225,11 +225,22 @@
                               :block/uid      page-uid
                               :block/children []
                               :block/create   event-ref
-                              :block/edits    event-ref}
-        txs                  (if page-exists?
-                               []
-                               [page])]
-    txs))
+                              :block/edits    event-ref}]
+    (cond
+      page-exists?
+      []
+
+      ;; A day's uid comes from its title. A map with a uid that is taken
+      ;; updates that entity, so this would rename the page that has it.
+      (common-db/e-by-av db :block/uid page-uid)
+      (throw (ex-info "Can't create the page: its uid belongs to another page or block."
+                      {:page/title title
+                       :block/uid  page-uid
+                       :op/type    :page/new
+                       :reason     :uid-taken}))
+
+      :else
+      [page])))
 
 
 (defmethod resolve-atomic-op-to-tx :page/rename

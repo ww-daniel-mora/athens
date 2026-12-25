@@ -49,6 +49,24 @@
           (t/is (not= "02-28-2021" (common-db/get-page-uid @@fixture/connection impossible))))))))
 
 
+(t/deftest page-new-never-renames-a-page
+  ;; A renamed day page keeps its day's uid, which the day's title resolves to.
+  (let [day     "March 13, 2021"
+        renamed "Renamed day"]
+    (fixture/op-resolve-transact! (atomic-graph-ops/make-page-new-op day))
+    (fixture/op-resolve-transact! (atomic-graph-ops/make-page-rename-op day renamed))
+    (fixture/op-resolve-transact! (atomic-graph-ops/make-block-new-op "linking-block" {:page/title renamed :relation :first}))
+    (doseq [[label op] [["on its own" (atomic-graph-ops/make-page-new-op day)]
+                        ["for a link in a saved block" (graph-ops/build-block-save-op @@fixture/connection "linking-block" (str "[[" day "]]"))]]]
+      (t/testing label
+        (let [before @@fixture/connection]
+          (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core/ExceptionInfo)
+                                  #"uid belongs to another page or block"
+                  (fixture/op-resolve-transact! op)))
+          (t/is (= before @@fixture/connection))
+          (t/is (= "03-13-2021" (common-db/get-page-uid @@fixture/connection renamed))))))))
+
+
 (t/deftest page-new-uid-comes-from-the-event
   ;; Each client, the server and every replay of the event log resolve the
   ;; event for themselves, and have to agree on the uid.

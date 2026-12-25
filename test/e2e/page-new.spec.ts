@@ -1,0 +1,40 @@
+import { expect, Page } from '@playwright/test';
+import { test } from './web-test';
+import { athenaInputFieldLocator, bootWithFeatures, inputInAthena, waitForRemoteIdle } from './utils';
+
+// A day page's uid comes from its title. A renamed day page keeps it, so a page
+// with the day's title cannot be made again.
+
+const titles = (page: Page, prefix: string) => page.evaluate((start) =>
+  (window as any).__ATHENS_BEHAVIOR__.snapshot(start).map((node: any) => node.title), prefix);
+
+// Not createPage: a new day page is not navigated to.
+const openInAthena = async (page: Page, title: string) => {
+  await inputInAthena(page, title);
+  await page.press(athenaInputFieldLocator, 'Enter');
+};
+
+test('making a page whose day uid is taken says so and renames nothing', async ({ page }) => {
+  await bootWithFeatures(page);
+  // A day of its own for each run: the backend keeps its pages between tests.
+  const year = 2100 + (Date.now() % 7000);
+  const day = `March 13, ${year}`;
+  const renamed = `Renamed day ${year}`;
+  await openInAthena(page, day);
+  await expect.poll(() => titles(page, day)).toEqual([day]);
+  await page.evaluate(([from, to]) => {
+    const w: any = window;
+    const c = w.cljs.core;
+    w.re_frame.core.dispatch(c.vector(
+      c.keyword('page', 'rename'),
+      c.hash_map(c.keyword('old-name'), from, c.keyword('new-name'), to, c.keyword('callback'), () => {})));
+  }, [day, renamed]);
+  await expect.poll(() => titles(page, renamed)).toEqual([renamed]);
+  await waitForRemoteIdle(page);
+
+  await openInAthena(page, day);
+
+  await expect(page.getByText("Can't create the page: its uid belongs to another page or block.")).toBeVisible();
+  expect(await titles(page, day)).toEqual([]);
+  expect(await titles(page, renamed)).toEqual([renamed]);
+});
