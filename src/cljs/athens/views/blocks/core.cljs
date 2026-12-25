@@ -15,7 +15,8 @@
                                                        ChatBubbleIcon
                                                        ExpandIcon
                                                        TemplateIcon
-                                                       TextIcon]]
+                                                       TextIcon
+                                                       TrashIcon]]
     ["/components/Page/Page"                   :refer [Page
                                                        PageHeader
                                                        PageBody
@@ -374,6 +375,14 @@
                      :onClick #(query-handlers/set-pinned! uid (not pinned?))}
         [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
         (if pinned? "Unpin from sidebar" "Pin to sidebar")]))
+   ;; A query block has no text to empty with Backspace on a touch screen,
+   ;; so the menu is its way out.
+   (when (and (= block-type query-handlers/entity-type)
+              (empty? (:block/children block-o)))
+     [:> MenuItem {:value   "delete-query"
+                   :onClick #(query-handlers/delete-block! :query/menu-delete uid)}
+      [:> TrashIcon]
+      "Delete query"])
    (when (and (nil? block-type)
               (seq (type-handlers/type-candidate-keys (:block/properties block-o))))
      [:> MenuItem {:value   "make-type"

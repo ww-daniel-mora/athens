@@ -120,27 +120,27 @@
                     [(graph-ops/build-block-remove-op db prop-uid)])])))
 
 
-(defn delete-block-via-backspace!
-  "\"Backspace deletes this block, but only if it has no REAL children\" -
-  common-db/get-children-uids (real children only), NOT
-  common-db/sorted-prop+children-uids (which folds a block's property
-  children in too: a property-bearing block would always look like it
-  has children and never qualify for deletion).
-
-  op-type tags the composite-op for whichever caller (e.g.
-  :type/backspace-delete, :query/backspace-delete) - for op-log
-  legibility only."
+(defn delete-block!
+  "Removes `block-uid`, unless it has a REAL child. Real children are
+  common-db/get-children-uids, not common-db/sorted-prop+children-uids: a
+  block with properties would otherwise never qualify. `op-type` names the
+  cause in the op log. Returns true when it removed the block."
   [op-type block-uid]
-  (let [db            @db/dsdb
-        real-children (common-db/get-children-uids db [:block/uid block-uid])]
-    (when (empty? real-children)
-      (let [prev-uid (db/prev-block-uid block-uid)]
-        (rf/dispatch-sync [:resolve-transact-forward
-                           (->> [(graph-ops/build-block-remove-op db block-uid)]
-                                (composite-ops/make-consequence-op {:op/type op-type})
-                                common-events/build-atomic-event)])
-        (when prev-uid
-          (rf/dispatch-sync [:editing/uid prev-uid]))))))
+  (let [db @db/dsdb]
+    (when (empty? (common-db/get-children-uids db [:block/uid block-uid]))
+      (rf/dispatch-sync [:resolve-transact-forward
+                         (->> [(graph-ops/build-block-remove-op db block-uid)]
+                              (composite-ops/make-consequence-op {:op/type op-type})
+                              common-events/build-atomic-event)])
+      true)))
+
+
+(defn delete-block-via-backspace!
+  "delete-block!, then the cursor goes to the block above."
+  [op-type block-uid]
+  (let [prev-uid (db/prev-block-uid block-uid)]
+    (when (and (delete-block! op-type block-uid) prev-uid)
+      (rf/dispatch-sync [:editing/uid prev-uid]))))
 
 
 (defn delete-query-via-backspace!
