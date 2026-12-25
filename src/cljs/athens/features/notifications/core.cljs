@@ -25,6 +25,7 @@
     [athens.events.auth :as events.auth]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
+    [athens.subs :as subs]
     [re-frame.db :as rf-db]))
 
 
@@ -69,3 +70,11 @@
   is, not even a property of a single notification."
   [property-name]
   (= inbox/INBOX-PROP property-name))
+
+
+(defn unread-count
+  "How many of the signed-in person's notifications are unread, leaving out
+  archived ones, types not known here and types they muted. Inside a view, the
+  view follows the answer."
+  []
+  (inbox/unread-count (my-notifications) (subs/settings-value @rf-db/app-db)))

@@ -298,3 +298,60 @@
     (is (false? (notifications/internal-property? "athens/inbox/archive")))
     (is (false? (notifications/internal-property? "athens/notification/type")))
     (is (false? (notifications/internal-property? "inbox")))))
+
+
+(defn- unread-of
+  [display-name]
+  (as display-name notifications/unread-count))
+
+
+(defn- tell-twice!
+  "Bob gets a mention, then a comment, which is the newest."
+  []
+  (tell!)
+  (tell! :type :comment :trigger-uid other))
+
+
+(deftest the-unread-count
+  (testing "is zero before anyone tells me anything"
+    (is (= 0 (unread-of "bob"))))
+  (testing "is followed by a view"
+    (reset! rf-db/app-db (signed-in "bob"))
+    (is (= [0 1] (following notifications/unread-count tell!)))
+    (reset! rf-db/app-db {}))
+  (testing "is how many of mine I have not read"
+    (tell! :type :comment :trigger-uid other)
+    (is (= 2 (unread-of "bob")))
+    (is (= 0 (unread-of "alice"))))
+  (testing "is zero when nobody is signed in"
+    (is (= 0 (as nil notifications/unread-count))))
+  (testing "leaves out the read ones"
+    (save! "athens/notification/is-read" "true")
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest an-archived-notification
+  (tell-twice!)
+  (save! "athens/notification/is-archived" "true")
+  (testing "is not counted, though unread"
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest a-type-not-known-here
+  (tell-twice!)
+  (save! "athens/notification/type" "[[athens/notification/type/task/assigned/by]]")
+  (testing "is not counted"
+    (is (= 1 (unread-of "bob")))))
+
+
+(deftest a-muted-type
+  (tell-twice!)
+  (run-test-sync
+    (reset! rf-db/app-db (signed-in "bob"))
+    (testing "is not counted"
+      (notifications/set-preference! :comment false)
+      (is (= 1 (notifications/unread-count)))
+      (is (= 2 (count (notifications/my-notifications)))))
+    (testing "is counted again once turned on"
+      (notifications/set-preference! :comment true)
+      (is (= 2 (notifications/unread-count))))))

@@ -11,6 +11,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.events.auth                   :as events.auth]
+    [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
     [athens.reactive                      :as reactive]
     [athens.subs                          :as subs]
@@ -379,7 +380,7 @@
     []))
 
 
-(defn unread?
+(defn- unread?
   [notification]
   (not (:read? notification)))
 
@@ -391,6 +392,21 @@
   [{:keys [type archived?]}]
   (and (not archived?)
        (some? (registry/verb type))))
+
+
+(defn loud?
+  "Whether this record may claim attention: it is in the inbox and its type is
+  not muted in these saved settings. Toasts, browser notifications and the
+  unread count all start here."
+  [record settings]
+  (and (in-inbox? record)
+       (preferences/on? settings (:type record))))
+
+
+(defn unread-count
+  "How many of these records the bell and the title count."
+  [records settings]
+  (count (filter #(and (loud? % settings) (unread? %)) records)))
 
 
 ;; Writing

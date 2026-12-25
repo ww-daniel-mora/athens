@@ -68,7 +68,8 @@
   ;; the same fix applied there) - reading :username here instead meant
   ;; this popover was looking at a *different*, almost always empty,
   ;; inbox than the one notifications actually land in.
-  (let [current-user (rf/subscribe [:auth/current-user])]
+  (let [current-user (rf/subscribe [:auth/current-user])
+        settings     (rf/subscribe [:settings])]
     (fn []
       (when (inbox/enabled?)
         (let [display-name       (:user/display-name @current-user)
@@ -78,9 +79,8 @@
               grouped            (group-by :parent-uid notification-list)
               ;; Unread, not the whole inbox - a badge that never clears
               ;; after you've actually read everything isn't telling you
-              ;; anything anymore. Rows for read-but-unarchived items still
-              ;; render below; only the count on the bell is unread-only.
-              num-notifications  (count (filter inbox/unread? notification-list))]
+              ;; anything. Read and muted rows still render below.
+              num-notifications  (inbox/unread-count notification-list @settings)]
 
           [:> PopoverRoot {:closeOnInteractOutside false
                            :size "lg"}

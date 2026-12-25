@@ -100,7 +100,7 @@
   (let [settings (subs/settings-value @rf-db/app-db)
         loud   (->> arrived
                     (remove #(viewing? (:parent-uid %)))
-                    (filterv #(preferences/on? settings (:type %))))]
+                    (filterv #(inbox/loud? % settings)))]
     (when (seq loud)
       (when (preferences/on? settings :toast)
         (coalesced-toast! loud))
@@ -121,9 +121,10 @@
 ;; route set it). Stripping any existing "(N) " prefix keeps repeated
 ;; updates from compounding ("(3) (3) Athens").
 (defn- update-title-badge!
-  [unread-count]
+  [records]
   (when (exists? js/document)
-    (let [base (string/replace js/document.title #"^\(\d+\) " "")]
+    (let [unread-count (inbox/unread-count records (subs/settings-value @rf-db/app-db))
+          base         (string/replace js/document.title #"^\(\d+\) " "")]
       (set! js/document.title
             (if (and (pos? unread-count) js/document.hidden)
               (str "(" unread-count ") " base)
@@ -132,7 +133,7 @@
 
 (defn- refresh-title-badge!
   []
-  (update-title-badge! (count (filter inbox/unread? (my-current-notifications)))))
+  (update-title-badge! (my-current-notifications)))
 
 
 ;; Not ^:private - this defonce's only job is the .addEventListener side
@@ -167,4 +168,4 @@
               (reset! seen-uids current-uids)
               (when (seq arrived-uids)
                 (deliver! (filterv #(contains? arrived-uids (:uid %)) records)))))
-          (update-title-badge! (count (filter inbox/unread? records))))))))
+          (update-title-badge! records))))))
