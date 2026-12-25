@@ -154,8 +154,8 @@
         (auth/any-users? store)
         (problem/forbidden "An account already exists - bootstrap is only available on a fresh instance.")
 
-        (not (auth/constant-time-eq? bootstrap-token (expected-bootstrap-token config)))
-        (problem/forbidden "Invalid or missing bootstrap token - check the server logs (or CONFIG_EDN's :bootstrap-token, if set).")
+        (not (auth/constant-time-eq? (some-> bootstrap-token str/trim) (expected-bootstrap-token config)))
+        (problem/forbidden "This is not the setup token. Copy it again, without the shell prompt that may follow it.")
 
         :else
         (try

@@ -9,6 +9,6 @@ Open Athens:
 {{- end }}
 
 On a new installation the first administrator is created with this token:
-  kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }} -o jsonpath='{.data.{{ .Values.bootstrap.tokenKey }}}' | base64 -d
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }} -o jsonpath='{.data.{{ .Values.bootstrap.tokenKey }}}' | base64 -d; echo
 
 The volume claim is kept when the release is uninstalled.
