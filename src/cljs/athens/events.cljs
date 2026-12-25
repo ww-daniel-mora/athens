@@ -18,10 +18,10 @@
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.lib.undo.core                 :as undo]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
-    [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -469,10 +469,7 @@
                 db'' (if undo?
                        ;; For undos, let the undo/redo handlers manage db state.
                        db'
-                       ;; Otherwise wipe the redo stack and add the new event.
-                       (-> db'
-                           undo/reset-redo
-                           (undo/push-undo (:event/id event) [dsdb event])))]
+                       (undo/record-edit db' (:event/id event) [dsdb event]))]
 
             (event-correlation/untrack! (:event/id event))
             ;; Wrap it up.

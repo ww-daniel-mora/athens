@@ -7,8 +7,8 @@
     [athens.db       :as db]
     [athens.events.auth :as events.auth]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.lib.undo.core :as undo]
     [athens.self-hosted.client :as self-hosted-client]
-    [athens.undo     :as undo]
     [athens.views.notifications.core :as notifications]
     [datascript.core :as d]
     [re-frame.db     :as rf-db]))
@@ -81,9 +81,7 @@
   "Small, serializable counters for diagnosing harness ordering failures."
   []
   (let [app-db      @rf-db/app-db
-        undo-events (->> (::undo/undo app-db)
-                         vals
-                         (take-last 8)
+        undo-events (->> (undo/recent-undos app-db 8)
                          (mapv (fn [[_ event]]
                                  {:id (str (:event/id event))
                                   :op (pr-str (:event/op event))})))]
