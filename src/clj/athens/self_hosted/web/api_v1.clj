@@ -4,7 +4,7 @@
   -authentication.md. Every route (except documentation) authenticates
   through api-v1.actor/wrap-actor - a live session cookie or a PAT Bearer
   token resolve to an identical actor map, checked live against
-  SecureStore on every request, never cached. CSRF_PROTECTION_PLAN.md's
+  SecureStore on every request, never cached.
   wrap-anti-forgery-except-bearer (components/web.clj) is what actually
   exempts Bearer requests from the CSRF header requirement - this
   namespace doesn't duplicate that decision, just relies on it.

@@ -1,8 +1,6 @@
-# Mobile bottom bars (ticket M2-0)
+# Mobile bottom bars
 
-**Status: awaiting the owner's approval.** M2-1 and M3-1 do not start without
-it. Decisions D1, D5 and D9 of `MOBILE_EXPERIENCE_PLAN.md` fix what the two
-bars are; this is how they look.
+How the editing bar and the navigation bar look.
 
 `mobile-bars.pen` is the review source. Every PNG here is exported from it,
 in light and dark (`-light` / `-dark`).
@@ -90,14 +88,14 @@ All from `src/js/components/Icons/Icons.tsx`.
 | Search | `SearchIcon` |
 | Notifications | `BellIcon` |
 | Menu | `MenuIcon` |
-| Outdent, indent | `OutdentIcon`, `IndentIcon` (drawn in M2-1; the images here still show plain arrows) |
+| Outdent, indent | `OutdentIcon`, `IndentIcon` (the images show plain arrows) |
 | Undo, redo | `ArrowAngleUpLeftIcon`, `ArrowAngleUpRightIcon` |
 | `[[`, `/` | text |
 | Hide keyboard | `ChevronDownIcon` |
 
-Athens has no hide-keyboard glyph; a chevron is used. The plain arrows first
-mocked up for outdent and indent did not read clearly, so the owner asked for
-their own icons: lines of text with a small arrow.
+Outdent and indent have icons of their own, lines of text with a small arrow,
+because plain arrows do not read clearly. Athens has no hide-keyboard glyph; a
+chevron is used.
 
 ## Motion
 
@@ -119,32 +117,6 @@ their own icons: lines of text with a small arrow.
 - Buttons need accessible names (Outdent, Indent, Undo, Redo, Insert page
   link, Commands, Hide keyboard) and the bell keeps "Notifications, N
   unread". The navigation bar marks the active item with `aria-current`.
-- The editing bar must not take focus from the textarea (M2-1).
+- The editing bar must not take focus from the textarea.
 - Below `md` the top toolbar keeps only the overflow menu and, on scroll, the
   page title.
-
-## Open questions for the owner
-
-1. **Top toolbar.** With Menu and Notifications at the bottom, the top holds
-   only "⋯". Is that right?
-2. **Notifications turned off** on an instance: show three items (drawn), or
-   keep four with one disabled?
-3. **Tapping Notifications:** today it is a popover on the bell. Should it
-   become a full-screen panel like search (suggested), or a popover above the
-   bar?
-4. **Menu drawer:** should it cover the navigation bar (suggested), or stop
-   above it?
-5. **Narrow window with a mouse** (below `md`, fine pointer): there is no
-   editing bar there. Should the navigation bar stay while typing
-   (suggested), or hide anyway?
-6. **Indent and outdent:** are plain arrows clear enough, or should two new
-   icons be drawn?
-
-## Still to be checked on a phone
-
-- How Firefox for Android's bottom address bar behaves with a fixed bottom
-  bar, including when it hides on scroll and when the keyboard is up.
-- Whether Firefox reports a non-zero `safe-area-inset-bottom` in a browser
-  tab. It needs `viewport-fit=cover` first (M1-1).
-- Whether `[[` and `/` are wanted this far right for one-handed use.
-- "Notifications" at 320px with a large system font size may not fit.

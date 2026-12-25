@@ -22,8 +22,6 @@ export const BlockFormInput = ({ children, isMultiline, ...inputProps }) => {
         shadow: "focus"
       }}
       css={{
-        // Both keys were missing `&` (see AllPagesTable.tsx's
-        // columnWidthCss for the mechanism).
         "& .block-content": {
           gridArea: "unset",
           minHeight: "unset"

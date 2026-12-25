@@ -9,6 +9,7 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns     :as patterns]
     [athens.router       :as router]
+    [athens.screen :as screen]
     [athens.subs]
     [athens.util         :refer [scroll-into-view]]
     [clojure.string      :as str]
@@ -101,9 +102,7 @@
               ;; Search input box
               input-el  (.. e -target)
               ;; Get the result list container which is the last element child
-              ;; of the whole athena component. Dialog.Content (v3, via Ark UI)
-              ;; renders a <div>, not the old Chakra v2 <section> - a tag-
-              ;; qualified closest() silently matched nothing post-migration.
+              ;; of the whole athena component.
               result-el (.. input-el (closest ".athena-modal") -lastElementChild)
               ;; Get next element in the result list
               next-el   (nth (array-seq (.. result-el -children)) cur-index)]
@@ -304,24 +303,20 @@
                                                 (dispatch [:athena/toggle])))}
         [:> (.-Backdrop Dialog)]
         [:> (.-Positioner Dialog)
-         [:> (.-Content Dialog) {:aria-label "Find or create a page"
-                                 :minHeight {:base "var(--screen-height)" :md "auto"}
-                                 :maxHeight {:base "var(--screen-height)" :md "60vh"}
-                                 ;; The full screen dialog reaches the edges.
-                                 :my {:mdDown 0}
-                                 :borderRadius {:mdDown 0}
-                                 :pt {:base "var(--safe-area-inset-top)" :md 0}
-                                 :pr {:base "var(--safe-area-inset-right)" :md 0}
-                                 :pb {:base "var(--safe-area-inset-bottom)" :md 0}
-                                 :pl {:base "var(--safe-area-inset-left)" :md 0}
-                                 :display "flex"
-                                 :outline "none"
-                                 :width {:base "100%" :md "45rem"}
-                                 :class "athena-modal"
-                                 :overflow "hidden"
-                                 :backdropFilter "blur(20px)"
-                                 :bg "background.vibrancy"
-                                 :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
+         [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
+                                        :minHeight {:base "var(--screen-height)" :md "auto"}
+                                        :maxHeight {:base "var(--screen-height)" :md "60vh"}
+                                        :my {:mdDown 0}
+                                        :borderRadius {:mdDown 0}
+                                        :display "flex"
+                                        :outline "none"
+                                        :width {:base "100%" :md "45rem"}
+                                        :class "athena-modal"
+                                        :overflow "hidden"
+                                        :backdropFilter "blur(20px)"
+                                        :bg "background.vibrancy"
+                                        :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
+                                       screen/edge-padding-below-md)
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
           [:> CloseButton {:aria-label "Close search"

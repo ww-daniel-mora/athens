@@ -41,8 +41,7 @@ this summary and takes precedence. The short version:
   nontrivial work — this project has ~18 memories under `modernization/`
   covering real gotchas already hit once (fluree upgrade, Chakra v3
   migration, nREPL classpath isolation, the behavior harness, etc.). Write a
-  new one (`write_memory`) when you learn something durable that isn't
-  already in `MODERNIZATION_LEARNINGS.md`.
+  new one (`write_memory`) when you learn something durable that isn't already there.
 
 Plain `Read`/`Edit` are still fine for non-code files (`.md`, `.edn` config,
 scripts) and for genuinely tiny, already-in-context edits — Serena's own
@@ -115,18 +114,9 @@ equivalents for a full audit; this MCP is for a single targeted lookup.
 
 - `.serena/memories/modernization/*` — 18 memories from the dependency
   modernization work, each on one specific gotcha.
-- `MODERNIZATION_LEARNINGS.md` — the running narrative log (bugs found and
-  fixed, live-deploy incidents, root causes) for the whole modernization
-  effort. Read the relevant section before assuming a class of bug is new.
-- `DEPENDENCY_MODERNIZATION_PLAN.md` — current dependency-upgrade state and
-  plan; read before touching `deps.edn`/`package.json` versions.
-- `MOBILE_EXPERIENCE_PLAN.md` — current mobile plan: principles and their
-  checks, decisions and tickets. Mobile means Android (Firefox first, then
-  Chrome). Read it before mobile or touch work.
-  `MOBILE_READINESS_ROADMAP.md` is retired history.
-- `BETA_COMPLETION_ROADMAP.md` — per-feature-flag graduation status, plus a
-  "Known bugs found along the way" section for things noticed but
-  deliberately deferred.
+- `docs/PRINCIPLES.md`, `docs/CODE_LAYOUT.md`: the rules the code follows and
+  where things live.
+- `plans/` (ignored by git, in the main checkout): plans and working notes.
 - `docs/adr/*` and `doc/adr/*` — architecture decision records (the former
   is this project's own, the latter inherited from upstream Athens before
   it went dark; both still get new entries).
@@ -141,5 +131,5 @@ is not proof of runtime behavior). Any UI change with new or changed
 interaction also needs the mobile-device Playwright pass (`npm run
 client:e2e:mobile`: the `mobile-chrome`, `android-tablet` and `firefox-touch`
 projects of `playwright.mobile.config.ts`) — see
-`doc/adr/0028-mobile-responsive-web.md`, `MOBILE_EXPERIENCE_PLAN.md` and the
+`doc/adr/0028-mobile-responsive-web.md` and the
 `athens-ui-design-loop` skill's review checklist.

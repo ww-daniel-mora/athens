@@ -53,8 +53,7 @@ second UI implementation, and no plan to reconsider that scope — this ADR
 is additive to ADR 27, not a re-litigation of it.
 
 Two standing architectural rules govern all future UI work, effective
-immediately for new work and enforced via the phased roadmap in
-`MOBILE_READINESS_ROADMAP.md`:
+immediately:
 
 ### Rule 1 — pointer-mode and layout are different axes; use different signals
 
@@ -122,9 +121,5 @@ Concretely:
   not a one-off hack) — this becomes a standing gotcha referenced from the
   review checklist, not something each future author rediscovers
   independently.
-- `MOBILE_READINESS_ROADMAP.md` is the phased execution plan against these
-  two rules, organized by app surface. This ADR does not itself schedule
-  work; it fixes the two decisions (which signal, which default posture)
-  that would otherwise be re-litigated per surface.
 - No change to ADR 27's scope: still one deployment shape, one origin, no
   Electron, no native app.

@@ -30,27 +30,24 @@
 
 ## Mobile principles
 
-P4 to P9 of `MOBILE_EXPERIENCE_PLAN.md` section 2. Mobile means Android:
-Firefox first, then Chrome. Known violations are listed in
-`test/mobile/invariants-allowlist.json`; do not add entries (P13).
+Mobile means Android: Firefox first, then Chrome.
 
-- [ ] P4: no sideways page scroll from 320px to 430px wide
+- [ ] no sideways page scroll from 320px to 430px wide
   (`mobile-invariants.spec.ts`: `scrollWidth <= clientWidth` on every route
   in its list)
-- [ ] P5: every visible button, link, input and `[role]` control is at least
+- [ ] every visible button, link, input and `[role]` control is at least
   44×44 CSS pixels on a coarse pointer; desktop density is unchanged; links
   inside running text are exempt (`mobile-invariants.spec.ts`)
-- [ ] P6: nothing is hover-only; every action or piece of information
+- [ ] nothing is hover-only; every action or piece of information
   revealed on hover is reachable by tap, and each hover site is listed in
   `test/mobile/hover-inventory.md` (`scripts/check-input-signals.sh`)
-- [ ] P7: every keyboard-only action has a touch path, with a row in
+- [ ] every keyboard-only action has a touch path, with a row in
   `test/mobile/action-parity.md` naming the mobile e2e test that performs it
-  by touch (the file is not built yet; until it is, name the test in the
-  change description)
-- [ ] P8: the on-screen keyboard never hides what is being typed in, and
-  menus stay inside the visible area (a shrunk-visual-viewport test, plus the
-  device checklist in section 5 of the plan)
-- [ ] P9: every text input and textarea sets `enterkeyhint`, and `inputmode`
+  by touch
+- [ ] the on-screen keyboard never hides what is being typed in, and
+  menus stay inside the visible area (a shrunk-visual-viewport test, and
+  a check on a phone)
+- [ ] every text input and textarea sets `enterkeyhint`, and `inputmode`
   where the default keyboard is wrong (`mobile-invariants.spec.ts`)
 
 ## Evidence

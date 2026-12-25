@@ -60,11 +60,6 @@ export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
     overflow="hidden"
     width="max-content"
     css={{
-      // Missing `&` meant this entire ~35-property theming block
-      // generated no CSS at all (see AllPagesTable.tsx's columnWidthCss
-      // for the mechanism) - the emoji-picker-element web component fell
-      // back to its own default styling regardless of Athens' actual
-      // theme/dark-mode state.
       // Below md the picker is a sheet as wide as the screen.
       mdDown: { width: "100%", "& emoji-picker": { width: "100%" } },
       "& emoji-picker": {

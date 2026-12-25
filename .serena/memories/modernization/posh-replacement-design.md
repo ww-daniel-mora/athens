@@ -56,5 +56,5 @@ weight before this rewrite, but means there's no valid way to A/B test
 "posh vs. this rewrite" on the current toolchain - don't waste time
 trying again.
 
-See `MODERNIZATION_LEARNINGS.md`'s Phase E entry and
+See `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase E entry and
 `mem:modernization/plan-v2-overview`.

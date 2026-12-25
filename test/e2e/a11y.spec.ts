@@ -11,8 +11,7 @@ import { openLeftSidebar } from './state-utils';
 //
 // Only serious/critical violations fail the run. axe's moderate "region" /
 // "landmark-one-main" / "page-has-heading-one" findings are page-structure
-// advice that Athens's outliner shell doesn't satisfy yet; they are tracked
-// in docs/UX_AUDIT_2026-10.md rather than gating every change.
+// advice that Athens's outliner shell doesn't satisfy.
 
 const blockingViolations = async (page: Page) => {
     // Colours mid-fade (theme change, dialog entrance) are not what anyone

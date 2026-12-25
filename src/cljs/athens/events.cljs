@@ -21,7 +21,6 @@
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
     [athens.lib.undo.core                 :as undo]
-    [athens.madlibs.stepper               :as stepper]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
@@ -537,15 +536,12 @@
   essentially synchronously with the optimistic local apply (not after a real
   server round-trip - see that handler's own comment, 'processing has
   finished successfully at this point'), any two same-type operations
-  in flight close enough together (e.g. two :enter/split-block calls from
-  typing across multiple blocks quickly) raced on the *same* async-flow-fx
+  in flight close enough together (two calls of the same operation,
+  as when typing across multiple blocks quickly) raced on the *same* async-flow-fx
   :id/:db-path (transact-async-flow used a static per-operation-type id, see
   below) and, independent of that, any flow's success rule could be satisfied
-  by *any* occurrence of the bare event name - not necessarily its own. This
-  was observed causing genuine DataScript entity loss/duplication under
-  React 19's different effect timing (which changed how close together
-  rapid dispatches land), confirmed by querying DataScript directly rather
-  than just watching the DOM - see DEPENDENCY_MODERNIZATION_PLAN.md Phase F."
+  by *any* occurrence of the bare event name - not necessarily its own. That
+  loses and duplicates entities in DataScript."
   [event success-dispatch-n failure-dispatch-n]
   (let [event-id (:event/id event)]
     [{:when       :seen?
@@ -585,7 +581,7 @@
    (transact-async-flow id-kw event success-dispatch-n []))
   ([id-kw event success-dispatch-n failure-dispatch-n]
    ;; :id/:db-path include the event's own unique :event/id so concurrent
-   ;; same-type operations (e.g. two :enter/split-block calls in a row) get
+   ;; same-type operations (two calls of the same one in a row) get
    ;; independent async-flow-fx tracking instead of clobbering each other's -
    ;; see wait-for-rft's docstring for the full story.
    [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
@@ -680,9 +676,9 @@
 
 (reg-event-fx
   :page/new
-  (fn [{:keys [db]} [_ {:keys [title block-uid shift? source]
-                        :or   {shift? false}
-                        :as   args}]]
+  (fn [_ [_ {:keys [title block-uid shift? source]
+             :or   {shift? false}
+             :as   args}]]
     (log/debug ":page/new args" (pr-str args))
     (let [new-page-op (graph-ops/build-page-new-op @db/dsdb
                                                    title
@@ -690,10 +686,10 @@
           event       (common-events/build-atomic-event new-page-op)]
       {:fx [[:dispatch-n [[:resolve-transact-forward event]
                           [:page/new-followup title shift?]
-                          ;; Nobody asked for today's note: on a coarse
-                          ;; pointer it opens to be read.
-                          (when-not (and (= :auto-make-daily-note source)
-                                         (stepper/coarse-pointer-value db))
+                          ;; Nobody asked for today's note, so it opens
+                          ;; like any other page.
+                          (if (= :auto-make-daily-note source)
+                            [:editing/opened [:editing/uid block-uid]]
                             [:editing/uid block-uid])]]]})))
 
 
@@ -737,54 +733,22 @@
 
 
 (reg-event-fx
-  :indent
-  (fn [{:keys [_db]} [_ {:keys [uid local-string] :as args}]]
-    ;; - `block-zero`: The first block in a page
-    ;; - `value`     : The current string inside the block being indented. Otherwise, if user changes block string and indents,
-    ;;                 the local string  is reset to original value, since it has not been unfocused yet (which is currently the
-    ;;                 transaction that updates the string).
-    (let [[prev-block-uid
-           target-rel]              (editing/get-prev-block-uid-and-target-rel uid)
-          sib-block                 (common-db/get-block @db/dsdb [:block/uid prev-block-uid])
-          ;; if sibling block is closed with children, open
-          {sib-open     :block/open
-           sib-uid      :block/uid} sib-block
-          block-closed?             (and (not sib-open)
-                                         (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid]))
-          sib-block-open-op         (when block-closed?
-                                      (atomic-graph-ops/make-block-open-op sib-uid true))
-          block-save-block-move-op  (editing/block-save-block-move-composite-op uid
-                                                                                prev-block-uid
-                                                                                target-rel
-                                                                                local-string)
-          composite-ops             (composite-ops/make-consequence-op {:op/type :indent}
-                                                                       (cond-> [block-save-block-move-op]
-                                                                         block-closed? (conj sib-block-open-op)))
-          event                     (common-events/build-atomic-event composite-ops)]
-      (log/debug ":indent args:" (pr-str args))
-      (when (editing/indent-target uid)
-        {:fx [(transact-async-flow :indent event [])]}))))
-
-
-(reg-event-fx
   :indent/multi
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
     (let [sanitized-selected-uids  (mapv (comp first common-db/uid-and-embed-id) uids)
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
-          [prev-block-uid
-           target-rel]             (editing/get-prev-block-uid-and-target-rel f-uid)
-          same-parent?             (common-db/same-parent? dsdb sanitized-selected-uids)
-          first-block?             (= f-uid (first (db/sibling-uids f-uid)))]
-      (log/debug ":indent/multi same-parent?" same-parent?
-                 ", not first-block?" (not  first-block?))
-      (when (and same-parent? (not first-block?))
+          {target-uid :block/uid
+           relation   :relation}   (editing/indent-target f-uid)
+          same-parent?             (common-db/same-parent? dsdb sanitized-selected-uids)]
+      (log/debug ":indent/multi same-parent?" same-parent? ", target" target-uid)
+      (when (and same-parent? target-uid)
         {:fx [[:async-flow {:id             :indent-multi-async-flow
                             :db-path        [:async-flow :indent-multi]
                             :first-dispatch [:drop-multi/sibling {:source-uids sanitized-selected-uids
-                                                                  :target-uid  prev-block-uid
-                                                                  :drag-target target-rel}]
+                                                                  :target-uid  target-uid
+                                                                  :drag-target relation}]
                             :rules          (wait-for-rft-any-event [])}]]}))))
 
 
@@ -792,26 +756,21 @@
   :unindent/multi
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
-    (let [[f-uid f-embed-id]          (common-db/uid-and-embed-id (first uids))
+    (let [f-editor-uid                (first uids)
+          [f-uid f-embed-id]          (common-db/uid-and-embed-id (first uids))
           sanitized-selected-uids     (mapv (comp
                                               first
                                               common-db/uid-and-embed-id) uids)
-          {parent-title :node/title
-           parent-uid   :block/uid}   (common-db/get-parent @db/dsdb [:block/uid f-uid])
+          {parent-uid :block/uid
+           :as        parent}         (common-db/get-parent @db/dsdb [:block/uid f-uid])
           same-parent?                (common-db/same-parent? @db/dsdb sanitized-selected-uids)
           is-parent-root-embed?       (when same-parent?
-                                        (some-> "#editable-uid-"
-                                                (str f-uid "-embed-" f-embed-id)
-                                                js/document.querySelector
-                                                (.. (closest ".block-embed"))
-                                                (. -firstChild)
-                                                (.getAttribute "data-uid")
-                                                (= (str parent-uid "-embed-" f-embed-id))))
+                                        (editing/embed-root? (getElement (str "editable-uid-" f-editor-uid))
+                                                             (editing/in-embed parent-uid f-embed-id)))
           context-root-uid            (get-in db [:current-route :path-params :id])
-          do-nothing?                 (or parent-title
-                                          (not same-parent?)
-                                          (and same-parent? is-parent-root-embed?)
-                                          (= parent-uid context-root-uid))]
+          do-nothing?                 (or (not same-parent?)
+                                          is-parent-root-embed?
+                                          (editing/unindent-blocked? parent context-root-uid))]
       (log/debug ":unindent/multi do-nothing?" do-nothing?)
       (when-not do-nothing?
         {:fx [[:async-flow {:id             :unindent-multi-async-flow
@@ -828,7 +787,7 @@
     (log/debug ":block/move args" (pr-str args))
     (let [local-string (or local-string
                            (:block/string (common-db/get-block-document @db/dsdb [:block/uid source-uid])))
-          event     (-> (editing/block-save-block-move-composite-op source-uid target-uid target-rel local-string)
+          event     (-> (graph-ops/build-block-save-move-op @db/dsdb source-uid target-uid target-rel local-string)
                         common-events/build-atomic-event)]
       {:fx [(transact-async-flow :block-move event [(focus-on-uid source-uid nil)])]})))
 
@@ -1046,9 +1005,8 @@
 ;; of them had actually applied - confirmed live this corrupted real data
 ;; (the former Task conversion, removed by ADR-0008). Backward
 ;; compatible: every existing 3-arg caller is unaffected. Built on
-;; transact-async-flow/wait-for-rft below, the same completion-tracking
-;; machinery :enter/new-block, :indent, :backspace/delete-only-child, etc.
-;; already use - not a new mechanism, just extended to this one.
+;; transact-async-flow/wait-for-rft below, which track when
+;; one event is done.
 (reg-event-fx
   :graph/update-in
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]

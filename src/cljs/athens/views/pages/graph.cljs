@@ -137,14 +137,8 @@
 
 
 (defn graph-control-section
-  "A single collapsible section of graph-controls. Built on Collapsible.Root/Trigger/Content
-  rather than Chakra v3's Accordion - not because Accordion itself was at fault (isolated via
-  Playwright interaction testing: this page throws a continuous React 'Maximum update depth
-  exceeded' loop from graph-root/ForceGraph2D alone, with graph-controls removed entirely from
-  the tree - a pre-existing bug unrelated to this migration, see MODERNIZATION_LEARNINGS.md's
-  Phase G entry), but because Collapsible (already proven stable elsewhere, e.g. Widget.tsx's
-  sidebar widgets) gives the same independently-togglable-sections UX with a smaller, already-
-  verified API surface."
+  "A single collapsible section of graph-controls. Collapsible, not Accordion: each section
+  opens on its own."
   [_title & _children]
   (let [open? (r/atom false)]
     (fn [title & children]
@@ -160,11 +154,8 @@
                                 :fontWeight "medium"}
          [:> HStack {:justify "space-between" :width "full"}
           [:span title]
-          ;; v3's Icon recipe has no default size (unlike v2's implicit 1em) - a bare icon with
-          ;; nothing else constraining it can render at an arbitrary size, forcing this whole
-          ;; panel wider than its nominal 14em and off the right edge of the viewport. Same root
-          ;; cause as the Daily Note overline icon and Widget toggle chevrons - see
-          ;; MODERNIZATION_LEARNINGS.md's "bare icon sizing" entry.
+          ;; An icon has no size of its own: without one it can widen the panel past
+          ;; the edge of the window.
           [:> ChevronDownIcon {:width "1em"
                                :height "1em"
                                :style {:transform (if @open? "rotate(180deg)" "rotate(0deg)")
@@ -359,7 +350,7 @@
        :reagent-render
        (fn [local-node-eid]
          (let [dark?                            @(subscribe [:theme/dark])
-               coarse?                          @(subscribe [:madlibs.pointer/coarse?])
+               coarse?                          @(subscribe [:pointer/coarse?])
                graph-conf                       @(subscribe [:graph/conf])
                all-links                        (build-links)
                all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)
@@ -369,26 +360,31 @@
                                                                    (dates/is-daily-note (get link "target-uid")))))
                                                      (mapcat #(vals %))
                                                      set)
+               ;; A local graph is about its page, whatever else is hidden.
+               root?                            (fn [node]
+                                                  (and local-node-eid (= local-node-eid (get node "id"))))
                nodes                            (cond->> (if local-node-eid
                                                            (let [near? (n-level-linked all-links local-node-eid (:local-depth graph-conf))]
                                                              (->> (build-nodes)
                                                                   (filter #(near? (get % "id")))
-                                                                  (map #(assoc % "val" (if (= local-node-eid (get % "id")) 8 1)))))
+                                                                  (map #(assoc % "val" (if (root? %) 8 1)))))
                                                            (build-nodes))
 
                                                   (not (:daily-notes? graph-conf))
-                                                  (remove (fn [node]
-                                                            (dates/is-daily-note (get node "uid"))))
+                                                  (filter (fn [node]
+                                                            (or (root? node)
+                                                                (not (dates/is-daily-note (get node "uid"))))))
 
                                                   (not (:orphans? graph-conf))
                                                   (filter (fn [node]
-                                                            (or (= local-node-eid (get node "id"))
+                                                            (or (root? node)
                                                                 (contains? all-nodes-with-links (get node "id")))))
 
                                                   (and (not (:daily-notes? graph-conf))
                                                        (not (:orphans? graph-conf)))
                                                   (filter (fn [node]
-                                                            (contains? linked-nodes-without-daily-notes (get node "id")))))
+                                                            (or (root? node)
+                                                                (contains? linked-nodes-without-daily-notes (get node "id"))))))
 
                filtered-nodes-set               (->> nodes (map #(get % "id")) set)
 

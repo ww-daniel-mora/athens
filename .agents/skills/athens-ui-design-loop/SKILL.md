@@ -9,7 +9,7 @@ Use one traceable loop from repository-owned design artifact to component states
 
 ## 1. Establish the surface
 
-1. Read `AGENTS.md`, `ATHENS_DESIGN_LANGUAGE.md`, and the approved feature plan. For mobile or touch work, also read `MOBILE_EXPERIENCE_PLAN.md` (mobile means Android: Firefox first, then Chrome).
+1. Read `AGENTS.md`, `ATHENS_DESIGN_LANGUAGE.md`, and the approved feature plan. For mobile or touch work, also read `doc/adr/0028-mobile-responsive-web.md` (mobile means Android: Firefox first, then Chrome).
 2. Inventory every renderer and interaction entry point with Serena references and `rg`. Do not assume the obvious page is the whole feature.
 3. Run the current app in the isolated environment and capture a baseline for each affected surface, narrow viewport, keyboard path, reduced-motion mode, and a real touch/coarse-pointer pass (device emulation or `playwright.mobile.config.ts` locally, with its `mobile-chrome`, `android-tablet` and `firefox-touch` projects, not just a resized desktop window — see `doc/adr/0028-mobile-responsive-web.md`).
 4. Record existing defects separately from intended behavior. Preserve useful prior mockups under `designs/<feature>/history/`; never silently overwrite the evidence that informed a redesign.

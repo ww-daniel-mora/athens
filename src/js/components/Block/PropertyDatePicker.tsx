@@ -74,14 +74,7 @@ export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
     >
       <DatePicker.Control>
         <DatePicker.Input placeholder={placeholder} enterKeyHint="done" />
-        {/* No children/icon here rendered as an empty, still-clickable
-            button - confirmed live, a small blank box sitting next to the
-            input. asChild + a real IconButton, the same pattern every
-            other *Trigger in this codebase already needs (see the
-            chakra-v3-migration memory: a Trigger without asChild renders
-            its own wrapper element, which is also why this couldn't just
-            be `<DatePicker.Trigger><CalendarIcon /></DatePicker.Trigger>`
-            - that nests a real button inside Trigger's own <button>). */}
+        {/* Without asChild the trigger wraps the button in one of its own. */}
         <DatePicker.Trigger asChild>
           <IconButton aria-label="Open calendar" size="xs" variant="ghost">
             <CalendarIcon />

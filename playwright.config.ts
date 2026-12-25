@@ -25,8 +25,7 @@ const config: PlaywrightTestConfig = {
   // pass reliably) on this resource-shared dev machine, never a real
   // regression - retry locally too instead of requiring a manual re-run
   // every time. 2 (not CI's 3) since local iteration should still fail fast
-  // if something is genuinely broken. See scripts/preflight-check.sh and the
-  // Dependency upgrade methodology in MODERNIZATION_PLAN.md.
+  // if something is genuinely broken. See scripts/preflight-check.sh.
   retries: process.env.CI ? 3 : 2,
   webServer: {
     command: 'scripts/test-server.sh',

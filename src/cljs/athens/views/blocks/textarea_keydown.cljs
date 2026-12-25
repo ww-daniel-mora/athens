@@ -544,8 +544,7 @@
 
 
 (defn handle-arrow-key
-  [db e uid {:keys [keyboard-navigation?
-                    navigation-uid]
+  [db e uid {:keys [keyboard-navigation?]
              :or   {keyboard-navigation? true}
              :as   _state-hooks}
    caret-position]
@@ -623,53 +622,48 @@
       (or (and left? start?)
           (and up? end?)) (when keyboard-navigation?
                             (.. e preventDefault)
-                            (rf/dispatch [:up (or navigation-uid uid) :end]))
+                            (rf/dispatch [:up uid :end]))
 
       (and down? end?) (when keyboard-navigation?
                          (.. e preventDefault)
-                         (rf/dispatch [:down (or navigation-uid uid) :end]))
+                         (rf/dispatch [:down uid :end]))
 
       ;; going RIGHT at last index should always go to index 0 of block below
       (and right? end?) (when keyboard-navigation?
                           (.. e preventDefault)
-                          (rf/dispatch [:down (or navigation-uid uid) 0]))
+                          (rf/dispatch [:down uid 0]))
 
       ;; index 0 is special - always go to index 0 when going up or down
       ;; when caret is anywhere between start and end preserve the position and offset by char
       (and up? top-row?)      (when keyboard-navigation?
                                 (.. e preventDefault)
-                                (rf/dispatch [:up (or navigation-uid uid) char-offset]))
+                                (rf/dispatch [:up uid char-offset]))
       (and down? bottom-row?) (when keyboard-navigation?
                                 (.. e preventDefault)
-                                (rf/dispatch [:down (or navigation-uid uid) char-offset])))))
+                                (rf/dispatch [:down uid char-offset])))))
 
 
 ;; Tab
 
 (defn handle-tab
-  "Bug: indenting sets the cursor position to 0, likely because a new textarea element is created on the DOM. Set selection appropriately.
-  See :indent event for why value must be passed as well."
-  [db e uid {:keys [read-value tab-handler navigation-uid] :as _state-hooks}]
+  "Moves the block in one level, or out with Shift, and keeps the caret where it
+  was. A `tab-handler` takes the key instead."
+  [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
         selected-items                 (select-subs/items-value db)
         current-root-uid               (router/current-route-uid-value db)
-        [uid embed-id]                 (db/uid-and-embed-id uid)
-        local-string                   @read-value]
+        [uid embed-id]                 (db/uid-and-embed-id uid)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
         (tab-handler uid embed-id d-key-down)
-        (if shift
-          (editing/unindent! {:uid              (or navigation-uid uid)
-                              :editing-uid      uid
-                              :textarea         (:target d-key-down)
-                              :context-root-uid current-root-uid
-                              :embed-id         embed-id
-                              :string           local-string})
-          (rf/dispatch [:indent {:uid          (or navigation-uid uid)
-                                 :editing-uid  uid
-                                 :d-key-down   d-key-down
-                                 :local-string local-string}]))))))
+        ((if shift editing/unindent! editing/indent!)
+         {:uid              uid
+          :textarea         (:target d-key-down)
+          :context-root-uid current-root-uid
+          :embed-id         embed-id
+          :string           @read-value
+          :index            (:start d-key-down)})))))
 
 
 (defn handle-escape
@@ -684,7 +678,7 @@
 
 
 (defn handle-enter
-  [db e uid {:keys [enter-handler navigation-uid cmd-enter-handler] :as state-hooks}]
+  [db e uid {:keys [enter-handler cmd-enter-handler] :as state-hooks}]
   (let [{:keys [shift
                 ctrl
                 meta
@@ -731,7 +725,7 @@
                                   (set-cursor-position (.. e -target) new-cursor-position))
       :else                     (if (fn? enter-handler)
                                   (enter-handler uid d-key-down)
-                                  (editing/enter! uid d-key-down navigation-uid)))))
+                                  (editing/enter! uid d-key-down)))))
 
 
 ;; Pair Chars: auto-balance for backspace and writing chars

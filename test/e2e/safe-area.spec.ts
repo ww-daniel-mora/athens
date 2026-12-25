@@ -3,13 +3,12 @@ import { test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
-// Ticket M1-1 of MOBILE_EXPERIENCE_PLAN.md: nothing sits under a display cutout
-// or the gesture bar.
+// Nothing sits under a display cutout or the gesture bar.
 //
 // No browser lets a test set env(safe-area-inset-*), so this overrides the
 // custom properties that theme.js fills from them. What this proves is that the
 // layout honours the properties; that env() reaches them is only provable on a
-// device (section 5 of the plan).
+// device.
 
 const INSET = { top: 40, right: 30, bottom: 100, left: 50 };
 

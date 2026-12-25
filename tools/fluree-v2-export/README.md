@@ -19,5 +19,4 @@ Run it with Java 17: Fluree's client stops working on later versions. If the
 ledger's index is damaged, add `blocks` as a third argument to read the events
 from the chain of blocks instead.
 
-A ledger written by Fluree 1 has to be opened by Fluree 1 first; see
-`FLUREE_UPGRADE_PLAN.md`.
+A ledger written by Fluree 1 has to be opened by Fluree 1 first; see`docs/adr/0009-sqlite-op-log.md`.

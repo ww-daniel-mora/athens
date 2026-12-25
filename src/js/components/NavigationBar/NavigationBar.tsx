@@ -2,13 +2,13 @@ import * as React from 'react';
 import { Box, Flex, Text } from '@chakra-ui/react';
 import { BellIcon, CalendarNowIcon, MenuIcon, SearchIcon } from '@/Icons/Icons';
 import { LayoutContext } from '@/Layout/useLayoutState';
-
-const HEIGHT = 'calc(56px + var(--safe-area-inset-bottom))';
+import { insetPress } from '@/utils/insetPress';
 
 export interface NavigationBarProps {
   /** Whether the screen shows today. */
   isToday?: boolean;
-  unreadCount?: number;
+  /** The accessible name of the notifications button. */
+  notificationsName?: string;
   /** The badge's text; nothing for no badge. */
   unreadLabel?: string | null;
   onToday: () => void;
@@ -48,15 +48,8 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
     paddingTop="8px"
     color={active ? 'foreground.primary' : 'foreground.secondary'}
     outline="none"
-    // The pressed background and focus ring are painted inset, so that the
-    // button itself stays the full size of its share of the bar.
-    css={{
-      WebkitTapHighlightColor: 'transparent',
-      '&::before': { content: '""', position: 'absolute', inset: '3px 4px 4px', borderRadius: 'md', zIndex: -1 },
-      '&:active': { color: 'foreground.primary' },
-      '&:active::before': { bg: 'interaction.surface.active' },
-      '&:focus-visible::before': { inset: '3px', boxShadow: 'focusInset' },
-    }}
+    _active={{ color: 'foreground.primary' }}
+    css={insetPress('3px 4px 4px')}
   >
     {active && (
       <Box
@@ -123,7 +116,7 @@ export const NavigationBar = (props: NavigationBarProps) => {
       bottom={0}
       // Over the page; the drawers, which come earlier with 2, stay over it.
       zIndex={1}
-      height={HEIGHT}
+      height="var(--navigation-bar-height)"
       paddingBottom="var(--safe-area-inset-bottom)"
       paddingLeft="var(--safe-area-inset-left)"
       paddingRight="var(--safe-area-inset-right)"
@@ -140,7 +133,7 @@ export const NavigationBar = (props: NavigationBarProps) => {
         <Item
           id="notifications"
           label="Notifications"
-          name={props.unreadCount ? `Notifications, ${props.unreadCount} unread` : undefined}
+          name={props.notificationsName}
           icon={BellIcon}
           badge={props.unreadLabel}
           onClick={props.onNotifications}

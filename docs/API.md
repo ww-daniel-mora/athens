@@ -2,8 +2,7 @@
 
 Athens exposes a small, versioned HTTP API for anyone self-hosting an
 instance who wants to script it, integrate it with other tools, or build
-against it directly (see [`MCP_SERVER_DESIGN.md`](./MCP_SERVER_DESIGN.md)
-for one such consumer).
+against it directly.
 
 **One write vocabulary, two transports.** The browser's live editor talks
 to the same backend over a WebSocket (`:op/atomic`), unchanged. `/api/v1`

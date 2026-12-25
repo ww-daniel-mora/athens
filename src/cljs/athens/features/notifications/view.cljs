@@ -17,6 +17,7 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
+    [athens.screen :as screen]
     [re-frame.core :as rf]))
 
 
@@ -118,46 +119,40 @@
 (defn popover
   "The bell and its popover; nothing while the instance has notifications off."
   []
-  (let [settings (rf/subscribe [:settings])]
-    (fn []
-      (when (inbox/enabled?)
-        (let [{:keys [user-page listed]} (my-inbox)
-              ;; Unread, not the whole inbox - a badge that never clears
-              ;; after you've actually read everything isn't telling you
-              ;; anything. Read and muted rows still render below.
-              num-notifications          (inbox/unread-count listed @settings)]
+  (when (notifications/enabled?)
+    (let [{:keys [user-page listed]} (my-inbox)
+          ;; Read and muted rows still render below.
+          num-notifications          (notifications/unread-count)]
 
-          [:> PopoverRoot {:closeOnInteractOutside false
-                           :size "lg"}
-           [:> Box {:position "relative"}
-            ;; The button itself is the popover trigger: a wrapper Box as the
-            ;; trigger would carry aria-expanded/aria-haspopup on a plain div.
-            [:> PopoverTrigger {:asChild true}
-             [:> IconButton {"aria-label"   (if (pos? num-notifications)
-                                              (str "Notifications, " num-notifications " unread")
-                                              "Notifications")
-                             :onDoubleClick #(router/navigate-page user-page)
-                             :onClick       (fn [e]
-                                              (when (.. e -shiftKey)
-                                                (right-sidebar/open-item! [:page user-page])))}
-              [:> BellIcon]]]
-            (when (> num-notifications 0)
-              [:> Badge {:position "absolute"
-                         :bg "gold"
-                         :pointerEvents "none"
-                         :color "goldContrast"
-                         :right "-3px"
-                         :bottom "-1px"
-                         :zIndex 1} num-notifications])]
+      [:> PopoverRoot {:closeOnInteractOutside false
+                       :size "lg"}
+       [:> Box {:position "relative"}
+        ;; The button itself is the popover trigger: a wrapper Box as the
+        ;; trigger would carry aria-expanded/aria-haspopup on a plain div.
+        [:> PopoverTrigger {:asChild true}
+         [:> IconButton {"aria-label"   (notifications/button-name num-notifications)
+                         :onDoubleClick #(router/navigate-page user-page)
+                         :onClick       (fn [e]
+                                          (when (.. e -shiftKey)
+                                            (right-sidebar/open-item! [:page user-page])))}
+          [:> BellIcon]]]
+        (when (> num-notifications 0)
+          [:> Badge {:position "absolute"
+                     :bg "gold"
+                     :pointerEvents "none"
+                     :color "goldContrast"
+                     :right "-3px"
+                     :bottom "-1px"
+                     :zIndex 1} num-notifications])]
 
-           [:> PopoverPositioner
-            [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
-             [:> PopoverCloseTrigger {:asChild true}
-              [:> CloseButton]]
-             [:> PopoverHeader
-              [title-button user-page (constantly nil)]]
-             [:> PopoverBody
-              [inbox listed on-click-notification-item]]]]])))))
+       [:> PopoverPositioner
+        [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
+         [:> PopoverCloseTrigger {:asChild true}
+          [:> CloseButton]]
+         [:> PopoverHeader
+          [title-button user-page (constantly nil)]]
+         [:> PopoverBody
+          [inbox listed on-click-notification-item]]]]])))
 
 
 (defn panel
@@ -178,13 +173,10 @@
                                               (close)))}
       [:> (.-Backdrop Dialog)]
       [:> (.-Positioner Dialog)
-       [:> (.-Content Dialog) {:as "section"
-                               :minHeight "var(--screen-height)"
-                               :maxHeight "var(--screen-height)"
-                               :pt "var(--safe-area-inset-top)"
-                               :pr "var(--safe-area-inset-right)"
-                               :pb "var(--safe-area-inset-bottom)"
-                               :pl "var(--safe-area-inset-left)"}
+       [:> (.-Content Dialog) (merge {:as "section"
+                                      :minHeight "var(--screen-height)"
+                                      :maxHeight "var(--screen-height)"}
+                                     screen/edge-padding)
         (when open?
           (let [{:keys [user-page listed]} (my-inbox)]
             [:<>

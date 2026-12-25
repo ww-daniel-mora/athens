@@ -31,7 +31,7 @@ rejected: cheap to type correctly while each endpoint is being hand-written
 fresh anyway, expensive to retrofit once real clients depend on an
 undocumented shape.
 
-CSRF protection (`CSRF_PROTECTION_PLAN.md`) lands first, as separate,
+CSRF protection lands first, as separate,
 earlier work, with its cookie-vs-Bearer exemption logic already reflecting
 this decision (session-cookie routes require the safe header; Bearer/PAT
 routes don't, since they carry no ambient-attachment risk) — not the

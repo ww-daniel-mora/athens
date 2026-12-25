@@ -1,10 +1,10 @@
 # Dependency modernization v2 — overview
 
-Full plan: `DEPENDENCY_MODERNIZATION_PLAN.md` (repo root). Narrative findings
-log: `MODERNIZATION_LEARNINGS.md` (repo root, appended per phase).
+Full plan: `plans/archive/DEPENDENCY_MODERNIZATION_PLAN.md` (repo root). Narrative findings
+log: `plans/archive/MODERNIZATION_LEARNINGS.md` (repo root, appended per phase).
 
 ## Why this exists
-The first pass (`MODERNIZATION_PLAN.md`, commit `1fd0eb59`) did real work but
+The first pass (`plans/archive/MODERNIZATION_PLAN.md`, commit `1fd0eb59`) did real work but
 consistently stopped at "smaller safe delta" instead of true latest
 (shadow-cljs stayed 2.28.23 not 3.4.11, Reagent stayed 1.3.0 not 2.0.1, nrepl
 reverted after one failed attempt with no root-cause, Fluree stopped at
@@ -36,6 +36,6 @@ malli) → F (React 19 + Reagent 2.0, createRoot) → G (Chakra v3, Panda-CSS
 rewrite) → J (npm long-tail) → K (clj-kondo) → L (SHA-pinned tools) → M
 (Fluree, independent, can run anytime).
 
-Started 2026-08-01. Check `MODERNIZATION_LEARNINGS.md` for per-phase status
+Started 2026-08-01. Check `plans/archive/MODERNIZATION_LEARNINGS.md` for per-phase status
 before resuming — it's the source of truth for what's actually landed vs.
 still pending, this memory is just the map.

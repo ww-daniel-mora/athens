@@ -4,10 +4,10 @@
     ["/components/NavigationBar/NavigationBar" :refer [LayoutNavigationBar]]
     [athens.autosize                     :as autosize]
     [athens.features.bottom-bar.core     :as bottom-bar]
+    [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.notifications.core  :as notifications]
     [athens.lib.dates.core               :as dates]
     [athens.router                       :as router]
-    [athens.views.editing-bar            :refer [editing-bar]]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -28,7 +28,7 @@
         unread    (if notifying (notifications/unread-count) 0)]
     [:> LayoutNavigationBar
      {:isToday         (bottom-bar/today? place (dates/get-day))
-      :unreadCount     unread
+      :notificationsName (notifications/button-name unread)
       :unreadLabel     (bottom-bar/unread-label unread)
       :onToday         go-today!
       :onSearch        #(rf/dispatch [:athena/toggle])
@@ -61,7 +61,7 @@
                textarea    (when editing-uid
                              @(r/track autosize/registered-node (str "editable-uid-" editing-uid)))]
            (case (bottom-bar/bar
-                   {:coarse?        @(rf/subscribe [:madlibs.pointer/coarse?])
+                   {:coarse?        @(rf/subscribe [:pointer/coarse?])
                     :narrow?        @(rf/subscribe [:viewport/narrow?])
                     :editing-block? (boolean (and textarea
                                                   (not @elsewhere?)

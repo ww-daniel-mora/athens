@@ -109,20 +109,9 @@ jobs:
        - uses: ./.github/custom-actions/clojure-env
        - uses: ./.github/custom-actions/node-env
 
-       # Static, no-browser guard against a `css` prop selector key
-       # missing the `&` Chakra v3 requires (see the script's own header
-       # comment, and MODERNIZATION_LEARNINGS.md, for the real bugs - not
-       # hypothetical - this exists to catch before they ship). Placed
-       # first since it's the cheapest check in this job (~0.3s, no build)
-       # and should fail fast.
-       - name: Check css prop selectors
-         run: yarn lint:css-selectors
-
-       - name: Check hiccup props slots
-         run: yarn lint:hiccup-props
-
-       - name: Check the format of Clojure files
-         run: yarn style
+       # First, as it needs no build.
+       - name: Static checks
+         run: yarn lint
 
        - name: Install the browser
          run: npx playwright install --with-deps chromium
@@ -161,9 +150,8 @@ jobs:
 
        # scripts/test-server.sh (started automatically by playwright.config.ts's
        # webServer block) boots a real, disposable, in-memory self-hosted
-       # backend (clojure-env above provides the JVM/deps needed) - the web
-       # client now always attempts a self-hosted connection on a fresh boot
-       # (see MODERNIZATION_PLAN.md Phase 0.1), so a bare static file server
-       # is no longer sufficient to exercise it end-to-end.
+       # backend (clojure-env above provides the JVM and dependencies). The
+       # client connects to the server it came from, so a static file server
+       # is not enough.
        - name: Run client e2e tests over dev build
          run: yarn client:e2e

@@ -66,18 +66,7 @@ export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
         minWidth: "44px",
         alignItems: "center",
       },
-      // Every nested key here needs a literal `&` somewhere to be
-      // recognized as a selector at all (Chakra v3's css prop treats a
-      // bare key like "svg" or "svg path" as an invalid style property,
-      // not a selector - see AllPagesTable.tsx's columnWidthCss for the
-      // full mechanism). The three-level nesting this had
-      // (&.closed-with-children > "svg path" > {transform, stroke, fill})
-      // was especially broken: without `&` on the inner "svg path" key,
-      // it generated three garbage empty rules
-      // (".css-xxx transform.closed-with-children { }" etc, confirmed via
-      // document.styleSheets) instead of the intended hollow-ring style
-      // for a collapsed bullet with children - every bullet in Athens
-      // silently lost that distinction.
+      // Chakra takes a nested key without `&` for a property name.
       "& svg": {
         pointerEvents: "none",
         transform: "scale(1.0001)", // Prevents the bullet being squished

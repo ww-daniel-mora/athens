@@ -8,7 +8,7 @@ import {
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from '../e2e/types-utils';
 import { chooseOption, leftDrawer, visit, visitPage, waitForStableLayout } from '../e2e/state-utils';
 
-// Ticket M0-3 of MOBILE_EXPERIENCE_PLAN.md: every surface, light and dark, in
+// Every surface, light and dark, in
 // each project of playwright.visual.config.ts (desktop and phone).
 //
 // Determinism:

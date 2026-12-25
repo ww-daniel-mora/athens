@@ -19,11 +19,11 @@ const outline = (page: Page, title: string) => page.evaluate((prefix) => {
 }, title);
 
 const sendInOneTask = (page: Page, keys: string[]) => page.evaluate((list) => {
-  const codes: Record<string, number> = { Enter: 13, Backspace: 8, Delete: 46 };
+  const codes: Record<string, number> = { Enter: 13, Backspace: 8, Delete: 46, Tab: 9, 'Shift+Tab': 9 };
   for (const key of list) {
     if (key in codes) {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',
-        { key, keyCode: codes[key], bubbles: true, cancelable: true } as KeyboardEventInit));
+        { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+'), keyCode: codes[key], bubbles: true, cancelable: true } as KeyboardEventInit));
     } else {
       document.execCommand('insertText', false, key);
     }
@@ -222,6 +222,27 @@ test('one Undo takes back the Enter and the text it saved', async ({ page }) => 
   await expect.poll(() => outline(page, title)).toEqual([{ string: '' }]);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect.poll(() => outline(page, title)).toEqual([{ string: 'alpha' }, { string: '' }]);
+});
+
+test('Tab and Shift+Tab keep the caret, and one Undo takes back the move and the text it saved', async ({ page }) => {
+  const title = await newPage(page);
+  await takeClock(page);
+  await page.keyboard.type('parent');
+  await enterAndWait(page);
+  await page.keyboard.type('chld');
+  await setCaret(page, 2);
+  await sendInOneTask(page, ['Tab', 'i']);
+  await expect(page.locator(editor)).toHaveValue('child');
+  await expectOutline(page, title, [{ string: 'parent', children: [{ string: 'child' }] }]);
+
+  await focusBlockEditor(page, 'child');
+  await setCaret(page, 5);
+  await page.keyboard.type('en');
+  await sendInOneTask(page, ['Shift+Tab']);
+  await waitForRemoteIdle(page);
+  await expect.poll(() => outline(page, title)).toEqual([{ string: 'parent' }, { string: 'childen' }]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => outline(page, title)).toEqual([{ string: 'parent', children: [{ string: 'child' }] }]);
 });
 
 test('Enter on a new typed block: the next letter is in the following block', async ({ page }) => {

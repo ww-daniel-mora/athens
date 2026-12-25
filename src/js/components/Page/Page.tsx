@@ -9,14 +9,6 @@ import {
 } from '@chakra-ui/react';
 import { ErrorBoundary } from "react-error-boundary";
 
-// Chakra v3 migration: v2's multi-part component config (useMultiStyleConfig/StylesProvider/
-// useStyles, driven by theme.js's old "Page" component recipe) has no direct v3 equivalent for
-// a custom (non-Chakra-builtin) component - v3's replacement (defineSlotRecipe) is part of the
-// still-deferred theme "components" conversion (see theme.js). Page is always rendered with
-// default size/variant at every real call site (see athens.views.blocks.core/node_page/
-// daily_notes) - not a themeable multi-size/variant component in practice - so the old
-// baseStyle+sizes.lg-merged values (its only ever-active combination) are inlined here as a
-// static style object instead of going through Chakra's recipe system.
 const pageStyles = {
   container: {
     display: "flex",

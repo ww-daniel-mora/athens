@@ -1,8 +1,7 @@
 import * as React from "react";
 import getCaretCoordinates from "textarea-caret";
 
-// Keeps what is being typed in clear of the on-screen keyboard (P8 of
-// MOBILE_EXPERIENCE_PLAN.md).
+// Keeps what is being typed in clear of the on-screen keyboard.
 //
 // A browser does one of two things when the keyboard opens:
 //

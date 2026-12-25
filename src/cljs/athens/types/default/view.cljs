@@ -297,9 +297,7 @@
      [:> Text {:fontWeight "medium" :lineHeight "short"} title]
      (for [[k v] (query-shared/visible-properties card hide-property)]
        ;; v is a raw property string - a ((block-ref)) or [[page-ref]],
-       ;; not necessarily plain text (same issue as board/kanban.cljs's
-       ;; column heading and board/view.cljs's table-el cells - see
-       ;; MOBILE_READINESS_ROADMAP.md/git history for the pattern).
+       ;; not necessarily plain text.
        ;; Deliberately query-shared/resolve-property-label, not this
        ;; file's own parser/parse-to-text (used by text-view below) -
        ;; parse-to-text re-serializes a resolved ref back into literal

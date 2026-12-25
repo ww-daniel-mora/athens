@@ -2,23 +2,8 @@ import { createSystem, defaultConfig, defineConfig, defineRecipe, defineSlotReci
 import { spacing } from './spacing'
 import { semanticTokensV2Shape } from '../components/theme/rawSemanticTokens'
 
-// Chakra UI v3 migration (see DEPENDENCY_MODERNIZATION_PLAN.md Phase G).
-//
-// v2's extendTheme() is gone - v3 uses createSystem(defaultConfig, defineConfig({theme: {...}}))
-// instead, with several shape changes:
-//   - semantic tokens: {default: X, _dark: Y} (v2) -> {value: {_light: X, _dark: Y}} (v3).
-//     toSemanticTokenValue() below converts Athens's existing {default, _dark} data at module
-//     load time rather than hand-editing every entry - the data itself (colors/shadows) is
-//     unchanged from before this migration.
-//   - per-component style overrides (v2's "components": {ComponentName: {baseStyle, variants,
-//     sizes}}) become v3 "recipes"/"slotRecipes" (defineRecipe/defineSlotRecipe), which have a
-//     materially different API (no theme-aware style functions the way v2's variant fns did -
-//     see e.g. the old Alert "solid" variant, which read theme.semanticTokens.colors[status] at
-//     render time). NOT YET PORTED - deferred to a follow-up pass so the app can boot and be
-//     verified end-to-end on v3 first, rather than blocking on a full line-by-line conversion of
-//     what was ~720 lines of v2 component config. Components fall back to Chakra v3's own
-//     default recipes for now, which is a real, known styling gap versus the old custom look,
-//     not a silent regression - see MODERNIZATION_LEARNINGS.md's Phase G entry.
+// Overrides of Chakra's own theme. Semantic tokens are kept as {default, _dark}
+// and turned into Chakra's shape by toSemanticTokenValue() below.
 
 const buttonIconFontSize = {
   xs: "16px",
@@ -51,7 +36,7 @@ const radii = {
   full: '9999px',
 }
 
-// Controls are at least 44x44 under a finger (MOBILE_EXPERIENCE_PLAN.md, P5).
+// Controls are at least 44x44 under a finger.
 // min-* so that no glyph grows and a size set on the control still applies to a
 // fine pointer. A component that sets its own minWidth/minHeight overrides the
 // recipe and has to repeat this.
@@ -667,9 +652,10 @@ const config = defineConfig({
     // A rule, not an effect: it holds as soon as the bar is in the document,
     // before anything measures the room above it.
     ':root:has(.navigation-bar)': {
-      '--bottom-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
+      '--bottom-bar-height': 'var(--navigation-bar-height)',
     },
     ':root': {
+      '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
       // Written by useVisualViewport when an on-screen keyboard covers the
       // bottom of the page; the app fits above it.
       '--keyboard-inset': '0px',

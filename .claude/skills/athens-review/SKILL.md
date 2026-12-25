@@ -26,10 +26,10 @@ are findings.
 
 ## Application code
 
-1. Run `npm run -s lint`. It includes `scripts/check-bricks.mjs`, which fails when a
+1. Run `npx --yes yarn@1.22.22 -s lint`. It includes `scripts/check-bricks.mjs`, which fails when a
    brick is entered other than by its front door, or promises something its
    contract test does not cover.
-2. Run `node scripts/measure-design.mjs` and follow `references/bricks.md`.
+2. Run `node .claude/skills/athens-review/scripts/measure-design.mjs` and follow `references/bricks.md`.
    Every design finding names the number, or the failed question, behind it.
 
 A new or changed brick is also reviewed with `references/review-a-brick.md`.

@@ -258,14 +258,7 @@
               ;; absent before) - kept for its own sake even though bg no
               ;; longer keys off it.
               :aria-expanded  (not @hide?)
-              :css {;; Both keys need a leading `&` to be recognized as a
-                    ;; selector at all under Chakra v3's css prop (see
-                    ;; AllPagesTable.tsx's columnWidthCss) - without it
-                    ;; these silently generated no rules, on top of the
-                    ;; opacity itself being (if @hide? 0 0), i.e. always
-                    ;; 0 regardless of state, so this divider never
-                    ;; rendered in either state.
-                    "&::after" {:content "''"
+              :css {"&::after" {:content "''"
                                 :opacity (if @hide? 0 1)
                                 :position "absolute"
                                 :bottom 0

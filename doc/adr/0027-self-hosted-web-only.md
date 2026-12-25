@@ -18,11 +18,9 @@ compile-time `electron?` flag, with `athens.electron.utils` as the seam
 containing Electron-specific `js/require`s.
 
 Since then, Athens' architecture direction shifted to self-hosting first-class
-(see `MODERNIZATION_PLAN.md` Goal 1: "single `docker compose up`, no
-connection wizard, no workspace selector"). A self-hosted deployment is
+(a single `docker compose up`, no connection wizard, no workspace selector). A self-hosted deployment is
 inherently single-graph: the client is served by, and always talks to, its
-own backend at the same origin (`MODERNIZATION_PLAN.md` Phase 0.2's
-`wrap-resource` approach). The dual-platform architecture's core reason to
+own backend at the same origin (through `wrap-resource`). The dual-platform architecture's core reason to
 exist — supporting Electron's local, multi-graph, filesystem-backed model
 alongside the web client — no longer matches that direction:
 

@@ -1,5 +1,3 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import {
@@ -9,38 +7,16 @@ import {
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
 import { chooseOption, leftDrawer, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
-// Ticket M0-1 of MOBILE_EXPERIENCE_PLAN.md. On every route/state below:
-//   P4  no sideways scroll: of the document, or of any element that is not
-//       meant to scroll sideways
-//   P5  every visible control is at least 44x44 CSS px (links inside running
-//       block text are exempt)
-//   P9  every visible text input and textarea has `enterkeyhint`
-//
-// Known violations live in test/mobile/invariants-allowlist.json, keyed by
-// Playwright project, route/state, invariant, and an element identifier. The
-// test fails on a violation that is not listed for its project AND on a listed
-// one that no longer happens, so the file only shrinks (principle P13). One identifier can stand for several
-// elements of the same kind (e.g. every block bullet on a page), so that the
-// keys do not depend on how much data a page holds.
-//
-// Run:
-//   npx playwright test mobile-invariants \
-//     --config=playwright.mobile.config.ts --project=mobile-chrome
-//
-// Each project's baseline was generated once, on a fresh backend, with
-// UPDATE_MOBILE_ALLOWLIST=1 in front of that command (that rewrites only the
-// section of the project that ran). Do not regenerate it to make a failure go
-// away: that would add entries.
+// On every route and state below, on a touch screen:
+//   scroll    nothing scrolls sideways that is not meant to
+//   target    every visible control is at least 44x44 CSS px (links inside
+//             running block text are exempt)
+//   enterKey  every visible text input and textarea has `enterkeyhint`
 
-const ALLOWLIST = path.join(__dirname, '..', 'mobile', 'invariants-allowlist.json');
-const UPDATE = process.env.UPDATE_MOBILE_ALLOWLIST === '1';
-
-type Invariant = 'P4' | 'P5' | 'P9';
+type Invariant = 'scroll' | 'target' | 'enterKey';
 type Found = Record<Invariant, string[]>;
-type Baseline = Record<string, Found>;            // by route/state
-type Allowlist = Record<string, Baseline>;        // by project
 
-const INVARIANTS: Invariant[] = ['P4', 'P5', 'P9'];
+const INVARIANTS: Invariant[] = ['scroll', 'target', 'enterKey'];
 
 // Fixed names, not stamps: they can show up inside element identifiers.
 const TYPE = 'MobileBook';
@@ -176,16 +152,16 @@ const measure = (root: Element) => {
 
     // Elements the user can drag sideways. `overflow-y: auto` alone is
     // enough to make one, since it computes overflow-x to auto as well. A
-    // query table's own scroller is meant to (decision D7).
-    const P4 = [root, ...Array.from(root.querySelectorAll('*'))]
+    // query table's own scroller is meant to.
+    const scroll = [root, ...Array.from(root.querySelectorAll('*'))]
         .filter(el => /auto|scroll/.test(getComputedStyle(el).overflowX)
             && el.scrollWidth > el.clientWidth
             && el.checkVisibility({ checkVisibilityCSS: true })
             && !el.matches('.query-table-scroller, .query-board-scroller'))
         .map(el => identify(el, false));
 
-    const P5: string[] = [];
-    const P9: string[] = [];
+    const small: string[] = [];
+    const noHint: string[] = [];
     const elements = Array.from(root.querySelectorAll(CONTROLS));
     if (root.matches(CONTROLS)) elements.unshift(root);
 
@@ -198,46 +174,46 @@ const measure = (root: Element) => {
         const box = tapped.getBoundingClientRect();
         // The 0.01 only absorbs floating-point error in fractional layouts.
         if ((box.width < 43.99 || box.height < 43.99) && !isRunningTextLink(el)) {
-            P5.push(identify(el));
+            small.push(identify(el));
         }
 
         const isTextInput = el.tagName === 'TEXTAREA'
             || (el.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number)?$/.test(el.getAttribute('type') ?? ''));
         if (isTextInput && !el.hasAttribute('enterkeyhint')) {
-            P9.push(identify(el));
+            noHint.push(identify(el));
         }
     }
-    return { controls, P4, P5, P9 };
+    return { controls, scroll, target: small, enterKey: noHint };
 };
 
 // `scopes` is what the user can interact with in this state: the whole body for
 // a page, only the overlay when a drawer, dialog or menu covers the page.
 const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
     await waitForStableLayout(page);
-    const P4: string[] = [];
-    const P5: string[] = [];
-    const P9: string[] = [];
+    const scroll: string[] = [];
+    const small: string[] = [];
+    const noHint: string[] = [];
     let controls = 0;
     for (const scope of scopes) {
         await expect(scope).toBeVisible();
         const result = await scope.evaluate(measure);
         controls += result.controls;
-        P4.push(...result.P4);
-        P5.push(...result.P5);
-        P9.push(...result.P9);
+        scroll.push(...result.scroll);
+        small.push(...result.target);
+        noHint.push(...result.enterKey);
     }
     // A state that measured nothing was not really reached.
     expect(controls, 'no controls measured').toBeGreaterThan(0);
     // The page scrolls inside #main-layout and .main-content, not in the
     // document, and an overlay's scopes do not include them.
     await expect(page.locator('#main-layout .main-content')).toHaveCount(1);
-    P4.push(...(await page.locator('#main-layout').evaluate(measure)).P4);
+    scroll.push(...(await page.locator('#main-layout').evaluate(measure)).scroll);
     if (await page.evaluate(() =>
         document.documentElement.scrollWidth > document.documentElement.clientWidth)) {
-        P4.push('document');
+        scroll.push('document');
     }
     const unique = (keys: string[]) => Array.from(new Set(keys)).sort();
-    return { P4: unique(P4), P5: unique(P5), P9: unique(P9) };
+    return { scroll: unique(scroll), target: unique(small), enterKey: unique(noHint) };
 };
 
 // Read once, without waiting: waitForBoot returns only after the whole graph
@@ -481,18 +457,13 @@ const states: State[] = [
 ];
 
 test.describe('mobile invariants', () => {
-    // By design, not a gap: these invariants are about touch layouts (ticket
-    // M0-1 of MOBILE_EXPERIENCE_PLAN.md), and desktop runs this file too.
+    // Desktop runs this file too.
     test.skip(({ hasTouch }) => !hasTouch, 'touch projects only (playwright.mobile.config.ts)');
     // Fail on the step that is stuck, not on the test's overall timeout.
     test.use({ actionTimeout: 15_000 });
 
-    test('P4, P5 and P9 hold on every route, apart from the recorded baseline', async ({ page }) => {
+    test('nothing scrolls sideways, every control fits a finger, every field names its Enter key', async ({ page }) => {
         test.setTimeout(300_000);
-        const project = test.info().project.name;
-        const allowlist: Allowlist = JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'));
-        const baseline: Baseline = allowlist[project] ?? {};
-        const measured: Baseline = {};
 
         await bootWithFeatures(page, {
             queries: true, reactions: true, notifications: true,
@@ -512,28 +483,10 @@ test.describe('mobile invariants', () => {
                     await waitForRemoteIdle(page);
                 }
                 await state.close?.(page);
-                measured[state.name] = found;
-                if (UPDATE) return;
-
                 for (const invariant of INVARIANTS) {
-                    const allowed = baseline[state.name]?.[invariant] ?? [];
-                    expect.soft(found[invariant].filter(key => !allowed.includes(key)),
-                        `${state.name}: ${invariant} violations not in the allowlist`).toEqual([]);
-                    expect.soft(allowed.filter(key => !found[invariant].includes(key)),
-                        `${state.name}: ${invariant} allowlist entries that no longer violate - delete them`).toEqual([]);
+                    expect.soft(found[invariant], `${state.name}: ${invariant}`).toEqual([]);
                 }
             });
         }
-
-        if (UPDATE) {
-            fs.mkdirSync(path.dirname(ALLOWLIST), { recursive: true });
-            fs.writeFileSync(ALLOWLIST, JSON.stringify({ ...allowlist, [project]: measured }, null, 2) + '\n');
-            return;
-        }
-        expect.soft(Object.keys(baseline).filter(name => !(name in measured)),
-            'allowlist routes that the spec does not visit - delete them').toEqual([]);
-        const projects = test.info().config.projects.map(p => p.name);
-        expect.soft(Object.keys(allowlist).filter(name => !projects.includes(name)),
-            'allowlist sections for projects that do not exist - delete them').toEqual([]);
     });
 });

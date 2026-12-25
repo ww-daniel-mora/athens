@@ -5,9 +5,7 @@
   No other namespace should use datascript.core/listen! directly for this purpose - use
   pull/q below instead.
 
-  Replaces the previous posh.reagent-based implementation (denistakeda/posh, last released
-  2020, effectively unmaintained - see DEPENDENCY_MODERNIZATION_PLAN.md Phase E) with a small,
-  direct implementation on top of datascript.core/listen! and reagent.core/track:
+  Built on datascript.core/listen! and reagent.core/track:
 
   - A single global tx-report-count ratom is bumped by one datascript listener on every
     transaction against db/dsdb.
@@ -17,9 +15,8 @@
     repeated calls with the same arguments (from re-renders of the same component) reuse the
     same underlying reaction instead of recomputing/re-registering on every render.
 
-  This intentionally recomputes every active reactive pull/query on every transaction, rather
-  than posh's datom-level diffing to only recompute the ones a given tx could plausibly affect.
-  At this app's single-conn scale that tradeoff is fine: Reagent's own rendering only actually
+  This intentionally recomputes every active reactive pull/query on every transaction.
+  That is cheap enough with one conn: Reagent's own rendering only actually
   touches the DOM for components whose rendered output changed, so an unnecessary recompute
   that happens to return an unchanged result is cheap, not a redraw."
   (:require

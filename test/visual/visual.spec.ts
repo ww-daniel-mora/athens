@@ -10,8 +10,7 @@ import { waitForStableLayout } from '../e2e/state-utils';
 // catch a bug class someone thought to write a rule for; these baseline
 // snapshots catch anything that changes pixels versus the last-known-good
 // committed image (color, contrast, typography, spacing) with no bespoke
-// rule needed per bug class - see MODERNIZATION_LEARNINGS.md's "Panda CSS
-// silently drops unsupported css prop selectors" entry.
+// rule needed per bug class.
 //
 // Only what surfaces.spec.ts does not capture is here: the welcome page
 // (seed data with nested blocks, tags and Linked References) and the opened
@@ -67,16 +66,8 @@ test.describe('Graph', () => {
 });
 
 test.describe('Welcome page', () => {
-  // Added after a direct user request ("did you diff the welcome page?")
-  // surfaced three real regressions the rest of this suite's pages
-  // couldn't have caught: BreadcrumbSeparator missing between Linked
-  // References breadcrumb segments (node_page.cljs), a hashtag Button's
-  // default icon+label gap leaking into "#" + title spacing
-  // (parse_renderer.cljs), and the collapsed-block-with-children hollow
-  // bullet ring rendering as a plain filled dot (Anchor.tsx) - all three
-  // the same root cause (a css prop selector missing `&`, see
-  // AllPagesTable.tsx's columnWidthCss), all three only visible on a page
-  // with nested blocks, tags, and Linked References.
+  // The one page here with nested blocks, tags and Linked References: their
+  // separators, icons and hollow bullets are styled by nested selectors.
   test('renders breadcrumbs, hashtags, and nested-block bullets correctly (light)', async ({ page }) => {
     await waitForBoot(page);
     await openWelcomePage(page);

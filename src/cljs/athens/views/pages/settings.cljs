@@ -67,10 +67,8 @@
 
 ;; Components
 
-;; Design-consistency mechanism (see SETTINGS_SHELL_PLAN.md): every card in
-;; this file is one settings-card, so the shape - heading + glance + body,
-;; bottom-bordered, last card no border - stays identical everywhere instead
-;; of each section re-deriving its own spacing/layout.
+;; Every card in this file is a settings-card, so all have one shape: heading,
+;; glance and body, with a line below all but the last.
 (defn settings-card
   [{:keys [title glance help]} & children]
   [:> Grid {:as "section"
@@ -89,11 +87,8 @@
 
 
 (defn feature-flags-comp
-  "Time Controls stays a per-browser preference, same category as Dark
-  theme (USER_SETTINGS_PLAN_V3.md). Comments joined the other 6 flags
-  as instance-wide server storage instead - a shared collaborative
-  feature, not a personal display preference - see instance-features-
-  comp below."
+  "What this browser prefers. Features that people share are switched on for the
+  whole instance: see instance-features-comp."
   [_ _]
   (let [dark? (subscribe [:theme/dark])]
     (fn [{:keys [time-controls]} update-fn]
@@ -111,8 +106,8 @@
 
 
 (defn notifications-comp
-  "How loudly this device tells you. Personal, like Dark theme above
-  (USER_SETTINGS_PLAN_V3.md), unlike the notifications themselves."
+  "How loudly this device tells you. Personal, like Dark theme above,
+  unlike the notifications themselves."
   []
   (let [{:keys [types channels]} (notifications/preferences)
         switch-row (fn [{:keys [id label on? blocked?]}]

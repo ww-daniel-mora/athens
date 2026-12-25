@@ -1,4 +1,4 @@
-(ns athens.views.editing-bar
+(ns ^:no-doc athens.features.bottom-bar.impl.editing-bar
   "Feeds components/EditingBar: what it can do to the block being edited, and
   what its buttons do - the same things the keyboard does. The bottom bar
   decides whether it is on screen."
@@ -33,7 +33,7 @@
       {:can-indent false :can-outdent false}
       (let [parent (common-db/get-parent @db/dsdb eid)]
         {:can-indent  (boolean (editing/indent-target uid))
-         :can-outdent (not (or (editing/embed-root? textarea (:block/uid parent) embed-id)
+         :can-outdent (not (or (editing/embed-root? textarea (editing/in-embed (:block/uid parent) embed-id))
                                (editing/unindent-blocked? parent context-root-uid)))}))))
 
 

@@ -27,8 +27,7 @@ own text. Two query block types also ship side by side:
 - `/board` (`athens.types.board.*`), which reads entity types and columns
   from whatever the graph contains.
 
-The roadmap left the choice between them open (`BETA_COMPLETION_ROADMAP.md`,
-"Queries").
+The roadmap left the choice between them open.
 
 That makes Task a special case. Nothing a user builds can get the same
 treatment. This ADR replaces it with a general mechanism, and Task becomes
@@ -178,8 +177,7 @@ path).
   must be built or dropped.
 - New concepts to build: type pages, property kinds, kind-aware editors and
   conditions, the generic tab-through, and pinned queries.
-- The `/query`-vs-`/board` question in `BETA_COMPLETION_ROADMAP.md` is
-  settled: `/board` wins, under the name "query".
+- The choice between `/query` and `/board` is settled: `/board` wins, under the name "query".
 
 Expected build order:
 

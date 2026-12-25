@@ -54,25 +54,13 @@
 ;; Focus the target block's textarea.
 ;; There can actually be multiple elements with the same #editable-uid-UID HTML id -
 ;; the same unique datascript block can be rendered multiple times: node-page, right
-;; sidebar, linked/unlinked references. athens.autosize's node registry (last-mounted
-;; wins per id) resolves this the same way document.querySelector('#id') effectively
-;; did before (both just pick one candidate, neither actually implements "closest
-;; ancestor to the currently active element" despite an earlier version of this
-;; comment describing that as the intent - it was never actually built).
+;; sidebar, linked/unlinked references. athens.autosize's registry picks the one
+;; that mounted last.
 
 ;; If an index is passed, set cursor to that index.
 
-;; Previously found the target via a raw document.querySelector wrapped in a blind
-;; 100ms setTimeout, to paper over the target's textarea sometimes not existing yet
-;; (e.g. right after Enter creates a new block) - this stopped being reliable under
-;; React 19/Reagent 2.0 (the *previous* editing block's textarea was observed staying
-;; stuck in the DOM instead of reverting - see DEPENDENCY_MODERNIZATION_PLAN.md Phase
-;; F), since a fixed delay is either too short (race) or an arbitrary tax on every
-;; keystroke navigation. Now looks the target up in athens.autosize's registry
-;; (populated synchronously by each textarea's own :ref callback) and, only if it
-;; genuinely isn't mounted yet, retries on the next animation frame instead of
-;; guessing a delay - resolves as soon as React actually commits the target, never
-;; later.
+;; The textarea of a block made a moment ago may not be mounted yet. Then this looks
+;; again on the next animation frame.
 
 ;; TODO: some issues
 ;; - auto-focus on textarea

@@ -38,10 +38,6 @@ export const PropertyName = (props: PropertyNameProps) => {
           minWidth: "44px",
           minHeight: "44px",
         },
-        // Missing `&` meant this generated no CSS at all (see
-        // AllPagesTable.tsx's columnWidthCss for the mechanism and
-        // Anchor.tsx for the identical bug in the block-bullet icon this
-        // marker mirrors).
         "& svg": {
           pointerEvents: "none",
           transform: "scale(1.1001)", // Prevents the bullet being squished

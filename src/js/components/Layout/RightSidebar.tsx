@@ -231,19 +231,6 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
         zIndex={1}
         px={4}
         pb={2}
-        // Previously a `"> *:last-child": { mb: 2 }` rule via the `css`
-        // prop - Chakra v3's css prop only treats an object key as a
-        // selector if it contains `&` (see conditions.js's
-        // SPECIAL_KEY_REGEX, and AllPagesTable.tsx's columnWidthCss for the
-        // full mechanism); this key had no `&` at all, so it silently
-        // generated no CSS (confirmed against document.styleSheets: no
-        // matching rule ever existed). `pb` directly on the container is
-        // actually the more correct fix, not just a substitute: this
-        // Collapsible.Content only exists in the DOM while open
-        // (Collapsible.Root's unmountOnExit), so padding on the container
-        // itself already gets the "only when open" behavior the original
-        // :last-child selector was trying to achieve, with no selector
-        // needed at all.
       >
         {children}
       </Collapsible.Content>
