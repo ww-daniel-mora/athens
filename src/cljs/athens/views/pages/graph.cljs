@@ -39,12 +39,6 @@
    :graph-link-normal (css-color "separator-divider" (if dark? "#ffffff11" "#cfcfcf"))})
 
 
-;; all graph refs(react refs) reside in this atom
-;; saving this to re-frame db is not ideal because of serialization
-;; and objects losing their refs
-(def graph-ref-map (r/atom {}))
-
-
 ;; -------------------------------------------------------------------
 ;; --- re-frame stuff ---
 ;; --- read comments at top of file for more ---
@@ -67,55 +61,27 @@
     {:db (update-in db [:athens/persist :graph-conf] #(assoc % k v))}))
 
 
-(rf/reg-sub
-  :graph/ref
-  (fn [db [_ key]]
-    (get-in db [:graph-ref key])))
-
-
-(rf/reg-event-db
-  :graph/set-graph-ref
-  (fn [db [_ key val]]
-    (assoc-in db [:graph-ref key] val)))
-
-
 ;; -------------------------------------------------------------------
 ;; --- graph data ---
 
 
 (defn build-nodes
+  "Every page, sized by how many blocks link to it."
   []
-  (let [all-nodes          (d/q '[:find [?e ...]
-                                  :where
-                                  [?e :node/title _]]
-                                @db/dsdb)
-        nodes-with-refs    (d/q '[:find [?e ...]
-                                  :where
-                                  [?e :node/title _]
-                                  [_ :block/refs ?e]]
-                                @db/dsdb)
-        nodes-without-refs (set/difference (set all-nodes) (set nodes-with-refs))
-        nodes-with-refs    (d/q '[:find ?e ?u ?t (count ?r)
-                                  :in $ [?e ...]
-                                  :where
-                                  [?e :node/title ?t]
-                                  [?e :block/uid ?u]
-                                  [?r :block/refs ?e]]
-                                @db/dsdb nodes-with-refs)
-        nodes-without-refs (d/q '[:find ?e ?u ?t ?c
-                                  :in $ [?e ...]
-                                  :where
-                                  [?e :node/title ?t]
-                                  [?e :block/uid ?u]
-                                  [(get-else $ ?e :always-nil-value 1) ?c]]
-                                @db/dsdb nodes-without-refs)
-        all-nodes          (map (fn [[e u t val]]
-                                  {"id"    e
-                                   "uid"   u
-                                   "label" t
-                                   "val"   val})
-                                (concat nodes-with-refs nodes-without-refs))]
-    all-nodes))
+  (let [ref-counts (into {} (d/q '[:find ?e (count ?r)
+                                   :where
+                                   [?r :block/refs ?e]]
+                                 @db/dsdb))]
+    (map (fn [[e u t]]
+           {"id"    e
+            "uid"   u
+            "label" t
+            "val"   (get ref-counts e 1)})
+         (d/q '[:find ?e ?u ?t
+                :where
+                [?e :node/title ?t]
+                [?e :block/uid ?u]]
+              @db/dsdb))))
 
 
 (defn build-links
@@ -207,11 +173,30 @@
          (into [:> VStack {:align "stretch" :p 3}] children)]]])))
 
 
+(defn- number-setting
+  "A setting that is a whole number from `min` to `max`. Anything else that is
+  typed is not saved, and leaving the field shows the saved number again."
+  [{:keys [label setting min max]} input-props]
+  (let [saved #(get (graph-conf-value @rf-db/app-db) setting)]
+    [:> (.-Root Field)
+     [:> (.-Label Field) label]
+     [:> Input (merge {:type         "number"
+                       :enterKeyHint "done"
+                       :min          min
+                       :max          max
+                       :defaultValue (saved)
+                       :onChange     (fn [e]
+                                       (let [n (.. e -target -valueAsNumber)]
+                                         (when (and (js/Number.isInteger n) (<= min n max))
+                                           (rf/dispatch [:graph/set-conf setting n]))))
+                       :onBlur       (fn [e] (set! (.. e -target -value) (saved)))}
+                      input-props)]]))
+
+
 (defn graph-controls
   [local-node-eid]
   (fn []
-    (let [graph-conf     @(subscribe [:graph/conf])
-          graph-ref      (get @graph-ref-map (or local-node-eid :global))]
+    (let [graph-conf @(subscribe [:graph/conf])]
       ;; Below md the panel would cover much of the canvas, so it follows the
       ;; canvas instead of lying on it.
       [:> VStack {:width {:base "auto" :md "14em"}
@@ -230,64 +215,29 @@
                   :data-testid "graph-controls"}
        (when-not local-node-eid
          [graph-control-section "Nodes"
-          [:> (.-Root Field)
-           [:> (.-Label Field) "Highlighted link levels"]
-           [:> Input {:type "number"
-                      :enterKeyHint "done"
-                      :inputMode "numeric"
-                      :value (or (:hlt-link-levels graph-conf) 1)
-                      :min 1
-                      :max 5
-                      :step 1
-                      :onChange (fn [e] (rf/dispatch [:graph/set-conf :hlt-link-levels (.. e -target -value)]))}]]
+          [number-setting
+           {:label "Highlighted link levels" :setting :hlt-link-levels :min 1 :max 5}
+           {:inputMode "numeric"}]
           [:> SimpleSwitch {:isChecked (:orphans? graph-conf)
-                            :onChange (fn [checked?]
-                                        (rf/dispatch [:graph/set-conf :orphans? checked?])
-                                        (.d3ReheatSimulation graph-ref))}
+                            :onChange #(rf/dispatch [:graph/set-conf :orphans? %])}
            "Orphan nodes"]
           [:> SimpleSwitch {:isChecked (:daily-notes? graph-conf)
-                            :onChange (fn [checked?]
-                                        (rf/dispatch [:graph/set-conf :daily-notes? checked?])
-                                        (.d3ReheatSimulation graph-ref))}
+                            :onChange #(rf/dispatch [:graph/set-conf :daily-notes? %])}
            "Daily notes"]])
        [graph-control-section "Forces"
-        [:> (.-Root Field)
-         [:> (.-Label Field) "Link distance"]
-         [:> Input {:type "number"
-                    :enterKeyHint "done"
-                    :inputMode "numeric"
-                    :value (:link-distance graph-conf)
-                    :min 5
-                    :max 95
-                    :step 10
-                    :onChange (fn [e]
-                                ((and graph-ref (.. graph-ref (d3Force "link") (distance (.. e -target -value)))))
-                                (.d3ReheatSimulation graph-ref))}]]
-        [:> (.-Root Field)
-         [:> (.-Label Field) "Attraction force"]
-         [:> Input {:type "number"
-                    :enterKeyHint "done"
-                    ;; No :inputMode: it only takes negative values, and a
-                    ;; numeric keypad may have no minus key.
-                    :value (:charge-strength graph-conf)
-                    :min -30
-                    :max 0
-                    :step 5
-                    :onChange (fn [e]
-                                ((and graph-ref (.. graph-ref (d3Force "charge") (distance (.. e -target -value)))))
-                                (.d3ReheatSimulation graph-ref))}]]]
+        [number-setting
+         {:label "Link distance" :setting :link-distance :min 5 :max 95}
+         {:inputMode "numeric" :step 5}]
+        [number-setting
+         ;; No :inputMode: it only takes negative values, and a numeric keypad
+         ;; may have no minus key.
+         {:label "Attraction force" :setting :charge-strength :min -30 :max 0}
+         {:step 5}]]
        (when local-node-eid
          [graph-control-section "Local options"
-          [:> (.-Root Field)
-           [:> (.-Label Field) "Local depth"]
-           [:> Input {:type "number"
-                      :enterKeyHint "done"
-                      :inputMode "numeric"
-                      :value (:local-depth graph-conf)
-                      :min 1
-                      :max 5
-                      :step 1
-                      :onChange (fn [e] (rf/dispatch [:graph/set-conf :local-depth (.. e -target -value)]))}]]
+          [number-setting
+           {:label "Local depth" :setting :local-depth :min 1 :max 5}
+           {:inputMode "numeric"}]
           [:> SimpleSwitch {:isChecked (:root-links-only? graph-conf)
                             :onChange (fn [checked?]
                                         (rf/dispatch [:graph/set-conf :root-links-only? checked?]))}
@@ -363,15 +313,20 @@
    Flow:
     build-links -> find nodes based on conf or build all nodes(local, daily and orphan node filter)
     further filter down links based on nodes(cleaning up)"
-  [local-node-eid]
-  (let [graph-key       (or local-node-eid :global)
-        focus           (r/atom no-focus)
+  [_local-node-eid]
+  (let [focus           (r/atom no-focus)
         size            (r/atom {})
         wrapper-node    (atom nil)
         resize-observer (atom nil)
-        ;; React calls a ref callback again whenever its identity changes, and
-        ;; graph-controls watches graph-ref-map, so define it once.
-        force-graph-ref (fn [el] (swap! graph-ref-map assoc graph-key el))
+        graph           (atom nil)
+        set-graph!      #(reset! graph %)
+        apply-forces!   (fn []
+                          (when-let [^js graph @graph]
+                            ;; A plain deref: a lifecycle hook is not a reactive context.
+                            (let [{:keys [charge-strength link-distance]} (graph-conf-value @rf-db/app-db)]
+                              (.strength (.d3Force graph "charge") charge-strength)
+                              (.distance (.d3Force graph "link") link-distance)
+                              (.d3ReheatSimulation graph))))
         follow-size!    (fn []
                           (let [node   @wrapper-node
                                 width  (.-clientWidth node)
@@ -380,27 +335,26 @@
                             ;; of no size cannot be read.
                             (when (and (pos? width) (pos? height))
                               (reset! size {:width width :height height})
-                              (some-> ^js (get @graph-ref-map graph-key)
+                              (some-> ^js @graph
                                       (.d3Force "charge")
                                       (.distanceMax (/ (min width height) 2))))))]
     (r/create-class
       {:component-did-mount
        (fn [_this]
-         (let [;; A plain deref: a lifecycle hook is not a reactive context.
-               graph-conf (graph-conf-value @rf-db/app-db)
-               graph-ref  (get @graph-ref-map graph-key)]
-           ;; The observer also reports the size it starts with.
-           (reset! resize-observer (js/ResizeObserver. follow-size!))
-           (.observe ^js @resize-observer @wrapper-node)
-           (when graph-ref
-             (.. (.. graph-ref (d3Force "charge")) (strength (:charge-strength graph-conf)))
-             (.. (.. graph-ref (d3Force "link")) (distance (:link-distance graph-conf)))
-             (.d3ReheatSimulation graph-ref))))
+         ;; The observer also reports the size it starts with.
+         (reset! resize-observer (js/ResizeObserver. follow-size!))
+         (.observe ^js @resize-observer @wrapper-node)
+         (apply-forces!))
+
+       ;; Any setting that changed has made new `:graphData`, which starts the
+       ;; layout again.
+       :component-did-update
+       (fn [_this _old-argv]
+         (apply-forces!))
 
        :component-will-unmount
        (fn [_this]
-         (.disconnect ^js @resize-observer)
-         (swap! graph-ref-map assoc graph-key nil))
+         (.disconnect ^js @resize-observer))
 
        :reagent-render
        (fn [local-node-eid]
@@ -416,22 +370,10 @@
                                                      (mapcat #(vals %))
                                                      set)
                nodes                            (cond->> (if local-node-eid
-                                                           (->> (n-level-linked all-links local-node-eid (:local-depth graph-conf))
-                                                                (d/q '[:find ?e ?u ?t (count ?r)
-                                                                       :in $ [?e ...]
-                                                                       :where
-                                                                       [?e :node/title ?t]
-                                                                       [?e :block/uid ?u]
-                                                                       [?r :block/refs ?e]]
-                                                                     @db/dsdb)
-                                                                (map (fn [[e u t _val]]
-                                                                       {"id"    e
-                                                                        "uid"   u
-                                                                        "label" t
-                                                                        "val"   (if (= e local-node-eid) 8 1)}))
-                                                                (remove (fn [node-obj]
-                                                                          (nil? (get node-obj "uid"))))
-                                                                doall)
+                                                           (let [near? (n-level-linked all-links local-node-eid (:local-depth graph-conf))]
+                                                             (->> (build-nodes)
+                                                                  (filter #(near? (get % "id")))
+                                                                  (map #(assoc % "val" (if (= local-node-eid (get % "id")) 8 1)))))
                                                            (build-nodes))
 
                                                   (not (:daily-notes? graph-conf))
@@ -440,7 +382,8 @@
 
                                                   (not (:orphans? graph-conf))
                                                   (filter (fn [node]
-                                                            (contains? all-nodes-with-links (get node "id"))))
+                                                            (or (= local-node-eid (get node "id"))
+                                                                (contains? all-nodes-with-links (get node "id")))))
 
                                                   (and (not (:daily-notes? graph-conf))
                                                        (not (:orphans? graph-conf)))
@@ -480,7 +423,7 @@
                                                   (router/navigate-page (.-label node) event))
                props                            {:graphData (clj->js {:nodes nodes
                                                                       :links links})
-                                                 :ref       force-graph-ref
+                                                 :ref       set-graph!
                                                  :linkColor (fn [] (:graph-link-normal theme))}
                ;; A finger cannot hover: the first tap on a node selects it and
                ;; the second opens it. A finger that drags pans, so nodes stay put.

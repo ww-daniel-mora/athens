@@ -272,7 +272,6 @@ test('a page shows its local graph in the right sidebar', async ({ page }) => {
     await recordDrawing(page);
     await bootWithFeatures(page, {});
     const title = `local graph ${stamp()}`;
-    // The local graph shows the pages something links to.
     await createPage(page, `${title} source`);
     await saveLastBlock(page, `see [[${title}]]`);
     await visitPage(page, title);
@@ -287,5 +286,42 @@ test('a page shows its local graph in the right sidebar', async ({ page }) => {
         const [inner, outer] = [await canvas.boundingBox(), await card.boundingBox()];
         return [inner!.width - outer!.width, inner!.height - outer!.height].map(d => Math.abs(Math.round(d)));
     }).toEqual([0, 0]);
-    await expect.poll(async () => (await nodes(page)).length).toBeGreaterThan(0);
+    // The page, and the page that links to it, which nothing links to.
+    await expect.poll(async () => (await nodes(page)).length).toBe(2);
+
+    await sidebar.getByRole('button', { name: 'Local options' }).click();
+    const depth = sidebar.getByLabel('Local depth');
+    await depth.fill('');
+    await expect.poll(async () => (await nodes(page)).length).toBe(2);
+    await depth.blur();
+    await expect(depth).toHaveValue('1');
+});
+
+test('the graph keeps a number that fits and refuses one that does not', async ({ page }) => {
+    await openGraph(page);
+    const controls = page.getByTestId('graph-controls');
+    const open = async () => {
+        for (const section of ['Nodes', 'Forces']) await controls.getByRole('button', { name: section }).click();
+    };
+    const spread = () => nodes(page).then(all => Math.max(...all.map(n => n.x)) - Math.min(...all.map(n => n.x)));
+    await open();
+    await waitForGraphAtRest(page);
+    const before = await spread();
+
+    const attraction = controls.getByLabel('Attraction force');
+    await attraction.fill('-30');
+    await expect.poll(spread, 'pages push each other further apart').toBeGreaterThan(before * 1.1);
+
+    const levels = controls.getByLabel('Highlighted link levels');
+    await levels.fill('3');
+    await levels.fill('9');
+    await levels.blur();
+    await expect(levels).toHaveValue('3');
+    await controls.getByLabel('Link distance').fill('70');
+
+    await page.reload();
+    await open();
+    await expect(levels).toHaveValue('3');
+    await expect(attraction).toHaveValue('-30');
+    await expect(controls.getByLabel('Link distance')).toHaveValue('70');
 });
