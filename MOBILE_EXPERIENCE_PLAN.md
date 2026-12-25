@@ -289,6 +289,27 @@ Build the checks first so every later ticket is developed against them.
   - Desktop snapshots unchanged.
 - **Device check:** notch and home-indicator clearance in both
   orientations.
+- **Done (m1-1, `a5109c29`).** Notes for later tickets:
+  - The insets are read once into `--safe-area-inset-{top,right,bottom,left}`
+    on `:root` (`theme.js`). Use these, never `env()` directly; the test
+    `safe-area.spec.ts` overrides them.
+  - `theme-color` follows the in-app theme. Firefox for Android does not
+    support the tag at all, so it does nothing in the owner's browser.
+  - **Device check, Firefox first:** Firefox 150 and later can report a
+    bottom inset although the page already ends above the system
+    navigation bar (bugzilla 2057232, open). Look for a blank strip under
+    the page end and the drawers. If there is one, M3-1 must not add the
+    bottom inset on top of it.
+  - Before M2-1 and M3-1 place a bottom bar, read Chrome's edge-to-edge
+    guide (developer.chrome.com/docs/css-ui/edge-to-edge) on positioning
+    fixed bottom elements.
+  - Also fixed: a sidebar docked open on desktop made the phone toolbar
+    reserve 300px and push its controls off screen; a long page title in
+    the phone toolbar now gives way, but is clipped without an ellipsis
+    (M3-1 reworks that toolbar).
+  - Not padded, left for M3-2: search, help and type dialogs, popovers,
+    context and autocomplete menus, login and boot screens. Unchecked:
+    the right sidebar resize handle with a right inset.
 
 #### M1-2. Keyboard-aware viewport (M)
 
