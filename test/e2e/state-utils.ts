@@ -71,3 +71,16 @@ export const chooseOption = async (page: Page, step: string, option: string) => 
     }).toPass({ timeout: 30_000 });
     await waitForRemoteIdle(page);
 };
+
+// Nothing scrolls sideways but the query's own table and board, neither the
+// document nor any element of the page.
+export const expectNoSidewaysScroll = async (page: Page) => {
+    await expect.poll(() => page.locator('#main-layout').evaluate(root => [
+        document.documentElement,
+        root,
+        ...Array.from(root.querySelectorAll('*')),
+    ].filter(el => (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX))
+        && el.scrollWidth > el.clientWidth
+        && !el.matches('.query-table-scroller, .query-board-scroller'))
+        .map(el => el.tagName + '.' + el.className))).toEqual([]);
+};

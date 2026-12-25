@@ -1,7 +1,8 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle } from './utils';
-import { createType, createTypedBlock, stamp } from './types-utils';
+import { createType, createTypedBlock, runTypeCommand, stamp } from './types-utils';
+import { expectNoSidewaysScroll, openLeftSidebar } from './state-utils';
 
 // The query block (/query, athens.types.query.handlers/convert-block-to-query!).
 // Nothing is hardcoded to one entity type: the entity-type picker is
@@ -160,7 +161,18 @@ test('a board card opens in the right sidebar from its context menu', async ({ p
 
   await page.locator('main .board-el').getByText('a card with a menu').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
-  await expect(page.locator('#right-sidebar').getByText('a card with a menu').first()).toBeVisible();
+  const sidebar = page.locator('#right-sidebar');
+  await expect(sidebar.getByText('a card with a menu').first()).toBeVisible();
+
+  // The open item is saved, and below md the sidebar covers the page. Two
+  // buttons in an item's header are labelled "Close"; the last removes it.
+  await sidebar.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(sidebar.getByText('a card with a menu')).toHaveCount(0);
+  await waitForRemoteIdle(page);
+  if (page.viewportSize()!.width < 768) {
+    await sidebar.getByRole('button', { name: 'Close right sidebar' }).click();
+    await expect(sidebar).toHaveCount(0);
+  }
 });
 
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
@@ -434,4 +446,164 @@ test('Backspace deletes each field character by character, defaults included, th
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toHaveCount(0);
   await expect(page.locator('main').getByText('an item for the backspace-delete board').first()).toBeVisible();
+});
+
+// At 390px: the sentence stacks, the table pins its title column, the board
+// scrolls one column at a time, and a pinned result opens from the drawer.
+test('a query block on a phone', async ({ page, hasTouch }) => {
+  test.setTimeout(180_000);
+  const press = (target: Locator) => hasTouch ? target.tap() : target.click();
+  const main = page.locator('main');
+
+  const id = stamp();
+  const typeName = `Book${id}`;
+  const [stage, author, publisher, year] = ['Stage', 'Author', 'Publisher', 'Year'].map(k => k + id);
+  await createType(page, typeName, [stage, author, publisher, year]);
+  // The property picker keeps its list open, over the toolbar.
+  await page.keyboard.press('Escape');
+
+  const wanted = 'A rather long book title that cannot fit on two lines of a narrow column';
+  await createPage(page, 'queries-e2e-items-' + id);
+  for (const [title, values] of [
+    [wanted, ['alpha', 'Ursula Le Guin', 'Penguin', '1969']],
+    ['another book', ['beta', 'Jorge Luis Borges', 'Emece', '1944']],
+  ] as [string, string[]][]) {
+    await runTypeCommand(page, typeName);
+    await expect(main.locator('.typed-rail').last()).toBeVisible();
+    await page.keyboard.type(title);
+    const editor = main.locator('textarea.block-input-textarea:focus');
+    await expect(editor).toHaveValue(title);
+    for (const value of values) {
+      await page.keyboard.press('Tab');
+      await expect(main.locator('.typed-rail input:focus')).toBeVisible();
+      await page.keyboard.type(value);
+    }
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue(title);
+    await editor.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue('');
+    await waitForRemoteIdle(page);
+  }
+
+  await createPage(page, 'queries-e2e-' + id);
+  await openQueryCreation(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await selectComboboxOption(page, entityTypeInput, `[[${typeName}]]`);
+  await selectComboboxOption(page, groupByInput, stage);
+
+  // One condition.
+  await press(main.getByRole('button', { name: '+ Add condition' }));
+  const condition = main.locator('.query-condition');
+  await selectComboboxOption(page, () => condition.locator('input').first(), stage);
+  await condition.getByPlaceholder('text').fill('alpha');
+  await condition.getByPlaceholder('text').press('Enter');
+
+  // Each blank of the sentence has a line of its own.
+  const lines = main.locator('.sentence-line');
+  await expect(lines).toHaveCount(5);
+  const lineBoxes = await lines.evaluateAll(els => els.map(el => {
+    const b = el.getBoundingClientRect();
+    return { top: b.top, bottom: b.bottom, fields: el.querySelectorAll('input').length };
+  }));
+  lineBoxes.forEach((line, i) => {
+    expect(line.fields).toBe(1);
+    expect(line.bottom).toBeGreaterThan(line.top);
+    if (i) expect(line.top).toBeGreaterThanOrEqual(lineBoxes[i - 1].bottom);
+  });
+
+  // The query block clips what does not fit, which no scroll position shows.
+  const expectNothingClipped = () => expect.poll(() => main.locator('.query-conditions').locator('..')
+    .evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+
+  // A filled blank lists every option, not only the one it shows.
+  await press(layoutInput(page));
+  await expect(page.getByRole('option')).toHaveText(['table', 'board', 'list']);
+  await page.keyboard.press('Escape');
+
+  // The query's own property rows leave their values room to be read.
+  const values = await main.locator('.block-body:has(> .prop-name) > div:has(span.block)').evaluateAll(
+    els => els.map(el => el.getBoundingClientRect()).map(b => ({ width: b.width, right: b.right })));
+  expect(values.length).toBeGreaterThan(3);
+  for (const value of values) {
+    expect(value.width).toBeGreaterThanOrEqual(64);
+    expect(value.right).toBeLessThanOrEqual(390);
+  }
+
+  // Table: the condition leaves one row.
+  const table = main.locator('.query-table-scroller');
+  const title = table.locator('.query-table-title').nth(1);
+  await expect(table.locator('.query-table-title')).toHaveCount(2);
+  await expect(title).toContainText('A rather long book title');
+  await expect(table).toHaveAttribute('data-more-right', '');
+  await expect(title).not.toHaveCSS('box-shadow', 'none');
+  const shape = () => table.evaluate(el => {
+    const box = (node: Element) => node.getBoundingClientRect();
+    const [, cell] = Array.from(el.querySelectorAll('.query-table-title'));
+    const text = cell.firstElementChild!;
+    return {
+      left: box(el).left,
+      right: box(el).right,
+      titleLeft: box(cell).left,
+      titleWidth: box(cell).width,
+      textHeight: box(text).height,
+      lineHeight: parseFloat(getComputedStyle(text).lineHeight),
+      propertyRight: box(el.querySelectorAll('h2')[1]).right,
+    };
+  });
+  const before = await shape();
+  expect(before.titleWidth).toBeLessThanOrEqual(390 / 2);
+  expect(before.textHeight).toBeLessThanOrEqual(2 * before.lineHeight + 1);
+  // The first property column is whole before any scrolling.
+  expect(before.propertyRight).toBeLessThanOrEqual(before.right);
+  await expectNoSidewaysScroll(page);
+  await expectNothingClipped();
+
+  await table.evaluate(el => el.scrollTo({ left: el.scrollWidth }));
+  await expect(table).not.toHaveAttribute('data-more-right');
+  await expect(title).toHaveCSS('box-shadow', 'none');
+  const after = await shape();
+  expect(Math.abs(after.titleLeft - after.left)).toBeLessThanOrEqual(1);
+  // The title stays pinned in the desktop layout too.
+  await page.setViewportSize({ width: 900, height: 844 });
+  await table.evaluate(el => el.scrollTo({ left: el.scrollWidth }));
+  await expect.poll(() => table.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(async () => Math.abs((await shape()).titleLeft - (await shape()).left)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Board.
+  await selectComboboxOption(page, layoutInput, 'board');
+  const board = main.locator('.query-board-scroller');
+  await expect(board.getByRole('heading', { name: 'alpha', exact: true })).toBeVisible();
+  await expect(board).toHaveCSS('scroll-snap-type', 'x mandatory');
+  await expectNoSidewaysScroll(page);
+  await expectNothingClipped();
+
+  // List.
+  await selectComboboxOption(page, layoutInput, 'list');
+  await expect(main.locator('.query-list-row')).toHaveCount(1);
+  await expectNoSidewaysScroll(page);
+  await expectNothingClipped();
+
+  // Pin it from the block's menu, then open its result from the drawer.
+  await press(main.getByRole('button', { name: 'Block anchor' }).first());
+  await press(page.getByRole('menuitem', { name: 'Pin to sidebar' }));
+  await waitForRemoteIdle(page);
+  await openLeftSidebar(page);
+  const result = page.locator('.pinned-query').filter({ hasText: 'queries-e2e-' + id })
+    .locator('.pinned-query-row').getByText('A rather long book title');
+  await expect(result).toBeVisible();
+  if (hasTouch) {
+    const row = await result.locator('xpath=ancestor::a[1]').boundingBox();
+    expect(row!.height).toBeGreaterThanOrEqual(44);
+  }
+  await press(result);
+  await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeHidden();
+  await expect(main.getByRole('heading', { level: 1 })).toContainText('A rather long book title');
+
+  // Unpin it: the sidebar is shared by every test on this account.
+  await page.goBack();
+  await press(main.getByRole('button', { name: 'Block anchor' }).first());
+  await press(page.getByRole('menuitem', { name: 'Unpin from sidebar' }));
+  await waitForRemoteIdle(page);
 });
