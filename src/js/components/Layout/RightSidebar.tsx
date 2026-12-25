@@ -108,6 +108,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
             onResizeSidebar={onResize}
           />
           <Box
+            className="right-sidebar-content"
             pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
             width={unsavedRightSidebarWidth + "vw"}
             overflowX="hidden"

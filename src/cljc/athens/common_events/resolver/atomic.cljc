@@ -110,8 +110,11 @@
                                        (throw (ex-info "Block to be moved is a page, cannot move pages." args)))
         [_ new-parent-uid]           (common-db/position->uid+parent db position)
         {old-parent-uid :block/uid}  (common-db/get-parent db [:block/uid uid])
-        _move-parent-to-child        (when ((set (common-db/get-parent-eids db [:block/uid new-parent-uid]))
-                                            [:block/uid uid])
+        ;; The new parent itself counts too: next to a direct child, it is the
+        ;; block being moved.
+        _move-parent-to-child        (when (or (= new-parent-uid uid)
+                                               ((set (common-db/get-parent-eids db [:block/uid new-parent-uid]))
+                                                [:block/uid uid]))
                                        (throw (ex-info "Cannot move parent under own children." args)))
         same-parent?                 (= new-parent-uid old-parent-uid)
         old-position-type            (-> (common-db/get-position db uid)

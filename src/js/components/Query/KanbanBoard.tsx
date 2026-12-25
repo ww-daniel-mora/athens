@@ -1,23 +1,31 @@
 import React, { forwardRef } from 'react';
 import { VStack, HStack, Box, Heading, MenuItemGroup, MenuItemGroupLabel, MenuItem, mergeRefs } from '@chakra-ui/react';
-import { PlusIcon } from '@/Icons/Icons';
+import { ArrowRightOnBoxIcon } from '@/Icons/Icons';
 import { useOverflowBox } from '@/hooks/useOverflowShadow';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { AnimatePresence, motion } from 'framer-motion';
 
 
-export const KanbanCard = forwardRef(({ children, isOver }, ref) => {
+interface KanbanCardProps {
+  children: React.ReactNode;
+  isOver?: boolean;
+  onOpenInSidebar: () => void;
+}
+
+export const KanbanCard = forwardRef(({ children, isOver, onOpenInSidebar }: KanbanCardProps, ref) => {
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
   const innerRef = React.useRef();
   const boxRef = mergeRefs(innerRef, ref);
   const isMenuOpen = getIsMenuOpen(innerRef);
 
-  const Menu = React.memo(() => {
-    return <MenuItemGroup>
+  const Menu = () => (
+    <MenuItemGroup>
       <MenuItemGroupLabel>Card</MenuItemGroupLabel>
-      <MenuItem value="open-in-right-sidebar"><PlusIcon />Open in right sidebar</MenuItem>
+      <MenuItem value="open-in-right-sidebar" onSelect={onOpenInSidebar}>
+        <ArrowRightOnBoxIcon />Open in right sidebar
+      </MenuItem>
     </MenuItemGroup>
-  })
+  );
 
   // Safe today only because none of these props include a top-level
   // `transition` key - that specific combination (Chakra `as={motion.div}`

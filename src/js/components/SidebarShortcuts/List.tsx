@@ -72,12 +72,10 @@ export const List = (props) => {
     if (!over) return;
 
     if (active.id !== over.id) {
-      setItems((items) => {
-        const oldIndex = items.indexOf(active.id);
-        const newIndex = items.indexOf(over.id);
-        onUpdateItemsOrder(oldIndex, newIndex);
-        return arrayMove(items, oldIndex, newIndex);
-      });
+      const oldIndex = items.indexOf(active.id);
+      const newIndex = items.indexOf(over.id);
+      setItems(arrayMove(items, oldIndex, newIndex));
+      onUpdateItemsOrder(oldIndex, newIndex);
     }
   };
 

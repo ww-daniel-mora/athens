@@ -770,3 +770,32 @@
                  :block/properties
                  {"key2" #:block{:uid    "uid"
                                  :string ""}}}}))
+
+
+(t/deftest a-block-cannot-be-moved-into-itself
+  ;; Accepting any of these cuts the block and everything under it off from the
+  ;; page: it becomes its own ancestor.
+  (fixture/transact-with-middleware
+    [{:node/title     "page"
+      :block/uid      "page-uid"
+      :block/children [{:block/uid      "parent"
+                        :block/string   ""
+                        :block/order    0
+                        :block/children [{:block/uid      "child"
+                                          :block/string   ""
+                                          :block/order    0
+                                          :block/children [{:block/uid    "grandchild"
+                                                            :block/string ""
+                                                            :block/order  0}]}]}]}])
+  (doseq [position [{:block/uid "child" :relation :before}
+                    {:block/uid "child" :relation :after}
+                    {:block/uid "child" :relation :first}
+                    {:block/uid "grandchild" :relation :before}
+                    {:block/uid "parent" :relation :first}
+                    {:block/uid "parent" :relation :last}
+                    {:block/uid "parent" :relation {:page/title "page"}}]]
+    (t/testing (pr-str position)
+      (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo) #"own children"
+              (atomic-resolver/resolve-transact! @fixture/connection
+                                                 (atomic-ops/make-block-move-op "parent" position) false)))
+      (t/is (= "page-uid" (:block/uid (common-db/get-parent @@fixture/connection [:block/uid "parent"])))))))

@@ -451,15 +451,10 @@
   [_]
   (let [state         (r/atom init-state)
         unlinked-refs (r/atom [])
-        block-uid     (r/atom nil)
         properties-open?  (r/atom false)
         properties-enabled? (subscribe [:feature-flags/enabled? :properties])
         cover-photo-enabled? (subscribe [:feature-flags/enabled? :cover-photo])]
     (fn [node opts]
-      (when (not= @block-uid (:block/uid node))
-        (reset! state init-state)
-        (reset! unlinked-refs [])
-        (reset! block-uid (:block/uid node)))
       (let [{:block/keys [children uid properties] title :node/title}           node
             {:alert/keys [message confirm-fn cancel-fn confirm-text] alert-show :alert/show} @state
             daily-note?                                                         (dates/is-daily-note uid)
@@ -579,4 +574,7 @@
 (defn page
   [ident opts]
   (let [node (reactive/get-reactive-node-document ident)]
+    ;; The key gives every page its own component. Without it a page took over
+    ;; the open panels, half-typed fields and menu state of the one before it.
+    ^{:key (:block/uid node)}
     [node-page-el node opts]))

@@ -85,7 +85,7 @@
 
 
 (defn block-drag-over
-  "If block or ancestor has CSS dragging class, do not show drop indicator; do not allow block to drop onto itself.
+  "If block or ancestor has CSS is-dragging class, do not show drop indicator; do not allow block to drop onto itself.
   If above midpoint, show drop indicator above block.
   If no children and over X pixels from the left, show child drop indicator.
   If below midpoint, show drop indicator below."
@@ -104,8 +104,7 @@
         closest-container    (.. e -target (closest ".block-container"))
         {:keys [x y]}        (util/mouse-offset e closest-container)
         middle-y             (util/vertical-center closest-container)
-        dragging-ancestor    (.. e -target (closest ".dragging"))
-        dragging?            dragging-ancestor
+        dragging?            (.. e -target (closest ".is-dragging"))
         is-selected?         (select-subs/selected?-value app-db uid)
         target               (cond
                                dragging?           nil
@@ -552,7 +551,7 @@
                                                  (router/navigate-page (:node/title key) e))
                                 :on-drag-start (fn [e]
                                                  (block-bullet/bullet-drag-start e uid))
-                                :on-drag-stop  (fn [e]
+                                :on-drag-end   (fn [e]
                                                  (block-bullet/bullet-drag-end e uid))}])
 
             [:> Anchor {:isClosedWithChildren   (when (and (seq children)

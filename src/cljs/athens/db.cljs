@@ -144,7 +144,6 @@
                ;; contract for browser automation and embedders.
                :boot/ready?          false
                :loading?            true
-               :alert               nil
                :athena/open         false
                :athena/recent-items '()
                ;; todo: some value initialization like athens/persist
@@ -153,7 +152,6 @@
                :daily-notes/items   []
                :selection           {:items []}
                :help/open?          false
-               :zoom-level          0
                :fs/watcher          nil
                :presence            {}
                :connection-status   :disconnected})

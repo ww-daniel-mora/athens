@@ -1,7 +1,7 @@
 import { Menu, Portal } from "@chakra-ui/react";
 import * as React from "react";
 
-export const ContextMenuContext = React.createContext(null);
+export const ContextMenuContext = React.createContext<ReturnType<typeof useContextMenuState>>(null);
 
 const NULL_STATE = {
   isOpen: false,
@@ -15,8 +15,8 @@ const NULL_STATE = {
 interface addToContextMenuProps {
   event: React.MouseEvent<HTMLDivElement, MouseEvent>,
   ref: React.MutableRefObject<HTMLElement>,
-  component: () => React.JSX.Element,
-  onClose: () => void,
+  component: React.ComponentType,
+  onClose?: () => void,
   anchorEl?: React.MutableRefObject<HTMLElement>,
   isExclusive?: boolean,
   key?: string,
@@ -188,13 +188,7 @@ export const ContextMenuProvider = ({ children }) => {
         <Portal>
           <Menu.Positioner>
             <Menu.Content className="app-context-menu" ref={menuRef}>
-              {contextMenuComponents.map((Child, index) => {
-                if (typeof Child === "function") {
-                  return <Child key={index} />
-                } else {
-                  return <React.Fragment key={index}>{Child}</React.Fragment>;
-                }
-              })}
+              {contextMenuComponents.map((Child, index) => <Child key={index} />)}
             </Menu.Content>
           </Menu.Positioner>
         </Portal>

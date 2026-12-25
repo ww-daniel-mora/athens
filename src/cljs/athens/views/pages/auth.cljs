@@ -46,7 +46,7 @@
   (let [error (subscribe [:auth/error])]
     (fn []
       (when @error
-        [:> Text {:color "text.error"} @error]))))
+        [:> Text {:color "error"} @error]))))
 
 
 (defn- login-form
@@ -81,7 +81,7 @@
         bootstrap-token (r/atom "")]
     (fn []
       [:<>
-       [:> Text {:color "text.secondary"}
+       [:> Text {:color "foreground.secondary"}
         "No account exists on this instance yet. The first account you create becomes an admin."]
        [:> (.-Root Field)
         [:> (.-Label Field) "Name"]
@@ -91,7 +91,7 @@
         [:> (.-Label Field) {:mt 4} "Password"]
         [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Bootstrap token"]
-        [:> Text {:fontSize "sm" :color "text.secondary"}
+        [:> Text {:fontSize "sm" :color "foreground.secondary"}
          "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]
         [:> Input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
         [error-message]

@@ -20,9 +20,11 @@
   parent context; the sidebar should open the underlying task, not this
   particular card instance)."
   [{:keys [uid open-uid over?]} content]
-  (let [id (str uid)]
+  (let [id    (str uid)
+        open! #(rf/dispatch [:right-sidebar/open-item [:block/uid (or open-uid uid)]])]
     [:> Sortable {:id id :key id}
-     [:> KanbanCard {:isOver over?}
+     [:> KanbanCard {:isOver          over?
+                     :onOpenInSidebar open!}
       [:> VStack {:gap 0 :align "stretch" :py 1}
        content
        [:> HStack {:justifyContent "flex-end" :fontSize "sm" :color "foreground.secondary"}
@@ -44,5 +46,5 @@
                          :onPointerDown #(.stopPropagation %)
                          :onTouchStart #(.stopPropagation %)}
          [:> IconButton {:aria-label "Open in right sidebar"
-                         :onClick #(rf/dispatch [:right-sidebar/open-item [:block/uid (or open-uid uid)]])}
+                         :onClick    open!}
           [:> ArrowRightOnBoxIcon]]]]]]]))
