@@ -263,6 +263,44 @@
                                      event))}))
 
 
+(def ^:private block-deleted-title
+  "This block was deleted while you were typing")
+
+
+(defn- editing-block
+  "Uid and saved text of the block being edited, or nil if it is not in the graph."
+  [app-db db]
+  (let [[uid] (common-db/uid-and-embed-id (:editing/uid app-db))
+        block (when uid (d/entity db [:block/uid uid]))]
+    (when block
+      {:uid uid :string (:block/string block)})))
+
+
+(defn- note-deleted-while-editing
+  "Remembers the block the user is typing in when a server event deletes it.
+  The draft is in the editor, not here, and only reaches us when the editor
+  tries to save it, see :remote/block-gone. The user's own deletions do not
+  come this way: they are already applied when the server confirms them."
+  [app-db was-editing db]
+  (if (and was-editing
+           (nil? (d/entity db [:block/uid (:uid was-editing)])))
+    (assoc app-db :remote/deleted-while-editing was-editing)
+    app-db))
+
+
+;; An editor tried to save text to a block that is not in the graph.
+(rf/reg-event-fx
+  :remote/block-gone
+  (fn [{:keys [db]} [_ {:keys [uid string]}]]
+    (let [deleted (:remote/deleted-while-editing db)]
+      (when (= uid (:uid deleted))
+        (cond-> {:db (dissoc db :remote/deleted-while-editing)}
+          (not (or (string/blank? string)
+                   (= string (:string deleted))))
+          (assoc :fx [[:remote/offer-unsaved-text! {:title block-deleted-title
+                                                    :text  string}]]))))))
+
+
 (defn- refused-text
   "Text the user typed in event that is not in the graph now that the event is gone."
   [db event]
@@ -276,11 +314,13 @@
        (string/join "\n")))
 
 
+;; For text that has no place in the graph any more. Stays until dismissed: it
+;; is the only copy.
 (rf/reg-fx
-  :remote/offer-refused-text!
-  (fn [text]
+  :remote/offer-unsaved-text!
+  (fn [{:keys [title text]}]
     (util/toast (clj->js {:status      "error"
-                          :title       "Your edit wasn't saved"
+                          :title       title
                           :description text
                           :duration    js/Infinity
                           :action      {:label   "Copy text"
@@ -305,7 +345,11 @@
             [:dispatch-n (when (empty? memory-log)
                            [[:db/sync]])]
             (when-not (string/blank? text)
-              [:remote/offer-refused-text! text])]})))
+              [:remote/offer-unsaved-text!
+               {:title (if (= :block-missing (get-in event [:reject/data :reason]))
+                         block-deleted-title
+                         "Your edit wasn't saved")
+                :text  text}])]})))
 
 
 (defn current-page-removed?
@@ -333,12 +377,14 @@
                          (-> page-removed first :op/args :page/title))
           removed?     (when page-title
                          (current-page-removed? db page-title))
+          was-editing  (editing-block db @db/dsdb)
           ;; Process events.
           [db']        (or (promote-event! [db db/dsdb] event)
                            (-> [db db/dsdb]
                                rollback!
                                (add-server-event! event)
                                rollforward!))
+          db'          (note-deleted-while-editing db' was-editing @db/dsdb)
           memory-log   (event-sync/stage-log (:remote/event-sync db') :memory)]
       {:db db'
        :fx [[:dispatch-n (cond-> []
