@@ -1,6 +1,7 @@
 (ns athens.telemetry-test
   (:require
     [athens.common.logging    :as log]
+    [athens.common.telemetry-limits :as limits]
     [athens.common.tracing    :as tracing]
     [athens.event-correlation :as event-correlation]
     [athens.telemetry         :as telemetry]
@@ -32,12 +33,12 @@
 
 (deftest breadcrumb-ring-buffer-bounds-test
   (testing "stays within max-breadcrumbs, dropping the oldest first"
-    (dotimes [i (+ telemetry/max-breadcrumbs 5)]
+    (dotimes [i (+ limits/max-breadcrumbs 5)]
       (telemetry/breadcrumb-handler {:level :debug :msg_ (delay (str "line " i))}))
-    (is (= telemetry/max-breadcrumbs (count @telemetry/breadcrumbs)))
+    (is (= limits/max-breadcrumbs (count @telemetry/breadcrumbs)))
     (is (= "debug: line 5" (first @telemetry/breadcrumbs))
         "the oldest 5 were pushed out, first surviving one is line 5")
-    (is (= (str "debug: line " (dec (+ telemetry/max-breadcrumbs 5))) (last @telemetry/breadcrumbs)))))
+    (is (= (str "debug: line " (dec (+ limits/max-breadcrumbs 5))) (last @telemetry/breadcrumbs)))))
 
 
 (deftest breadcrumb-handler-never-throws-on-a-bad-signal-test
@@ -73,9 +74,9 @@
 
 (deftest http-handler-batch-is-bounded-test
   (testing "the pending batch never exceeds max-batch-size, even under a burst"
-    (dotimes [i (+ telemetry/max-batch-size 10)]
+    (dotimes [i (+ limits/max-entries 10)]
       (telemetry/http-telemetry-handler {:level :error :msg_ (delay (str "e" i))}))
-    (is (= telemetry/max-batch-size (count @telemetry/pending)))))
+    (is (= limits/max-entries (count @telemetry/pending)))))
 
 
 (deftest http-handler-entry-includes-current-breadcrumbs-test

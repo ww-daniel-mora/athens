@@ -11,6 +11,7 @@
   or tel/log! - otherwise a telemetry-send failure would re-enter the
   exact handler pipeline it just failed in."
   (:require
+    [athens.common.telemetry-limits :as limits]
     [athens.event-correlation :as event-correlation]
     [athens.router  :as router]
     [athens.util    :as util]
@@ -20,12 +21,10 @@
 
 
 ;; Not ^:private - exercised directly by test/athens/telemetry_test.cljs.
-(def max-breadcrumbs 30)
 (def breadcrumbs (atom []))
 
 
 (def flush-delay-ms 250)
-(def max-batch-size 20)
 (def pending (atom []))
 (def ^:private flush-timer (atom nil))
 
@@ -53,7 +52,7 @@
   over the network itself."
   [signal]
   (try
-    (swap! breadcrumbs (fn [bs] (vec (take-last max-breadcrumbs (conj bs (signal->breadcrumb-line signal))))))
+    (swap! breadcrumbs (fn [bs] (vec (take-last limits/max-breadcrumbs (conj bs (signal->breadcrumb-line signal))))))
     (catch :default e (js/console.warn "athens.telemetry: breadcrumb-handler failed" e))))
 
 
@@ -102,7 +101,7 @@
   rate-cap (see init!) - this handler doesn't reimplement one."
   [signal]
   (try
-    (swap! pending (fn [p] (vec (take max-batch-size (conj p (entry-from-signal signal))))))
+    (swap! pending (fn [p] (vec (take limits/max-entries (conj p (limits/fit (entry-from-signal signal)))))))
     (schedule-flush!)
     (catch :default e (js/console.warn "athens.telemetry: http-telemetry-handler failed" e))))
 
@@ -118,7 +117,7 @@
                        :level   "error"
                        :message (safe-str (str message " (" source ":" lineno ":" colno ")"))
                        :stack   stack)]
-      (swap! pending (fn [p] (vec (take max-batch-size (conj p entry))))))
+      (swap! pending (fn [p] (vec (take limits/max-entries (conj p (limits/fit entry)))))))
     (schedule-flush!)
     (catch :default e (js/console.warn "athens.telemetry: report-uncaught! failed" e))))
 
