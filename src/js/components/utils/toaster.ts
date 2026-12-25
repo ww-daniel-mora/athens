@@ -11,7 +11,7 @@ export const toaster = createToaster({
   offsets: {
     top: 'max(1rem, var(--safe-area-inset-top))',
     right: 'max(1rem, var(--safe-area-inset-right))',
-    bottom: 'max(1rem, var(--safe-area-inset-bottom))',
+    bottom: 'max(1rem, var(--safe-area-inset-bottom), var(--bottom-bar-height) + 1rem)',
     left: 'max(1rem, var(--safe-area-inset-left))',
   },
 });

@@ -1,7 +1,8 @@
 (ns athens.views.athena
   (:require
     ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
-    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
+    ["/components/Layout/BackCloses" :refer [BackCloses]]
+    ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
     [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
@@ -90,7 +91,7 @@
                                  (if title
                                    (router/navigate-page title)
                                    (router/navigate-uid navigate-uid))
-                                 (dispatch [:editing/uid navigate-uid])))
+                                 (dispatch [:editing/opened [:editing/uid navigate-uid]])))
 
       (= key KeyCodes.UP)
       (do
@@ -193,7 +194,8 @@
                      :justifyContent "space-between"}
           [:> Heading {:size "xs"}
            (if no-query? "Recent" "Results")]
-          [:> Text
+          ;; There is no shift key to press without a keyboard.
+          [:> Text {:css {"@media (pointer: coarse)" {:display "none"}}}
            "Press "
            [:kbd "shift + enter"]
            " to open in right sidebar."]]
@@ -288,69 +290,92 @@
       ;; closeOnEscape. Dialog.Root renders no DOM itself, so the style props Modal used to take
       ;; directly (maxHeight/display/outline) move onto Dialog.Content, the actual visible
       ;; surface.
-      [:> (.-Root Dialog) {:scrollBehavior "inside"
-                           :motionPreset   "none"
-                           :closeOnEscape  true
-                           :open           @athena-open?
-                           :onOpenChange   (fn [details]
-                                             (when-not (.-open details)
-                                               (dispatch [:athena/toggle])))}
-       [:> (.-Backdrop Dialog)]
-       [:> (.-Positioner Dialog)
-        [:> (.-Content Dialog) {:aria-label "Find or create a page"
-                                :maxHeight "60vh"
-                                :display "flex"
-                                :outline "none"
-                                :width "45rem"
-                                :class "athena-modal"
-                                :overflow "hidden"
-                                :backdropFilter "blur(20px)"
-                                :bg "background.vibrancy"
-                                :maxWidth "calc(100vw - 4rem)"}
-         [:> Input
-          {:type "search"
-           :inputMode "search"
-           :enterKeyHint "search"
-           :autoCapitalize "off"
-           :autoComplete "off"
-           :width "100%"
-           :border 0
-           :fontSize "4xl"
-           :fontWeight "300"
-           :lineHeight "1.3"
-           :letterSpacing "-0.03em"
-           :color "inherit"
-           :background "none"
-           :borderRadius 0
-           :height "auto"
-           :padding "1.5rem 4rem 1.5rem 1.5rem"
-           :cursor "text"
-           :id "athena-input"
-           :auto-focus true
-           :required true
-           :_focus {:outline "none"}
-           :css {"::placeholder" {:color "foreground.secondary"}
-                 "::-webkit-search-cancel-button" {:display "none"}}
-           :placeholder "Find or Create Page"
-           :on-change   (fn [e] (search-handler (.. e -target -value)))
-           :on-key-down (fn [e] (key-down-handler e state))}]
-         (when (:query @state)
-           [:> IconButton {:aria-label "Clear search"
-                           :background "none"
-                           :color "foreground.secondary"
+      [:<>
+       [:> BackCloses {:open    (boolean @athena-open?)
+                       :onClose #(dispatch [:athena/toggle])}]
+       [:> (.-Root Dialog) {:scrollBehavior "inside"
+                            :size           {:base "full" :md "md"}
+                            :motionPreset   "none"
+                            :closeOnEscape  true
+                            :open           @athena-open?
+                            :onOpenChange   (fn [details]
+                                              (when-not (.-open details)
+                                                (dispatch [:athena/toggle])))}
+        [:> (.-Backdrop Dialog)]
+        [:> (.-Positioner Dialog)
+         [:> (.-Content Dialog) {:aria-label "Find or create a page"
+                                 :minHeight {:base "var(--screen-height)" :md "auto"}
+                                 :maxHeight {:base "var(--screen-height)" :md "60vh"}
+                                 ;; The full screen dialog reaches the edges.
+                                 :pt {:base "var(--safe-area-inset-top)" :md 0}
+                                 :pr {:base "var(--safe-area-inset-right)" :md 0}
+                                 :pb {:base "var(--safe-area-inset-bottom)" :md 0}
+                                 :pl {:base "var(--safe-area-inset-left)" :md 0}
+                                 :display "flex"
+                                 :outline "none"
+                                 :width {:base "100%" :md "45rem"}
+                                 :class "athena-modal"
+                                 :overflow "hidden"
+                                 :backdropFilter "blur(20px)"
+                                 :bg "background.vibrancy"
+                                 :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
+          ;; From md up a click beside the dialog closes it; a full screen has no
+          ;; beside.
+          [:> CloseButton {:aria-label "Close search"
+                           :display {:base "inline-flex" :md "none"}
                            :position "absolute"
-                           :transition "opacity 0.1s ease, background 0.1s ease"
-                           :cursor "pointer"
-                           :border 0
-                           :right "2rem"
-                           :placeItems "center"
-                           :placeContent "center"
-                           :height "2.5rem"
-                           :width "2.5rem"
-                           :borderRadius "full"
-                           :display "flex"
-                           :top "2rem"
-                           :onClick #(set! (.-value (getElement "athena-input")) nil)}
-            [:> XmarkIcon {:boxSize 6}]])
-         [results-el state]
-         [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]]]])))
+                           :zIndex 1
+                           :top "calc(var(--safe-area-inset-top) + 1.75rem)"
+                           :right "calc(var(--safe-area-inset-right) + 0.5rem)"
+                           :onClick #(dispatch [:athena/toggle])}]
+          [:> Input
+           {:type "search"
+            :inputMode "search"
+            :enterKeyHint "search"
+            :autoCapitalize "off"
+            :autoComplete "off"
+            :width "100%"
+            :border 0
+            :fontSize "4xl"
+            :fontWeight "300"
+            :lineHeight "1.3"
+            :letterSpacing "-0.03em"
+            :color "inherit"
+            :background "none"
+            :borderRadius 0
+            :height "auto"
+            :padding {:base "1.5rem 7rem 1.5rem 1.5rem" :md "1.5rem 4rem 1.5rem 1.5rem"}
+            :cursor "text"
+            :id "athena-input"
+            :auto-focus true
+            :required true
+            :_focus {:outline "none"}
+            :css {"::placeholder" {:color "foreground.secondary"}
+                  "::-webkit-search-cancel-button" {:display "none"}}
+            :placeholder "Find or Create Page"
+            :on-change   (fn [e] (search-handler (.. e -target -value)))
+            :on-key-down (fn [e] (key-down-handler e state))}]
+          (when (:query @state)
+            [:> IconButton {:aria-label "Clear search"
+                            :background "none"
+                            :color "foreground.secondary"
+                            :position "absolute"
+                            :transition "opacity 0.1s ease, background 0.1s ease"
+                            :cursor "pointer"
+                            :border 0
+                            :right {:base "4rem" :md "2rem"}
+                            :placeItems "center"
+                            :placeContent "center"
+                            :height "2.5rem"
+                            :width "2.5rem"
+                            :borderRadius "full"
+                            :display "flex"
+                            :top {:base "calc(var(--safe-area-inset-top) + 1.75rem)" :md "2rem"}
+                            :onClick (fn []
+                                       (search-handler "")
+                                       (doto (getElement "athena-input")
+                                         (-> .-value (set! ""))
+                                         (.focus)))}
+             [:> XmarkIcon {:boxSize 6}]])
+          [results-el state]
+          [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]]]]])))

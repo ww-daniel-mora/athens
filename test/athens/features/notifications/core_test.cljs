@@ -355,3 +355,23 @@
     (testing "is counted again once turned on"
       (notifications/set-preference! :comment true)
       (is (= 2 (notifications/unread-count))))))
+
+
+(deftest switched-on-for-the-instance
+  (testing "follows the instance setting"
+    (run-test-sync
+      (reset! rf-db/app-db {:auth/instance-features {:notifications true}})
+      (is (true? (notifications/enabled?)))
+      (reset! rf-db/app-db {:auth/instance-features {:notifications false}})
+      (is (false? (notifications/enabled?))))))
+
+
+(deftest the-full-screen-list
+  (testing "starts closed, and opens and closes as told"
+    (run-test-sync
+      (reset! rf-db/app-db {})
+      (is (false? (notifications/panel-open?)))
+      (notifications/set-panel-open! true)
+      (is (true? (notifications/panel-open?)))
+      (notifications/set-panel-open! false)
+      (is (false? (notifications/panel-open?))))))

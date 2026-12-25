@@ -20,6 +20,7 @@
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
     [athens.lib.undo.core                 :as undo]
+    [athens.madlibs.stepper               :as stepper]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
@@ -771,9 +772,9 @@
 
 (reg-event-fx
   :page/new
-  (fn [_ [_ {:keys [title block-uid shift?]
-             :or   {shift? false}
-             :as   args}]]
+  (fn [{:keys [db]} [_ {:keys [title block-uid shift? source]
+                        :or   {shift? false}
+                        :as   args}]]
     (log/debug ":page/new args" (pr-str args))
     (let [new-page-op (graph-ops/build-page-new-op @db/dsdb
                                                    title
@@ -781,7 +782,11 @@
           event       (common-events/build-atomic-event new-page-op)]
       {:fx [[:dispatch-n [[:resolve-transact-forward event]
                           [:page/new-followup title shift?]
-                          [:editing/uid block-uid]]]]})))
+                          ;; Nobody asked for today's note: on a coarse
+                          ;; pointer it opens to be read.
+                          (when-not (and (= :auto-make-daily-note source)
+                                         (stepper/coarse-pointer-value db))
+                            [:editing/uid block-uid])]]]})))
 
 
 (reg-event-fx

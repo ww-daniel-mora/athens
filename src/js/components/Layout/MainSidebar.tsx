@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import * as React from "react";
 import { AnimatePresence } from "framer-motion";
 import { LayoutContext, layoutAnimationProps } from "./useLayoutState";
+import { useBackCloses } from "../hooks/useBackCloses";
 
 /**
  * Main Sidebar
@@ -23,6 +24,7 @@ export const MainSidebar = (props) => {
   // cross-device :left-sidebar/open preference, so opening it on a phone
   // never touches what desktop sees.
   const isOpen = isNarrowViewport ? mobileLeftDrawerOpen : isMainSidebarOpen;
+  useBackCloses(isNarrowViewport && mobileLeftDrawerOpen, () => setMobileLeftDrawerOpen(false));
 
   return (
     <AnimatePresence initial={false}>

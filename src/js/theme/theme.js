@@ -665,13 +665,21 @@ const config = defineConfig({
   // `globalCss` in Chakra v3 (not `theme.styles.global`), so omitting this block leaves
   // --app-height undefined and causes the main layout to collapse to its content height.
   globalCss: {
+    // A rule, not an effect: it holds as soon as the bar is in the document,
+    // before anything measures the room above it.
+    ':root:has(.navigation-bar)': {
+      '--bottom-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
+    },
     ':root': {
       // Written by useVisualViewport when an on-screen keyboard covers the
       // bottom of the page; the app fits above it.
       '--keyboard-inset': '0px',
-      // Set by EditingBar while it is docked at the bottom.
-      '--editing-bar-height': '0px',
-      '--app-height': 'calc(100vh - var(--keyboard-inset) - var(--editing-bar-height))',
+      // The height of the bar docked at the bottom. EditingBar sets its own;
+      // NavigationBar's is the rule below.
+      '--bottom-bar-height': '0px',
+      // What the keyboard leaves, for overlays that cover the bottom bar.
+      '--screen-height': 'calc(100vh - var(--keyboard-inset))',
+      '--app-height': 'calc(var(--screen-height) - var(--bottom-bar-height))',
       // The one place env() safe-area insets are read (display cutouts, the
       // gesture bar; viewport-fit=cover in index.html). Everything that has to
       // stay clear of an edge uses these, so a test can override them.
@@ -680,7 +688,7 @@ const config = defineConfig({
       '--safe-area-inset-bottom': 'env(safe-area-inset-bottom, 0px)',
       '--safe-area-inset-left': 'env(safe-area-inset-left, 0px)',
       '@supports (height: 100dvh)': {
-        '--app-height': 'calc(100dvh - var(--keyboard-inset) - var(--editing-bar-height))',
+        '--screen-height': 'calc(100dvh - var(--keyboard-inset))',
       },
     },
     'html, body': {

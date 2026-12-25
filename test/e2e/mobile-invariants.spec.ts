@@ -426,6 +426,33 @@ const states: State[] = [
         },
     },
     {
+        name: 'notifications open',
+        open: async page => {
+            await visitPage(page, NESTED_PAGE);
+            await page.getByRole('button', { name: /^Notifications/ }).click();
+            // Full screen below md, a popover from there up.
+            const dialog = page.getByRole('dialog').filter({ hasText: 'Notifications' });
+            await expect(dialog).toBeVisible();
+            return [dialog];
+        },
+    },
+    {
+        name: 'help open',
+        open: async page => {
+            await visitPage(page, NESTED_PAGE);
+            const direct = page.locator('.toolbar').getByRole('button', { name: 'Help', exact: true });
+            if (await direct.isVisible()) {
+                await direct.click();
+            } else {
+                await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+                await page.getByRole('menuitem', { name: 'Help' }).click();
+            }
+            const dialog = page.getByRole('dialog').filter({ hasText: 'Help' });
+            await expect(dialog).toBeVisible();
+            return [dialog];
+        },
+    },
+    {
         name: 'block menu open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);

@@ -208,7 +208,8 @@ export const bootWithFeatures = async (page: Page, overrides: Record<string, boo
     await waitForBoot(page);
 };
 
-export const menuButtonLocator = '[aria-label="Show navigation"]';
+// The toolbar's button from md up, the navigation bar's Menu below it.
+export const menuButtonLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
 export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
 // NOTE: the `.page-header` ancestor class was removed from the page-title
 // component's markup back in 2022 (rfct: new page components, 22ac1e48) -
@@ -218,6 +219,15 @@ export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
 // `h1.page-title` with no `.page-header` ancestor.
 export const pageTitleLocator = "h1.page-title .block";
 
+// On a phone the editing bar stands where the navigation bar and its Menu are:
+// as a user does, stop editing to reach them.
+export const leaveEditor = async (page: Page) => {
+    const editingBar = page.locator('.editing-bar');
+    if (page.viewportSize()!.width >= 768 || !await editingBar.isVisible()) return;
+    await editingBar.getByRole('button', { name: 'Hide keyboard' }).click();
+    await expect(editingBar).toHaveCount(0);
+};
+
 export const inputInAthena = async (page: Page, query: string) => {
     const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
     // The sidebar's persisted/user-page setting may start either open or
@@ -225,6 +235,7 @@ export const inputInAthena = async (page: Page, query: string) => {
     // setup step, or an already-open sidebar is closed and its exiting button
     // appears perpetually detached to Playwright.
     if (!await searchButton.isVisible()) {
+        await leaveEditor(page);
         await page.locator(menuButtonLocator).first().click();
         await searchButton.waitFor();
     }

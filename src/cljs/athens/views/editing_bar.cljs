@@ -1,6 +1,7 @@
 (ns athens.views.editing-bar
-  "Feeds components/EditingBar: whether it is shown, what it can do to the block
-  being edited, and what its buttons do - the same things the keyboard does."
+  "Feeds components/EditingBar: what it can do to the block being edited, and
+  what its buttons do - the same things the keyboard does. The bottom bar
+  decides whether it is on screen."
   (:require
     ["/components/EditingBar/EditingBar" :refer [EditingBar]]
     [athens.autosize                     :as autosize]
@@ -9,7 +10,6 @@
     [athens.events                       :as events]
     [athens.events.inline-search         :as inline-search.events]
     [athens.lib.undo.core                :as undo]
-    [athens.madlibs.stepper]
     [athens.reactive                     :as reactive]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core                       :as rf]
@@ -35,14 +35,6 @@
         {:can-indent  (boolean (events/indent-target uid))
          :can-outdent (not (or (events/embed-root? textarea (:block/uid parent) embed-id)
                                (events/unindent-blocked? parent context-root-uid)))}))))
-
-
-(defn- other-field?
-  "Is `element` somewhere to type that is not a block?"
-  [element]
-  (boolean (and element
-                (.matches element "input, textarea, [contenteditable=true]")
-                (not (.matches element ".block-input-textarea")))))
 
 
 (defn- target-textarea
@@ -82,7 +74,8 @@
       (.setSelectionRange textarea start end))))
 
 
-(defn- bar
+(defn editing-bar
+  "The editing bar for the block `editing-uid`, whose editor is `textarea`."
   [_editing-uid _textarea]
   (let [refocus (atom nil)]
     (r/create-class
@@ -117,26 +110,3 @@
                                (rf/dispatch-sync [::inline-search.events/close! editing-uid])
                                (some-> (target-textarea editing-uid)
                                        (textarea-keydown/press-key! "Escape" 27 false)))}]))})))
-
-
-(defn editing-bar
-  "Shown on a coarse pointer (input mode, ADR 0028 rule 1) while a block is being
-  edited. 'Being edited' is app state, not DOM focus, so that the bar stays put
-  while an editor remounts; another field taking focus hides it."
-  []
-  (let [elsewhere? (r/atom false)
-        on-focus   #(reset! elsewhere? (other-field? (.-target %)))]
-    (r/create-class
-      {:display-name           "editing-bar-presence"
-       :component-did-mount    #(.addEventListener js/document "focusin" on-focus)
-       :component-will-unmount #(.removeEventListener js/document "focusin" on-focus)
-       :reagent-render
-       (fn []
-         (when @(rf/subscribe [:madlibs.pointer/coarse?])
-           (let [editing-uid @(rf/subscribe [:editing/uid])
-                 textarea    (when editing-uid
-                               @(r/track autosize/registered-node (str "editable-uid-" editing-uid)))]
-             (when (and textarea
-                        (not @elsewhere?)
-                        (.. textarea -classList (contains "block-input-textarea")))
-               [bar editing-uid textarea]))))})))

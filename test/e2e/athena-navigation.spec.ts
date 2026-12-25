@@ -21,6 +21,17 @@ test('athena create new page then enter', async ({ page }) => {
   await deleteCurrentPage(page);
 });
 
+test('clearing the search box clears the results and leaves the caret in it', async ({ page }) => {
+  await waitForBoot(page);
+  await inputInAthena(page, 'welcome');
+  await expect(page.getByText('Results', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.locator(athenaInputFieldLocator)).toHaveValue('');
+  await expect(page.locator(athenaInputFieldLocator)).toBeFocused();
+  await expect(page.getByText('Recent', { exact: true })).toBeVisible();
+});
+
 test('athena create new page then click create page', async ({ page }) => {
   const title = 'create-click';
   await waitForBoot(page);

@@ -145,6 +145,7 @@ export const useLayoutState = (props) => {
     mainContentRef,
     toolbarRef,
     isNarrowViewport,
+    currentRouteKey,
     mobileLeftDrawerOpen,
     setMobileLeftDrawerOpen,
     mobileRightDrawerOpen,

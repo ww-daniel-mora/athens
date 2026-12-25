@@ -150,7 +150,7 @@ const toggleComments = async (page: Page) => {
     await page.getByRole('button', { name: /comments$/i }).first().click();
     return;
   }
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
   await page.getByRole('menuitem', { name: /comments$/i }).click();
 };
 

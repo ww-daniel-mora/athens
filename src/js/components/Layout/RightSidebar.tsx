@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
 import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
 import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
+import { useBackCloses } from '../hooks/useBackCloses';
 import { useInView } from 'react-intersection-observer';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
@@ -26,13 +27,15 @@ export const RightSidebar = (props: RightSidebarProps) => {
     unsavedRightSidebarWidth,
     isNarrowViewport,
     mobileRightDrawerOpen,
-    setMobileRightDrawerOpen
+    setMobileRightDrawerOpen,
+    currentRouteKey
   } = React.useContext(LayoutContext);
 
   // Same split as MainSidebar.tsx: the ephemeral mobile drawer state on a
   // narrow viewport, the persisted cross-device preference otherwise - see
   // doc/adr/0028-mobile-responsive-web.md.
   const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
+  useBackCloses(isNarrowViewport && mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false), currentRouteKey);
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 
@@ -51,10 +54,16 @@ export const RightSidebar = (props: RightSidebarProps) => {
   // `transition` here must stay nested inside `animate`, never a top-level
   // prop on the Box below (Box uses as={motion.div}) - see
   // useLayoutState.tsx's layoutAnimationProps comment for why.
+  // The saved width is a share of a desktop window. On a phone that is too
+  // narrow to read, so the drawer covers the page.
+  const width = isNarrowViewport
+    ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
+    : unsavedRightSidebarWidth + "vw";
+
   const layoutAnimation = {
-    ...layoutAnimationProps(unsavedRightSidebarWidth + "vw"),
+    ...layoutAnimationProps(width),
     animate: {
-      width: unsavedRightSidebarWidth + "vw",
+      width,
       opacity: 1,
       transition: isResizingLayout ? {
         ...layoutAnimationTransition,
@@ -74,9 +83,11 @@ export const RightSidebar = (props: RightSidebarProps) => {
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
           transitionDuration="fast"
-          borderLeft="1px solid"
+          // Full screen has no edge to draw, and a border would widen it.
+          borderLeft={isNarrowViewport ? undefined : "1px solid"}
           borderColor="separator.divider"
-          height="var(--app-height)"
+          // The phone drawer covers the navigation bar.
+          height={isNarrowViewport ? "var(--screen-height)" : "var(--app-height)"}
           position="fixed"
           id="right-sidebar"
           inset={0}
@@ -86,17 +97,14 @@ export const RightSidebar = (props: RightSidebarProps) => {
           right="var(--safe-area-inset-right)"
           boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.floor}"
         >
-          <RightSidebarResizeControl
+          {/* The drawer's width is not the saved one, so there is nothing to resize. */}
+          {!isNarrowViewport && <RightSidebarResizeControl
             onResizeSidebar={onResize}
-          />
+          />}
           <Box
             className="right-sidebar-content"
             pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
-            // The saved width is a share of a desktop window. On a phone that is
-            // too narrow to read, so the drawer covers the page.
-            width={isNarrowViewport
-              ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
-              : unsavedRightSidebarWidth + "vw"}
+            width={width}
             overflowX="hidden"
             overflowY="auto"
             height="100%"

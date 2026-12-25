@@ -25,9 +25,9 @@ const KEYBOARD_MIN_HEIGHT = 100;
 export const keyboardInset = () =>
   parseFloat(document.documentElement.style.getPropertyValue("--keyboard-inset")) || 0;
 
-// What the editing bar takes off the bottom of the visible area.
-export const editingBarHeight = () =>
-  document.querySelector<HTMLElement>(".editing-bar")?.offsetHeight ?? 0;
+// What the editing or navigation bar takes off the bottom of the visible area.
+export const bottomBarHeight = () =>
+  document.querySelector<HTMLElement>(".editing-bar, .navigation-bar")?.offsetHeight ?? 0;
 
 export const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -44,7 +44,7 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   if (!element?.matches('textarea, input, [contenteditable]:not([contenteditable="false"])')) return;
 
   const box = element.getBoundingClientRect();
-  const height = viewport.height - editingBarHeight();
+  const height = viewport.height - bottomBarHeight();
   if (box.height <= height || !(element instanceof HTMLTextAreaElement)) {
     element.scrollIntoView({ behavior: scrollBehavior(), block: "nearest", inline: "nearest" });
     return;

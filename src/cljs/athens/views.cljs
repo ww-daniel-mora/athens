@@ -8,6 +8,7 @@
     ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
     [athens.events.auth]
+    [athens.features.bottom-bar.view :as bottom-bar.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
@@ -17,7 +18,6 @@
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
     [athens.views.comments.rail :as comments-rail]
-    [athens.views.editing-bar :refer [editing-bar]]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
     [athens.views.pages.auth :as auth-pages]
@@ -112,9 +112,10 @@
                          :height 28}
                 [:> Spinner {:size "xl"}]]]
 
+              ;; A fragment takes a leading nil for its props, which would
+              ;; move, and so remount, everything after it. Keep the
+              ;; conditional child last.
               :else [:<>
-                     (when @settings-open?
-                       [settings/page])
                      [:> VStack {:overscrollBehavior "contain"
                                  :id "main-layout"
                                  :gap 0
@@ -145,4 +146,7 @@
                         [pages/view]
                         [comments-rail/comments-rail]]
                        [right-sidebar.view/right-sidebar]]]
-                     [editing-bar]])]]]]]])))
+                     [notifications.view/panel]
+                     [bottom-bar.view/bottom-bar]
+                     (when @settings-open?
+                       [settings/page])])]]]]]])))
