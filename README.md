@@ -26,11 +26,11 @@ The [chart's README](helm/athens/README.md) lists the settings.
 
 ## Develop
 
-You need Java 25, the Clojure CLI, and Node.js.
+You need Java 25, the Clojure CLI, Node.js, and Yarn.
 
 ```sh
-npm ci
-npm run client:dev-build
+yarn install
+yarn client:dev-build
 scripts/test-server.sh
 ```
 
