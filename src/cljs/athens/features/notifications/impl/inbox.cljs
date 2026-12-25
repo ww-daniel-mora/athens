@@ -1,30 +1,9 @@
-(ns athens.views.notifications.core
-  "Creation and interpretation of notifications.
+(ns ^:no-doc athens.features.notifications.impl.inbox
+  "The notifications saved in each person's inbox: the only code that creates,
+  reads or changes them.
 
-  Three things live here and nowhere else, which is what keeps the whole
-  feature honest:
-
-  - build-notification-ops is the ONLY way a notification is ever
-    created. Every invariant (feature flag, never-notify-yourself,
-    de-duplication, registry-driven content) is enforced inside it, so
-    no caller can produce a notification that violates one.
-  - notification->record is the ONLY place a stored notification's
-    block properties are interpreted. All the stringly-typed round-trips
-    ('true'/'false' strings, ((uid)) and [[@name]] markup) are converted
-    exactly once, here, instead of being re-derived ad hoc by each
-    reader.
-  - set-flag! is the ONLY writer of read/archived state.
-  - my-notifications is the ONLY reactive read of the current user's own
-    inbox - the popover's two tabs and delivery.cljs's arrival/badge
-    tracking both derive from this same query instead of each running
-    their own, so there is exactly one definition of \"what's in my
-    inbox right now.\"
-
-  Nothing in this namespace may require a view or the editor - see
-  athens.notifications.registry's own docstring for why. athens.reactive
-  is not a view/editor dependency in that sense (a general reactive-query
-  utility, not something that pulls in the block editor), so
-  my-notifications is fine here."
+  Nothing here may require a view or the editor. athens.reactive is a general
+  query utility, so it is fine."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events.bfs             :as bfs]
@@ -32,7 +11,8 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.events.auth                   :as events.auth]
-    [athens.notifications.registry         :as registry]
+    [athens.features.notifications.impl.preferences :as preferences]
+    [athens.features.notifications.impl.registry :as registry]
     [athens.reactive                      :as reactive]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
@@ -74,7 +54,10 @@
   "athens/notification/body")
 
 
-(def ^:private INBOX-PROP registry/INBOX-PROPERTY)
+(def INBOX-PROP
+  "The property on a person's own [[@Name]] page that holds their
+  notifications."
+  "athens/inbox")
 
 
 ;; Booleans are stored as the strings "true"/"false". Confining that to
@@ -106,6 +89,12 @@
   (str "[[@" display-name "]]"))
 
 
+(defn page-title
+  "The page that holds this person's inbox."
+  [display-name]
+  (str "@" display-name))
+
+
 (defn- plain-name
   "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
   [s]
@@ -118,7 +107,7 @@
   (:notifications @(rf/subscribe [:feature-flags])))
 
 
-(defn enabled-value?
+(defn- enabled-value?
   "Plain twin of enabled? for imperative callers (see
   athens.subs/feature-flags-value)."
   [app-db]
@@ -128,7 +117,7 @@
 ;; Inbox lookup / creation
 
 
-(defn get-inbox-uid-for-user
+(defn- get-inbox-uid-for-user
   [db at-username]
   (let [page-uid       (common-db/get-page-uid db at-username)
         inbox-document (common-db/get-block-property-document db [:block/uid page-uid])
@@ -136,7 +125,7 @@
     inbox-uid))
 
 
-(defn create-comments-inbox
+(defn- create-comments-inbox
   [db at-username]
   (let [inbox-uid    (common.utils/gen-block-uid)]
     [[(->> (bfs/internal-representation->atomic-ops
@@ -152,7 +141,7 @@
      inbox-uid]))
 
 
-(defn create-userpage
+(defn- create-userpage
   [db at-username]
   (let [new-page-op        [(graph-ops/build-page-new-op db at-username)]
         [comments-inbox-op
@@ -162,7 +151,7 @@
     [userpage-inbox-op inbox-uid]))
 
 
-(defn get-userpage-data
+(defn- get-userpage-data
   ;; Returns {:inbox-uid ... :userpage ... :userpage-inbox-op ...}.
   ;; Someone can be notified without ever having used Athens, so the
   ;; page and/or inbox may need creating first.
@@ -263,46 +252,31 @@
        (composite/make-consequence-op {:op/type :new-notification})))
 
 
-(defn build-notification-ops
+(defn notification-ops
   "The ONLY way a notification is ever created. Returns a seq of ops
-  (possibly empty), never dispatches.
+  (possibly empty), never dispatches. The contract is in core; the four
+  invariants are enforced here, and here only:
 
-  `recipients` is a seq of \"[[@DisplayName]]\" strings; `trigger-uid` is
-  the block the notification is about; `parent-uid` the block to navigate
-  to; `body` the trigger's text at this moment (snapshotted, see
-  PROP-BODY).
-
-  Four invariants are enforced here, and here only:
-
-  1. The :notifications instance flag gates *creation*, not just the
-     bell UI. Previously the flag only hid the popover and one menu
-     item, so notification blocks kept accumulating in every mentioned
-     user's inbox on instances that had the feature switched off.
-  2. Nobody is ever notified about their own action. This is universal,
-     not a special case - and it's what makes a single-account instance
-     quiet naturally, since every actor-triggered notification on one is
-     self-directed. The actor is read from the authenticated account
-     rather than taken from the caller, because recipients come from the
-     account directory and the comparison has to be like-for-like (see
+  1. The :notifications instance flag gates *creation*, not just the bell.
+  2. Nobody is notified about their own action. The actor is the
+     authenticated account, because recipients come from the account
+     directory and the comparison has to be like-for-like (see
      events.auth/current-user-display-name).
-  3. A recipient who already holds a non-archived notification for the
-     same event doesn't get a second one. This is what stops the
-     duplicate storm: the debounced autosave re-fires :check-for-mentions
-     on every idle pause, so a block containing a mention used to
-     generate a fresh notification every few seconds for as long as you
-     kept typing in it.
+  3. A recipient who already holds a non-archived notification for the same
+     event gets no second one: the debounced autosave re-fires
+     :check-for-mentions on every idle pause.
   4. Content comes from the registry, so a type can't be half-added."
-  [{:keys [db app-db type actor recipients trigger-uid parent-uid body]}]
-  (let [actor       (or (events.auth/current-user-display-name app-db) actor)
-        actor-plain (plain-name actor)]
-    (when (and (enabled-value? app-db)
+  [{:keys [db app-db type recipients trigger-uid parent-uid body]}]
+  (let [actor (events.auth/current-user-display-name app-db)]
+    (when (and (some? actor)
+               (enabled-value? app-db)
                (registry/stored? type)
                (some? trigger-uid))
       (let [dedupe-key (registry/dedupe-key type trigger-uid)]
         (into []
               (comp
                 (distinct)
-                (remove #(= actor-plain (plain-name %)))
+                (remove #(= actor (plain-name %)))
                 (keep (fn [recipient]
                         (let [{:keys [inbox-uid userpage-inbox-op]} (get-userpage-data db recipient)]
                           (when (and inbox-uid
@@ -313,7 +287,7 @@
                                       [(new-notification-op {:db          db
                                                              :inbox-uid   inbox-uid
                                                              :type        type
-                                                             :actor       actor-plain
+                                                             :actor       actor
                                                              :body        body
                                                              :trigger-uid trigger-uid
                                                              :parent-uid  parent-uid
@@ -324,7 +298,7 @@
 ;; Reading
 
 
-(defn notification->record
+(defn- notification->record
   "The one place a stored notification becomes a typed map.
 
   An unrecognized type resolves to nil rather than silently rendering as
@@ -359,17 +333,9 @@
 ;; Reading (reactive)
 
 
-(defn my-notifications
-  "Every notification in `at-username`'s own inbox, as typed records,
-  reactive - re-derives whenever the graph changes, local or remote
-  alike (see athens.reactive's own docstring on what a reactive pull/q
-  actually tracks). Unfiltered: whether a caller wants only the inbox
-  tab, only archived, only unread, or everything, is a display concern
-  for that caller (see athens.views.notifications.actions' predicates),
-  not this function's - keeping the filter out of the query itself is
-  what lets the popover's two tabs and delivery.cljs's arrival tracking
-  share this one definition of \"what's in my inbox\" instead of each
-  reimplementing it with a different filter baked in."
+(defn- records
+  "Every notification in `at-username`'s inbox, newest first, unfiltered, as
+  typed records; reactive."
   [db at-username]
   ;; The inbox-uid lookup itself must be reactive, not just the final
   ;; children pull - get-inbox-uid-for-user is a plain (non-reactive)
@@ -402,6 +368,45 @@
          (map :block/uid)
          (map #(reactive/get-reactive-block-document [:block/uid %]))
          (mapv #(notification->record db %)))))
+
+
+(defn mine
+  "The records of the person called `display-name`; empty when that is nil,
+  as when nobody is signed in. The popover, delivery and core all read through
+  this."
+  [db display-name]
+  (if display-name
+    (records db (page-title display-name))
+    []))
+
+
+(defn- unread?
+  [notification]
+  (not (:read? notification)))
+
+
+(defn in-inbox?
+  "Not archived, and of a type this build knows. An unknown type (written by
+  an older version, or a removed one) is skipped rather than shown as a row
+  with no verb."
+  [{:keys [type archived?]}]
+  (and (not archived?)
+       (some? (registry/verb type))))
+
+
+(defn loud?
+  "Whether this record may claim attention: it is in the inbox and its type is
+  not muted in these saved settings. Toasts, browser notifications and the
+  unread count all start here."
+  [record settings]
+  (and (in-inbox? record)
+       (preferences/on? settings (:type record))))
+
+
+(defn unread-count
+  "How many of these records the bell and the title count."
+  [records settings]
+  (count (filter #(and (loud? % settings) (unread? %)) records)))
 
 
 ;; Writing

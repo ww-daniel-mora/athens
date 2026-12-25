@@ -6,6 +6,7 @@
   org.clojure/tools.cli                 #:mvn{:version "1.4.256"}
   reagent/reagent                       #:mvn{:version "2.0.1"}
   re-frame/re-frame                     #:mvn{:version "1.4.7"}
+  day8.re-frame/test                    #:mvn{:version "0.1.7"}
   day8.re-frame/async-flow-fx           #:mvn{:version "0.4.0"}
   datascript/datascript                 #:mvn{:version "1.7.8"}
   cljs-http/cljs-http                   #:mvn{:version "0.1.49"}
@@ -107,6 +108,19 @@
                       :sha "794a508d53df319bfb2f4db666315de6a3e56fff"
                       :tag "v2026.07.24"}}
    :main-opts  ["-m" "clj-kondo.main"]}
+
+  ;; The public functions of each brick (docs/CODE_LAYOUT.md). Namespaces marked
+  ;; ^:no-doc are left out.
+  :docs
+  {:extra-deps {codox/codox #:mvn{:version "0.10.8"}}
+   :exec-fn    codox.main/generate-docs
+   :exec-args  {:name         "Athens"
+                :language     :clojurescript
+                :source-paths ["src/cljc/athens/lib" "src/cljs/athens/lib" "src/cljs/athens/features"]
+                :doc-paths    []
+                :metadata     {:doc/format :markdown}
+                :source-uri   "https://github.com/ww-daniel-mora/athens/blob/main/{filepath}#L{line}"
+                :output-path  "target/docs"}}
 
   :outdated
   {:extra-deps {com.github.liquidz/antq

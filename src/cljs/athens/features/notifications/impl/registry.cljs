@@ -1,25 +1,9 @@
-(ns athens.notifications.registry
-  "Single source of truth for what notification types exist and everything
-  that is true about each one - the graph string they're stored as, how
-  they read in a sentence, and which preference toggle governs them.
+(ns ^:no-doc athens.features.notifications.impl.registry
+  "What notification types exist and everything that is true about each one:
+  the string it is saved as, how it reads in a sentence, and which preference
+  governs it. An unrecognized saved value resolves to nil here, once.
 
-  Before this existed, the four type strings were hardcoded in three
-  separate places that had to be hand-synced (create-notif-message's
-  cond, get-notification-type-for-popover's cond, and the event-verb
-  map in the popover), and every one of those was a `cond` with no
-  :else - so a type string that didn't match any branch silently
-  produced nil and rendered as blank text rather than failing. Adding a
-  type meant remembering all three. Now it's one map entry, and an
-  unrecognized stored value resolves to nil once, explicitly, at the one
-  boundary that parses it (see from-stored / athens.views.notifications.
-  core's notification->record, which flags it rather than blanking).
-
-  Deliberately dependency-free - no view, editor, re-frame, or db
-  requires. Both athens.views.comments.core (which creates
-  notifications) and the notification views (which render them) need
-  this, and this codebase has real, documented circular-dependency pain
-  from namespaces that reach for the editor (see
-  athens.types.query.handlers' own ns docstring). Keep it pure.")
+  Pure: no view, re-frame or db requires.")
 
 
 (def TYPES
@@ -32,8 +16,8 @@
   stale block behind. Nothing about a derived type is ever persisted, so
   it has no stored identity to give it.
 
-  :pref-key indexes into the browser-local notification preferences (see
-  athens.views.pages.settings). Preferences control loudness - whether a
+  :pref-key indexes into the browser-local notification preferences.
+  Preferences control loudness - whether a
   notification toasts, OS-notifies, and counts toward the badge - never
   whether it exists; the notification center is a record of what
   happened and always receives everything."
@@ -55,28 +39,6 @@
    :due      {:label    "Due"
               :verb     "is due"
               :pref-key :due-dates}})
-
-
-(def INBOX-PROPERTY
-  "The property on a user's own [[@Name]] page that holds their
-  notifications."
-  "athens/inbox")
-
-
-(defn internal-property?
-  "Property keys that are this feature's own plumbing and must never
-  render as ordinary outline content.
-
-  The inbox is stored as a property of the user's page, and inline
-  property rendering (gated on the separate :properties flag) walks a
-  block's properties *and their children*. So with :properties switched
-  on - entirely independently of the :notifications flag - every raw
-  notification block, with all of its internal is-read / trigger /
-  dedupe-key strings, showed up as ordinary outline content on the
-  user's own page. Hiding the inbox hides that whole subtree at its
-  root."
-  [property-key]
-  (= INBOX-PROPERTY property-key))
 
 
 (def ^:private graph-id->type-key
@@ -131,7 +93,7 @@
 (defn dedupe-key
   "Identity of the *event* a stored notification is about, used to keep a
   repeat trigger from creating a second notification for the same thing
-  (see athens.views.notifications.core/build-notification-ops).
+  (see athens.features.notifications.impl.inbox/notification-ops).
 
   Uniform across every stored type on purpose: for all three, the
   trigger block is exactly what makes the event distinct. Each comment

@@ -16,7 +16,7 @@ all (confirmed via `node -e "require('@js-joda/core')"`), so the result is
 `undefined`, and the next line's `.prototype` access throws
 `TypeError: Cannot read properties of undefined (reading 'prototype')` -
 which then cascades into every consumer loaded after it in the same
-`goog.globalEval` (`tick.core`, `time_literals`, `athens.dates`), because
+`goog.globalEval` (`tick.core`, `time_literals`, `athens.lib.dates.core`), because
 shadow-cljs's module eval order means one broken namespace's load-time
 exception blocks everything queued after it, not just its own callers.
 
@@ -25,7 +25,7 @@ exception blocks everything queued after it, not just its own callers.
 `6.1.0` as of 2026-08 - didn't bisect the exact minimum, just went straight
 to latest per the plan's true-latest bias). Bumping `@js-joda/core` alone
 then cascades further peer-dependency requirements: `@js-joda/locale_en-us`
-(used indirectly via `tick.locale-en-us`, required by `athens.dates.cljc`)
+(used indirectly via `tick.locale-en-us`, required by `athens.lib.dates.core`)
 needs a 5.x that itself peer-requires a *new, previously absent* package
 `@js-joda/locale`, which in turn peer-requires `cldrjs` + `cldr-data` (also
 previously absent). None of these show as hard `yarn install` failures -

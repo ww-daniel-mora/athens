@@ -8,6 +8,9 @@
     ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
     [athens.events.auth]
+    [athens.features.notifications.view :as notifications.view]
+    [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.right-sidebar.view :as right-sidebar.view]
     [athens.subs]
     [athens.types.user-types.dialogs :as type-dialogs]
     [athens.util :refer [ToastContainer]]
@@ -17,15 +20,9 @@
     [athens.views.editing-bar :refer [editing-bar]]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
-    ;; bare require - needed only for delivery.cljs's own defonce
-    ;; watcher/visibility-listener side effects to run (toast/title-badge/
-    ;; OS-notification delivery), nothing here calls into it by name
-    [athens.views.notifications.delivery]
     [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
     [athens.views.pages.settings :as settings]
-    [athens.views.right-sidebar.core :as right-sidebar]
-    [athens.views.right-sidebar.shared :as right-sidebar.shared]
     [re-frame.core :as rf]))
 
 
@@ -36,8 +33,6 @@
   (let [loading        (rf/subscribe [:loading?])
         boot-ready?    (rf/subscribe [:boot/ready?])
         auth-status    (rf/subscribe [:auth/status])
-        right-sidebar-open? (rf/subscribe [:right-sidebar/open])
-        right-sidebar-width (rf/subscribe [:right-sidebar/width])
         settings-open? (rf/subscribe [:settings/open?])
         current-route  (rf/subscribe [:current-route])]
     (fn []
@@ -52,7 +47,7 @@
           ;; only the visual rendering needs the provider now.
           [ToastContainer]
           [:> ContextMenuProvider
-           [:> LayoutProvider {:rightSidebarWidth @right-sidebar-width
+           [:> LayoutProvider {:rightSidebarWidth (right-sidebar/width)
                                ;; A stable string identity for the current
                                ;; route - closes the mobile drawer on
                                ;; navigation (see useLayoutState.tsx), the
@@ -75,7 +70,7 @@
                                ;; :path is already the real, distinct URL
                                ;; path string this route resolves to.
                                :currentRouteKey (:path @current-route)
-                               ;; :right-sidebar/open-item (dispatched from
+                               ;; right-sidebar/open-item! (called from
                                ;; many places - block-ref context menus, the
                                ;; kanban card shell's open-in-sidebar button,
                                ;; notifications, router.cljs's own
@@ -92,8 +87,8 @@
                                ;; drawer whenever it flips true while narrow,
                                ;; instead of every caller needing its own
                                ;; narrow-viewport awareness.
-                               :isRightSidebarPersistedOpen @right-sidebar-open?
-                               :rightSidebarItemCount (count (right-sidebar.shared/get-items))
+                               :isRightSidebarPersistedOpen (right-sidebar/open?)
+                               :rightSidebarItemCount (count (right-sidebar/items))
                                :isGraphLoading (boolean @loading)}
             [help-popup]
             [athena-component]
@@ -135,19 +130,19 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar]
+                      [app-toolbar/app-toolbar {:notification-popover notifications.view/popover}]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap 0
                                   :flex 1}
                        [left-sidebar/left-sidebar]
-                       [:> MainContent {:rightSidebarWidth @right-sidebar-width
-                                        :isRightSidebarOpen @right-sidebar-open?
+                       [:> MainContent {:rightSidebarWidth (right-sidebar/width)
+                                        :isRightSidebarOpen (right-sidebar/open?)
                                         ;; Reserves the gutter the rail
                                         ;; positions itself into - see
                                         ;; MainContent.tsx's own comment.
                                         :railWidth (if (comments-rail/active?) 320 0)}
                         [pages/view]
                         [comments-rail/comments-rail]]
-                       [right-sidebar/right-sidebar]]]
+                       [right-sidebar.view/right-sidebar]]]
                      [editing-bar]])]]]]]])))

@@ -4,17 +4,13 @@
   not implementation objects or mutable database handles."
   (:require
     [athens.common-db :as common-db]
-    [athens.common-events :as common-events]
-    [athens.common-events.graph.ops :as graph-ops]
     [athens.db       :as db]
     [athens.events.auth :as events.auth]
+    [athens.features.notifications.core :as notifications]
+    [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.lib.undo.core :as undo]
     [athens.self-hosted.client :as self-hosted-client]
-    [athens.self-hosted.presence.subs :as presence.subs]
-    [athens.undo     :as undo]
-    [athens.views.notifications.core :as notifications]
-    [athens.views.right-sidebar.shared :as right-sidebar]
     [datascript.core :as d]
-    [re-frame.core   :as rf]
     [re-frame.db     :as rf-db]))
 
 
@@ -85,9 +81,7 @@
   "Small, serializable counters for diagnosing harness ordering failures."
   []
   (let [app-db      @rf-db/app-db
-        undo-events (->> (::undo/undo app-db)
-                         vals
-                         (take-last 8)
+        undo-events (->> (undo/recent-undos app-db 8)
                          (mapv (fn [[_ event]]
                                  {:id (str (:event/id event))
                                   :op (pr-str (:event/op event))})))]
@@ -101,42 +95,23 @@
   "The current user's own notification inbox exactly as the popover/
   delivery watcher would see it - display name resolution, inbox lookup,
   and the resulting records - for diagnosing a delivery mismatch without
-  guessing which of those three steps is wrong."
+  guessing which of those steps is wrong."
   []
   (let [app-db       @rf-db/app-db
         display-name (events.auth/current-user-display-name app-db)
         at-username  (when display-name (str "@" display-name))
         db-value     @db/dsdb
         page-uid     (when at-username (common-db/get-page-uid db-value at-username))
-        inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))
-        inbox-uid    (when at-username (notifications/get-inbox-uid-for-user db-value at-username))]
+        inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))]
     {:current-user   (:auth/current-user app-db)
      :display-name   display-name
      :at-username    at-username
      :page-uid       page-uid
      :inbox-doc-keys (some-> inbox-doc keys vec)
-     :inbox-uid      inbox-uid
      :notifications  (try
-                       (when at-username (notifications/my-notifications db-value at-username))
+                       (notifications/my-notifications)
                        (catch :default e
                          {:error (ex-message e)}))}))
-
-
-(defn reset-right-sidebar!
-  "Close the right sidebar and drop its items. They are saved on the user's
-  page, which all end-to-end tests share."
-  []
-  (let [db-value @db/dsdb
-        page-uid (common-db/get-page-uid db-value (presence.subs/user-page-value @rf-db/app-db))
-        props    (when page-uid
-                   (common-db/get-block-property-document db-value [:block/uid page-uid]))]
-    (doseq [suffix ["/open?" "/items"]
-            :let   [uid (:block/uid (get props (right-sidebar/ns-str suffix)))]
-            :when  uid]
-      (rf/dispatch-sync
-        [:resolve-transact-forward
-         (common-events/build-atomic-event
-           (graph-ops/build-block-remove-op db-value uid))]))))
 
 
 (defn init!
@@ -146,7 +121,7 @@
                          (clj->js (snapshot title-prefix)))
              :users       (fn [] (clj->js (users)))
              :synced      synced?
-             :resetRightSidebar reset-right-sidebar!
+             :resetRightSidebar right-sidebar/clear!
              :dropConnection self-hosted-client/close-for-behavior-harness!
              :diagnostics (fn [] (clj->js (diagnostics)))
              :myNotifications (fn [] (clj->js (my-notifications-debug)))}))

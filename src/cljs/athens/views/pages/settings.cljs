@@ -10,11 +10,10 @@
                                 PopoverContent PopoverBody]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
-    [athens.notifications.registry :as notif-registry]
+    [athens.features.notifications.core :as notifications]
     [athens.self-hosted.presence.events]
     [athens.subs :as subs]
     [athens.util :as util]
-    [athens.views.notifications.delivery :as notif-delivery]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
     [reagent.core :as r]))
 
@@ -112,57 +111,26 @@
 
 
 (defn notifications-comp
-  "Preferences control LOUDNESS, never existence - a muted type still
-  lands in the notification center (build-notification-ops writes it
-  unconditionally, once it decides to notify at all), it just doesn't
-  toast, OS-notify, or count toward the title badge (see
-  athens.views.notifications.delivery). Browser-local, same category as
-  Dark theme/Time Controls above (USER_SETTINGS_PLAN_V3.md) - who gets
-  loudly interrupted by a notification is a personal preference, not
-  shared collaborative state the way the notification content itself is.
-
-  Only lists registry types that are actually stored (mentions/comments/
-  assignments) - due-date reminders are derived, never written as a
-  notification block (see registry/TYPES' own :due entry), so they don't
-  flow through delivery.cljs's arrival watcher yet; their own delivery
-  path is separate, later work, and their toggle joins this list once it
-  exists rather than being wired to a mechanism that can't act on it.
-
-  update-fn receives a path vector under :notifications (e.g.
-  [:types :mentions] or [:toast]) and the new checked? value, matching
-  feature-flags-comp's own update-fn shape above."
-  [notif-settings update-fn]
-  [settings-card {:title "Notifications"
-                  :glance "This device only"
-                  :help "Muting a type never stops it from landing in your notification center — only whether it also shows a toast, a browser notification, or counts toward the bell's badge."}
-   [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary"} "Notify me about"]
-   (for [[type-key {:keys [label]}] notif-registry/TYPES
-         :when (notif-registry/stored? type-key)]
-     ^{:key type-key}
-     [:> (.-Root Field)
-      [:> SimpleSwitch {:isChecked (get-in notif-settings [:types (notif-registry/pref-key type-key)] true)
-                        :onChange  #(update-fn [:types (notif-registry/pref-key type-key)] %)}
-       label]])
-   [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary" :mt 2} "How"]
-   [:> (.-Root Field)
-    [:> SimpleSwitch {:isChecked (get notif-settings :toast true)
-                      :onChange  #(update-fn [:toast] %)}
-     "Show a toast"]]
-   [:> (.-Root Field)
-    ;; requestPermission is only honored by most browsers when called
-    ;; synchronously from a real user gesture - this onChange IS that
-    ;; gesture, so the call happens directly here, not after any
-    ;; intervening dispatch/async step (see request-os-permission!'s own
-    ;; docstring). Disabled once the browser has already denied it:
-    ;; toggling this preference back on wouldn't re-prompt (browsers
-    ;; never re-ask after an explicit deny), so leaving the switch live
-    ;; would silently promise something that can no longer happen.
-    [:> SimpleSwitch {:isChecked (get notif-settings :os false)
-                      :disabled  (= "denied" (notif-delivery/os-permission))
-                      :onChange  (fn [checked?]
-                                   (when checked? (notif-delivery/request-os-permission!))
-                                   (update-fn [:os] checked?))}
-     "Browser notifications when the tab is hidden"]]])
+  "How loudly this device tells you. Personal, like Dark theme above
+  (USER_SETTINGS_PLAN_V3.md), unlike the notifications themselves."
+  []
+  (let [{:keys [types channels]} (notifications/preferences)
+        switch-row (fn [{:keys [id label on? blocked?]}]
+                     ^{:key id}
+                     [:> (.-Root Field)
+                      [:> SimpleSwitch {:isChecked on?
+                                        :disabled  blocked?
+                                        ;; Straight from the click, which the
+                                        ;; browser permission prompt needs.
+                                        :onChange  #(notifications/set-preference! id %)}
+                       label]])]
+    [settings-card {:title "Notifications"
+                    :glance "This device only"
+                    :help "Muting a type never stops it from landing in your notification center — only whether it also shows a toast, a browser notification, or counts toward the bell's badge."}
+     [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary"} "Notify me about"]
+     (map switch-row types)
+     [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary" :mt 2} "How"]
+     (map switch-row channels)]))
 
 
 (defn instance-features-comp
@@ -467,7 +435,7 @@
 
 (defn page
   []
-  (let [{:keys [feature-flags notifications]} @(subscribe [:settings])
+  (let [{:keys [feature-flags]} @(subscribe [:settings])
         admin? @(subscribe [:auth/admin?])
         open?  @(subscribe [:settings/open?])]
     [:> SettingsShell
@@ -479,7 +447,7 @@
                          [account-comp]
                          [tokens-comp]
                          [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
-                         [notifications-comp notifications (fn [path checked?] (dispatch [:settings/update-in (into [:notifications] path) checked?]))]
+                         [notifications-comp]
                          [reset-settings-comp #(dispatch [:settings/reset])]])
       :adminPanel     (when admin?
                         (r/as-element

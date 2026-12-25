@@ -29,6 +29,26 @@
       (t/is (= uid (common-db/get-page-uid @@fixture/connection title))))))
 
 
+(t/deftest page-new-on-a-day-that-does-not-exist
+  ;; "February 30, 2021" is not a day, so it is an ordinary page: it must not
+  ;; take the uid of the real day it used to be read as, nor touch that day.
+  (let [note       "February 28, 2021"
+        impossible "February 30, 2021"]
+    (fixture/op-resolve-transact! (atomic-graph-ops/make-page-new-op note))
+    (fixture/op-resolve-transact! (atomic-graph-ops/make-block-new-op "kept-block-uid" {:page/title note :relation :first}))
+    (let [before (common-db/get-page-document @@fixture/connection [:node/title note])]
+      (fixture/op-resolve-transact! (atomic-graph-ops/make-page-new-op impossible))
+      (let [after (common-db/get-page-document @@fixture/connection [:node/title note])]
+        (t/testing "the real day keeps its title and uid"
+          (t/is (= note (:node/title after)))
+          (t/is (= "02-28-2021" (:block/uid after))))
+        (t/testing "the real day keeps its children"
+          (t/is (= (:block/children before) (:block/children after))))
+        (t/testing "the impossible day is a page of its own"
+          (t/is (some? (common-db/get-page-document @@fixture/connection [:node/title impossible])))
+          (t/is (not= "02-28-2021" (common-db/get-page-uid @@fixture/connection impossible))))))))
+
+
 (t/deftest page-new-uid-comes-from-the-event
   ;; Each client, the server and every replay of the event log resolve the
   ;; event for themselves, and have to agree on the uid.

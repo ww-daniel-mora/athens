@@ -6,7 +6,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
-    [athens.undo                          :as undo]
+    [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]

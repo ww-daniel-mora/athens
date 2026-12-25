@@ -138,14 +138,6 @@
       (false-cb))))
 
 
-(rf/reg-fx
-  :right-sidebar/scroll-top
-  (fn []
-    (let [right-sidebar (js/document.querySelector ".right-sidebar-content")]
-      (when right-sidebar
-        (set! (.. right-sidebar -scrollTop) 0)))))
-
-
 ;; TODO: temporary, and limits to one client opened.
 (def self-hosted-client (atom nil))
 

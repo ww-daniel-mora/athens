@@ -1,0 +1,182 @@
+---
+name: athens-brick
+description: Turn part of Athens into a brick, a small library with one front door, a hidden implementation and a contract test. Use when converting namespaces or adding a feature or library folder.
+---
+
+# Make a brick
+
+A brick is a folder in `features` (something a user sees or does) or `lib`
+(something code uses). Copy the shape of `src/cljs/athens/features/right_sidebar`
+and `test/athens/features/right_sidebar/core_test.cljs`. Read both first.
+
+| File | Holds |
+|---|---|
+| `core` | The front door: every public function, each with a docstring |
+| `impl/` | What is behind the door, when it does not fit in `core`. Nobody outside requires it. |
+| `view` | Only in a feature: what the page frame puts on screen |
+| `core_test`, in the same folder under `test` | The contract. Requires `core` and nothing else of the brick. |
+
+Write no function whose only job is to call another of the same name. A library
+of about 150 lines or less is `core` alone, with private helpers. Use `impl`
+when it hides something: storage, events, a second concern.
+
+A `lib` brick needs no Athens code except other `lib` bricks.
+
+Do the steps in order. Each ends with something to paste in the report.
+
+## 1. Find the API that is really used
+
+Run `node scripts/brick-uses.mjs OLD.NAMESPACE ...`. Paste the lists. The
+functions used from outside are the only candidates for `core`. Read every
+caller in the list before going on.
+
+Then search for the brick's rules by their values and words (a format, a limit,
+a pattern, a message), not only by the namespace. A second copy goes away.
+
+## 2. Write the promises, before any code
+
+For each function in `core`, one to three short sentences, from the caller's
+point of view. Say what it does, and what comes back when there is nothing to
+find. Do not say how.
+
+- If it takes more than three sentences, or an "and" joins two jobs, split it.
+- If two functions promise the same, keep one.
+- If every caller does the same thing with the result, the brick should do it.
+- Name it for what the caller wants. `-value`, `-2`, `helper`, `util` and
+  `handle` say nothing.
+- Data that crosses the door is described in the docstring of `core`, and is
+  not the shape it is stored in.
+- If a function takes and returns the whole app state, promise that the rest of
+  it is left alone, and test that for each such function.
+- Try each "nil when it is not an X" on input that is almost an X before you
+  write it: an impossible day, extra text at the end, the format of the function
+  beside it. If the old code accepts it, that is a bug to report.
+- An instant says in which time zone.
+- Say exactly what makes two things "the same" or "twice". If the brick ignores
+  or overrides an input, say so.
+- A command promises what it does with an argument it does not know: a kind, id,
+  name or place.
+- What a test shows and no promise says, such as "never opens a closed sidebar",
+  is a promise. Write it down.
+- A default, and any count or filter that shows in more than one place, is one
+  function that all of them use.
+
+Then edit the docstrings with the `athens-docs` skill, as a separate pass.
+
+Paste the list of promises.
+
+## 3. Write the contract test
+
+One `deftest` per subject, one `testing` per promise, worded so that they read
+as sentences together: `removing-an-item` / "closes the sidebar when it was the
+last". Expected values are written out, not computed with the code under test.
+Test the edges the promise names: nothing there, twice, the last one.
+
+These words in a promise each need a certain test:
+
+- "newest", "first", "in order", "replaces": two or more items, so that the
+  place shows.
+- "the view follows the answer": read it inside a reaction (`r/track!`), make the
+  change, `r/flush`, and look at every answer. A plain read always recomputes, so
+  it proves nothing. Do it for each kind of change that alters the answer, such as
+  deleting the thing an answer points to, and for the way back: making it again.
+- "every", "all": include an item that is hidden, broken or already gone.
+- "one step to undo": test it for every command that says so.
+- "leaves X alone", "only", "changes nothing": check X too, not just the thing
+  that changed.
+- "each", "both", or two functions that mirror each other: test every side in
+  full.
+- Anything that adds: say and test what a repeated id and a full list do.
+- Every "nil when" has a nil case. Every key of returned data is checked, also
+  when an argument is not its default.
+- In test data no two fields have the same value and no text is empty, or a
+  mix-up of the two passes.
+- A yes/no question: also something close that gets a no.
+- Every start the docstring allows, an empty map included. Use ids like the
+  app's own, not 1, 2, 3.
+
+Keep every existing test of this code. Move it to the contract if it uses only
+the front door, or beside the inside part it checks, as `impl/NAME_test`, if that is worth
+keeping.
+Never delete one because it fails.
+
+## 4. Move the code
+
+Move with `git mv`, then change. Behaviour stays the same. Change every caller
+to `core`, and delete the old namespaces: no forwarding file is left behind.
+A re-frame event or subscription that only the brick uses is `::name` inside
+`impl`; callers use a function of `core`. Mark every namespace besides `core`
+`^:no-doc`: the published docs show `core` only.
+
+After writing `core`, look in `impl`, `view` and the callers for code that does
+the same as a promise, and use the promise instead. Check that every name in a
+docstring you moved still exists.
+
+If you remove a `try`, list what it caught.
+
+An event name that outside code registers against, or that is saved or sent to
+the server, keeps its name. Say which.
+A new name that is saved or sent to the server, such as an op type, is a plain
+one (`:right-sidebar/open-item`), never `::name`: moving `impl` would change what
+is written. Test the saved names once.
+
+## 5. Prove it
+
+Run these and paste the last lines of each:
+
+1. `npm run -s lint:clj` : 0 errors and 0 warnings
+2. `for l in bricks re-frame-names dom-lookups css-selectors chakra-v2-props
+   input-signals color-tokens; do npm run -s lint:$l; done` : no findings.
+   Then `npm run -s docs && npm run -s lint:docs` : nothing reported
+3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
+   suite, with the command in your task.
+4. If a view or a caller in `views` changed: your runner's `build`. The unit run
+   does not compile views.
+5. **Break it on purpose.** For each promise, so each `testing` and not each
+   `deftest`, make one change in the brick that breaks only that promise, run,
+   and see that `testing` fail. Several breaks may share a
+   run when they fail different tests. Then restore and run again. Paste a
+   table: change, test that failed. Go through the list of all promises, not
+   the number of failures: one that did not fail is not proven.
+   With more than ten breaks, put them all in the source behind one switch and
+   run them in one go, with one async `deftest` per break. Karma hides the
+   console, so report through failure messages. First run with no break switched
+   on: nothing may fail. Remove the switch afterwards.
+6. `clojure -M:cljstyle check` on the files you changed: no file that was clean
+   before is reported.
+7. `git grep` in the whole repository, documents too, for the old namespace, the old
+   event and subscription names, and the DOM ids the brick owns: nothing left.
+   Delete comments at callers that repeat what a docstring now says.
+
+## Stop and report instead of guessing when
+
+- a caller needs something you cannot say in a promise
+- keeping the behaviour would keep a bug. Report the bug, with the answers to
+  `athens-review/references/bug-design-questions.md`, and do not fix it here.
+  In a round that fixes findings, fix it in a commit of its own, test first.
+- a file you must change is listed as busy in your task
+- a check can only pass by weakening it, adding an exception or skipping
+
+## Report
+
+The lists of step 1, the promises, the results and table of step 5, bugs found,
+anything not done or not verified. Say "not done" plainly; it is not a failure.
+List every change in behaviour, however small, there and in the commit message.
+
+## Learned from earlier bricks
+
+Read these. Each one was a real miss.
+
+| Miss | Do this |
+|---|---|
+| A public function was left out of the contract test, and nobody saw it until the check ran | Run `npm run -s lint:bricks` before reporting, not after |
+| All tests passed at the first run, which proves nothing | Do step 5.5 |
+| A number was kept as text because that is how it is saved, and the component got text | Convert in `impl`. The front door gives the type a caller expects. |
+| The view needed `core`, and what the view shows needed `core` too: a cycle | Put the view in `view`, which only the page frame requires |
+| Events were registered through a helper function, and `lint:re-frame-names` could no longer see them | Write `rf/reg-event-fx`, `rf/reg-sub` and `rf/reg-fx` out for each name. A helper may build the handler. |
+| One lint was run, not all of them | Run every check of step 5 and paste its last lines |
+| `core` repeated every function of `impl` under the same name, so each idea was written twice | Small library: `core` alone |
+| Three new lint warnings were reported as "27, not compared" | There are none now, and the lint fails on one. A number that you did not compare is not a result. |
+| "Restored, not run again" after breaking the code on purpose | Run the tests once more after restoring. That run is the result that counts. |
+| Each test was seen to fail once, but five promises inside those tests could be broken unseen: the redo half was never tested like the undo half | One break per promise. See the word list in step 3. |
+| "Newest" was false for a db that was never reset; the test passed because the ids 0 to 24 happen to sort | Start from what the docstring allows, with real-looking ids |

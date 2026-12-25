@@ -24,8 +24,8 @@
   that happens to return an unchanged result is cheap, not a redraw."
   (:require
     [athens.common-db :as common-db]
-    [athens.dates :as dates]
     [athens.db :as db]
+    [athens.lib.dates.core :as dates]
     [datascript.core :as d]
     [reagent.core :as r]))
 
@@ -132,7 +132,7 @@
   "For node page edited on references UI."
   [title]
   (let [date     (dates/title-to-date title)
-        day      (dates/date-to-day date)
+        day      (dates/get-day date 0)
         next-day (dates/get-day date -1)
         start    (-> day :inst inst-ms)
         end      (-> next-day :inst inst-ms)]

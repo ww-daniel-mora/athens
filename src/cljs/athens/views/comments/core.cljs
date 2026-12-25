@@ -8,7 +8,7 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.users :as users]
-    [athens.views.notifications.core  :as notifications]
+    [athens.features.notifications.core :as notifications]
     [re-frame.core :as rf]))
 
 
@@ -20,7 +20,7 @@
 ;; Property and entity-type names. Every read and write of a thread or
 ;; comment property goes through one of these - a bare string literal
 ;; anywhere else is a bug. Same single-source-of-truth reasoning as
-;; athens.views.notifications.core's own PROP-* block, which this
+;; athens.features.notifications.impl.inbox's own PROP-* block, which this
 ;; deliberately mirrors: the names were previously repeated as literals
 ;; across a dozen call sites in this file alone, so a rename could
 ;; silently half-apply.
@@ -421,7 +421,7 @@
 ;;
 ;; One reader (thread->record) and one writer (set-thread-resolved! /
 ;; unsubscribe!) for everything a thread carries beyond its comments -
-;; the same shape athens.views.notifications.core settled on, and for
+;; the same shape athens.features.notifications.impl.inbox settled on, and for
 ;; the same reason: the stringly-typed round-trip gets converted in
 ;; exactly one place instead of being re-derived ad hoc per call site.
 
@@ -510,17 +510,8 @@
 ;; Notifications
 
 (defn get-subscribers-for-notifying
-  [db thread-uid author]
-  (->> (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))
-       (filter #(not= (:block/string %) (str "[[@" author "]]")))
-       (map #(:block/string %))))
-
-
-;; Notification construction itself now lives in
-;; athens.views.notifications.core/build-notification-ops - the single
-;; chokepoint where the feature flag, self-suppression, and
-;; de-duplication are enforced. What belongs here is only the
-;; comments-specific question of *who* should hear about a comment.
+  [db thread-uid]
+  (map :block/string (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))))
 
 
 (defn athens-users
@@ -577,12 +568,9 @@
   pre-transaction snapshot, so neither could see the other's pending
   write: a block author who was also a subscriber got two notifications
   for a single comment. Collecting every recipient into one set and
-  making one call removes that by construction.
-
-  The comment's own author is not filtered out here - never-notify-
-  yourself is enforced once, centrally, in build-notification-ops."
+  making one call removes that by construction."
   [db app-db thread-uid author comment-string block-author thread-exists?]
-  (cond-> (set (concat (get-subscribers-for-notifying db thread-uid author)
+  (cond-> (set (concat (get-subscribers-for-notifying db thread-uid)
                        (get-all-mentions app-db comment-string author)))
     (and (not thread-exists?)
          (not= author block-author))
@@ -649,11 +637,10 @@
                                                        (concat []
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (str "[[@" block-author "]]"))
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (str "[[@" block-author "]]"))))
-          notification-op                            (notifications/build-notification-ops
+          notification-op                            (notifications/notification-ops
                                                        {:db          @db/dsdb
                                                         :app-db      app-db
                                                         :type        :comment
-                                                        :actor       author
                                                         :recipients  (comment-notification-recipients @db/dsdb app-db thread-uid author
                                                                                                       comment-string block-author thread-exists?)
                                                         :trigger-uid comment-uid

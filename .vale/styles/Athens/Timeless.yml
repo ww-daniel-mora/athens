@@ -1,0 +1,24 @@
+extends: existence
+message: "Say what is true. '%s' refers to a time, a change or a plan."
+link: https://developers.google.com/style/timeless-documentation
+level: error
+ignorecase: true
+tokens:
+  - currently
+  - previously
+  - formerly
+  - recently
+  - soon
+  - no longer
+  - used to
+  - not yet
+  - does not yet
+  - as of
+  - for now
+  - in the future
+  - eventually
+  - legacy
+  - originally
+  - phase \d
+  - ticket
+  - TODO

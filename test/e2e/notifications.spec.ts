@@ -5,9 +5,9 @@ import {
 } from './utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
-// Phase 1 (athens.notifications.registry, build-notification-ops,
+// Phase 1 (athens.features.notifications, notification-ops,
 // notification->record/set-flag!) and Phase 2 (toast/title-badge/OS
-// delivery, athens.views.notifications.delivery; preferences,
+// delivery, athens.features.notifications.impl.delivery; preferences,
 // settings.cljs's notifications-comp) of the notification feature - see
 // BETA_COMPLETION_ROADMAP.md. Mentions/comments/assignments are genuinely
 // cross-user: the actor (this suite's own e2e admin account) and the
@@ -222,7 +222,7 @@ test('picking someone in a person property notifies them, and re-picking the sam
   }
 });
 
-test('muting a type suppresses its toast but still lands it in the notification center', async ({ page, browser }) => {
+test('a muted type makes no toast and no number, and is still in the list', async ({ page, browser }) => {
   test.setTimeout(60000);
   const { context: secondContext, page: secondPage, displayName } = await createSecondAccount(page, browser);
 
@@ -239,9 +239,10 @@ test('muting a type suppresses its toast but still lands it in the notification 
     await saveLastBlock(page, `hey [[@${displayName}]] this should be muted`);
     await waitForRemoteIdle(page);
 
-    // Still lands in the center - muting controls loudness, not existence.
-    await expect(bellBadge(secondPage)).toHaveText('1', { timeout: 15000 });
-    // But no toast for it.
+    // It is in the list, with no toast and no number on the bell.
+    await secondPage.getByRole('button', { name: 'Notifications' }).click();
+    await expect(secondPage.getByText('this should be muted').first()).toBeVisible({ timeout: 15000 });
+    await expect(bellBadge(secondPage)).toHaveCount(0);
     await expect(toastText(secondPage, /mentioned you in/)).toHaveCount(0);
   } finally {
     await secondContext.close();

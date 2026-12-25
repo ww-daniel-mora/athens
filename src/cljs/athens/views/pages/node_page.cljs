@@ -12,8 +12,9 @@
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
-    [athens.dates :as dates]
     [athens.db :as db :refer [get-unlinked-references]]
+    [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.patterns :as patterns]
     [athens.reactive :as reactive]
@@ -222,7 +223,7 @@
            title :node/title} node
           ;; Not held over from the first render: the component stays mounted
           ;; from one page to the next.
-          contains-item? (subscribe [:right-sidebar/contains-item? [:node/title title]])]
+          contains-item? (right-sidebar/shows? [:page title])]
       [:> (.-Root Menu) {:size "sm"}
        [:> (.-Trigger Menu) {:asChild true}
         [:> IconButton {"aria-label"  "Page menu"
@@ -254,12 +255,12 @@
              [:> MenuItem {:value "make-type" :onClick #(type-handlers/make-page-a-type! title)}
               [:> TemplateIcon]
               "Make this page a type"])
-           [:> MenuItem {:value "show-local-graph" :onClick #(dispatch [:right-sidebar/open-item [:node/title title] true])}
+           [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
             [:> GraphIcon]
             "Show Local Graph"]
            [:> MenuItem {:value    "open-in-sidebar"
-                         :onClick  #(dispatch [:right-sidebar/open-item [:node/title title]])
-                         :disabled @contains-item?}
+                         :onClick  #(right-sidebar/open-item! [:page title])
+                         :disabled contains-item?}
             [:> ArrowRightOnBoxIcon]
             "Open in Sidebar"]]
           (when (and (not on-daily-notes?)
@@ -280,9 +281,7 @@
           [:> (.-Separator Menu)]
           [:> MenuItem {:value "delete-page"
                         :onClick (fn []
-                                   ;; if page being deleted is in right sidebar, remove from right sidebar
-                                   (when @contains-item?
-                                     (dispatch [:right-sidebar/close-page title]))
+                                   (right-sidebar/remove-page! title)
                                    ;; if page being deleted is open, navigate to back. A
                                    ;; plain, one-off deref, not rf/subscribe - this onClick
                                    ;; handler only fires later, imperatively, outside any
@@ -517,9 +516,9 @@
               [:> IconButton {:aria-label "Open in Main View"
                               :onClick (fn [e] (router/navigate-page title e))}
                [:> ArrowLeftOnBoxIcon]])
-            (when-not @(subscribe [:right-sidebar/contains-item? [:node/title title]])
+            (when-not (right-sidebar/shows? [:page title])
               [:> IconButton {:aria-label "Open in Right sidebar"
-                              :onClick #(dispatch [:right-sidebar/open-item [:node/title title]])}
+                              :onClick #(right-sidebar/open-item! [:page title])}
                [:> ArrowRightOnBoxIcon]])]]
 
           (when @properties-open?

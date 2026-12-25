@@ -46,7 +46,8 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
-    [athens.notifications.registry             :as notif-registry]
+    [athens.features.notifications.core        :as notifications]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer                     :as parse-renderer]
     [athens.reactive                           :as reactive]
     [athens.router                             :as router]
@@ -364,7 +365,7 @@
       "Open block"])
    [:> MenuItem {:value    "open-in-right-sidebar"
                  :onClick  (fn [_]
-                             (rf/dispatch [:right-sidebar/open-item [:block/uid uid]]))}
+                             (right-sidebar/open-item! [:block uid]))}
     [:> ArrowRightOnBoxIcon]
     "Open in right sidebar"]
    (when (= block-type query-handlers/entity-type)
@@ -401,7 +402,7 @@
    ;; There used to be an "Archive" item here, shown when the block being
    ;; right-clicked was itself a raw notification block. It was only ever
    ;; reachable because notification blocks leaked into the outline as
-   ;; ordinary content (see notif-registry/internal-property?); now that
+   ;; ordinary content (see notifications/internal-property?); now that
    ;; the inbox is hidden, no notification block renders as a block at
    ;; all, so the item could never appear. Archiving lives in the
    ;; notification popover, where the notification is actually shown.
@@ -634,7 +635,7 @@
                (count _refs)
                (fn [e]
                  (if (.. e -shiftKey)
-                   (rf/dispatch [:right-sidebar/open-item [:block/uid uid]])
+                   (right-sidebar/open-item! [:block uid])
                    (rf/dispatch [::inline-refs.events/toggle-open! uid])))
                @inline-refs-open?])
 
@@ -656,7 +657,7 @@
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
              (for [prop  (->> (common-db/sort-block-properties properties)
-                              (remove #(-> % :block/key :node/title notif-registry/internal-property?))
+                              (remove #(-> % :block/key :node/title notifications/internal-property?))
                               ;; A typed block's own slots are shown in its
                               ;; metadata rail, not again as child blocks.
                               (remove #(-> % :block/key :node/title typed-slot-keys)))
@@ -688,12 +689,11 @@
 (defn breadcrumb-handle-click
   "If block is in main, navigate to page. If in right sidebar, replace right sidebar item."
   [e uid breadcrumb-uid breadcrumb-node-title]
-  (let [right-sidebar? (.. e -target (closest "#right-sidebar"))]
+  (let [right-sidebar? (right-sidebar/inside? (.-target e))]
     (if right-sidebar?
-      (let [eid (if breadcrumb-node-title
-                  [:node/title breadcrumb-node-title]
-                  [:block/uid breadcrumb-uid])]
-        (rf/dispatch [:right-sidebar/navigate-item uid eid]))
+      (right-sidebar/replace-item! [:block uid] (if breadcrumb-node-title
+                                                  [:page breadcrumb-node-title]
+                                                  [:block breadcrumb-uid]))
       (router/navigate-uid breadcrumb-uid e))))
 
 
@@ -737,7 +737,6 @@
         show-comments?                 (rf/subscribe [:comment/show-comments?])
         show-textarea?                 (rf/subscribe [:comment/show-editor? uid])
         is-editing?                    (rf/subscribe [:editing/is-editing uid])
-        _right-sidebar-contains-items?  (rf/subscribe [:right-sidebar/contains-item? [:block/uid uid]])
         properties-enabled?            (rf/subscribe [:feature-flags/enabled? :properties])]
 
     (fn [block]

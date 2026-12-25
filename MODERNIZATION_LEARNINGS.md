@@ -102,7 +102,7 @@ equivalent — `npm run server:test`; browser-reachable → full shadow-rebuild 
   wasn't: `cljc.java-time/cljc.java-time` (Clojars now reports "RENAMED") →
   `com.widdindustries/cljc.java-time`. **This batch was mis-scoped**: it was
   bundled with three genuinely backend-only libs and treated as "low risk,"
-  but `cljc.java-time` is actually browser-reachable (`athens.dates.cljc` is
+  but `cljc.java-time` is actually browser-reachable (`athens.lib.dates.core` is
   `.cljc`, compiled into the `:app` bundle) and was never run through the
   required full shadow-rebuild+playwright cycle at the time. That gap was
   caught later, see below — a direct instance of the exact guardrail-5
@@ -122,7 +122,7 @@ equivalent — `npm run server:test`; browser-reachable → full shadow-rebuild 
 verification**: bumping `cljc.java-time` to 0.1.22 (above) broke app boot
 entirely — `java.time.js:51` (`OffsetTime.prototype` on `undefined`) and a
 cascade of downstream failures in `tick.core`, `time_literals`, and
-`athens.dates`. Root cause, confirmed by inspecting the compiled shim and
+`athens.lib.dates.core`. Root cause, confirmed by inspecting the compiled shim and
 the installed npm package directly: `cljc.java-time` 0.1.22 expects
 `OffsetDateTime`/`OffsetTime` from `@js-joda/core`, but `package.json` still
 pinned `@js-joda/core` at `1.12.0` — those classes don't exist until much
@@ -1326,7 +1326,7 @@ Karma capture on this host. A direct Playwright capture ran all tests, proving
 the bundle was healthy. `npm run client:test` now keeps Karma's protocol and
 reporters but uses the already-pinned Playwright Chromium to capture it; the
 obsolete launcher dependency is gone. The resulting suite reports 156/156
-success, including the browser `athens.dates-test` cases.
+success, including the browser `athens.lib.dates.core-test` cases.
 
 Runtime verification included the shared JVM date tests (3 tests, 8
 assertions), a genuine cold 4,089-file application build, three clean boots

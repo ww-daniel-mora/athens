@@ -157,7 +157,7 @@ the whole location indicator was blank for any page not navigated to via a
 Threading, "follow-up" grouping (consecutive comments from the same author
 within 30 min), edit/delete own comment, reactions-on-comments, and real
 notification-on-comment integration (auto-creates a subscriber's user
-page/inbox if needed, `notifications/core.cljs:105-129`) — all genuinely
+page/inbox if needed, `features/notifications/impl/inbox.cljs`) — all genuinely
 built, not mocked.
 
 **The two blockers this entry used to lead with are already fixed** — both
@@ -202,7 +202,7 @@ on a fresh compose box, and two smaller dead-code/typo bugs.
 **To graduate**: a product call — the flag can be turned on as-is.
 
 ### Notifications
-`src/cljs/athens/views/notifications/{core,actions,popover}.cljs`
+`src/cljs/athens/features/notifications/`
 
 Triggers: comments on a subscribed thread, `@mentions` (same 5-name
 limitation as Comments, since it's the same detection code), and task
@@ -211,7 +211,7 @@ Delivery isn't a dedicated channel — a notification is just a specially
 tagged block synced through the normal graph-sync pipeline, which means it
 works in multiplayer and does nothing in single-player (no other client to
 sync to; worth an explicit decision either way). Mark-as-read/archive is real
-and functional (`actions.cljs:38-53`).
+and functional (`impl/inbox.cljs`).
 
 **Fixed** — `popover.cljs:68-80,183,197,201` rebuild a notification's
 displayed body/title by looking up the *live* block by stored UID. If that

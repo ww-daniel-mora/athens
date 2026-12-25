@@ -12,20 +12,21 @@
     [athens.common.logging                :as log]
     [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as common.utils]
-    [athens.dates                         :as dates]
     [athens.db                            :as db]
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.features.notifications.core   :as notifications]
+    [athens.features.right-sidebar.core   :as right-sidebar]
+    [athens.lib.dates.core                :as dates]
+    [athens.lib.undo.core                 :as undo]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
-    [athens.undo                          :as undo]
     [athens.util                          :as util]
     [athens.utils.in-flight                :as in-flight]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
-    [athens.views.notifications.core      :as notifications]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
     [day8.re-frame.async-flow-fx]
@@ -397,10 +398,7 @@
                 db'' (if undo?
                        ;; For undos, let the undo/redo handlers manage db state.
                        db'
-                       ;; Otherwise wipe the redo stack and add the new event.
-                       (-> db'
-                           undo/reset-redo
-                           (undo/push-undo (:event/id event) [dsdb event])))]
+                       (undo/record-edit db' (:event/id event) [dsdb event]))]
 
             (event-correlation/untrack! (:event/id event))
             ;; Wrap it up.
@@ -705,17 +703,14 @@
     ;; The real authenticated display name, not subs/username-value's
     ;; legacy per-browser one (see events.auth/current-user-display-
     ;; name's own docstring) - get-all-mentions uses this to exclude a
-    ;; self-mention from the recipient list before it even reaches
-    ;; build-notification-ops' own (redundant, defense-in-depth) actor
-    ;; check; the legacy name would never match a real "[[@Name]]"
+    ;; self-mention from the recipient list; the legacy name would never match a real "[[@Name]]"
     ;; mention, silently turning this exclusion into a no-op.
     (let [username (events.auth/current-user-display-name app-db)
           mentions (comments/get-all-mentions app-db string username)
-          ops      (notifications/build-notification-ops
+          ops      (notifications/notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :mention
-                      :actor       username
                       :recipients  mentions
                       ;; The mention lives in this block, and this block
                       ;; is also where you land - so trigger and parent
@@ -740,13 +735,11 @@
   ;; did I hand to others?" is a query, not a notification. The body is
   ;; the block's own text.
   (fn [{app-db :db} [_ uid assignee]]
-    (let [username (events.auth/current-user-display-name app-db)
-          title    (common-db/get-block-string @db/dsdb uid)
-          ops      (notifications/build-notification-ops
+    (let [title    (common-db/get-block-string @db/dsdb uid)
+          ops      (notifications/notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :assigned
-                      :actor       username
                       :recipients  (when assignee [assignee])
                       :trigger-uid uid
                       :parent-uid  uid
@@ -817,7 +810,7 @@
       {:db (update db :daily-note/pending disj title)
        :fx [[:dispatch-n [(cond
                             shift?
-                            [:right-sidebar/open-item [:node/title title]]
+                            (right-sidebar/open-item [:page title])
 
                             (not (dates/is-daily-note page-uid))
                             [:navigate :page {:id page-uid}])]]]})))

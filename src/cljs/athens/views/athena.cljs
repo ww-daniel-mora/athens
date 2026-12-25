@@ -5,6 +5,7 @@
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
     [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns     :as patterns]
     [athens.router       :as router]
     [athens.subs]
@@ -79,9 +80,9 @@
                                shift?
                                (do (dispatch [:athena/toggle])
                                    (let [title (:node/title item)]
-                                     (dispatch [:right-sidebar/open-item (if title
-                                                                           [:node/title title]
-                                                                           [:block/uid navigate-uid])])))
+                                     (right-sidebar/open-item! (if title
+                                                                 [:page title]
+                                                                 [:block navigate-uid]))))
                                ;; else open in main view
                                :else
                                (let [title (:node/title item)]

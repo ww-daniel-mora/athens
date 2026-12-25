@@ -1,9 +1,7 @@
 athens.db/help-url
 athens.db/ego-url
-athens.views.right-sidebar/sidebar-section-heading-style
 athens.core/init
 athens.main.core/main
-athens.patterns/date
 athens.util/common-ancestor
 athens.events/pages
 athens.self-hosted.presence.utils/MEMBERS
@@ -42,7 +40,7 @@ athens.views.jetsam/jetsam-component
 athens.madlibs.stepper/coarse-pointer-listener
 athens.util/narrow-viewport-listener
 athens.views.comments.rail/wide-listener
-athens.views.notifications.delivery/visibility-listener
-athens.views.notifications.delivery/watcher
+athens.features.notifications.impl.delivery/visibility-listener
+athens.features.notifications.impl.delivery/watcher
 athens.import.roam/merge-modal
 athens.types.user-types.handlers/remove-type-from-block!

@@ -4,6 +4,7 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.selection :as select-events]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
@@ -175,7 +176,7 @@
                                                                                              second)]
                                                                     (router/navigate-uid parent-uid e))))
                                            KeyCodes.BACKSLASH (if shift
-                                                                (dispatch [:right-sidebar/toggle])
+                                                                (right-sidebar/toggle!)
                                                                 (dispatch [:left-sidebar/toggle]))
                                            KeyCodes.COMMA     (router/navigate :settings)
                                            KeyCodes.T         (util/toggle-10x)

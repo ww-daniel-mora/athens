@@ -16,10 +16,10 @@
   The value helpers and condition matching below are pure; only the
   *-reactive readers subscribe."
   (:require
-    [athens.dates     :as dates]
-    [athens.reactive  :as reactive]
-    [clojure.string   :as str]
-    [tick.core        :as t]))
+    [athens.lib.dates.core :as dates]
+    [athens.reactive       :as reactive]
+    [clojure.string        :as str]
+    [tick.core             :as t]))
 
 
 (def kind-key ":property/kind")
@@ -135,13 +135,10 @@
       (js/parseFloat s))))
 
 
-(def ^:private short-date-format (t/formatter "MMM d, yyyy" dates/US-locale))
-
-
 (defn format-date
   [raw]
   (if-let [d (parse-date raw)]
-    (t/format short-date-format d)
+    (dates/short-date-string d)
     raw))
 
 

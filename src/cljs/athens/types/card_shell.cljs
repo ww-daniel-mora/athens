@@ -10,7 +10,7 @@
     ["/components/Icons/Icons"       :refer [ArrowRightOnBoxIcon]]
     ["/components/Query/KanbanBoard" :refer [KanbanCard]]
     ["@chakra-ui/react"              :refer [ButtonGroup HStack IconButton VStack]]
-    [re-frame.core                   :as rf]))
+    [athens.features.right-sidebar.core :as right-sidebar]))
 
 
 (defn card-shell
@@ -21,7 +21,7 @@
   particular card instance)."
   [{:keys [uid open-uid over?]} content]
   (let [id    (str uid)
-        open! #(rf/dispatch [:right-sidebar/open-item [:block/uid (or open-uid uid)]])]
+        open! #(right-sidebar/open-item! [:block (or open-uid uid)])]
     [:> Sortable {:id id :key id}
      [:> KanbanCard {:isOver          over?
                      :onOpenInSidebar open!}
