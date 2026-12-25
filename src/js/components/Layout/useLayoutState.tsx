@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useBreakpointValue } from "@chakra-ui/react";
+import { useVisualViewport } from "../hooks/useVisualViewport";
 
 export const LayoutContext = React.createContext(null);
 
@@ -154,6 +155,7 @@ export const useLayoutState = (props) => {
 export const LayoutProvider = (props) => {
   const { children, ...rest } = props;
   const layoutState = useLayoutState(rest);
+  useVisualViewport();
 
   return <LayoutContext.Provider value={layoutState}>
     {children}

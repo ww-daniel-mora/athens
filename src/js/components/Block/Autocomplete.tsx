@@ -11,6 +11,8 @@ import {
   ButtonProps
 } from '@chakra-ui/react';
 import getCaretCoordinates from 'textarea-caret';
+import { usePointerCoarse } from '../hooks/usePointerCoarse';
+import { keyboardInset, scrollBehavior } from '../hooks/useVisualViewport';
 
 // v3 removed useOutsideClick - closest equivalent is a manually-attached document listener,
 // checking the ref the same way the old hook did internally.
@@ -40,23 +42,48 @@ const getCaretPositionFromKeyDownEvent = (event) => {
   }
 }
 
-const scrollToEl = (el) => {
+const scrollToEl = (el, nearest) => {
   if (el) {
-    el.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-      inline: 'center',
-    });
+    el.scrollIntoView(nearest
+      // Centering would also pan the page under an on-screen keyboard.
+      ? { behavior: scrollBehavior(), block: 'nearest', inline: 'nearest' }
+      : { behavior: 'smooth', block: 'center', inline: 'center' });
   }
+}
+
+// Room the menu wants under the caret before it opens above instead.
+const ROOM_BELOW = 200;
+// floating-ui's own distance from the edges of the viewport.
+const EDGE = 8;
+
+// Where the menu goes when there may be an on-screen keyboard: inside the
+// visual viewport, under the caret's line or, failing room there, over it.
+const placeInVisualViewport = (position, anchorHeight) => {
+  const viewport = window.visualViewport;
+  const top = viewport.offsetTop;
+  const bottom = top + viewport.height;
+  // A caret scrolled out of sight leaves the menu at the nearest edge.
+  const anchorTop = Math.max(top, Math.min(position.top, bottom - anchorHeight));
+  const below = bottom - anchorTop - anchorHeight - EDGE;
+  const above = anchorTop - top - EDGE;
+  const flip = below < ROOM_BELOW && above > below;
+  return {
+    left: position.left,
+    top: anchorTop,
+    placement: flip ? 'top-start' as const : 'bottom-start' as const,
+    maxHeight: Math.max(flip ? above : below, 0),
+    maxWidth: viewport.width - 2 * EDGE,
+  };
 }
 
 export const AutocompleteButton = (props: ButtonProps) => {
   const { children, isActive, ...buttonProps } = props;
   const buttonRef = React.useRef(null);
+  const isCoarse = usePointerCoarse();
 
   React.useEffect(() => {
     if (isActive && buttonRef.current) {
-      scrollToEl(buttonRef.current);
+      scrollToEl(buttonRef.current, isCoarse || keyboardInset() > 0);
     }
   }, [isActive]);
 
@@ -92,7 +119,10 @@ export const AutocompleteButton = (props: ButtonProps) => {
 
 export const Autocomplete = ({ isOpen, onClose, event, children }) => {
   const menuRef = React.useRef(null);
+  const anchorRef = React.useRef(null);
   const [menuPosition, setMenuPosition] = React.useState({ left: null, top: null });
+  const [placed, setPlaced] = React.useState(null);
+  const isCoarse = usePointerCoarse();
 
   useOutsideClick({
     ref: menuRef,
@@ -111,14 +141,56 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
     }
   }, [isOpen]);
 
+  // With a keyboard up, or on a touch device where the browser may have shrunk
+  // the page for one, the room around the caret changes while the menu is open.
+  // Otherwise (a desktop) `placed` stays null and nothing here applies.
+  React.useLayoutEffect(() => {
+    const target = event?.target;
+    if (!isOpen || !target || !window.visualViewport) return;
+
+    let frame = null;
+    const place = () => {
+      frame = null;
+      if (!target.isConnected || !(isCoarse || keyboardInset() > 0)) {
+        setPlaced(null);
+        return;
+      }
+      const next = placeInVisualViewport(
+        getCaretPositionFromKeyDownEvent(event), anchorRef.current?.offsetHeight || 24);
+      setPlaced(prev => prev && Object.keys(next).every(key => prev[key] === next[key]) ? prev : next);
+    };
+    // A frame later, so that --keyboard-inset and the layout are up to date.
+    const schedule = () => { frame ??= requestAnimationFrame(place); };
+
+    place();
+    window.visualViewport.addEventListener('resize', schedule);
+    window.visualViewport.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+    // Capturing: the page scrolls inside its own containers.
+    document.addEventListener('scroll', schedule, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.visualViewport.removeEventListener('resize', schedule);
+      window.visualViewport.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      document.removeEventListener('scroll', schedule, true);
+      setPlaced(null);
+    };
+  }, [isOpen, isCoarse, event?.target]);
+
   if (!isOpen) {
     return false;
   }
 
+  const placement = placed?.placement ?? "bottom-start";
+  const anchor = placed ?? menuPosition;
+
   return (
     <PopoverRoot
+      // The positioner reads `placement` when the menu opens only.
+      key={placement}
       open={isOpen}
-      positioning={{ placement: "bottom-start", offset: { mainAxis: 0, crossAxis: 0 } }}
+      positioning={{ placement, offset: { mainAxis: 0, crossAxis: 0 } }}
       size="sm"
       restoreFocus={false}
       closeOnInteractOutside={false}
@@ -132,8 +204,9 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
           width="px"
           height="1.5em"
           zIndex="100"
-          left={menuPosition.left + 'px'}
-          top={menuPosition.top + "px"}
+          left={anchor.left + 'px'}
+          top={anchor.top + "px"}
+          ref={anchorRef}
         >
         </Box>
       </PopoverTrigger>
@@ -155,11 +228,13 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
             bg="background.vibrancy"
             borderColor="separator.divider"
             backdropFilter="blur(20px)"
-            maxWidth="max-content"
+            maxWidth={placed ? `min(max-content, ${placed.maxWidth}px)` : "max-content"}
             ref={menuRef}
             p={0}
             overflow="auto"
-            maxHeight={`calc(var(--app-height) - 2rem - 2rem - ${menuPosition?.top || 0}px)`}
+            maxHeight={placed
+              ? `${placed.maxHeight}px`
+              : `calc(var(--app-height) - 2rem - 2rem - ${menuPosition?.top || 0}px)`}
           >
             {children}
           </PopoverContent>

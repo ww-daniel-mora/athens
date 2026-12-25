@@ -612,7 +612,10 @@ const config = defineConfig({
   // --app-height undefined and causes the main layout to collapse to its content height.
   globalCss: {
     ':root': {
-      '--app-height': '100vh',
+      // Written by useVisualViewport when an on-screen keyboard covers the
+      // bottom of the page; the app fits above it.
+      '--keyboard-inset': '0px',
+      '--app-height': 'calc(100vh - var(--keyboard-inset))',
       // The one place env() safe-area insets are read (display cutouts, the
       // gesture bar; viewport-fit=cover in index.html). Everything that has to
       // stay clear of an edge uses these, so a test can override them.
@@ -621,7 +624,7 @@ const config = defineConfig({
       '--safe-area-inset-bottom': 'env(safe-area-inset-bottom, 0px)',
       '--safe-area-inset-left': 'env(safe-area-inset-left, 0px)',
       '@supports (height: 100dvh)': {
-        '--app-height': '100dvh',
+        '--app-height': 'calc(100dvh - var(--keyboard-inset))',
       },
     },
     'html, body': {
