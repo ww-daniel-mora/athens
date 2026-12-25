@@ -1,4 +1,4 @@
-(ns athens.features.notifications.view
+(ns ^:no-doc athens.features.notifications.view
   "Notifications on screen: the bell with its popover, and - from the moment
   this is loaded - the toast, title badge and browser notification for new
   arrivals. Only the page frame uses this."

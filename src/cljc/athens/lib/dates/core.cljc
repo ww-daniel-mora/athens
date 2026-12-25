@@ -1,16 +1,15 @@
 (ns athens.lib.dates.core
-  "Days and times, and the daily notes named after them.
+  "Days, times, and the names of daily notes.
 
-  A day is {:uid \"10-22-2021\" :title \"October 22, 2021\" :inst <its midnight>}.
-  :uid is how a day is stored and :title is how it is written. :inst is a
-  Date: a JavaScript Date in the browser, a java.util.Date on the server. It is
-  midnight at the start of that day in this machine's time zone.
+  A day is a map like
+  `{:uid \"10-22-2021\" :title \"October 22, 2021\" :inst midnight}`.
+  The graph stores a day by its `:uid`. People read its `:title`. The `:inst`
+  is the start of that day in the time zone of this machine: a `Date` in the
+  browser and a `java.util.Date` on the server.
 
-  A date is a calendar date with no time, as uid-to-date and title-to-date
-  give it. A timestamp is an instant: milliseconds, or anything tick reads.
-  Timestamps are shown in this machine's time zone too.
-
-  This namespace is all that other code may use."
+  A date is a calendar date without a time, as `uid-to-date` and
+  `title-to-date` return it. A timestamp is an instant: milliseconds, or any
+  value that tick reads as an instant."
   (:require
     #?(:cljs ["@js-joda/locale" :refer [Locale]])
     #?(:cljs ["@js-joda/locale_en-us"])
@@ -42,9 +41,13 @@
 
 
 (defn get-day
-  "Today, or the day `offset` days before today, as {:uid :title :inst}.
-  Given a date, the day `offset` days before that date. A negative offset is a
-  day after. Nil when the date is nil."
+  "Returns a day.
+
+  - No arguments: today.
+  - `offset`: the day that many days before today.
+  - `date` and `offset`: the day that many days before the date.
+
+  A negative offset gives a later day. Returns nil when the date is nil."
   ([]
    (day-of (t/date) 0))
   ([offset]
@@ -54,8 +57,8 @@
 
 
 (defn timestamp-string
-  "How a timestamp reads to a person, like \"October 22, 2021 3:05pm\".
-  Nil when there is no timestamp."
+  "Returns a timestamp as text for a person, like `October 22, 2021 3:05pm`, in
+  the time zone of this machine. Returns nil when the timestamp is nil."
   [ts]
   (when ts
     (as-> (t/instant ts) x
@@ -66,7 +69,8 @@
 
 
 (defn short-date-string
-  "A date in short form, like \"Oct 22, 2021\". Nil when there is no date."
+  "Returns a date as short text, like \"Oct 22, 2021\". Returns nil when the date
+  is nil."
   [date]
   (when date
     (t/format short-format date)))
@@ -90,8 +94,8 @@
 
 
 (defn uid-to-date
-  "The date a daily note's uid stands for, like \"10-22-2021\" for October 22,
-  2021. Nil when the uid is not a daily note's."
+  "Returns the date of a daily note, given its uid: \"10-22-2021\" is October 22,
+  2021. Returns nil when the uid does not belong to a daily note."
   [uid]
   (written-back uid
                 (fn [uid]
@@ -101,13 +105,13 @@
 
 
 (defn title-to-date
-  "The date a daily note's title stands for, like \"October 22, 2021\". Nil
-  when the title is not a daily note's."
+  "Returns the date of a daily note, given its title, like \"October 22, 2021\".
+  Returns nil when the title does not belong to a daily note."
   [title]
   (written-back title #(local-date/parse % title-format) title-format))
 
 
 (defn is-daily-note
-  "Whether a uid is a daily note's: whether uid-to-date finds a date for it."
+  "Checks whether a uid belongs to a daily note."
   [uid]
   (boolean (uid-to-date uid)))

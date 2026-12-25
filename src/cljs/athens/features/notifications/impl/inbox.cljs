@@ -1,4 +1,4 @@
-(ns athens.features.notifications.impl.inbox
+(ns ^:no-doc athens.features.notifications.impl.inbox
   "The notifications saved in each person's inbox: the only code that creates,
   reads or changes them.
 

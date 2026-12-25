@@ -1,18 +1,12 @@
 (ns athens.lib.undo.core
-  "Undo and redo, as two bounded lists of edits kept in a db map.
+  "Undo and redo: two lists of edits inside a db map.
 
-  An edit is an id and a value. The value is opaque: it is remembered and
-  handed back unchanged, so the caller decides what undoing it means. Each
-  list keeps its newest 20 entries and drops the oldest. Nothing here builds
-  or applies an edit; that is the caller's job.
+  An edit has an id and a value. The lists return the value unchanged, and the
+  caller decides how to undo it. Each list holds 20 edits. When a list is full,
+  a new edit replaces the oldest one.
 
-  Newest means added last. Adding an id that is already in a list replaces its
-  value and keeps its place, so it is not newest then, and the list does not
-  grow. A db that was never reset works like one that was.
-
-  A function changes only the list its docstring names, and nothing else in the db.
-
-  This namespace is all that other code may use; the helpers below are private."
+  Each function changes only the list that it names. It works on a db without
+  lists as if both lists are empty."
   (:require
     [flatland.ordered.map :refer [ordered-map]]))
 
@@ -57,16 +51,15 @@
 
 
 (defn reset
-  "Empties both lists, so there is nothing to undo or redo. Returns the db."
+  "Empties both lists. Returns the db."
   [db]
   (assoc db UNDO (ordered-map) REDO (ordered-map)))
 
 
 (defn record-edit
-  "Remembers an edit as the newest thing to undo, and forgets everything that
-  was undone, since an edit made after an undo cannot be redone. An id already
-  in the undo list keeps its place and takes the new value. Each list keeps at
-  most 20 entries. Returns the db."
+  "Adds an edit to the undo list and empties the redo list. Use it for an edit
+  that a person makes. When the undo list has an edit with this id,
+  that edit gets the new value and keeps its place. Returns the db."
   [db id value]
   (-> db
       (assoc REDO (ordered-map))
@@ -74,51 +67,48 @@
 
 
 (defn push-undo
-  "Remembers an edit as the newest thing to undo, and leaves the redo list as it
-  is. An id already in the undo list keeps its place and takes the new value.
-  Each list keeps at most 20 entries. Returns the db."
+  "Adds an edit to the undo list. When the undo list has an edit with this id,
+  that edit gets the new value and keeps its place. Returns the db."
   [db id value]
   (add db UNDO id value))
 
 
 (defn pop-undo
-  "Takes the newest edit off the undo list. Returns [value db], the value as it
-  was remembered, or nil when there is nothing to undo."
+  "Removes the newest edit from the undo list. Returns `[value db]`, or nil when
+  the list is empty."
   [db]
   (take-newest db UNDO))
 
 
 (defn push-redo
-  "Remembers an edit as the newest thing to redo. An id already in the redo list
-  keeps its place and takes the new value. Each list keeps at most 20 entries.
-  Returns the db."
+  "Adds an edit to the redo list. When the redo list has an edit with this id,
+  that edit gets the new value and keeps its place. Returns the db."
   [db id value]
   (add db REDO id value))
 
 
 (defn pop-redo
-  "Takes the newest edit off the redo list. Returns [value db], the value as it
-  was remembered, or nil when there is nothing to redo."
+  "Removes the newest edit from the redo list. Returns `[value db]`, or nil when
+  the list is empty."
   [db]
   (take-newest db REDO))
 
 
 (defn count-undo
-  "How many edits can be undone."
+  "Returns the number of edits in the undo list."
   [db]
   (count (get db UNDO)))
 
 
 (defn count-redo
-  "How many edits can be redone."
+  "Returns the number of edits in the redo list."
   [db]
   (count (get db REDO)))
 
 
 (defn forget-edit
-  "Removes an edit by its id from both lists, for an edit the server refused. An
-  id in only one list leaves the other list alone, and an id in neither changes
-  nothing. Returns the db."
+  "Removes the edit with this id from both lists. Changes nothing when neither
+  list has it. Returns the db."
   [db id]
   (-> db
       (forget-from UNDO id)
@@ -126,8 +116,8 @@
 
 
 (defn recent-undos
-  "The newest n values that can be undone, oldest first, each as it was
-  remembered. Empty when there is nothing to undo. For diagnostics."
+  "Returns the values of the newest n edits in the undo list, oldest first.
+  Returns an empty vector when the list is empty."
   [db n]
   (->> (get db UNDO)
        vals

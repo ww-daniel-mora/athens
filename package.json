@@ -34,6 +34,8 @@
     "dev": "yarn components && concurrently \"yarn components:watch\" \"yarn client:watch\"",
     "client:watch": "shadow-cljs watch app",
     "client:dev-build": "yarn components && shadow-cljs compile app",
+    "docs": "clojure -X:docs",
+    "lint:docs": "vale sync && vale target/docs",
     "client:test": "yarn components && shadow-cljs compile karma-test && node scripts/karma-playwright-runner.mjs",
     "client:web:server": "serve -l 3000 vercel-static/athens/",
     "client:web:static": "yarn components && shadow-cljs release app && cp -R resources/public/. vercel-static/athens/",

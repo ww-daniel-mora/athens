@@ -1,16 +1,16 @@
 (ns athens.features.right-sidebar.core
-  "The right sidebar: a list of pages, blocks and graphs kept beside the page.
+  "The right sidebar: a list of pages, blocks, and graphs beside the page.
 
-  It is saved with the user, so it is the same on each of their devices, and
-  each user has their own.
-  This namespace is all that other code may use; `impl` can change at any time.
+  Each user has their own sidebar. Athens saves it in the graph, so it is the
+  same on every device.
 
-  What a sidebar shows is written as [:page title], [:graph title] or
-  [:block uid]. An item is one entry in the list, and has an :id of its own.
-  A command that is given another kind, or an id that is no item's, changes
-  nothing. Only open-item! and toggle! open a closed sidebar. Each command is
-  one edit of the graph, so one step to undo, and is saved in the event log
-  under :right-sidebar/ and its name without the !."
+  A target is what an item shows: `[:page title]`, `[:graph title]` or
+  `[:block uid]`. An item is one entry in the list. Its `:id` identifies it,
+  because two items can show the same target.
+
+  Each command is one step to undo. A command changes nothing when it gets an
+  unknown id or another kind of target. The event log names a command
+  `:right-sidebar/` plus the function name without the `!`."
   (:require
     [athens.features.right-sidebar.impl.events :as events]
     [athens.features.right-sidebar.impl.subs :as subs]
@@ -20,35 +20,42 @@
 ;; Questions. Inside a view, the view follows the answer.
 
 (defn open?
-  "Whether the sidebar is switched on."
+  "Checks whether the sidebar is open.
+  A view that calls this updates when the answer changes."
   []
   @(rf/subscribe [::subs/open?]))
 
 
 (defn items
-  "The items from top to bottom, as {:id :shows :expanded?}. One whose page or
-  block does not exist is not listed, but is kept: it is listed again when that
-  is back, unless a command has taken it out meanwhile. A saved item of a kind
-  not known here is not listed either."
+  "Returns the items from top to bottom, as `{:id :shows :expanded?}` maps.
+  `:shows` is the target.
+
+  Leaves out an item while its page or block does not exist. The item returns
+  when the page or block does.
+
+  A view that calls this updates when the answer changes."
   []
   @(rf/subscribe [::subs/items]))
 
 
 (defn shows?
-  "Whether an item shows this."
+  "Checks whether an item shows this target.
+  A view that calls this updates when the answer changes."
   [shown]
   (boolean (some #(= shown (:shows %)) (items))))
 
 
 (defn width
-  "The width on a wide screen, as a percentage of the window. 32 until it is
-  set, and when the saved value is not a number."
+  "Returns the width on a wide screen, as a percentage of the window. The default
+  is 32.
+  A view that calls this updates when the answer changes."
   []
   @(rf/subscribe [::subs/width]))
 
 
 (defn inside?
-  "Whether this DOM element is the sidebar or is in it. False for nil."
+  "Checks whether a DOM element is the sidebar or is inside it. Returns false for
+  nil."
   [element]
   (boolean (some-> element (.closest "#right-sidebar"))))
 
@@ -56,63 +63,59 @@
 ;; Commands
 
 (defn open-item
-  "The event that does what open-item! does, for event handlers to return.
-  Other code calls open-item!."
+  "Returns the event that `open-item!` dispatches, for an event handler to use as
+  an effect."
   [shown]
   [::events/open-item shown])
 
 
 (defn open-item!
-  "Puts a new expanded item that shows this on top, opens the sidebar and
-  scrolls it to the top. Opening the same thing again adds a second item. A
-  page or block that does not exist yet gets an item that is listed once it
-  does."
+  "Adds an expanded item for this target at the top, opens the sidebar, and
+  scrolls to the top. Adds a second item when the sidebar already shows the target."
   [shown]
   (rf/dispatch (open-item shown)))
 
 
 (defn remove-item!
-  "Takes an item out. Taking out the last listed one closes the sidebar."
+  "Removes an item. Closes the sidebar when no items are left."
   [id]
   (rf/dispatch [::events/remove-item id]))
 
 
 (defn remove-page!
-  "Takes out every item that shows this page or its graph, listed or not. Taking
-  out the last listed one closes the sidebar."
+  "Removes every item that shows this page or its graph. Closes the sidebar when
+  no items are left."
   [title]
   (rf/dispatch [::events/remove-page title]))
 
 
 (defn replace-item!
-  "Makes every item that shows `from`, listed or not, show `to`. Each keeps its
-  id, its place and whether it is expanded."
+  "Makes every item that shows the target `from` show the target `to`. Each item
+  keeps its id, its place, and its expanded state."
   [from to]
   (rf/dispatch [::events/replace-item from to]))
 
 
 (defn move-item!
-  "Puts an item :before or :after another one. Anything else as `where` changes
-  nothing."
+  "Moves an item next to another item. `where` is `:before` or `:after`."
   [id where other-id]
   (rf/dispatch [::events/move-item id where other-id]))
 
 
 (defn toggle-item!
-  "Expands or collapses an item."
+  "Expands a collapsed item, or collapses an expanded one."
   [id]
   (rf/dispatch [::events/toggle-item id]))
 
 
 (defn toggle!
-  "Opens a closed sidebar, closes an open one. The items stay."
+  "Opens a closed sidebar, or closes an open one. Keeps the items."
   []
   (rf/dispatch [::events/toggle]))
 
 
 (defn clear!
-  "Closes the sidebar and takes out every item, listed or not. The width
-  stays."
+  "Closes the sidebar and removes every item. Keeps the width."
   []
   (rf/dispatch [::events/clear]))
 

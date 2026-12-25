@@ -1,4 +1,4 @@
-(ns athens.features.right-sidebar.view
+(ns ^:no-doc athens.features.right-sidebar.view
   "The right sidebar on screen. Only the page frame uses this. It is apart from
   `core` because it shows pages and blocks, and those use `core`."
   (:require

@@ -1,4 +1,4 @@
-(ns athens.features.right-sidebar.impl.model
+(ns ^:no-doc athens.features.right-sidebar.impl.model
   "How the sidebar is kept in the graph: as properties of the user's page.
   Reads the state out of them, and gives the operations that change it."
   (:require

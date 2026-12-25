@@ -1,4 +1,4 @@
-(ns athens.features.notifications.impl.delivery
+(ns ^:no-doc athens.features.notifications.impl.delivery
   "Real-time delivery of new notifications: a toast, a document-title badge
   while the tab is hidden, and an opt-in browser notification. It changes
   nothing about what a notification is; it reacts to the same reactive list the

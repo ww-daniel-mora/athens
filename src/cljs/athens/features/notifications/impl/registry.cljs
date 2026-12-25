@@ -1,4 +1,4 @@
-(ns athens.features.notifications.impl.registry
+(ns ^:no-doc athens.features.notifications.impl.registry
   "What notification types exist and everything that is true about each one:
   the string it is saved as, how it reads in a sentence, and which preference
   governs it. An unrecognized saved value resolves to nil here, once.

@@ -1,4 +1,4 @@
-(ns athens.features.right-sidebar.impl.events
+(ns ^:no-doc athens.features.right-sidebar.impl.events
   (:require
     [athens.features.right-sidebar.impl.model :as model]
     [athens.self-hosted.presence.subs         :as presence.subs]

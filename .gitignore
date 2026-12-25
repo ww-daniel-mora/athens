@@ -75,3 +75,6 @@ scripts/.explore-screenshots/
 
 # Ladle's static build output (yarn ladle:build) - regenerated, never committed
 /build/
+
+# Styles that `vale sync` downloads
+/.vale/styles/Google/

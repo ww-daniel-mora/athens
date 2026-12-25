@@ -54,11 +54,14 @@ find. Do not say how.
 - An instant says in which time zone.
 - Say exactly what makes two things "the same" or "twice". If the brick ignores
   or overrides an input, say so.
-- A command promises what it does with a kind, id or name it does not know.
+- A command promises what it does with an argument it does not know: a kind, id,
+  name or place.
 - What a test shows and no promise says, such as "never opens a closed sidebar",
   is a promise. Write it down.
 - A default, and any count or filter that shows in more than one place, is one
   function that all of them use.
+
+Then edit the docstrings with the `athens-docs` skill, as a separate pass.
 
 Paste the list of promises.
 
@@ -76,7 +79,7 @@ These words in a promise each need a certain test:
 - "the view follows the answer": read it inside a reaction (`r/track!`), make the
   change, `r/flush`, and look at every answer. A plain read always recomputes, so
   it proves nothing. Do it for each kind of change that alters the answer, such as
-  deleting the thing an answer points to.
+  deleting the thing an answer points to, and for the way back: making it again.
 - "every", "all": include an item that is hidden, broken or already gone.
 - "one step to undo": test it for every command that says so.
 - "leaves X alone", "only", "changes nothing": check X too, not just the thing
@@ -102,7 +105,8 @@ Never delete one because it fails.
 Move with `git mv`, then change. Behaviour stays the same. Change every caller
 to `core`, and delete the old namespaces: no forwarding file is left behind.
 A re-frame event or subscription that only the brick uses is `::name` inside
-`impl`; callers use a function of `core`.
+`impl`; callers use a function of `core`. Mark every namespace besides `core`
+`^:no-doc`: the published docs show `core` only.
 
 After writing `core`, look in `impl`, `view` and the callers for code that does
 the same as a promise, and use the promise instead. Check that every name in a
@@ -114,7 +118,7 @@ An event name that outside code registers against, or that is saved or sent to
 the server, keeps its name. Say which.
 A new name that is saved or sent to the server, such as an op type, is a plain
 one (`:right-sidebar/open-item`), never `::name`: moving `impl` would change what
-is written.
+is written. Test the saved names once.
 
 ## 5. Prove it
 
@@ -122,7 +126,8 @@ Run these and paste the last lines of each:
 
 1. `npm run -s lint:clj` : 0 errors and 0 warnings
 2. `for l in bricks re-frame-names dom-lookups css-selectors chakra-v2-props
-   input-signals color-tokens; do npm run -s lint:$l; done` : no findings
+   input-signals color-tokens; do npm run -s lint:$l; done` : no findings.
+   Then `npm run -s docs && npm run -s lint:docs` : nothing reported
 3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
    suite, with the command in your task.
 4. If a view or a caller in `views` changed: your runner's `build`. The unit run
@@ -133,6 +138,10 @@ Run these and paste the last lines of each:
    run when they fail different tests. Then restore and run again. Paste a
    table: change, test that failed. Go through the list of all promises, not
    the number of failures: one that did not fail is not proven.
+   With more than ten breaks, put them all in the source behind one switch and
+   run them in one go, with one async `deftest` per break. Karma hides the
+   console, so report through failure messages. First run with no break switched
+   on: nothing may fail. Remove the switch afterwards.
 6. `clojure -M:cljstyle check` on the files you changed: no file that was clean
    before is reported.
 7. `git grep` in the whole repository, documents too, for the old namespace, the old
@@ -144,6 +153,7 @@ Run these and paste the last lines of each:
 - a caller needs something you cannot say in a promise
 - keeping the behaviour would keep a bug. Report the bug, with the answers to
   `athens-review/references/bug-design-questions.md`, and do not fix it here.
+  In a round that fixes findings, fix it in a commit of its own, test first.
 - a file you must change is listed as busy in your task
 - a check can only pass by weakening it, adding an exception or skipping
 

@@ -5,12 +5,13 @@
 //   - has a public function in `core` that its contract test never calls
 //   - has a contract test that uses anything of the brick but `core`
 //   - needs another brick that needs it back
+//   - has a namespace besides `core` that is not ^:no-doc: the docs show `core` only
 //   - is in `lib` and needs Athens code that is not: a library stands alone
 // Facts come from clj-kondo's analysis, not from reading the text.
 import { analyse, brickOf, short } from './lib/clj-analysis.mjs';
 
 const PAGE_FRAME = 'athens.views';
-const { varDefinitions, varUsages, namespaceUsages } = analyse(['src', 'test']);
+const { namespaces, varDefinitions, varUsages, namespaceUsages } = analyse(['src', 'test']);
 const found = [];
 const bricks = new Set();
 const needs = new Map();
@@ -28,6 +29,12 @@ for (const { from, to, filename, row } of namespaceUsages) {
   }
   if (part !== 'core' && !(part === 'view' && from === PAGE_FRAME)) found.push(`${filename}:${row} ${from} reaches into ${to}`);
   if (user) needs.set(user, new Set([...(needs.get(user) ?? []), used]));
+}
+
+for (const { name, filename, row, ...meta } of namespaces) {
+  const brick = brickOf(name);
+  if (!brick || /-test$/.test(name) || short(name, brick) === 'core') continue;
+  if (!meta['no-doc']) found.push(`${filename}:${row} ${name} is not marked ^:no-doc`);
 }
 
 const reaches = (from, to, seen = new Set()) => [...(needs.get(from) ?? [])].some(next =>

@@ -40,7 +40,7 @@ and `db` repeats parts of it.
 
 | Brick | Made | Reviewed | Final review | Findings |
 |---|---|---|---|---|
-| `features/right_sidebar` | yes | no | no | |
+| `features/right_sidebar` | yes | yes | yes | 1 block, 8 should fix; all fixed. Found an old bug: a deleted page stayed in the list |
 | `lib/dates` | yes | yes | yes | 3 block, 9 should fix; all fixed. Found an old bug: a page named "February 30" renamed the page of February 28 |
 | `lib/undo` | yes | yes | yes | 7 block, 3 should fix, then 1 in the final review; all fixed |
 | `features/notifications` | yes | yes | yes | 3 block, 6 should fix; all fixed. Found an old bug: unread was counted in three ways |

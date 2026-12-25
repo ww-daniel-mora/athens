@@ -9,7 +9,7 @@
    ["/components/Icons/Icons" :refer [ChevronDownIcon]]
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
    ["@chakra-ui/react" :refer [Box VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
-   ["react-force-graph-2d" :default ForceGraph2D]
+   ["react-force-graph-2d$default" :as ForceGraph2D]
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
    [athens.router :as router]

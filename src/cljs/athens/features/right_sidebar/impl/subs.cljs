@@ -1,4 +1,4 @@
-(ns athens.features.right-sidebar.impl.subs
+(ns ^:no-doc athens.features.right-sidebar.impl.subs
   (:require
     [athens.features.right-sidebar.impl.model :as model]
     [athens.reactive                          :as reactive]

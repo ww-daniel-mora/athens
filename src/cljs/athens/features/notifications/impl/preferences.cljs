@@ -1,4 +1,4 @@
-(ns athens.features.notifications.impl.preferences
+(ns ^:no-doc athens.features.notifications.impl.preferences
   "How loudly a person is told about a notification. Preferences never decide
   whether it exists. They are kept in this browser only, under
   [:athens/persist :settings :notifications].

@@ -18,6 +18,12 @@ Run `scripts/review-helm.sh`, then follow `references/helm.md`.
 Answer the questions in `references/bug-design-questions.md` for each
 confirmed bug, and report the design cause beside the bug.
 
+## Text
+
+Run `npm run -s docs && npm run -s lint:docs`. Then read every changed docstring,
+comment, and document against the `athens-docs` skill. History and plans in them
+are findings.
+
 ## Application code
 
 1. Run `npm run -s lint`. It includes `scripts/check-bricks.mjs`, which fails when a

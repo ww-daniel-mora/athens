@@ -1,25 +1,25 @@
 (ns athens.features.notifications.core
-  "Notifications: telling a person that someone mentioned them, commented or
-  assigned something to them, and how loudly. They are kept in the graph, on
-  the person's own [[@Name]] page; how loudly is kept in the browser.
-  This namespace is all that other code may use; `impl` can change at any time.
+  "Notifications: Athens tells a person when someone mentions them, comments, or
+  assigns something to them.
 
-  A notification record is
-    {:uid           its id
-     :type          :mention, :comment or :assigned; nil if not known here
-     :unknown-type? whether :type is nil
-     :read?         boolean
-     :archived?     boolean
-     :created-ts    milliseconds
-     :author        who did it, a plain display name
-     :body          the text as it was at that moment
-     :trigger-uid   the block it is about
-     :parent-uid    the block to go to
-     :parent-title  that block's text
-     :deleted?      whether the block it is about is gone}
+  The graph stores notifications under the person's own page. The browser stores
+  how loudly to announce them.
 
-  A switch is {:id :label :on?}. A channel switch also has :blocked?, true when
-  the browser forbids it."
+  A notification is a map:
+
+  - `:uid`: its id.
+  - `:type`: `:mention`, `:comment` or `:assigned`. Nil for an unknown type.
+  - `:unknown-type?`: whether the type is unknown.
+  - `:read?` and `:archived?`: what the person did with it.
+  - `:created-ts`: its time, in milliseconds.
+  - `:author`: the display name of the person who caused it.
+  - `:body`: the text at the time of the notification.
+  - `:trigger-uid`: the block that it is about.
+  - `:parent-uid` and `:parent-title`: the block to open, and its text.
+  - `:deleted?`: whether the block that it is about is gone.
+
+  A switch is a map with `:id`, `:label` and `:on?`. The switch of a channel also
+  has `:blocked?`, which is true when the browser forbids that channel."
   (:require
     [athens.db :as db]
     [athens.events.auth :as events.auth]
@@ -30,51 +30,59 @@
 
 
 (defn notification-ops
-  "The graph ops that tell each of `recipients` (\"[[@Name]]\") what the
-  signed-in person did, for the caller to apply; empty when there is nobody to
-  tell. Nobody is told about their own action, or a second time with the same
-  :type and :trigger-uid until they archive the first. Nothing is made while
-  the instance has notifications off or nobody is signed in.
+  "Returns the graph operations that notify people. The caller applies them.
 
-  Takes {:db :app-db :type :recipients :trigger-uid :parent-uid :body}, :type
-  being :mention, :comment or :assigned."
+  Takes a map:
+
+  - `:db` and `:app-db`: the graph and the state of the app.
+  - `:type`: `:mention`, `:comment` or `:assigned`.
+  - `:recipients`: whom to notify, each as `\"[[@Name]]\"`.
+  - `:trigger-uid`: the block that the notification is about.
+  - `:parent-uid`: the block to open.
+  - `:body`: the text to show.
+
+  Leaves out the person who acts. Also leaves out a recipient who has an
+  unarchived notification of the same type about the same block.
+
+  Returns an empty list when there is no recipient left, when the instance has
+  notifications off, or when nobody is signed in."
   [happening]
   (inbox/notification-ops happening))
 
 
 (defn my-notifications
-  "The signed-in person's notification records, newest first, archived ones
-  too; empty when there are none or nobody is signed in. Inside a view, the
-  view follows the answer."
+  "Returns the notifications of the signed-in person, newest first. Includes
+  archived ones. Returns an empty list when nobody is signed in.
+  A view that calls this updates when the answer changes."
   []
   (inbox/mine @db/dsdb (events.auth/current-user-display-name @rf-db/app-db)))
 
 
 (defn preferences
-  "The switches for how loudly this person is told, as {:types :channels}, each
-  a list in display order. Inside a view, the view follows the answer."
+  "Returns the switches of the signed-in person as `{:types :channels}`. Each is a
+  list of switches in display order.
+  A view that calls this updates when the answer changes."
   []
   (preferences/switches))
 
 
 (defn set-preference!
-  "Turns the switch with this id on or off, in this browser. Turning :os on
-  also asks the browser for permission, so call it straight from the click."
+  "Turns a switch on or off in this browser. Turning on `:os` makes the browser ask
+  for permission, so call this directly from the click handler."
   [id on?]
   (preferences/switch! id on?))
 
 
 (defn internal-property?
-  "Whether this is the name of the property a person's notifications are kept
-  under, \"athens/inbox\", which is never shown as page content. No other name
-  is, not even a property of a single notification."
+  "Checks whether a property holds the notifications of a person. A page does not
+  show that property."
   [property-name]
   (= inbox/INBOX-PROP property-name))
 
 
 (defn unread-count
-  "How many of the signed-in person's notifications are unread, leaving out
-  archived ones, types not known here and types they muted. Inside a view, the
-  view follows the answer."
+  "Returns the number of unread notifications of the signed-in person. Leaves out
+  archived ones, unknown types, and muted types.
+  A view that calls this updates when the answer changes."
   []
   (inbox/unread-count (my-notifications) (subs/settings-value @rf-db/app-db)))

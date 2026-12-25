@@ -36,7 +36,7 @@
   mounted, which :editing/focus now handles by retrying on the next
   animation frame instead of guessing a delay."
   (:require
-    ["react-textarea-autosize" :default TextareaAutosize]
+    ["react-textarea-autosize$default" :as TextareaAutosize]
     [clojure.set :as set]
     [clojure.string :as str]))
 
