@@ -354,6 +354,23 @@ Build the checks first so every later ticket is developed against them.
 - **Exit criteria:** the design source and exports are committed, and the
   owner has approved them. **This ticket ends by stopping for that
   approval.** M2-1 and M3-1 do not start without it.
+- **Done and approved by the owner on 2026-12-25** (`c2a5a04b`, made in
+  Pencil; source and exports in `designs/mobile-bars/`, measurements and
+  tokens in its `README.md`). Approved with one change: indent and
+  outdent get proper glyphs (text lines with a small arrow) in place of
+  the plain left and right arrows. M2-1 draws them as new icons with a
+  Ladle story, to be shown to the owner at grading.
+- **Open questions from the design, settled by the grader from decisions
+  already made** (the owner can overrule any of them):
+  - Top toolbar below `md` keeps only the page title on scroll and the
+    page actions menu (D5).
+  - With notifications turned off on the instance the bar shows three
+    items, not a disabled fourth.
+  - Notifications open full screen below `md` (M3-2).
+  - The left drawer and its backdrop cover the navigation bar.
+  - A narrow window with a mouse keeps the navigation bar while typing:
+    the navigation bar follows width, the editing bar follows pointer
+    type (P2).
 
 #### M2-1. Editing bar (L) — D1, after M2-0
 
