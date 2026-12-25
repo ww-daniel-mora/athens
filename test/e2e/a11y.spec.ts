@@ -84,9 +84,9 @@ for (const dark of [false, true]) {
             for (const title of titles) {
                 await createPage(page, title);
                 await openCurrentPageInSidebar(page, title);
-                // Tap beside the phone's drawer to get back to the page.
+                // The phone's drawer covers the page.
                 if (phone && title !== titles[1]) {
-                    await page.touchscreen.tap(10, page.viewportSize()!.height / 2);
+                    await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
                     await expect(sidebar).toHaveCount(0);
                 }
             }

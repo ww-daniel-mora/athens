@@ -63,61 +63,32 @@
       :else "block")))
 
 
-(defn get-items-value
-  "Same computation as get-items below, but takes app-db explicitly
-  instead of subscribing to :presence/user-page - for the imperative
-  reg-event-fx callers in right_sidebar/events.cljs (:right-sidebar/close-item,
-  :right-sidebar/navigate-item), which have no reaction for rf/subscribe
-  to attach to. See athens.views.blocks.textarea-keydown/textarea-key-down's
-  own docstring for the full reasoning (first fixed there). get-items
-  itself is untouched and still subscribes, for its legitimate render-context
-  callers."
-  [app-db]
-  (let [user-page    (presence.subs/user-page-value app-db)
-        props        (-> (reactive/get-reactive-node-document [:node/title user-page])
-                         :block/properties)
-        filter-fn    (fn [x]
-                       (common-db/block-exists? @db/dsdb (get-eid x)))
-        map-props-fn (fn [{:block/keys [uid string properties]}]
-                       (let [type  (or (-> (get properties (ns-str "/items/type"))
-                                           :block/string)
-                                       "block")
-                             open? (-> (get properties (ns-str "/items/open?"))
-                                       boolean)]
-                         {:source-uid uid
-                          :name       string
-                          :type       type
-                          :open?      open?}))]
+(defn- items-of
+  "The items saved on `user-page`, in order, without those whose page or block
+  is gone."
+  [user-page]
+  (let [props (:block/properties (reactive/get-reactive-node-document [:node/title user-page]))]
     (->> (get props (ns-str "/items"))
          :block/children
          (sort-by :block/order)
-         (mapv map-props-fn)
-         (filter filter-fn))))
+         (map (fn [{:block/keys [uid string properties]}]
+                {:source-uid uid
+                 :name       string
+                 :type       (get-in properties [(ns-str "/items/type") :block/string] "block")
+                 :open?      (contains? properties (ns-str "/items/open?"))}))
+         (filter #(common-db/block-exists? @db/dsdb (get-eid %))))))
+
+
+(defn get-items-value
+  "For event handlers, which cannot subscribe."
+  [app-db]
+  (items-of (presence.subs/user-page-value app-db)))
 
 
 (defn get-items
+  "For views."
   []
-  (let [user-page    @(rf/subscribe [:presence/user-page])
-        props        (-> (reactive/get-reactive-node-document [:node/title user-page])
-                         :block/properties)
-        filter-fn    (fn [x]
-                       (common-db/block-exists? @db/dsdb (get-eid x)))
-        map-props-fn (fn [{:block/keys [uid string properties]}]
-                       (let [type  (or (-> (get properties (ns-str "/items/type"))
-                                           :block/string)
-                                       "block")
-                             open? (-> (get properties (ns-str "/items/open?"))
-                                       boolean)]
-                         {:source-uid uid
-                          :name       string
-                          :type       type
-                          :open?      open?}))
-        items        (->> (get props (ns-str "/items"))
-                          :block/children
-                          (sort-by :block/order)
-                          (mapv map-props-fn)
-                          (filter filter-fn))]
-    items))
+  (items-of @(rf/subscribe [:presence/user-page])))
 
 
 (defn create-sidebar-list

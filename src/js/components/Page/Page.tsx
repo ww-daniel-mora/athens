@@ -120,6 +120,7 @@ export const PageHeader = forwardRef((props, ref) => {
   return (
     <chakra.header
       ref={ref}
+      className="page-header"
       css={pageStyles.header}
       {...rest}
     >

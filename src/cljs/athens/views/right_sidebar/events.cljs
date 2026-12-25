@@ -25,6 +25,16 @@
 
 
 (reg-event-fx
+  :right-sidebar/close
+  (fn [{app-db :db} _]
+    (let [user-page (presence.subs/user-page-value app-db)]
+      {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/open?")]
+                        (fn [db uid]
+                          (when (common-db/block-exists? db [:block/uid uid])
+                            [(graph-ops/build-block-remove-op db uid)]))]]]})))
+
+
+(reg-event-fx
   :right-sidebar/set-width
   (fn [{app-db :db} [_ width]]
     (let [user-page (presence.subs/user-page-value app-db)]
@@ -75,8 +85,18 @@
           num-items (count items)]
       {:fx [[:dispatch [:resolve-transact-forward (common-events/build-atomic-event
                                                     (graph-ops/build-block-remove-op @db/dsdb uid))]]
+            ;; Nothing left to show.
             (when (= num-items 1)
-              [:dispatch [:right-sidebar/toggle]])]})))
+              [:dispatch [:right-sidebar/close]])]})))
+
+
+(reg-event-fx
+  :right-sidebar/close-page
+  ;; Items are blocks of their own, so find the ones that show this page.
+  (fn [{app-db :db} [_ title]]
+    {:fx (for [{:keys [type name source-uid]} (shared/get-items-value app-db)
+               :when (and (not= type "block") (= name title))]
+           [:dispatch [:right-sidebar/close-item source-uid]])}))
 
 
 (reg-event-fx

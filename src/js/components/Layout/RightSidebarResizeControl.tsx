@@ -21,7 +21,7 @@ interface RightSidebarResizeControlProps extends BoxProps {
 export const RightSidebarResizeControl = (props: RightSidebarResizeControlProps) => {
   const { onResizeSidebar, ...rest } = props;
   const [isDragging, setIsDragging] = React.useState(false);
-  const { unsavedRightSidebarWidth, setUnsavedRightSidebarWidth,
+  const { setUnsavedRightSidebarWidth,
     setIsResizingLayout
   } = React.useContext(LayoutContext);
 
@@ -40,7 +40,7 @@ export const RightSidebarResizeControl = (props: RightSidebarResizeControlProps)
       }
 
       updateWidthTimer.current = window.setTimeout(() => {
-        onResizeSidebar(unsavedRightSidebarWidth);
+        onResizeSidebar(clampedVW);
         setIsResizingLayout(false);
       }, 1000)
     }

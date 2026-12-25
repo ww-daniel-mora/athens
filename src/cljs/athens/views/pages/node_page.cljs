@@ -282,7 +282,7 @@
                           :onClick (fn []
                                      ;; if page being deleted is in right sidebar, remove from right sidebar
                                      (when @contains-item?
-                                       (dispatch [:right-sidebar/close-item [:node/title title]]))
+                                       (dispatch [:right-sidebar/close-page title]))
                                      ;; if page being deleted is open, navigate to back. A
                                      ;; plain, one-off deref, not rf/subscribe - this onClick
                                      ;; handler only fires later, imperatively, outside any

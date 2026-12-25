@@ -1,6 +1,9 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
-import { bootWithFeatures, createPage, openCurrentPageInSidebar, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import {
+    bootWithFeatures, createPage, deleteCurrentPage, exactBlock, openCurrentPageInSidebar, saveLastBlockAndEnter,
+    waitForRemoteIdle,
+} from './utils';
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
@@ -25,9 +28,9 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
     const sidebar = page.locator('#right-sidebar');
     await expect(sidebar.getByText(titles[0]).first()).toBeAttached();
 
-    // Close the drawer by tapping the dimmed page beside it.
+    // The drawer covers the page.
     if (isPhone(page)) {
-        await page.touchscreen.tap(10, page.viewportSize()!.height / 2);
+        await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
         await expect(sidebar).toHaveCount(0);
     }
     await createPage(page, titles[1]);
@@ -52,9 +55,9 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
     for (const title of titles) {
         await createPage(page, title);
         await openCurrentPageInSidebar(page, title);
-        // Close the drawer by tapping the dimmed page beside it.
+        // The drawer covers the page.
         if (isPhone(page)) {
-            await page.touchscreen.tap(10, page.viewportSize()!.height / 2);
+            await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
             await expect(sidebar).toHaveCount(0);
         }
     }
@@ -103,4 +106,49 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
         await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
         await waitForRemoteIdle(page);
     }
+});
+
+// Regression: the breadcrumb looked for a class that no element had, so it
+// always left for the page and the sidebar stayed as it was.
+test('a breadcrumb in the sidebar changes the sidebar, not the page', async ({ page }) => {
+    await bootWithFeatures(page, {});
+    const title = `sidebar crumb ${Date.now().toString(36)}`;
+    await createPage(page, title);
+    await saveLastBlockAndEnter(page, 'crumb block');
+    await exactBlock(page, 'crumb block').first().locator('xpath=ancestor::*[contains(@class,"block-container")][1]')
+        .locator('.anchor').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+    const sidebar = page.locator('#right-sidebar');
+    // The item and the page in it both carry the class.
+    await expect(sidebar.locator('.block-page')).not.toHaveCount(0);
+    const url = page.url();
+
+    await sidebar.locator('.block-page').first().getByText(title, { exact: true }).click();
+    await expect(sidebar.locator('.node-page')).not.toHaveCount(0);
+    await expect(sidebar.locator('.block-page')).toHaveCount(0);
+    expect(page.url()).toBe(url);
+});
+
+// Regression, two halves: deleting a page passed its title where the item's
+// uid was expected, so the item stayed; and removing the last item toggled the
+// sidebar instead of closing it, which opened one that was closed.
+test('deleting a page takes it out of the sidebar and leaves a closed sidebar closed', async ({ page }) => {
+    test.skip(isPhone(page), 'a phone drawer has its own open state');
+    await bootWithFeatures(page, {});
+    const title = `sidebar delete ${Date.now().toString(36)}`;
+    await createPage(page, title);
+    await openCurrentPageInSidebar(page, title);
+    const toolbar = page.locator('.toolbar');
+    await toolbar.getByRole('button', { name: 'Hide right sidebar' }).click();
+    await expect(toolbar.getByRole('button', { name: 'Show right sidebar' })).toBeVisible();
+    await waitForRemoteIdle(page);
+
+    await deleteCurrentPage(page);
+    await expect(toolbar.getByRole('button', { name: 'Show right sidebar' })).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Show right sidebar' }).click();
+    await expect(page.locator('#right-sidebar')).toBeVisible();
+    // An item left behind shows again as soon as a page has that title.
+    await createPage(page, title);
+    await expect(page.locator('#right-sidebar').getByText(title)).toHaveCount(0);
+    await deleteCurrentPage(page);
 });
