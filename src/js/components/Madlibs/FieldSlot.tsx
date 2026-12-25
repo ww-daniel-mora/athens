@@ -14,6 +14,9 @@ export interface FieldSlotProps {
   // picker/combobox).
   wide?: boolean;
   id?: string;
+  // Called when focus enters or leaves the slot's control.
+  onFocus?: () => void;
+  onBlur?: () => void;
   children?: React.ReactNode;
 }
 
@@ -65,7 +68,7 @@ export interface FieldSlotProps {
 // box. Switched outline -> border; kept a matching-width transparent
 // border when inactive so toggling active doesn't shift layout.
 export const FieldSlot = (props: FieldSlotProps) => {
-  const { active, wide, id, children } = props;
+  const { active, wide, id, onFocus, onBlur, children } = props;
   const reduceMotion = useReducedMotion();
   const [brand] = useToken('colors', ['brand']);
   const [surfaceBg] = useToken('colors', ['interaction.surface']);
@@ -75,6 +78,8 @@ export const FieldSlot = (props: FieldSlotProps) => {
   return (
     <motion.div
       id={id}
+      onFocus={onFocus}
+      onBlur={onBlur}
       initial={reduceMotion ? false : { opacity: 0, x: -6 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.15 }}

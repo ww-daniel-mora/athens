@@ -189,11 +189,12 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
   }
 
   // A plain click (not a Tab) is how focus first lands anywhere in the
-  // sentence. athens.madlibs.stepper's own
-  // current-defaults-to-0 semantics (see stepper_test.cljs) mean the very
-  // next Tab still advances correctly from here with no separate "enter
-  // the flow" step required, unlike a typed block's title -> slot handoff.
+  // sentence; the next Tab goes on from there.
   await entityTypeInput(page).click();
+  await expect(entityTypeInput(page)).toHaveAttribute('aria-expanded', 'true');
+  // The combobox focuses its input once more in the frame after it opens. No
+  // person presses Tab that soon.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 
   await page.keyboard.press('Tab');
   await expect(layoutInput(page)).toBeFocused();
@@ -203,6 +204,14 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
 
   await page.keyboard.press('Shift+Tab');
   await expect(layoutInput(page)).toBeFocused();
+
+  // Keys pressed without waiting for each other, as when typing quickly.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await expect(groupByInput(page)).toBeFocused();
+
+  // The keyboard is not trapped: Tab leaves the sentence at its end.
+  await page.keyboard.press('Tab');
+  await expect(groupByInput(page)).not.toBeFocused();
 });
 
 // Kanban columns are user-reorderable (drag a column's header) and the
