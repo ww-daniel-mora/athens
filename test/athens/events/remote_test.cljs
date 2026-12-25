@@ -31,7 +31,8 @@
                  (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
                (d/reset-conn! db/dsdb @conn))
              (reset! rf-db/app-db
-                     (undo/reset {:remote/event-sync       (event-sync/create-state :athens [:memory :server])
+                     (undo/reset {:current-route           {:template "/home"}
+                                  :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                                   :remote/rollback-tx-data {}})))
    :after  (fn []
              (d/reset-conn! db/dsdb (:dsdb @saved))
@@ -54,6 +55,19 @@
   (with-redefs [util/toast #(swap! toasts conj (.-description %))]
     (rf/dispatch-sync [:remote/reject-forwarded-event
                        (common-events/build-event-rejected (:event/id event) "Not allowed" {})])))
+
+
+(defn- from-server!
+  [event]
+  (rf/dispatch-sync [:remote/apply-forwarded-event event]))
+
+
+(defn- late-save!
+  "What :block/save reports when an editor saves to a block that is gone."
+  [uid text]
+  (reset! toasts [])
+  (with-redefs [util/toast #(swap! toasts conj (.-description %))]
+    (rf/dispatch-sync [:remote/block-gone {:uid uid :string text}])))
 
 
 (defn- block-string
@@ -107,4 +121,31 @@
     (reject! (edit! (atomic-ops/make-block-open-op "b1" false)))
     (is (= [] @toasts))
     (reject! (edit! (atomic-ops/make-block-save-op "b1" "original")))
+    (is (= [] @toasts))))
+
+
+(deftest text-typed-in-a-block-someone-else-deletes-is-offered-back
+  (let [delete-b1 #(common-events/build-atomic-event (atomic-ops/make-block-remove-op "b1"))]
+    (testing "typed since the last save"
+      (swap! rf-db/app-db assoc :editing/uid "b1")
+      (from-server! (delete-b1))
+      (late-save! "b1" "original and more")
+      (is (= ["original and more"] @toasts))
+      (late-save! "b1" "original and more")
+      (is (= [] @toasts) "offered once"))))
+
+
+(deftest deleting-a-block-without-unsaved-text-says-nothing
+  (testing "nothing was typed since the last save"
+    (swap! rf-db/app-db assoc :editing/uid "b1")
+    (from-server! (common-events/build-atomic-event (atomic-ops/make-block-remove-op "b1")))
+    (late-save! "b1" "original")
+    (is (= [] @toasts))))
+
+
+(deftest deleting-my-own-block-says-nothing
+  (swap! rf-db/app-db assoc :editing/uid "b1")
+  (let [event (edit! (atomic-ops/make-block-remove-op "b1"))]
+    (from-server! event)
+    (late-save! "b1" "half a thought")
     (is (= [] @toasts))))

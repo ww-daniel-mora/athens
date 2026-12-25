@@ -855,9 +855,10 @@
           op          (graph-ops/build-block-save-op @db/dsdb uid string)
           event       (common-events/build-atomic-event op)]
       (log/debug ":block/save do-nothing?" do-nothing?)
-      (when-not do-nothing?
-        {:fx [[:dispatch-n [[:resolve-transact-forward event]
-                            [:check-for-mentions uid string]]]]}))))
+      (cond
+        (not block-eid)   {:fx [[:dispatch [:remote/block-gone {:uid uid :string string}]]]}
+        (not do-nothing?) {:fx [[:dispatch-n [[:resolve-transact-forward event]
+                                              [:check-for-mentions uid string]]]]}))))
 
 
 (reg-event-fx
