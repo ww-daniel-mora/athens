@@ -341,6 +341,9 @@
                       :auto-focus     auto-focus?
                       :aria-label     (or aria-label "Block content")
                       :id             (str "editable-uid-" uid)
+                      ;; Tab does something of this editor's own here, not
+                      ;; indent: the editing bar disables those two buttons.
+                      :data-custom-tab (when (:tab-handler state-hooks) true)
                       :on-focus       (fn [e]
                                         ;; Native focus is the ownership
                                         ;; boundary for keyboard input. Keep

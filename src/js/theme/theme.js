@@ -615,7 +615,9 @@ const config = defineConfig({
       // Written by useVisualViewport when an on-screen keyboard covers the
       // bottom of the page; the app fits above it.
       '--keyboard-inset': '0px',
-      '--app-height': 'calc(100vh - var(--keyboard-inset))',
+      // Set by EditingBar while it is docked at the bottom.
+      '--editing-bar-height': '0px',
+      '--app-height': 'calc(100vh - var(--keyboard-inset) - var(--editing-bar-height))',
       // The one place env() safe-area insets are read (display cutouts, the
       // gesture bar; viewport-fit=cover in index.html). Everything that has to
       // stay clear of an edge uses these, so a test can override them.
@@ -624,7 +626,7 @@ const config = defineConfig({
       '--safe-area-inset-bottom': 'env(safe-area-inset-bottom, 0px)',
       '--safe-area-inset-left': 'env(safe-area-inset-left, 0px)',
       '@supports (height: 100dvh)': {
-        '--app-height': 'calc(100dvh - var(--keyboard-inset))',
+        '--app-height': 'calc(100dvh - var(--keyboard-inset) - var(--editing-bar-height))',
       },
     },
     'html, body': {

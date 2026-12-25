@@ -12,7 +12,7 @@ import {
 } from '@chakra-ui/react';
 import getCaretCoordinates from 'textarea-caret';
 import { usePointerCoarse } from '../hooks/usePointerCoarse';
-import { keyboardInset, scrollBehavior } from '../hooks/useVisualViewport';
+import { editingBarHeight, keyboardInset, scrollBehavior } from '../hooks/useVisualViewport';
 
 // v3 removed useOutsideClick - closest equivalent is a manually-attached document listener,
 // checking the ref the same way the old hook did internally.
@@ -33,9 +33,14 @@ const getCaretPositionFromKeyDownEvent = (event) => {
     const selectionStart = target.selectionStart;
     const { left: caretLeft, top: caretTop, height: caretHeight } = getCaretCoordinates(event.target, selectionStart);
     const { x: targetLeft, y: targetTop } = event?.target.getBoundingClientRect();
+    // `caretTop` is where the glyph starts, part way down its line. The menu
+    // goes under or over the whole line.
+    const style = getComputedStyle(target);
+    const intoLine = (caretTop - target.clientTop - parseFloat(style.paddingTop))
+      % (parseFloat(style.lineHeight) || caretHeight);
     const position = {
       left: caretLeft + targetLeft,
-      top: caretTop + targetTop,
+      top: caretTop - intoLine + targetTop,
       height: caretHeight + targetTop,
     }
     return position;
@@ -61,7 +66,7 @@ const EDGE = 8;
 const placeInVisualViewport = (position, anchorHeight) => {
   const viewport = window.visualViewport;
   const top = viewport.offsetTop;
-  const bottom = top + viewport.height;
+  const bottom = top + viewport.height - editingBarHeight();
   // A caret scrolled out of sight leaves the menu at the nearest edge.
   const anchorTop = Math.max(top, Math.min(position.top, bottom - anchorHeight));
   const below = bottom - anchorTop - anchorHeight - EDGE;

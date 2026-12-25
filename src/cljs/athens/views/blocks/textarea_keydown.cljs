@@ -460,6 +460,32 @@
          (rf/dispatch [::inline-search.events/close! block-uid]))))))
 
 
+;; Keys from the editing bar
+
+
+(defn press-key!
+  "Delivers a key to the editor in `textarea` as a keyboard would, so that a
+  button and its shortcut are one implementation. False when the editor took the
+  key over, the way a native keydown would not have its default action."
+  [textarea key key-code shift?]
+  (.dispatchEvent textarea (js/KeyboardEvent. "keydown" #js {:key        key
+                                                             :keyCode    key-code
+                                                             :shiftKey   shift?
+                                                             :bubbles    true
+                                                             :cancelable true})))
+
+
+(defn type-char!
+  "Types one character into the focused `textarea`: the keydown that opens and
+  filters the menus, then the insertion that pairs brackets."
+  [textarea char key-code]
+  (when (press-key! textarea char key-code false)
+    (replace-selection-with char)
+    ;; The pairing places the caret after a render, and the next character
+    ;; has to land there.
+    (r/flush)))
+
+
 ;; Arrow Keys
 
 

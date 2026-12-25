@@ -86,6 +86,8 @@ const outside = async (page: Page, what: string, target: Locator) => {
 const expectBlockAndMenuVisible = async (page: Page, block: Locator, items: Locator) => {
     const menu = page.locator('.autocomplete-popover');
     await expect(items.first()).toBeVisible();
+    // Where the menu ends up, not where its entrance animation passes through.
+    await menu.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
     await expect.poll(async () => {
         const problems = [
             ...await outside(page, 'the focused block', block),
