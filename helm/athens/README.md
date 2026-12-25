@@ -75,6 +75,9 @@ Kubernetes: `>=1.29.0-0`
 | metrics.tokenKey | string | `"token"` | key of the token in the secret |
 | nameOverride | string | `""` | replaces the chart name in resource names |
 | nodeSelector | object | `{}` | node labels for scheduling |
+| opentelemetry.enabled | bool | `false` | send traces; metrics and logs have their own routes |
+| opentelemetry.endpoint | string | `""` | OTLP over HTTP endpoint, for example `http://alloy.monitoring:4318` |
+| opentelemetry.serviceName | string | `""` | service name in the traces; the full name when empty |
 | persistence.accessModes | list | `["ReadWriteOnce"]` | access modes |
 | persistence.annotations | object | `{}` | annotations for the claim |
 | persistence.enabled | bool | `true` | keep data on a persistent volume |

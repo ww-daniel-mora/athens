@@ -201,6 +201,15 @@ metrics:
     # -- labels that the Prometheus Operator selects on
     labels: {}
 
+# opentelemetry: traces, sent by the OpenTelemetry Java agent in the image
+opentelemetry:
+  # -- send traces; metrics and logs have their own routes
+  enabled: false
+  # -- OTLP over HTTP endpoint, for example `http://alloy.monitoring:4318`
+  endpoint: ""
+  # -- service name in the traces; the full name when empty
+  serviceName: ""
+
 # fluree: the ledger that records every change
 fluree:
   # -- run the bundled ledger

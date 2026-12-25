@@ -27,3 +27,6 @@ smtp:
   username: athens
   sender: Athens <athens@example.com>
   existingSecret: athens-smtp
+opentelemetry:
+  enabled: true
+  endpoint: http://collector.example.com:4318

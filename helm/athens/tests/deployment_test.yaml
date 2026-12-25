@@ -51,3 +51,11 @@ tests:
     set: {persistence.existingClaim: mine}
     asserts:
       - equal: {path: 'spec.template.spec.volumes[0].persistentVolumeClaim.claimName', value: mine}
+  - it: attaches the tracing agent only when asked to
+    asserts:
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: JAVA_TOOL_OPTIONS}, any: true}
+  - it: sends traces to the configured endpoint
+    set: {opentelemetry.enabled: true, opentelemetry.endpoint: 'http://collector:4318'}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: 'http://collector:4318'}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: OTEL_SERVICE_NAME, value: RELEASE-NAME-athens}}

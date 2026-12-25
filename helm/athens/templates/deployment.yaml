@@ -97,6 +97,20 @@ spec:
               value: /var/run/secrets/athens/smtp-password
             {{- end }}
             {{- end }}
+            {{- if .Values.opentelemetry.enabled }}
+            - name: JAVA_TOOL_OPTIONS
+              value: -javaagent:/opt/opentelemetry/opentelemetry-javaagent.jar
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.opentelemetry.serviceName | default (include "athens.fullname" .) | quote }}
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: {{ printf "service.version=%s,k8s.namespace.name=%s" (.Values.image.tag | default .Chart.AppVersion) .Release.Namespace | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ required "opentelemetry.endpoint is required when opentelemetry.enabled is true" .Values.opentelemetry.endpoint | quote }}
+            - name: OTEL_METRICS_EXPORTER
+              value: none
+            - name: OTEL_LOGS_EXPORTER
+              value: none
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

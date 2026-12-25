@@ -9,6 +9,12 @@
 # load its classes regardless.
 FROM eclipse-temurin:17-jre
 
+# Attached only when JAVA_TOOL_OPTIONS names it, as the Helm chart does when
+# opentelemetry.enabled is set.
+ADD --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d --chmod=644 \
+    https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar \
+    /opt/opentelemetry/opentelemetry-javaagent.jar
+
 RUN mkdir -p /srv/athens/db
 
 # Copy from local working directory
