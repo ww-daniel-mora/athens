@@ -9,6 +9,7 @@
   token actually gates it."
   (:require
     [athens.common-db                  :as common-db]
+    [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.web :as web]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -248,3 +249,32 @@
           (is (= 401 (:status result)))
           (is (re-find #"Bearer token" (:body result))))
         (finally (component/stop server))))))
+
+
+;; The WebSocket gate: until :presence/hello has registered a channel, no
+;; other event type is handled. The gate once tested the username against
+;; false, but an unregistered channel's username is the string "<unknown>",
+;; so every event went through; a :presence/update then registered the
+;; channel, and it received every live edit without an account.
+(deftest websocket-refuses-events-before-hello
+  (reset! clients/clients {})
+  (try
+    (let [handle  #'web/valid-event-handler
+          channel :anonymous-channel
+          refused (fn [event]
+                    (let [result (handle nil nil nil nil channel
+                                         (clients/get-client-username channel) nil
+                                         (assoc event :event/id (random-uuid)))]
+                      (is (= :rejected (:event/status result)) (pr-str (:event/type event)))
+                      (is (= :introduce-yourself (:reject/reason result)))
+                      (is (empty? @clients/clients) "the channel is not registered")))]
+      (testing "a presence update"
+        (refused {:event/type :presence/update
+                  :event/args {:block-uid "block-1" :color "blue"}}))
+      (testing "a graph op"
+        (refused {:event/type :op/atomic
+                  :event/op   {:op/type :block/save
+                               :op/atomic? true
+                               :op/args {:block/uid "b" :block/string "x"}}})))
+    (finally
+      (reset! clients/clients {}))))

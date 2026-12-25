@@ -46,7 +46,12 @@
   one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
   [datascript fluree config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
-    (and (false? username)
+    ;; A channel is registered only by an accepted :presence/hello, which
+    ;; checks the HTTP session against the SecureStore. Until then nothing
+    ;; else is handled. This must ask the registry: get-client-username
+    ;; returns the string "<unknown>" for an unregistered channel, never
+    ;; false, so a test on the username lets every event through.
+    (and (nil? (clients/get-client-session channel))
          (not= :presence/hello type))
     (do
       (log/warn "Message out of order, didn't say :presence/hello.")

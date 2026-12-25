@@ -82,14 +82,24 @@
 
 (defn update-handler
   [channel {:event/keys [id args]}]
-  (let [{:keys [session-id]}  (clients/get-client-session channel)
-        args                  (select-keys args mutable-presence-fields)
-        ;; Always build a new event with the session-id for this channel.
-        ;; If the client sends a incorrect/spoofed session-id, it will be ignored.
-        presence-update-event (common-events/build-presence-update-event session-id args)]
-    (swap! clients/clients update channel merge args)
-    (clients/broadcast! presence-update-event)
-    (common-events/build-event-accepted id)))
+  ;; Only a channel that :presence/hello registered has a session. Updating
+  ;; the registry for any other channel would create its entry, and every
+  ;; entry receives every broadcast: an unauthenticated socket would then be
+  ;; sent all live edits.
+  (if-let [{:keys [session-id]} (clients/get-client-session channel)]
+    (let [args                  (select-keys args mutable-presence-fields)
+          ;; Always build a new event with the session-id for this channel.
+          ;; If the client sends a incorrect/spoofed session-id, it will be ignored.
+          presence-update-event (common-events/build-presence-update-event session-id args)]
+      (swap! clients/clients (fn [registry]
+                               (if (contains? registry channel)
+                                 (update registry channel merge args)
+                                 registry)))
+      (clients/broadcast! presence-update-event)
+      (common-events/build-event-accepted id))
+    (common-events/build-event-rejected id
+                                        :introduce-yourself
+                                        {:protocol-error :client-not-introduced})))
 
 
 (defn goodbye-handler

@@ -101,3 +101,20 @@
             (is (= "blue" (:color sent-args)))
             (is (not (contains? sent-args :user/uid)))
             (is (not (contains? sent-args :user/role)))))))))
+
+
+;; A channel that never passed :presence/hello has no session. A presence
+;; update from it must not create one: every registry entry receives every
+;; broadcast, so that would stream all live edits to an unauthenticated socket.
+(deftest presence-update-from-unregistered-channel-is-refused
+  (let [sent (atom [])]
+    (with-redefs [http/send! (fn [channel msg] (swap! sent conj [channel msg]))]
+      (let [result (presence/update-handler
+                     :anonymous-channel
+                     {:event/id   (random-uuid)
+                      :event/type :presence/update
+                      :event/args {:block-uid "block-1" :color "blue"}})]
+        (is (= :rejected (:event/status result)))
+        (is (nil? (clients/get-client-session :anonymous-channel)))
+        (is (empty? @clients/clients) "the channel is not added to the broadcast registry")
+        (is (empty? @sent) "nothing is broadcast on its behalf")))))
