@@ -62,10 +62,23 @@
         tx-data))))
 
 
+(defn- assert-block-exists!
+  "Throws unless uid is in db.
+  DataScript creates an entity when a map with an unknown unique id is
+  transacted, so without this an edit to a block that someone else has just
+  deleted would bring it back with no parent, where nobody can see it."
+  [db uid op-type]
+  (when-not (common-db/e-by-av db :block/uid uid)
+    (throw (ex-info "Block does not exist." {:block/uid uid
+                                             :op/type   op-type
+                                             :reason    :block-missing}))))
+
+
 ;; This is Atomic Graph Op, there is also composite version of it
 (defmethod resolve-atomic-op-to-tx :block/save
-  [_db {:op/keys [args]} event-ref]
+  [db {:op/keys [args]} event-ref]
   (let [{:block/keys [uid string]} args]
+    (assert-block-exists! db uid :block/save)
     [{:block/uid    uid
       :block/string string
       :block/edits  event-ref}]))
@@ -74,6 +87,7 @@
 (defmethod resolve-atomic-op-to-tx :block/open
   [db {:op/keys [args]} event-ref]
   (log/debug "atomic-resolver :block/open args:" (pr-str args))
+  (assert-block-exists! db (:block/uid args) :block/open)
   (let [{:block/keys [uid open?]} args
         block-eid                 (common-db/e-by-av db :block/uid uid)
         current-open?             (when (int? block-eid)
@@ -90,6 +104,7 @@
 (defmethod resolve-atomic-op-to-tx :block/move
   [db {:op/keys [args]} event-ref]
   (log/debug "atomic-resolver :block/move args:" (pr-str args))
+  (assert-block-exists! db (:block/uid args) :block/move)
   (let [{:block/keys [uid position]} args
         _valid-block-uid             (when (common-db/get-page-title db uid)
                                        (throw (ex-info "Block to be moved is a page, cannot move pages." args)))

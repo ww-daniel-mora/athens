@@ -472,3 +472,18 @@
       (is (= {:status :rejected :logged []}
              (exec-logged! conn event #(throw (ex-info "log unavailable" {})))))
       (is (= "original" (block-string conn "b1"))))))
+
+
+(deftest edits-to-a-deleted-block-are-refused-and-do-not-recreate-it
+  (testing "one client deletes a block while another is still editing it"
+    (doseq [late-op [(atomic-graph-ops/make-block-save-op "b1" "typed after the delete")
+                     (atomic-graph-ops/make-block-open-op "b1" false)
+                     (atomic-graph-ops/make-block-move-op "b1" {:page/title "Page" :relation :last})]]
+      (testing (:op/type late-op)
+        (let [conn   (seeded-conn)
+              delete (common-events/build-atomic-event (atomic-graph-ops/make-block-remove-op "b1"))
+              late   (common-events/build-atomic-event late-op)]
+          (is (= :accepted (:status (exec-logged! conn delete (constantly nil)))))
+          (is (= {:status :rejected :logged []}
+                 (exec-logged! conn late (constantly nil))))
+          (is (nil? (d/entity @conn [:block/uid "b1"]))))))))
