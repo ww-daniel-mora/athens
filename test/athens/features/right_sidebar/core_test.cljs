@@ -15,7 +15,8 @@
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
     [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
-    [re-frame.db                          :as rf-db]))
+    [re-frame.db                          :as rf-db]
+    [reagent.core                         :as r]))
 
 
 (def ^:private saved-graph (atom nil))
@@ -133,6 +134,43 @@
       (testing "is not listed"
         (edit-graph! (atomic-ops/make-page-remove-op "Blue"))
         (is (= [[:page "Red"]] (shown)))))))
+
+
+(defn- following
+  "Every answer a view gets from `ask`, before and after `change!`."
+  [ask change!]
+  (let [answers (atom [])
+        view    (r/track! #(swap! answers conj (ask)))]
+    (change!)
+    (r/flush)
+    (r/dispose! view)
+    @answers))
+
+
+(defn- view-answers
+  []
+  {:shown  (shown)
+   :block? (sidebar/shows? [:block "green"])
+   :page?  (sidebar/shows? [:page "Blue"])})
+
+
+(deftest a-view-of-the-sidebar
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:block "green"])
+      (sidebar/open-item! [:page "Blue"])
+      (testing "drops an item when its block is deleted"
+        (is (= [{:shown [[:page "Blue"] [:block "green"]] :block? true :page? true}
+                {:shown [[:page "Blue"]] :block? false :page? true}]
+               (following view-answers #(edit-graph! (atomic-ops/make-block-remove-op "green"))))))
+      (testing "drops an item when its page is deleted"
+        (is (= [{:shown [[:page "Blue"]] :block? false :page? true}
+                {:shown [] :block? false :page? false}]
+               (following view-answers #(edit-graph! (atomic-ops/make-page-remove-op "Blue"))))))
+      (testing "lists an item again when its page is back"
+        (is (= [{:shown [] :block? false :page? false}
+                {:shown [[:page "Blue"]] :block? false :page? true}]
+               (following view-answers #(edit-graph! (atomic-ops/make-page-new-op "Blue")))))))))
 
 
 (deftest replacing-an-item
