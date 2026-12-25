@@ -38,10 +38,13 @@
   (:require
     ["react-textarea-autosize" :default TextareaAutosize]
     [clojure.set :as set]
-    [clojure.string :as str]))
+    [clojure.string :as str]
+    [reagent.core :as r]))
 
 
-(defonce ^:private node-registry (atom {}))
+;; A ratom, so that a view can follow a textarea mounting and unmounting
+;; (through reagent.core/track on the fns below).
+(defonce ^:private node-registry (r/atom {}))
 
 
 (defn registered-node

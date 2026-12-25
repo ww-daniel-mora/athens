@@ -25,6 +25,10 @@ const KEYBOARD_MIN_HEIGHT = 100;
 export const keyboardInset = () =>
   parseFloat(document.documentElement.style.getPropertyValue("--keyboard-inset")) || 0;
 
+// What the editing bar takes off the bottom of the visible area.
+export const editingBarHeight = () =>
+  document.querySelector<HTMLElement>(".editing-bar")?.offsetHeight ?? 0;
+
 export const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
@@ -40,7 +44,8 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   if (!element?.matches('textarea, input, [contenteditable]:not([contenteditable="false"])')) return;
 
   const box = element.getBoundingClientRect();
-  if (box.height <= viewport.height || !(element instanceof HTMLTextAreaElement)) {
+  const height = viewport.height - editingBarHeight();
+  if (box.height <= height || !(element instanceof HTMLTextAreaElement)) {
     element.scrollIntoView({ behavior: scrollBehavior(), block: "nearest", inline: "nearest" });
     return;
   }
@@ -48,7 +53,7 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   // A block too tall to show whole: keep the line with the caret in view.
   const caret = getCaretCoordinates(element, element.selectionEnd);
   const top = box.top + caret.top - element.scrollTop;
-  const below = top + caret.height - (viewport.offsetTop + viewport.height);
+  const below = top + caret.height - (viewport.offsetTop + height);
   const above = top - viewport.offsetTop;
   const delta = below > 0 ? below : Math.min(above, 0);
   if (delta) scrollingAncestor(element)?.scrollBy({ top: delta, behavior: scrollBehavior() });

@@ -1098,6 +1098,31 @@
     block-save-block-move-op))
 
 
+(defn indent-target
+  "The uid of the block that indenting `uid` would move it under, or nil when it
+  cannot be indented."
+  [uid]
+  (when-not (= uid (first (db/sibling-uids uid)))
+    (first (get-prev-block-uid-and-target-rel uid))))
+
+
+(defn embed-root?
+  "Is `parent-uid` the block that the embed around `textarea` shows?"
+  [textarea parent-uid embed-id]
+  (= (some-> textarea
+             (.. (closest ".block-embed"))
+             (. -firstChild)
+             (.getAttribute "data-uid"))
+     (str parent-uid "-embed-" embed-id)))
+
+
+(defn unindent-blocked?
+  "Is a block under `parent` already as far out as this view lets it go?"
+  [parent context-root-uid]
+  (boolean (or (:node/title parent)
+               (= context-root-uid (:block/uid parent)))))
+
+
 (reg-event-fx
   :indent
   (fn [{:keys [_db]} [_ {:keys [uid local-string] :as args}]]
@@ -1105,8 +1130,7 @@
     ;; - `value`     : The current string inside the block being indented. Otherwise, if user changes block string and indents,
     ;;                 the local string  is reset to original value, since it has not been unfocused yet (which is currently the
     ;;                 transaction that updates the string).
-    (let [first-block?              (= uid (first (db/sibling-uids uid)))
-          [prev-block-uid
+    (let [[prev-block-uid
            target-rel]              (get-prev-block-uid-and-target-rel uid)
           sib-block                 (common-db/get-block @db/dsdb [:block/uid prev-block-uid])
           ;; if sibling block is closed with children, open
@@ -1124,12 +1148,8 @@
                                                                        (cond-> [block-save-block-move-op]
                                                                          block-closed? (conj sib-block-open-op)))
           event                     (common-events/build-atomic-event composite-ops)]
-      (log/debug "null-sib-uid" (and first-block?
-                                     prev-block-uid)
-                 ", args:" (pr-str args)
-                 ", first-block?" first-block?)
-      (when (and prev-block-uid
-                 (not first-block?))
+      (log/debug ":indent args:" (pr-str args))
+      (when (indent-target uid)
         {:fx [(transact-async-flow :indent event [])]}))))
 
 
@@ -1167,15 +1187,8 @@
                                         :db/id
                                         (common-db/get-parent db)
                                         :block/uid)
-          is-parent-root-embed?    (= (some-> d-key-down
-                                              :target
-                                              (.. (closest ".block-embed"))
-                                              (. -firstChild)
-                                              (.getAttribute "data-uid"))
-                                      (str (:block/uid parent) "-embed-" embed-id))
-          do-nothing?              (or is-parent-root-embed?
-                                       (:node/title parent)
-                                       (= context-root-uid (:block/uid parent)))
+          do-nothing?              (or (embed-root? (:target d-key-down) (:block/uid parent) embed-id)
+                                       (unindent-blocked? parent context-root-uid))
           block-save-block-move-op (cond
                                      property-key        (block-save-block-move-composite-op uid parent-of-parent {:page/title property-key} local-string)
                                      is-parent-property? (block-save-block-move-composite-op uid parent-of-parent :first local-string)

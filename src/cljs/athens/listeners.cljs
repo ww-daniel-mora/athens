@@ -89,7 +89,10 @@
         ;; worked fine.
         closest-dropdown     (.. e -target (closest ".autocomplete-popover"))
         closest-context-menu (.. e -target (closest ".app-context-menu"))
-        closest              (or closest-block closest-page-header closest-dropdown closest-context-menu)]
+        ;; The editing bar acts on the block being edited.
+        closest-editing-bar  (.. e -target (closest ".editing-bar"))
+        closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
+                                 closest-editing-bar)]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))

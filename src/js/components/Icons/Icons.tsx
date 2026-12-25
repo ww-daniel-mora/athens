@@ -828,3 +828,27 @@ export const UnreadIcon = createIcon({
 })
 
 export const EditIcon = PencilIcon
+
+// A pair: lines of text with the middle ones indented, and an arrow in the
+// space that leaves, pointing the way the block will move.
+export const IndentIcon = createIcon({
+  displayName: 'IndentIcon',
+  viewBox: '0 0 14 14',
+  path: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1.75 2.25H12.25M7.25 5.5H12.25M7.25 8.5H12.25M1.75 11.75H12.25" />
+      <path d="M1.25 7H5M3.25 5.25L5 7L3.25 8.75" />
+    </g>
+  ),
+});
+
+export const OutdentIcon = createIcon({
+  displayName: 'OutdentIcon',
+  viewBox: '0 0 14 14',
+  path: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1.75 2.25H12.25M7.25 5.5H12.25M7.25 8.5H12.25M1.75 11.75H12.25" />
+      <path d="M5 7H1.25M3 5.25L1.25 7L3 8.75" />
+    </g>
+  ),
+});

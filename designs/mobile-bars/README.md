@@ -90,13 +90,14 @@ All from `src/js/components/Icons/Icons.tsx`.
 | Search | `SearchIcon` |
 | Notifications | `BellIcon` |
 | Menu | `MenuIcon` |
-| Outdent, indent | `ArrowLeftIcon`, `ArrowRightIcon` |
+| Outdent, indent | `OutdentIcon`, `IndentIcon` (drawn in M2-1; the images here still show plain arrows) |
 | Undo, redo | `ArrowAngleUpLeftIcon`, `ArrowAngleUpRightIcon` |
 | `[[`, `/` | text |
 | Hide keyboard | `ChevronDownIcon` |
 
-Athens has no indent, outdent or hide-keyboard glyph. Plain arrows and a
-chevron are used instead of drawing new ones.
+Athens has no hide-keyboard glyph; a chevron is used. The plain arrows first
+mocked up for outdent and indent did not read clearly, so the owner asked for
+their own icons: lines of text with a small arrow.
 
 ## Motion
 

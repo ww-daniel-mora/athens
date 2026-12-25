@@ -14,6 +14,7 @@
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
     [athens.views.comments.rail :as comments-rail]
+    [athens.views.editing-bar :refer [editing-bar]]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
     ;; bare require - needed only for delivery.cljs's own defonce
@@ -148,4 +149,5 @@
                                         :railWidth (if (comments-rail/active?) 320 0)}
                         [pages/view]
                         [comments-rail/comments-rail]]
-                       [right-sidebar/right-sidebar]]]])]]]]]])))
+                       [right-sidebar/right-sidebar]]]
+                     [editing-bar]])]]]]]])))

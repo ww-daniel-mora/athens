@@ -67,6 +67,19 @@
 
 
 ;; Reactive pull/q
+
+(defn- compute*
+  [f args]
+  @tx-report-count
+  (apply f args))
+
+
+(defn compute
+  "Reactive version of (apply f args), for an f that reads db/dsdb itself."
+  [f & args]
+  @(r/track compute* f args))
+
+
 ;; NB: like the previous posh-based pull, this will not throw on missing ident, and will
 ;; start returning a value once the entity exists.
 

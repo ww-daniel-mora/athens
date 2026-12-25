@@ -24,6 +24,7 @@ src/js/components/Block/Toggle.tsx | pointer:coarse | input-mode | 44px collapse
 src/js/theme/theme.js | pointer:coarse | input-mode | touch targets are at least 44px under a finger (ticket M1-4)
 src/cljs/athens/madlibs/stepper.cljs | pointer/coarse? | input-mode | defines the coarse-pointer sub
 src/cljs/athens/madlibs/stepper.cljs | pointer:coarse | input-mode | media query behind the coarse-pointer sub
+src/cljs/athens/views/editing_bar.cljs | pointer/coarse? | input-mode | the editing bar stands in for keys a touch device does not have
 src/cljs/athens/types/query/view.cljs | pointer/coarse? | input-mode | Tab interception is not wired up on touch
 src/cljs/athens/types/user_types/view.cljs | pointer/coarse? | input-mode | committing a value advances to the next slot on touch
 src/js/components/hooks/usePointerCoarse.tsx | pointer:coarse | input-mode | media query behind the hook
