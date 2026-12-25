@@ -47,7 +47,7 @@ w=$(grep -cE '^kind: (Deployment|StatefulSet|DaemonSet)' "$R"); m=$(grep -c 'mat
 
 grep -nE '^\s*[A-Za-z0-9]*[-_][A-Za-z0-9_-]*:' "$CHART/values.yaml" | grep . && bad "values key is not camelCase"
 for k in $(grep -oE '^[A-Za-z][A-Za-z0-9]*:' "$CHART/values.yaml" | tr -d :); do
-  grep -B1 -E "^$k:" "$CHART/values.yaml" | head -1 | grep -qE "^# (-- )?$k\b|^# -- " || bad "values.yaml: '$k' has no comment starting with its name"
+  grep -B1 -E "^$k:" "$CHART/values.yaml" | head -1 | grep -qE "^# (-- )?$k\b|^# -- " || bad "values.yaml: '$k' has no comment"
 done
 for f in values.schema.json README.md; do [ -e "$CHART/$f" ] || bad "missing $f"; done
 grep -rqs 'helm.sh/hook.*test' "$CHART/templates/tests" || bad "no helm test pod in templates/tests/"
@@ -57,7 +57,13 @@ pkg=$(node -p "require('$ROOT/package.json').version")
 [ "$app" = "$pkg" ] || bad "appVersion $app != package.json version $pkg"
 
 need kubeconform && { kubeconform -strict -summary -kubernetes-version "$KUBE" -ignore-missing-schemas "$R" >"$OUT/kc" 2>&1 && ok "kubeconform -strict" || { bad "kubeconform"; cat "$OUT/kc"; }; }
-need helm-docs && { helm-docs --check -c "$CHART" >"$OUT/hd" 2>&1 && ok "helm-docs --check" || { bad "helm-docs README out of date"; cat "$OUT/hd"; }; }
+need helm-docs && {
+  # helm-docs has no check mode and exits 0 even when it renders nothing.
+  helm-docs --dry-run --log-level warning -c "$CHART" >"$OUT/readme" 2>"$OUT/hd"
+  if [ ! -s "$OUT/readme" ]; then bad "helm-docs rendered nothing"; head -c 400 "$OUT/hd"
+  elif ! cmp -s "$CHART/README.md" "$OUT/readme"; then bad "README.md out of date"; diff "$CHART/README.md" "$OUT/readme" | head -10
+  elif grep -E '\| *\|$' "$OUT/readme"; then bad "value without a description"
+  else ok "helm-docs README current, every value described"; fi; }
 need ct && { ct lint --charts "$CHART" >"$OUT/ct" 2>&1 && ok "ct lint" || { bad "ct lint"; tail -20 "$OUT/ct"; }; }
 
 [ $fail -eq 0 ] && echo "PASS" || echo "FAILED"

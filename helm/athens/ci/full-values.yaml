@@ -1,0 +1,29 @@
+ingress:
+  enabled: true
+  className: traefik
+  hosts:
+    - host: athens.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: athens-tls
+      hosts:
+        - athens.example.com
+metrics:
+  enabled: true
+  existingSecret: athens-metrics
+  serviceMonitor:
+    enabled: true
+assets:
+  backend: s3
+  s3:
+    endpoint: https://s3.example.com
+    existingSecret: athens-s3
+smtp:
+  enabled: true
+  publicUrl: https://athens.example.com
+  address: submissions://smtp.example.com:465
+  username: athens
+  sender: Athens <athens@example.com>
+  existingSecret: athens-smtp

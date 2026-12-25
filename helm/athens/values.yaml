@@ -1,229 +1,275 @@
-# Mirrors docker-compose.yml's current (post-Phase-0.3) 2-service topology:
-# athens (backend + serves the built web client, see MODERNIZATION_PLAN.md
-# Phase 0.2) + fluree (the ledger). No nginx - http-kit serves /ws natively.
+# image: container image for Athens
+image:
+  # -- image repository
+  repository: ghcr.io/ww-daniel-mora/athens
+  # -- image pull policy
+  pullPolicy: IfNotPresent
+  # -- image tag; the chart's appVersion when empty
+  tag: ""
 
-athens:
-  image:
-    # docker-compose.yml's own comment: always use immutable tags in real
-    # deployments, not :latest. Left as :latest here to match compose's
-    # current default; pin to a real release tag before applying for real.
-    repository: ghcr.io/athensresearch/athens
-    tag: latest
-    pullPolicy: IfNotPresent
+# -- secrets for pulling images from a private registry
+imagePullSecrets: []
+# -- replaces the chart name in resource names
+nameOverride: ""
+# -- replaces the full resource name
+fullnameOverride: ""
 
-  # CONFIG_EDN is deep-merged over the image's default config (see
-  # src/clj/athens/self_hosted/components/config.clj) - same env var,
-  # same raw-EDN-string format docker-compose.yml already uses
-  # (`CONFIG_EDN=${CONFIG_EDN:-{}}`). Leave blank to use the chart's computed
-  # default (http port + the in-cluster fluree Service address, see
-  # templates/_helpers.tpl's athens.configEdn) - set explicitly here only to
-  # override it, e.g. other CONFIG_EDN keys not covered by chart defaults.
-  configEdn: ""
-
-  service:
-    type: ClusterIP
-    port: 3010
-
-  resources: {}
-
-  persistence:
-    logs:
-      enabled: true
-      existingClaim: ""
-      mountPath: /srv/athens/logs
-      size: 1Gi
-    datascript:
-      enabled: true
-      existingClaim: ""
-      mountPath: /srv/athens/datascript
-      size: 5Gi
-    secureStore:
-      enabled: true
-      existingClaim: ""
-      mountPath: /srv/athens/secure-store
-      size: 1Gi
-
-  livenessProbe:
-    httpGet:
-      path: /health-check
-      port: http
-    initialDelaySeconds: 15
-    periodSeconds: 15
-    timeoutSeconds: 10
-    failureThreshold: 10
-
-  readinessProbe:
-    httpGet:
-      path: /health-check
-      port: http
-    initialDelaySeconds: 15
-    periodSeconds: 15
-    timeoutSeconds: 10
-    failureThreshold: 10
-
-# Synchronous invitation delivery. Passwords are never accepted inline in
-# values: existingSecret must name a Secret containing the configured key,
-# mounted as ATHENS_SMTP_PASSWORD_FILE.
-smtp:
-  enabled: false
-  publicUrl: ""
-  address: ""
-  username: ""
-  sender: ""
-  requireTls: true
-  starttls: true
-  timeoutMs: 5000
-  maxAttempts: 3
-  retryInitialMs: 250
-  existingSecret: ""
-  passwordKey: password
-
-# Uploaded file storage (see athens.self-hosted.web.assets). "disk" (the
-# default) needs nothing else - a PVC is auto-created below, same pattern
-# as the logs/datascript volumes above. "s3" talks to any S3-compatible
-# endpoint: set garage.enabled true to deploy a bundled single-node
-# Garage instance automatically (credentials auto-generated and shared
-# with athens - see templates/garage.yaml), or leave garage.enabled
-# false and set assets.s3.endpoint + assets.s3.existingSecret to point at
-# an external S3-compatible service instead (real AWS S3, SeaweedFS, a
-# Garage cluster you run yourself).
-assets:
-  backend: disk
-  disk:
-    persistence:
-      enabled: true
-      existingClaim: ""
-      mountPath: /srv/athens/assets
-      size: 5Gi
-  s3:
-    # Only used when garage.enabled is false - the bundled Garage's own
-    # in-cluster Service address is used automatically otherwise.
-    endpoint: ""
-    bucket: athens-assets
-    region: garage
-    # Secret with access-key-id/secret-access-key string keys. Leave
-    # blank when garage.enabled is true - athens.garage.credentialsSecret
-    # (templates/_helpers.tpl) points at the bundled Garage's own
-    # auto-generated credentials Secret instead.
-    existingSecret: ""
-
-fluree:
-  image:
-    repository: fluree/ledger
-    # Matches docker-compose.yml's current pin (1.0.0-beta17) for
-    # consistency - MODERNIZATION_PLAN.md Phase 3 verified 1.0.5 as a safe,
-    # tested upgrade (real production data migrated and confirmed working via
-    # application-level event replay), but the live deployment hasn't cut
-    # over yet. Bump this alongside docker-compose.yml's fluree.image when it
-    # does, not independently.
-    tag: 1.0.0-beta17
-    pullPolicy: IfNotPresent
-
-  service:
-    type: ClusterIP
-    port: 8090
-
-  resources: {}
-
-  persistence:
-    enabled: true
-    existingClaim: ""
-    mountPath: /var/lib/fluree
-    size: 20Gi
-
-  # fluree/ledger:1.0.0-beta17's image no longer bundles curl (see
-  # docker-compose.yml's own TODO comment) - httpGet probes avoid that
-  # entirely since kubelet makes the request itself, not a container-side curl.
-  livenessProbe:
-    httpGet:
-      path: /fdb/health
-      port: http
-    initialDelaySeconds: 15
-    periodSeconds: 15
-    timeoutSeconds: 10
-    failureThreshold: 5
-
-  readinessProbe:
-    httpGet:
-      path: /fdb/health
-      port: http
-    initialDelaySeconds: 15
-    periodSeconds: 15
-    timeoutSeconds: 10
-    failureThreshold: 5
-
-# Bundled, single-node S3-compatible object store (see
-# https://garagehq.deuxfleurs.fr) - only deployed when true AND
-# assets.backend is "s3". Single replica, matching this chart's own
-# athens/fluree precedent (deployment.yaml's own comment: neither of
-# those scale past one instance either without a real architectural
-# change) - Garage's own multi-node geo-replication is real but not what
-# a single self-hosted Athens instance needs; --single-node mode still
-# gets you the S3-protocol portability and decoupled-storage-growth
-# properties, just not the redundancy ones. v2.3.0+'s own
-# `--single-node --default-bucket --default-access-key` flags do the
-# entire cluster-layout/bucket/access-key bootstrap automatically on
-# every container start (idempotent - safe to run on every restart, not
-# just first install), so enabling this needs no separate manual step or
-# Helm hook Job to "just work".
-garage:
-  enabled: false
-  image:
-    repository: dxflrs/garage
-    tag: v2.3.0
-    pullPolicy: IfNotPresent
-  service:
-    port: 3900
-  resources: {}
-  persistence:
-    enabled: true
-    existingClaim: ""
-    size: 20Gi
-
-# Prometheus metrics - off by default (see self_hosted.components.web's
-# make-metrics-handler/WebServer, config.default.edn's own :metrics
-# comment for the full rationale: matches Gitea's own [metrics] ENABLED =
-# false convention, plus - unlike Gitea - served on ITS OWN port/Service
-# port rather than a path on the main one, mirroring how Traefik/etcd/the
-# Docker daemon itself all give metrics a dedicated listener rather than
-# a path to remember excluding from a shared Ingress rule). `token` is
-# optional - when set, gates the endpoint with Bearer auth (sourced from
-# an auto-generated Secret below, never inlined in CONFIG_EDN - same
-# reasoning as the S3 credentials in the assets/Garage config above).
-#
-# ServiceMonitor (see templates/servicemonitor.yaml's own comment for the
-# prior art this mirrors - k3s-gitops/k3s/apps/diun's identical
-# metrics.enabled/serviceMonitor shape) targets this same dedicated port,
-# never the app's main one. Off by default - only turn it on if your
-# cluster actually runs the Prometheus Operator (kube-prometheus-stack or
-# equivalent); a ServiceMonitor resource on a cluster without its CRD
-# installed fails the release outright.
-metrics:
-  enabled: false
-  port: 9091
-  token: ""
-  serviceMonitor:
-    enabled: false
-    interval: 30s
-    # e.g. {release: kps} if your kube-prometheus-stack's own
-    # prometheus.prometheusSpec.serviceMonitorSelector requires a
-    # matching label (the common convention, including diun's own usage
-    # of this exact key) - unset here since it's cluster-specific.
-    labels: {}
-
-ingress:
-  enabled: false
-  className: ""
+# serviceAccount: service account for the pods
+serviceAccount:
+  # -- create a service account
+  create: true
+  # -- mount the API token; Athens does not use the Kubernetes API
+  automount: false
+  # -- annotations for the service account
   annotations: {}
-  host: ""
+  # -- name to use; generated from the full name when empty
+  name: ""
+
+# -- annotations for the Athens pod
+podAnnotations: {}
+# -- labels for the Athens pod
+podLabels: {}
+
+# -- security context for the Athens pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- security context for the Athens container
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# service: service for the web client, API and WebSocket
+service:
+  # -- service type
+  type: ClusterIP
+  # -- service and container port
+  port: 3010
+
+# ingress: ingress for the web client, API and WebSocket
+ingress:
+  # -- create an ingress
+  enabled: false
+  # -- ingress class
+  className: ""
+  # -- annotations for the ingress
+  annotations: {}
+  # -- hosts and paths
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- TLS secrets and hosts
   tls: []
 
-imagePullSecrets: []
-nameOverride: ""
-fullnameOverride: ""
-commonLabels: {}
-podAnnotations: {}
-podLabels: {}
+# -- requests and limits; the JVM heap is capped at 2560 MiB
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    memory: 3584Mi
+
+# -- allows time to replay the graph before the other probes start
+startupProbe:
+  httpGet:
+    path: /
+    port: http
+  periodSeconds: 5
+  failureThreshold: 120
+
+# -- checks Athens alone, so that a ledger outage does not restart it
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 5
+
+# -- checks Athens and the stores it depends on
+readinessProbe:
+  httpGet:
+    path: /health-check
+    port: http
+  periodSeconds: 15
+  timeoutSeconds: 10
+
+# persistence: volume for the graph snapshot, accounts, uploads and crash dumps
+persistence:
+  # -- keep data on a persistent volume
+  enabled: true
+  # -- use this claim instead of creating one
+  existingClaim: ""
+  # -- storage class; the cluster default when empty
+  storageClassName: ""
+  # -- access modes
+  accessModes:
+    - ReadWriteOnce
+  # -- volume size
+  size: 10Gi
+  # -- annotations for the claim
+  annotations: {}
+
+# -- replaces the generated CONFIG_EDN
+configEdn: ""
+
+# -- extra environment variables for the Athens container
+extraEnv: []
+
+# -- extra volumes for the Athens pod
+volumes: []
+# -- extra volume mounts for the Athens container
+volumeMounts: []
+
+# -- node labels for scheduling
 nodeSelector: {}
+# -- tolerations for scheduling
 tolerations: []
+# -- affinity for scheduling
 affinity: {}
+
+# assets: storage for uploaded files
+assets:
+  # -- `disk` (the persistent volume) or `s3`
+  backend: disk
+  s3:
+    # -- endpoint of an S3-compatible service
+    endpoint: ""
+    # -- bucket name
+    bucket: athens-assets
+    # -- region
+    region: us-east-1
+    # -- secret that holds the credentials
+    existingSecret: ""
+    # -- key of the access key ID in the secret
+    accessKeyIdKey: access-key-id
+    # -- key of the secret access key in the secret
+    secretAccessKeyKey: secret-access-key
+
+# smtp: mail server for invitations
+smtp:
+  # -- send invitations by mail
+  enabled: false
+  # -- address of this installation, used in links
+  publicUrl: ""
+  # -- server, for example `submissions://smtp.example.com:465`
+  address: ""
+  # -- user name
+  username: ""
+  # -- sender of the messages
+  sender: ""
+  # -- refuse to send without TLS
+  requireTls: true
+  # -- upgrade the connection with STARTTLS
+  starttls: true
+  # -- timeout per attempt
+  timeoutMs: 5000
+  # -- attempts per message
+  maxAttempts: 3
+  # -- wait before the first retry
+  retryInitialMs: 250
+  # -- secret that holds the password
+  existingSecret: ""
+  # -- key of the password in the secret
+  passwordKey: password
+
+# metrics: Prometheus metrics, on their own port
+metrics:
+  # -- serve metrics
+  enabled: false
+  # -- metrics port
+  port: 9091
+  # -- secret that holds a bearer token required for scraping; none when empty
+  existingSecret: ""
+  # -- key of the token in the secret
+  tokenKey: token
+  serviceMonitor:
+    # -- create a ServiceMonitor; needs the Prometheus Operator
+    enabled: false
+    # -- scrape interval
+    interval: 30s
+    # -- labels that the Prometheus Operator selects on
+    labels: {}
+
+# fluree: the ledger that records every change
+fluree:
+  # -- run the bundled ledger
+  enabled: true
+  # -- address of a ledger to use when the bundled one is off
+  externalUrl: ""
+  image:
+    # -- image repository
+    repository: fluree/ledger
+    # -- image pull policy
+    pullPolicy: IfNotPresent
+    # -- image tag
+    tag: "2.0.3"
+  # -- annotations for the ledger pod
+  podAnnotations: {}
+  # -- security context for the ledger pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  # -- security context for the ledger container
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+  service:
+    # -- service type
+    type: ClusterIP
+    # -- service and container port
+    port: 8090
+  # -- requests and limits for the ledger
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      memory: 3Gi
+  # -- restarts the ledger when it stops answering
+  livenessProbe:
+    httpGet:
+      path: /fdb/health
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 5
+  # -- keeps traffic away until the ledger answers
+  readinessProbe:
+    httpGet:
+      path: /fdb/health
+      port: http
+    periodSeconds: 15
+    timeoutSeconds: 10
+  persistence:
+    # -- keep the ledger on a persistent volume
+    enabled: true
+    # -- use this claim instead of creating one
+    existingClaim: ""
+    # -- storage class; the cluster default when empty
+    storageClassName: ""
+    # -- access modes
+    accessModes:
+      - ReadWriteOnce
+    # -- volume size
+    size: 20Gi
+    # -- annotations for the claim
+    annotations: {}

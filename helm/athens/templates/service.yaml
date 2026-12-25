@@ -1,39 +1,21 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "athens.athens.fullname" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "athens.fullname" . }}
   labels:
-    {{- include "athens.labels" (merge (dict "component" "athens") .) | nindent 4 }}
+    {{- include "athens.labels" . | nindent 4 }}
 spec:
-  type: {{ .Values.athens.service.type }}
+  type: {{ .Values.service.type }}
   ports:
-    - name: http
-      port: {{ .Values.athens.service.port }}
+    - port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
+      name: http
     {{- if .Values.metrics.enabled }}
-    - name: metrics
-      port: {{ .Values.metrics.port }}
+    - port: {{ .Values.metrics.port }}
       targetPort: metrics
       protocol: TCP
+      name: metrics
     {{- end }}
   selector:
-    {{- include "athens.selectorLabels" (merge (dict "component" "athens") .) | nindent 4 }}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "athens.fluree.fullname" . }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "athens.labels" (merge (dict "component" "fluree") .) | nindent 4 }}
-spec:
-  type: {{ .Values.fluree.service.type }}
-  ports:
-    - name: http
-      port: {{ .Values.fluree.service.port }}
-      targetPort: http
-      protocol: TCP
-  selector:
-    {{- include "athens.selectorLabels" (merge (dict "component" "fluree") .) | nindent 4 }}
+    {{- include "athens.selectorLabels" . | nindent 4 }}

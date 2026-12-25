@@ -1,60 +1,48 @@
+{{- if .Values.fluree.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "athens.fluree.fullname" . }}
-  namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "athens.labels" (merge (dict "component" "fluree") .) | nindent 4 }}
+    {{- include "athens.fluree.labels" . | nindent 4 }}
 spec:
-  # Single replica - fluree's Raft consensus data is a local volume here, and
-  # docker-compose.yml only ever ran one instance too. A real multi-node Raft
-  # quorum is a separate, much bigger change than this chart attempts.
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "athens.selectorLabels" (merge (dict "component" "fluree") .) | nindent 6 }}
+      {{- include "athens.fluree.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      labels:
-        {{- include "athens.selectorLabels" (merge (dict "component" "fluree") .) | nindent 8 }}
-        {{- with .Values.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
-      {{- with .Values.podAnnotations }}
+      {{- with .Values.fluree.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      labels:
+        {{- include "athens.fluree.labels" . | nindent 8 }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
+      serviceAccountName: {{ include "athens.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.fluree.podSecurityContext }}
+      securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         - name: fluree
-          image: {{ include "athens.fluree.image" . }}
+          {{- with .Values.fluree.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.fluree.image.repository }}:{{ .Values.fluree.image.tag }}"
           imagePullPolicy: {{ .Values.fluree.image.pullPolicy }}
           ports:
             - name: http
               containerPort: {{ .Values.fluree.service.port }}
               protocol: TCP
-          {{- with .Values.fluree.resources }}
-          resources:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
           {{- with .Values.fluree.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -63,14 +51,31 @@ spec:
           readinessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if .Values.fluree.persistence.enabled }}
+          {{- with .Values.fluree.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: data
-              mountPath: {{ .Values.fluree.persistence.mountPath }}
-          {{- end }}
-      {{- if .Values.fluree.persistence.enabled }}
+              mountPath: /var/lib/fluree
       volumes:
         - name: data
+          {{- if .Values.fluree.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ .Values.fluree.persistence.existingClaim | default (printf "%s-data" (include "athens.fluree.fullname" .)) }}
+            claimName: {{ .Values.fluree.persistence.existingClaim | default (include "athens.fluree.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
