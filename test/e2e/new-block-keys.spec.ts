@@ -256,3 +256,18 @@ test('Enter right after a click on the block stays in the new block', async ({ p
   await waitForRemoteIdle(page);
   await expect(page.locator(editor)).toHaveValue('x');
 });
+
+test('a tap on a block puts the cursor there before the next key', async ({ page }) => {
+  await newPage(page);
+  await page.keyboard.type('alpha');
+  await page.keyboard.press('Escape');
+  await waitForRemoteIdle(page);
+  await page.mouse.move(0, 0);
+  await expect(page.locator(editor)).toHaveCount(0);
+
+  const focused = await page.locator('main .block-content').first().evaluate((el: HTMLElement) => {
+    el.click();
+    return document.activeElement!.matches('textarea.block-input-textarea');
+  });
+  expect(focused).toBe(true);
+});

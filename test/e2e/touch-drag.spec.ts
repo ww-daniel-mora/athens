@@ -141,8 +141,12 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
     }
   }
 
+  // Dragging leaves the page where it is, whichever field was used last.
+  const pageScroll = () => page.locator('#main-layout').evaluate(el => el.scrollTop);
+  const before = await pageScroll();
   await drag(page, finger, await centre(header('alpha')), onScreen(await centre(header('beta'))), header('alpha'));
   await expect(headings).toHaveText(['beta', 'alpha']);
+  expect(Math.abs(await pageScroll() - before)).toBeLessThan(20);
   await waitForRemoteIdle(page);
   await rewind();
 

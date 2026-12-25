@@ -1,5 +1,6 @@
 (ns athens.editing
-  "Edits of the outline that move the editor: Enter, Backspace and unindent.
+  "Moves of the editor: a click on a block, and the edits of the outline that
+  move it, Enter, Backspace and unindent.
 
   A key can follow one of these before a frame passes. Each command here
   applies its edit, renders, and moves focus and caret before it returns.
@@ -23,6 +24,17 @@
   ;; focus to it.
   (fn [db [_ uid]]
     (assoc db :editing/uid uid)))
+
+
+(defn edit!
+  "Moves the editor to the block or page at `uid`. The caret goes to `index`
+  when given."
+  ([uid]
+   (edit! uid nil))
+  ([uid index]
+   (rf/dispatch-sync [:editing/render uid])
+   (r/flush)
+   (rf/dispatch-sync [:editing/uid uid index])))
 
 
 (defn- transact!
@@ -58,9 +70,7 @@
          :or   {mentions (when saved? [[(first (db/uid-and-embed-id draft-uid)) draft]])}
          :as   edit}                        (build)]
     (when (and edit (transact! op))
-      (rf/dispatch-sync [:editing/render uid])
-      (r/flush)
-      (rf/dispatch-sync [:editing/uid uid index]))
+      (edit! uid index))
     (doseq [[block-uid string] mentions]
       (rf/dispatch [:check-for-mentions block-uid string]))))
 

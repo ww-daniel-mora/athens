@@ -5,6 +5,7 @@
     [athens.common.logging                       :as log]
     [athens.config                               :as config]
     [athens.db                                   :as db]
+    [athens.editing                              :as editing]
     [athens.events.selection                     :as select-events]
     [athens.parse-renderer                       :refer [parse-and-render]]
     [athens.subs                                 :as subs]
@@ -297,7 +298,7 @@
         [:<>
          ;; The cursor moves before the click handler returns: a queued move
          ;; would run after keys already pressed, and pull the cursor back.
-         [:> Content {:on-click (fn [e] (.. e stopPropagation) (rf/dispatch-sync [:editing/uid uid]))}
+         [:> Content {:on-click (fn [e] (.. e stopPropagation) (editing/edit! uid))}
           ;; NOTE: athens.autosize forces reflow, likely a performance bottle neck
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?

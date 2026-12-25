@@ -43,6 +43,7 @@
     [athens.common-db                          :as common-db]
     [athens.common.logging                     :as log]
     [athens.db                                 :as db]
+    [athens.editing                            :as editing]
     [athens.events.dragging                    :as drag.events]
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
@@ -775,7 +776,7 @@
                                          (.. e preventDefault)
                                          (if (.. e -shiftKey)
                                            (router/navigate-uid uid e)
-                                           (rf/dispatch-sync [:editing/uid uid])))}
+                                           (editing/edit! uid)))}
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]
 
