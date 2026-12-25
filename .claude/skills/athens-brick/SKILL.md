@@ -53,6 +53,18 @@ as sentences together: `removing-an-item` / "closes the sidebar when it was the
 last". Expected values are written out, not computed with the code under test.
 Test the edges the promise names: nothing there, twice, the last one.
 
+These words in a promise each need a certain test:
+
+- "newest", "first", "in order", "replaces": two or more items, so that the
+  place shows.
+- "leaves X alone", "only", "changes nothing": check X too, not just the thing
+  that changed.
+- "each", "both", or two functions that mirror each other: test every side in
+  full.
+- Anything that adds: say and test what a repeated id and a full list do.
+- Every start the docstring allows, an empty map included. Use ids like the
+  app's own, not 1, 2, 3.
+
 Keep every existing test of this code. Move it to the contract if it uses only
 the front door, or beside the inside part it checks, as `impl/NAME_test`, if that is worth
 keeping.
@@ -79,12 +91,16 @@ Run these and paste the last lines of each:
    suite, with the command in your task.
 4. If a view or a caller in `views` changed: your runner's `build`. The unit run
    does not compile views.
-5. **Break it on purpose.** For each `deftest`, make one change in `impl` that
-   breaks its promise, run, and see that test fail. Several breaks may share a
+5. **Break it on purpose.** For each promise, so each `testing` and not each
+   `deftest`, make one change in the brick that breaks only that promise, run,
+   and see that `testing` fail. Several breaks may share a
    run when they fail different tests. Then restore and run again. Paste a
-   table: change, test that failed. Go through the list of all `deftest`s, not the
-   number of failures: one that did not fail is not proven. A promise that no break can fail is not
-   tested.
+   table: change, test that failed. Go through the list of all promises, not
+   the number of failures: one that did not fail is not proven.
+6. `clojure -M:cljstyle check` on the files you changed: no file that was clean
+   before is reported.
+7. `git grep OLD.NAMESPACE` in the whole repository, documents too: nothing left.
+   Delete comments at callers that repeat what a docstring now says.
 
 ## Stop and report instead of guessing when
 
@@ -114,3 +130,5 @@ Read these. Each one was a real miss.
 | `core` repeated every function of `impl` under the same name, so each idea was written twice | Small library: `core` alone |
 | Three new lint warnings were reported as "27, not compared" | There are none now, and the lint fails on one. A number that you did not compare is not a result. |
 | "Restored, not run again" after breaking the code on purpose | Run the tests once more after restoring. That run is the result that counts. |
+| Each test was seen to fail once, but five promises inside those tests could be broken unseen: the redo half was never tested like the undo half | One break per promise. See the word list in step 3. |
+| "Newest" was false for a db that was never reset; the test passed because the ids 0 to 24 happen to sort | Start from what the docstring allows, with real-looking ids |
