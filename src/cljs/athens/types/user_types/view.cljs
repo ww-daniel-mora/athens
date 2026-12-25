@@ -62,21 +62,14 @@
 
 
 (defn focus-slot!
-  "Focuses the first control inside a slot's wrapper once it has mounted.
-  Starts on a macrotask, not the same tick - the comboboxes run their own
-  blur/close cleanup asynchronously and would otherwise steal focus back
-  (same finding as the query sentence's focus-config-step!) - then retries
-  for a few animation frames, since the editor may not have rendered yet
-  (WebKit runs the timeout before Reagent's render)."
+  "Opens the editor of a slot that the state already says is open, and focuses
+  its first control. It renders at once, so that the next key pressed goes to
+  the slot."
   [block-uid key]
-  (letfn [(attempt
-            [frames-left]
-            (if-let [el (some-> (.getElementById js/document (slot-wrapper-id block-uid key))
-                                (.querySelector "input, select, button"))]
-              (.focus el)
-              (when (pos? frames-left)
-                (js/requestAnimationFrame #(attempt (dec frames-left))))))]
-    (js/setTimeout #(attempt 10) 0)))
+  (r/flush)
+  (some-> (.getElementById js/document (slot-wrapper-id block-uid key))
+          (.querySelector "input, select, button")
+          .focus))
 
 
 (defn checkbox-property
@@ -201,7 +194,7 @@
         advance!        #(when coarse-pointer?
                            (hold-keyboard!)
                            (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
-                           (r/after-render focus-current!))
+                           (focus-current!))
         driver          (stepper/keyboard-driver
                           {:flow-id                flow-id
                            :steps                  steps
@@ -250,9 +243,8 @@
     {:tab-handler   (fn [_uid _embed-id {:keys [shift]}]
                       (when-not shift
                         (if (seq steps)
-                          (do (some-> js/document.activeElement .blur)
-                              (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
-                              (r/after-render #(focus-slot! block-uid (first steps))))
+                          (do (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
+                              (focus-slot! block-uid (first steps)))
                           (rf/dispatch [:typed.creation/finish! block-uid]))))
      :esc-handler   (fn [_e _uid]
                       (rf/dispatch [:typed.creation/end! block-uid])

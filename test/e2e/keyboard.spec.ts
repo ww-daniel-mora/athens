@@ -83,6 +83,14 @@ const outside = async (page: Page, what: string, target: Locator) => {
     }).filter(([, by]) => by > 0.5).map(([side, by]) => `${what} sticks out at the ${side} by ${by}px`);
 };
 
+// The lines of text, without the padding that makes a touch target of them.
+const textBox = (block: Locator) => block.evaluate(el => {
+    const { y, height } = el.getBoundingClientRect();
+    const { paddingTop, paddingBottom } = getComputedStyle(el);
+    const top = parseFloat(paddingTop);
+    return { y: y + top, height: height - top - parseFloat(paddingBottom) };
+});
+
 const expectBlockAndMenuVisible = async (page: Page, block: Locator, items: Locator) => {
     const menu = page.locator('.autocomplete-popover');
     await expect(items.first()).toBeVisible();
@@ -93,9 +101,9 @@ const expectBlockAndMenuVisible = async (page: Page, block: Locator, items: Loca
             ...await outside(page, 'the focused block', block),
             ...await outside(page, 'the menu', menu),
         ];
-        const blockBox = await block.boundingBox();
+        const blockBox = await textBox(block);
         const menuBox = await menu.boundingBox();
-        if (!blockBox || !menuBox) return problems;
+        if (!menuBox) return problems;
         // The menu is under the block or over it, never on the text.
         const overlap = Math.min(blockBox.y + blockBox.height, menuBox.y + menuBox.height)
             - Math.max(blockBox.y, menuBox.y);

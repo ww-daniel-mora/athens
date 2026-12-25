@@ -5,16 +5,12 @@
   2nd pass: inline structure
   3rd pass: raw urls"
   (:require
-    [athens.common.logging :as log]
+    #?(:cljs [athens.common.utils :as utils])
     #?(:cljs [athens.config :as config])
     [clojure.string :as string]
     [clojure.walk :as walk]
     #?(:cljs [instaparse.core :as insta :refer-macros [defparser]]
-       :clj [instaparse.core :as insta :refer [defparser]]))
-  #?(:clj
-     (:import
-       (java.time
-         LocalDateTime))))
+       :clj [instaparse.core :as insta :refer [defparser]])))
 
 
 (defparser block-parser
@@ -476,23 +472,13 @@ newline = #'\\n'
 
 
 (defn- timed
-  [name fn-to-time]
-  (fn [arg]
-    #?(:cljs
-       (let [t-0 (js/performance.now)
-             result (fn-to-time arg)
-             t-1 (js/performance.now)]
-         (when config/measure-parser?
-           (log/info name ", time:" (- t-1 t-0)))
-         result)
-       :clj
-       (let [t-0 (.getNano (LocalDateTime/now))
-             result (fn-to-time arg)
-             t-1 (.getNano (LocalDateTime/now))]
-         (when false
-           (log/info name ", time:" (/ (- t-1 t-0)
-                                       1000000) "milliseconds"))
-         result))))
+  "`fn-to-time`, which also logs how long each call takes when the browser's
+  config asks for that."
+  [#?(:cljs stage :clj _stage) fn-to-time]
+  #?(:cljs (if config/measure-parser?
+             #(utils/log-time (str stage ", time:") (fn-to-time %))
+             fn-to-time)
+     :clj  fn-to-time))
 
 
 (defn staged-parser->ast

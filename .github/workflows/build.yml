@@ -36,13 +36,51 @@ jobs:
        - uses: azure/setup-helm@v5
 
        - name: Lint
-         run: helm lint helm/athens --strict
+         run: |
+           helm lint helm/athens --strict
+           helm lint helm/athens --strict --values helm/athens/tests/full-values.yaml
 
        - name: Unit tests
          run: |
            helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0 --verify=false
            helm unittest helm/athens
 
+   # Starts the image and the chart together, the way a user installs them.
+   install:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v7
+       - uses: ./.github/custom-actions/clojure-env
+       - uses: ./.github/custom-actions/node-env
+
+       - name: Build the server with the client in it
+         run: |
+           yarn prod
+           yarn server:compile
+           yarn server:uberjar
+
+       - id: chart
+         run: echo "version=$(yq .appVersion helm/athens/Chart.yaml)" >> "$GITHUB_OUTPUT"
+
+       - uses: docker/setup-buildx-action@v4
+       - uses: docker/build-push-action@v7
+         with:
+           context: .
+           file: athens.dockerfile
+           load: true
+           tags: ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}
+
+       - uses: azure/setup-helm@v5
+       - uses: actions/setup-python@v6
+         with:
+           python-version: '3.13'
+       - uses: helm/chart-testing-action@v2
+       - uses: helm/kind-action@v1
+
+       - name: Install the chart
+         run: |
+           kind load docker-image "ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}" --name chart-testing
+           ct install --charts helm/athens
 
    style:
      runs-on: ubuntu-latest

@@ -161,6 +161,9 @@ test('a board card opens in the right sidebar from its context menu', async ({ p
   await page.locator('main .board-el').getByText('a card with a menu').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
   await expect(page.locator('#right-sidebar').getByText('a card with a menu').first()).toBeVisible();
+  // The account all tests share remembers an open sidebar, and on a phone it
+  // covers the page.
+  await page.getByRole('button', { name: /^(Close|Hide) right sidebar$/ }).last().click();
 });
 
 test('the None column does not appear when every entity already has the group-by property set', async ({ page }) => {
