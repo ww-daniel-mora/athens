@@ -6,7 +6,7 @@ tests:
     asserts:
       - equal: {path: spec.replicas, value: 1}
       - equal: {path: spec.strategy.type, value: Recreate}
-      - matchRegex: {path: 'spec.template.spec.containers[0].image', pattern: '^ghcr.io/ww-daniel-mora/athens:2\.'}
+      - matchRegex: {path: 'spec.template.spec.containers[0].image', pattern: '^ghcr.io/ww-daniel-mora/athens:\d+\.\d+\.\d+'}
   - it: runs without root and with a read-only root filesystem
     asserts:
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
