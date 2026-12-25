@@ -1,7 +1,6 @@
 (ns athens.common-events.graph.ops-test
   (:require
     [athens.common-events.fixture      :as fixture]
-    [athens.common-events.graph.atomic :as atomic-ops]
     [athens.common-events.graph.ops    :as ops]
     [clojure.test                      :as t]))
 
