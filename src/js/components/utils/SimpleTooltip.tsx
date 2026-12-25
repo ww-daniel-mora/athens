@@ -73,7 +73,8 @@ const useOpenByTouch = () => {
     },
     onClickCapture: (event: React.MouseEvent) => {
       if (pointer.current === 'mouse') return;
-      const informsOnly = !(event.currentTarget as Element).closest(CONTROLS);
+      // From what was tapped, so that a control inside the trigger still acts.
+      const informsOnly = !(event.target as Element).closest(CONTROLS);
       // Letting go after holding must not also act.
       if (!held.current && !informsOnly) return;
       event.preventDefault();
