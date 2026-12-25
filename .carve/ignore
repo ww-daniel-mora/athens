@@ -1,6 +1,5 @@
 athens.db/help-url
 athens.db/ego-url
-athens.views.right-sidebar/sidebar-section-heading-style
 athens.core/init
 athens.main.core/main
 athens.patterns/date

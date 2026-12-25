@@ -18,6 +18,6 @@
                        #(some? (reactive/get-reactive-right-sidebar-item %))))))))
 
 
-(rf/reg-sub :right-sidebar/open? :<- [::state] (fn [state _] (:open? state)))
-(rf/reg-sub :right-sidebar/items :<- [::state] (fn [state _] (:items state)))
-(rf/reg-sub :right-sidebar/width :<- [::state] (fn [state _] (:width state)))
+(rf/reg-sub ::open? :<- [::state] (fn [state _] (:open? state)))
+(rf/reg-sub ::items :<- [::state] (fn [state _] (:items state)))
+(rf/reg-sub ::width :<- [::state] (fn [state _] (:width state)))

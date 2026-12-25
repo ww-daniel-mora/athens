@@ -21,6 +21,7 @@
 
 
 (def ^:private saved-graph (atom nil))
+(def ^:private sent (atom []))
 
 
 (defn- edit-graph!
@@ -55,7 +56,8 @@
   [check]
   (run-test-sync
     ;; The one thing outside the browser: sending the edit to the server.
-    (rf/reg-fx :remote/send-event-fx! (fn [_]))
+    (reset! sent [])
+    (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
     (reset! rf-db/app-db
             (undo/reset {:presence                {:session-id "s" :users {"s" {:session-id "s" :username "Ada"}}}
                          :remote/event-sync       (event-sync/create-state :athens [:memory :server])
@@ -75,27 +77,76 @@
 
 (deftest a-new-sidebar
   (with-sidebar
-    #(testing "is closed and empty"
-       (is (false? (sidebar/open?)))
-       (is (empty? (sidebar/items))))))
+    (fn []
+      (testing "is closed and empty"
+        (is (false? (sidebar/open?)))
+        (is (empty? (sidebar/items))))
+      (testing "is 32 percent wide"
+        (is (= 32 (sidebar/width)))))))
 
 
 (deftest opening-an-item
   (with-sidebar
     (fn []
-      (sidebar/open-item! [:page "Red"])
       (testing "opens the sidebar"
+        (sidebar/open-item! [:page "Red"])
         (is (true? (sidebar/open?))))
-      (testing "shows the item expanded"
+      (testing "shows the item expanded, with an id"
         (is (= [{:shows [:page "Red"] :expanded? true}]
-               (map #(dissoc % :id) (sidebar/items)))))
+               (map #(dissoc % :id) (sidebar/items))))
+        (is (string? (:id (first (sidebar/items))))))
       (testing "puts the newest on top"
         (sidebar/open-item! [:block "green"])
         (sidebar/open-item! [:graph "Blue"])
         (is (= [[:graph "Blue"] [:block "green"] [:page "Red"]] (shown))))
-      (testing "can be one of the effects of an event"
+      (testing "adds a second item for the same thing"
+        (sidebar/open-item! [:page "Red"])
+        (is (= [[:page "Red"] [:graph "Blue"] [:block "green"] [:page "Red"]] (shown)))
+        (is (= 4 (count (distinct (map :id (sidebar/items)))))))
+      (testing "opens a closed sidebar, with the items it had"
+        (sidebar/toggle!)
+        (sidebar/open-item! [:page "Blue"])
+        (is (true? (sidebar/open?)))
+        (is (= 5 (count (sidebar/items))))))))
+
+
+(deftest opening-what-is-not-there-yet
+  (with-sidebar
+    (fn []
+      (testing "lists it once it is"
+        (sidebar/open-item! [:page "Yellow"])
+        (is (true? (sidebar/open?)))
+        (is (= [] (shown)))
+        (edit-graph! (atomic-ops/make-page-new-op "Yellow"))
+        (is (= [[:page "Yellow"]] (shown)))))))
+
+
+(deftest opening-from-an-event
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (sidebar/toggle!)
+      (testing "does what open-item! does"
         (rf/dispatch (sidebar/open-item [:page "Blue"]))
-        (is (= [:page "Blue"] (first (shown))))))))
+        (is (true? (sidebar/open?)))
+        (is (= [[:page "Blue"] [:page "Red"]] (shown)))))))
+
+
+(deftest scrolling
+  (with-sidebar
+    (fn []
+      (let [pane  (js/document.createElement "div")
+            child (js/document.createElement "div")]
+        (set! (.-className pane) "right-sidebar-content")
+        (set! (.. pane -style -cssText) "height: 10px; overflow: auto")
+        (set! (.. child -style -height) "100px")
+        (.appendChild pane child)
+        (.appendChild js/document.body pane)
+        (set! (.-scrollTop pane) 50)
+        (testing "goes back to the top when something is opened"
+          (sidebar/open-item! [:page "Red"])
+          (is (zero? (.-scrollTop pane))))
+        (.remove pane)))))
 
 
 (deftest asking-what-it-shows
@@ -104,7 +155,34 @@
       (sidebar/open-item! [:graph "Red"])
       (testing "tells a page from the graph of that page"
         (is (true? (sidebar/shows? [:graph "Red"])))
-        (is (false? (sidebar/shows? [:page "Red"])))))))
+        (is (false? (sidebar/shows? [:page "Red"])))
+        (is (false? (sidebar/shows? [:graph "Blue"])))))))
+
+
+(deftest asking-whether-an-element-is-inside
+  (let [sidebar (js/document.createElement "div")
+        child   (js/document.createElement "span")
+        other   (js/document.createElement "div")]
+    (set! (.-id sidebar) "right-sidebar")
+    (set! (.-className other) "right-sidebar-content")
+    (.appendChild sidebar child)
+    (testing "says yes for the sidebar and what is in it"
+      (is (true? (sidebar/inside? sidebar)))
+      (is (true? (sidebar/inside? child))))
+    (testing "says no for anything else, and for nil"
+      (is (false? (sidebar/inside? other)))
+      (is (false? (sidebar/inside? nil))))))
+
+
+(deftest another-user
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (testing "has a sidebar of their own"
+        (swap! rf-db/app-db assoc-in [:presence :users "s" :username] "Bob")
+        (rf/clear-subscription-cache!)
+        (is (false? (sidebar/open?)))
+        (is (= [] (shown)))))))
 
 
 (deftest removing-an-item
@@ -124,13 +202,13 @@
 (deftest removing-a-page
   (with-sidebar
     (fn []
-      (doseq [item [[:page "Red"] [:graph "Red"] [:page "Blue"]]]
+      (doseq [item [[:page "Red"] [:graph "Red"] [:page "Red"] [:page "Blue"]]]
         (sidebar/open-item! item))
       (testing "takes out the page and its graph, and nothing else"
         (sidebar/remove-page! "Red")
-        (is (= [[:page "Blue"]] (shown))))
-      (testing "never opens a closed sidebar"
-        (sidebar/toggle!)
+        (is (= [[:page "Blue"]] (shown)))
+        (is (true? (sidebar/open?))))
+      (testing "closes the sidebar when nothing listed is left"
         (sidebar/remove-page! "Blue")
         (is (false? (sidebar/open?)))))))
 
@@ -253,66 +331,170 @@
 (deftest replacing-an-item
   (with-sidebar
     (fn []
-      (sidebar/open-item! [:block "green"])
-      (sidebar/open-item! [:page "Blue"])
-      (testing "changes what it shows, in the same place"
-        (sidebar/replace-item! [:block "green"] [:page "Red"])
-        (is (= [[:page "Blue"] [:page "Red"]] (shown)))))))
+      (doseq [item [[:block "green"] [:page "Blue"] [:block "green"]]]
+        (sidebar/open-item! item))
+      (sidebar/toggle-item! (:id (last (sidebar/items))))
+      (let [before (sidebar/items)]
+        (testing "changes every item that shows it, and no other"
+          (sidebar/replace-item! [:block "green"] [:page "Red"])
+          (is (= [[:page "Red"] [:page "Blue"] [:page "Red"]] (shown))))
+        (testing "keeps each id, place and whether it is expanded"
+          (is (= (map (juxt :id :expanded?) before)
+                 (map (juxt :id :expanded?) (sidebar/items)))))))))
 
 
 (deftest moving-an-item
   (with-sidebar
     (fn []
-      (sidebar/open-item! [:page "Red"])
-      (sidebar/open-item! [:page "Blue"])
-      (testing "puts it before or after another"
-        (sidebar/move-item! (id-of [:page "Red"]) :before (id-of [:page "Blue"]))
-        (is (= [[:page "Red"] [:page "Blue"]] (shown)))
-        (sidebar/move-item! (id-of [:page "Red"]) :after (id-of [:page "Blue"]))
-        (is (= [[:page "Blue"] [:page "Red"]] (shown)))))))
+      (doseq [title ["Red" "Blue" "Green" "Teal"]]
+        (edit-graph! (atomic-ops/make-page-new-op (str title " page")))
+        (sidebar/open-item! [:page (str title " page")]))
+      (let [move! (fn [title where other]
+                    (sidebar/move-item! (id-of [:page (str title " page")])
+                                        where
+                                        (id-of [:page (str other " page")])))
+            order #(map (fn [[_ title]] (first (.split title " "))) (shown))]
+        (testing "puts it before another"
+          (move! "Red" :before "Green")
+          (is (= ["Teal" "Red" "Green" "Blue"] (order))))
+        (testing "puts it after another"
+          (move! "Teal" :after "Green")
+          (is (= ["Red" "Green" "Teal" "Blue"] (order))))))))
 
 
-(deftest toggling
+(deftest toggling-an-item
   (with-sidebar
     (fn []
       (sidebar/open-item! [:page "Red"])
-      (testing "an item collapses it, then expands it"
+      (sidebar/open-item! [:page "Blue"])
+      (testing "collapses it and no other, then expands it"
         (sidebar/toggle-item! (id-of [:page "Red"]))
-        (is (false? (:expanded? (first (sidebar/items)))))
+        (is (= [true false] (map :expanded? (sidebar/items))))
         (sidebar/toggle-item! (id-of [:page "Red"]))
-        (is (true? (:expanded? (first (sidebar/items))))))
-      (testing "the sidebar closes it, then opens it with the same items"
-        (sidebar/toggle!)
-        (is (false? (sidebar/open?)))
-        (sidebar/toggle!)
-        (is (true? (sidebar/open?)))
-        (is (= [[:page "Red"]] (shown)))))))
+        (is (= [true true] (map :expanded? (sidebar/items))))))))
+
+
+(deftest toggling-the-sidebar
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (testing "closes it, then opens it with the same items"
+        (let [before (sidebar/items)]
+          (sidebar/toggle!)
+          (is (false? (sidebar/open?)))
+          (is (= before (sidebar/items)))
+          (sidebar/toggle!)
+          (is (true? (sidebar/open?)))
+          (is (= before (sidebar/items))))))))
 
 
 (deftest clearing
   (with-sidebar
     (fn []
       (sidebar/open-item! [:page "Red"])
+      (sidebar/set-width! 45.5)
       (testing "closes the sidebar and takes out everything"
         (sidebar/clear!)
         (is (false? (sidebar/open?)))
-        (is (empty? (sidebar/items)))))))
+        (is (= [] (shown))))
+      (testing "keeps the width"
+        (is (= 45.5 (sidebar/width))))
+      (testing "takes out the items of a closed sidebar too"
+        (sidebar/open-item! [:page "Red"])
+        (sidebar/toggle!)
+        (sidebar/clear!)
+        (is (false? (sidebar/open?)))
+        (is (= [] (shown)))))))
+
+
+(deftest a-closed-sidebar
+  (with-sidebar
+    (fn []
+      (doseq [item [[:page "Red"] [:page "Blue"] [:block "green"]]]
+        (sidebar/open-item! item))
+      (sidebar/toggle!)
+      (testing "stays closed under every other command"
+        (doseq [command! [#(sidebar/toggle-item! (id-of [:page "Red"]))
+                          #(sidebar/move-item! (id-of [:page "Red"]) :before (id-of [:block "green"]))
+                          #(sidebar/replace-item! [:page "Red"] [:graph "Red"])
+                          #(sidebar/set-width! 45.5)
+                          #(sidebar/remove-item! (id-of [:block "green"]))
+                          #(sidebar/remove-page! "Red")
+                          #(sidebar/remove-page! "Blue")
+                          #(sidebar/clear!)]]
+          (command!)
+          (is (false? (sidebar/open?))))))))
 
 
 (deftest the-width
   (with-sidebar
     (fn []
-      (testing "is 32 percent until someone sets it"
-        (is (= 32 (sidebar/width)))
-        (sidebar/set-width! 45.5)
-        (is (= 45.5 (sidebar/width)))))))
+      (sidebar/open-item! [:page "Red"])
+      (testing "is what was last set, and nothing else changes"
+        (let [before (sidebar/items)]
+          (sidebar/set-width! 45.5)
+          (sidebar/set-width! 27)
+          (is (= 27 (sidebar/width)))
+          (is (= before (sidebar/items)))
+          (is (true? (sidebar/open?)))))
+      (testing "is 32 when the saved value is not a number"
+        ;; As saved in a person's graph.
+        (let [[uid ops] (graph-ops/build-path @db/dsdb [:node/title "@Ada"] ["athens/right-sidebar/width"])]
+          (run! edit-graph! (conj (vec ops) (graph-ops/build-block-save-op @db/dsdb uid "27px"))))
+        (is (= 32 (sidebar/width)))))))
+
+
+(defn- everything
+  []
+  {:open? (sidebar/open?)
+   :items (sidebar/items)
+   :width (sidebar/width)})
+
+
+(def ^:private commands
+  "Every command, by the name it is logged under, on the sidebar that
+  `every-command` sets up."
+  [[:right-sidebar/open-item #(sidebar/open-item! [:page "Blue"])]
+   [:right-sidebar/remove-item #(sidebar/remove-item! (id-of [:block "green"]))]
+   [:right-sidebar/remove-page #(sidebar/remove-page! "Red")]
+   [:right-sidebar/replace-item #(sidebar/replace-item! [:page "Red"] [:graph "Blue"])]
+   [:right-sidebar/move-item #(sidebar/move-item! (id-of [:block "green"]) :after (:id (last (sidebar/items))))]
+   [:right-sidebar/toggle-item #(sidebar/toggle-item! (id-of [:block "green"]))]
+   [:right-sidebar/toggle #(sidebar/toggle!)]
+   [:right-sidebar/clear #(sidebar/clear!)]
+   [:right-sidebar/set-width #(sidebar/set-width! 45.5)]])
+
+
+(defn- undone?
+  "Whether `command!` changes the sidebar and one undo puts it all back."
+  [command!]
+  (let [before (everything)
+        _      (command!)
+        after  (everything)]
+    (rf/dispatch [:undo])
+    (and (not= before after)
+         (= before (everything)))))
 
 
 (deftest every-command
   (with-sidebar
     (fn []
-      (sidebar/open-item! [:page "Red"])
+      (doseq [item [[:page "Red"] [:block "green"] [:page "Red"]]]
+        (sidebar/open-item! item))
       (testing "is one step to undo"
-        (rf/dispatch [:undo])
-        (is (false? (sidebar/open?)))
-        (is (empty? (sidebar/items)))))))
+        (doseq [[logged-as command!] commands]
+          (is (undone? command!) (str logged-as))))
+      (testing "is one step to undo when it takes out the last item and closes"
+        (sidebar/remove-item! (id-of [:block "green"]))
+        (is (undone? #(sidebar/remove-page! "Red")))
+        (sidebar/remove-page! "Red")
+        (sidebar/open-item! [:block "green"])
+        (is (undone? #(sidebar/remove-item! (id-of [:block "green"])))))
+      (testing "is saved in the event log under its own name"
+        (doseq [[logged-as command!] commands]
+          (sidebar/clear!)
+          (doseq [item [[:page "Red"] [:block "green"] [:page "Red"]]]
+            (sidebar/open-item! item))
+          (reset! sent [])
+          (command!)
+          (is (= [logged-as] (map #(-> % :event/op :op/trigger :op/type) @sent))))))))

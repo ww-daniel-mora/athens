@@ -64,9 +64,9 @@ export const useLayoutState = (props) => {
   const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
 
   // Deliberately NOT persisted, unlike :left-sidebar/open and
-  // :right-sidebar/open (real graph properties on the user's own page,
+  // the right sidebar's open state (real graph properties on the user's own page,
   // shared across every device that user logs into - see
-  // athens.views.left_sidebar/right_sidebar.subs). A docked panel's
+  // athens.views.left_sidebar.subs and athens.features.right-sidebar.core). A docked panel's
   // open/closed state is a durable cross-device preference; a mobile
   // drawer's is a transient per-load session detail. Reinterpreting the
   // same persisted boolean for both would mean opening the drawer on a
@@ -105,7 +105,7 @@ export const useLayoutState = (props) => {
     setMobileLeftDrawerOpen(false);
   }, [currentRouteKey]);
 
-  // Every :right-sidebar/open-item caller (block-ref context menus, the
+  // Every caller of athens.features.right-sidebar.core/open-item! (block-ref context menus, the
   // kanban card shell's open-in-sidebar button, notifications, router.cljs
   // navigation, etc.) only ever sets persisted graph properties, with no way
   // to reach this ephemeral boolean - on a narrow viewport that left the
