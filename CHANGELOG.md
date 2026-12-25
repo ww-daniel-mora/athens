@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.2 (2026-12-25)
+
+### Fix
+
+- **auth**: a copied setup token works
+- **logging**: measured times on the server are never negative
+
+## v3.0.0-beta.1 (2026-12-25)
+
+### Fix
+
+- **helm**: the image starts as the user the chart runs it as
+- **right-sidebar**: a command given a kind or id it does not know changes nothing
+- **right-sidebar**: remove and replace also reach items that are not listed
+- **right-sidebar**: drop an item when its block or page is deleted
+- **dates**: an impossible day or extra text is not a daily note
+- **notifications**: count in the title what the bell counts
+- **notifications**: read no inbox while the popover is switched off
+
+### Refactor
+
+- **right-sidebar**: close the gaps a blind review found
+- **dates**: make the dates brick one file, with the contract complete
+- **dates**: make athens.dates the brick athens.lib.dates
+- **notifications**: say exactly what the front door does
+- **notifications**: make notifications a brick
+- **undo**: one core namespace, complete contract, sorted requires
+- **undo**: make athens.undo the athens.lib.undo brick
+- **right-sidebar**: register each event by name, so the lint sees it
+- **right-sidebar**: make it the first brick, with the skills and checks for the rest
+
 ## v3.0.0-beta.0 (2026-12-25)
 
 ### BREAKING CHANGE

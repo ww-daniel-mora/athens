@@ -2,8 +2,8 @@ apiVersion: v2
 name: athens
 description: A self-hosted, multiplayer knowledge graph
 type: application
-version: 3.0.0-beta.0
-appVersion: "3.0.0-beta.0"
+version: 3.0.0-beta.2
+appVersion: "3.0.0-beta.2"
 kubeVersion: ">=1.29.0-0"
 home: https://github.com/ww-daniel-mora/athens
 sources:
