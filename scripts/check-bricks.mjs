@@ -7,6 +7,7 @@
 //   - needs another brick that needs it back
 //   - has a namespace besides `core` that is not ^:no-doc: the docs show `core` only
 //   - is in `lib` and needs Athens code that is not: a library stands alone
+// It also fails when any code requires an athens namespace that does not exist.
 // Facts come from clj-kondo's analysis, not from reading the text.
 import { analyse, brickOf, short } from './lib/clj-analysis.mjs';
 
@@ -16,7 +17,10 @@ const found = [];
 const bricks = new Set();
 const needs = new Map();
 
+const exists = new Set(namespaces.map(n => n.name));
+
 for (const { from, to, filename, row } of namespaceUsages) {
+  if (to.startsWith('athens.') && !exists.has(to)) found.push(`${filename}:${row} ${from} requires ${to}, which does not exist`);
   const user = brickOf(from), used = brickOf(to);
   if (used) bricks.add(used);
   if (user) bricks.add(user);
