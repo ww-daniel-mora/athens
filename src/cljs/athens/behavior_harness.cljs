@@ -7,8 +7,8 @@
     [athens.db       :as db]
     [athens.events.auth :as events.auth]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.self-hosted.client :as self-hosted-client]
     [athens.lib.undo.core :as undo]
+    [athens.self-hosted.client :as self-hosted-client]
     [athens.views.notifications.core :as notifications]
     [datascript.core :as d]
     [re-frame.db     :as rf-db]))

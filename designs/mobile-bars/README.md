@@ -114,7 +114,7 @@ chevron are used instead of drawing new ones.
 
 - Disabled states need real conditions: outdent at the top level; indent with
   no previous sibling; undo and redo with an empty stack
-  (`athens.undo/count-undo`, `count-redo`).
+  (`athens.lib.undo.core/count-undo`, `count-redo`).
 - Buttons need accessible names (Outdent, Indent, Undo, Redo, Insert page
   link, Commands, Hide keyboard) and the bell keeps "Notifications, N
   unread". The navigation bar marks the active item with `aria-current`.

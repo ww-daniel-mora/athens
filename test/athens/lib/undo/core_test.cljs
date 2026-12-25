@@ -5,113 +5,190 @@
     [cljs.test            :refer-macros [deftest is testing]]))
 
 
+(defn- id-of
+  "An id shaped like the ones the app makes. Ids are pushed in the order n
+  falls, so a list that sorted its ids would not keep the order they came in."
+  [n]
+  (str "6e1f0b2a-9c3d-4f5e-8a7b-" (.padStart (str n) 12 "0")))
+
+
+(defn- edit
+  [n]
+  (str "edit " n))
+
+
+(defn- pop-all
+  "Pops until nothing is left, and gives the values in the order they came off.
+  Stops after 30 pops, so a pop that never runs out fails the test instead of hanging it."
+  [db pop]
+  (loop [db db, acc [], left 30]
+    (if-let [[value db'] (when (pos? left) (pop db))]
+      (recur db' (conj acc value) (dec left))
+      acc)))
+
+
 (deftest a-new-history
-  (let [db {}]
-    (testing "has nothing to undo"
-      (is (zero? (undo/count-undo db)))
-      (is (nil? (undo/pop-undo db))))
-    (testing "has nothing to redo"
-      (is (zero? (undo/count-redo db)))
-      (is (nil? (undo/pop-redo db))))
-    (testing "has no recent undos"
-      (is (= [] (undo/recent-undos db 8))))))
+  (testing "has nothing to undo"
+    (is (zero? (undo/count-undo {})))
+    (is (nil? (undo/pop-undo {}))))
+  (testing "has nothing to redo"
+    (is (zero? (undo/count-redo {})))
+    (is (nil? (undo/pop-redo {}))))
+  (testing "has no recent undos"
+    (is (= [] (undo/recent-undos {} 8))))
+  (testing "forgetting an edit changes nothing"
+    (is (= {} (undo/forget-edit {} (id-of 1))))))
 
 
 (deftest recording-an-edit
   (let [db (-> {}
-               (undo/record-edit :edit-1 "first")
-               (undo/record-edit :edit-2 "second"))]
-    (testing "can be undone"
+               (undo/record-edit (id-of 1) "first")
+               (undo/record-edit (id-of 2) "second"))
+        [value db'] (undo/pop-undo db)
+        [value' db''] (undo/pop-undo db')]
+    (testing "adds each edit to the undo list"
       (is (= 2 (undo/count-undo db))))
-    (testing "undoes the newest first, with the value it was recorded with"
-      (let [[value db'] (undo/pop-undo db)]
-        (is (= "second" value))
-        (is (= "first" (first (undo/pop-undo db'))))))
-    (testing "nothing is undone when the undo list is used up"
-      (let [[_ db'] (undo/pop-undo db)
-            [_ db''] (undo/pop-undo db')]
-        (is (nil? (undo/pop-undo db'')))))))
+    (testing "undoes the newest first"
+      (is (= "second" value)))
+    (testing "and then the one before it, with the value it was recorded with"
+      (is (= "first" value')))
+    (testing "and then nothing, when the last one is undone"
+      (is (zero? (undo/count-undo db'')))
+      (is (nil? (undo/pop-undo db''))))))
 
 
-(deftest recording-an-edit-after-an-undo
-  (let [db       (-> {}
-                     (undo/record-edit :edit-1 "first")
-                     (undo/record-edit :edit-2 "second"))
-        [_ undone] (undo/pop-undo db)
-        redone   (undo/push-redo undone :edit-2-undone "undo of second")
-        new-edit (undo/record-edit redone :edit-3 "third")]
-    (testing "forgets what was undone, so nothing can be redone"
-      (is (= 1 (undo/count-redo redone)))
-      (is (zero? (undo/count-redo new-edit))))
-    (testing "keeps the edits that came before it for undo"
-      (is (= 2 (undo/count-undo new-edit))))))
+(deftest recording-an-edit-clears-the-redo-list
+  (let [db  (-> {}
+                (undo/record-edit (id-of 1) "first")
+                (undo/push-redo (id-of 2) "undo of first")
+                (undo/push-redo (id-of 3) "undo of second"))
+        db' (undo/record-edit db (id-of 4) "third")]
+    (testing "empties the redo list, both entries"
+      (is (zero? (undo/count-redo db')))
+      (is (nil? (undo/pop-redo db'))))
+    (testing "and adds the edit to the undo list"
+      (is (= 2 (undo/count-undo db'))))))
 
 
-(deftest undoing-and-redoing
-  (let [db                     (undo/record-edit {} :edit-1 "first")
-        [value undone]         (undo/pop-undo db)
-        redone                 (undo/push-redo undone :undo-1 "reversal of first")
-        [redo-value after-redo] (undo/pop-redo redone)]
-    (testing "an undone edit is taken off the undo list"
-      (is (= "first" value))
-      (is (zero? (undo/count-undo undone))))
-    (testing "the reversal goes on the redo list"
-      (is (= 1 (undo/count-redo redone))))
-    (testing "redo gives back the reversal that was put there"
-      (is (= "reversal of first" redo-value))
-      (is (zero? (undo/count-redo after-redo))))))
-
-
-(deftest recording-the-same-id-twice
-  (let [db (-> {}
-               (undo/push-undo :edit-1 "old")
-               (undo/push-undo :edit-1 "new"))]
-    (testing "counts it once"
-      (is (= 1 (undo/count-undo db))))
-    (testing "keeps the value recorded last"
-      (is (= "new" (first (undo/pop-undo db)))))))
-
-
-(deftest the-history-keeps-only-twenty
-  (let [db (reduce (fn [db n] (undo/push-undo db n n)) {} (range 1 22))]
-    (testing "holds 20 edits"
+(deftest recording-an-edit-keeps-the-twenty-newest
+  (let [db (reduce (fn [db n] (undo/record-edit db (id-of n) (edit n))) {} (range 22 0 -1))]
+    (testing "holds 20 edits, from an empty history"
       (is (= 20 (undo/count-undo db))))
-    (testing "drops the oldest, so the first edit can no longer be undone"
-      (let [undone (loop [db db, acc []]
-                     (if-let [[v db'] (undo/pop-undo db)]
-                       (recur db' (conj acc v))
-                       acc))]
-        (is (= (vec (range 21 1 -1)) undone))))))
+    (testing "drops the two oldest, and undoes the rest newest first"
+      (is (= (mapv edit (range 1 21)) (pop-all db undo/pop-undo))))))
+
+
+(deftest pushing-an-id-already-there-keeps-its-place
+  (let [db (-> {}
+               (undo/push-undo (id-of 1) "a")
+               (undo/push-undo (id-of 2) "b")
+               (undo/push-undo (id-of 1) "a again"))]
+    (testing "counts the id once"
+      (is (= 2 (undo/count-undo db))))
+    (testing "so the other id is still the newest to undo"
+      (is (= "b" (first (undo/pop-undo db)))))
+    (testing "and the id that was pushed again takes the new value"
+      (is (= ["b" "a again"] (pop-all db undo/pop-undo))))
+    (testing "record-edit keeps the place the same way"
+      (let [db' (-> {}
+                    (undo/record-edit (id-of 1) "a")
+                    (undo/record-edit (id-of 2) "b")
+                    (undo/record-edit (id-of 1) "a again"))]
+        (is (= 2 (undo/count-undo db')))
+        (is (= ["b" "a again"] (pop-all db' undo/pop-undo)))))
+    (testing "push-redo keeps the place the same way"
+      (let [db' (-> {}
+                    (undo/push-redo (id-of 1) "a")
+                    (undo/push-redo (id-of 2) "b")
+                    (undo/push-redo (id-of 1) "a again"))]
+        (is (= 2 (undo/count-redo db')))
+        (is (= ["b" "a again"] (pop-all db' undo/pop-redo)))))))
+
+
+(deftest repeating-an-id-on-a-full-list-drops-nothing
+  (let [full (reduce (fn [db n] (undo/push-undo db (id-of n) (edit n))) {} (range 1 21))
+        db   (undo/push-undo full (id-of 1) "edit 1 again")]
+    (testing "keeps all 20"
+      (is (= 20 (undo/count-undo db))))
+    (testing "and the one that was repeated keeps its place, the oldest"
+      (is (= (conj (mapv edit (range 20 1 -1)) "edit 1 again")
+             (pop-all db undo/pop-undo))))))
+
+
+(deftest pushing-an-undo-leaves-the-redo-list-alone
+  (let [db (-> {}
+               (undo/push-redo (id-of 1) "r1")
+               (undo/push-redo (id-of 2) "r2")
+               (undo/push-undo (id-of 3) "u1"))]
+    (testing "the redo list keeps both entries"
+      (is (= 2 (undo/count-redo db))))
+    (testing "and still gives the newest first"
+      (is (= ["r2" "r1"] (pop-all db undo/pop-redo))))
+    (testing "and the undo list gets the edit"
+      (is (= 1 (undo/count-undo db))))))
+
+
+(deftest redo-takes-the-newest-first
+  (let [db (-> {}
+               (undo/push-redo (id-of 1) "r1")
+               (undo/push-redo (id-of 2) "r2"))]
+    (testing "gives the newest first, then the one before it"
+      (is (= ["r2" "r1"] (pop-all db undo/pop-redo))))
+    (testing "and counts both before they are taken"
+      (is (= 2 (undo/count-redo db))))))
+
+
+(deftest redo-keeps-the-twenty-newest
+  (let [db (reduce (fn [db n] (undo/push-redo db (id-of n) (edit n))) {} (range 22 0 -1))]
+    (testing "holds 20 edits, from an empty history"
+      (is (= 20 (undo/count-redo db))))
+    (testing "drops the two oldest, and redoes the rest newest first"
+      (is (= (mapv edit (range 1 21)) (pop-all db undo/pop-redo))))))
 
 
 (deftest forgetting-an-edit
   (let [db (-> {}
-               (undo/record-edit :edit-1 "first")
-               (undo/record-edit :edit-2 "second")
-               (undo/push-redo :undo-2 "reversal of second"))
-        db' (undo/forget-edit db :edit-2)]
-    (testing "takes it off the undo list"
-      (is (= 1 (undo/count-undo db'))))
-    (testing "and off the redo list when it is there"
-      (is (zero? (undo/count-redo (undo/forget-edit db :undo-2)))))
-    (testing "changes nothing for an id that is not there"
-      (is (= 1 (undo/count-undo (undo/forget-edit db' :no-such-edit)))))))
+               (undo/record-edit (id-of 1) "first")
+               (undo/record-edit (id-of 2) "second")
+               (undo/push-redo (id-of 1) "undo of first")
+               (undo/push-redo (id-of 3) "undo of third"))]
+    (testing "takes an id out of both lists"
+      (let [db' (undo/forget-edit db (id-of 1))]
+        (is (= ["second"] (pop-all db' undo/pop-undo)))
+        (is (= ["undo of third"] (pop-all db' undo/pop-redo)))))
+    (testing "an id only in the undo list leaves the redo list alone"
+      (let [db' (undo/forget-edit db (id-of 2))]
+        (is (= ["first"] (pop-all db' undo/pop-undo)))
+        (is (= ["undo of third" "undo of first"] (pop-all db' undo/pop-redo)))))
+    (testing "an id only in the redo list leaves the undo list alone"
+      (let [db' (undo/forget-edit db (id-of 3))]
+        (is (= ["second" "first"] (pop-all db' undo/pop-undo)))
+        (is (= ["undo of first"] (pop-all db' undo/pop-redo)))))
+    (testing "an id in neither list changes nothing"
+      (let [db' (undo/forget-edit db (id-of 9))]
+        (is (= 2 (undo/count-undo db')))
+        (is (= 2 (undo/count-redo db')))))))
 
 
 (deftest resetting-the-history
-  (let [db (-> {}
-               (undo/record-edit :edit-1 "first")
-               (undo/push-redo :undo-1 "reversal"))
+  (let [db  (-> {}
+                (undo/record-edit (id-of 1) "first")
+                (undo/push-redo (id-of 2) "undo of first"))
         db' (undo/reset db)]
     (testing "empties the undo list"
-      (is (zero? (undo/count-undo db'))))
+      (is (zero? (undo/count-undo db')))
+      (is (nil? (undo/pop-undo db'))))
     (testing "and the redo list"
-      (is (zero? (undo/count-redo db'))))))
+      (is (zero? (undo/count-redo db')))
+      (is (nil? (undo/pop-redo db'))))))
 
 
 (deftest recent-undos-oldest-first
-  (let [db (reduce (fn [db n] (undo/push-undo db n (str "edit " n))) {} [1 2 3])]
+  (let [db  (reduce (fn [db n] (undo/push-undo db (id-of n) (edit n))) {} (range 22 0 -1))
+        few (reduce (fn [db n] (undo/push-undo db (id-of n) (edit n))) {} (range 3 0 -1))]
     (testing "gives the newest n values, oldest first"
-      (is (= ["edit 2" "edit 3"] (undo/recent-undos db 2))))
+      (is (= [(edit 2) (edit 1)] (undo/recent-undos db 2))))
     (testing "gives all of them when there are fewer than n"
-      (is (= ["edit 1" "edit 2" "edit 3"] (undo/recent-undos db 8))))))
+      (is (= (mapv edit (range 3 0 -1)) (undo/recent-undos few 8))))
+    (testing "from a history of more than 8 edits, it keeps the order they were made in"
+      (is (= (mapv edit (range 8 0 -1)) (undo/recent-undos db 8))))))
