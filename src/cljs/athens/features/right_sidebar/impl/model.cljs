@@ -13,6 +13,8 @@
 (def ^:private ITEM-TYPE "athens/right-sidebar/items/type")
 (def ^:private ITEM-EXPANDED "athens/right-sidebar/items/open?")
 (def ^:private DEFAULT-WIDTH 32)
+(def ^:private KINDS #{:page :block :graph})
+(def ^:private PLACES #{:before :after})
 
 
 (defn eid
@@ -33,8 +35,10 @@
 
 
 (defn- listed?
-  [exists? item]
-  (exists? (eid (:shows item))))
+  "Whether this can be shown: a graph can hold a kind that is not known here."
+  [exists? {[kind _ :as shows] :shows}]
+  (and (contains? KINDS kind)
+       (exists? (eid shows))))
 
 
 (defn state
@@ -48,6 +52,11 @@
 (defn- saved-items
   [db user-page]
   (all-items (common-db/get-block-property-document db [:node/title user-page])))
+
+
+(defn- item?
+  [db user-page id]
+  (some #(= id (:id %)) (saved-items db user-page)))
 
 
 ;; Operations. A property that stands for "yes" is there or it is not.
@@ -73,16 +82,17 @@
 
 (defn open-item
   [db user-page [kind value]]
-  (let [page               [:node/title user-page]
-        [items-uid to-items] (graph-ops/build-path db page [ITEMS])]
-    (concat to-items
-            (bfs/internal-representation->atomic-ops
-              db
-              [#:block{:string     value
-                       :properties {ITEM-TYPE     #:block{:string (name kind)}
-                                    ITEM-EXPANDED #:block{:string ""}}}]
-              {:block/uid items-uid :relation :first})
-            (switch-on db page OPEN))))
+  (when (contains? KINDS kind)
+    (let [page                 [:node/title user-page]
+          [items-uid to-items] (graph-ops/build-path db page [ITEMS])]
+      (concat to-items
+              (bfs/internal-representation->atomic-ops
+                db
+                [#:block{:string     value
+                         :properties {ITEM-TYPE     #:block{:string (name kind)}
+                                      ITEM-EXPANDED #:block{:string ""}}}]
+                {:block/uid items-uid :relation :first})
+              (switch-on db page OPEN)))))
 
 
 (defn remove-items
@@ -100,20 +110,26 @@
 
 (defn replace-item
   [db user-page from [kind value]]
-  (mapcat (fn [{:keys [id]}]
-            (conj (vec (set-value db id ITEM-TYPE (name kind)))
-                  (graph-ops/build-block-save-op db id value)))
-          (filter #(= from (:shows %)) (saved-items db user-page))))
+  (when (contains? KINDS kind)
+    (mapcat (fn [{:keys [id]}]
+              (conj (vec (set-value db id ITEM-TYPE (name kind)))
+                    (graph-ops/build-block-save-op db id value)))
+            (filter #(= from (:shows %)) (saved-items db user-page)))))
 
 
 (defn move-item
-  [db id where other-id]
-  [(graph-ops/build-block-move-op db id {:relation where :block/uid other-id})])
+  [db user-page id where other-id]
+  (when (and (contains? PLACES where)
+             (not= id other-id)
+             (item? db user-page id)
+             (item? db user-page other-id))
+    [(graph-ops/build-block-move-op db id {:relation where :block/uid other-id})]))
 
 
 (defn toggle-item
-  [db id]
-  (or (switch-off db id ITEM-EXPANDED) (switch-on db id ITEM-EXPANDED)))
+  [db user-page id]
+  (when (item? db user-page id)
+    (or (switch-off db id ITEM-EXPANDED) (switch-on db id ITEM-EXPANDED))))
 
 
 (defn toggle

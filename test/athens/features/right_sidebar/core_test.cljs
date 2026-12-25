@@ -4,6 +4,7 @@
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
@@ -39,6 +40,14 @@
    :after  (fn []
              (reactive/unwatch!)
              (d/reset-conn! db/dsdb @saved-graph))})
+
+
+(defn- changes-nothing?
+  "Whether the graph is the same after `command!`."
+  [command!]
+  (let [before @db/dsdb]
+    (command!)
+    (= before @db/dsdb)))
 
 
 (defn- with-sidebar
@@ -192,6 +201,53 @@
         (sidebar/clear!)
         (edit-graph! (atomic-ops/make-page-new-op "Blue"))
         (is (empty? (shown)))))))
+
+
+(deftest a-kind-that-is-not-known
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (testing "is not opened"
+        (is (changes-nothing? #(sidebar/open-item! [:widget "Red"])))
+        (sidebar/toggle!)
+        (is (changes-nothing? #(rf/dispatch (sidebar/open-item [:widget "Red"])))))
+      (testing "replaces nothing"
+        (is (changes-nothing? #(sidebar/replace-item! [:page "Red"] [:widget "Red"]))))
+      (testing "is not listed when the graph already holds it"
+        (sidebar/open-item! [:page "Blue"])
+        ;; As saved in a person's graph.
+        (let [[uid ops] (graph-ops/build-path @db/dsdb [:block/uid (id-of [:page "Blue"])]
+                                              ["athens/right-sidebar/items/type"])]
+          (run! edit-graph! (conj (vec ops) (graph-ops/build-block-save-op @db/dsdb uid "widget"))))
+        (is (= [[:page "Red"]] (shown)))))))
+
+
+(deftest an-id-that-is-not-an-item
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (sidebar/open-item! [:page "Blue"])
+      (let [red  (id-of [:page "Red"])
+            gone (id-of [:page "Blue"])]
+        (sidebar/remove-item! gone)
+        (doseq [id [gone "green" "f00dfacade"]]
+          (testing "removes nothing"
+            (is (changes-nothing? #(sidebar/remove-item! id))))
+          (testing "toggles nothing"
+            (is (changes-nothing? #(sidebar/toggle-item! id))))
+          (testing "moves nothing"
+            (is (changes-nothing? #(sidebar/move-item! id :before red)))
+            (is (changes-nothing? #(sidebar/move-item! red :after id)))))))))
+
+
+(deftest moving-to-no-place
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (sidebar/open-item! [:page "Blue"])
+      (testing "changes nothing unless it is :before or :after another item"
+        (is (changes-nothing? #(sidebar/move-item! (id-of [:page "Red"]) :first (id-of [:page "Blue"]))))
+        (is (changes-nothing? #(sidebar/move-item! (id-of [:page "Red"]) :before (id-of [:page "Red"]))))))))
 
 
 (deftest replacing-an-item
