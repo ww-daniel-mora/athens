@@ -8,6 +8,7 @@
     ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
     [athens.events.auth]
+    [athens.features.notifications.view :as notifications.view]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
     [athens.subs]
@@ -18,10 +19,6 @@
     [athens.views.comments.rail :as comments-rail]
     [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
-    ;; bare require - needed only for delivery.cljs's own defonce
-    ;; watcher/visibility-listener side effects to run (toast/title-badge/
-    ;; OS-notification delivery), nothing here calls into it by name
-    [athens.views.notifications.delivery]
     [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
     [athens.views.pages.settings :as settings]
@@ -132,7 +129,7 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar]
+                      [app-toolbar/app-toolbar {:notification-popover notifications.view/popover}]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap 0

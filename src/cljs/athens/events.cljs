@@ -17,6 +17,7 @@
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
@@ -26,7 +27,6 @@
     [athens.utils.in-flight                :as in-flight]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
-    [athens.views.notifications.core      :as notifications]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
     [day8.re-frame.async-flow-fx]
@@ -790,12 +790,12 @@
     ;; legacy per-browser one (see events.auth/current-user-display-
     ;; name's own docstring) - get-all-mentions uses this to exclude a
     ;; self-mention from the recipient list before it even reaches
-    ;; build-notification-ops' own (redundant, defense-in-depth) actor
+    ;; notification-ops' own (redundant, defense-in-depth) actor
     ;; check; the legacy name would never match a real "[[@Name]]"
     ;; mention, silently turning this exclusion into a no-op.
     (let [username (events.auth/current-user-display-name app-db)
           mentions (comments/get-all-mentions app-db string username)
-          ops      (notifications/build-notification-ops
+          ops      (notifications/notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :mention
@@ -826,7 +826,7 @@
   (fn [{app-db :db} [_ uid assignee]]
     (let [username (events.auth/current-user-display-name app-db)
           title    (common-db/get-block-string @db/dsdb uid)
-          ops      (notifications/build-notification-ops
+          ops      (notifications/notification-ops
                      {:db          @db/dsdb
                       :app-db      app-db
                       :type        :assigned
