@@ -433,10 +433,10 @@ just that the code compiles.
 
 ### 1.3 — tick 0.5.0-RC5 → 1.0.1 (DONE ✓, 2026-07-31)
 
-Usages (`src/cljc/athens/dates.cljc`, `src/cljs/athens/types/tasks/view.cljs`) only
+Usages (`src/cljc/athens/lib/dates/core.cljc`, `src/cljs/athens/types/tasks/view.cljs`) only
 use stable, long-standing API (`t/formatter`, `t/date`, `t/<<`, `t/at`,
 `t/new-duration`, `t/format`, `t/inst`, `t/instant`, `t/date-time`) — no changes
-needed. Verified via existing `test/athens/dates_test.cljc` (part of the 150/150
+needed. Verified via existing `test/athens/lib/dates/core_test.cljc` (part of the 150/150
 passing suite) and a clean `shadow-cljs` `:app`/`:renderer` rebuild (had to restart
 the watch process, since a running JVM doesn't pick up `deps.edn` changes without a
 restart).
@@ -530,7 +530,7 @@ last touched), bumped in 5 batches, each fully verified before moving to the nex
   `com.widdindustries/cljc.java-time` (confirmed via `get_clojars_history` — old
   coordinates now report `"RENAMED"`), bumped 0.1.9→0.1.22 under the new
   coordinates. The Clojure namespace itself (`cljc.java-time.local-date`, used in
-  `athens.dates.cljc`) is unaffected by the Maven groupId change — confirmed by the
+  `athens.lib.dates.core`) is unaffected by the Maven groupId change — confirmed by the
   same clean `shadow-cljs` rebuild and full test suite as batch C (bundled together
   since both needed the same restart).
 - **Batch E** (build tooling): `uberdeps` 1.1.1→1.4.0, cognitect test-runner git tag
