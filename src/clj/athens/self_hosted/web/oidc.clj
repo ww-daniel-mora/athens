@@ -6,6 +6,7 @@
     [athens.self-hosted.clients       :as clients]
     [athens.self-hosted.secure-store  :as secure-store]
     [clojure.data.json                :as json]
+    [clojure.string                   :as str]
     [compojure.core                   :as compojure]
     [org.httpkit.client               :as http]
     [ring.middleware.oauth2           :as oauth2]
@@ -69,11 +70,11 @@
             (assoc (resp/redirect "/")
                    :session (auth/session-for user))
             (assoc (resp/redirect "/?oidc-error=not-invited")
-                   :session (dissoc (:session request) :oidc/invite-token)))
+                   :session nil))
           (catch ExceptionInfo ex
             (if (:secure-store/error (ex-data ex))
               (assoc (resp/redirect "/?oidc-error=not-invited")
-                     :session (dissoc (:session request) :oidc/invite-token))
+                     :session nil)
               (throw ex)))))
       {:status 404 :headers {} :body "OIDC not configured"})))
 
@@ -85,8 +86,22 @@
     (compojure/GET "/oidc/complete" request ((make-complete-handler store config oidc) request))))
 
 
+(defn- wrap-require-state
+  "The library compares the state in the callback with the one in the session,
+  and takes two missing ones for a match. Without this, a link to the callback
+  could sign someone in to the account of whoever made the link."
+  [handler {:keys [redirect-uri]}]
+  (fn [{:keys [uri query-params] :as request}]
+    (if (and (= redirect-uri uri)
+             (str/blank? (get query-params "state")))
+      (oauth2/state-mismatch-handler request)
+      (handler request))))
+
+
 (defn wrap-oidc
   [handler oidc]
   (if-let [profile (:profile oidc)]
-    (oauth2/wrap-oauth2 handler {:oidc profile})
+    (-> handler
+        (oauth2/wrap-oauth2 {:oidc profile})
+        (wrap-require-state profile))
     handler))

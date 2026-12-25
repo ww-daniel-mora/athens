@@ -6,7 +6,6 @@
     [athens.common.logging                :as log]
     [athens.self-hosted.event-log         :as event-log]
     [athens.self-hosted.web.persistence   :as persistence]
-    [clojure.pprint                       :as pp]
     [com.stuartsierra.component           :as component]
     [datascript.core                      :as d])
   (:import
@@ -110,16 +109,11 @@
               (reset! last-id id)
               (when (persistence/throttled-save! persist-base-path conn data)
                 (log/info "Persisted DataScript db as of event id" id))
-              (catch Error err
-                (log/warn "Event that we've failed to process was:"
-                          (with-out-str
-                            (pp/pprint data)))
-                (log/error err "Error during processing" (pr-str id)))
-              (catch ExceptionInfo ex
-                (log/warn "Event that we've failed to process was:"
-                          (with-out-str
-                            (pp/pprint data)))
-                (log/error ex "Exception during processing" (pr-str id))))))
+              ;; Not the event, nor the message: both can hold graph text.
+              (catch Throwable ex
+                (log/error "Skipped event" (pr-str id) op-type
+                           "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
+                           "at:" (str (first (.getStackTrace ex))))))))
         (when (and discarded-checkpoint @last-id)
           ;; The normal checkpoint cadence may not be reached by a small log.
           ;; Persist the completed rebuild so future starts resume normally.

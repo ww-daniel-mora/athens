@@ -58,8 +58,13 @@ short display prefix. Token list/revoke SQL includes the owning user UID in its
 predicate. Revoking an account revokes all of its active tokens in the same
 transaction.
 
-Sessions are currently in-memory and disappear on restart. They do not contain
-credentials and cannot override live role or status.
+Sessions live in the SecureStore and end 30 days after login, or at logout.
+They survive a restart. The cookie holds a random token and the database only
+its hash. Signing in always starts a new session, and a visitor who is not
+signed in has none. A session holds no credentials and cannot override live
+role or status.
+
+Login attempts are limited per email: ten, then one every 30 seconds.
 
 ## Graph authorization
 
