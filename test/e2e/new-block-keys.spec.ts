@@ -137,7 +137,7 @@ test('Enter in an embed: the next letter is in the new block', async ({ page }) 
   const embed = `{{[[embed]]: ((${uid}))}}`;
   await page.keyboard.insertText(embed);
   await enterAndWait(page);
-  await page.locator('main .block-embed').getByText('source', { exact: true }).click();
+  await page.locator('main .block-embed .block-content').first().click();
   await expect(page.locator(editor)).toHaveValue('source');
   await takeClock(page);
   await setCaret(page, 6);
@@ -162,7 +162,7 @@ test('Enter in an embed of a block with children: the next letter is in its new 
   const embed = `{{[[embed]]: ((${uid}))}}`;
   await page.keyboard.insertText(embed);
   await enterAndWait(page);
-  await page.locator('main .block-embed').getByText('source', { exact: true }).click();
+  await page.locator('main .block-embed .block-content').first().click();
   await expect(page.locator(editor)).toHaveValue('source');
   await takeClock(page);
   await setCaret(page, 6);

@@ -193,7 +193,10 @@
         ;; keyboard, Tab advances.
         finish!         (fn []
                           (hold-keyboard!)
-                          (rf/dispatch-sync [:typed.creation/finish! block-uid]))
+                          (rf/dispatch-sync [:typed.creation/finish! block-uid])
+                          ;; Removes the slot's editor at once: a combobox left
+                          ;; in the page takes the focus back a frame later.
+                          (r/flush))
         advance!        #(when coarse-pointer?
                            (if (= step-idx (dec (count steps)))
                              (finish!)
