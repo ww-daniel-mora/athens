@@ -38,9 +38,12 @@
         title (get row ":block/string")]
     [:> HStack {:gap 1.5 :align "center" :className "pinned-query-row"}
      [typed-view/block-checkbox uid]
-     [:> Link {:fontSize "sm" :py 1 :lineClamp 1
+     [:> Link {:fontSize "sm" :py 1 :layerStyle "touchTarget"
                :onClick  #(router/navigate-uid uid %)}
-      (if (str/blank? title) "Untitled" [parse-renderer/parse-and-render title uid])]]))
+      ;; Clamped inside the link: a clamped box taller than its line would
+      ;; show the lines it cuts off.
+      [:> Text {:as "span" :lineClamp 1}
+       (if (str/blank? title) "Untitled" [parse-renderer/parse-and-render title uid])]]]))
 
 
 (defn- pinned-query-section
@@ -54,7 +57,7 @@
     [:> Widget {:defaultIsOpen open? :className "pinned-query"}
      [:> WidgetHeader {:pl 6 :pr 4 :pb 2}
       [:> WidgetTitle
-       [:> Link {:onClick #(router/navigate-uid query-uid %)} title]]
+       [:> Link {:layerStyle "touchTarget" :onClick #(router/navigate-uid query-uid %)} title]]
       [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)]
       [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget widget-key])}]]
      [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}

@@ -263,9 +263,9 @@ const dragColumnHeaderTest = async (page: Page) => {
   await expect(headings).toHaveCount(4);
   const before = await headings.allTextContents();
 
-  // Onto the neighbouring column, whose middle is still on screen on a
-  // phone: a pointer cannot be released outside the screen, and Firefox
-  // leaves the drag hanging if one is.
+  // Onto the neighbouring column. A phone shows only part of it, and a pointer
+  // cannot be released outside the screen (Firefox leaves the drag hanging).
+  await headings.nth(1).evaluate(el => el.scrollIntoView({ block: 'center' }));
   const firstColumn = await headings.nth(1).boundingBox();
   const secondColumn = await headings.nth(2).boundingBox();
   expect(firstColumn).toBeTruthy();
@@ -278,7 +278,8 @@ const dragColumnHeaderTest = async (page: Page) => {
   // registering as a click (see DndContext.tsx's own comment on why that
   // constraint exists at all).
   await page.mouse.move(firstColumn!.x + firstColumn!.width / 2 + 20, firstColumn!.y + firstColumn!.height / 2, { steps: 5 });
-  await page.mouse.move(secondColumn!.x + secondColumn!.width / 2, secondColumn!.y + secondColumn!.height / 2, { steps: 15 });
+  const dropX = Math.min(secondColumn!.x + secondColumn!.width / 2, page.viewportSize()!.width - 8);
+  await page.mouse.move(dropX, secondColumn!.y + secondColumn!.height / 2, { steps: 15 });
   await page.waitForTimeout(100);
   await page.mouse.up();
 

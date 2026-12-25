@@ -241,11 +241,14 @@
   [color]
   [:> PopoverRoot {:positioning {:placement "bottom-start"}}
    [:> PopoverTrigger {:asChild true}
+    ;; The swatch keeps its size; under a finger the button around it grows.
     [:> Box {:as "button" :type "button"
-             :width "1.5rem" :height "1.5rem" :borderRadius "md"
-             :border "1px solid" :borderColor "separator.divider"
-             :bg color :cursor "pointer" :flexShrink 0
-             :aria-label "Presence color"}]]
+             :layerStyle "touchTarget" :justifyContent "center"
+             :width "1.5rem" :height "1.5rem" :cursor "pointer" :flexShrink 0
+             :aria-label "Presence color"}
+     [:> Box {:as "span" :display "block" :width "1.5rem" :height "1.5rem"
+              :borderRadius "md" :border "1px solid" :borderColor "separator.divider"
+              :bg color}]]]
    [:> PopoverPositioner
     [:> PopoverContent {:width "auto"}
      [:> PopoverBody

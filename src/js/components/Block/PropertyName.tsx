@@ -34,6 +34,10 @@ export const PropertyName = (props: PropertyNameProps) => {
       size="sm"
       p={0}
       css={{
+        "@media (pointer: coarse)": {
+          minWidth: "44px",
+          minHeight: "44px",
+        },
         // Missing `&` meant this generated no CSS at all (see
         // AllPagesTable.tsx's columnWidthCss for the mechanism and
         // Anchor.tsx for the identical bug in the block-bullet icon this

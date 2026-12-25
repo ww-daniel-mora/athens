@@ -94,6 +94,42 @@ test('left-clicking a bullet opens a compact menu anchored to that bullet', asyn
 });
 
 
+test('tapping a bullet opens a menu that fits the screen, acts and zooms in', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'touch projects only');
+  await bootWithFeatures(page, { reactions: true, comments: true });
+  const title = `block menu by touch ${Date.now()}`;
+  await createPage(page, title);
+  await saveLastBlockAndEnter(page, 'tap me');
+  await page.keyboard.press('Escape');
+
+  const bullet = page.locator('main .block-body').filter({ hasText: 'tap me' }).getByRole('button', { name: 'Block anchor' });
+  const menu = page.locator('.app-context-menu');
+  await bullet.tap();
+  const items = menu.getByRole('menuitem');
+  await expect(items.filter({ hasText: 'Open block' })).toBeVisible();
+
+  const viewport = page.viewportSize()!;
+  for (const item of await items.all()) {
+    // Polled: the menu scales in.
+    await expect.poll(async () => {
+      const box = (await item.boundingBox())!;
+      return box.width >= 43.99 && box.height >= 43.99
+        && box.x >= 0 && box.y >= 0
+        && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height;
+    }, { message: `${await item.textContent()} is a full touch target on screen` }).toBe(true);
+  }
+
+  await items.filter({ hasText: 'Add comment' }).tap();
+  await expect(menu).not.toBeVisible();
+  await expect(page.getByPlaceholder('Write your comment here')).toBeVisible();
+
+  await bullet.tap();
+  await items.filter({ hasText: 'Open block' }).tap();
+  await expect(page).toHaveURL(/#\/page\/[^/]+$/);
+  await expect(page.locator('main h1.page-title')).toContainText('tap me');
+});
+
+
 test('copy-refs with multiple blocks selected', async ({ page }) => {
   // Setup
   await waitForBoot(page);

@@ -51,7 +51,29 @@ const radii = {
   full: '9999px',
 }
 
+// Controls are at least 44x44 under a finger (MOBILE_EXPERIENCE_PLAN.md, P5).
+// min-* so that no glyph grows and a size set on the control still applies to a
+// fine pointer. A component that sets its own minWidth/minHeight overrides the
+// recipe and has to repeat this.
+const touchTarget = {
+  '@media (pointer: coarse)': {
+    minWidth: '44px',
+    minHeight: '44px',
+  },
+}
+
 const layerStyles = {
+  // For a control that has no recipe (links used as controls): the box grows
+  // and its content stays in the middle of it.
+  touchTarget: {
+    value: {
+      '@media (pointer: coarse)': {
+        ...touchTarget['@media (pointer: coarse)'],
+        display: 'inline-flex',
+        alignItems: 'center',
+      },
+    },
+  },
   card: {
     value: {
       bg: 'background.upper',
@@ -112,8 +134,10 @@ const toTokenGroup = (group) =>
 // the recipe system - no entry needed here.
 
 const recipes = {
+  input: defineRecipe({ base: touchTarget }),
   button: defineRecipe({
     base: {
+      ...touchTarget,
       transitionTimingFunction: 'ease-out',
       color: 'inherit',
       _active: {
@@ -229,6 +253,10 @@ const recipes = {
 }
 
 const slotRecipes = {
+  combobox: defineSlotRecipe({
+    slots: ['input', 'item'],
+    base: { input: touchTarget, item: touchTarget },
+  }),
   field: defineSlotRecipe({
     slots: ['label'],
     base: {
@@ -319,6 +347,7 @@ const slotRecipes = {
         fontWeight: '700',
       },
       item: {
+        ...touchTarget,
         '&[data-highlighted]': {
           background: 'interaction.surface.hover',
         },
@@ -409,6 +438,7 @@ const slotRecipes = {
     slots: ['root', 'label', 'control', 'thumb'],
     base: {
       root: {
+        ...touchTarget,
         display: 'inline-flex',
         gap: '2.5',
         alignItems: 'center',
@@ -594,6 +624,7 @@ const slotRecipes = {
         borderColor: 'separator.divider',
       },
       trigger: {
+        ...touchTarget,
         color: 'foreground.secondary',
         _selected: {
           color: 'foreground.primary',

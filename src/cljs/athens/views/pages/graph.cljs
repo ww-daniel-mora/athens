@@ -186,6 +186,7 @@
        [:> CollapsibleRoot {:open @open?
                             :onOpenChange (fn [details] (reset! open? (.-open details)))}
         [:> CollapsibleTrigger {:width "full"
+                                :layerStyle "touchTarget"
                                 :borderRadius "sm"
                                 :px 3
                                 :py 2
