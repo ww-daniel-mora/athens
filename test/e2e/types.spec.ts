@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { addTypeProperty, makeCurrentPageAType, runTypeCommand, showSidebar, stamp, openFilledPicker } from './types-utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle, lastBlockSelector } from './utils';
+import { addTypeProperty, createType, makeCurrentPageAType, runTypeCommand, showSidebar, stamp, openFilledPicker } from './types-utils';
 import { closeLeftDrawer, openLeftSidebar } from './state-utils';
 
 // User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
@@ -142,21 +142,21 @@ test('a block with properties can be made into a type, and becomes its first ins
 
   await createPage(page, `types-e2e-${id}`);
   await saveLastBlock(page, 'Dune');
-  // Give Dune a Writer property through the app's own graph write. (The ::
-  // autocomplete that does this from the keyboard moves focus mid-typing
-  // under test - a pre-existing issue, separate from types.)
-  const duneUid = await page.locator('main textarea.block-input-textarea').first().evaluate(
-    (el: HTMLTextAreaElement) => el.id.replace('editable-uid-', ''));
-  await page.evaluate(([uid, key]) => {
-    const w: any = window;
-    const c = w.cljs.core;
-    const ops = w.athens.common_events.graph.ops;
-    w.re_frame.core.dispatch(c.vector(
-      c.keyword('graph', 'update-in'),
-      c.vector(c.keyword('block', 'uid'), uid),
-      c.vector(key),
-      (db: any, propUid: any) => c.vector(ops.build_block_save_op(db, propUid, 'Herbert'))));
-  }, [duneUid, writer]);
+  // Give Dune a Writer property from the keyboard: a child block that `::`
+  // turns into a property of its parent.
+  const editor = page.locator('main textarea.block-input-textarea:focus');
+  await page.locator(lastBlockSelector).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(editor).toHaveValue('');
+  await waitForRemoteIdle(page);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('main .block-container .block-container textarea.block-input-textarea:focus')).toHaveValue('');
+  await page.keyboard.type(`::${writer}`);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Herbert');
+  await expect(page.getByRole('button', { name: 'Property name' }).filter({ hasText: writer })).toBeVisible();
+  await page.keyboard.press('Escape');
   await waitForRemoteIdle(page);
 
   // Dune is the page's first block; its bullet opens the block menu.
@@ -307,6 +307,34 @@ const newTypedBlockAfterCurrent = async (page: Page, typeName: string, title: st
   await page.keyboard.press('Enter');
   await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveValue(title);
 };
+
+// Choosing the type and pressing Tab happen in one browser task here, so no
+// frame passes between them.
+test('Tab right after choosing a type opens the first slot and stays there', async ({ page }) => {
+  const id = stamp();
+  const typeName = `Instant${id}`;
+  await createType(page, typeName, [`Where${id}`]);
+  await createPage(page, `types-e2e-${id}`);
+
+  await page.locator('main textarea.block-input-textarea:visible').last().click();
+  await page.locator('main textarea.block-input-textarea:focus').pressSequentially('/' + typeName);
+  const choice = page.getByRole('button', { name: typeName, exact: true });
+  await expect(choice).toBeVisible();
+  const titleHasFocus = await choice.evaluate((button: HTMLElement) => {
+    button.click();
+    const title = document.activeElement!;
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true, cancelable: true } as KeyboardEventInit));
+    return title.matches('.typed-block textarea');
+  });
+  expect(titleHasFocus).toBe(true);
+
+  const slot = page.locator('main .typed-rail input');
+  await expect(slot).toBeFocused();
+  // Longer than any wait for a field to appear, so a late focus change shows.
+  await page.waitForTimeout(500);
+  await expect(slot).toBeFocused();
+  await deleteCurrentPage(page);
+});
 
 // Regression: finishing a typed block replaced its title field, and a key
 // pressed at that moment went to the old one.

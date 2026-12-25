@@ -194,7 +194,6 @@
                                      :delete-handler          delete-handler
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
-                                     :uncontrolled?           true
                                      :style                   {:opacity 1
                                                                :background-color "var(--chakra-colors-background-attic)"
                                                                :minHeight "100%"
@@ -500,7 +499,6 @@
                                      :delete-handler          delete-handler
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
-                                     :uncontrolled?           true
                                      :style                   {:opacity 1}
                                      :placeholder             "Write your comment here"}]
               (focus-textarea-if-opening-first-time)

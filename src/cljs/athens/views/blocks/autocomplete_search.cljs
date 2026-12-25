@@ -61,6 +61,9 @@
                (for [[i {:keys [node/title block/string block/uid text]}] (map-indexed list @inline-search-results)]
                  [:> AutocompleteButton {:key      (str "inline-search-item" uid)
                                          :isActive (= i @inline-search-index)
-                                         :onClick  (fn [_] (inline-item-click state-hooks (:block/uid block) (or title uid)))
+                                         :onClick  (fn [_]
+                                                     (inline-item-click state-hooks (:block/uid block)
+                                                                        ;; a property is looked up by uid, a page is linked by title
+                                                                        (if (= :property @inline-search-type) uid (or title uid))))
                                          :id       (str "inline-search-item" uid)}
                   (or text title string)]))))]))))
