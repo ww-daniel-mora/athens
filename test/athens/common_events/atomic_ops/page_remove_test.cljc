@@ -214,9 +214,9 @@
       ;; we didn't modify random shit
       (t/is (= block-1-txt (:block/string (common-db/get-block @@fixture/connection [:block/uid block-1-uid]))))
       ;; normal link stays intact
-      (t/is page-link (:block/string (common-db/get-block @@fixture/connection [:block/uid block-3-uid])))
+      (t/is (= page-link (:block/string (common-db/get-block @@fixture/connection [:block/uid block-3-uid]))))
       ;; wrong link was stripped of `[[]]`
-      (t/is page-link (:block/string (common-db/get-block @@fixture/connection [:block/uid block-2-uid])))
+      (t/is (= page-link (:block/string (common-db/get-block @@fixture/connection [:block/uid block-2-uid]))))
       (fixture/teardown! setup-repr))))
 
 

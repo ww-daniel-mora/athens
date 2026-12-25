@@ -159,7 +159,7 @@
     (t/is (= 2 (common-db/find-order-from-title @@fixture/connection "page 1")))))
 
 
-(t/deftest shortcut-move-after-test
+(t/deftest shortcut-move-after-newly-created-shortcuts-test
   "Test 1 :  Note this case is not possible through UI this action is registered as
              move page 3 before 2
     - start ->
