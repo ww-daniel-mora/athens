@@ -20,7 +20,7 @@ confirmed bug, and report the design cause beside the bug.
 
 ## Application code
 
-1. Run `yarn lint`. It includes `scripts/check-bricks.mjs`, which fails when a
+1. Run `npm run -s lint`. It includes `scripts/check-bricks.mjs`, which fails when a
    brick is entered other than by its front door, or promises something its
    contract test does not cover.
 2. Run `node scripts/measure-design.mjs` and follow `references/bricks.md`.

@@ -24,7 +24,7 @@ and a few files own most of the application.
 Rule 5 comes from this repository: `events.cljs` has 1,632 lines and
 `textarea_keydown.cljs` 1,128.
 
-`yarn lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
+`npm run -s lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
 
 ## Browser, `src/cljs/athens`
 

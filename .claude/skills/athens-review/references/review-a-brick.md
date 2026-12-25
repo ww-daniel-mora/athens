@@ -9,7 +9,7 @@ every answer. "Looks good" is not an answer.
    guess. A guess is a finding.
 2. **Now read `impl`.** Compare it with what you wrote. Each difference is a
    finding: the code, the docstring or the name is wrong.
-3. **Run the checks yourself:** `yarn lint:bricks`, `yarn lint:re-frame-names`,
+3. **Run the checks yourself:** `npm run -s lint:bricks`, `npm run -s lint:re-frame-names`,
    `clj-kondo --lint src test`, `node scripts/brick-uses.mjs` with the names of
    the old namespaces (it must say that nothing matches), then the unit tests.
 4. **Compare behaviour with before.** Read the old code with `git show
