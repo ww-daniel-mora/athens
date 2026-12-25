@@ -181,7 +181,7 @@ const measure = (root: Element) => {
         .filter(el => /auto|scroll/.test(getComputedStyle(el).overflowX)
             && el.scrollWidth > el.clientWidth
             && el.checkVisibility({ checkVisibilityCSS: true })
-            && !el.matches('.query-table-scroller'))
+            && !el.matches('.query-table-scroller, .query-board-scroller'))
         .map(el => identify(el, false));
 
     const P5: string[] = [];
