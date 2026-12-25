@@ -9,7 +9,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
-    [athens.undo                          :as undo]
+    [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is use-fixtures]]
     [clojure.test.check                   :as tc]

@@ -1,7 +1,11 @@
-(ns athens.undo
-  (:refer-clojure :exclude [remove])
+(ns athens.lib.undo.impl.stacks
+  "The two bounded lists, stored under keys of the db map. Nothing outside
+  athens.lib.undo.core may require this namespace."
   (:require
     [flatland.ordered.map :refer [ordered-map]]))
+
+
+(def LIMIT 20)
 
 
 (defn- sliding-assoc
@@ -14,9 +18,6 @@
               (>= (count om) limit) (dissoc om (ffirst om))
               :else                 om)]
     (assoc om' k v)))
-
-
-(def UNDO_LIMIT 20)
 
 
 (defn reset
@@ -38,7 +39,7 @@
 
 (defn push-undo
   [db k v]
-  (update db ::undo sliding-assoc UNDO_LIMIT k v))
+  (update db ::undo sliding-assoc LIMIT k v))
 
 
 (defn pop-undo
@@ -54,7 +55,7 @@
 
 (defn push-redo
   [db k v]
-  (update db ::redo sliding-assoc UNDO_LIMIT k v))
+  (update db ::redo sliding-assoc LIMIT k v))
 
 
 (defn pop-redo
@@ -63,15 +64,17 @@
     [v (update db ::redo dissoc k)]))
 
 
-(defn remove
+(defn forget
   [db k]
   (-> db
       (update ::undo dissoc k)
       (update ::redo dissoc k)))
 
 
-;; TODO: consider if we need to update the undo/redo stack dbs on rollback/rollforward.
-;; If we don't update, then the undo/redo will resolve over the original db the event was applied over.
-;; If we update, then the undo/redo will resolve over the latest db the event was applied over.
-#_(defn update-val
-  [_db _k _v])
+(defn newest-undos
+  "The last n values of the undo list, oldest first."
+  [db n]
+  (->> (::undo db)
+       vals
+       (take-last n)
+       vec))

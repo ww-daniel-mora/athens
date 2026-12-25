@@ -9,7 +9,7 @@
     [athens.events]
     [athens.features.right-sidebar.core   :as sidebar]
     [athens.reactive                      :as reactive]
-    [athens.undo                          :as undo]
+    [athens.lib.undo.core                 :as undo]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]

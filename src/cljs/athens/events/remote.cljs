@@ -8,7 +8,7 @@
     [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as utils]
     [athens.db                            :as db]
-    [athens.undo                          :as undo]
+    [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [clojure.pprint                       :as pp]
     [clojure.string                       :as string]
@@ -334,7 +334,7 @@
                          rollback!
                          (remove-memory-event! event)
                          rollforward!)
-          db''       (undo/remove db' (:event/id event))
+          db''       (undo/forget-edit db' (:event/id event))
           memory-log (event-sync/stage-log (:remote/event-sync db') :memory)
           text       (when own-event (refused-text @db/dsdb own-event))]
       {:db db''
