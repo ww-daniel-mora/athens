@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.2 (2026-12-25)
+
+### Fix
+
+- **auth**: a copied setup token works
+- **logging**: measured times on the server are never negative
+
 ## v3.0.0-beta.1 (2026-12-25)
 
 ### Fix
