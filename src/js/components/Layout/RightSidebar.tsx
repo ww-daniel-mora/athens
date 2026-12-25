@@ -127,7 +127,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
   );
 };
 
-export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, dragHandleProps, children }) => {
+export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, headerDragProps, dragHandleProps, children }) => {
   const className = { "page": "node-page", "block": "block-page", "graph": "graph-page" }[type];
   return (
     <VStack
@@ -146,8 +146,10 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
       mt={2}
     >
       <Flex
+        className="sidebar-item-header"
         alignItems="center"
         justifyContent="center"
+        {...headerDragProps}
       >
         <Button
           onClick={onToggle}
@@ -232,7 +234,6 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
         // itself already gets the "only when open" behavior the original
         // :last-child selector was trying to achieve, with no selector
         // needed at all.
-        onPointerDown={(e) => { e.stopPropagation() }}
       >
         {children}
       </Collapsible.Content>

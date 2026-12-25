@@ -193,6 +193,21 @@ export const Container = forwardRef((props, ref) => {
             left: "calc(1em + 21px)",
           },
         },
+        // A property's name takes its own line below md. Beside the name, the
+        // value of a nested property has no width left on a phone.
+        "@media (max-width: 47.9375em)": {
+          "& .block-body:has(> .prop-name)": {
+            gridTemplateRows: "0 auto 1fr auto auto 0",
+            gridTemplateAreas:
+              `'above above above above above above above'
+              'name name name name name name name'
+              'toggle . anchor content chip refs presence'
+              'a a a reactions reactions reactions reactions'
+              'a a a comments comments b b'
+              'below below below below below below below'`,
+          },
+          "& .block-body > .prop-name": { justifySelf: "start", overflowWrap: "anywhere", whiteSpace: "normal", textAlign: "start" },
+        },
         "&.isMenuOpen": { bg: "background.attic" },
         "& .block-container": {
           marginLeft: "2em",

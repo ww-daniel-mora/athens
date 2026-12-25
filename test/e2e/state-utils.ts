@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { menuButtonLocator, waitForRemoteIdle } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
@@ -70,4 +70,57 @@ export const chooseOption = async (page: Page, step: string, option: string) => 
         await expect(field).toHaveValue(option, { timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
     await waitForRemoteIdle(page);
+};
+
+// Nothing scrolls sideways but the query's own table and board, neither the
+// document nor any element of the page.
+export const expectNoSidewaysScroll = async (page: Page) => {
+    await expect.poll(() => page.locator('#main-layout').evaluate(root => [
+        document.documentElement,
+        root,
+        ...Array.from(root.querySelectorAll('*')),
+    ].filter(el => (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX))
+        && el.scrollWidth > el.clientWidth
+        && !el.matches('.query-table-scroller, .query-board-scroller'))
+        .map(el => el.tagName + '.' + el.className))).toEqual([]);
+};
+
+type Point = { x: number, y: number };
+
+export const centre = async (target: Locator): Promise<Point> => {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+// Playwright only has a tap of its own, so these go through Chromium's DevTools
+// protocol. Other browsers cannot be sent a moving finger.
+const finger = async (page: Page) => {
+    const cdp = await page.context().newCDPSession(page);
+    return (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: Point) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+};
+
+const path = (from: Point, to: Point) => Array.from({ length: 12 }, (_, i) => ({
+    x: from.x + (to.x - from.x) * (i + 1) / 12,
+    y: from.y + (to.y - from.y) * (i + 1) / 12,
+}));
+
+// Press, hold until the item lifts, move, release. `lifted` is what dnd-kit
+// marks as pressed once the hold delay has passed (first(): a drag overlay can
+// repeat it).
+export const touchDrag = async (page: Page, from: Point, to: Point, lifted: Locator) => {
+    const send = await finger(page);
+    await send('touchStart', from);
+    await expect(lifted.first()).toHaveAttribute('aria-pressed', 'true');
+    for (const point of path(from, to)) await send('touchMove', point);
+    await send('touchEnd');
+};
+
+// A finger that moves at once, which scrolls. The scroll may still be moving
+// when this returns.
+export const touchSwipe = async (page: Page, from: Point, to: Point) => {
+    const send = await finger(page);
+    await send('touchStart', from);
+    for (const point of path(from, to)) await send('touchMove', point);
+    await send('touchEnd');
 };

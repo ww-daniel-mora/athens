@@ -100,8 +100,10 @@ export const KanbanColumn = forwardRef((props, ref) => {
       bg="background.floor"
       borderRadius="md"
       maxHeight="100%"
-      width="30ch"
+      // Leaves the edge of the next column in sight on a phone.
+      width={{ base: "min(30ch, 85cqw)", md: "30ch" }}
       overflowY="auto"
+      scrollSnapAlign="start"
       style={style}
       _after={{
         content: "''",
@@ -226,6 +228,12 @@ export const KanbanSwimlane = forwardRef((props, ref) => {
         pb={innerVPadding}
         overflowY="hidden"
         overflowX="auto"
+        // A phone shows about one column, so a swipe comes to rest on one.
+        // Not during a drag: snapping undoes the drag's own edge scrolling.
+        scrollSnapType={{ base: 'x mandatory', md: 'none' }}
+        containerType={{ base: 'inline-size', md: 'normal' }}
+        scrollPaddingInline={innerHPadding}
+        css={{ '&:has([aria-pressed="true"])': { scrollSnapType: 'none' } }}
         ref={scrollBoxRef}
         onScroll={onScroll}
       >

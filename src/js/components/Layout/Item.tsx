@@ -34,18 +34,19 @@ export const Item = (props) => {
     transition
   };
 
-  // The item holds buttons of its own, so it cannot be one. A pointer drags it
-  // from anywhere; role, focus and keys belong to the handle alone.
+  // The item holds buttons of its own, so it cannot be one. A mouse or a finger
+  // drags it by its header; role, focus and keys belong to the handle alone.
+  const { onKeyDown, ...headerDragProps } = listeners ?? {};
   return (
     <Box
       ref={setNodeRef}
       style={style}
       opacity={isDragging ? 0.5 : 1}
-      onPointerDown={listeners?.onPointerDown}
     >
       <SidebarItem
         {...props}
-        dragHandleProps={{ ref: setActivatorNodeRef, ...attributes, onKeyDown: listeners?.onKeyDown }}
+        headerDragProps={headerDragProps}
+        dragHandleProps={{ ref: setActivatorNodeRef, ...attributes, onKeyDown }}
       ></SidebarItem>
     </Box>
   );

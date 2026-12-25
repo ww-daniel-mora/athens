@@ -2,25 +2,16 @@ import * as React from "react";
 import { Portal } from "@chakra-ui/react";
 import {
   DndContext,
-  useSensors,
   closestCenter,
-  PointerSensor,
-  KeyboardSensor,
-  DragOverlay,
-  useSensor
+  DragOverlay
 } from "@dnd-kit/core";
 import {
   SortableContext,
   verticalListSortingStrategy,
-  arrayMove,
-  sortableKeyboardCoordinates
+  arrayMove
 } from "@dnd-kit/sortable";
 import { Item, ItemDragOverlay } from "./Item";
-
-// configuration
-const activationConstraint = {
-  distance: 15,
-}
+import { useDragSensors } from "@/DnD/useDragSensors";
 
 export const List = (props) => {
   const {
@@ -38,10 +29,7 @@ export const List = (props) => {
     setItems(outerItems)
   }, [outerItems])
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const sensors = useDragSensors({ mouseDistance: 15, keyboard: true });
 
   const handleDragStart = (e) => {
     setActiveId(e.active.id);

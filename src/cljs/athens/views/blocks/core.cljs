@@ -644,7 +644,6 @@
 
 
            ;; Inline refs
-           ^{:key (str "inline-refs-" uid)}
            (when (and in-view?
                       (> (count _refs) 0)
                       (not= :block-embed? opts)
@@ -652,7 +651,6 @@
              [inline-linked-refs-el block-el uid])
 
            ;; Properties
-           ^{:key (str "properties-" uid)}
            (when (and @enable-properties?
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
@@ -668,7 +666,6 @@
                 opts]))
 
            ;; Children
-           ^{:key (str "children-" uid)}
            (when (and (seq children)
                       (or (and (true? linked-ref) @linked-ref-open?)
                           (and (false? linked-ref) open)))
@@ -778,10 +775,11 @@
          ;; separately.
          [:> PageBody
           (when (comments/show-panel? @show-comments? @show-textarea? threads)
-            ^{:key uid}
             (if (comments-rail/active?)
+              ^{:key uid}
               [:> CommentsRailPortal {:anchorUid uid}
                [inline-comments/inline-comments-panel uid threads]]
+              ^{:key uid}
               [inline-comments/inline-comments-panel uid threads]))
 
           ;; Properties

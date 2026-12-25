@@ -12,9 +12,9 @@
     ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
     ["/components/Madlibs/Sentence"     :refer [Sentence]]
+    ["/components/Query/TableScroller" :refer [TableScroller]]
     ["@chakra-ui/react" :refer [Box
                                 Button
-                                Flex
                                 Grid
                                 Heading
                                 HStack
@@ -296,67 +296,60 @@
 
 
 (defn table-el
-  "Below md, a static minmax(20em, 1fr) title column plus 12em per
-  property column (dozens of columns' worth of desktop assumption, per
-  MOBILE_READINESS_ROADMAP.md's audit) leaves almost nothing for even
-  the first property before overflowX (already present) kicks in - a
-  real, if lower-severity, gap: the row was already scrollable, not
-  broken, but effectively scrolled from character one. Narrower minimums
-  below md - a layout decision, so viewport width per
-  doc/adr/0028-mobile-responsive-web.md's Rule 1, not a column count
-  change (the columns themselves stay whatever this board's own
-  properties are).
+  "The results as a table: the title, then a column per property. It scrolls
+  sideways when the columns do not fit, with the title column pinned.
 
-  Header and every row used to be their own separate Grid, each with its
-  own independently `position: sticky` title cell - structurally each
-  one computes its own sticky offset correctly, but N independent sticky
-  contexts stacked vertically inside one shared overflowX scroller is a
-  known rough edge for mobile compositors (confirmed live: reported as
-  visibly glitching/overlapping specifically during scroll, not present
-  in a static layout snapshot - a paint/compositing issue, not a layout
-  one, so it never showed up in getBoundingClientRect checks). One
-  continuous Grid for the whole table - header cells and every row's
-  cells as flat siblings, letting the column count wrap them into rows
-  automatically - is the standard, well-supported sticky-first-column
-  pattern and removes the N-sticky-contexts issue at the root rather
-  than working around it."
+  Below md the title column is at most half the screen, leaves room for one
+  property column, shows two lines of a title, and casts a shadow while
+  columns are hidden to its right.
+
+  Header and rows are cells of one Grid. A Grid per row gives every title cell
+  its own sticky context, which mobile browsers paint wrongly while scrolling."
   [{:keys [query-data columns]}]
   (let [narrow?            @(rf/subscribe [:viewport/narrow?])
-        title-col          (if narrow? "minmax(8em, 1fr)" "minmax(20em, 1fr)")
-        property-col-width (if narrow? "8em" "12em")
-        grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))]
+        ;; cqw is the width of the scroller, an inline-size container.
+        title-col          (if narrow? "fit-content(min(50vw, calc(100cqw - 6em)))" "minmax(20em, 1fr)")
+        property-col-width (if narrow? "6em" "12em")
+        grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))
+        title-cell         (cond-> {:position "sticky" :left 0 :bg "background.floor"
+                                    :className "query-table-title"}
+                             narrow? (assoc :minWidth 0 :pr 2 :overflowWrap "anywhere"))
+        property-cell      (if narrow? {:px 1 :overflowWrap "anywhere"} {})]
     ;; The class is how mobile-invariants.spec.ts allows this scroller (D7).
-    [:> Flex {:className "query-table-scroller"
-              :flexDirection "column" :align "stretch" :py 4 :width "100%" :overflowX "auto"}
-     [:> Grid {:templateColumns grid-template-cols :textAlign "start"}
-      [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary" :position "sticky" :left 0 :bg "background.floor"} "Title"]
+    [:> TableScroller (cond-> {:className "query-table-scroller" :py 4 :width "100%"}
+                        narrow? (assoc :containerType "inline-size"
+                                       :css #js {"&[data-more-right] .query-table-title"
+                                                 #js {:boxShadow "8px 0 6px -6px {colors.foreground.secondary}"}}))
+     ;; The grid is as wide as its columns. A grid only as wide as the scroller
+     ;; unpins the title once the scroll passes that width.
+     [:> Grid (cond-> {:templateColumns grid-template-cols :textAlign "start"
+                       :minWidth (str "calc(20em + " (count columns) " * 12em)")}
+                narrow? (assoc :width "max-content" :minWidth "100%"))
+      [:> Heading (merge title-cell {:size "sm" :fontWeight "normal" :color "foreground.secondary"}) "Title"]
       (for [column columns]
         ^{:key column}
-        [:> Heading {:size "sm" :fontWeight "normal" :color "foreground.secondary"}
+        [:> Heading (merge property-cell {:size "sm" :fontWeight "normal" :color "foreground.secondary"})
          (string/replace column #"^:" "")])
       (for [row query-data]
-        ^{:key (get row ":block/uid")}
         (let [row-uid (get row ":block/uid")
-              title   (get row ":block/string")]
+              title   (get row ":block/string")
+              content (if (string/blank? title)
+                        "Untitled"
+                        [parser/parse-and-render title row-uid])]
+          ;; On the vector: metadata on a `let` form is dropped.
+          ^{:key row-uid}
           [:<>
-           [:> Text {:position "sticky" :left 0 :bg "background.floor" :color "foreground.primary"
-                     :borderTop "1px solid" :borderColor "separator.border"}
-            (if (string/blank? title)
-              "Untitled"
-              [parser/parse-and-render title row-uid])]
+           [:> Box (merge title-cell {:color "foreground.primary"
+                                      :borderTop "1px solid" :borderColor "separator.border"})
+            (if narrow?
+              [:> Box {:lineClamp 2} content]
+              content)]
            (for [column columns]
              ^{:key column}
-             ;; A property's raw :block/string value can itself be
-             ;; ordinary block syntax - a ((block-ref)) status/assignee
-             ;; property, a [[page-ref]] - not just plain text. Rendering
-             ;; it verbatim showed the literal, unresolved "((af6f20717))"
-             ;; syntax instead of what it actually refers to (reported
-             ;; live as "task status is broken looking"). parse-and-render
-             ;; is the same resolution every other block-content renderer
-             ;; in the app already goes through - generic, not a
-             ;; task-specific special case, matching this namespace's own
-             ;; "nothing hardcoded to one entity type" design.
-             [:> Text {:color "foreground.secondary" :borderTop "1px solid" :borderColor "separator.border"}
+             ;; A value can be block syntax, a ((block-ref)) or a [[page-ref]],
+             ;; so it is rendered like any block text.
+             [:> Text (merge property-cell {:color "foreground.secondary" :borderTop "1px solid"
+                                            :borderColor "separator.border"})
               [parser/parse-and-render (get row column) row-uid]])]))]]))
 
 
