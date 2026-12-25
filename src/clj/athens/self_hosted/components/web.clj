@@ -21,6 +21,7 @@
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
     [ring.middleware.anti-forgery          :as anti-forgery]
+    [ring.middleware.content-type          :as ring.content-type]
     [ring.middleware.params                :as ring.params]
     [ring.middleware.resource              :as ring.resource]
     [ring.middleware.x-headers             :as ring.x-headers]
@@ -256,8 +257,12 @@
 
 
 (compojure/defroutes web-client
-                     (-> (compojure/GET "/" [] (ring.response/resource-response "public/index.html"))
+                     (-> (compojure/GET "/" [] (-> (ring.response/resource-response "public/index.html")
+                                                   (ring.response/content-type "text/html; charset=utf-8")))
                          (ring.resource/wrap-resource "public")
+                         ;; Browsers are told not to guess the type
+                         ;; (see wrap-security-headers).
+                         ring.content-type/wrap-content-type
                          wrap-no-cache))
 
 

@@ -257,6 +257,12 @@
         (is (re-find #"^argon2id" (str (first @hashes))) "a real hash is checked")))))
 
 
+(deftest client-files-say-what-they-are
+  (doseq [[path content-type] {"/"                   "text/html; charset=utf-8"
+                               "/css/codemirror.css" "text/css"}]
+    (is (= [content-type] (get (.map (.headers (request "GET" path nil nil))) "content-type")) path)))
+
+
 (deftest security-headers
   (let [headers (.map (.headers (request "GET" "/" nil nil)))]
     (is (= ["nosniff"] (get headers "x-content-type-options")))
