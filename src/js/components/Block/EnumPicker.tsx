@@ -123,7 +123,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
   return (
     <Combobox.RootProvider value={api} id={id}>
       <Combobox.Control onKeyDownCapture={handleKeyDownCapture}>
-        <Combobox.Input ref={inputRef} placeholder={placeholder} />
+        <Combobox.Input ref={inputRef} placeholder={placeholder} enterKeyHint="done" />
       </Combobox.Control>
       <Portal>
         <Combobox.Positioner>

@@ -49,6 +49,13 @@
         [:> Text {:color "text.error"} @error]))))
 
 
+(defn- input
+  "Enter does not submit these forms, so a phone keyboard's action key
+  only says it is done."
+  [props]
+  [:> Input (assoc props :enterKeyHint "done")])
+
+
 (defn- login-form
   []
   (let [email    (r/atom "")
@@ -57,13 +64,13 @@
     (fn []
       [:> (.-Root Field)
        [:> (.-Label Field) "Email"]
-       [:> Input {:type      "email"
-                  :value     @email
-                  :on-change #(reset! email (.. % -target -value))}]
+       [input {:type      "email"
+               :value     @email
+               :on-change #(reset! email (.. % -target -value))}]
        [:> (.-Label Field) {:mt 4} "Password"]
-       [:> Input {:type      "password"
-                  :value     @password
-                  :on-change #(reset! password (.. % -target -value))}]
+       [input {:type      "password"
+               :value     @password
+               :on-change #(reset! password (.. % -target -value))}]
        [error-message]
        [:> Button {:mt 4 :colorPalette "blue"
                    :on-click #(dispatch [:auth/login! @email @password])}
@@ -85,15 +92,15 @@
         "No account exists on this instance yet. The first account you create becomes an admin."]
        [:> (.-Root Field)
         [:> (.-Label Field) "Name"]
-        [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
+        [input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Email"]
-        [:> Input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
+        [input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Password"]
-        [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
+        [input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
         [:> (.-Label Field) {:mt 4} "Bootstrap token"]
         [:> Text {:fontSize "sm" :color "text.secondary"}
          "Find it in the server's startup log, or in the :bootstrap-token setting if you chose one. It proves you control the server itself."]
-        [:> Input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
+        [input {:value @bootstrap-token :on-change #(reset! bootstrap-token (.. % -target -value))}]
         [error-message]
         [:> Button {:mt 4 :colorPalette "blue"
                     :on-click #(dispatch [:auth/bootstrap! @email @password @display-name @bootstrap-token])}
@@ -120,11 +127,11 @@
        [:> Box
         [:> (.-Root Field)
          [:> (.-Label Field) "Name"]
-         [:> Input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
+         [input {:value @display-name :on-change #(reset! display-name (.. % -target -value))}]
          [:> (.-Label Field) {:mt 4} "Email"]
-         [:> Input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
+         [input {:type "email" :value @email :on-change #(reset! email (.. % -target -value))}]
          [:> (.-Label Field) {:mt 4} "Password"]
-         [:> Input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
+         [input {:type "password" :value @password :on-change #(reset! password (.. % -target -value))}]
          [error-message]
          [:> Button {:mt 4 :colorPalette "blue"
                      :on-click #(dispatch [:auth/complete-invite! token @email @password @display-name])}

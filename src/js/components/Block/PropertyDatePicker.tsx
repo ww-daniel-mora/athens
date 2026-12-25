@@ -54,7 +54,7 @@ export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
       }}
     >
       <DatePicker.Control>
-        <DatePicker.Input placeholder={placeholder} />
+        <DatePicker.Input placeholder={placeholder} enterKeyHint="done" />
         {/* No children/icon here rendered as an empty, still-clickable
             button - confirmed live, a small blank box sitting next to the
             input. asChild + a real IconButton, the same pattern every

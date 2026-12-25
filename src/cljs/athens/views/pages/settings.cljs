@@ -269,6 +269,7 @@
        [:> Flex {:align "center" :gap "0.9rem"}
         [:> SimpleAvatar {:name (:user/display-name @user) :bg @color}]
         [:> Input {:width "12rem"
+                   :enterKeyHint "done"
                    :aria-label "Display name"
                    :value (or @display-name "")
                    :onChange #(reset! display-name (.. % -target -value))}]
@@ -307,6 +308,7 @@
              [:option {:value "email"} "email"])]]
          (when (= @kind "email")
            [:> Input {:placeholder "Email to invite"
+                      :enterKeyHint "done"
                       :type        "email"
                       :width       "16rem"
                       :value       @email
@@ -413,6 +415,7 @@
     (fn []
       [:> Flex {:gap 2 :align "center"}
        [:> Input {:placeholder "Token name (optional)"
+                  :enterKeyHint "done"
                   :width       "16rem"
                   :value       @display-name
                   :onChange    #(reset! display-name (.. % -target -value))}]

@@ -228,6 +228,8 @@
           [:> (.-Root Field)
            [:> (.-Label Field) "Highlighted link levels"]
            [:> Input {:type "number"
+                      :enterKeyHint "done"
+                      :inputMode "numeric"
                       :value (or (:hlt-link-levels graph-conf) 1)
                       :min 1
                       :max 5
@@ -247,6 +249,8 @@
         [:> (.-Root Field)
          [:> (.-Label Field) "Link distance"]
          [:> Input {:type "number"
+                    :enterKeyHint "done"
+                    :inputMode "numeric"
                     :value (:link-distance graph-conf)
                     :min 5
                     :max 95
@@ -257,6 +261,9 @@
         [:> (.-Root Field)
          [:> (.-Label Field) "Attraction force"]
          [:> Input {:type "number"
+                    :enterKeyHint "done"
+                    ;; No :inputMode: it only takes negative values, and a
+                    ;; numeric keypad may have no minus key.
                     :value (:charge-strength graph-conf)
                     :min -30
                     :max 0
@@ -269,6 +276,8 @@
           [:> (.-Root Field)
            [:> (.-Label Field) "Local depth"]
            [:> Input {:type "number"
+                      :enterKeyHint "done"
+                      :inputMode "numeric"
                       :value (:local-depth graph-conf)
                       :min 1
                       :max 5
