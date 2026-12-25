@@ -45,10 +45,12 @@ real hard blocker or exception.
   single timeout on this resource-constrained machine as suspect; reproduce it
   in isolation before calling it a regression.
 - For any UI change with new or changed interaction (not pure layout), also
-  run the pilot spec(s) against `playwright.mobile.config.ts` (e.g. `yarn
-  playwright test tasks.spec.ts board.spec.ts
-  --config=playwright.mobile.config.ts`) — see
-  `doc/adr/0028-mobile-responsive-web.md`.
+  run the affected specs against `playwright.mobile.config.ts` (e.g. `npm run
+  client:e2e:mobile -- types.spec.ts queries.spec.ts`). Its projects are
+  `mobile-chrome`, `android-tablet` and `firefox-touch`; mobile means Android
+  only. See `doc/adr/0028-mobile-responsive-web.md` and
+  `MOBILE_EXPERIENCE_PLAN.md` (the current mobile plan;
+  `MOBILE_READINESS_ROADMAP.md` is retired history).
 
 A successful compile is not proof that browser runtime behavior works.
 

@@ -120,6 +120,10 @@ equivalents for a full audit; this MCP is for a single targeted lookup.
   effort. Read the relevant section before assuming a class of bug is new.
 - `DEPENDENCY_MODERNIZATION_PLAN.md` — current dependency-upgrade state and
   plan; read before touching `deps.edn`/`package.json` versions.
+- `MOBILE_EXPERIENCE_PLAN.md` — current mobile plan: principles and their
+  checks, decisions and tickets. Mobile means Android (Firefox first, then
+  Chrome). Read it before mobile or touch work.
+  `MOBILE_READINESS_ROADMAP.md` is retired history.
 - `BETA_COMPLETION_ROADMAP.md` — per-feature-flag graduation status, plus a
   "Known bugs found along the way" section for things noticed but
   deliberately deferred.
@@ -134,6 +138,8 @@ apply identically here (don't touch `docker-compose.yml`/Fluree without
 approval, use `scripts/isolated-backend.sh` for local verification, run the
 targeted Playwright/e2e test for interaction changes, a successful compile
 is not proof of runtime behavior). Any UI change with new or changed
-interaction also needs the mobile-device Playwright pass
-(`playwright.mobile.config.ts`) — see `doc/adr/0028-mobile-responsive-web.md`
-and the `athens-ui-design-loop` skill's review checklist.
+interaction also needs the mobile-device Playwright pass (`npm run
+client:e2e:mobile`: the `mobile-chrome`, `android-tablet` and `firefox-touch`
+projects of `playwright.mobile.config.ts`) — see
+`doc/adr/0028-mobile-responsive-web.md`, `MOBILE_EXPERIENCE_PLAN.md` and the
+`athens-ui-design-loop` skill's review checklist.

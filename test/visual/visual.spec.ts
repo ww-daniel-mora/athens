@@ -1,6 +1,8 @@
-import { expect } from '@playwright/test';
+import * as path from 'path';
+import { expect, Page } from '@playwright/test';
 import { test } from '../e2e/web-test';
-import { createPage, waitForBoot, saveLastBlockAndEnter, waitForRemoteIdle } from '../e2e/utils';
+import { waitForBoot } from '../e2e/utils';
+import { waitForStableLayout } from '../e2e/state-utils';
 
 // Pixel-level baseline regression tests, complementary to
 // behavior/run-differential.mjs's geometrySanity() checks. Geometry checks
@@ -9,172 +11,58 @@ import { createPage, waitForBoot, saveLastBlockAndEnter, waitForRemoteIdle } fro
 // snapshots catch anything that changes pixels versus the last-known-good
 // committed image (color, contrast, typography, spacing) with no bespoke
 // rule needed per bug class - see MODERNIZATION_LEARNINGS.md's "Panda CSS
-// silently drops unsupported css prop selectors" entry for the bug this
-// suite exists to have caught (a table column silently losing its width
-// rule, with nothing overflowing and no icon involved, so geometrySanity's
-// original two checks couldn't see it - the row-content-underflow check
-// added alongside this suite now covers that specific shape too, but this
-// suite exists for the shapes no one has thought to name yet).
+// silently drops unsupported css prop selectors" entry.
+//
+// Only what surfaces.spec.ts does not capture is here: the welcome page
+// (seed data with nested blocks, tags and Linked References) and the opened
+// graph control panel. All Pages, Daily Notes and Settings are surfaces.
 //
 // Runs against its own dedicated in-memory backend (playwright.visual.config.ts)
 // rather than the shared one test/e2e's specs use, so accumulated pages from
-// other tests can't make a full-page screenshot non-deterministic between
-// runs. Regenerate baselines after an intentional visual change with:
+// other tests can't make a screenshot non-deterministic between runs.
+// Regenerate baselines after an intentional visual change with:
 //   yarn playwright test --config=playwright.visual.config.ts --update-snapshots
 // and review the resulting diffs like any other code change before committing.
 
-// The committed daily-notes image shows this day. Only Date is
-// frozen; timers still run.
+// Hides what is random or decided by the release: presence colours and the
+// version number in the sidebar footer.
+const stylePath = path.join(__dirname, 'surfaces.css');
+
+// Only Date is frozen; timers still run.
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-04T12:00:00Z'));
 });
 
-const toggleTheme = async page => {
-  const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
-  await sidebarFooter.getByRole('button').nth(0).click();
-  await page.waitForTimeout(300);
+const toggleTheme = async (page: Page) => {
+  await page.getByRole('button', { name: 'Toggle dark theme' }).click();
+  await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 
-// Test page titles are lowercase-prefixed "zzz-" so a case-sensitive
-// alphabetical sort (see sortByTitleAscending below) always places them
-// after every seed-fixture title ("Welcome", "TODO", "youtube", "August
-// N, 2026") regardless of case, with zero dependency on timing. An earlier
-// version of this suite sorted by Created instead and masked rows by title
-// text - both Created *and* Modified turned out to be reset to "now" on
-// every fresh backend boot for the seed fixture data (not fixed historical
-// values), so sorting by either produced a different, effectively random
-// row order each run - observed directly as the whole table's row order
-// changing between otherwise-identical runs, not just this suite's own two
-// pages. Title text has no such instability.
-const testPageTitles = ['zzz-visual-test-alpha', 'zzz-visual-test-beta'];
-
-// Timestamps ("Modified"/"Created" columns, block-level "edited N ago"
-// text) change every run and would otherwise make every screenshot a
-// guaranteed diff - masked out rather than compared. This suite's own two
-// pages are masked by whole row, not just their timestamp cells: beyond
-// Created/Modified being inherently "now", their Links count is also
-// mutable across the full suite (the Graph describe block below adds a
-// link to testPageTitles[0], and this file's tests all share one backend
-// process within a run) - masking the whole row covers every mutable field
-// in it at once without needing to enumerate them, while still rendering
-// the row for real so the layout-fill regression this suite exists to
-// catch is still exercised.
-// Presence avatars (top right) are assigned a per-session/per-connection
-// color (PresenceDetails.tsx's `bg={member.color}`), not a fixed one per
-// user - genuinely random between runs, not just "dynamic content" in the
-// timestamp sense, so masked unconditionally rather than relying on text
-// matching.
-const dynamicContentMask = page => [
-  page.locator('[role="cell"]').filter({ hasText: /\d{1,2}:\d{2}(am|pm)/i }),
-  page.locator('[role="row"]').filter({ hasText: /^zzz-visual-test/ }),
-  page.getByTestId('presence-avatars'),
-];
-
-// The All Pages list is a reactive query over synced state, populated
-// incrementally as the initial event-log replay completes - screenshotting
-// on a fixed short timeout can catch it mid-load (observed directly: a
-// baseline captured this way was silently missing a row - the seed fixture
-// actually ships multiple daily notes, e.g. "August 03, 2026" alongside
-// "August 04, 2026", not just "today" - and every later, more-patient run
-// correctly showed the extra row and was flagged as a false diff against
-// the incomplete baseline). Poll until the row count stops changing across
-// consecutive checks instead of trusting a fixed wait.
-const waitForAllPagesRowCountStable = async page => {
-  let previousCount = -1;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const currentCount = await page.locator('[role="row"]').count();
-    if (currentCount === previousCount && currentCount > 1) return;
-    previousCount = currentCount;
-    await page.waitForTimeout(250);
-  }
+const openWelcomePage = async (page: Page) => {
+  await page.click('text=Welcome');
+  await expect(page.locator('h1.page-title .block').first()).toHaveText('Welcome');
+  // The references are queried after the page renders. Anchored: "Unlinked
+  // References" contains "Linked References".
+  await expect(page.getByText(/^Linked References/)).toBeVisible();
+  await expect(page.getByText('Markup Features', { exact: true })).toBeVisible();
+  // The seeded pinned query in the sidebar runs on its own schedule.
+  await expect(page.getByText('All caught up', { exact: true })).toBeVisible();
+  await waitForStableLayout(page);
 };
-
-// Ascending alphabetical Title sort - see testPageTitles above for why this
-// (not Created/Modified) is the only fully deterministic sort available. The
-// default sort is by Links, so one click on Title sorts it ascending. The list
-// is virtualized, so which rows exist in the DOM depends on the sort: wait for
-// the row that sorts first, the ":entity/type" property page.
-const sortByTitleAscending = async page => {
-  await page.getByRole('button', { name: 'Title', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: ':entity/type' })).toBeInViewport();
-};
-
-test.describe('All Pages', () => {
-  test.beforeEach(async ({ page }) => {
-    await waitForBoot(page);
-    // "Find or Create" is idempotent on title, so re-running this suite
-    // against a reused local dev server (webServer.reuseExistingServer)
-    // navigates to the same existing pages rather than creating duplicates.
-    for (const title of testPageTitles) {
-      await createPage(page, title);
-      await saveLastBlockAndEnter(page, `content for ${title}`);
-      // The All Pages list is a reactive query over synced state - without
-      // this, the list can be screenshotted before a just-created page has
-      // propagated into it, intermittently rendering fewer rows than
-      // expected (observed directly: not a hypothetical race).
-      await waitForRemoteIdle(page);
-    }
-  });
-
-  test('renders full-width, edge-to-edge striped rows (light)', async ({ page }) => {
-    await page.getByRole('button', { name: 'All Pages' }).click();
-    await page.waitForFunction(() => window.location.hash === '#/pages');
-    await page.locator('[role="table"]').waitFor();
-    await waitForAllPagesRowCountStable(page);
-    await sortByTitleAscending(page);
-    await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('all-pages-light.png', {
-      fullPage: true,
-      mask: dynamicContentMask(page),
-    });
-  });
-
-  test('renders full-width, edge-to-edge striped rows (dark)', async ({ page }) => {
-    await toggleTheme(page);
-    await page.getByRole('button', { name: 'All Pages' }).click();
-    await page.waitForFunction(() => window.location.hash === '#/pages');
-    await page.locator('[role="table"]').waitFor();
-    await waitForAllPagesRowCountStable(page);
-    await sortByTitleAscending(page);
-    await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('all-pages-dark.png', {
-      fullPage: true,
-      mask: dynamicContentMask(page),
-    });
-  });
-});
 
 test.describe('Graph', () => {
-  test.beforeEach(async ({ page }) => {
-    await waitForBoot(page);
-    await createPage(page, 'Visual Test Graph Node');
-    await saveLastBlockAndEnter(page, `links to [[${testPageTitles[0]}]]`);
-  });
-
   test('control panel renders within viewport, correctly sized icons (light)', async ({ page }) => {
+    await waitForBoot(page);
     await page.getByRole('button', { name: 'Graph', exact: true }).click();
     await page.waitForFunction(() => window.location.hash === '#/graph');
-    await page.waitForTimeout(1000);
-    const nodesSection = page.getByText('Nodes', { exact: true });
-    if (await nodesSection.isVisible().catch(() => false)) {
-      await nodesSection.click();
-      await page.waitForTimeout(500);
-    }
+    const panel = page.getByTestId('graph-controls');
+    await panel.getByText('Nodes', { exact: true }).click();
+    await expect(panel.getByText('Daily notes', { exact: true })).toBeVisible();
+    await waitForStableLayout(page);
     // The force-directed canvas itself is nondeterministic (physics
     // simulation, node positions) - only the chrome around it (the control
     // panel) is a meaningful regression target here.
-    await expect(page.getByTestId('graph-controls')).toHaveScreenshot('graph-panel-light.png');
-  });
-});
-
-test.describe('Daily Notes', () => {
-  test('renders correctly sized calendar icon and non-stuck infinite scroll (light)', async ({ page }) => {
-    await waitForBoot(page);
-    await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('daily-notes-light.png', {
-      fullPage: true,
-      mask: dynamicContentMask(page),
-    });
+    await expect(panel).toHaveScreenshot('graph-panel-light.png', { stylePath });
   });
 });
 
@@ -188,28 +76,11 @@ test.describe('Welcome page', () => {
   // bullet ring rendering as a plain filled dot (Anchor.tsx) - all three
   // the same root cause (a css prop selector missing `&`, see
   // AllPagesTable.tsx's columnWidthCss), all three only visible on a page
-  // with nested blocks, tags, and Linked References, none of which the
-  // other pages in this suite exercise.
+  // with nested blocks, tags, and Linked References.
   test('renders breadcrumbs, hashtags, and nested-block bullets correctly (light)', async ({ page }) => {
     await waitForBoot(page);
-    await page.click('text=Welcome');
-    await page.waitForTimeout(500);
-    // getByText('Linked References') would ambiguously match both this
-    // and "Unlinked References" below it (the latter contains the former
-    // as a substring) - anchor with a regex instead.
-    await page.getByText(/^Linked References/).waitFor();
-    await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('welcome-page-light.png', {
-      fullPage: true,
-      mask: [
-        ...dynamicContentMask(page),
-        // inline-presence-el (self_hosted/presence/views.cljs) can render
-        // an avatar next to whichever block last had focus - not this
-        // suite's concern, and its exact position isn't deterministic
-        // across runs.
-        page.locator('.inline-presence'),
-      ],
-    });
+    await openWelcomePage(page);
+    await expect(page).toHaveScreenshot('welcome-page-light.png', { fullPage: true, stylePath });
   });
 
   // The dark twin exists because the left sidebar's search button and the
@@ -220,44 +91,7 @@ test.describe('Welcome page', () => {
   test('renders sidebar, breadcrumbs, and references legibly (dark)', async ({ page }) => {
     await waitForBoot(page);
     await toggleTheme(page);
-    await page.click('text=Welcome');
-    await page.getByText(/^Linked References/).waitFor();
-    await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('welcome-page-dark.png', {
-      fullPage: true,
-      mask: [
-        ...dynamicContentMask(page),
-        page.locator('.inline-presence'),
-      ],
-    });
-  });
-});
-
-test.describe('Settings', () => {
-  test('dialog renders correctly (light)', async ({ page }) => {
-    await waitForBoot(page);
-    const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
-    await sidebarFooter.getByRole('button').nth(1).click();
-    const settingsDialog = page.getByRole('dialog');
-    await settingsDialog.waitFor();
-    await page.waitForTimeout(500);
-    await expect(settingsDialog).toHaveScreenshot('settings-dialog-light.png', {
-      // The client picks a presence colour at random for a new browser.
-      mask: [
-        settingsDialog.getByRole('button', { name: 'Presence color' }),
-        settingsDialog.locator('.chakra-avatar__root'),
-      ],
-    });
-  });
-
-  test('dialog renders correctly (dark)', async ({ page }) => {
-    await waitForBoot(page);
-    await toggleTheme(page);
-    const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
-    await sidebarFooter.getByRole('button').nth(1).click();
-    const settingsDialog = page.getByRole('dialog');
-    await settingsDialog.waitFor();
-    await page.waitForTimeout(500);
-    await expect(settingsDialog).toHaveScreenshot('settings-dialog-dark.png');
+    await openWelcomePage(page);
+    await expect(page).toHaveScreenshot('welcome-page-dark.png', { fullPage: true, stylePath });
   });
 });

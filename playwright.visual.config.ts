@@ -10,7 +10,7 @@ import { baseConfig } from './playwright.config';
 // non-deterministic between runs, causing spurious snapshot diffs.
 //
 // There are two backends because the two spec files need different worlds:
-//   3001  visual.spec.ts - the seed data plus the few pages it creates itself
+//   3001  visual.spec.ts - the seed data only
 //   3002  surfaces.spec.ts - a fixed set of fixtures, the same for every test
 //
 // Each gets its own empty SecureStore and DataScript directory. Without that
@@ -57,13 +57,13 @@ const config: PlaywrightTestConfig = {
       // comment did): `threshold` is a *per-pixel* color-similarity
       // tolerance (0-1, pixelmatch's own default is 0.1; Playwright
       // overrides that default to a looser 0.2 if left unset), decided
-      // BEFORE any pixel is counted as "different" at all. `maxDiffPixelRatio`
-      // then caps what fraction of the image is allowed to consist of
-      // pixels that failed the threshold check. Leaving `threshold` at
+      // BEFORE any pixel is counted as "different" at all. `maxDiffPixels`
+      // then caps how many pixels may fail the threshold check. Leaving
+      // `threshold` at
       // Playwright's lenient 0.2 default let a real content regression -
       // an entire Settings section replaced by different content -
       // through at only 1.58% counted-different pixels, comfortably under
-      // this file's maxDiffPixelRatio, while the same diff measured 3.49%
+      // the 2% this file then allowed, while the same diff measured 3.49%
       // at threshold 0 (see MODERNIZATION_LEARNINGS.md, "Beta-completion
       // research, monetization removal, and a visual-harness gap it
       // exposed"). Pinning `threshold` explicitly to pixelmatch's own
@@ -71,7 +71,10 @@ const config: PlaywrightTestConfig = {
       // anti-aliasing/font-hinting noise between machines starts failing
       // the suite.
       threshold: 0.1,
-      maxDiffPixelRatio: 0.02,
+      // No pixel may differ: a 2% allowance let a moved toolbar and a changed
+      // line height through. The shots repeat exactly (`threshold` still
+      // absorbs faint anti-aliasing).
+      maxDiffPixels: 0,
       animations: 'disabled',
     },
   },

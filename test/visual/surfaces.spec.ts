@@ -274,7 +274,8 @@ const surfaces: Surface[] = [
         open: async page => {
             await visit(page, '/pages');
             await expect(page.getByRole('row').filter({ hasText: TYPE }).first()).toBeVisible();
-            // Title is the only order with no ties (see visual.spec.ts).
+            // Title is the only order with no ties: Modified and Created are
+            // reset when the server starts.
             await page.getByRole('button', { name: 'Title', exact: true }).click();
             await expect(page.getByRole('row').filter({ hasText: ':entity/type' })).toBeInViewport();
         },
@@ -406,11 +407,6 @@ for (const theme of ['light', 'dark']) {
                     await waitForStableLayout(page);
                     await expect(target).toHaveScreenshot(`${surface.name}-${theme}.png`, {
                         stylePath: path.join(__dirname, 'surfaces.css'),
-                        // The config allows 2% of the image to differ, which
-                        // lets a moved toolbar or a changed row height through.
-                        // These shots repeat exactly, so allow nothing
-                        // (`threshold` still absorbs faint anti-aliasing).
-                        maxDiffPixels: 0,
                         mask: surface.masks?.(page),
                     });
                 } finally {

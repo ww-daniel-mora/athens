@@ -9,9 +9,9 @@ Use one traceable loop from repository-owned design artifact to component states
 
 ## 1. Establish the surface
 
-1. Read `AGENTS.md`, `ATHENS_DESIGN_LANGUAGE.md`, and the approved feature plan.
+1. Read `AGENTS.md`, `ATHENS_DESIGN_LANGUAGE.md`, and the approved feature plan. For mobile or touch work, also read `MOBILE_EXPERIENCE_PLAN.md` (mobile means Android: Firefox first, then Chrome).
 2. Inventory every renderer and interaction entry point with Serena references and `rg`. Do not assume the obvious page is the whole feature.
-3. Run the current app in the isolated environment and capture a baseline for each affected surface, narrow viewport, keyboard path, reduced-motion mode, and a real touch/coarse-pointer pass (device emulation or `playwright.mobile.config.ts` locally, not just a resized desktop window — see `doc/adr/0028-mobile-responsive-web.md`).
+3. Run the current app in the isolated environment and capture a baseline for each affected surface, narrow viewport, keyboard path, reduced-motion mode, and a real touch/coarse-pointer pass (device emulation or `playwright.mobile.config.ts` locally, with its `mobile-chrome`, `android-tablet` and `firefox-touch` projects, not just a resized desktop window — see `doc/adr/0028-mobile-responsive-web.md`).
 4. Record existing defects separately from intended behavior. Preserve useful prior mockups under `designs/<feature>/history/`; never silently overwrite the evidence that informed a redesign.
 
 Use the surface-and-state checklist in `references/review-checklist.md`.
@@ -63,7 +63,7 @@ For browser-reachable work, run in this order:
 3. `scripts/shadow-rebuild.sh app 240`.
 4. `scripts/isolated-backend.sh start`.
 5. `scripts/playwright-boot-check.mjs http://localhost:3013 3`.
-6. Targeted Playwright interaction tests, then cross-browser coverage for changed interactions, and a mobile-device pass (`playwright.mobile.config.ts`) for any surface with new or changed interaction, not pure layout.
+6. Targeted Playwright interaction tests, then cross-browser coverage for changed interactions, and a mobile-device pass (`npm run client:e2e:mobile`: `mobile-chrome`, `android-tablet`, `firefox-touch`) for any surface with new or changed interaction, not pure layout.
 7. Ladle build, visual snapshots (light **and dark**), accessibility assertions, narrow viewport, dark theme, and reduced motion. Run `test/e2e/a11y.spec.ts` (axe-core over every top-level surface, both themes) for any change to shared chrome, theme recipes, or tokens; a recipe gap that only shows in dark mode compiles cleanly and looks fine in light.
 8. `scripts/isolated-backend.sh stop`.
 
