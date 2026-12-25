@@ -1,2 +1,4 @@
-;; Forms that take a body, which cljstyle would otherwise align with the first argument.
-{:rules {:indentation {:indents {span [[:block 1]]}}}}
+{:files {;; Copied in from dependencies by clj-kondo.
+         :ignore #{".clj-kondo"}}
+ ;; Forms that take a body, which cljstyle would otherwise align with the first argument.
+ :rules {:indentation {:indents {span [[:block 1]]}}}}

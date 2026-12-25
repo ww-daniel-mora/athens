@@ -19,33 +19,69 @@
         ecount))
 
 
-(defrecord NormalizingJsonSerializer [delegate]
+(defrecord NormalizingJsonSerializer
+  [delegate]
+
   serde/StorageSerializer
 
-  (-serialize-block [_ block]
+  (-serialize-block
+    [_ block]
     (serde/-serialize-block delegate block))
-  (-deserialize-block [_ block]
+
+
+  (-deserialize-block
+    [_ block]
     (serde/-deserialize-block delegate block))
-  (-serialize-db-root [_ db-root]
+
+
+  (-serialize-db-root
+    [_ db-root]
     (serde/-serialize-db-root delegate db-root))
-  (-deserialize-db-root [_ db-root]
+
+
+  (-deserialize-db-root
+    [_ db-root]
     (update (serde/-deserialize-db-root delegate db-root)
             :ecount normalize-ecount))
-  (-serialize-branch [_ branch]
+
+
+  (-serialize-branch
+    [_ branch]
     (serde/-serialize-branch delegate branch))
-  (-deserialize-branch [_ branch]
+
+
+  (-deserialize-branch
+    [_ branch]
     (serde/-deserialize-branch delegate branch))
-  (-serialize-leaf [_ leaf]
+
+
+  (-serialize-leaf
+    [_ leaf]
     (serde/-serialize-leaf delegate leaf))
-  (-deserialize-leaf [_ leaf]
+
+
+  (-deserialize-leaf
+    [_ leaf]
     (serde/-deserialize-leaf delegate leaf))
-  (-serialize-garbage [_ garbage]
+
+
+  (-serialize-garbage
+    [_ garbage]
     (serde/-serialize-garbage delegate garbage))
-  (-deserialize-garbage [_ garbage]
+
+
+  (-deserialize-garbage
+    [_ garbage]
     (serde/-deserialize-garbage delegate garbage))
-  (-serialize-db-pointer [_ pointer]
+
+
+  (-serialize-db-pointer
+    [_ pointer]
     (serde/-serialize-db-pointer delegate pointer))
-  (-deserialize-db-pointer [_ pointer]
+
+
+  (-deserialize-db-pointer
+    [_ pointer]
     (serde/-deserialize-db-pointer delegate pointer)))
 
 
