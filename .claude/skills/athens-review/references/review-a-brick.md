@@ -40,3 +40,4 @@ with one line: what in the instructions would have prevented each finding?
 | Missed by a review | Look for |
 |---|---|
 | Functions of `core` that only pass on to a function of the same name in `impl` | Step 6: is `impl` needed at all in a small library? |
+| Two fields of a record swapped, and the tests passed: the test data used one value for both | Step 5: swap two fields. Look for expected values that are the same or empty. |

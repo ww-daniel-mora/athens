@@ -51,6 +51,10 @@ find. Do not say how.
   write it: an impossible day, extra text at the end, the format of the function
   beside it. If the old code accepts it, that is a bug to report.
 - An instant says in which time zone.
+- Say exactly what makes two things "the same" or "twice". If the brick ignores
+  or overrides an input, say so.
+- A default, and any count or filter that shows in more than one place, is one
+  function that all of them use.
 
 Paste the list of promises.
 
@@ -72,6 +76,9 @@ These words in a promise each need a certain test:
 - Anything that adds: say and test what a repeated id and a full list do.
 - Every "nil when" has a nil case. Every key of returned data is checked, also
   when an argument is not its default.
+- In test data no two fields have the same value and no text is empty, or a
+  mix-up of the two passes.
+- A yes/no question: also something close that gets a no.
 - Every start the docstring allows, an empty map included. Use ids like the
   app's own, not 1, 2, 3.
 
@@ -86,6 +93,10 @@ Move with `git mv`, then change. Behaviour stays the same. Change every caller
 to `core`, and delete the old namespaces: no forwarding file is left behind.
 A re-frame event or subscription that only the brick uses is `::name` inside
 `impl`; callers use a function of `core`.
+
+After writing `core`, look in `impl`, `view` and the callers for code that does
+the same as a promise, and use the promise instead. Check that every name in a
+docstring you moved still exists.
 
 If you remove a `try`, list what it caught.
 
