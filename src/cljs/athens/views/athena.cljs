@@ -294,13 +294,7 @@
                            :onOpenChange   (fn [details]
                                              (when-not (.-open details)
                                                (dispatch [:athena/toggle])))}
-       ;; No exit animation on the backdrop. Picking a result closes the dialog
-       ;; and renders a page in the same tick; if that blocks the main thread
-       ;; for longer than the fade, its animationend fires before Zag's
-       ;; presence machine is listening, and an invisible backdrop stays up
-       ;; swallowing every click (seen in Firefox; MOBILE_EXPERIENCE_PLAN.md
-       ;; M0-4). With no animation name Zag unmounts it at once.
-       [:> (.-Backdrop Dialog) {:_closed {:animationName "none"}}]
+       [:> (.-Backdrop Dialog)]
        [:> (.-Positioner Dialog)
         [:> (.-Content Dialog) {:aria-label "Find or create a page"
                                 :maxHeight "60vh"
