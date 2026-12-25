@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
 import {
-    deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot, bootWithFeatures
+    deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot, bootWithFeatures, waitForRemoteIdle
 } from './utils';
 
 
@@ -54,4 +54,18 @@ test('athena search block then click on result', async ({ page }) => {
   // Click text=WelcomeWelcome to Athens, Open-Source Networked Thought!
   await page.click('text=' + title);
   await waitForPageNavigation(page, title);
+});
+
+test('a newly created page is still there after a reload', async ({ page }) => {
+  const title = `create-reload-${Date.now()}`;
+  await waitForBoot(page);
+  await inputInAthena(page, title);
+  await page.press(athenaInputFieldLocator, 'Enter');
+  await waitForPageNavigation(page, title);
+  await waitForRemoteIdle(page);
+
+  await page.reload();
+  await waitForPageNavigation(page, title);
+
+  await deleteCurrentPage(page);
 });
