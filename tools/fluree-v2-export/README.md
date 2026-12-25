@@ -15,9 +15,9 @@ cd ../..
 scripts/athens-cli.sh load --file /tmp/events.edn --log /path/to/new/op-log.sqlite
 ```
 
-Run it with Java 17: Fluree's client stops working on later versions. Add
-`attempted` as a third argument to read the raw transactions instead of the
-index. That also finds events whose transaction failed.
+Run it with Java 17: Fluree's client stops working on later versions. If the
+ledger's index is damaged, add `blocks` as a third argument to read the events
+from the chain of blocks instead.
 
 A ledger written by Fluree 1 has to be opened by Fluree 1 first; see
 `FLUREE_UPGRADE_PLAN.md`.

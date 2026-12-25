@@ -2,7 +2,6 @@
   "Writes the event log of an Athens that kept it in Fluree 2 to a file that
   `scripts/athens-cli.sh load` reads. See README.md."
   (:require
-    [clojure.data.json      :as json]
     [clojure.edn            :as edn]
     [clojure.java.io        :as io]
     [clojure.string         :as str]
@@ -46,9 +45,9 @@
          (map entry))))
 
 
-(defn- attempted-events
-  "Every event that was ever sent to the ledger, also those in transactions that
-  failed. For a ledger whose index is damaged."
+(defn- events-in-blocks
+  "The same events, read from the chain of blocks instead of the index. For a
+  ledger whose index is damaged."
   [conn]
   (->> (iterate inc 1)
        (map (fn [block]
@@ -56,8 +55,6 @@
        (take-while #(not (some-> (ex-message %) (str/starts-with? "Start block is out of range"))))
        (mapcat checked)
        (mapcat :asserted)
-       (keep #(get % "_tx/tx"))
-       (mapcat #(get (json/read-str %) "tx"))
        (filter #(get % "event/data"))
        (map entry)))
 
@@ -75,7 +72,7 @@
 (defn -main
   [address file & [mode]]
   (let [conn  (fdb/connect address {:serializer (serde/json-serde)})
-        total (write! file (if (= "attempted" mode) (attempted-events conn) (events conn)))]
+        total (write! file (if (= "blocks" mode) (events-in-blocks conn) (events conn)))]
     (println "Wrote" total "events to" file)
     (fdb/close conn)
     (System/exit 0)))
