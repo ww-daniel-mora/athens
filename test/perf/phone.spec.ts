@@ -24,20 +24,19 @@ const median = (values: number[]) => percentile(values, 0.5);
 const percentile = (values: number[], p: number) =>
     [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
 
-// A page of BLOCKS blocks, sent as one edit. The body is EDN: the server reads
-// the operation names as keywords only from that or Transit.
+// A page of BLOCKS blocks, sent as one edit.
 const seed = async (page: Page, title: string) => {
     const uid = (i: number) => `perf-${Date.now().toString(36)}-${i}`;
-    const op = (type: string, args: string) => `{:op/type :${type} :op/atomic? true :op/args {${args}}}`;
-    const ops = [op('page/new', `:page/title "${title}"`)];
+    const op = (type: string, args: object) => ({ 'op/type': type, 'op/atomic?': true, 'op/args': args });
+    const ops = [op('page/new', { 'page/title': title })];
     for (let i = 0; i < BLOCKS; i++) {
         const id = uid(i);
-        ops.push(op('block/new', `:block/uid "${id}" :block/position {:page/title "${title}" :relation :last}`));
-        ops.push(op('block/save', `:block/uid "${id}" :block/string "block ${i} of a long page, with a [[link]] in it"`));
+        ops.push(op('block/new', { 'block/uid': id, 'block/position': { 'page/title': title, relation: 'last' } }));
+        ops.push(op('block/save', { 'block/uid': id, 'block/string': `block ${i} of a long page, with a [[link]] in it` }));
     }
     const response = await page.request.post('/api/v1/ops', {
-        headers: { ...csrfHeaders, 'Content-Type': 'application/edn' },
-        data: Buffer.from(`{:op/type :composite/consequence :op/atomic? false :op/trigger {} :op/consequences [${ops.join(' ')}]}`),
+        headers: csrfHeaders,
+        data: { 'op/type': 'composite/consequence', 'op/atomic?': false, 'op/trigger': {}, 'op/consequences': ops },
         timeout: 120_000,
     });
     const answer = await response.text();
