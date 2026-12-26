@@ -4,6 +4,9 @@ FROM eclipse-temurin:25-jre
 # ADD gives its --chmod to a folder that it creates, too.
 RUN mkdir -p /opt/opentelemetry
 
+# For the health check in docker-compose.yml.
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
 # Attached only when JAVA_TOOL_OPTIONS names it, as the Helm chart does when
 # opentelemetry.enabled is set.
 ADD --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d --chmod=644 \

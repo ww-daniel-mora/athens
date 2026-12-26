@@ -134,3 +134,8 @@ A comment that explains a surprise is not a fix for it.
 | A lock that only an event from outside opens | After a link in an embedded page was followed, no link of Athens worked | Ask for the state that is wanted, by name, not for a number of steps |
 | A reader takes the newest number of the store for its own | A client that joined was told of an event that its graph did not have | Each view of a log holds its own position |
 | A test passes with the bug in place | The first test for an embedded page never added a history entry | Run a new test against the old code before trusting it |
+| Escaping knows one of the two passes that read the text | A block with `\u0027` in it made the log unreadable, and Athens could not start | Round-trip generated text of the characters that are special to every reader |
+| "Not empty" stands in for "complete" | An import that stopped halfway left a graph that Athens would serve | The last step of making a thing is what makes it exist |
+| "Open" also makes | A save with a misspelt ledger wrote an empty file over a good backup | Reading never creates |
+| A rule first shows in the code that relies on it | A shortcut to a page that is gone made a page without a uid, and only the import found it | Check it where the thing is made |
+| Code catches up only when it hits a conflict | The graph stayed behind the log until an edit happened to clash | Ask where the log is at the start of every step |

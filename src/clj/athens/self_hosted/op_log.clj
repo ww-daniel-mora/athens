@@ -35,26 +35,48 @@
 (defn seq-of
   "Sequence number of the event with id, or nil."
   [log id]
-  (:seq (first (query log "SELECT ?seq { " (op-iri id) " <urn:athens:op/seq> ?seq }"))))
+  (:seq (first (query log "SELECT ?seq { " (op-iri id) " <urn:athens-log:seq> ?seq }"))))
 
 
 (defn last-seq
   "Sequence number of the newest entry, or 0 when there is none."
   [log]
-  (:seq (first (query log "SELECT ?seq { <urn:athens:log> <urn:athens:log/seq> ?seq }"))))
+  (:seq (first (query log "SELECT ?seq { <urn:athens-log:log> <urn:athens-log:last> ?seq }"))))
 
 
-(defn open!
-  "Opens the log in the ledger of `config`, see `fluree/connect!`. A new ledger
-  gets an empty log. The position is before the first entry."
+(defn look-up
+  "What a new event has to know: `:last`, the newest entry, and `:seq`, the entry
+  that the event with id is already, if any."
+  [log id]
+  (first (query log "SELECT ?last ?seq { <urn:athens-log:log> <urn:athens-log:last> ?last
+                                         OPTIONAL { " (op-iri id) " <urn:athens-log:seq> ?seq } }")))
+
+
+(defn open
+  "The log in the ledger of `config` (see `fluree/connect`), or nil when there is
+  none. The position is before the first entry."
   [config]
-  (let [log (fluree/connect! config)]
-    (fluree/update! log (str "INSERT { <urn:athens:log> <urn:athens:log/id> " (fluree/literal (str (random-uuid))) " ;
-                                                         <urn:athens:log/seq> 0 }
-                              WHERE { FILTER NOT EXISTS { <urn:athens:log> <urn:athens:log/id> ?id } }"))
-    (assoc log
-           :id       (:id (first (query log "SELECT ?id { <urn:athens:log> <urn:athens:log/id> ?id }")))
-           :position (atom 0))))
+  (let [connection (fluree/connect config)]
+    (when-some [{:keys [id]} (when (fluree/ledger? connection)
+                               (first (query connection "SELECT ?id { <urn:athens-log:log> <urn:athens-log:id> ?id }")))]
+      (assoc connection :id id :position (atom 0)))))
+
+
+(defn create!
+  "Makes a log in the ledger of `config`, and the ledger. `(fill! log)` adds its
+  first entries. Until that has returned there is nothing to `open`: a log that was
+  not filled to the end is deleted by the next `create!`."
+  [config fill!]
+  (when (open config)
+    (throw (ex-info "The ledger has a log already" {:type :op-log/exists})))
+  (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :position (atom 0))]
+    (when (and (fluree/ledger? log) (last-seq log))
+      (fluree/drop-ledger! log))
+    (fluree/create-ledger! log)
+    (fluree/update! log "INSERT DATA { <urn:athens-log:log> <urn:athens-log:last> 0 }")
+    (fill! log)
+    (fluree/update! log (str "INSERT DATA { <urn:athens-log:log> <urn:athens-log:id> " (fluree/literal (:id log)) " }"))
+    log))
 
 
 (defn id
@@ -71,7 +93,8 @@
 
 (defn append!
   "Records event under id, with its `changes` in the graph (`triples/changes`),
-  and moves the position to it. Returns its sequence number.
+  and moves the position to it: the caller now brings its graph there. Returns
+  its sequence number.
 
   Throws `:op-log/conflict` when the log has gone on past the position, or has id
   already. After any other error the entry may or may not be there."
@@ -80,12 +103,12 @@
         next (inc here)
         op   (op-iri id)]
     (fluree/update! log
-                    (str "DELETE { <urn:athens:log> <urn:athens:log/seq> " here " .\n" (string/join " .\n" removed) " }\n"
-                         "INSERT { <urn:athens:log> <urn:athens:log/seq> " next " .\n"
-                         op " <urn:athens:op/seq> " next " ; <urn:athens:op/edn> " (fluree/literal (pr-str event)) " .\n"
+                    (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
+                         "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
+                         op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal (pr-str event)) " .\n"
                          (string/join " .\n" added) " }\n"
-                         "WHERE { <urn:athens:log> <urn:athens:log/seq> " here " .
-                                  FILTER NOT EXISTS { " op " <urn:athens:op/seq> ?seq } }"))
+                         "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
+                                  FILTER NOT EXISTS { " op " <urn:athens-log:seq> ?seq } }"))
     ;; Fluree answers the same when nothing matched.
     (when-not (= next (seq-of log id))
       (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
@@ -94,7 +117,7 @@
 
 (defn- page
   [log since]
-  (query log "SELECT ?id ?seq ?data { ?id <urn:athens:op/seq> ?seq ; <urn:athens:op/edn> ?data FILTER(?seq > " since ") }
+  (query log "SELECT ?id ?seq ?data { ?id <urn:athens-log:seq> ?seq ; <urn:athens-log:edn> ?data FILTER(?seq > " since ") }
               ORDER BY ?seq LIMIT " page-size))
 
 

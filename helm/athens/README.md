@@ -33,7 +33,21 @@ kubectl --namespace athens exec deploy/athens -- athens-cli save --file /tmp/gra
 kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
 ```
 
-`athens-cli load` fills an empty ledger from such a file.
+`athens-cli load` makes a new ledger from such a file.
+
+## Upgrade
+
+### To 3.0.0-beta.4
+
+The graph moves from the volume to Fluree, and `fluree.url` is required. A new
+version that finds an empty ledger starts a new graph, so copy the graph first:
+
+1. Copy `/srv/athens/datascript/op-log.sqlite` out of the pod.
+2. In a checkout of `v3.0.0-beta.3`, write it to a file:
+   `scripts/athens-cli.sh save --log op-log.sqlite --file graph.edn`
+3. In a checkout of this version, load that into Fluree:
+   `CONFIG_EDN='{:fluree {:url "http://localhost:8090"}}' scripts/athens-cli.sh load --file graph.edn`
+4. Upgrade the release.
 
 ## Secrets
 

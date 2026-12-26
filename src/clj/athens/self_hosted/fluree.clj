@@ -15,6 +15,7 @@
       HttpClient$Version
       HttpRequest
       HttpRequest$BodyPublishers
+      HttpRequest$Builder
       HttpResponse
       HttpResponse$BodyHandlers)
     (java.nio.charset
@@ -27,17 +28,27 @@
 (def ^:private answer-timeout (Duration/ofSeconds 30))
 
 
-(defn- post!
+(defn- send!
   "Returns {:status :body}."
-  [{:keys [^HttpClient client url token]} path content-type ^String body]
-  (let [request                (cond-> (HttpRequest/newBuilder (URI/create (str url "/v1/fluree" path)))
+  [{:keys [^HttpClient client token]} ^HttpRequest$Builder request]
+  (let [request                (cond-> request
                                  true  (.timeout answer-timeout)
-                                 true  (.header "Content-Type" content-type)
                                  true  (.header "Accept" "application/sparql-results+json, application/json")
-                                 token (.header "Authorization" (str "Bearer " token))
-                                 true  (.POST (HttpRequest$BodyPublishers/ofString body)))
-        ^HttpResponse response (.send client (.build request) (HttpResponse$BodyHandlers/ofString))]
+                                 token (.header "Authorization" (str "Bearer " token)))
+        ^HttpResponse response (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))]
     {:status (.statusCode response) :body (.body response)}))
+
+
+(defn- request
+  ^HttpRequest$Builder [{:keys [url]} path]
+  (HttpRequest/newBuilder (URI/create (str url "/v1/fluree" path))))
+
+
+(defn- post!
+  [connection path content-type ^String body]
+  (send! connection (doto (request connection path)
+                      (.header "Content-Type" content-type)
+                      (.POST (HttpRequest$BodyPublishers/ofString body)))))
 
 
 (defn- check
@@ -50,29 +61,55 @@
                     {:type :fluree/refused :status status}))))
 
 
-(defn connect!
-  "A connection to `ledger` on the server at `url`, which is made when it is not
-  there. `token` is for a server that asks for one."
+(defn connect
+  "The connection to `ledger` on the server at `url`. `token` is for a server that
+  asks for one. Sends nothing."
   [{:keys [url token ledger]}]
-  (let [connection {:url    url
-                    :token  token
-                    :ledger (str ledger ":main")
-                    ;; Fluree speaks HTTP/1.1 only in the clear.
-                    :client (-> (HttpClient/newBuilder)
-                                (.version HttpClient$Version/HTTP_1_1)
-                                (.connectTimeout connect-timeout)
-                                .build)}]
-    (check "make the ledger" #{201 409}
-           (post! connection "/create" "application/json" (json/write-str {:ledger ledger})))
-    connection))
+  {:url    (string/replace url #"/+$" "")
+   :token  token
+   :ledger ledger
+   ;; Fluree speaks HTTP/1.1 only in the clear.
+   :client (-> (HttpClient/newBuilder)
+               (.version HttpClient$Version/HTTP_1_1)
+               (.connectTimeout connect-timeout)
+               .build)})
+
+
+(defn- main-branch
+  "The ledger as a part of an address."
+  [{:keys [ledger]}]
+  (string/replace (URLEncoder/encode (str ledger ":main") StandardCharsets/UTF_8) "+" "%20"))
+
+
+(defn ledger?
+  "Whether the ledger is there."
+  [connection]
+  (get (json/read-str (check "look for the ledger" #{200}
+                             (send! connection (request connection (str "/exists/" (main-branch connection))))))
+       "exists"))
+
+
+(defn create-ledger!
+  "Makes the ledger, unless it is there."
+  [{:keys [ledger] :as connection}]
+  (check "make the ledger" #{201 409}
+         (post! connection "/create" "application/json" (json/write-str {:ledger ledger})))
+  nil)
+
+
+(defn drop-ledger!
+  "Deletes the ledger with everything in it."
+  [{:keys [ledger] :as connection}]
+  (check "delete the ledger" #{200}
+         (post! connection "/drop" "application/json" (json/write-str {:ledger ledger :hard true})))
+  nil)
 
 
 (defn update!
   "Runs a SPARQL update: all of it, or none."
-  [{:keys [ledger] :as connection} sparql]
+  [connection sparql]
   (check "update" #{200}
-         (post! connection (str "/update?ledger=" (URLEncoder/encode ^String ledger StandardCharsets/UTF_8))
-                "application/sparql-update" sparql))
+         (post! connection (str "/update?ledger=" (main-branch connection)) "application/sparql-update" sparql))
   nil)
 
 
@@ -88,17 +125,22 @@
 (defn select
   "The rows of a SPARQL SELECT: a map from the name of each variable, as a
   keyword, to its value: a URI, a string, a number or a boolean."
-  [{:keys [ledger] :as connection} sparql]
+  [connection sparql]
   (let [answer (check "answer" #{200}
-                      (post! connection (str "/query/" ledger) "application/sparql-query" sparql))]
+                      (post! connection (str "/query/" (main-branch connection)) "application/sparql-query" sparql))]
     (mapv (fn [row]
             (into {} (map (fn [[variable binding]] [(keyword variable) (value binding)])) row))
           (get-in (json/read-str answer) ["results" "bindings"]))))
 
 
 (defn literal
-  "The string `s` as SPARQL writes it."
+  "The string `s` as SPARQL writes it. Throws when half of a character is in it,
+  which no text file can hold."
   [s]
-  (let [escaped (string/escape s {\\ "\\\\", \" "\\\"", \newline "\\n", \return "\\r", \tab "\\t",
+  (when (re-find #"[\ud800-\udfff]" s)
+    (throw (ex-info "This text has half of a character in it" {:type :fluree/not-text})))
+  ;; SPARQL reads \uXXXX everywhere, before it reads strings: a backslash that is
+  ;; written as two would still join a "u0027" after it. \u005C is a backslash.
+  (let [escaped (string/escape s {\\ "\\u005C\\u005C", \" "\\\"", \newline "\\n", \return "\\r", \tab "\\t",
                                   \backspace "\\b", \formfeed "\\f"})]
     (str \" escaped \")))

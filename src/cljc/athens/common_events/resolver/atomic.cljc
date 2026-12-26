@@ -379,6 +379,7 @@
 
 (defmethod resolve-atomic-op-to-tx :shortcut/move
   [db {:op/keys [args]} _event-ref]
+  (assert-page-exists! db (:page/title args) :shortcut/move)
   (let [{title        :page/title
          ref-position :shortcut/position} args
         {relation  :relation

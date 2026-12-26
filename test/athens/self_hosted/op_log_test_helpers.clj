@@ -15,7 +15,7 @@
 (defn new-op-log
   "Stands in for the OpLog component: an empty log."
   []
-  {:connection (op-log/open! (new-ledger))})
+  {:connection (op-log/create! (new-ledger) (constantly nil))})
 
 
 (defn events

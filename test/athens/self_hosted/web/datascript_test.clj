@@ -481,28 +481,38 @@
 (deftest an-event-is-not-lost-when-its-append-got-no-answer
   (let [conn    (common-db/create-conn)
         op-log  (op-log-helpers/new-op-log)
-        page    #(common-events/build-atomic-event (atomic-graph-ops/make-page-new-op %))
+        event   #(common-events/build-atomic-event %)
+        page    #(event (atomic-graph-ops/make-page-new-op %))
         exec!   #(web.datascript/exec! {:conn conn} op-log {} %)
-        lost    (fn [event]
-                  (let [append! op-log/append!]
+        ;; The first of `n` tries to append is stored, and none of them is answered.
+        lost    (fn [n event]
+                  (let [append! op-log/append!
+                        tries   (atom 0)]
                     (with-redefs [op-log/append! (fn [log id event changes]
-                                                   ;; Another position, as nothing told this server that it is there.
-                                                   (append! (update log :position (comp atom deref)) id event changes)
-                                                   (throw (java.net.http.HttpTimeoutException. "no answer")))]
+                                                   (if (< n (swap! tries inc))
+                                                     (append! log id event changes)
+                                                     (do
+                                                       ;; Another position, as nothing told this server that it is there.
+                                                       (append! (update log :position (comp atom deref)) id event changes)
+                                                       (throw (java.net.http.HttpTimeoutException. "no answer")))))
+                                  op-log/look-up (let [look-up op-log/look-up]
+                                                   (fn [& args]
+                                                     (if (and (< 1 n) (pos? @tries))
+                                                       (throw (java.net.ConnectException.))
+                                                       (apply look-up args))))]
                       (exec! event))))
-        [a b c] (map page ["A" "B" "C"])
         there?  #(some? (common-db/e-by-av @conn :node/title %))
         sent    (atom [])]
     (with-redefs [clients/broadcast! #(swap! sent conj (:event/seq %))]
-      (is (= :rejected (:event/status (lost a))))
-      (is (not (there? "A")))
-      (is (= [0 1] ((juxt op-log/position op-log/last-seq) (:connection op-log))) "the graph is behind the log")
-      (testing "the next event finds it in the log"
-        (is (= [:accepted 2] ((juxt :event/status :event/seq) (exec! b))))
-        (is (and (there? "A") (there? "B"))))
-      (testing "and so does the same event, sent again"
-        (is (= :rejected (:event/status (lost c))))
-        (is (= :accepted (:event/status (exec! c))))
+      (testing "asking the log once more finds it"
+        (is (= [:accepted 1] ((juxt :event/status :event/seq) (lost 1 (page "A")))))
+        (is (there? "A")))
+      (testing "when that gets no answer either, the graph is behind the log"
+        (is (= :rejected (:event/status (lost 2 (page "B")))))
+        (is (not (there? "B")))
+        (is (= [1 2] ((juxt op-log/position op-log/last-seq) (:connection op-log)))))
+      (testing "until the next event, which already sees it"
+        (is (= :accepted (:event/status (exec! (event (atomic-graph-ops/make-page-rename-op "B" "C"))))))
         (is (there? "C")))
       (is (= [1 2 3] @sent) "everyone is told of each, once and in order"))
     (is (= {:only-in-graph 0 :only-in-ledger 0} (history/differences (:connection op-log) @conn)))))

@@ -16,13 +16,13 @@
     [component]
     (let [{:keys [in-memory? fluree]} (:config config)
           _          (log/info "Opening the op log at" (:url fluree))
-          connection (op-log/open! (cond-> fluree
-                                     in-memory? (assoc :ledger (str "temporary-" (random-uuid)))))]
+          fluree     (cond-> fluree
+                       in-memory? (assoc :ledger (str "temporary-" (random-uuid))))
+          connection (or (op-log/open fluree)
+                         (do (log/info "New op log, adding the welcome page")
+                             (op-log/create! fluree #(history/load! % datoms/welcome-events))))]
       (when in-memory?
         (log/warn "Athens starts with an empty graph of its own each time (:in-memory?)"))
-      (when (zero? (op-log/last-seq connection))
-        (log/info "New op log, adding the welcome page")
-        (history/load! connection datoms/welcome-events))
       (log/info "Op log open at" (op-log/last-seq connection))
       (assoc component :connection connection)))
 

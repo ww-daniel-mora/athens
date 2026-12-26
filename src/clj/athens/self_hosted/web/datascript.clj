@@ -16,7 +16,9 @@
     [datascript.core                       :as d])
   (:import
     (clojure.lang
-      ExceptionInfo)))
+      ExceptionInfo)
+    (java.io
+      IOException)))
 
 
 (def supported-atomic-ops
@@ -281,7 +283,7 @@
 
 (defn- follow-log!
   "Applies and broadcasts what is in the log and not in the graph: an event whose
-  append got no answer, so that its sender was told that it failed."
+  append got no answer."
   [conn config log]
   (op-log/follow! log (fn [{:keys [seq id event]}]
                         (let [before @conn]
@@ -306,10 +308,11 @@
 
 
 (defn- answer
-  "Commits the event, unless the log has it or the sender may not."
+  "Brings the graph up to date with the log, and commits the event, unless the log
+  has it or the sender may not."
   [conn config log {:event/keys [id op user-uid] :as event}]
-  (let [logged (op-log/seq-of log id)]
-    (when (and logged (< (op-log/position log) logged))
+  (let [{logged :seq newest :last} (op-log/look-up log id)]
+    (when (< (op-log/position log) newest)
       (follow-log! conn config log))
     (cond
       logged
@@ -339,10 +342,10 @@
       (try
         (try
           (answer conn config log event)
-          (catch ExceptionInfo ex
-            (when-not (= :op-log/conflict (:type (ex-data ex)))
+          (catch Exception ex
+            ;; The log may have it all the same. The second time looks first.
+            (when-not (or (instance? IOException ex) (= :op-log/conflict (:type (ex-data ex))))
               (throw ex))
-            (follow-log! conn config log)
             (answer conn config log event)))
         (catch ExceptionInfo ex
           (reject ex (ex-message ex) (ex-data ex)))

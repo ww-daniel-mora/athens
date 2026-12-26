@@ -12,41 +12,68 @@
     [clojure.tools.cli                    :as cli]
     [com.stuartsierra.component           :as component])
   (:import
+    (java.io
+      File)
+    (java.nio.file
+      CopyOption
+      Files
+      StandardCopyOption)
     (java.util
       UUID)))
 
 
+(defn- write-events!
+  "Returns the number of events."
+  [file log]
+  (with-open [out (io/writer file)]
+    (binding [*out* out, *print-length* nil, *print-level* nil]
+      (println "[")
+      (let [total (reduce (fn [n {:keys [id event]}]
+                            (prn [id event])
+                            (inc n))
+                          0
+                          (op-log/entries log 0))]
+        (println "]")
+        total))))
+
+
 (defn save!
-  "Returns the number of events written."
-  [fluree file]
-  (let [log (op-log/open! fluree)]
-    (with-open [out (io/writer file)]
-      (binding [*out* out, *print-length* nil, *print-level* nil]
-        (println "[")
-        (let [total (reduce (fn [n {:keys [id event]}]
-                              (prn [id event])
-                              (inc n))
-                            0
-                            (op-log/entries log 0))]
-          (println "]")
-          total)))))
+  "Writes every event to file, which is replaced only by a complete one. Returns the
+  number of events."
+  [{:keys [url ledger] :as fluree} file]
+  (let [log     (or (op-log/open fluree)
+                    (throw (ex-info (str "There is no graph in the ledger " ledger " at " url) {})))
+        target  (.getAbsoluteFile (io/file file))
+        partial (File/createTempFile (.getName target) ".partial" (.getParentFile target))]
+    (try
+      (let [total (write-events! partial log)]
+        (Files/move (.toPath partial) (.toPath target)
+                    (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
+        total)
+      (finally
+        (.delete partial)))))
 
 
-(defn load!
-  "Fills an empty log from file, and compares what Fluree then has with the file
-  and with the graph that the events make. Returns the number of events, or
-  throws. Never adds to a log that has events."
-  [fluree file]
-  (let [;; Files from older versions have the id as a string.
-        pairs       (mapv (fn [[id event]] [(UUID/fromString (str id)) event])
-                          (edn/read-string (slurp file)))
-        log         (op-log/open! fluree)
-        db          (history/load! log pairs)
+(defn- fill!
+  "Adds the pairs to an empty log. Throws when what Fluree then has is not what
+  the pairs are, or not the graph that they make."
+  [log pairs]
+  (let [db          (history/load! log pairs)
         differences (history/differences log db)]
     (when-not (= pairs (into [] (map (juxt :id :event)) (op-log/entries log 0)))
       (throw (ex-info "The events in Fluree are not those in the file" {})))
     (when-not (every? zero? (vals differences))
-      (throw (ex-info "The graph in Fluree is not the one that the events make" differences)))
+      (throw (ex-info "The graph in Fluree is not the one that the events make" differences)))))
+
+
+(defn load!
+  "Makes the graph's log from file. Returns the number of events, or throws and
+  leaves no log. Never adds to a log that is there."
+  [fluree file]
+  (let [;; Files from older versions have the id as a string.
+        pairs (mapv (fn [[id event]] [(UUID/fromString (str id)) event])
+                    (edn/read-string (slurp file)))]
+    (op-log/create! fluree #(fill! % pairs))
     (count pairs)))
 
 
@@ -64,7 +91,7 @@
       (do
         (run! println errors)
         (println "Usage: athens-cli save|load --file FILE")
-        (println "save works while Athens runs. load fills an empty ledger, before Athens starts with it.")
+        (println "save works while Athens runs. load makes a new ledger, before Athens starts with it.")
         (println summary)
         (System/exit (if help 0 1)))
       (let [{:keys [config]} (component/start (config/new-config))]

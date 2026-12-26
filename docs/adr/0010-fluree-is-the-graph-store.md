@@ -22,9 +22,11 @@ one server that needs neither a coordinator nor much memory.
   says how a datom is written, `athens.self-hosted.op-log` how an event is.
 - The transaction only applies when the log is where this server left it and does
   not have the event. Nothing is applied or sent to anyone before that.
-- When a write gets no answer, the sender is told that it failed. The graph in memory
-  follows the log: the next event first applies what the log has and the graph
-  lacks.
+- Every event first asks where the log is. What the log has and the graph in memory
+  lacks is applied and sent out before the event is looked at. So a write that got
+  no answer is tried once more, which cannot save it twice.
+- A log that was not filled to the end, by an import or a first start that stopped,
+  cannot be opened.
 - DataScript is the graph in memory, which edits are checked against and clients
   are sent. A snapshot of it on disk makes a start quicker. Both can be rebuilt.
 - Athens has no second store to fall back on. Without Fluree it takes no edits and

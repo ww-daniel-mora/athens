@@ -54,7 +54,7 @@ A successful compile is not proof that browser runtime behavior works.
 
 `docker-compose.yml` is associated with a real personal Athens deployment and
 the `athens-data/` volume may contain live data. Do not run `docker compose
-up`, `docker compose down` or `server:wipe` without explicit user approval.
+up` or `docker compose down` without explicit user approval.
 
 Prefer `scripts/isolated-backend.sh` for local verification; it uses an
 in-memory backend and does not touch the live data volume. A graph from before

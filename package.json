@@ -65,7 +65,6 @@
     "server:test": "clojure -X:test",
     "server:test:only": "clojure -M:test --var",
     "server:repl": "clojure -A:repl",
-    "server:wipe": "rimraf athens-data/datascript",
     "// cli scripts": "",
     "cli:save": "scripts/athens-cli.sh save",
     "cli:load": "scripts/athens-cli.sh load"

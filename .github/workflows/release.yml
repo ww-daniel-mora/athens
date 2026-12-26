@@ -69,8 +69,7 @@ jobs:
       - name: Install the browser
         run: npx playwright install --with-deps chromium
 
-      - name: Start Fluree
-        run: scripts/fluree.sh > fluree.log 2>&1 &
+      - uses: ./.github/custom-actions/fluree
 
       - name: Check that the production build runs under the server's policy
         run: yarn client:e2e release-build.spec.ts

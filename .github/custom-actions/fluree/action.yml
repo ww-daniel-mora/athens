@@ -1,0 +1,9 @@
+name: 'Fluree'
+description: 'Start the Fluree server that Athens and its tests need, and wait for it'
+runs:
+  using: "composite"
+  steps:
+    - run: |
+        nohup scripts/fluree.sh > "$RUNNER_TEMP/fluree.log" 2>&1 &
+        curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:8090/health
+      shell: bash

@@ -67,7 +67,7 @@
                      :else             (str %))]
     (into []
           (comp (map :p)
-                (remove #(re-find #"^urn:athens:(log|op)/" (str %)))
+                (filter #(string/starts-with? (str %) "urn:athens:"))
                 (mapcat (fn [p]
                           (map (fn [{:keys [s o]}] (string/join " " (map write [s p o])))
                                (fluree/select log (str "SELECT ?s ?o { ?s <" p "> ?o }"))))))

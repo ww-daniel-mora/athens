@@ -36,13 +36,16 @@
                 (if (.nextBoolean random)
                   {:page/title (pick pages) :relation (pick [:first :last])}
                   {:block/uid (pick uids) :relation (pick [:first :last :before :after {:page/title "key"}])}))]
-    (case (.nextInt random 8)
+    (case (.nextInt random 11)
       (0 1) (atomic-graph-ops/make-block-new-op (str (random-uuid)) (place))
-      (2 3) (graph-ops/build-block-save-op db (pick uids) (pick ["plain" "[[Page]] and [[Other]]" "#tag ((none))" "\"q\" \\ \n \ud83c\udfb2" ""]))
+      (2 3) (graph-ops/build-block-save-op db (pick uids) (pick ["plain" "[[Page]] and [[Other]]" "#tag ((none))" "\"q\" \\ \n \ud83c\udfb2" "don\\u0027t \\u0022" ""]))
       4     (atomic-graph-ops/make-block-move-op (pick uids) (place))
       5     (atomic-graph-ops/make-block-remove-op (pick uids))
       6     (atomic-graph-ops/make-block-open-op (pick uids) (.nextBoolean random))
-      7     (atomic-graph-ops/make-page-rename-op (pick pages) (pick ["Page" "Other" "Third"])))))
+      7     (atomic-graph-ops/make-page-rename-op (pick pages) (pick ["Page" "Other" "Third"]))
+      8     (atomic-graph-ops/make-shortcut-new-op (pick pages))
+      9     (atomic-graph-ops/make-shortcut-move-op (pick ["Page" "Gone"]) {:page/title (pick pages) :relation (pick [:before :after])})
+      10    (atomic-graph-ops/make-shortcut-remove-op (pick pages)))))
 
 
 (deftest the-ledger-holds-the-graph-that-the-events-make
@@ -77,11 +80,27 @@
         target (op-log-helpers/new-ledger)
         ;; The last one does not apply. It is history all the same.
         pairs  (conj datoms/welcome-events (op->pair (atomic-graph-ops/make-block-save-op "missing" "text")))
-        log    (op-log/open! source)]
-    (history/load! log pairs)
+        _      (op-log/create! source #(history/load! % pairs))]
     (is (= (count pairs) (save-load/save! source file) (save-load/load! target file)))
-    (is (= pairs (into [] (map (juxt :id :event)) (op-log/entries (op-log/open! target) 0))))
+    (is (= pairs (into [] (map (juxt :id :event)) (op-log/entries (op-log/open target) 0))))
     (is (thrown? Exception (save-load/load! target file)) "a log with events is not touched")
+    (testing "saving a graph that is not there leaves the file alone"
+      (is (thrown? Exception (save-load/save! (op-log-helpers/new-ledger) file)))
+      (is (= pairs (read-string (slurp file)))))
     (testing "files from older versions have string ids"
       (spit file (pr-str (mapv #(update % 0 str) pairs)))
       (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file))))))
+
+
+(deftest a-shortcut-to-a-page-that-is-gone-is-not-moved
+  (let [event  op->pair
+        pairs  [(event (atomic-graph-ops/make-page-new-op "P"))
+                (event (atomic-graph-ops/make-page-new-op "Q"))
+                (event (atomic-graph-ops/make-shortcut-new-op "P"))
+                (event (atomic-graph-ops/make-shortcut-new-op "Q"))
+                (event (atomic-graph-ops/make-page-remove-op "Q"))
+                (event (atomic-graph-ops/make-shortcut-move-op "Q" {:page/title "P" :relation :before}))]
+        log    (:connection (op-log-helpers/new-op-log))
+        db     (history/load! log pairs)]
+    (is (= ["P"] (common-db/get-sidebar-titles db)))
+    (is (= same (history/differences log db)))))

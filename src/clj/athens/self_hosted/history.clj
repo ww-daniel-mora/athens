@@ -7,7 +7,10 @@
     [athens.common.logging                :as log]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.triples           :as triples]
-    [clojure.set                          :as set]))
+    [clojure.set                          :as set])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (def ^:private identity-op-types
@@ -40,18 +43,29 @@
         nothing))))
 
 
+(defn- steps
+  "What each of the [id event] pairs does, one after another: its `:changes` and the
+  `:db` after it."
+  [pairs]
+  (rest (reductions (fn [{before :db} [id event]]
+                      (let [{:keys [db tx-data]} (replay before id event)]
+                        {:id id :event event :db db
+                         :changes (try
+                                    (triples/changes before db tx-data)
+                                    (catch ExceptionInfo ex
+                                      (throw (ex-info (str "Event " id " makes something that cannot be stored")
+                                                      (ex-data ex) ex))))}))
+                    {:db @(common-db/create-conn)}
+                    pairs)))
+
+
 (defn load!
   "Fills an empty log with [id event] pairs, one entry each. Returns the graph
-  that they make."
+  that they make. Writes nothing when one of them cannot be stored."
   [log pairs]
-  (when-not (zero? (op-log/last-seq log))
-    (throw (ex-info "This log is not empty" {:type :history/not-empty})))
-  (reduce (fn [before [id event]]
-            (let [{:keys [db tx-data]} (replay before id event)]
-              (op-log/append! log id event (triples/changes before db tx-data))
-              db))
-          @(common-db/create-conn)
-          pairs))
+  (let [steps (vec (steps pairs))]
+    (run! (fn [{:keys [id event changes]}] (op-log/append! log id event changes)) steps)
+    (:db (peek steps))))
 
 
 (defn differences

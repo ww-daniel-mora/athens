@@ -45,9 +45,9 @@
 (deftest a-log-is-there-when-it-is-opened-again
   (let [config  (op-log-helpers/new-ledger)
         entries (some-entries 3)
-        log     (op-log/open! config)]
-    (append-all! log entries)
-    (let [again (op-log/open! config)]
+        _       (is (nil? (op-log/open config)))
+        log     (op-log/create! config #(append-all! % entries))]
+    (let [again (op-log/open config)]
       (is (= entries (pairs again 0)))
       (is (= 3 (op-log/last-seq again)))
       (is (= (op-log/id log) (op-log/id again))))
@@ -63,8 +63,8 @@
 
 (deftest an-event-is-only-added-after-the-position-and-only-once
   (let [config        (op-log-helpers/new-ledger)
-        log           (op-log/open! config)
-        other         (op-log/open! config)
+        log           (op-log/create! config (constantly nil))
+        other         (op-log/open config)
         [[id] :as es] (some-entries 2)]
     (append-all! log es)
     (is (conflict? #(op-log/append! log id {:other true} no-changes)) "the same id again")
@@ -76,3 +76,39 @@
         (op-log/follow! other #(swap! seen conj (:id %)))
         (is (= (map first es) @seen))
         (is (= 3 (op-log/append! other (random-uuid) {} no-changes)))))))
+
+
+(deftest a-log-that-was-not-filled-to-the-end-is-not-there
+  (let [config  (op-log-helpers/new-ledger)
+        entries (some-entries 3)]
+    (is (thrown? Exception (op-log/create! config (fn [log]
+                                                    (append-all! log entries)
+                                                    (throw (Exception. "stopped"))))))
+    (is (nil? (op-log/open config)))
+    (testing "and is made anew"
+      (op-log/create! config #(append-all! % (take 1 entries)))
+      (is (= (take 1 entries) (pairs (op-log/open config) 0))))
+    (testing "but one that is complete is left alone"
+      (is (thrown? Exception (op-log/create! config (constantly nil))))
+      (is (= (take 1 entries) (pairs (op-log/open config) 0))))))
+
+
+(deftest any-text-comes-back-as-it-was
+  (let [seed    (System/nanoTime)
+        random  (java.util.Random. seed)
+        parts   ["\\" "\\" "u" "U" "0" "2" "7" "5" "c" "C" "x" "\"" "'" "\n" " " "\ud83c\udfb2" "\\u0027" "\\u0041" "\\U00000041"]
+        text    #(apply str (repeatedly (.nextInt random 14) (fn [] (nth parts (.nextInt random (count parts))))))
+        entries (vec (repeatedly 200 #(vector (random-uuid) {:text (text)})))
+        log     (new-log)]
+    (append-all! log entries)
+    (is (= entries (pairs log 0)) (str "seed " seed))))
+
+
+(deftest half-a-character-is-refused
+  (is (thrown? Exception (op-log/append! (new-log) (random-uuid) {:text "x\ud83d"} no-changes))))
+
+
+(deftest a-ledger-can-have-any-name-and-the-address-a-slash
+  (let [config (-> (op-log-helpers/new-ledger) (update :ledger str " a") (update :url str "/"))]
+    (op-log/create! config (constantly nil))
+    (is (= 0 (op-log/last-seq (op-log/open config))))))
