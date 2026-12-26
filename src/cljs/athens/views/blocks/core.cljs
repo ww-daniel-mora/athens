@@ -377,9 +377,9 @@
         [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
         (if pinned? "Unpin from sidebar" "Pin to sidebar")]))
    ;; A query block has no text to empty with Backspace on a touch screen,
-   ;; so the menu is its way out.
+   ;; so the menu is its way out while nothing is under it.
    (when (and (= block-type query-handlers/entity-type)
-              (empty? (:block/children block-o)))
+              (query-handlers/can-delete? uid))
      [:> MenuItem {:value   "delete-query"
                    :onClick #(query-handlers/delete-block! :query/menu-delete uid)}
       [:> TrashIcon]

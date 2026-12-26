@@ -224,10 +224,10 @@ test.describe('on a narrow screen', () => {
             // Search takes its history entry back as it closes. A browser does
             // that in its own time, here later than the new page opens.
             await page.addInitScript(() => {
-                const back = history.back.bind(history);
+                const go = history.go.bind(history);
                 const w = window as any;
                 w.__goingBack = 0;
-                history.back = () => { w.__goingBack++; setTimeout(back, 300); };
+                history.go = (by) => { w.__goingBack++; setTimeout(() => go(by), 300); };
                 addEventListener('popstate', () => { w.__goingBack = 0; }, true);
             });
             const pageName = await open(page, 'nav address');

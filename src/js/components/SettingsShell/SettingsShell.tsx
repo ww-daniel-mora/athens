@@ -7,6 +7,7 @@ import {
   useBreakpointValue,
 } from '@chakra-ui/react';
 import { BackCloses } from '@/Layout/BackCloses';
+import { fullScreen } from '@/utils/fullScreenDialog';
 
 export interface SettingsShellProps {
   open: boolean;
@@ -45,12 +46,7 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
           minWidth={0}
           overflowX="hidden"
           // Full screen reaches the edges; the centred modal does not.
-          {...(size === 'full' && {
-            pt: "var(--safe-area-inset-top)",
-            pr: "var(--safe-area-inset-right)",
-            pb: "var(--safe-area-inset-bottom)",
-            pl: "var(--safe-area-inset-left)",
-          })}
+          {...(size === 'full' && { ...fullScreen, maxHeight: "var(--screen-height)" })}
         >
           <Dialog.Header
             display="flex"

@@ -2,6 +2,7 @@
   (:require
     ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
+    ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
@@ -9,7 +10,6 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns     :as patterns]
     [athens.router       :as router]
-    [athens.screen :as screen]
     [athens.subs]
     [athens.util         :refer [scroll-into-view]]
     [clojure.string      :as str]
@@ -305,10 +305,7 @@
         [:> (.-Backdrop Dialog)]
         [:> (.-Positioner Dialog)
          [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
-                                        :minHeight {:base "var(--screen-height)" :md "auto"}
                                         :maxHeight {:base "var(--screen-height)" :md "60vh"}
-                                        :my {:mdDown 0}
-                                        :borderRadius {:mdDown 0}
                                         :display "flex"
                                         :outline "none"
                                         :width {:base "100%" :md "45rem"}
@@ -317,7 +314,7 @@
                                         :backdropFilter "blur(20px)"
                                         :bg "background.vibrancy"
                                         :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
-                                       screen/edge-padding-below-md)
+                                       (js->clj fullScreenBelowMd :keywordize-keys true))
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
           [:> CloseButton {:aria-label "Close search"

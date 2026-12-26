@@ -14,7 +14,8 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Search | Ctrl/Cmd+K | Navigation bar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu | same |
 | Turn a block into a checkbox | Ctrl/Cmd+Enter | `/`, Todo | |
-| Bold, italic, strikethrough, highlight | Ctrl/Cmd+B, I, Y, H | type the marks, such as `**` | |
+| Bold, italic, strikethrough, underline, highlight | Ctrl/Cmd+B, I, Y, U, H | type the marks, such as `**` | |
+| Break a line inside a block | Shift+Enter | none: an on-screen keyboard has no Shift+Enter, and Enter makes a block | |
 | Fold and unfold a block | Ctrl/Cmd+Up, Down | the arrow beside the bullet | |
 | Zoom into a block | Ctrl/Cmd+O | Block menu, Open block | |
 | Zoom out of a block | Ctrl/Cmd+Alt+O | the breadcrumb above it | |

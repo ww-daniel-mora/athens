@@ -1,9 +1,12 @@
 // The browser's back closes what covers the page before it leaves the page.
 //
-// While something is open there is one extra history entry, a copy of the
-// current URL marked `athensOverlay`. Back pops that entry, which closes what
-// was opened last. Closing it any other way takes the entry out again.
+// Each thing that opens adds a history entry for itself: a copy of the current
+// URL, marked with how many such entries there are up to it. Back pops one, which
+// closes what was opened last. Closing it any other way takes the entry out again.
 // The router never sees these pops: the URL does not change.
+//
+// An entry has to be added by the tap that opens something. Chrome's back button
+// skips the entries of a page that adds them by itself.
 //
 // Going to a page closes what covers it, except what `staysOpen`, so whoever
 // navigates need not know what is open. All of this holds below `md`: `useBackCloses`
@@ -12,19 +15,27 @@
 
 const MARK = "athensOverlay";
 
-type Layer = { close: () => void, staysOpen: boolean };
+type Layer = { close: () => void, staysOpen: boolean, hasEntry: boolean };
 
 const layers: Layer[] = [];
 let markedUrl = "";
-// Pops caused by our own history.back().
-let expected = 0;
+// Our own step back is under way: the browser takes it in its own time.
+let stepping = false;
 
-// Navigations that came while such a pop was under way.
+// Navigations that came while such a step was under way.
 let waiting: Array<(onOverlay: boolean) => void> = [];
 
-const isOverlayEntry = () => !!window.history.state?.[MARK];
+/** How many marked entries there are up to the current one, with it. */
+const marked = (): number => window.history.state?.[MARK] || 0;
+
+const withEntry = () => layers.filter(layer => layer.hasEntry);
 
 const closing = () => layers.filter(layer => !layer.staysOpen);
+
+const stepBack = (entries: number) => {
+  stepping = true;
+  window.history.go(-entries);
+};
 
 /**
  * Calls `go` when the history can take a new page, and closes what is open.
@@ -33,14 +44,16 @@ const closing = () => layers.filter(layer => !layer.staysOpen);
  */
 export const leavePage = (go: (onOverlay: boolean) => void) => {
   // An entry on its way out must not be replaced: the page would go with it.
-  if (expected) {
+  if (!stepping && marked() > 1) stepBack(marked() - 1);
+  if (stepping) {
     waiting.push(go);
     return;
   }
-  go(isOverlayEntry());
+  go(marked() > 0);
   const open = closing();
   // Off the list first: their entry has gone, and closing must not take one out.
   layers.splice(0, layers.length, ...layers.filter(layer => layer.staysOpen));
+  layers.forEach(layer => { layer.hasEntry = false; });
   open.forEach(layer => layer.close());
 };
 
@@ -50,40 +63,57 @@ export const uncoverPage = () => closing().forEach(layer => layer.close());
 /** Goes to the page before this one, past the entry of anything open. */
 export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
 
-const arm = () => {
-  // A pending pop would undo the push; the pop's handler arms again.
-  if (expected || !layers.length || isOverlayEntry()) return;
+const addEntry = (layer: Layer) => {
+  layer.hasEntry = true;
+  markedUrl = window.location.href;
+  // The entry of something that has just closed can do.
+  if (marked() >= withEntry().length) return;
   // Both entries show the same page, so there is no scrolling to restore between
   // them. Firefox would, and gives a closed drawer's position to the next one.
   window.history.scrollRestoration = "manual";
-  window.history.pushState({ ...window.history.state, [MARK]: true }, "");
-  markedUrl = window.location.href;
+  window.history.pushState({ ...window.history.state, [MARK]: marked() + 1 }, "");
+};
+
+/** Takes out the entries that nothing open needs. */
+const takeOutSpare = () => {
+  const spare = marked() - withEntry().length;
+  if (!stepping && spare > 0) stepBack(spare);
 };
 
 const onPop = (event: PopStateEvent) => {
-  if (!isOverlayEntry()) window.history.scrollRestoration = "auto";
-  if (expected) {
-    expected--;
+  if (!marked()) window.history.scrollRestoration = "auto";
+  if (stepping) {
+    stepping = false;
     event.stopImmediatePropagation();
-    if (!expected) {
-      const next = waiting;
-      waiting = [];
-      next.forEach(leavePage);
-    }
-    arm();
+    const next = waiting;
+    waiting = [];
+    next.forEach(leavePage);
+    if (next.length) return;
+    layers.filter(layer => !layer.hasEntry).forEach(addEntry);
+    takeOutSpare();
     return;
   }
-  // Landing on a marked entry, or on another URL, is the router's business.
-  if (!layers.length || isOverlayEntry() || window.location.href !== markedUrl) return;
+  if (window.location.href !== markedUrl) {
+    // Another page: the router's business.
+    layers.forEach(layer => { layer.hasEntry = false; });
+    return;
+  }
+  const popped = withEntry().slice(marked());
+  if (!popped.length) {
+    // Forward, to the entry of something closed.
+    takeOutSpare();
+    return;
+  }
   event.stopImmediatePropagation();
-  const { close } = layers.pop();
-  arm();
-  close();
+  popped.reverse().forEach(layer => {
+    layers.splice(layers.indexOf(layer), 1);
+    layer.close();
+  });
 };
 
 if (typeof window !== "undefined") {
   // A reload keeps the mark, but not what was open.
-  if (isOverlayEntry()) window.history.replaceState({ ...window.history.state, [MARK]: false }, "");
+  if (marked()) window.history.replaceState({ ...window.history.state, [MARK]: 0 }, "");
   // Capture, to run before the router's listener.
   window.addEventListener("popstate", onPop, true);
 }
@@ -93,18 +123,16 @@ if (typeof window !== "undefined") {
  * unless it `staysOpen`. Returns a function that takes it off again.
  */
 export const coverPage = (close: () => void, staysOpen = false) => {
-  const layer = { close, staysOpen };
+  const layer = { close, staysOpen, hasEntry: false };
   layers.push(layer);
-  arm();
+  // Else the end of the step adds it.
+  if (!stepping) addEntry(layer);
   return () => {
     const at = layers.indexOf(layer);
     // Already taken off: back closed it.
     if (at < 0) return;
     layers.splice(at, 1);
-    // A pending pop takes the entry out already; a second would leave the page.
-    if (!layers.length && !expected && isOverlayEntry()) {
-      expected++;
-      window.history.back();
-    }
+    // What opens in the same go can take the entry over.
+    queueMicrotask(takeOutSpare);
   };
 };

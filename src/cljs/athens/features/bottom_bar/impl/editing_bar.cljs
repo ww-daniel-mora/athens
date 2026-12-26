@@ -80,7 +80,7 @@
   (let [refocus (atom nil)
         ;; What the editor holds: a view hears of it only from the editor.
         text    (r/atom nil)
-        read!   (fn [textarea] (reset! text (some-> textarea .-value)))
+        read!   (fn [textarea] (reset! text (some-> textarea editor-elements/draft)))
         typed!  (fn [e] (when (editor-elements/editor? (.-target e)) (read! (.-target e))))]
     (r/create-class
       {:display-name "editing-bar"

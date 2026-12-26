@@ -7,6 +7,7 @@
     ["/components/Icons/Icons" :refer [BellIcon ArrowRightIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
+    ["/components/utils/fullScreenDialog" :refer [fullScreen]]
     ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog]]
     [athens.features.notifications.core :as notifications]
@@ -15,8 +16,7 @@
     [athens.features.notifications.impl.registry :as registry]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
-    [athens.router :as router]
-    [athens.screen :as screen]))
+    [athens.router :as router]))
 
 
 (defn- ->js-notification
@@ -163,9 +163,8 @@
       [:> (.-Backdrop Dialog)]
       [:> (.-Positioner Dialog)
        [:> (.-Content Dialog) (merge {:as "section"
-                                      :minHeight "var(--screen-height)"
                                       :maxHeight "var(--screen-height)"}
-                                     screen/edge-padding)
+                                     (js->clj fullScreen :keywordize-keys true))
         (when open?
           (let [{:keys [user-page listed]} (my-inbox)]
             [:<>

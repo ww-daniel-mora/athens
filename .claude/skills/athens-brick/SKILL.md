@@ -127,10 +127,8 @@ is written. Test the saved names once.
 
 Run these and paste the last lines of each:
 
-1. `npm run -s lint:clj` : 0 errors and 0 warnings
-2. `for l in bricks re-frame-names dom-lookups css-selectors chakra-v2-props
-   input-signals color-tokens; do npm run -s lint:$l; done` : no findings.
-   Then `npm run -s docs && npm run -s lint:docs` : nothing reported
+1. `npx --yes yarn@1.22.22 -s lint` : every lint, no findings
+2. `npm run -s docs && npm run -s lint:docs` : nothing reported
 3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
    suite, with the command in your task.
 4. If a view or a caller in `views` changed: your runner's `build`. The unit run

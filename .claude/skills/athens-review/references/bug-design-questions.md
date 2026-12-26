@@ -112,3 +112,6 @@ A comment that explains a surprise is not a fix for it.
 | A button is off while its key works | Undo on the editing bar counted saved edits; the command also takes back unsaved text | A command that is not always possible has its `can-…?` beside it, and every button asks that |
 | A docstring gives a rule for a whole namespace, and callers prepare the argument first | Three functions of `athens.editing` took another uid than the docstring said | Convert inside the function, and test it with the awkward form |
 | State outside the app is read while a change to it is pending | Closing two overlays in a row went back two pages: the first entry was still there | Every place that reads it checks for the pending change; test two in a row |
+| A rule is guessed from the data that is there | Undo sent the draft of a comment to everyone: a saved text was taken to mean that the editor saves by itself | Whoever makes the editor says how it saves |
+| One shared thing stands for several | All open overlays shared one history entry, so Back had to add another, which Chrome may skip | One for each, made and removed with its owner |
+| A wait has a fixed length, and what it waits for depends on the browser | The caret of a page made from search was given ten frames, and the page can open later | Act on the event that says it is there |

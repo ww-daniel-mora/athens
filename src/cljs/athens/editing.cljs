@@ -55,24 +55,20 @@
      :dispatch [:editing/uid uid]}))
 
 
-;; The page at `page-uid` has opened, or one that shows no blocks, without a uid.
-;; The caret goes to its first block. On a coarse pointer editing ends instead,
+;; A page has opened. `page-uid` is nil for one that shows no blocks, such as the
+;; graph. The caret goes to its first block. On a coarse pointer editing ends instead,
 ;; except in a page just made.
 (rf/reg-event-fx
   :editing/page-opened
   (fn [{:keys [db]} [_ page-uid]]
     (let [{:keys [::new-block] uid :editing/uid} db
-          db (dissoc db ::new-block)]
-      (cond
-        (not (screen/coarse-pointer?))
-        (cond-> {:db db}
-          page-uid (assoc :dispatch [:editing/first-child page-uid]))
-
-        (and new-block page-uid (= new-block uid (db/get-first-child-uid page-uid @db/dsdb)))
-        {:db db}
-
-        :else
-        {:db (assoc db :editing/uid nil)}))))
+          first-uid (when page-uid
+                      (db/get-first-child-uid page-uid @db/dsdb))
+          made?     (and new-block (= new-block uid first-uid))]
+      (if (and (screen/coarse-pointer?) (not made?))
+        {:db (assoc db ::new-block nil :editing/uid nil)}
+        (cond-> {:db (assoc db ::new-block nil)}
+          first-uid (assoc :dispatch [:editing/uid first-uid]))))))
 
 
 (defn edit!
@@ -95,7 +91,7 @@
 
 
 (defn- unsaved?
-  "Is `string`, which the editor of `uid` holds, not in the graph yet?"
+  "Is `string`, the draft in the editor of `uid`, not in the graph yet?"
   [uid string]
   (let [[uid] (common-db/uid-and-embed-id uid)
         ;; A page has none, and neither has a composer.

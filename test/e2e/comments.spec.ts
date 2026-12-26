@@ -436,6 +436,30 @@ test('text typed into a comment survives an edit of it from elsewhere', async ({
   await other.close();
 });
 
+test('undo while a comment is edited does not send what is not submitted', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('websocket', socket => socket.on('framesent', ({ payload }) => sent.push(String(payload))));
+  // The connection that is there already is not heard.
+  await waitForBoot(page);
+  await openAddComment(page);
+  await writeComment(page, 'as submitted');
+  await expect(commentContent(page, 'as submitted')).toBeVisible();
+  await waitForRemoteIdle(page);
+  expect(sent.join()).toContain('as submitted');
+
+  await commentsPanel(page).getByRole('button', { name: 'Comment actions' }).first().click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const editor = commentsPanel(page).locator('textarea.block-input-textarea').first();
+  await expect(editor).toHaveValue('as submitted');
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(', secret');
+  await expect(editor).toHaveValue('as submitted, secret');
+  await page.keyboard.press('ControlOrMeta+z');
+  await waitForRemoteIdle(page);
+  expect(sent.join()).not.toContain('secret');
+});
+
 test('a comment from someone else leaves the page where it was scrolled to', async ({ page, context }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   // Scrolls at once, so that a scroll is over when the comment is there.
