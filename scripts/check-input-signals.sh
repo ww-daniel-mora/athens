@@ -38,13 +38,12 @@ scan() {
       BEGIN {
         sig("viewport", "useBreakpointValue", "useBreakpointValue")
         sig("viewport", "useMediaQuery",      "useMediaQuery")
-        sig("viewport", "viewport/narrow?",   "viewport/narrow\\?")
-        sig("viewport", "comments.rail/wide?", "comments\\.rail/wide\\?")
-        sig("viewport", "matchMedia-width",   "(matchMedia|media-query).*\\((min|max)-width")
+        sig("viewport", "screen/narrow?",     "screen/narrow\\?")
+        sig("viewport", "matchMedia-width",   "(matchMedia|matches\\?).*\\((min|max)-width")
 
         sig("pointer", "usePointerCoarse", "usePointerCoarse")
         sig("pointer", "pointer:coarse",   "pointer: *(coarse|fine)")
-        sig("pointer", "pointer/coarse?",  "pointer/coarse\\?")
+        sig("pointer", "screen/coarse-pointer?", "screen/coarse-pointer\\?")
         sig("pointer", "hover:none",       "hover: *none")
 
         sig("hover", "_hover",         "_hover")
@@ -63,6 +62,8 @@ scan() {
         sig("hover", "onPointerOver",  "onPointerOver")
         sig("hover", "onNodeHover",    "onNodeHover")
         sig("hover", "onLinkHover",    "onLinkHover")
+        # The layer style that shows a control on hover.
+        sig("hover", "revealOnHover", "layerStyle=.revealOnHover")
         # Tooltips open on hover without any of the spellings above.
         sig("hover", "tooltip",
             "(<|:> )SimpleTooltip([^A-Za-z]|$)|<Tooltip\\.Root")

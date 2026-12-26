@@ -37,7 +37,7 @@ Two more specific gaps surfaced during design-loop work on the Madlibs
    ambiguity in its focus machine between programmatic and real
    user-driven focus (chakra-ui/zag#2755) that already caused a real,
    hard-to-diagnose focus-stealing bug in
-   `athens.types.board.view/focus-config-step!`, fixed with a
+   the query sentence's focus on its fields, fixed with a
    `(js/setTimeout #(...) 0)` deferral. Mobile's virtual-keyboard-driven
    focus churn (keyboard show/hide moves focus and resizes the viewport)
    makes this class of bug *more* likely to recur on touch than on desktop,
@@ -89,9 +89,8 @@ fallback genuinely doesn't work — not as the default starting point.
 The Madlibs stepper (`athens.madlibs.stepper`) is the reference
 implementation of this rule already landing in the codebase incidentally:
 its event API (`:madlibs.step/advance!`/`retreat!`/`finish!`/`cancel!`) is
-already input-method-agnostic by construction, with `keyboard-driver`
-explicitly documented as "the one input-method-specific piece of the whole
-mechanism — the mobile seam" anticipating a future `stepper/tap-driver`.
+independent of how it is operated. `keyboard-driver` is its only part for a
+keyboard; by touch, a field's own commit sends the same events.
 Concretely:
 
 - Board's config sentence already always-mounts every field (no stepping
@@ -104,6 +103,31 @@ Concretely:
   tags-while-typing) — a field's own unambiguous completion is the advance
   trigger, matching Typeform's mechanism, not a mandatory button on every
   field.
+
+
+### What a phone gets, and why
+
+Rule 2 asks for a reason for each control or behaviour that only a phone has.
+These are all of them.
+
+| What | When | Why |
+|---|---|---|
+| Editing bar: outdent, indent, undo, redo, `[[`, `/`, hide keyboard | coarse pointer, while a block is edited | an on-screen keyboard has no Tab, Ctrl or Escape |
+| Navigation bar: Today, Search, Notifications, Menu | below `md`, while no block is edited | the top of a phone is out of a thumb's reach |
+| Back closes what covers the page | any screen, while a drawer, dialog or sheet is open | back is how a phone closes things |
+| A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
+| Small dialogs are sheets at the bottom | below `md` | the same component, where a thumb reaches it |
+| The system's date picker | coarse pointer | it is made for thumbs |
+| A query table scrolls sideways under a fixed title column | below `md` | a row keeps its name while its other columns are read |
+| A tap on a bullet opens the block's menu; a long press and a drag move the block | coarse pointer | there is no right button |
+
+One rule holds on a desktop as well: the list of all pages leaves out its date
+columns when the table is narrower than 52rem, as in a window of 1024px with the
+left sidebar open. The page titles would have no room beside them.
+
+Several blocks cannot be selected by touch: a drag over text scrolls or selects
+text. `test/mobile/action-parity.md` lists the touch path of each keyboard
+action.
 
 
 ## Consequences

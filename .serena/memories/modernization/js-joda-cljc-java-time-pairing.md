@@ -32,8 +32,8 @@ previously absent). None of these show as hard `yarn install` failures -
 they're all silent "unmet peer dependency" warnings, easy to miss unless
 grepped for after every `@js-joda/*` touch.
 
-**Rule for next time this area is touched (Phase J's own `@js-joda/*` pass,
-or any future `cljc.java-time` bump)**: always bump `deps.edn`'s
+**Rule for next time this area is touched (a bump of `@js-joda/*` or
+`cljc.java-time`)**: always bump `deps.edn`'s
 `cljc.java-time` and `package.json`'s `@js-joda/core`
 (+`locale`/`locale_en-us`/`timezone`) together, in the same verification
 cycle, and read `yarn install`'s full output for new "unmet peer dependency"

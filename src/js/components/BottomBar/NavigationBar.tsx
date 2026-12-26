@@ -100,15 +100,14 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
 );
 
 /**
- * The bar at the bottom of a narrow screen. While it is in the document, the
- * theme takes its height off --app-height, so that nothing scrolls or opens
- * underneath it.
+ * The bar at the bottom of a narrow screen. See --bottom-bar-height in the theme
+ * for how the page makes room for it.
  */
 export const NavigationBar = (props: NavigationBarProps) => {
   return (
     <Flex
       as="nav"
-      className="navigation-bar"
+      className="bottom-bar navigation-bar"
       aria-label="Main"
       position="fixed"
       left={0}

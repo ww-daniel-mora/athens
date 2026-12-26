@@ -39,7 +39,7 @@ this summary and takes precedence. The short version:
   function's signature or deleting something that looks unused.
 - **Project memory**: `list_memories` / `read_memory` before starting
   nontrivial work — this project has memories under `modernization/`
-  covering real gotchas already hit once (fluree upgrade, Chakra v3
+  covering real gotchas already hit once (Chakra v3
   migration, nREPL classpath isolation, the behavior harness, etc.). Write a
   new one (`write_memory`) when you learn something durable that isn't already there.
 

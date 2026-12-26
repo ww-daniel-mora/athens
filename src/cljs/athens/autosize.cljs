@@ -16,6 +16,13 @@
 (defonce ^:private node-registry (r/atom {}))
 
 
+(defn editor-id
+  "The :id of the editor of the block or page at `uid`. A block in an embed goes
+  by the uid of `athens.common-db/in-embed`."
+  [uid]
+  (str "editable-uid-" uid))
+
+
 (defn registered-node
   "The DOM node of the currently-mounted textarea with this exact :id, if any."
   [id]

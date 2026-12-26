@@ -93,12 +93,7 @@
 (defn- my-inbox
   "The signed in person's page of notifications, and what is listed from it."
   []
-  ;; :auth/current-user, not :username - :username is the legacy per-
-  ;; browser localStorage display name (randomly assigned from the greek
-  ;; pantheon, athens.db/default-settings), never synced to the real
-  ;; authenticated account. notification-ops writes every
-  ;; notification's recipient inbox keyed by the REAL account's
-  ;; :user/display-name (see athens.events.auth/current-user-display-name).
+  ;; An inbox goes by the name of the account, not by the :username of the browser.
   (let [display-name (:user/display-name @(rf/subscribe [:auth/current-user]))]
     {:user-page (inbox/page-title display-name)
      :listed    (filterv inbox/in-inbox? (notifications/my-notifications))}))

@@ -392,13 +392,8 @@ test('Backspace deletes each field character by character, defaults included, th
   }
 
   // sort-by/sort-direction are deliberately left untouched (still at
-  // their defaults, ":create/time"/"desc"). Each Tab's own refocus lands
-  // asynchronously (options-el's own focus-config-step! docstring - a
-  // combobox-to-combobox transition needs a macrotask before the DOM
-  // focus call sticks), so wait for real focus, not just a value match
-  // (every field's value is always live regardless of which one
-  // currently has focus, so a value check alone wouldn't prove focus
-  // actually landed before the next key).
+  // their defaults, ":create/time"/"desc"). Wait for the focus after each Tab:
+  // a field shows its value whether or not it has the focus.
   await entityTypeInput(page).click();
   await expect(entityTypeInput(page)).toBeFocused();
   await page.keyboard.press('Tab');

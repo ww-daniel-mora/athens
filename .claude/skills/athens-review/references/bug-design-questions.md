@@ -90,3 +90,7 @@ A comment that explains a surprise is not a fix for it.
 | The guide tells people to do what the change removes | The checklist asked for a timer around every focus, the cause of the lost keys | Search the guides for the old way in the same change |
 | What was open is remembered by whoever happens to be drawn | A resolved thread came back open only while the composer's flag stayed set, and closed once the flag was right | Keep the state with the parent that outlives the part, here the panel of threads |
 | A test waits on another site | A page with a video and a map never finished loading in Firefox | Tests refuse every request to another host |
+| A decision lives in a plan that readers do not have | The phone's bars looked like a breach of the rule against phone-only controls | Put the decision and its reason in the ADR that states the rule |
+| A list says "each" and nobody counted | The list of keyboard actions left out seven, so a reviewer saw no gap | Compare the list with its source, here the shortcuts in the help dialog |
+| A save writes what the editor holds, changed or not | An autosave just after Undo wrote the old text back, and the Undo was gone | An editor saves only what differs from the text it was given |
+| The guard is in the wrong place | The save was skipped when it equalled the graph of now, which the undo had just changed | Compare a draft with what it started from, not with what is there now |

@@ -20,7 +20,7 @@
   required for correctness anymore - kept so the user can keep typing
   right where they left off."
   [state-hooks uid expansion]
-  (let [target (autosize/registered-node (str "editable-uid-" uid))
+  (let [target (autosize/registered-node (autosize/editor-id uid))
         ;; A plain, one-off deref, not rf/subscribe - this onClick handler
         ;; only fires later, imperatively, outside any Reagent render
         ;; pass, same reasoning as textarea-keydown/textarea-key-down's

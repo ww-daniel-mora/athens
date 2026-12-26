@@ -39,7 +39,7 @@
 
 (defn- editor-node
   [uid]
-  (autosize/registered-node (str "editable-uid-" uid)))
+  (autosize/registered-node (autosize/editor-id uid)))
 
 
 (defn- leave-draft!
@@ -81,26 +81,27 @@
         ;; graph value between consecutive key events and lose characters.
         initial-value                (:block/string block-data "")
         local-value                  (atom initial-value)
-        old-value                    (atom initial-value)
         last-graph-value             (atom initial-value)
-        savep-fn                     (partial db/transact-state-for-uid (or original-uid uid))
-        save-fn                      #(savep-fn @local-value :block-save)
+        ;; Only text that was changed here. After an undo the draft is still the
+        ;; text from before it until the next render, and saving that would
+        ;; take the undo back.
+        save-changed!                (fn [source]
+                                       (when (not= @local-value @last-graph-value)
+                                         (db/transact-state-for-uid (or original-uid uid) @local-value source)))
+        save-fn                      #(save-changed! :block-save)
         autosave-pending?            (atom false)
         autosave!                    (fn []
                                        (reset! autosave-pending? false)
-                                       (savep-fn @local-value :autosave))
+                                       (save-changed! :autosave))
         autosaver                    (Debouncer. autosave! 2000)
         idle-fn                      (fn []
                                        (reset! autosave-pending? true)
                                        (.fire autosaver))
         update-fn                    #(reset! local-value %)
-        update-old-fn                #(reset! old-value %)
         state-hooks                  {:save-fn        save-fn
                                       :idle-fn        idle-fn
                                       :update-fn      update-fn
-                                      :update-old-fn  update-old-fn
-                                      :read-value     local-value
-                                      :read-old-value old-value}]
+                                      :read-value     local-value}]
     ;; A pending autosave must not outlive its editor. Converting a block
     ;; (slash command -> typed block or query) replaces the editor, and the
     ;; old one's timer would later write its stale draft over whatever had
@@ -132,7 +133,6 @@
            (let [previous-graph-value @last-graph-value]
              (when (not= previous-graph-value string)
                (reset! last-graph-value string)
-               (update-old-fn string)
                (when (= @local-value previous-graph-value)
                  (update-fn string)
                  ;; A mounted textarea does not follow its default value, and

@@ -138,7 +138,7 @@ export const Container = forwardRef((props, ref) => {
           // live-editing avatar is a nice-to-have presence cue, not core
           // functionality - graceful degradation per the ADR's Rule 2,
           // not a workaround for a fix that should exist instead.
-          "@media (max-width: 47.9375em)": {
+          mdDown: {
             display: "none"
           }
         },
@@ -195,7 +195,7 @@ export const Container = forwardRef((props, ref) => {
         },
         // A property's name takes its own line below md. Beside the name, the
         // value of a nested property has no width left on a phone.
-        "@media (max-width: 47.9375em)": {
+        mdDown: {
           "& .block-body:has(> .prop-name)": {
             gridTemplateRows: "0 auto 1fr auto auto 0",
             gridTemplateAreas:

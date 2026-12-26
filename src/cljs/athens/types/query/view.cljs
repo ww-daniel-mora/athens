@@ -25,6 +25,7 @@
     [athens.madlibs.stepper :as stepper]
     [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
+    [athens.screen :as screen]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
     [athens.types.properties.editors :as editors]
@@ -220,7 +221,7 @@
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
         flow-id  [:madlibs.flow/query-config uid]
         step-idx @(rf/subscribe [:madlibs.step/current flow-id])
-        coarse-pointer? @(rf/subscribe [:pointer/coarse?])
+        coarse-pointer? (screen/coarse-pointer?)
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
                    [:> FieldSlot {:id      (config-step-wrapper-id uid step)
                                   :active  (= step-idx idx)
@@ -306,7 +307,7 @@
   Header and rows are cells of one Grid. A Grid per row gives every title cell
   its own sticky context, which mobile browsers paint wrongly while scrolling."
   [{:keys [query-data columns]}]
-  (let [narrow?            @(rf/subscribe [:viewport/narrow?])
+  (let [narrow?            (screen/narrow?)
         ;; cqw is the width of the scroller, an inline-size container.
         title-col          (if narrow? "fit-content(min(50vw, calc(100cqw - 6em)))" "minmax(20em, 1fr)")
         property-col-width (if narrow? "6em" "12em")

@@ -7,6 +7,7 @@
   Call them from DOM event handlers only, never from a re-frame handler. A key's
   handler also cancels the key: the browser would apply it to the new editor."
   (:require
+    [athens.autosize :as autosize]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
@@ -30,11 +31,12 @@
 
 ;; Dispatches `event`, which puts the caret in what was just opened. Not on a
 ;; coarse pointer, where a script cannot open the keyboard: what opens is there
-;; to be read, and a tap edits it. Whatever opens a page goes through this.
+;; to be read, and a tap edits it. Whatever opens a page that exists goes through
+;; this; a page that someone has just made opens for typing.
 (rf/reg-event-fx
   :editing/opened
-  (fn [{:keys [db]} [_ event]]
-    (when-not (screen/coarse-pointer? db)
+  (fn [_ [_ event]]
+    (when-not (screen/coarse-pointer?)
       {:dispatch event})))
 
 
@@ -60,34 +62,38 @@
 (defn- save-draft!
   "Saves what the editor holds before an edit moves or splits its block. The
   editor takes the edited string only when its own draft is in the graph, and a
-  draft left behind would later overwrite the edit. Returns true when the draft
-  had unsaved text."
+  draft left behind would later overwrite the edit. Returns whether the draft was
+  `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
   (let [[uid] (db/uid-and-embed-id uid)]
     (when (and string
                (db/e-by-av :block/uid uid)
                (not= string (common-db/get-block-string @db/dsdb uid)))
-      (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
-      (r/flush)
-      true)))
+      (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
+        (do (r/flush) :saved)
+        :refused))))
 
 
 (defn- apply-edit!
   "Applies the edit that `build` returns: a map of `:op`, the `:uid` whose
   editor takes the next key, the caret `:index` there and the `:mentions` to
   check, or nil. An unsaved draft is saved first, unless the edit
-  `:carries-draft?`: then both are one event, and one undo. The mentions in a
-  saved draft count for the block that holds its text afterwards."
+  `:carries-draft?`: then both are one event, and one undo. When the save is
+  refused the editor stays where it is, with its text. The mentions in a saved
+  draft count for the block that holds its text afterwards."
   [[draft-uid draft] build]
   (let [edit                                (build)
-        saved?                              (when-not (:carries-draft? edit)
+        draft-is                            (when-not (:carries-draft? edit)
                                               (save-draft! draft-uid draft))
         {:keys [op uid index mentions]
-         :as   edit}                        (if saved? (build) edit)]
+         :as   edit}                        (case draft-is
+                                              :saved   (build)
+                                              :refused nil
+                                              edit)]
     (when (and edit (transact! op))
       (edit! uid index))
     (doseq [[block-uid string] (or mentions
-                                   (when saved?
+                                   (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
                                             (map (comp first db/uid-and-embed-id))
                                             (filter #(db/e-by-av :block/uid %))
@@ -294,7 +300,7 @@
   before it. A property is moved out to its parent instead. Returns nil when the
   block has to stay."
   [uid value]
-  (let [root-embed?            (embed-root? (js/document.getElementById (str "editable-uid-" uid)) uid)
+  (let [root-embed?            (embed-root? (js/document.getElementById (autosize/editor-id uid)) uid)
         db                     @db/dsdb
         [uid embed-id]         (common-db/uid-and-embed-id uid)
         block                  (common-db/get-block db [:block/uid uid])

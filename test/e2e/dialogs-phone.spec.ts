@@ -19,6 +19,8 @@ const fresh = async (page: Page, name: string) => {
     await bootWithFeatures(page);
     const title = `${name} ${Date.now().toString(36)}`;
     await createPage(page, title);
+    // The caret lands in a new page a moment after the page is shown.
+    await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(0);
     return title;

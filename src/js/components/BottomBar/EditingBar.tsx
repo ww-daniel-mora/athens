@@ -9,10 +9,6 @@ import {
 } from '@/Icons/Icons';
 import { insetPress } from '@/utils/insetPress';
 
-// Bar, plus the safe-area padding it needs only when it ends up on the edge of
-// the screen rather than on an on-screen keyboard.
-const HEIGHT = 'calc(48px + max(0px, var(--safe-area-inset-bottom) - var(--keyboard-inset)))';
-
 export interface EditingBarProps {
   canOutdent?: boolean;
   canIndent?: boolean;
@@ -60,24 +56,20 @@ const Glyph = ({ children }) => (
 );
 
 /**
- * The bar docked on top of the on-screen keyboard while a block is edited.
- * While it is mounted, --bottom-bar-height takes its height off --app-height,
- * so that nothing scrolls or opens underneath it.
+ * The bar docked on top of the on-screen keyboard while a block is edited. See
+ * --bottom-bar-height in the theme for how the page makes room for it.
  */
 export const EditingBar = (props: EditingBarProps) => {
   React.useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--bottom-bar-height', HEIGHT);
     // The app just got shorter, maybe over the field being typed in.
     if (document.activeElement?.matches('textarea')) {
       document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    return () => { root.style.removeProperty('--bottom-bar-height'); };
   }, []);
 
   return (
     <Flex
-      className="editing-bar"
+      className="bottom-bar editing-bar"
       role="toolbar"
       aria-label="Editing"
       // Taking the press keeps focus, the caret and the keyboard in the editor.
@@ -87,7 +79,7 @@ export const EditingBar = (props: EditingBarProps) => {
       right={0}
       bottom="var(--keyboard-inset)"
       zIndex="docked"
-      height={HEIGHT}
+      height="var(--editing-bar-height)"
       paddingBottom="max(0px, var(--safe-area-inset-bottom) - var(--keyboard-inset))"
       paddingLeft="var(--safe-area-inset-left)"
       paddingRight="var(--safe-area-inset-right)"

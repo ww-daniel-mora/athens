@@ -26,7 +26,7 @@ export const keyboardInset = () =>
 
 // What the editing or navigation bar takes off the bottom of the visible area.
 export const bottomBarHeight = () =>
-  document.querySelector<HTMLElement>(".editing-bar, .navigation-bar")?.offsetHeight ?? 0;
+  document.querySelector<HTMLElement>(".bottom-bar")?.offsetHeight ?? 0;
 
 export const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";

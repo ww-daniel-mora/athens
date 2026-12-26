@@ -316,7 +316,7 @@
               ;; that does not break a line says so.
               :enterKeyHint   (or enter-key-hint "enter")
               :autoCapitalize "sentences"
-              :id             (str "editable-uid-" uid)
+              :id             (autosize/editor-id uid)
               ;; Tab does something of this editor's own here, not
               ;; indent: the editing bar disables those two buttons.
               :data-custom-tab (when (:tab-handler state-hooks) true)

@@ -1,9 +1,9 @@
 (ns ^:no-doc athens.features.bottom-bar.impl.editing-bar
-  "Feeds components/EditingBar: what it can do to the block being edited, and
+  "Feeds BottomBar/EditingBar: what it can do to the block being edited, and
   what its buttons do - the same things the keyboard does. The bottom bar
   decides whether it is on screen."
   (:require
-    ["/components/EditingBar/EditingBar" :refer [EditingBar]]
+    ["/components/BottomBar/EditingBar" :refer [EditingBar]]
     [athens.autosize                     :as autosize]
     [athens.common-db                    :as common-db]
     [athens.db                           :as db]
@@ -42,7 +42,7 @@
   "The editor to act on, focused. The focused one when it is this block's: a
   block open in two places has two editors."
   [editing-uid]
-  (let [id     (str "editable-uid-" editing-uid)
+  (let [id     (autosize/editor-id editing-uid)
         active (.-activeElement js/document)]
     (if (= id (some-> active .-id))
       active

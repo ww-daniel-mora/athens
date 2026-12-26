@@ -479,7 +479,7 @@
                {:value       (:title/local @state)
                 :enterKeyHint "enter"
                 :aria-label  "Page title"
-                :id          (str "editable-uid-" uid)
+                :id          (autosize/editor-id uid)
                 :class       (when @(subscribe [:editing/is-editing uid]) "is-editing")
                 :on-blur     (fn [_]
                                ;; add title Untitled-n for empty titles

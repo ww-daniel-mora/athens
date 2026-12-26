@@ -285,7 +285,7 @@
   ;; two-column grid - same graceful-degradation call as AllPagesTable.tsx/
   ;; board.view's table-el/query.table's QueryTableV2 per
   ;; doc/adr/0028-mobile-responsive-web.md's Rule 1.
-  (let [narrow? @(subscribe [:viewport/narrow?])]
+  (let [narrow? (screen/narrow?)]
     [:> Box {:display (if narrow? "flex" "grid")
              :flexDirection (when narrow? "column")
              :gap (when narrow? "0.5rem")
@@ -308,7 +308,7 @@
 
 (defn help-item
   [item]
-  (let [narrow? @(subscribe [:viewport/narrow?])]
+  (let [narrow? (screen/narrow?)]
     [:> Box {:borderRadius "md"
              :alignItems (if narrow? "flex-start" "center")
              :display (if narrow? "flex" "grid")

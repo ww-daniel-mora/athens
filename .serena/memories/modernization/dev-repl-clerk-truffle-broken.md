@@ -1,4 +1,4 @@
-# Dev (go)/(reset) REPL workflow currently broken — pre-existing, not caused by any Phase B bump
+# Dev (go)/(reset) REPL workflow currently broken — clerk's Truffle version
 
 Discovered 2026-08-01 while trying to verify the `com.stuartsierra/component`
 1.0.0→1.2.0 bump per the plan's "real (go)/(reset) cycle" requirement.
@@ -26,8 +26,7 @@ which pulls in a GraalVM Truffle library whose expected `sun.misc.Unsafe`
 method signature doesn't exist on whatever JDK this sandboxed dev
 environment is actually running. Never isolated further than "not
 component's fault" — worth a real investigation if the dev REPL workflow
-(`(go)`/`(reset)`) is ever actually needed, or when clerk's own SHA gets
-bumped in Phase L.
+(`(go)`/`(reset)`) is ever actually needed, or when clerk's own SHA gets bumped.
 
 **Workaround used for backend verification throughout this pass**: boot the
 system directly via `(alter-var-root #'athens.self-hosted.core/system

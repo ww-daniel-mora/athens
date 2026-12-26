@@ -1,6 +1,7 @@
 (ns athens.events
   (:require
     ["/components/theme/themeColor"       :refer [setThemeColor] :rename {setThemeColor set-theme-color!}]
+    [athens.autosize :as autosize]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
@@ -178,7 +179,7 @@
 
                            ;; shift up started from inside the embed should not go outside embed block
                            o-embed (let [selected-uid (common-db/in-embed prev-block-o-uid o-embed)
-                                         html-el      (js/document.querySelector (str "#editable-uid-" selected-uid))]
+                                         html-el      (js/document.querySelector (str "#" (autosize/editor-id selected-uid)))]
                                      (if html-el
                                        (into [selected-uid] selected-items)
                                        selected-items))
@@ -522,26 +523,9 @@
 
 
 (defn- wait-for-rft
-  "event is the specific :op/atomic event this flow instance is waiting on the
-  resolution of. :events here is a predicate fn (see matches-event-id?
-  above), which day8.re-frame.forward-events-fx/as-callback-pred calls
-  directly on each dispatched event vector rather than matching by event
-  name alone (see its docstring's 'match the entire event vector' vs.
-  'match only the event-keyword' distinction - a predicate fn is a third,
-  more precise option it also supports).
-
-  Without this, every transact-async-flow instance shared the *same* bare
-  event-name rules regardless of which underlying operation it belonged to -
-  since :resolve-transact-forward resolves (and dispatches its success event)
-  essentially synchronously with the optimistic local apply (not after a real
-  server round-trip - see that handler's own comment, 'processing has
-  finished successfully at this point'), any two same-type operations
-  in flight close enough together (two calls of the same operation,
-  as when typing across multiple blocks quickly) raced on the *same* async-flow-fx
-  :id/:db-path (transact-async-flow used a static per-operation-type id, see
-  below) and, independent of that, any flow's success rule could be satisfied
-  by *any* occurrence of the bare event name - not necessarily its own. That
-  loses and duplicates entities in DataScript."
+  "The rules of an async flow that waits until `event`, an :op/atomic, is applied
+  or refused. They match the id of the event: two operations of one kind can be
+  under way at once, and by name alone each would end the other's flow."
   [event success-dispatch-n failure-dispatch-n]
   (let [event-id (:event/id event)]
     [{:when       :seen?
@@ -555,17 +539,9 @@
 
 
 (defn- wait-for-rft-any-event
-  "Same as wait-for-rft, but matches *any* :success-resolve-forward-transact/
-  :fail-resolve-forward-transact regardless of payload - kept only for the
-  :indent/multi and :unindent/multi callers below, whose :first-dispatch
-  (:drop-multi/sibling) builds its own :op/atomic event internally, so the
-  caller has no specific event value to exact-match against. Still subject
-  to the cross-triggering risk wait-for-rft's docstring describes, but these
-  two multi-select call sites are a narrower, less-hot path than the
-  single-block editing operations transact-async-flow covers - not part of
-  the confirmed repro this fix addresses. TODO: thread the atomic-op through
-  from the caller (like transact-async-flow's other callers do) so these can
-  use the exact-match version too."
+  "Like `wait-for-rft`, for :indent/multi and :unindent/multi, whose first event
+  makes its operation itself. Any operation that ends in the meantime ends the
+  wait too."
   [success-dispatch-n]
   [{:when       :seen?
     :events     :fail-resolve-forward-transact
@@ -580,10 +556,7 @@
   ([id-kw event success-dispatch-n]
    (transact-async-flow id-kw event success-dispatch-n []))
   ([id-kw event success-dispatch-n failure-dispatch-n]
-   ;; :id/:db-path include the event's own unique :event/id so concurrent
-   ;; same-type operations (two calls of the same one in a row) get
-   ;; independent async-flow-fx tracking instead of clobbering each other's -
-   ;; see wait-for-rft's docstring for the full story.
+   ;; The event's id is in both, for the reason in `wait-for-rft`.
    [:async-flow {:id             (keyword (str (name id-kw) "-async-flow-" (:event/id event)))
                  :db-path        [:async-flow id-kw (:event/id event)]
                  :first-dispatch [:resolve-transact-forward event]
@@ -758,7 +731,7 @@
                                     (editing/unindent-parent
                                       {:uid              uid
                                        :embed-id         embed-id
-                                       :element          (getElement (str "editable-uid-" editor-uid))
+                                       :element          (getElement (autosize/editor-id editor-uid))
                                        :context-root-uid (get-in db [:current-route :path-params :id])}))]
       (when parent-uid
         {:fx [[:async-flow {:id             :unindent-multi-async-flow
@@ -986,15 +959,8 @@
 ;; dispatch at the local transaction's terminal boundary. Remote graphs use
 ;; an ordered optimistic event log; transport retry/promotion is deliberately
 ;; not a second UI lifecycle gate.
-;; Without this, callers had no way to know when a write finished:
-;; rf/dispatch is fire-and-forget, so several sequential :graph/update-in
-;; calls (e.g. writing :entity/type then another property on the same
-;; block) could interleave with an unrelated caller's own writes before any
-;; of them had actually applied - confirmed live this corrupted real data
-;; (the former Task conversion, removed by ADR-0008). Backward
-;; compatible: every existing 3-arg caller is unaffected. Built on
-;; transact-async-flow/wait-for-rft below, which track when
-;; one event is done.
+;; A caller whose next write needs this one waits for on-success: writes sent
+;; without waiting can interleave.
 (reg-event-fx
   :graph/update-in
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]

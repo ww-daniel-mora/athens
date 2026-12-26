@@ -5,61 +5,37 @@
   The pointer decides how something is operated, and the width how it is laid
   out: a tablet is wide and has no mouse. See doc/adr/0028-mobile-responsive-web.md."
   (:require
-    [re-frame.core :as rf]))
+    [reagent.core :as r]))
 
 
-(defn- media-query
+(def ^:private matching
+  "Whether the screen matches a media query: a ratom for each query, kept up to
+  date for as long as the app runs."
+  (memoize
+    (fn [query]
+      (let [media (.matchMedia js/window query)
+            now   (r/atom (.-matches media))]
+        (.addEventListener media "change" #(reset! now (.-matches %)))
+        now))))
+
+
+(defn matches?
+  "Does the screen match this media query? A view that asks follows the answer."
   [query]
-  (when (exists? js/window)
-    (.matchMedia js/window query)))
-
-
-(defonce ^:private coarse-pointer
-  (media-query "(pointer: coarse)"))
-
-
-;; Below Chakra's `md`.
-(defonce ^:private narrow-viewport
-  (media-query "(max-width: 47.9375em)"))
-
-
-(rf/reg-event-db
-  ::set
-  (fn [db [_ k matches?]]
-    (assoc db k matches?)))
-
-
-(defn- value
-  [db k query]
-  (if (contains? db k)
-    (get db k)
-    (boolean (some-> query .-matches))))
+  @(matching query))
 
 
 (defn coarse-pointer?
-  "Is the pointer a finger? For event handlers; a view subscribes to
-  `:pointer/coarse?`."
-  [db]
-  (value db ::coarse? coarse-pointer))
+  "Is the pointer a finger? A view that asks follows the answer."
+  []
+  (matches? "(pointer: coarse)"))
 
 
-(rf/reg-sub
-  :pointer/coarse?
-  (fn [db _]
-    (coarse-pointer? db)))
-
-
-(rf/reg-sub
-  :viewport/narrow?
-  (fn [db _]
-    (value db ::narrow? narrow-viewport)))
-
-
-(defonce listeners
-  (doseq [[k query] {::coarse? coarse-pointer
-                     ::narrow? narrow-viewport}
-          :when     query]
-    (.addEventListener query "change" #(rf/dispatch [::set k (.-matches %)]))))
+(defn narrow?
+  "Is the screen narrower than Chakra's `md`? A view that asks follows the
+  answer."
+  []
+  (matches? "(max-width: 47.9375em)"))
 
 
 (def edge-padding
