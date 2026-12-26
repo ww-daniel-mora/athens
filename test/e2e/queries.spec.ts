@@ -343,7 +343,26 @@ test('Tab right after opening a field moves on, however slowly the screen redraw
   await expect(layoutInput(page)).toBeFocused();
 });
 
+test('a query block is deleted from its menu by touch', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'a keyboard deletes it with Backspace, below');
+  test.setTimeout(60000);
+  const { typeName, stage, entityType } = await setUpType(page);
+  await createTypedBlock(page, typeName, 'an item for the board to delete', 'alpha');
+  await openQueryCreation(page);
+  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, groupByInput, stage);
+  await selectComboboxOption(page, layoutInput, 'board');
+  await page.locator('main .board-el').waitFor();
+  const query = page.locator('main .block-container').filter({ has: page.locator('.board-el') }).last();
+  await query.getByRole('button', { name: 'Block anchor' }).first().tap();
+  await page.getByRole('menuitem', { name: 'Delete query' }).tap();
+  await expect(page.locator('main .board-el')).toHaveCount(0);
+  await waitForRemoteIdle(page);
+  await expect(entityTypeInput(page)).toHaveCount(0);
+});
+
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'on a touch screen the menu deletes it, above');
   test.setTimeout(60000);
   const { typeName, stage, entityType } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item for the backspace-delete board', 'alpha');
@@ -353,17 +372,6 @@ test('Backspace deletes each field character by character, defaults included, th
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
-
-  // A touch screen has no Backspace walk-back: the block's menu deletes it.
-  if (hasTouch) {
-    const query = page.locator('main .block-container').filter({ has: page.locator('.board-el') }).last();
-    await query.getByRole('button', { name: 'Block anchor' }).first().tap();
-    await page.getByRole('menuitem', { name: 'Delete query' }).tap();
-    await expect(page.locator('main .board-el')).toHaveCount(0);
-    await waitForRemoteIdle(page);
-    await expect(entityTypeInput(page)).toHaveCount(0);
-    return;
-  }
 
   // sort-by/sort-direction are deliberately left untouched (still at
   // their defaults, ":create/time"/"desc"). Wait for the focus after each Tab:

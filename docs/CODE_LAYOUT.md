@@ -80,10 +80,8 @@ Measured here:
 - `views/comments` and `js/components/Comments` change together in 56% of the
   commits that touch the less often changed of the two; `types` and
   `js/components/Query` in 47% (last 400 commits, small samples: 9 and 7).
-- Nine pairs of areas need each other both ways: `events` with `subs`,
-  `views.blocks`, `views.comments` and `views.notifications`; `views.blocks`
-  with `views.comments`, `views.pages` and `types.default`; `types.user-types`
-  with `types.dispatcher` and `types.query`.
+- Some areas need each other both ways, such as `events` with `subs` and
+  `views.blocks` with `views.pages`.
 
 **Not adopted: Polylith.** It is made for building several programs from shared
 parts. Athens is one server and one browser client.

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, lastBlockSelector, saveLastBlock, waitForRemoteIdle } from './utils';
+import { visit } from './state-utils';
 
 test('a zoomed-in editor that is replaced does not later overwrite newer text', async ({ page }) => {
   // The fake clock keeps the zoomed-in editor's 2s autosave pending until the
@@ -40,4 +41,30 @@ test('a zoomed-in editor that is replaced does not later overwrite newer text', 
   await waitForRemoteIdle(page);
   await expect(newest).toBeVisible();
   await expect(page.locator('main span.block').filter({ hasText: 'older' })).toHaveCount(0);
+});
+
+test('what is picked from a menu after a pause is saved, however the page is left', async ({ page }) => {
+  await bootWithFeatures(page);
+  const name = `autosave pick ${Date.now().toString(36)}`;
+  await createPage(page, name);
+  await page.locator('main .block-body').first().click();
+  await saveLastBlock(page, 'start');
+  const pageUrl = page.url();
+  await visit(page, '/pages');
+  await page.goBack();
+  await page.locator(lastBlockSelector).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' [[autosave pick');
+  // Longer than the autosave waits: it has saved what is typed so far.
+  await page.waitForTimeout(2500);
+  await waitForRemoteIdle(page);
+  await page.locator('[id^="inline-search-item"]').filter({ hasText: name }).first().click();
+  await expect(page.locator('textarea.block-input-textarea:focus')).toHaveValue(`start [[${name}]]`);
+  // The browser's back, which does not blur the editor.
+  await page.goBack();
+  await expect(page).not.toHaveURL(pageUrl);
+  await waitForRemoteIdle(page);
+  await page.goForward();
+  await expect(page.locator('main .block-body').first()).toContainText(name);
+  await expect(page.locator('main .block-body').first()).not.toContainText('[[autosave pick]]');
 });

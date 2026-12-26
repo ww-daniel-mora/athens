@@ -58,7 +58,7 @@
 (defn- resume-draft!
   "Takes over focus, caret and text in the same commit that replaced the old
   editor, so no key arrives in between. Only if nothing else took the focus."
-  [uid update-fn idle-fn]
+  [uid update-fn]
   (let [{:keys [value start end] :as draft} @moved-draft
         node                                (editor-node uid)]
     (when (and node (= uid (:uid draft)))
@@ -66,8 +66,7 @@
       (when (identical? (.-body js/document) (.-activeElement js/document))
         (when (not= value (.-value node))
           (set! (.-value node) value)
-          (update-fn value)
-          (idle-fn))
+          (update-fn value))
         (.focus node)
         (.setSelectionRange node start end)))))
 
@@ -103,12 +102,12 @@
                                        (reset! autosave-pending? false)
                                        (save-changed! :autosave))
         autosaver                    (Debouncer. autosave! 2000)
-        idle-fn                      (fn []
+        ;; Every change made here goes through this one, so none is left unsaved.
+        update-fn                    (fn [string]
+                                       (reset! local-value string)
                                        (reset! autosave-pending? true)
                                        (.fire autosaver))
-        update-fn                    #(reset! local-value %)
         state-hooks                  {:save-fn        save-fn
-                                      :idle-fn        idle-fn
                                       :update-fn      update-fn
                                       :read-value     local-value}]
     ;; A pending autosave must not outlive its editor. Converting a block
@@ -120,7 +119,7 @@
       {:display-name "block-string-editor"
        :component-did-mount
        (fn [_]
-         (resume-draft! (:block/uid block-data) update-fn idle-fn))
+         (resume-draft! (:block/uid block-data) update-fn))
        :component-will-unmount
        (fn [_]
          (leave-draft! (:block/uid block-data))
@@ -143,7 +142,7 @@
              (when (not= previous-graph-value string)
                (reset! last-graph-value string)
                (when (= @local-value previous-graph-value)
-                 (update-fn string)
+                 (reset! local-value string)
                  ;; A mounted textarea does not follow its default value, and
                  ;; the next key would save what it still shows.
                  (when-let [node (editor-node (:block/uid block))]

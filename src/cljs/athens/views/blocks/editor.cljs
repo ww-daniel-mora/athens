@@ -207,12 +207,11 @@
 
 
 (defn textarea-change
-  [e uid {:keys [idle-fn update-fn read-value]}]
+  [e uid {:keys [update-fn read-value]}]
   (let [target (.. e -target)
         before @read-value
         value  (.. target -value)]
     (update-fn value)
-    (idle-fn)
     (textarea-keydown/typed! e uid target update-fn before)))
 
 
