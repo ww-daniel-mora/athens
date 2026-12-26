@@ -99,6 +99,45 @@
                         :db/valueType   :db.type/ref}})
 
 
+;; Pull
+
+(defn- many?
+  [schema attr]
+  (let [forward (if (string/starts-with? (name attr) "_")
+                  (keyword (namespace attr) (subs (name attr) 1))
+                  attr)]
+    (= :db.cardinality/many (get-in schema [forward :db/cardinality]))))
+
+
+(def ^:private unlimited
+  "The pull pattern with no limit on any of its attributes."
+  (memoize
+    (fn [schema pattern]
+      (let [attr #(if (and (keyword? %) (many? schema %)) [% :limit nil] %)]
+        (mapv (fn [spec]
+                (if (map? spec)
+                  (into {}
+                        (map (fn [[k v]] [(attr k) (if (vector? v) (unlimited schema v) v)]))
+                        spec)
+                  (attr spec)))
+              pattern)))))
+
+
+(defn pull
+  "`datascript.core/pull` with everything that matches: that one leaves out all
+  values of an attribute after the first 1000, and says nothing."
+  [db pattern eid]
+  #_{:clj-kondo/ignore [:discouraged-var]}
+  (d/pull db (unlimited (:schema db) pattern) eid))
+
+
+(defn pull-many
+  "`pull` for each of `eids`."
+  [db pattern eids]
+  #_{:clj-kondo/ignore [:discouraged-var]}
+  (d/pull-many db (unlimited (:schema db) pattern) eids))
+
+
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
@@ -316,20 +355,20 @@
   "Fetches whole block based on `:db/id`."
   [db eid]
   (when (d/entity db eid)
-    (-> (d/pull db '[:db/id
-                     :node/title
-                     :block/uid
-                     :block/order
-                     :block/string
-                     :block/open
-                     :block/refs
-                     :block/_refs
-                     {:block/key [:node/title]}
-                     {:block/_property-of [:block/uid
-                                           {:block/key [:node/title]}]}
-                     {:block/children [:block/uid
-                                       :block/order]}]
-                eid)
+    (-> (pull db '[:db/id
+                   :node/title
+                   :block/uid
+                   :block/order
+                   :block/string
+                   :block/open
+                   :block/refs
+                   :block/_refs
+                   {:block/key [:node/title]}
+                   {:block/_property-of [:block/uid
+                                         {:block/key [:node/title]}]}
+                   {:block/children [:block/uid
+                                     :block/order]}]
+              eid)
         sort-block-children
         add-property-map)))
 
@@ -338,18 +377,18 @@
   "Fetches whole page based on `:db/id`."
   [db eid]
   (when (d/entity db eid)
-    (-> (d/pull db '[:db/id
-                     :node/title
-                     :block/uid
-                     :page/sidebar
-                     :block/refs
-                     :block/_refs
-                     :block/_key
-                     {:block/_property-of [:block/uid
-                                           {:block/key [:node/title]}]}
-                     {:block/children [:block/uid
-                                       :block/order]}]
-                eid)
+    (-> (pull db '[:db/id
+                   :node/title
+                   :block/uid
+                   :page/sidebar
+                   :block/refs
+                   :block/_refs
+                   :block/_key
+                   {:block/_property-of [:block/uid
+                                         {:block/key [:node/title]}]}
+                   {:block/children [:block/uid
+                                     :block/order]}]
+              eid)
         sort-block-children
         add-property-map)))
 
@@ -396,9 +435,9 @@
   "Fetches page or block sorted children uids based on eid lookup."
   [db eid]
   (when (d/entity db eid)
-    (->> (d/pull db '[{:block/children [:block/uid
-                                        :block/order]}]
-                 eid)
+    (->> (pull db '[{:block/children [:block/uid
+                                      :block/order]}]
+               eid)
          :block/children
          (sort-by :block/order)
          (mapv :block/uid))))
@@ -408,9 +447,9 @@
   "Fetches page or block sorted property uids based on eid lookup."
   [db eid]
   (when (d/entity db eid)
-    (->> (d/pull db '[{:block/_property-of [:block/uid
-                                            {:block/key [:node/title]}]}]
-                 eid)
+    (->> (pull db '[{:block/_property-of [:block/uid
+                                          {:block/key [:node/title]}]}]
+               eid)
          add-property-map
          :block/properties
          sort-block-properties
@@ -439,13 +478,13 @@
   [db eid]
   (when-let [[_ title] (some->> (get-entity-type db eid) string/trim (re-matches #"^\[\[(.+)\]\]$"))]
     (when-not (string/starts-with? title "athens/")
-      (when-let [props-uid (-> (d/pull db '[{:block/_property-of [:block/uid {:block/key [:node/title]}]}] [:node/title title])
+      (when-let [props-uid (-> (pull db '[{:block/_property-of [:block/uid {:block/key [:node/title]}]}] [:node/title title])
                                :block/_property-of
                                (->> (some #(when (= type-properties-key (-> % :block/key :node/title)) (:block/uid %)))))]
         (into #{":entity/type"}
               (keep (fn [{:block/keys [string]}]
                       (some-> string string/trim (strip-markup "[[" "]]"))))
-              (:block/children (d/pull db '[{:block/children [:block/string]}] [:block/uid props-uid])))))))
+              (:block/children (pull db '[{:block/children [:block/string]}] [:block/uid props-uid])))))))
 
 
 (defn outline-prop+children-uids
@@ -486,7 +525,7 @@
 (defn get-block-document
   "Fetches whole block and whole children"
   [db id]
-  (->> (d/pull db block-document-pull-vector id)
+  (->> (pull db block-document-pull-vector id)
        sort-block-children
        add-property-map))
 
@@ -494,7 +533,7 @@
 (defn get-block-property-document
   "Fetches whole property document for block."
   [db id]
-  (-> (d/pull db [:block/_property-of] id)
+  (-> (pull db [:block/_property-of] id)
       (update :block/_property-of #(mapv (fn [{:db/keys [id]}] (get-block-document db id)) %))
       add-property-map
       :block/properties))
@@ -597,7 +636,7 @@
               (cond-> refering-block
                 (seq string) (assoc :block/string string)
                 (seq title)  (assoc :node/title title))))
-          (d/pull-many db [:db/id :block/string :node/title] refering-blocks-ids))))
+          (pull-many db [:db/id :block/string :node/title] refering-blocks-ids))))
 
 
 (defn get-page-document
@@ -605,7 +644,7 @@
   [db eid]
   (when (d/entity db eid)
     (-> db
-        (d/pull node-document-pull-vector eid)
+        (pull node-document-pull-vector eid)
         sort-block-children
         add-property-map)))
 
@@ -789,27 +828,24 @@
 (defn get-linked-refs-by-page-title
   [db page-title]
   (when (d/entity db [:node/title page-title])
-    (->> (d/pull db '[* :block/_refs] [:node/title page-title])
+    (->> (pull db '[:block/_refs] [:node/title page-title])
          :block/_refs
          (mapv :db/id)
-         (mapv #(d/pull db '[:db/id :node/title :block/uid :block/string] %)))))
+         (mapv #(pull db '[:db/id :node/title :block/uid :block/string] %)))))
 
 
 (def all-pages-pull-vector
   [:block/uid :node/title
    {:block/edits [{:event/time [:time/ts]}]}
    {:block/create [{:event/time [:time/ts]}]}
-   ;; Get all block refs, we need them to count totals.
-   ;; Without specifying a limit pull will only return first 1000.
-   ;; https://docs.datomic.com/on-prem/query/pull.html#limit-option
-   [:block/_refs :limit nil]])
+   :block/_refs])
 
 
 (defn get-all-pages
   [db]
   (->> (d/datoms db :aevt :node/title)
        (map first)
-       (d/pull-many db all-pages-pull-vector)))
+       (pull-many db all-pages-pull-vector)))
 
 
 (defn compat-position
@@ -947,10 +983,10 @@
 
 (defn time-range
   [db eid]
-  (let [all-times (->> (d/pull db '[{:block/edits [{:event/time [:time/ts]}]}
-                                    {:block/children ...}
-                                    {:block/_property-of ...}]
-                               eid)
+  (let [all-times (->> (pull db '[{:block/edits [{:event/time [:time/ts]}]}
+                                  {:block/children ...}
+                                  {:block/_property-of ...}]
+                             eid)
                        (tree-seq has-descendants? descendants)
                        (mapcat :block/edits)
                        (map (comp :time/ts :event/time))
@@ -1024,7 +1060,7 @@
     (into #{} (comp (mapcat second)
                     (map :db/id)
                     (map (partial eid->lookup-ref db)))
-          (d/pull db '[:block/refs] (:db/id ent)))))
+          (pull db '[:block/refs] (:db/id ent)))))
 
 
 (defn string-as-lookup-refs

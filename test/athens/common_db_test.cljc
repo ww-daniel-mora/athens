@@ -43,7 +43,7 @@
     (t/is (= (common-db/db-versions @old-conn)
              #{0 1}))
     (d/transact! old-conn [block])
-    (t/is (= (d/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))
+    (t/is (= (common-db/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))
     (common-db/reset-conn! new-conn @old-conn)
     (t/is (= (d/schema @new-conn)
              (merge common-db/v1-bootstrap-schema
@@ -56,7 +56,7 @@
                     common-db/v7-schema)))
     (t/is (= (common-db/db-versions @new-conn)
              #{0 1 2 3 4 5 6 7}))
-    (t/is (= (d/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))))
+    (t/is (= (common-db/pull @old-conn '[:block/uid :block/string] [:block/uid "uid"]) block))))
 
 
 (t/deftest migrate-v2-time-to-v3-time
@@ -103,10 +103,10 @@
                 :edit/time   1656950111358}]
               :create/time 1656950111341
               :edit/time   1656950111350}
-             (d/pull @conn v2-pattern pull-id)))
+             (common-db/pull @conn v2-pattern pull-id)))
     ;; After migration, v2 times are migrated to v3.
     (common-db/migrate-conn! conn :up-to 3)
-    (t/is (= nil (d/pull @conn v2-pattern pull-id)))
+    (t/is (= nil (common-db/pull @conn v2-pattern pull-id)))
     (t/is (= {:block/children
               [{:block/create {:event/time {:time/ts 1656950111345}}
                 :block/edits  [{:event/time {:time/ts 1656950111356}}]}
@@ -117,7 +117,7 @@
                 :block/edits  [{:event/time {:time/ts 1656950111358}}]}]
               :block/create {:event/time {:time/ts 1656950111341}}
               :block/edits  [{:event/time {:time/ts 1656950111350}}]}
-             (d/pull @conn v3-pattern pull-id)))))
+             (common-db/pull @conn v3-pattern pull-id)))))
 
 
 (t/deftest get-internal-representation

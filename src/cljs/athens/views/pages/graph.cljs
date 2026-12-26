@@ -10,6 +10,7 @@
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
    ["@chakra-ui/react" :refer [Box Flex VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
    ["react-force-graph-2d$default" :as ForceGraph2D]
+   [athens.common-db :as common-db]
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
    [athens.router :as router]
@@ -458,7 +459,7 @@
      [graph-root nil]]
     [graph-controls nil]])
   ([block-uid]
-   (when-let [local-node-eid (->> [:block/uid block-uid] (d/pull @db/dsdb '[:db/id])
+   (when-let [local-node-eid (->> [:block/uid block-uid] (common-db/pull @db/dsdb '[:db/id])
                                   :db/id)]
      [:<>
       [:> Box {:class        "graph-page"

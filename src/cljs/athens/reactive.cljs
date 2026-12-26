@@ -83,7 +83,7 @@
 (defn- pull*
   [pull-pattern eid]
   @tx-report-count
-  (d/pull @db/dsdb pull-pattern eid))
+  (common-db/pull @db/dsdb pull-pattern eid))
 
 
 (defn pull

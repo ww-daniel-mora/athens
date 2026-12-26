@@ -70,7 +70,7 @@
 
 (defn get-roam-node-document
   [db eid]
-  (->> (d/pull db roam-node-document-pull-vector eid)
+  (->> (common-db/pull db roam-node-document-pull-vector eid)
        db/sort-block-children))
 
 

@@ -202,11 +202,11 @@
 (defn get-parents-recursively
   [id]
   (when (d/entity @dsdb id)
-    (->> (d/pull @dsdb '[:db/id :node/title :block/uid :block/string
-                         {:block/edits [{:event/time [:time/ts]}]}
-                         {:block/property-of ...}
-                         {:block/_children ...}]
-                 id)
+    (->> (common-db/pull @dsdb '[:db/id :node/title :block/uid :block/string
+                                 {:block/edits [{:event/time [:time/ts]}]}
+                                 {:block/property-of ...}
+                                 {:block/_children ...}]
+                         id)
          shape-parent-query)))
 
 
@@ -314,8 +314,8 @@
                                         (filter #(re-find case-insensitive-query (:v %)))
                                         (take n)
                                         (map #(:e %))))
-                                    (d/pull-many db '[:db/id :block/uid :block/string :node/title
-                                                      {:block/_children ...} {:block/property-of ...}])
+                                    (common-db/pull-many db '[:db/id :block/uid :block/string :node/title
+                                                              {:block/_children ...} {:block/property-of ...}])
                                     (sequence
                                       (comp
                                         (keep (partial get-root-parent-node-from-block db))
@@ -436,7 +436,7 @@
   [uid db]
   (when uid
     (try
-      (->> (d/pull db [{:block/children [:block/uid :block/order :block/open]}] [:block/uid uid])
+      (->> (common-db/pull db [{:block/children [:block/uid :block/order :block/open]}] [:block/uid uid])
            sort-block-children
            :block/children)
       (catch :default _))))
