@@ -4,11 +4,13 @@
   The file is EDN: a vector of [id event], oldest first."
   (:gen-class)
   (:require
-    [athens.self-hosted.history :as history]
-    [athens.self-hosted.op-log  :as op-log]
-    [clojure.edn                :as edn]
-    [clojure.java.io            :as io]
-    [clojure.tools.cli          :as cli])
+    [athens.self-hosted.components.config :as config]
+    [athens.self-hosted.history           :as history]
+    [athens.self-hosted.op-log            :as op-log]
+    [clojure.edn                          :as edn]
+    [clojure.java.io                      :as io]
+    [clojure.tools.cli                    :as cli]
+    [com.stuartsierra.component           :as component])
   (:import
     (java.util
       UUID)))
@@ -49,26 +51,22 @@
 
 
 (def ^:private options
-  [["-u" "--url URL" "The Fluree server" :default "http://fluree:8090"]
-   ["-l" "--ledger NAME" "The ledger of the graph" :default "athens"]
-   ["-f" "--file FILE" "The text file to write or read"]
+  [["-f" "--file FILE" "The text file to write or read"]
    ["-h" "--help"]])
 
 
 (defn -main
+  "Works on the ledger that the server uses, with the server's configuration."
   [& args]
-  (let [{:keys [summary errors arguments] {:keys [url ledger file help]} :options} (cli/parse-opts args options)
+  (let [{:keys [summary errors arguments] {:keys [file help]} :options} (cli/parse-opts args options)
         command ({"save" save! "load" load!} (first arguments))]
     (if (or help errors (nil? command) (nil? file))
       (do
         (run! println errors)
-        (println "Usage: athens-cli save|load --file FILE [--url URL] [--ledger NAME]")
-        (println "FLUREE_TOKEN holds the token, if the server asks for one.")
-        (println "Stop Athens before using load. save works while it runs.")
+        (println "Usage: athens-cli save|load --file FILE")
+        (println "save works while Athens runs. load fills an empty ledger, before Athens starts with it.")
         (println summary)
         (System/exit (if help 0 1)))
-      (do
-        (println (first arguments)
-                 (command {:url url :ledger ledger :token (not-empty (System/getenv "FLUREE_TOKEN"))} file)
-                 "events")
+      (let [{:keys [config]} (component/start (config/new-config))]
+        (println (first arguments) (command (:fluree config) file) "events")
         (shutdown-agents)))))

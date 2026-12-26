@@ -1,7 +1,7 @@
 # Export an old Athens graph
 
-Until December 2026 Athens kept its event log in a Fluree 2.0.3 ledger. It is
-now a SQLite file. This tool moves a graph from the one to the other.
+Until December 2026 Athens kept its event log in a Fluree 2.0.3 ledger, which
+Fluree 5 cannot open. This tool writes the events to a file that Athens loads.
 
 Work on a copy of the old `fluree` directory, never on the only one.
 
@@ -12,10 +12,13 @@ cd tools/fluree-v2-export
 JAVA_HOME=/path/to/jdk17 clojure -M:export http://localhost:8090 /tmp/events.edn
 
 cd ../..
-scripts/athens-cli.sh load --file /tmp/events.edn --log /path/to/new/op-log.sqlite
+CONFIG_EDN='{:fluree {:url "http://localhost:8091" :ledger "athens"}}' \
+  scripts/athens-cli.sh load --file /tmp/events.edn
 ```
 
-Run it with Java 17: Fluree's client stops working on later versions. If the
+The last command needs a Fluree 5 server (here on port 8091) and an empty ledger.
+
+Run the export with Java 17: Fluree's client stops working on later versions. If the
 ledger's index is damaged, add `blocks` as a third argument to read the events
 from the chain of blocks instead.
 

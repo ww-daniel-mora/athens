@@ -1,0 +1,5 @@
+#!/bin/sh
+# Copies the graph to a file and back, in the image: athens-cli save|load --file FILE
+
+exec java --enable-native-access=ALL-UNNAMED -cp /srv/athens/athens-lan-party-standalone.jar \
+     athens.self_hosted.save_load "$@"

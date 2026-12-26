@@ -17,6 +17,7 @@ RUN mkdir -p /srv/athens/datascript /srv/athens/secure-store /srv/athens/assets 
 # Copy from local working directory
 COPY target/athens-lan-party-standalone.jar /srv/athens/
 COPY script/docker-run-lan-party.sh /srv/athens/
+COPY script/athens-cli /usr/local/bin/
 
 # Set athens as the working directory
 WORKDIR /srv/athens/

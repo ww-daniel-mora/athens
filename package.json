@@ -59,7 +59,7 @@
     "behavior:full": "scripts/behavior-harness.sh full",
     "// server scripts": "",
     "server": "clojure -M:athens",
-    "server:compile": "clojure -M -e \"(compile 'athens.self-hosted.core)\"",
+    "server:compile": "clojure -M -e \"(run! compile '[athens.self-hosted.core athens.self-hosted.save-load])\"",
     "server:uberjar": "node scripts/generate-version-resource.mjs && scripts/verify-release-build.sh && clojure -M:uberdeps --aliases compiled-classes --main-class athens.self-hosted.core --target target/athens-lan-party-standalone.jar",
     "server:fluree": "scripts/fluree.sh",
     "server:test": "clojure -X:test",
@@ -68,9 +68,7 @@
     "server:wipe": "rimraf athens-data/datascript",
     "// cli scripts": "",
     "cli:save": "scripts/athens-cli.sh save",
-    "cli:load": "scripts/athens-cli.sh load",
-    "cli:compile": "clojure -M -e \"(compile 'athens.self-hosted.save-load)\"",
-    "cli:uberjar": "clojure -M:uberdeps --aliases compiled-classes --main-class athens.self-hosted.save-load --target target/athens-cli.jar"
+    "cli:load": "scripts/athens-cli.sh load"
   },
   "dependencies": {
     "@ark-ui/react": "5.40.3",

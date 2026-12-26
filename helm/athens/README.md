@@ -23,6 +23,20 @@ token from the `athens-bootstrap` secret; the install notes show the command.
 
 Athens runs as one replica: the graph lives in its memory. The volume claim is kept when the release is uninstalled.
 
+## Back up
+
+The graph is in Fluree; accounts and uploads are on the volume. This copies the
+graph, while Athens runs:
+
+```sh
+kubectl --namespace athens exec deploy/athens -- athens-cli save --file /tmp/graph.edn
+kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
+```
+
+`athens-cli load` fills an empty ledger from such a file.
+
+## Secrets
+
 Passwords and keys are read from existing secrets, never from values.
 
 ## Requirements
