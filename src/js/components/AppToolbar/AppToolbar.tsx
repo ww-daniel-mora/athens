@@ -102,10 +102,10 @@ const secondaryToolbarItems = (items) => {
 // direct replacement, since Menu.Root's open state isn't otherwise readable without a
 // controlled `open`/`onOpenChange` pair, which this call site never needed before - dropped in
 // favor of just letting the trigger use its default (unstyled-for-open) appearance.
-const secondaryToolbarOverflowMenu = (items, label) => {
+const secondaryToolbarOverflowMenu = (items) => {
   return <Menu.Root>
     <Menu.Trigger asChild>
-      <IconButton aria-label={label}>
+      <IconButton aria-label="More">
         <EllipsisHorizontalCircleIcon />
       </IconButton>
     </Menu.Trigger>
@@ -251,7 +251,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       {!isNarrowViewport && notificationPopover}
       {canShowFullSecondaryMenu
         ? secondaryToolbarItems(secondaryTools)
-        : secondaryToolbarOverflowMenu(secondaryTools, isNarrowViewport ? "More" : "Menu")}
+        : secondaryToolbarOverflowMenu(secondaryTools)}
     </ToolbarButtonGroup>
   );
 

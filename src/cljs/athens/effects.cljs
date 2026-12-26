@@ -110,17 +110,17 @@
 ;; think of this + up/down + editing/focus for common up down press
 ;; and cursor goes to apt position rather than last visited point in the block(current)
 ;; inspirations - intelli-j's up/down
+(rf/reg-fx
+  :alert/js!
+  (fn [message]
+    (js/alert message)))
+
+
 ;; `opts` as for `athens.util/toast`.
 (rf/reg-fx
   :toast
   (fn [opts]
     (util/toast opts)))
-
-
-(rf/reg-fx
-  :alert/js!
-  (fn [message]
-    (js/alert message)))
 
 
 (rf/reg-fx

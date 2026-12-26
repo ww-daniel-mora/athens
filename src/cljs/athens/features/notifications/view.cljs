@@ -162,9 +162,8 @@
                                               (close)))}
       [:> (.-Backdrop Dialog)]
       [:> (.-Positioner Dialog)
-       [:> (.-Content Dialog) (merge {:as "section"
-                                      :maxHeight "var(--screen-height)"}
-                                     (js->clj fullScreen :keywordize-keys true))
+       [:> (.-Content Dialog) (assoc (js->clj fullScreen :keywordize-keys true)
+                                     :as "section")
         (when open?
           (let [{:keys [user-page listed]} (my-inbox)]
             [:<>

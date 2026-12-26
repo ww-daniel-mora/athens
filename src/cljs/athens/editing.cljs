@@ -36,15 +36,20 @@
     (assoc db :editing/uid uid)))
 
 
-;; Dispatches `event`, which puts the caret in what was just opened. Not on a
-;; coarse pointer, where a script cannot open the keyboard: what opens is there
-;; to be read, and a tap edits it. Whatever opens a page that exists goes through
-;; this; a page that someone has just made opens for typing.
+(defn- opens-to-be-read?
+  "Is what opens there to be read, until a tap edits it? With a finger, yes: a
+  script cannot open the keyboard."
+  []
+  (screen/coarse-pointer?))
+
+
+;; Puts the caret in the block `uid` of what has opened, if that is not to be read.
+;; A page as a whole goes through :editing/page-opened.
 (rf/reg-event-fx
-  :editing/opened
-  (fn [_ [_ event]]
-    (when-not (screen/coarse-pointer?)
-      {:dispatch event})))
+  :editing/block-opened
+  (fn [_ [_ uid]]
+    (when-not (opens-to-be-read?)
+      {:dispatch [:editing/uid uid]})))
 
 
 ;; Someone has just made a page, whose first block is `uid`: it opens for typing.
@@ -55,9 +60,9 @@
      :dispatch [:editing/uid uid]}))
 
 
-;; A page has opened. `page-uid` is nil for one that shows no blocks, such as the
-;; graph. The caret goes to its first block. On a coarse pointer editing ends instead,
-;; except in a page just made.
+;; A page has opened: the router says so for each one. `page-uid` is nil for one that
+;; shows no blocks, such as the graph. The caret goes to its first block, or editing
+;; ends if the page is to be read. One just made is to be typed in.
 (rf/reg-event-fx
   :editing/page-opened
   (fn [{:keys [db]} [_ page-uid]]
@@ -65,7 +70,7 @@
           first-uid (when page-uid
                       (db/get-first-child-uid page-uid @db/dsdb))
           made?     (and new-block (= new-block uid first-uid))]
-      (if (and (screen/coarse-pointer?) (not made?))
+      (if (and (opens-to-be-read?) (not made?))
         {:db (assoc db ::new-block nil :editing/uid nil)}
         (cond-> {:db (assoc db ::new-block nil)}
           first-uid (assoc :dispatch [:editing/uid first-uid]))))))

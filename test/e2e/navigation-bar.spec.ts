@@ -208,6 +208,18 @@ test.describe('on a narrow screen', () => {
             expect(await page.evaluate(() => history.length)).toBe(entries);
         });
 
+        test('a link to the open page adds nothing to the history, by either address', async ({ page }) => {
+            const pageName = await open(page, 'nav self');
+            await stopEditing(page);
+            expect(await page.evaluate(() => location.hash)).toMatch(/^#\/page\//);
+            const entries = await page.evaluate(() => history.length);
+            await page.evaluate((title) => (window as any).athens.router.navigate_page(title), pageName);
+            await waitForRemoteIdle(page);
+            await waitForStableLayout(page);
+            expect(await page.evaluate(() => history.length)).toBe(entries);
+            await expect(title(page)).toHaveText(pageName);
+        });
+
         test('Today adds nothing to the history right after launch', async ({ page }) => {
             await bootWithFeatures(page, { notifications: true });
             await expect(title(page)).toHaveText(todaysDate());

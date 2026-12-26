@@ -351,7 +351,9 @@
                  [:> (.-Content Dialog) (merge (js->clj fullScreenBelowMd :keywordize-keys true)
                                                {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
                                                 :width {:base "100%" :md "max-content"}
-                                                :my {:mdDown 0 :md "4rem"}})
+                                                :my {:mdDown 0 :md "4rem"}
+                                                ;; Its positioner scrolls.
+                                                :maxHeight "none"})
                   [:> (.-Header Dialog) "Help"
                    [:> (.-CloseTrigger Dialog) {:asChild true}
                     [:> CloseButton]]]

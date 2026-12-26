@@ -163,15 +163,27 @@
     (if (= "" path) "/" path)))
 
 
+(defn- shown
+  "What a route shows. The two addresses of a page, by uid and by title, show the
+  same."
+  [route-name {:keys [id title]}]
+  (case route-name
+    :page          [:page id]
+    :page-by-title [:page (or (common-db/get-page-uid @db/dsdb title) title)]
+    route-name))
+
+
 (rf/reg-fx
   :navigate!
-  (fn-traced [route]
-             (let [path (open-path)]
-               (if (= (apply rfee/href route) (str "#" path))
-                 ;; The page that is open needs no entry of its own: back would
-                 ;; seem to do nothing. The rest of going there still happens.
+  (fn-traced [[route-name params :as route]]
+             (let [{:keys [data path-params] :as open} (rfe/match-by-path router (open-path))]
+               (if (= (shown route-name params) (shown (:name data) path-params))
+                 ;; What is open needs no entry of its own: back would seem to do
+                 ;; nothing.
                  (do (uncoverPage)
-                     (on-navigate (rfe/match-by-path router path)))
+                     ;; The feed can start at another day than it did.
+                     (when (= :home route-name)
+                       (on-navigate open)))
                  (leavePage (fn [on-overlay?]
                               (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))))
 
@@ -215,13 +227,7 @@
 (defn navigate-page
   "Navigate to page by it's title"
   ([title]
-   ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
-   (let [current-route-page-title (current-route-page-title-value @rf-db/app-db)]
-     (log/debug "navigate-page:" (pr-str {:title                    title
-                                          :current-route-page-title current-route-page-title}))
-     (if (= current-route-page-title title)
-       (uncoverPage)
-       (rf/dispatch [:navigate :page-by-title {:title title}]))))
+   (rf/dispatch [:navigate :page-by-title {:title title}]))
   ([title e]
    (let [shift? (.-shiftKey e)]
      (if shift?
@@ -233,14 +239,9 @@
 
 
 (defn navigate-uid
-  "Don't navigate if already on the page."
+  "Navigate to the page or block at `uid`."
   ([uid]
-   ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
-   (let [uid               (common-db/own-uid uid)
-         current-route-uid (current-route-uid-value @rf-db/app-db)]
-     (if (= current-route-uid uid)
-       (uncoverPage)
-       (rf/dispatch [:navigate :page {:id uid}]))))
+   (rf/dispatch [:navigate :page {:id (common-db/own-uid uid)}]))
   ([uid e]
    (let [uid             (common-db/own-uid uid)
          shift           (.. e -shiftKey)]

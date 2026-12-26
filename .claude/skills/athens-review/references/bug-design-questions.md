@@ -118,3 +118,4 @@ A comment that explains a surprise is not a fix for it.
 | A rule has an exception that the reader has to know | "Open in main view" on a phone changed the page behind the drawer: that one drawer stayed open | Ask whether the exception earns its place; here nobody needed it |
 | A function that does something is used where a value is expected | `{:fx (util/toast …)}` handed the id of the toast to re-frame as effects | What an event handler returns is data: register an effect |
 | The same job is done by key and by text | An on-screen keyboard left half of `[]` behind: deleting the pair still went by the key | Look for every other job that goes by the key when one of them moves to the text |
+| Callers ask a question before they call, each in its own way | A link to the open page added a history entry when the page was open by its other address | The function that acts asks, once |

@@ -104,7 +104,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         if (await button.isVisible()) {
             await button.click();
         } else {
-            await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+            await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
             await page.getByRole('menuitem', { name: 'Hide comments' }).click();
         }
         const toast = page.locator('[data-scope="toast"][data-part="root"]').filter({ hasText: 'Comments hidden' });

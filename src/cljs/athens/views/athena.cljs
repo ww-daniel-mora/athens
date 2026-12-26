@@ -95,7 +95,7 @@
                                  (if title
                                    (router/navigate-page title)
                                    (router/navigate-uid navigate-uid))
-                                 (dispatch [:editing/opened [:editing/uid navigate-uid]])))
+                                 (dispatch [:editing/block-opened navigate-uid])))
 
       (= key KeyCodes.UP)
       (do
@@ -308,7 +308,6 @@
         [:> (.-Backdrop Dialog)]
         [:> (.-Positioner Dialog)
          [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
-                                        :maxHeight {:base "var(--screen-height)" :md "60vh"}
                                         :display "flex"
                                         :outline "none"
                                         :width {:base "100%" :md "45rem"}
@@ -317,7 +316,8 @@
                                         :backdropFilter "blur(20px)"
                                         :bg "background.vibrancy"
                                         :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
-                                       (js->clj fullScreenBelowMd :keywordize-keys true))
+                                       (assoc-in (js->clj fullScreenBelowMd :keywordize-keys true)
+                                                 [:maxHeight :md] "60vh"))
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
           [:> CloseButton {:aria-label "Close search"

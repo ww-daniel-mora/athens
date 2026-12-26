@@ -1,9 +1,10 @@
 // Style props for the content of a dialog that fills the screen. It ends at the
 // on-screen keyboard, and its padding keeps clear of cutouts and the gesture bar.
-// A dialog that scrolls inside also needs `maxHeight: "var(--screen-height)"`.
+// What does not fit scrolls inside it.
 
 export const fullScreen = {
   minHeight: 'var(--screen-height)',
+  maxHeight: 'var(--screen-height)',
   my: 0,
   borderRadius: 0,
   pt: 'var(--safe-area-inset-top)',

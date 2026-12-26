@@ -46,7 +46,7 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
           minWidth={0}
           overflowX="hidden"
           // Full screen reaches the edges; the centred modal does not.
-          {...(size === 'full' && { ...fullScreen, maxHeight: "var(--screen-height)" })}
+          {...(size === 'full' && fullScreen)}
         >
           <Dialog.Header
             display="flex"

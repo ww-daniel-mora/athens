@@ -663,7 +663,7 @@
                           ;; Nobody asked for today's note, so it opens
                           ;; like any other page.
                           (if (= :auto-make-daily-note source)
-                            [:editing/opened [:editing/uid block-uid]]
+                            [:editing/block-opened block-uid]
                             [:editing/page-made block-uid])]]]})))
 
 
