@@ -21,6 +21,7 @@
     [athens.common-events.graph.ops      :as graph-ops]
     [athens.common-events.schema         :as schema]
     [athens.common.utils                 :as utils]
+    [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
     [athens.self-hosted.time             :as time]
     [athens.self-hosted.web.assets       :as web.assets]
@@ -59,6 +60,10 @@
   (read-block
     [this uid]
     "Internal-representation map for the block `uid`, or nil.")
+
+  (find-blocks
+    [this filters after n]
+    "Blocks from the whole graph. See `find/blocks`.")
 
   (list-pages
     [this after n]
@@ -166,6 +171,11 @@
   (read-block
     [_ uid]
     (common-db/get-internal-representation @(:conn datascript) [:block/uid uid]))
+
+
+  (find-blocks
+    [_ filters after n]
+    (find/blocks @(:conn datascript) filters after n))
 
 
   (list-pages

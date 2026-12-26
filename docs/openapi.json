@@ -151,6 +151,55 @@
         "required" : [ "queries", "reactions", "notifications", "properties", "coverPhoto", "comments" ],
         "type" : "object"
       },
+      "FoundBlock" : {
+        "properties" : {
+          "created" : {
+            "description" : "Null when it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "page" : {
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          },
+          "path" : {
+            "description" : "The blocks that it is under, from the top of the page.",
+            "items" : {
+              "properties" : {
+                "string" : {
+                  "type" : "string"
+                },
+                "uid" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "uid", "string" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "string" : {
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "string", "created", "page", "path" ],
+        "type" : "object"
+      },
       "Instance" : {
         "properties" : {
           "assetsBackend" : {
@@ -1951,6 +2000,170 @@
         "security" : [ ],
         "summary" : "Who is signed in, and what this Athens can do",
         "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/blocks" : {
+      "get" : {
+        "description" : "Without a filter this is every block. With several, those that fit all of them.",
+        "operationId" : "listBlocks",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 2000,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Text that is in the block, in upper or lower case.",
+          "in" : "query",
+          "name" : "text",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The title of a page that the block links to.",
+          "in" : "query",
+          "name" : "linksTo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The uid of a block that the block refers to.",
+          "in" : "query",
+          "name" : "linksToBlock",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A title that is in the block without a link.",
+          "in" : "query",
+          "name" : "mentions",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The name of a property that the block is the value of.",
+          "in" : "query",
+          "name" : "property",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Like `2026-01-31T12:00:00Z`.",
+          "in" : "query",
+          "name" : "editedFrom",
+          "required" : false,
+          "schema" : {
+            "allOf" : [ {
+              "type" : "string"
+            }, { } ],
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Like `2026-01-31T12:00:00Z`.",
+          "in" : "query",
+          "name" : "editedBefore",
+          "required" : false,
+          "schema" : {
+            "allOf" : [ {
+              "type" : "string"
+            }, { } ],
+            "format" : "date-time",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/FoundBlock"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Find blocks, the newest first",
+        "tags" : [ "Graph" ]
       }
     },
     "/api/v1/blocks/{uid}" : {

@@ -82,6 +82,7 @@
  {:method :get  :path "/api/v1/pages/:title"               :auth :dual-auth}
  {:method :get  :path "/api/v1/pages/:title/history"       :auth :dual-auth}
  {:method :get  :path "/api/v1/pages/:title/history/:seq"  :auth :dual-auth}
+ {:method :get  :path "/api/v1/blocks"                     :auth :dual-auth}
  {:method :get  :path "/api/v1/blocks/:uid"                :auth :dual-auth}
  {:method :get  :path "/api/v1/comments"                   :auth :dual-auth}
  {:method :get  :path "/api/v1/types/:title/blocks"        :auth :dual-auth}

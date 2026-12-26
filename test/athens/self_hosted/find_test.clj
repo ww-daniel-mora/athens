@@ -1,0 +1,75 @@
+(ns athens.self-hosted.find-test
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.resolver.atomic :as resolver]
+    [athens.self-hosted.find              :as find]
+    [clojure.test                         :refer [deftest is testing]]))
+
+
+(defn- graph
+  "The graph after these operations, each a second after the one before."
+  [& ops]
+  (reduce (fn [db [i op]]
+            (:db (resolver/apply-event db (assoc (common-events/build-atomic-event op) :event/create-time (* 1000 (inc i))))))
+          common-db/empty-db
+          (map-indexed vector ops)))
+
+
+(defn- block
+  [uid position string]
+  [(atomic-ops/make-block-new-op uid position) (atomic-ops/make-block-save-op uid string)])
+
+
+(def ^:private db
+  (apply graph
+         (concat [(atomic-ops/make-page-new-op "C++ (book)")
+                  (atomic-ops/make-page-new-op "Work")
+                  (atomic-ops/make-page-new-op "Status")]
+                 (block "a" {:page/title "Work" :relation :last} "Read [[C++ (book)]] now")
+                 (block "b" {:block/uid "a" :relation :last} "c++ (book) is long")
+                 (block "c" {:block/uid "b" :relation {:page/title "Status"}} "see ((a))")
+                 (block "d" {:page/title "Work" :relation :last} "50% done?"))))
+
+
+(defn- uids
+  [filters]
+  (map :block/uid (find/blocks db filters nil 10)))
+
+
+(deftest finds-by
+  (testing "text, whatever its case and signs, the newest first"
+    (is (= ["b" "a"] (uids {:text "C++ (BOOK)"})))
+    (is (= ["d"] (uids {:text "done?"})))
+    (is (= [] (uids {:text "nothing"}))))
+  (testing "a link to a page or a block"
+    (is (= ["a"] (uids {:links-to "C++ (book)"})))
+    (is (= ["c"] (uids {:links-to-block "a"})))
+    (is (= [] (uids {:links-to "No such page"}))))
+  (testing "a title without a link"
+    (is (= ["b"] (uids {:mentions "C++ (book)"}))))
+  (testing "a property"
+    (is (= ["c"] (uids {:property "Status"}))))
+  (testing "the time of an edit"
+    (is (= ["a"] (uids {:edited-from 4000 :edited-before 6000}))))
+  (testing "all of that together"
+    (is (= ["a"] (uids {:links-to "C++ (book)" :text "read"})))
+    (is (= [] (uids {:links-to "C++ (book)" :text "long"}))))
+  (testing "nothing, which every block fits"
+    (is (= ["d" "c" "b" "a"] (uids {})))))
+
+
+(deftest says-where-a-block-is
+  (is (= [{:block/uid     "c"
+           :block/string  "see ((a))"
+           :block/created "1970-01-01T00:00:08Z"
+           :block/page    #:page{:uid (common-db/get-page-uid db "Work") :title "Work"}
+           :block/path    [#:block{:uid "a" :string "Read [[C++ (book)]] now"} #:block{:uid "b" :string "c++ (book) is long"}]
+           :place         [8000 "c"]}]
+         (find/blocks db {:text "see"} nil 10))))
+
+
+(deftest goes-on-after-a-place
+  (let [[{:keys [place]}] (find/blocks db {} nil 1)]
+    (is (= ["c" "b"] (map :block/uid (find/blocks db {} place 2))))))

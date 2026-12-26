@@ -49,7 +49,7 @@
 
 ;; https://stackoverflow.com/a/11672480
 (def regex-esc-char-map
-  (let [esc-chars "()*&^%$#![]"]
+  (let [esc-chars "()*&^%$#![]{}+?.|\\"]
     (zipmap esc-chars
             (map #(str "\\" %) esc-chars))))
 

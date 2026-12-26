@@ -11,6 +11,7 @@
     [athens.self-hosted.web.api-v1.reference :as reference]
     [athens.self-hosted.web.api-v1.schema :as v1-schema]
     [athens.self-hosted.web.assets     :as web.assets]
+    [clojure.set                       :as set]
     [clojure.string                    :as string]
     [clojure.test                      :as t :refer [deftest is testing]]
     [malli.core                        :as m])
@@ -87,8 +88,8 @@
    letting these tests exercise session-cookie resolution without a real
    HTTP round-trip through login/Set-Cookie (that's a socket-level concern,
    covered separately in components/web_test.clj)."
-  [handler method uri & [{:keys [token session body-params]}]]
-  (handler (cond-> {:request-method method :uri uri :headers {} :query-params {}}
+  [handler method uri & [{:keys [token session body-params query-params]}]]
+  (handler (cond-> {:request-method method :uri uri :headers {} :query-params (or query-params {})}
              token       (assoc-in [:headers "authorization"] (str "Bearer " token))
              session     (assoc :session session)
              body-params (assoc :body-params body-params))))
@@ -208,6 +209,14 @@
         (is (= 200 (:status found)))
         (is (= "hello world" (get-in found [:body :string])))
         (is (= 404 (:status missing)))))
+
+    (testing "GET /api/v1/blocks finds blocks in the whole graph"
+      (let [get! #(request! handler :get (str "/api/v1/blocks" %1) {:token admin-tok :query-params %2})]
+        (is (= [["hello world" "Read Me" []]]
+               (map (juxt :string (comp :title :page) :path) (get-in (get! "" {"text" "WORLD"}) [:body :data]))))
+        (is (= [] (get-in (get! "" {"text" "mars"}) [:body :data])))
+        (is (= [] (get-in (get! "" {"text" "world" "editedBefore" "2020-01-01T00:00:00Z"}) [:body :data])))
+        (is (= 400 (:status (get! "" {"editedFrom" "yesterday"}))))))
 
     (testing "GET /api/v1/comments and /api/v1/types/{name}/blocks are empty with no comments/typed blocks yet"
       (is (= [] (get-in (request! handler :get "/api/v1/comments" {:token admin-tok}) [:body :data])))
@@ -744,11 +753,11 @@
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (and (seq arrays) (not (contains? (:properties schema) :children)))]
                     [route operation schema arrays])]
-        (is (= 8 (count lists)))
+        (is (= 9 (count lists)))
         (doseq [[route operation schema arrays] lists]
           (is (= [:data] arrays) route)
           (is (= #{:data :meta} (set (keys (:properties schema)))) route)
-          (is (= #{"limit" "cursor"} (into #{} (comp (filter #(= "query" (:in %))) (map (comp name :name))) (:parameters operation))) route))))
+          (is (set/subset? #{"limit" "cursor"} (into #{} (comp (filter #(= "query" (:in %))) (map (comp name :name))) (:parameters operation))) route))))
     (testing "every error has the one form"
       (doseq [[route operation] operations
               schema (concat (bodies operation 400) (bodies operation 500))]

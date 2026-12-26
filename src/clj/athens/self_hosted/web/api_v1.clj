@@ -29,7 +29,10 @@
     [reitit.coercion.malli                  :as rcm]
     [reitit.ring                            :as ring]
     [reitit.ring.coercion                   :as rrc]
-    [reitit.swagger-ui                      :as swagger-ui]))
+    [reitit.swagger-ui                      :as swagger-ui])
+  (:import
+    (java.time
+      Instant)))
 
 
 (defn- whoami-handler
@@ -100,6 +103,32 @@
       (if-let [block (graph-api/read-block api uid)]
         {:status 200 :body block}
         (problem/not-found (str "No block with uid \"" uid "\"."))))))
+
+
+(def ^:private find-query
+  (into collection/query
+        [[:text {:optional true :description "Text that is in the block, in upper or lower case."} [:string {:min 1 :max 1000}]]
+         [:linksTo {:optional true :description "The title of a page that the block links to."} :string]
+         [:linksToBlock {:optional true :description "The uid of a block that the block refers to."} :string]
+         [:mentions {:optional true :description "A title that is in the block without a link."} [:string {:min 1 :max 1000}]]
+         [:property {:optional true :description "The name of a property that the block is the value of."} :string]
+         [:editedFrom {:optional true :description "For blocks with an edit at this time or later."} v1-schema/time-asked]
+         [:editedBefore {:optional true :description "With `editedFrom`: and before this time."} v1-schema/time-asked]]))
+
+
+(defn- find-handler
+  [api]
+  (fn [{{:keys [query]} :parameters}]
+    (let [ms      #(some-> % Instant/parse .toEpochMilli)
+          filters (-> (dissoc query :limit :cursor)
+                      (update :edited-from ms)
+                      (update :edited-before ms))]
+      (update-in (collection/answer query
+                                    {:list-name       ["blocks" (into (sorted-map) (remove (comp nil? val)) filters)]
+                                     :position        :place
+                                     :position-schema [:tuple nat-int? :string]
+                                     :fetch           #(graph-api/find-blocks api filters %1 %2)})
+                 [:body :data] (partial mapv #(dissoc % :place))))))
 
 
 (defn- blocks-of-type
@@ -200,6 +229,14 @@
                  :parameters  {:path v1-schema/version-path}
                  :responses   (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
                  :handler     (page-version-handler api)}}]
+
+         ["/blocks"
+          {:get {:openapi     {:operationId "listBlocks"}
+                 :summary     "Find blocks, the newest first"
+                 :description "Without a filter this is every block. With several, those that fit all of them."
+                 :parameters  {:query find-query}
+                 :responses   {200 {:body (collection/of v1-schema/found-block)}}
+                 :handler     (find-handler api)}}]
 
          ["/blocks/:uid"
           {:get {:openapi    {:operationId "getBlock"}

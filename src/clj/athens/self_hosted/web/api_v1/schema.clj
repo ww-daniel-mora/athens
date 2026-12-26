@@ -5,7 +5,12 @@
   The reference is made from these, so a description here is read by everyone who
   uses the API."
   (:require
-    [athens.common.telemetry-limits :as telemetry-limits]))
+    [athens.common.telemetry-limits :as telemetry-limits])
+  (:import
+    (java.time
+      Instant)
+    (java.time.format
+      DateTimeParseException)))
 
 
 (defn named
@@ -16,6 +21,15 @@
 
 (def ^:private time-text
   [:string {:description "Like `2026-01-31T12:00:00Z`."}])
+
+
+(def time-asked
+  "A time in a request."
+  [:and
+   {:description "Like `2026-01-31T12:00:00Z`." :json-schema/type "string" :json-schema/format "date-time"}
+   :string
+   [:fn {:error/message "should be a time like 2026-01-31T12:00:00Z"}
+    (fn [text] (try (Instant/parse text) true (catch DateTimeParseException _ false)))]])
 
 
 ;; Errors
@@ -94,6 +108,17 @@
           [:open {:optional true :description "False for a block that is folded."} :boolean]
           [:children {:optional true} [:vector [:ref "Document"]]]
           [:properties {:optional true :description "By the name of the property."} [:map-of :string [:ref "Document"]]]]))
+
+
+(def found-block
+  (named "FoundBlock"
+         [:map
+          [:uid :string]
+          [:string :string]
+          [:created {:description "Null when it is not known."} [:maybe time-text]]
+          [:page [:map [:uid :string] [:title :string]]]
+          [:path {:description "The blocks that it is under, from the top of the page."}
+           [:vector [:map [:uid :string] [:string :string]]]]]))
 
 
 (def version
