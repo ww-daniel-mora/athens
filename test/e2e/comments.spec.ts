@@ -137,7 +137,7 @@ const toggleComments = async (page: Page) => {
     await page.getByRole('button', { name: /comments$/i }).first().click();
     return;
   }
-  await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+  await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: /comments$/i }).click();
 };
 
@@ -434,6 +434,30 @@ test('text typed into a comment survives an edit of it from elsewhere', async ({
 
   await expect(mine).toHaveValue('first version and my words');
   await other.close();
+});
+
+test('undo while a comment is edited does not send what is not submitted', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('websocket', socket => socket.on('framesent', ({ payload }) => sent.push(String(payload))));
+  // The connection that is there already is not heard.
+  await waitForBoot(page);
+  await openAddComment(page);
+  await writeComment(page, 'as submitted');
+  await expect(commentContent(page, 'as submitted')).toBeVisible();
+  await waitForRemoteIdle(page);
+  expect(sent.join()).toContain('as submitted');
+
+  await commentsPanel(page).getByRole('button', { name: 'Comment actions' }).first().click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const editor = commentsPanel(page).locator('textarea.block-input-textarea').first();
+  await expect(editor).toHaveValue('as submitted');
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(', secret');
+  await expect(editor).toHaveValue('as submitted, secret');
+  await page.keyboard.press('ControlOrMeta+z');
+  await waitForRemoteIdle(page);
+  expect(sent.join()).not.toContain('secret');
 });
 
 test('a comment from someone else leaves the page where it was scrolled to', async ({ page, context }) => {

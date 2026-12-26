@@ -174,7 +174,8 @@
                                       [_uid _value])
                   delete-handler    (fn jetsam-delete-handler
                                       [_uid _d-key-down])
-                  state-hooks       {:save-fn                 blur-fn
+                  state-hooks       {:submitted?              true
+                                     :save-fn                 blur-fn
                                      :update-fn               #(save-fn %)
                                      :idle-fn                 #(log/debug "idle-fn" (pr-str %))
                                      :read-value              value-atom
@@ -358,17 +359,9 @@
 
 
 (defn inline-thread
-  "One thread's disclosure + comment list + reply compose box - the
-  per-thread unit, stacked N times (plus, sometimes, one more not-yet-
-  persisted instance for composing a brand-new thread) by
-  inline-comments-panel below. thread-uid nil is that brand-new-thread
-  case: no existing thread/comments yet, data is empty, submitting
-  dispatches :comment/write-comment with thread-uid nil, which itself
-  creates the real thread (see athens.views.comments.core's docstring on
-  that event) - the exact same compose-box code path serves both the
-  very-first-ever-thread-on-this-block case and the explicit
-  \"+ Start new thread\" action, so there's exactly one implementation
-  for both, not two."
+  "One thread: its comments, folded or not, and the box to reply in. For a
+  thread that is not in the graph yet, `data` is empty; the first comment makes
+  it, at `thread-uid`."
   [_block-uid _thread-uid _hide? _data _resolved? _subscribed?]
   (let [;; A new one after each send: the composer's editor is uncontrolled, so
         ;; only a new one comes up empty.
@@ -543,11 +536,9 @@
   (reached either via the very first \"Add comment\" on this block, or
   \"+ Start new thread\" on a block that already has real threads) - see
   :comment/show-editor's own docstring for why that pending uid is
-  stable and client-generated rather than learned after the fact: once
-  :comment/write-comment actually creates the real thread at that same
-  uid, it starts appearing in threads too, and this pending instance
-  naturally stops rendering (avoiding a duplicate) since pending-uid no
-  longer satisfies \"not already real.\" Otherwise, once at least one
+  stable and client-generated rather than learned after the fact: the
+  pending thread and the real one have the same key, so the composer stays
+  mounted when the first comment is saved. Otherwise, once at least one
   real thread already exists and none is pending, a \"+ Start new
   thread\" button."
   [_block-uid _threads]

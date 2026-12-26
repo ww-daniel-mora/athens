@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
+import { bootWithFeatures, createPage, isNarrow, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
 import { stamp } from './types-utils';
-import { expectNoSidewaysScroll, isNarrow, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
+import { expectNoSidewaysScroll, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // The graph is a canvas, so what it shows is read from the drawing calls of the
 // last frame, and its pan and zoom from the transform d3 keeps on the canvas.
@@ -217,7 +217,8 @@ const loneNode = async (page: Page, canvas: Locator): Promise<Node> => {
 };
 
 // Zoomed far out, a node is a dot a few pixels wide. The tap lands to the left
-// of one, on the canvas, where no other node is nearer.
+// of one, on the canvas, where no other node is nearer. Nor on the edge of what
+// picks up another one, 22px from it: a pixel that two share picks up neither.
 test('a finger picks up a node from beside it', async ({ page, hasTouch }) => {
     const canvas = await openGraph(page);
     await waitForGraphAtRest(page);
@@ -227,7 +228,7 @@ test('a finger picks up a node from beside it', async ({ page, hasTouch }) => {
         const all: Node[] = (window as any).__frame.nodes;
         return all.map(n => ({ x: n.at.x - 16, y: n.at.y })).find(({ x, y }) =>
             document.elementFromPoint(x, y)?.tagName === 'CANVAS'
-            && all.every(n => Math.hypot(n.at.x - x, n.at.y - y) > 15));
+            && all.map(n => Math.hypot(n.at.x - x, n.at.y - y)).every(d => d > 15 && Math.abs(d - 22) > 2));
     });
     expect(beside, 'a node with room to its left').toBeDefined();
 

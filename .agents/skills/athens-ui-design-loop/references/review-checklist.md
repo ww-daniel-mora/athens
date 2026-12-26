@@ -37,12 +37,12 @@ Mobile means Android: Firefox first, then Chrome.
 - [ ] every visible button, link, input and `[role]` control is at least
   44×44 CSS pixels on a coarse pointer; desktop density is unchanged; links
   inside running text are exempt (`mobile-invariants.spec.ts`)
-- [ ] nothing is hover-only; every action or piece of information
-  revealed on hover is reachable by tap, and each hover site is listed in
+- [ ] every action or piece of information revealed on hover is reachable by
+  tap, and each hover site is listed with its tap equivalent, or `none` and why, in
   `test/mobile/hover-inventory.md` (`scripts/check-input-signals.sh`)
-- [ ] every keyboard-only action has a touch path, with a row in
-  `test/mobile/action-parity.md` naming the mobile e2e test that performs it
-  by touch
+- [ ] every keyboard-only action has a row in `test/mobile/action-parity.md`
+  with its touch path, or `none` and why; a touch path that this change adds has
+  a mobile e2e test
 - [ ] the on-screen keyboard never hides what is being typed in, and
   menus stay inside the visible area (a shrunk-visual-viewport test, and
   a check on a phone)

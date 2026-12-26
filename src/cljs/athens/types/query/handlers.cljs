@@ -49,8 +49,7 @@
 
 (defn convert-block-to-query!
   "Turns any block into a query block in place - the /query slash
-  command's entry point (see textarea_keydown.cljs's auto-complete-
-  slash). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
+  command (`athens.views.blocks.textarea-keydown/complete!`). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
   atomic event, applied synchronously (an input-mode transition: the
   next keystroke must not land in the obsolete plain-block editor). The
   entity-type picker itself has no default - it is populated from
@@ -121,19 +120,22 @@
                     [(graph-ops/build-block-remove-op db prop-uid)])])))
 
 
+(defn can-delete?
+  "Is nothing but properties under the block `block-uid`?"
+  [block-uid]
+  (empty? (common-db/get-children-uids @db/dsdb [:block/uid block-uid])))
+
+
 (defn delete-block!
-  "Removes `block-uid`, unless it has a REAL child. Real children are
-  common-db/get-children-uids, not common-db/sorted-prop+children-uids: a
-  block with properties would otherwise never qualify. `op-type` names the
-  cause in the op log. Returns true when it removed the block."
+  "Removes `block-uid` if `can-delete?`. `op-type` names the cause in the op log.
+  Returns true when it removed the block."
   [op-type block-uid]
-  (let [db @db/dsdb]
-    (when (empty? (common-db/get-children-uids db [:block/uid block-uid]))
-      (rf/dispatch-sync [:resolve-transact-forward
-                         (->> [(graph-ops/build-block-remove-op db block-uid)]
-                              (composite-ops/make-consequence-op {:op/type op-type})
-                              common-events/build-atomic-event)])
-      true)))
+  (when (can-delete? block-uid)
+    (rf/dispatch-sync [:resolve-transact-forward
+                       (->> [(graph-ops/build-block-remove-op @db/dsdb block-uid)]
+                            (composite-ops/make-consequence-op {:op/type op-type})
+                            common-events/build-atomic-event)])
+    true))
 
 
 (defn delete-block-via-backspace!

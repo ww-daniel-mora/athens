@@ -113,6 +113,9 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | Navigation bar: Today, Search, Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
 | Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
+| Notifications fill the screen | below `md` | the bell's popover has no room beside it |
+| A swipe on a board comes to rest on a column | below `md` | one column fills the screen |
+| A query sentence has one field per line, and a property's name a line of its own | below `md` | side by side they do not fit |
 | Small dialogs are sheets at the bottom | below `md` | the same component, where a thumb reaches it |
 | The system's date picker | coarse pointer | it is made for thumbs |
 | A query table's title column is narrower, shows two lines, and has a shadow at its edge | below `md` | it leaves room for the columns that scroll beside it |
@@ -120,14 +123,14 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | In the graph a tap shows a page's name and links, and a second tap opens it | coarse pointer | a finger cannot hover |
 | Holding a control, or tapping what is not one, shows its tooltip | coarse pointer | a finger cannot hover |
 | "Close search" button | below `md` | search fills the screen, so there is no outside to tap |
-| A tap on a bullet opens the block's menu; a long press and a drag move the block | coarse pointer | there is no right button |
+| A long press on a bullet and a drag move the block | coarse pointer | a drag without the press scrolls |
 
 These hold on a desktop as well:
 
 - The list of all pages leaves out its date columns when the table is narrower
   than 52rem, as in a window of 1024px with the left sidebar open. The page
   titles would have no room beside them.
-- A query block's menu has "Delete query".
+- A query block's menu has "Delete query" when no blocks are under it.
 - The time slider shows its two dates below it instead of in tooltips: with a
   mouse, on hover.
 - The toolbar lets clicks through to the page wherever the page shows through it.
@@ -141,15 +144,14 @@ action.
 ## Consequences
 
 - Mobile-readiness is a cross-cutting quality bar enforced through the
-  review/acceptance process (`references/review-checklist.md`), not an 8th
-  runtime instance-feature flag next to `:tasks`/`:queries`/etc.
-  (`src/clj/athens/self_hosted/web/api_v1/schema.clj:137-154`, currently 7
-  entries: `:tasks :queries :reactions :notifications :properties
-  :cover-photo :comments`) — it is not something an admin opts an instance
+  review/acceptance process (`references/review-checklist.md`), not another
+  runtime instance-feature flag (`instance-features` in
+  `src/clj/athens/self_hosted/web/api_v1/schema.clj`) — it is not something an admin opts an instance
   into, it is a bar every future UI change must already clear.
 - Enter, Backspace, Delete and Tab in a block, and going from slot to slot,
-  render and focus inside the key's own handler (`athens.editing`), so that the
-  next key is not lost. Two things do not: arrow keys, which go through the event
+  render and focus inside the key's own handler, so that the next key is not
+  lost. `athens.editing` has the moves between blocks, and `athens.madlibs.stepper`
+  the moves between slots. Two things do not: arrow keys, which go through the event
   queue, and a combobox that takes focus back while it closes
   (chakra-ui/zag#2755), which the query sentence waits for.
 - No change to ADR 27's scope: still one deployment shape, one origin, no

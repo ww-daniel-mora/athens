@@ -41,17 +41,11 @@
 ;; Helpers
 
 
-(defn handle-new-first-child-block-click
-  [parent-uid]
-  (editing/add-child! (first (common-db/uid-and-embed-id parent-uid))))
-
-
 (defn handle-enter
   [e uid _state children]
   (.. e preventDefault)
   (let [node-page             (.. e -target (closest ".node-page"))
         block-page            (.. e -target (closest ".block-page"))
-        [uid _]               (common-db/uid-and-embed-id uid)
         {:keys [start value]} (textarea-keydown/destruct-key-down e)]
     (cond
       block-page (editing/split-block! {:uid      uid
@@ -59,7 +53,7 @@
                                         :index    start
                                         :relation :first})
       node-page (if (empty? children)
-                  (handle-new-first-child-block-click uid)
+                  (editing/add-child! uid)
                   (dispatch [:down uid])))))
 
 
@@ -179,7 +173,7 @@
                 :justifyContent "flex-start"
                 :cursor "text"
                 :fontWeight "normal"
-                :onClick #(handle-new-first-child-block-click parent-uid)}
+                :onClick #(editing/add-child! parent-uid)}
      "Type to begin..."]]])
 
 

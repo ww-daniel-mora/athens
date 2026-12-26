@@ -50,12 +50,23 @@
   (not (.hasAttribute element (name own-tab-attribute))))
 
 
+;; Set on an editor whose text is saved when it is submitted, and not before.
+(def submitted-attribute :data-submitted)
+
+
+(defn draft
+  "The text that the editor `element` holds, or nil when only submitting saves it."
+  [element]
+  (when-not (.hasAttribute element (name submitted-attribute))
+    (.-value element)))
+
+
 (defn focused
-  "The editor that has focus as `[uid text]`, if any."
+  "The editor that has focus as `[uid draft]`, if any."
   []
   (let [element (.-activeElement js/document)]
     (when (some-> element editor?)
-      [(subs (.-id element) (count prefix)) (.-value element)])))
+      [(subs (.-id element) (count prefix)) (draft element)])))
 
 
 (defn register!

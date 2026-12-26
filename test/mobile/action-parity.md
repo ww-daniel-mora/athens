@@ -11,19 +11,20 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Link a page | `[[` | Editing bar, `[[` | `editing-bar.spec.ts`: "[[, / and hide keyboard work as typing does"; `inline-menus.spec.ts`: "links a page" |
 | Block commands | `/` | Editing bar, `/` | same; `inline-menus.spec.ts`: "filters the commands, and Enter takes the first" |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
-| Search | Ctrl/Cmd+K | Navigation bar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
-| Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu | same |
+| Search | Ctrl/Cmd+K | Navigation bar, Search; from `md` up the left sidebar, Find or Create a Page | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
+| Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu; from `md` up the toolbar, Show navigation | same |
 | Turn a block into a checkbox | Ctrl/Cmd+Enter | `/`, Todo | |
-| Bold, italic, strikethrough, highlight | Ctrl/Cmd+B, I, Y, H | type the marks, such as `**` | |
+| Bold, italic, strikethrough, underline, highlight | Ctrl/Cmd+B, I, Y, U, H | type the marks, such as `**` | |
+| Break a line inside a block | Shift+Enter | none: an on-screen keyboard has no Shift+Enter, and Enter makes a block | |
 | Fold and unfold a block | Ctrl/Cmd+Up, Down | the arrow beside the bullet | |
 | Zoom into a block | Ctrl/Cmd+O | Block menu, Open block | |
 | Zoom out of a block | Ctrl/Cmd+Alt+O | the breadcrumb above it | |
 | Open a link in the text | Ctrl/Cmd+O | tap the link while the block is not edited | |
-| Show the right sidebar | Ctrl/Cmd+Shift+\ | Top toolbar, More, Show right sidebar | `right-sidebar.spec.ts`: "a saved sidebar is there after a reload, and a phone drawer starts closed" |
+| Show the right sidebar | Ctrl/Cmd+Shift+\ | Toolbar, More, Show right sidebar; from 900px up its own button in the toolbar | `right-sidebar.spec.ts`: "a saved sidebar is there after a reload, and a phone drawer starts closed" |
 | Comment on a block | Ctrl/Cmd+Alt+M | Block menu, Add comment | `comments-phone.spec.ts`: "a thread is written, read, replied to, resolved and closed by touch" |
 | Open a search result in the right sidebar | Shift+Enter | open the page, then its button "Open in right sidebar" | |
 | Daily notes, all pages, graph, settings, theme | Alt+D, A, G, Ctrl/Cmd+comma, Alt+T | The left sidebar | `navigation-bar.spec.ts`: "Daily Notes in the drawer closes it when the feed is already open" |
-| Today | Alt+D, except on the page of a day: there the feed starts at that day | Navigation bar, Today | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
+| Today | Alt+D, except on the page of a day: there the feed starts at that day | Navigation bar, Today; from `md` up the left sidebar, Daily Notes | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Paste without formatting | Ctrl/Cmd+Shift+V | none: the system's paste menu decides | |
 | Text size | Ctrl/Cmd+plus, minus, 0 | the browser's own setting | |
 | Delete a query block | Backspace on its empty first field | Block menu, Delete query | `queries.spec.ts`: "Backspace deletes each field character by character, defaults included, then deletes the block" |

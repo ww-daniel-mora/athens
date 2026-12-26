@@ -1,10 +1,6 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
-import {
-    bootWithFeatures, createPage, deleteCurrentPage, exactBlock, openCurrentPageInSidebar, saveLastBlockAndEnter,
-    waitForRemoteIdle,
-} from './utils';
-import { isNarrow } from './state-utils';
+import { bootWithFeatures, createPage, deleteCurrentPage, exactBlock, isNarrow, openCurrentPageInSidebar, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // Regression, two halves. The graph replaces the whole database when it loads,
 // and views that did not hear of it showed an empty sidebar until something was
@@ -20,7 +16,7 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
 
     await page.reload();
     if (isNarrow(page)) {
-        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+        await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
         // "Show", not "Hide": the drawer did not open by itself.
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
     }
@@ -60,7 +56,7 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
         }
     }
     if (isNarrow(page)) {
-        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+        await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
     }
     await expect(headers).toHaveCount(2);
@@ -167,4 +163,25 @@ test('deleting the open page from the phone\'s drawer leaves that page', async (
     await waitForRemoteIdle(page);
     await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
     await expect.poll(() => page.url()).not.toContain(encodeURIComponent(titles[1]));
+});
+
+test('"Open in main view" in the phone\'s drawer shows the page', async ({ page }) => {
+    test.skip(!isNarrow(page), 'only a phone has the drawer');
+    await bootWithFeatures(page, {});
+    const stamp = Date.now().toString(36);
+    const titles = [`main view one ${stamp}`, `main view two ${stamp}`];
+    const sidebar = page.locator('#right-sidebar');
+    await createPage(page, titles[0]);
+    await openCurrentPageInSidebar(page, titles[0]);
+    // The page is there already, and then it is not.
+    await sidebar.getByRole('button', { name: 'Open in main view' }).first().tap();
+    await expect(sidebar).toHaveCount(0);
+    await createPage(page, titles[1]);
+    await openCurrentPageInSidebar(page, titles[1]);
+    await sidebar.getByRole('button', { name: titles[0], exact: true }).locator('..')
+        .getByRole('button', { name: 'Open in main view' }).tap();
+    await expect(sidebar).toHaveCount(0);
+    await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
+    await page.goBack();
+    await expect(page.locator('main h1.page-title').first()).toContainText(titles[1]);
 });

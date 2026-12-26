@@ -127,6 +127,17 @@ for (const composes of [false, true]) {
 
     test('closes a menu whose trigger is deleted, and Enter keeps the text', async ({ page, hasTouch }) => {
       await setUp(page, hasTouch);
+      // Typed in a composition, brackets do not close by themselves.
+      if (!composes) {
+        await typeOnScreen(page, '[[');
+        await expect(focused(page)).toHaveValue('[[]]');
+        await expect(page.locator('.autocomplete-popover')).toBeVisible();
+        await typeOnScreen(page, '\b');
+        await expect(focused(page)).toHaveValue('[]');
+        await expect(page.locator('.autocomplete-popover')).toBeHidden();
+        await typeOnScreen(page, '\b');
+        await expect(focused(page)).toHaveValue('');
+      }
       for (const trigger of ['/', '#', ';;']) {
         await typeOnScreen(page, trigger, composes);
         await expect(page.locator('.autocomplete-popover')).toBeVisible();

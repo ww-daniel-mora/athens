@@ -526,7 +526,7 @@
       (cond
         left?          nil
         right?         nil
-        (or up? down?) (let [[uid _]        (common-db/uid-and-embed-id uid)
+        (or up? down?) (let [uid            (common-db/own-uid uid)
                              new-open-state (cond
                                               up?   false
                                               down? true)
@@ -732,7 +732,7 @@
       ;; if caret within ((uid)), navigate to that uid
       ;; otherwise zoom into current block
 
-      (= key-code KeyCodes.O) (let [[uid _]   (common-db/uid-and-embed-id uid)
+      (= key-code KeyCodes.O) (let [uid       (common-db/own-uid uid)
                                     link      (str (replace-first head #"(?s)(.*)\[\[" "")
                                                    (replace-first tail #"(?s)\]\](.*)" ""))
                                     hashtag   (str (replace-first head #"(?s).*#" "")
@@ -942,11 +942,31 @@
                 (set-menu! uid type (inline-search.subs/start-value db uid) 0 query results))))))
 
 
+(def ^:private EMPTY-PAIRS #{"[]" "{}" "()"})
+
+
+(defn- delete-rest-of-pair!
+  "Deletes the closing bracket after Backspace has deleted the opening one right
+  in front of it. `before` is the text from before. For a keyboard that does not
+  name its keys: handle-backspace does the same for the others."
+  [e target update-fn before]
+  (let [{:keys [start head tail]} (destruct-target target)
+        pair (subs (str before) start (+ start 2))]
+    (when (and (= "deleteContentBackward" (.. e -nativeEvent -inputType))
+               (EMPTY-PAIRS pair)
+               (= before (str head (first pair) tail)))
+      (let [new-value (str head (subs tail 1))]
+        (set! (.-value target) new-value)
+        (update-fn new-value)
+        (set-cursor-position target start)))))
+
+
 (defn typed!
-  "After each change of the text in `target`: closes a pair of brackets and keeps
-  the menus in step."
-  [e uid target update-fn]
+  "After each change of the text in `target`, which was `before`: closes a pair of
+  brackets or deletes the rest of one, and keeps the menus in step."
+  [e uid target update-fn before]
   (auto-close-typed-pair! e target update-fn)
+  (delete-rest-of-pair! e target update-fn before)
   (follow-typing! e uid target))
 
 
@@ -957,7 +977,7 @@
   (let [{:keys [start value target end]} (destruct-key-down e)
         no-selection? (= start end)
         sub-str (subs value (dec start) (inc start))
-        possible-pair (#{"[]" "{}" "()"} sub-str)]
+        possible-pair (EMPTY-PAIRS sub-str)]
 
     (cond
       ;; The browser deletes in the editor that has the focus when this returns,
@@ -987,7 +1007,7 @@
             [o-uid embed-id]          (common-db/uid-and-embed-id uid)
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
-          (let [next-block (db/get-block [:block/uid (-> next-block-uid common-db/uid-and-embed-id first)])]
+          (let [next-block (db/get-block [:block/uid (common-db/own-uid next-block-uid)])]
             (.. e preventDefault)
             (editing/backspace! (common-db/in-embed next-block-uid embed-id)
                                 (:block/string next-block)

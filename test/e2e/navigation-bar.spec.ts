@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
-import { isNarrow, openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
+import { openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
@@ -208,6 +208,18 @@ test.describe('on a narrow screen', () => {
             expect(await page.evaluate(() => history.length)).toBe(entries);
         });
 
+        test('a link to the open page adds nothing to the history, by either address', async ({ page }) => {
+            const pageName = await open(page, 'nav self');
+            await stopEditing(page);
+            expect(await page.evaluate(() => location.hash)).toMatch(/^#\/page\//);
+            const entries = await page.evaluate(() => history.length);
+            await page.evaluate((title) => (window as any).athens.router.navigate_page(title), pageName);
+            await waitForRemoteIdle(page);
+            await waitForStableLayout(page);
+            expect(await page.evaluate(() => history.length)).toBe(entries);
+            await expect(title(page)).toHaveText(pageName);
+        });
+
         test('Today adds nothing to the history right after launch', async ({ page }) => {
             await bootWithFeatures(page, { notifications: true });
             await expect(title(page)).toHaveText(todaysDate());
@@ -224,10 +236,10 @@ test.describe('on a narrow screen', () => {
             // Search takes its history entry back as it closes. A browser does
             // that in its own time, here later than the new page opens.
             await page.addInitScript(() => {
-                const back = history.back.bind(history);
+                const go = history.go.bind(history);
                 const w = window as any;
                 w.__goingBack = 0;
-                history.back = () => { w.__goingBack++; setTimeout(back, 300); };
+                history.go = (by) => { w.__goingBack++; setTimeout(() => go(by), 300); };
                 addEventListener('popstate', () => { w.__goingBack = 0; }, true);
             });
             const pageName = await open(page, 'nav address');

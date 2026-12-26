@@ -1,8 +1,8 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
-import { isNarrow, openLeftSidebar } from './state-utils';
+import { bootWithFeatures, createPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
+import { openLeftSidebar } from './state-utils';
 
 // Automatic accessibility sweep over the app's shared chrome and every
 // top-level surface, in both themes. axe-core can only see a subset of real

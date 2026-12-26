@@ -18,21 +18,21 @@
 
 (rf/reg-sub
   ::history
-  (fn [db _]
-    {:can-undo (pos? (undo/count-undo db))
+  (fn [db [_ editing-uid text]]
+    {:can-undo (editing/can-undo? db editing-uid text)
      :can-redo (pos? (undo/count-redo db))}))
 
 
 (defn- moves
   "Which of indent and outdent would move the block in `textarea`."
   [textarea editing-uid context-root-uid]
-  (let [[uid] (common-db/uid-and-embed-id editing-uid)
+  (let [uid   (common-db/own-uid editing-uid)
         eid   (common-db/e-by-av @db/dsdb :block/uid uid)]
     (if (or (nil? eid)
             (not (editor-elements/moves-with-tab? textarea)))
       {:can-indent false :can-outdent false}
-      {:can-indent  (some? (editing/indent-target uid))
-       :can-outdent (some? (editing/unindent-parent {:uid              uid
+      {:can-indent  (some? (editing/indent-target editing-uid))
+       :can-outdent (some? (editing/unindent-parent {:uid              editing-uid
                                                      :element          textarea
                                                      :context-root-uid context-root-uid}))})))
 
@@ -77,19 +77,31 @@
 (defn editing-bar
   "The editing bar for the block `editing-uid`, whose editor is `textarea`."
   [_editing-uid _textarea]
-  (let [refocus (atom nil)]
+  (let [refocus (atom nil)
+        ;; What the editor holds: a view hears of it only from the editor.
+        text    (r/atom nil)
+        read!   (fn [textarea] (reset! text (some-> textarea editor-elements/draft)))
+        typed!  (fn [e] (when (editor-elements/editor? (.-target e)) (read! (.-target e))))]
     (r/create-class
       {:display-name "editing-bar"
+       :component-did-mount
+       (fn [this]
+         (.addEventListener js/document "input" typed!)
+         (read! (nth (r/argv this) 2)))
+       :component-will-unmount
+       (fn [_]
+         (.removeEventListener js/document "input" typed!))
        :component-did-update
        (fn [this]
          (let [[_ editing-uid textarea] (r/argv this)]
+           (read! textarea)
            (restore-focus! refocus editing-uid textarea)))
        :reagent-render
        (fn [editing-uid textarea]
          (let [context-root-uid             @(rf/subscribe [:current-route/uid])
                {:keys [can-indent
                        can-outdent]}        (reactive/compute moves textarea editing-uid context-root-uid)
-               {:keys [can-undo can-redo]}  @(rf/subscribe [::history])
+               {:keys [can-undo can-redo]}  @(rf/subscribe [::history editing-uid @text])
                type!                        (fn [char key-code times]
                                               (when-let [target (target-textarea editing-uid)]
                                                 (dotimes [_ times]

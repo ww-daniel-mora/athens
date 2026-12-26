@@ -131,7 +131,7 @@
     {:db            (assoc db :editing/uid uid)
      :editing/focus [uid index]
      :dispatch-n    [(when uid
-                       [:presence/send-update {:block-uid (util/embed-uid->original-uid uid)}])]}))
+                       [:presence/send-update {:block-uid (common-db/own-uid uid)}])]}))
 
 
 (reg-event-fx
@@ -161,9 +161,9 @@
   (let [first-item       (first selected-items)
         [_ o-embed]      (common-db/uid-and-embed-id first-item)
         prev-block-uid   (db/prev-block-uid first-item)
-        prev-block-o-uid (-> prev-block-uid common-db/uid-and-embed-id first)
+        prev-block-o-uid (common-db/own-uid prev-block-uid)
         prev-block       (db/get-block [:block/uid prev-block-o-uid])
-        parent           (db/get-parent [:block/uid (-> first-item common-db/uid-and-embed-id first)])
+        parent           (db/get-parent [:block/uid (common-db/own-uid first-item)])
         editing-uid      (subs/editing-uid-value app-db)
         editing-idx      (first (keep-indexed (fn [idx x]
                                                 (when (= x editing-uid)
@@ -178,7 +178,7 @@
                            (= (:block/uid parent) prev-block-o-uid) (let [parent-children (-> (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid])
                                                                                               set)
                                                                           to-keep         (->> selected-items
-                                                                                               (map #(-> % common-db/uid-and-embed-id first))
+                                                                                               (map common-db/own-uid)
                                                                                                (filter (fn [x] (not (contains? parent-children x)))))
                                                                           new-vec         (into [prev-block-uid] to-keep)]
                                                                       new-vec)
@@ -418,9 +418,9 @@
                    ;; The one refusal that a person can cause and act on: the
                    ;; change that linked to the day is not made either.
                    (= :uid-taken (:reason (ex-data e)))
-                   (into (util/toast (clj->js {:status      "error"
-                                               :title       (ex-message e)
-                                               :description (:page/title (ex-data e))}))))}))))))
+                   (conj [:toast (clj->js {:status      "error"
+                                           :title       (ex-message e)
+                                           :description (:page/title (ex-data e))})]))}))))))
 
 
 (reg-event-fx
@@ -448,9 +448,9 @@
            :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
         {})
       (catch :default _
-        {:fx (util/toast (clj->js {:status "error"
-                                   :title "Couldn't undo"
-                                   :description "Undo for this operation not supported in Lan-Party, yet."}))}))))
+        {:toast (clj->js {:status "error"
+                          :title "Couldn't undo"
+                          :description "Undo for this operation not supported in Lan-Party, yet."})}))))
 
 
 (reg-event-fx
@@ -471,9 +471,9 @@
            :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
         {})
       (catch :default _
-        {:fx (util/toast (clj->js {:status "error"
-                                   :title "Couldn't redo"
-                                   :description "Redo for this operation not supported in Lan-Party, yet."}))}))))
+        {:toast (clj->js {:status "error"
+                          :title "Couldn't redo"
+                          :description "Redo for this operation not supported in Lan-Party, yet."})}))))
 
 
 (reg-event-fx
@@ -487,7 +487,7 @@
   Only works for the main window. app-db is threaded in from the caller's
   own reg-event-fx :db cofx - see select-up's docstring above for why."
   [app-db uid]
-  (let [[uid _]    (common-db/uid-and-embed-id uid)
+  (let [uid        (common-db/own-uid uid)
         window-uid (router/current-route-uid-compat-value app-db)]
     (and uid window-uid (= uid window-uid))))
 
@@ -663,7 +663,7 @@
                           ;; Nobody asked for today's note, so it opens
                           ;; like any other page.
                           (if (= :auto-make-daily-note source)
-                            [:editing/opened [:editing/uid block-uid]]
+                            [:editing/block-opened block-uid]
                             [:editing/page-made block-uid])]]]})))
 
 
@@ -710,7 +710,7 @@
   :indent/multi
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
-    (let [sanitized-selected-uids  (mapv (comp first common-db/uid-and-embed-id) uids)
+    (let [sanitized-selected-uids  (mapv common-db/own-uid uids)
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
           {target-uid :block/uid
@@ -731,8 +731,8 @@
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
     (let [editor-uid              (first uids)
-          [uid]                   (common-db/uid-and-embed-id editor-uid)
-          sanitized-selected-uids (mapv (comp first common-db/uid-and-embed-id) uids)
+          uid                     (common-db/own-uid editor-uid)
+          sanitized-selected-uids (mapv common-db/own-uid uids)
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
                                     (editing/unindent-parent
                                       {:uid              uid
@@ -799,7 +799,7 @@
   :paste-internal
   (fn [_ [_ uid local-str internal-representation]]
     (when (seq internal-representation)
-      (let [[uid]      (common-db/uid-and-embed-id uid)
+      (let [uid        (common-db/own-uid uid)
             op         (bfs/build-paste-op @db/dsdb
                                            uid
                                            local-str
@@ -840,9 +840,9 @@
               :opts       {:with-credentials? true :multipart-params [["file" file]]}
               :on-success [:paste-image/success head tail callback]
               :on-failure [:paste-image/failure]}}
-      {:fx (util/toast (clj->js {:status "error"
-                                 :title "Couldn't paste"
-                                 :description "No image found in clipboard data."}))})))
+      {:toast (clj->js {:status "error"
+                        :title "Couldn't paste"
+                        :description "No image found in clipboard data."})})))
 
 
 (reg-event-fx
@@ -855,9 +855,9 @@
 (reg-event-fx
   :paste-image/failure
   (fn [_ _]
-    {:fx (util/toast (clj->js {:status "error"
-                               :title "Couldn't paste"
-                               :description "Image upload failed - check your connection and try again."}))}))
+    {:toast (clj->js {:status "error"
+                      :title "Couldn't paste"
+                      :description "Image upload failed - check your connection and try again."})}))
 
 
 (reg-event-fx
@@ -891,9 +891,9 @@
 (reg-event-fx
   :upload-attachment/failure
   (fn [_ _]
-    {:fx (util/toast (clj->js {:status "error"
-                               :title "Couldn't upload"
-                               :description "File upload failed - check your connection and try again."}))}))
+    {:toast (clj->js {:status "error"
+                      :title "Couldn't upload"
+                      :description "File upload failed - check your connection and try again."})}))
 
 
 (reg-event-fx

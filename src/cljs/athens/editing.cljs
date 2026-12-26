@@ -1,6 +1,8 @@
 (ns athens.editing
-  "Moves of the editor: a click on a block, and the edits of the outline that
-  move it: Enter, Backspace, indent and unindent.
+  "Moves of the editor: a click on a block, the edits of the outline that move
+  it (Enter, Backspace, indent and unindent), and whether a page opens for
+  reading or for typing. The events that only put the caret in a block, such as
+  `:editing/uid`, are in `athens.events`.
 
   A key can follow one of these before a frame passes. Each command here
   applies its edit, renders, and moves focus and caret before it returns. Only
@@ -19,6 +21,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editor-elements               :as editor-elements]
+    [athens.lib.undo.core                 :as undo]
     [athens.screen                        :as screen]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
@@ -33,15 +36,20 @@
     (assoc db :editing/uid uid)))
 
 
-;; Dispatches `event`, which puts the caret in what was just opened. Not on a
-;; coarse pointer, where a script cannot open the keyboard: what opens is there
-;; to be read, and a tap edits it. Whatever opens a page that exists goes through
-;; this; a page that someone has just made opens for typing.
+(defn- opens-to-be-read?
+  "Is what opens there to be read, until a tap edits it? With a finger, yes: a
+  script cannot open the keyboard."
+  []
+  (screen/coarse-pointer?))
+
+
+;; Puts the caret in the block `uid` of what has opened, if that is not to be read.
+;; A page as a whole goes through :editing/page-opened.
 (rf/reg-event-fx
-  :editing/opened
-  (fn [_ [_ event]]
-    (when-not (screen/coarse-pointer?)
-      {:dispatch event})))
+  :editing/block-opened
+  (fn [_ [_ uid]]
+    (when-not (opens-to-be-read?)
+      {:dispatch [:editing/uid uid]})))
 
 
 ;; Someone has just made a page, whose first block is `uid`: it opens for typing.
@@ -52,24 +60,20 @@
      :dispatch [:editing/uid uid]}))
 
 
-;; The page at `page-uid` has opened, or one that shows no blocks, without a uid.
-;; The caret goes to its first block. On a coarse pointer editing ends instead,
-;; except in a page just made.
+;; A page has opened: the router says so for each one. `page-uid` is nil for one that
+;; shows no blocks, such as the graph. The caret goes to its first block, or editing
+;; ends if the page is to be read. One just made is to be typed in.
 (rf/reg-event-fx
   :editing/page-opened
   (fn [{:keys [db]} [_ page-uid]]
     (let [{:keys [::new-block] uid :editing/uid} db
-          db (dissoc db ::new-block)]
-      (cond
-        (not (screen/coarse-pointer?))
-        (cond-> {:db db}
-          page-uid (assoc :dispatch [:editing/first-child page-uid]))
-
-        (and new-block page-uid (= new-block uid (db/get-first-child-uid page-uid @db/dsdb)))
-        {:db db}
-
-        :else
-        {:db (assoc db :editing/uid nil)}))))
+          first-uid (when page-uid
+                      (db/get-first-child-uid page-uid @db/dsdb))
+          made?     (and new-block (= new-block uid first-uid))]
+      (if (and (opens-to-be-read?) (not made?))
+        {:db (assoc db ::new-block nil :editing/uid nil)}
+        (cond-> {:db (assoc db ::new-block nil)}
+          first-uid (assoc :dispatch [:editing/uid first-uid]))))))
 
 
 (defn edit!
@@ -91,16 +95,23 @@
     (not (identical? before @db/dsdb))))
 
 
+(defn- unsaved?
+  "Is `string`, the draft in the editor of `uid`, not in the graph yet?"
+  [uid string]
+  (let [uid   (common-db/own-uid uid)
+        ;; A page has none, and neither has a composer.
+        saved (common-db/get-block-string @db/dsdb uid)]
+    (boolean (and string saved (not= string saved)))))
+
+
 (defn- save-draft!
   "Saves what the editor holds before an edit moves or splits its block. The
   editor takes the edited string only when its own draft is in the graph, and a
   draft left behind would later overwrite the edit. Returns whether the draft was
   `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
-  (let [[uid] (common-db/uid-and-embed-id uid)
-        ;; A page has none, and neither has a composer.
-        saved (common-db/get-block-string @db/dsdb uid)]
-    (when (and string saved (not= string saved))
+  (let [uid   (common-db/own-uid uid)]
+    (when (unsaved? uid string)
       (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
         (do (r/flush) :saved)
         :refused))))
@@ -128,7 +139,7 @@
     (doseq [[block-uid string] (or (when done? mentions)
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
-                                            (map (comp first common-db/uid-and-embed-id))
+                                            (map common-db/own-uid)
                                             (filter #(db/e-by-av :block/uid %))
                                             first)
                                        draft]]))]
@@ -142,6 +153,7 @@
   nil when it cannot be indented."
   [uid]
   (let [db       @db/dsdb
+        uid      (common-db/own-uid uid)
         siblings (db/sibling-uids uid)
         prev-uid (:block/uid (db/nth-sibling uid :before))]
     (when (and prev-uid (not= uid (first siblings)))
@@ -186,7 +198,7 @@
   unindented: it is on the first level of the page, of the zoomed block, or of the
   embed around `element`."
   [{:keys [uid element context-root-uid]}]
-  (let [[uid]               (common-db/uid-and-embed-id uid)
+  (let [uid                 (common-db/own-uid uid)
         {parent-uid :block/uid
          :as        parent} (common-db/get-parent @db/dsdb [:block/uid uid])]
     (when-not (or (nil? parent)
@@ -224,7 +236,8 @@
 (defn- split-block-edit
   "Moves what follows `index` in `value` to a new block."
   [{:keys [uid value index relation]}]
-  (let [new-uid (common.utils/gen-block-uid)]
+  (let [uid     (common-db/own-uid uid)
+        new-uid (common.utils/gen-block-uid)]
     ;; At the end of the text the block keeps all of `value`, so its editor
     ;; and the graph agree without a save of their own.
     {:carries-draft? (= index (count value))
@@ -240,7 +253,7 @@
                       [new-uid (subs value index)]]}))
 
 
-(defn- changed-text
+(defn- mentions-to-check
   "The mentions to check once `string` is saved in the block `uid`: none when the
   block holds it already."
   [uid string]
@@ -251,14 +264,14 @@
 (defn- indent-edit
   [{editor-uid :uid :keys [string]}]
   (when-let [{prev-uid :block/uid
-              :keys    [relation]} (indent-target (first (common-db/uid-and-embed-id editor-uid)))]
+              :keys    [relation]} (indent-target editor-uid)]
     (let [db     @db/dsdb
-          [uid]  (common-db/uid-and-embed-id editor-uid)
+          uid    (common-db/own-uid editor-uid)
           prev   (common-db/get-block db [:block/uid prev-uid])
           closed (and (not (:block/open prev))
                       (seq (common-db/sorted-prop+children-uids db [:block/uid prev-uid])))]
       {:carries-draft? true
-       :mentions       (changed-text uid string)
+       :mentions       (mentions-to-check uid string)
        :op             (composite-ops/make-consequence-op
                          {:op/type :indent}
                          (cond-> [(graph-ops/build-block-save-move-op db uid prev-uid relation string)]
@@ -271,12 +284,12 @@
   (when-let [{parent-uid :block/uid
               parent-key :block/key} (unindent-parent block)]
     (let [db           @db/dsdb
-          [uid]        (common-db/uid-and-embed-id editor-uid)
+          uid          (common-db/own-uid editor-uid)
           property-key (common-db/property-key db [:block/uid uid])
           grandparent  (:block/uid (common-db/get-parent db [:block/uid parent-uid]))
           move         #(graph-ops/build-block-save-move-op db uid %1 %2 string)]
       {:carries-draft? true
-       :mentions       (changed-text uid string)
+       :mentions       (mentions-to-check uid string)
        :op             (cond
                          property-key (move grandparent {:page/title property-key})
                          parent-key   (move grandparent :first)
@@ -289,7 +302,7 @@
   under it, above it, or holding the text after the caret. An empty block that is
   not on the first level moves out instead."
   [editor-uid {:keys [value start target]}]
-  (let [[uid]                               (common-db/uid-and-embed-id editor-uid)
+  (let [uid                                 (common-db/own-uid editor-uid)
         root-embed?                         (embed-root? target uid)
         block                               (db/get-block [:block/uid uid])
         block-properties                    (common-db/get-block-property-document @db/dsdb [:block/uid uid])
@@ -395,7 +408,7 @@
 (defn add-child!
   "Gives the block or page at `uid` an empty first child."
   [uid]
-  (apply-edit! nil #(new-block-edit uid :first)))
+  (apply-edit! nil #(new-block-edit (common-db/own-uid uid) :first)))
 
 
 (defn backspace!
@@ -422,6 +435,14 @@
   What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(indent-edit args)))
+
+
+(defn can-undo?
+  "Would `undo!` undo something, in the app state `app-db` and with `string` in
+  the editor of `uid`?"
+  [app-db uid string]
+  (or (pos? (undo/count-undo app-db))
+      (unsaved? uid string)))
 
 
 (defn undo!

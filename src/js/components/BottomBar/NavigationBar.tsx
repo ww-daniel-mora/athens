@@ -107,6 +107,7 @@ export const NavigationBar = (props: NavigationBarProps) => {
   return (
     <Flex
       as="nav"
+      // The theme and useVisualViewport find the bar by these.
       className="bottom-bar navigation-bar"
       aria-label="Main"
       position="fixed"

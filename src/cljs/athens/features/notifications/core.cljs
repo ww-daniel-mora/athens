@@ -88,7 +88,7 @@
   "Checks whether the instance has notifications on.
   A view that calls this updates when the answer changes."
   []
-  (boolean (inbox/enabled?)))
+  (boolean (:notifications @(rf/subscribe [:feature-flags]))))
 
 
 (defn panel-open?

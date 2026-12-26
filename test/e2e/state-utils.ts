@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { leaveEditor, menuButtonLocator, waitForRemoteIdle } from './utils';
+import { isNarrow, leaveEditor, menuButtonLocator, waitForRemoteIdle } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
 // test/visual/surfaces.spec.ts.
@@ -48,8 +48,8 @@ export const openLeftSidebar = async (page: Page) => {
 // Closes the left drawer by tapping the dimmed page beside it, so the page
 // behind can be used again. From md up the sidebar is docked: nothing to do.
 export const closeLeftDrawer = async (page: Page) => {
+    if (!isNarrow(page)) return;
     const { width, height } = page.viewportSize()!;
-    if (width >= 768) return;
     await page.touchscreen.tap(width - 10, height / 2);
     await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeHidden();
 };
@@ -159,8 +159,6 @@ export const fakeKeyboard = () => {
     };
 };
 
-/** Is the window narrower than Chakra's `md`, where a phone's layout begins? */
-export const isNarrow = (page: Page) => page.viewportSize()!.width < 768;
 
 /**
  * Types in the focused field as an on-screen keyboard does: its keydown does not

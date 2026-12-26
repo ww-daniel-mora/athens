@@ -125,7 +125,7 @@ test('with comments hidden, a composer closes after its comment is sent', async 
     await page.locator('.block-container').first().tap();
     await saveLastBlockAndEnter(page, 'quiet block');
     await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
-    await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).tap();
+    await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
     await page.getByRole('menuitem', { name: 'Hide comments' }).tap();
     try {
         await page.locator('main .block-container [aria-label="Block anchor"]').first().tap();
@@ -135,7 +135,7 @@ test('with comments hidden, a composer closes after its comment is sent', async 
         await expect(composer(page)).toHaveCount(0);
         await expect(panel(page)).toHaveCount(0);
     } finally {
-        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).tap();
+        await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
         await page.getByRole('menuitem', { name: 'Show comments' }).tap();
     }
 });

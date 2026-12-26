@@ -6,6 +6,7 @@
     [athens.common.logging       :as log]
     [athens.editor-elements      :as editor-elements]
     [athens.self-hosted.client   :as client]
+    [athens.util                 :as util]
     [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
@@ -113,6 +114,13 @@
   :alert/js!
   (fn [message]
     (js/alert message)))
+
+
+;; `opts` as for `athens.util/toast`.
+(rf/reg-fx
+  :toast
+  (fn [opts]
+    (util/toast opts)))
 
 
 (rf/reg-fx

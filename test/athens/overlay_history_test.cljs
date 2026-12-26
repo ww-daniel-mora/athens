@@ -1,0 +1,97 @@
+(ns athens.overlay-history-test
+  "What components/utils/overlayHistory promises about the browser's history."
+  (:require
+    ["/components/utils/overlayHistory" :refer [coverPage leavePage]]
+    [cljs.test :refer-macros [async deftest is testing]]))
+
+
+(def ^:private start (.-href js/location))
+
+
+(defn- page
+  []
+  (subs (.-href js/location) (count start)))
+
+
+(defn- open-page!
+  "Adds a page to the history, as the router does."
+  [hash]
+  (.pushState js/history nil "" (str start hash)))
+
+
+(defn- steps
+  "Runs each of `fs` once the browser has done what the one before asked for."
+  [done [f & fs]]
+  (if f
+    (do (f)
+        (js/setTimeout #(steps done fs) 200))
+    (do (.pushState js/history nil "" start)
+        (done))))
+
+
+(defn- back!
+  []
+  (.back js/history))
+
+
+(deftest closing
+  (testing "takes the entry out, also twice before the browser has done so"
+    (async done
+           (steps done
+                  [#(do (open-page! "#before")
+                        (open-page! "#here"))
+                   #(do ((coverPage (fn [])))
+                        ((coverPage (fn []))))
+                   #(is (= "#here" (page)))
+                   back!
+                   #(is (= "#before" (page)))]))))
+
+
+(deftest back
+  (testing "closes the last thing opened, adds no entry, and then leaves the page"
+    (async done
+           (let [closed (atom [])
+                 length (atom nil)]
+             (steps done
+                    [#(do (open-page! "#before")
+                          (open-page! "#here")
+                          (coverPage (fn [] (swap! closed conj :drawer)))
+                          (coverPage (fn [] (swap! closed conj :dialog)))
+                          (reset! length (.-length js/history)))
+                     back!
+                     #(is (= [[:dialog] "#here"] [@closed (page)]))
+                     back!
+                     #(is (= [[:dialog :drawer] "#here"] [@closed (page)]))
+                     #(is (= @length (.-length js/history)))
+                     back!
+                     #(is (= "#before" (page)))])))))
+
+
+(deftest going-to-a-page
+  (testing "closes what is open, and back returns to the page under it"
+    (async done
+           (let [closed (atom [])]
+             (steps done
+                    [#(do (open-page! "#here")
+                          (coverPage (fn [] (swap! closed conj :drawer)))
+                          (coverPage (fn [] (swap! closed conj :dialog))))
+                     #(leavePage (fn [on-overlay?]
+                                   (is on-overlay?)
+                                   (.replaceState js/history nil "" (str start "#next"))))
+                     #(is (= [#{:drawer :dialog} "#next"] [(set @closed) (page)]))
+                     back!
+                     #(is (= "#here" (page)))
+                     #(is (nil? (some-> js/history .-state .-athensOverlay)))])))))
+
+
+(deftest closing-and-opening-in-one-go
+  (testing "leaves one entry, for what is open now"
+    (async done
+           (let [closed (atom [])]
+             (steps done
+                    [#(open-page! "#here")
+                     #(let [close! (coverPage (fn []))]
+                        (close!)
+                        (coverPage (fn [] (swap! closed conj :search))))
+                     back!
+                     #(is (= [[:search] "#here"] [@closed (page)]))])))))

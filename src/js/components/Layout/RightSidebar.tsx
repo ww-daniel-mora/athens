@@ -27,15 +27,14 @@ export const RightSidebar = (props: RightSidebarProps) => {
     unsavedRightSidebarWidth,
     isNarrowViewport,
     mobileRightDrawerOpen,
-    setMobileRightDrawerOpen,
-    currentRouteKey
+    setMobileRightDrawerOpen
   } = React.useContext(LayoutContext);
 
   // Same split as MainSidebar.tsx: the ephemeral mobile drawer state on a
   // narrow viewport, the persisted cross-device preference otherwise - see
   // doc/adr/0028-mobile-responsive-web.md.
   const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
-  useBackCloses(mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false), currentRouteKey);
+  useBackCloses(mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false));
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 

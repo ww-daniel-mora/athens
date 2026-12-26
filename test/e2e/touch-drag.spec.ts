@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, deleteCurrentPage, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, deleteCurrentPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, stamp } from './types-utils';
-import { centre, chooseOption, isNarrow, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
+import { centre, chooseOption, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
 
 // What a finger drags: right sidebar items, board columns and board cards. A
 // held finger drags and a swipe scrolls. Where a moving finger cannot be sent

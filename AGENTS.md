@@ -67,6 +67,5 @@ ever run that on a copy.
   ClojureScript build when JavaScript component sources changed.
 - `npm run server:test` — backend tests.
 - `npm run clj:outdated` / `npm outdated` — dependency-currency checks.
-- `clojure -M:clj-kondo --lint src` — lint source; compare against the
-  documented baseline instead of assuming the repository is warning-free.
+- `yarn lint` — every lint. It reports nothing on a clean tree.
 

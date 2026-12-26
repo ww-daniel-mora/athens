@@ -1,6 +1,7 @@
 (ns athens.views.help
   (:require
     ["/components/Layout/BackCloses" :refer [BackCloses]]
+    ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
     [athens.screen :as screen]
     [athens.util :as util]
@@ -347,10 +348,12 @@
                                     :size           "full"}
                 [:> (.-Backdrop Dialog)]
                 [:> (.-Positioner Dialog)
-                 [:> (.-Content Dialog) (merge {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
+                 [:> (.-Content Dialog) (merge (js->clj fullScreenBelowMd :keywordize-keys true)
+                                               {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
                                                 :width {:base "100%" :md "max-content"}
-                                                :my {:base 0 :md "4rem"}}
-                                               screen/edge-padding-below-md)
+                                                :my {:mdDown 0 :md "4rem"}
+                                                ;; Its positioner scrolls.
+                                                :maxHeight "none"})
                   [:> (.-Header Dialog) "Help"
                    [:> (.-CloseTrigger Dialog) {:asChild true}
                     [:> CloseButton]]]

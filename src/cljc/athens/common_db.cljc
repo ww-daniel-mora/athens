@@ -629,6 +629,13 @@
       [uid nil]))
 
 
+(defn own-uid
+  "The block's own uid, also for a `uid` of `in-embed`. The graph and other people
+  know a block by this one only."
+  [uid]
+  (first (uid-and-embed-id uid)))
+
+
 (defn nth-child
   "Find child that has order n in parent."
   [db parent-uid order]
@@ -667,7 +674,7 @@
   [db uids]
   #_(log/debug "same parent")
   (let [parents (->> uids
-                     (mapv (comp first uid-and-embed-id))
+                     (mapv own-uid)
                      (d/q '[:find ?parents
                             :in $ [?uids ...]
                             :where

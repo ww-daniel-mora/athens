@@ -207,12 +207,13 @@
 
 
 (defn textarea-change
-  [e uid {:keys [idle-fn update-fn]}]
+  [e uid {:keys [idle-fn update-fn read-value]}]
   (let [target (.. e -target)
+        before @read-value
         value  (.. target -value)]
     (update-fn value)
     (idle-fn)
-    (textarea-keydown/typed! e uid target update-fn)))
+    (textarea-keydown/typed! e uid target update-fn before)))
 
 
 (defn textarea-click
@@ -222,7 +223,7 @@
   ;; single imperative DOM handler prop, never a Reagent render pass -
   ;; see find-selected-items' own docstring.
   (let [app-db         @rf-db/app-db
-        [target-uid _] (common-db/uid-and-embed-id target-uid)
+        target-uid     (common-db/own-uid target-uid)
         source-uid     (subs/editing-uid-value app-db)
         shift?         (.-shiftKey e)]
     (if (and shift?
@@ -314,6 +315,7 @@
               ;; Tab does something of this editor's own here, not
               ;; indent: the editing bar disables those two buttons.
               editor-elements/own-tab-attribute (when (:tab-handler state-hooks) true)
+              editor-elements/submitted-attribute (when (:submitted? state-hooks) true)
               :on-focus       (fn [e]
                                 ;; Native focus is the ownership
                                 ;; boundary for keyboard input. Keep

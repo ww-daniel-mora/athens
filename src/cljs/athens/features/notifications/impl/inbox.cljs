@@ -102,15 +102,8 @@
   (or (common-db/strip-markup s "[[@" "]]") s))
 
 
-(defn enabled?
-  "Reactive - for views only."
-  []
-  (:notifications @(rf/subscribe [:feature-flags])))
-
-
 (defn- enabled-value?
-  "Plain twin of enabled? for imperative callers (see
-  athens.subs/feature-flags-value)."
+  "Whether the instance has notifications on, for code outside a view."
   [app-db]
   (boolean (subs/feature-flag-enabled? app-db :notifications)))
 

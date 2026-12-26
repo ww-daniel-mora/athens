@@ -335,7 +335,7 @@ const states: State[] = [
             if (await direct.isVisible()) {
                 await direct.click();
             } else {
-                await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
+                await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
                 await page.getByRole('menuitem', { name: 'Help' }).click();
             }
             const dialog = page.getByRole('dialog').filter({ hasText: 'Help' });

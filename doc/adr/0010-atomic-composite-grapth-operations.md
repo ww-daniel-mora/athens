@@ -138,7 +138,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
             - ((⎄ Composite Graph Ops))
             - *Composition of*
                 - It's a special case of ((⚛️**`:block/new`**)) where block is put as 1st child
-            - Currently in code as `athens.editing/enter!`
+            - Currently in code as `athens.editing/add-child!`
         - ⎄**`:block/open-block-add-child`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -167,7 +167,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/move`** ⭐️))
                 - ((⚛️**`:block/save`**))
             - *Notes*
-                - In code as `athens.editing/enter!`
+                - In code as `athens.editing/split-block!`
         - ⎄**`:block/split-to-children`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -179,7 +179,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/new`**))
                 - ((⚛️**`:block/save`**))
             - *Notes*
-                - In code as `:split-block-to-children`
+                - In code as `athens.editing/split-block!` with `:relation :first`
         - ⎄**`:block/indent`**
             - ((⎄ Composite Graph Ops))
             - *Input*

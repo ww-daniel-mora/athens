@@ -2,6 +2,9 @@ import { expect, Page } from '@playwright/test';
 
 export const isMac = process.platform === "darwin";
 
+/** Is the window narrower than Chakra's `md`, where a phone's layout begins? */
+export const isNarrow = (page: Page) => page.viewportSize()!.width < 768;
+
 export const lastBlockSelector = '.block-input-textarea >> nth=-1';
 
 export const waitForRemoteIdle = async (page: Page) => {
@@ -221,7 +224,7 @@ export const pageTitleLocator = "h1.page-title .block";
 // as a user does, stop editing to reach them.
 export const leaveEditor = async (page: Page) => {
     const editingBar = page.locator('.editing-bar');
-    if (page.viewportSize()!.width >= 768 || !await editingBar.isVisible()) return;
+    if (!isNarrow(page) || !await editingBar.isVisible()) return;
     await editingBar.getByRole('button', { name: 'Hide keyboard' }).click();
     await expect(editingBar).toHaveCount(0);
 };
