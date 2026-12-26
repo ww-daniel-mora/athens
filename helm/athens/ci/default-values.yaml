@@ -1,2 +1,3 @@
-# The defaults, as `helm install` uses them.
-{}
+# The defaults, with the Fluree server that CI starts.
+fluree:
+  url: http://fluree.default:8090

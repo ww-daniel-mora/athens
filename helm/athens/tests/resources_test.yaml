@@ -1,4 +1,6 @@
 suite: other resources
+set:
+  fluree.url: http://fluree:8090
 tests:
   - it: keeps the volume claim on uninstall
     template: templates/persistentvolumeclaim.yaml

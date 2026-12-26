@@ -69,7 +69,7 @@ never part of it; they are passed as environment variables from Secrets.
 {{- if .Values.configEdn -}}
 {{ .Values.configEdn }}
 {{- else -}}
-{:http {:port {{ .Values.service.port }}}
+{:http {:port {{ .Values.service.port }}} :fluree {:url {{ required "fluree.url is required" .Values.fluree.url | quote }} :ledger {{ .Values.fluree.ledger | quote }}}
 {{- if eq .Values.assets.backend "s3" }} :assets {:backend :s3 :s3 {:endpoint {{ .Values.assets.s3.endpoint | quote }} :region {{ .Values.assets.s3.region | quote }} :bucket {{ .Values.assets.s3.bucket | quote }}}}{{ end }}
 {{- if .Values.metrics.enabled }} :metrics {:enabled? true :port {{ .Values.metrics.port }}}{{ end }}}
 {{- end -}}

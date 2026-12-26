@@ -1,23 +1,12 @@
 (ns athens.self-hosted.components.datascript
   (:require
     [athens.common-db                     :as common-db]
-    [athens.common-events                 :as common-events]
-    [athens.common-events.resolver.atomic :as atomic]
     [athens.common.logging                :as log]
+    [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.web.persistence   :as persistence]
     [com.stuartsierra.component           :as component]
     [datascript.core                      :as d]))
-
-
-(def ^:private legacy-identity-op-types
-  "Graph event types emitted by the pre-SecureStore auth prototype."
-  #{:user/invite
-    :user/complete-invite
-    :user/update-role
-    :user/revoke
-    :api-token/create
-    :api-token/revoke})
 
 
 (defn- holds-identity-data?
@@ -51,25 +40,6 @@
           nil)))))
 
 
-(defn- replay!
-  "Applies one log entry to conn."
-  [conn {:keys [id event]}]
-  (let [op-type (common-events/find-event-or-atomic-op-type event)]
-    (try
-      ;; Identity and credentials now live exclusively in SQLite, so
-      ;; replay must advance past prototype auth events without
-      ;; recreating their entities in the application graph. Current
-      ;; submissions remain strict: these types are absent from the
-      ;; graph schema and are not accepted by the write API.
-      (when-not (contains? legacy-identity-op-types op-type)
-        (atomic/resolve-transact! conn event))
-      ;; Not the event, nor the message: both can hold graph text.
-      (catch Exception ex
-        (log/error "Skipped event" (pr-str id) op-type
-                   "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
-                   "at:" (str (first (.getStackTrace ex))))))))
-
-
 (defrecord Datascript
   [config op-log conn]
 
@@ -84,14 +54,14 @@
       (when db
         (common-db/reset-conn! conn db)
         (log/info "Loaded the snapshot at" seq))
-      (let [{:keys [total last-id]}
-            (reduce (fn [{:keys [total]} {:keys [id] :as entry}]
-                      (replay! conn entry)
-                      {:total (inc total) :last-id id})
-                    {:total 0}
-                    (op-log/entries log (or seq 0)))]
+      (let [since   (or seq 0)
+            last-id (atom nil)
+            _       (op-log/follow! log since (fn [{:keys [id event]}]
+                                                (d/reset-conn! conn (:db (history/replay @conn id event)))
+                                                (reset! last-id id)))
+            total   (- (op-log/position log) since)]
         (when (and path (< persistence/frequency total))
-          (persistence/save! path @conn last-id))
+          (persistence/save! path @conn @last-id))
         (log/info "✅ Replayed" total "events."))
       (common-db/health-check conn)
       (assoc component :conn conn)))

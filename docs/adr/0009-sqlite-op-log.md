@@ -4,7 +4,7 @@ Date: 2026-12-25
 
 ## Status
 
-Accepted. Replaces the Fluree 2 ledger.
+Superseded by [10](0010-fluree-is-the-graph-store.md). Replaced the Fluree 2 ledger.
 
 ## Context
 

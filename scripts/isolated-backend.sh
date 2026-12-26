@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start/stop/check a disposable, in-memory Athens backend for isolated
 # verification - never touches the live athens-data/ volume or the
-# production :3010 instance. Use this instead of hand-tracking pids via
+# production :3010 instance. It needs Fluree: `yarn server:fluree`, or another
+# one at FLUREE_URL. Use this instead of hand-tracking pids via
 # `ps aux`/`lsof` each time.
 #
 # Usage:
@@ -98,7 +99,7 @@ case "$ACTION" in
     # their own bootstrap credentials, can complete /auth/bootstrap without
     # scraping it out of this process's own log file.
     ATHENS_DEBUG=true \
-      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :secure-store {:path \"$SECURE_STORE_FILE\"} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}" \
+      CONFIG_EDN="{:http {:port $PORT} :nrepl {:port $NREPL_PORT} :secure-store {:path \"$SECURE_STORE_FILE\"} :fluree {:url \"${FLUREE_URL:-http://localhost:8090}\"} :in-memory? true :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"}" \
       nohup clojure -M:athens >"$LOG_FILE" 2>&1 &
     PID=$!
     echo "$PID" >"$PID_FILE"

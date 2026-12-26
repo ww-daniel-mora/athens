@@ -395,7 +395,7 @@
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
       (let [;; select only the fields we care about for the startup log
-            printable-config (-> config :config (select-keys [:http :op-log :datascript :nrepl :metrics]))
+            printable-config (-> config :config (select-keys [:http :datascript :nrepl :metrics]))
             metrics-config   (-> config :config :metrics)]
         (log/info "Starting WebServer with config:" (pr-str printable-config))
         ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):

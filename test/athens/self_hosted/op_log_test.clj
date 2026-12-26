@@ -1,26 +1,21 @@
 (ns athens.self-hosted.op-log-test
   (:require
-    [athens.self-hosted.op-log    :as op-log]
-    [athens.self-hosted.save-load :as save-load]
-    [clojure.test                 :refer [deftest is testing]]
-    [next.jdbc                    :as jdbc])
-  (:import
-    (java.io
-      File)))
+    [athens.self-hosted.op-log              :as op-log]
+    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
+    [clojure.test                           :refer [deftest is testing]]))
 
 
-(defn- temporary-path
-  "A path at which there is no file yet."
-  [suffix]
-  (let [file (File/createTempFile "athens-test" suffix)]
-    (.delete file)
-    (.deleteOnExit file)
-    (.getPath file)))
+(def ^:private no-changes {:removed [] :added []})
 
 
 (defn- some-entries
   [n]
-  (mapv (fn [i] [(random-uuid) {:n i :text "line one\nline \"two\" \u00e9 \ud83c\udfb2" :keys #{:a/b}}]) (range n)))
+  (mapv (fn [i] [(random-uuid) {:n i :text "line one\nline \"two\" \\ \u00e9 \ud83c\udfb2\t\u0001" :keys #{:a/b}}]) (range n)))
+
+
+(defn- append-all!
+  [log entries]
+  (mapv (fn [[id event]] (op-log/append! log id event no-changes)) entries))
 
 
 (defn- pairs
@@ -28,63 +23,56 @@
   (into [] (map (juxt :id :event)) (op-log/entries log since)))
 
 
+(defn- new-log
+  []
+  (:connection (op-log-helpers/new-op-log)))
+
+
 (deftest entries-come-back-as-they-were-and-in-order
-  (let [log     (op-log/open-temporary!)
-        entries (some-entries 250)]
-    (is (= 0 (op-log/last-seq log)))
-    (is (= (range 1 251) (mapv (fn [[id event]] (op-log/append! log id event)) entries)))
-    (is (= entries (pairs log 0)))
+  (let [log     (new-log)
+        entries (some-entries 1001)]
+    (is (= 0 (op-log/last-seq log) (op-log/position log)))
+    (is (= (range 1 1002) (append-all! log entries)))
+    (is (= entries (pairs log 0)) "more than two pages")
     (testing "from a point in the log"
-      (let [seq (op-log/seq-of log (first (nth entries 99)))]
-        (is (= 100 seq))
-        (is (= (subvec entries 100) (pairs log seq)))))
+      (let [seq (op-log/seq-of log (first (nth entries 500)))]
+        (is (= 501 seq))
+        (is (= (subvec entries 501) (pairs log seq)) "exactly one page")))
     (is (= [] (pairs log (op-log/last-seq log))))
     (is (nil? (op-log/seq-of log (random-uuid))))))
 
 
-(deftest log-survives-closing
-  (let [path    (temporary-path ".sqlite")
+(deftest a-log-is-there-when-it-is-opened-again
+  (let [config  (op-log-helpers/new-ledger)
         entries (some-entries 3)
-        log     (op-log/open! path)]
-    (op-log/append-all! log entries)
-    (op-log/close! log)
-    (is (= entries (pairs (op-log/open! path) 0)))))
+        log     (op-log/open! config)]
+    (append-all! log entries)
+    (let [again (op-log/open! config)]
+      (is (= entries (pairs again 0)))
+      (is (= 3 (op-log/last-seq again)))
+      (is (= (op-log/id log) (op-log/id again))))
+    (is (not= (op-log/id log) (op-log/id (new-log))))))
 
 
-(deftest history-cannot-be-rewritten
-  (let [log        (op-log/open-temporary!)
-        [[id] :as entries] (some-entries 2)]
-    (op-log/append-all! log entries)
-    (doseq [[what change!] {"same id again" #(op-log/append! log id {:other true})
-                            "update"        #(jdbc/execute! log ["UPDATE ops SET data = '{}'"])
-                            "delete"        #(jdbc/execute! log ["DELETE FROM ops"])}]
-      (testing what
-        (is (thrown? Exception (change!)))
-        (is (= entries (pairs log 0)))))
-    (testing "a batch goes in whole or not at all"
-      (is (thrown? Exception (op-log/append-all! log [[(random-uuid) {}] [id {}]])))
-      (is (= entries (pairs log 0))))))
+(defn- conflict?
+  [append]
+  (try (append) false
+       (catch clojure.lang.ExceptionInfo ex
+         (= :op-log/conflict (:type (ex-data ex))))))
 
 
-(deftest saved-file-loads-into-the-same-log
-  (let [source  (temporary-path ".sqlite")
-        target  (temporary-path ".sqlite")
-        file    (temporary-path ".edn")
-        entries (some-entries 120)
-        log     (op-log/open! source)]
-    (op-log/append-all! log entries)
-    (testing "while the log is in use"
-      (is (= 120 (save-load/save! source file))))
-    (is (= 120 (save-load/load! target file)))
-    (is (= entries (pairs (op-log/open! target) 0)))
-    (testing "an existing log is not touched, a missing one not created"
-      (is (thrown? Exception (save-load/load! source file)))
-      (is (thrown? Exception (save-load/save! (str source ".missing") file)))
-      (is (false? (.exists (File. (str source ".missing")))))))
-  (testing "files from the Fluree versions have string ids"
-    (let [file (temporary-path ".edn")
-          path (temporary-path ".sqlite")
-          id   (random-uuid)]
-      (spit file (pr-str [[(str id) {:a 1}]]))
-      (save-load/load! path file)
-      (is (= [[id {:a 1}]] (pairs (op-log/open! path) 0))))))
+(deftest an-event-is-only-added-after-the-position-and-only-once
+  (let [config        (op-log-helpers/new-ledger)
+        log           (op-log/open! config)
+        other         (op-log/open! config)
+        [[id] :as es] (some-entries 2)]
+    (append-all! log es)
+    (is (conflict? #(op-log/append! log id {:other true} no-changes)) "the same id again")
+    (is (conflict? #(op-log/append! other (random-uuid) {} {:removed [] :added ["<urn:x> <urn:y> 1"]}))
+        "a writer that has not seen the last entry")
+    (is (= es (pairs log 0)))
+    (testing "after it has"
+      (let [seen (atom [])]
+        (op-log/follow! other #(swap! seen conj (:id %)))
+        (is (= (map first es) @seen))
+        (is (= 3 (op-log/append! other (random-uuid) {} no-changes)))))))

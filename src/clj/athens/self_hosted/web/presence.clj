@@ -43,14 +43,16 @@
 
 
 (defn- missed-events
-  "What was logged after position, or nil if the client has to start over: it
+  "What the graph got after position, or nil if the client has to start over: it
   knows another log, or has too much to catch up on."
   [log {:keys [log-id seq]}]
-  (when (and (= log-id (op-log/id log))
-             (<= 0 (- (op-log/last-seq log) seq) max-missed-events))
-    (into []
-          (map (fn [{:keys [seq event]}] (assoc event :event/seq seq)))
-          (op-log/entries log seq))))
+  (let [here (op-log/position log)]
+    (when (and (= log-id (op-log/id log))
+               (<= 0 (- here seq) max-missed-events))
+      (into []
+            (comp (take-while #(<= (:seq %) here))
+                  (map (fn [{:keys [seq event]}] (assoc event :event/seq seq))))
+            (op-log/entries log seq)))))
 
 
 (defn- send-graph!
@@ -62,7 +64,7 @@
       (run! #(clients/send! channel %) events))
     (let [datoms (mapv (comp vec seq) (d/datoms @conn :eavt))]
       (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
-      (clients/send! channel (common-events/build-db-dump-event datoms (op-log/id log) (op-log/last-seq log))))))
+      (clients/send! channel (common-events/build-db-dump-event datoms (op-log/id log) (op-log/position log))))))
 
 
 (defn- valid-session

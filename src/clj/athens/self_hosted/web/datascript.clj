@@ -8,8 +8,10 @@
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.history            :as history]
     [athens.self-hosted.op-log             :as op-log]
     [athens.self-hosted.tracing            :as tracing]
+    [athens.self-hosted.triples            :as triples]
     [athens.self-hosted.web.persistence    :as persistence]
     [datascript.core                       :as d])
   (:import
@@ -269,12 +271,57 @@
 
 
 (defn- append!
-  [op-log id event]
+  [log id event changes]
   (let [start-ns (System/nanoTime)
-        seq      (op-log/append! (:connection op-log) id event)]
+        seq      (op-log/append! log id event changes)]
     (metrics/observe! :athens/op-log-append-duration-seconds
                       (/ (- (System/nanoTime) start-ns) 1e9))
     seq))
+
+
+(defn- follow-log!
+  "Applies and broadcasts what is in the log and not in the graph: an event whose
+  append got no answer, so that its sender was told that it failed."
+  [conn config log]
+  (op-log/follow! log (fn [{:keys [seq id event]}]
+                        (let [before @conn]
+                          (d/reset-conn! conn (:db (history/replay before id event)))
+                          (after-commit! conn config before (assoc event :event/seq seq))))))
+
+
+(defn- commit!
+  "Logs, applies and broadcasts an event. Returns its sequence number."
+  [conn config log {:event/keys [id op] :as event}]
+  (let [before               @conn
+        ;; Resolved before it is logged, so an op that fails reaches neither the
+        ;; log nor the shared graph.
+        _                    (atomic-resolver/check-new-event before event)
+        {:keys [db tx-data]} (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
+                                                (atomic-resolver/apply-event before event))
+        seq                  (tracing/with-span "append to log" {}
+                                                (append! log id event (triples/changes before db tx-data)))]
+    (d/reset-conn! conn db)
+    (after-commit! conn config before (assoc event :event/seq seq))
+    seq))
+
+
+(defn- answer
+  "Commits the event, unless the log has it or the sender may not."
+  [conn config log {:event/keys [id op user-uid] :as event}]
+  (let [logged (op-log/seq-of log id)]
+    (when (and logged (< (op-log/position log) logged))
+      (follow-log! conn config log))
+    (cond
+      logged
+      (common-events/build-event-accepted id logged)
+
+      (not (authorized? @conn op user-uid))
+      (common-events/build-event-rejected id "Not authorized to modify this" {:auth-error :not-authorized})
+
+      :else
+      (let [seq (commit! conn config log event)]
+        (metrics/inc! :athens/event-processed-total {:status "accepted"})
+        (common-events/build-event-accepted id seq)))))
 
 
 (defn exec!
@@ -282,36 +329,21 @@
   covers all of it, so every client receives events in the order of the log,
   and receives the event as the server recorded it. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing."
-  [{:keys [conn]} op-log config {:event/keys [id op user-uid] :as event}]
+  [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event}]
   (locking single-writer-guard
-    (let [start-ns  (System/nanoTime)
-          pre-tx-db @conn
-          reject    (fn [ex message data]
-                      (log-failure "Rejected" id op ex)
-                      (metrics/inc! :athens/event-processed-total {:status "rejected"})
-                      (common-events/build-event-rejected id message data))]
+    (let [start-ns (System/nanoTime)
+          reject   (fn [ex message data]
+                     (log-failure "Rejected" id op ex)
+                     (metrics/inc! :athens/event-processed-total {:status "rejected"})
+                     (common-events/build-event-rejected id message data))]
       (try
-        (cond
-          (op-log/seq-of (:connection op-log) id)
-          (common-events/build-event-accepted id (op-log/seq-of (:connection op-log) id))
-
-          (not (authorized? pre-tx-db op user-uid))
-          (common-events/build-event-rejected id
-                                              "Not authorized to modify this"
-                                              {:auth-error :not-authorized})
-
-          :else
-          ;; Resolved before it is logged, so an op that fails reaches neither
-          ;; the log nor the shared graph.
-          (let [_       (atomic-resolver/check-new-event pre-tx-db event)
-                next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
-                                           (:db (atomic-resolver/apply-event pre-tx-db event)))
-                seq     (tracing/with-span "append to log" {}
-                                           (append! op-log id event))]
-            (d/reset-conn! conn next-db)
-            (metrics/inc! :athens/event-processed-total {:status "accepted"})
-            (after-commit! conn config pre-tx-db (assoc event :event/seq seq))
-            (common-events/build-event-accepted id seq)))
+        (try
+          (answer conn config log event)
+          (catch ExceptionInfo ex
+            (when-not (= :op-log/conflict (:type (ex-data ex)))
+              (throw ex))
+            (follow-log! conn config log)
+            (answer conn config log event)))
         (catch ExceptionInfo ex
           (reject ex (ex-message ex) (ex-data ex)))
         (catch Exception ex

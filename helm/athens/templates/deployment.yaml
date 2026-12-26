@@ -5,8 +5,8 @@ metadata:
   labels:
     {{- include "athens.labels" . | nindent 4 }}
 spec:
-  # One replica: the graph lives in this process and its files are opened by a
-  # single writer, so a second pod would diverge from the first.
+  # One replica: the graph lives in this process, which sends each edit to the
+  # people who are connected to it.
   replicas: 1
   strategy:
     type: Recreate
@@ -59,6 +59,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }}
                   key: {{ .Values.bootstrap.tokenKey }}
+            {{- if .Values.fluree.existingSecret }}
+            - name: FLUREE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.fluree.existingSecret }}
+                  key: {{ .Values.fluree.tokenKey }}
+            {{- end }}
             {{- if and .Values.metrics.enabled .Values.metrics.existingSecret }}
             - name: METRICS_TOKEN
               valueFrom:

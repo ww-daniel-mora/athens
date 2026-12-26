@@ -104,7 +104,7 @@ readinessProbe:
   periodSeconds: 15
   timeoutSeconds: 10
 
-# persistence: volume for the graph, accounts, uploads and crash dumps
+# persistence: volume for accounts, uploads, copies of the graph and crash dumps
 persistence:
   # -- keep data on a persistent volume
   enabled: true
@@ -119,6 +119,17 @@ persistence:
   size: 10Gi
   # -- annotations for the claim
   annotations: {}
+
+# fluree: the Fluree server that keeps the graph; this chart does not install one
+fluree:
+  # -- address, for example `http://fluree:8090`; required
+  url: ""
+  # -- ledger of the graph; Athens creates it
+  ledger: athens
+  # -- secret that holds the token; none is sent when empty
+  existingSecret: ""
+  # -- key of the token in the secret
+  tokenKey: token
 
 # bootstrap: the token that creates the first administrator
 bootstrap:

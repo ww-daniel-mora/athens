@@ -80,7 +80,10 @@ jobs:
        - name: Install the chart
          run: |
            kind load docker-image "ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}" --name chart-testing
-           ct install --charts helm/athens
+           kubectl create deployment fluree --image="$(scripts/fluree.sh --image)"
+          kubectl expose deployment fluree --port 8090
+          kubectl rollout status deployment fluree --timeout 3m
+          ct install --charts helm/athens
 
    style:
      runs-on: ubuntu-latest
@@ -116,6 +119,9 @@ jobs:
        - name: Install the browser
          run: npx playwright install --with-deps chromium
 
+       - name: Start Fluree
+         run: scripts/fluree.sh > fluree.log 2>&1 &
+
        - name: Run JVM tests
          run: yarn server:test
 
@@ -147,6 +153,9 @@ jobs:
 
        - name: Install the browser
          run: npx playwright install --with-deps chromium
+
+       - name: Start Fluree
+         run: scripts/fluree.sh > fluree.log 2>&1 &
 
        # scripts/test-server.sh (started automatically by playwright.config.ts's
        # webServer block) boots a real, disposable, in-memory self-hosted

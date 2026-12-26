@@ -2,7 +2,7 @@
 
 Athens is a self-hosted knowledge graph: a Clojure/http-kit backend and a
 ClojureScript (shadow-cljs, re-frame, Reagent) browser client. DataScript is
-the application graph; a SQLite op log is its durable record.
+the application graph; Fluree keeps it and its history.
 
 This file is the Claude-Code-specific counterpart to `AGENTS.md` (the Codex
 working guide). Project context, safety boundaries, and verification scripts

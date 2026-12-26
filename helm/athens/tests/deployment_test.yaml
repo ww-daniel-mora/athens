@@ -1,6 +1,8 @@
 suite: deployment
 templates:
   - templates/deployment.yaml
+set:
+  fluree.url: http://fluree:8090
 tests:
   - it: runs one replica of the release's version and never two at once
     asserts:
@@ -19,13 +21,13 @@ tests:
     asserts:
       - equal:
           path: 'spec.template.spec.containers[0].env[0].value'
-          value: '{:http {:port 3010}}'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"}}'
   - it: writes metrics and S3 settings to the configuration, without credentials
     set: {metrics.enabled: true, assets.backend: s3, assets.s3.endpoint: 'http://s3', assets.s3.existingSecret: keys}
     asserts:
       - equal:
           path: 'spec.template.spec.containers[0].env[0].value'
-          value: '{:http {:port 3010} :assets {:backend :s3 :s3 {:endpoint "http://s3" :region "us-east-1" :bucket "athens-assets"}} :metrics {:enabled? true :port 9091}}'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :assets {:backend :s3 :s3 {:endpoint "http://s3" :region "us-east-1" :bucket "athens-assets"}} :metrics {:enabled? true :port 9091}}'
       - contains:
           path: 'spec.template.spec.containers[0].env'
           content: {name: ASSETS_S3_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: keys, key: access-key-id}}}
@@ -50,6 +52,14 @@ tests:
     set: {bootstrap.existingSecret: mine, bootstrap.tokenKey: t}
     asserts:
       - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: t}}}}
+  - it: fails without the address of Fluree
+    set: {fluree.url: ''}
+    asserts:
+      - failedTemplate: {errorMessage: fluree.url is required}
+  - it: takes the Fluree token from a secret
+    set: {fluree.existingSecret: mine}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: token}}}}
   - it: attaches the tracing agent only when asked to
     asserts:
       - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: JAVA_TOOL_OPTIONS}, any: true}

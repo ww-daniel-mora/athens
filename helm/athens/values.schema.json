@@ -295,6 +295,24 @@
         }
       }
     },
+    "fluree": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "ledger": {
+          "type": "string"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "tokenKey": {
+          "type": "string"
+        }
+      }
+    },
     "bootstrap": {
       "type": "object",
       "additionalProperties": false,

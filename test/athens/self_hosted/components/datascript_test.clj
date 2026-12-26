@@ -6,6 +6,7 @@
     [athens.common-events.resolver.atomic          :as atomic]
     [athens.self-hosted.components.datascript      :as datascript]
     [athens.self-hosted.components.op-log          :as op-log-component]
+    [athens.self-hosted.history                    :as history]
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
     [athens.self-hosted.web.persistence            :as persistence]
@@ -27,7 +28,7 @@
 (defn- log-of
   [& events]
   (let [op-log (op-log-helpers/new-op-log)]
-    (op-log/append-all! (:connection op-log) (map (juxt :event/id identity) events))
+    (history/load! (:connection op-log) (map (juxt :event/id identity) events))
     op-log))
 
 
@@ -114,12 +115,14 @@
 
 
 (deftest new-graph-starts-with-the-welcome-page
-  (testing "in memory and in a file alike, and only once"
-    (doseq [config [{:in-memory? true}
-                    {:op-log {:path (str (snapshot-path) "op-log.sqlite")}}]]
-      (let [start-log #(component/start (assoc (op-log-component/new-op-log) :config {:config config}))
-            op-log    (start-log)
-            events    (op-log-helpers/events op-log)]
-        (is (contains? (titles (start op-log nil)) "Welcome"))
-        (component/stop op-log)
-        (is (= events (op-log-helpers/events (start-log))))))))
+  (let [start-log (fn [config]
+                    (component/start (assoc (op-log-component/new-op-log) :config {:config config})))
+        config    {:fluree (op-log-helpers/new-ledger)}
+        op-log    (start-log config)
+        events    (op-log-helpers/events op-log)]
+    (is (contains? (titles (start op-log nil)) "Welcome"))
+    (component/stop op-log)
+    (is (= events (op-log-helpers/events (start-log config))) "only once")
+    (testing "in memory every start has a graph of its own"
+      (let [id #(op-log/id (:connection (start-log (assoc config :in-memory? true))))]
+        (is (= 3 (count (distinct [(op-log/id (:connection op-log)) (id) (id)]))))))))

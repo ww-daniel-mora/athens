@@ -11,7 +11,7 @@ Athens runs in the browser. The server keeps the graph on your own machine.
 Athens installs on Kubernetes with Helm:
 
 ```sh
-helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace --set fluree.url=http://fluree:8090
 ```
 
 The [chart's README](helm/athens/README.md) lists the settings.
@@ -26,11 +26,12 @@ The [chart's README](helm/athens/README.md) lists the settings.
 
 ## Develop
 
-You need Java 25, the Clojure CLI, Node.js, and Yarn.
+You need Java 25, the Clojure CLI, Node.js, Yarn and Docker.
 
 ```sh
 yarn install
 yarn client:dev-build
+yarn server:fluree &
 scripts/test-server.sh
 ```
 

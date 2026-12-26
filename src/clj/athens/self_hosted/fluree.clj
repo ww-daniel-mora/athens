@@ -77,15 +77,17 @@
 
 
 (defn- value
-  [{:strs [value datatype]}]
-  (if (= datatype "http://www.w3.org/2001/XMLSchema#integer")
-    (parse-long value)
-    value))
+  [{:strs [type value datatype]}]
+  (cond
+    (= type "uri")                                             (URI/create value)
+    (= datatype "http://www.w3.org/2001/XMLSchema#integer") (parse-long value)
+    (= datatype "http://www.w3.org/2001/XMLSchema#boolean") (parse-boolean value)
+    :else                                                      value))
 
 
 (defn select
   "The rows of a SPARQL SELECT: a map from the name of each variable, as a
-  keyword, to its value. Integers are numbers, all else is a string."
+  keyword, to its value: a URI, a string, a number or a boolean."
   [{:keys [ledger] :as connection} sparql]
   (let [answer (check "answer" #{200}
                       (post! connection (str "/query/" ledger) "application/sparql-query" sparql))]
@@ -95,7 +97,7 @@
 
 
 (defn literal
-  "`s` as a SPARQL string."
+  "The string `s` as SPARQL writes it."
   [s]
   (let [escaped (string/escape s {\\ "\\\\", \" "\\\"", \newline "\\n", \return "\\r", \tab "\\t",
                                   \backspace "\\b", \formfeed "\\f"})]

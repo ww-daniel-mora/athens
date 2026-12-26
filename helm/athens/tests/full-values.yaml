@@ -1,3 +1,6 @@
+fluree:
+  url: http://fluree.example.com:8090
+  existingSecret: athens-fluree
 ingress:
   enabled: true
   className: traefik

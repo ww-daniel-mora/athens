@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The server for the browser tests: in memory, with an empty account store and
-# no data from an earlier run.
+# The server for the browser tests, with an empty graph and account store. It
+# needs Fluree: `yarn server:fluree`, or another one at FLUREE_URL.
 #
 # Usage: scripts/test-server.sh [port=3000] [nrepl-port=8300]
 
@@ -14,7 +14,7 @@ export CONFIG_EDN="{:http {:port ${1:-3000}}
  :in-memory? true
  :bootstrap-token \"e2e-test-bootstrap-token-not-for-real-use\"
  :secure-store {:path \"$DATA/athens.sqlite\"}
- :op-log {:path \"$DATA/op-log.sqlite\"}
+ :fluree {:url \"${FLUREE_URL:-http://localhost:8090}\"}
  :datascript {:persist-base-path \"$DATA/persist/\"}
  :assets {:disk {:base-path \"$DATA/assets/\"}}}"
 exec clojure -M:athens

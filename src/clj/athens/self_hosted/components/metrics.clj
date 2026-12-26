@@ -40,7 +40,7 @@
         (prometheus/histogram :athens/event-processing-duration-seconds
                               {:description "Time spent processing one event through the single-writer pipeline"})
         (prometheus/histogram :athens/op-log-append-duration-seconds
-                              {:description "Time to write one event to the op log, to disk"
+                              {:description "Time to write one event to the op log and have it confirmed"
                                :buckets     [0.0005 0.001 0.0025 0.005 0.01 0.025 0.05 0.1 0.5 1 5]})
         (prometheus/gauge :athens/datascript-conn-datoms
                           {:description "Number of datoms in the DataScript connection, sampled periodically"})

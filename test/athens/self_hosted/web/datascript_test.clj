@@ -9,6 +9,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
+    [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -437,11 +438,11 @@
   "Runs exec! with a log of its own, calling before-append! first. Returns the
   response status and the logged ids."
   [conn event before-append!]
-  (let [log     (op-log/open-temporary!)
+  (let [log     (:connection (op-log-helpers/new-op-log))
         append! op-log/append!]
-    (with-redefs [op-log/append! (fn [log id event]
+    (with-redefs [op-log/append! (fn [log id event changes]
                                    (before-append!)
-                                   (append! log id event))]
+                                   (append! log id event changes))]
       {:status (:event/status (web.datascript/exec! {:conn conn} {:connection log} {} event))
        :logged (into [] (map :id) (op-log/entries log 0))})))
 
@@ -475,6 +476,36 @@
     (is (= [:accepted :accepted :accepted] (mapv exec! [first-edit second-edit first-edit])))
     (is (= "second" (block-string conn "b1")) "the first edit does not come back over the second")
     (is (= [first-edit second-edit] (op-log-helpers/events op-log)))))
+
+
+(deftest an-event-is-not-lost-when-its-append-got-no-answer
+  (let [conn    (common-db/create-conn)
+        op-log  (op-log-helpers/new-op-log)
+        page    #(common-events/build-atomic-event (atomic-graph-ops/make-page-new-op %))
+        exec!   #(web.datascript/exec! {:conn conn} op-log {} %)
+        lost    (fn [event]
+                  (let [append! op-log/append!]
+                    (with-redefs [op-log/append! (fn [log id event changes]
+                                                   ;; Another position, as nothing told this server that it is there.
+                                                   (append! (update log :position (comp atom deref)) id event changes)
+                                                   (throw (java.net.http.HttpTimeoutException. "no answer")))]
+                      (exec! event))))
+        [a b c] (map page ["A" "B" "C"])
+        there?  #(some? (common-db/e-by-av @conn :node/title %))
+        sent    (atom [])]
+    (with-redefs [clients/broadcast! #(swap! sent conj (:event/seq %))]
+      (is (= :rejected (:event/status (lost a))))
+      (is (not (there? "A")))
+      (is (= [0 1] ((juxt op-log/position op-log/last-seq) (:connection op-log))) "the graph is behind the log")
+      (testing "the next event finds it in the log"
+        (is (= [:accepted 2] ((juxt :event/status :event/seq) (exec! b))))
+        (is (and (there? "A") (there? "B"))))
+      (testing "and so does the same event, sent again"
+        (is (= :rejected (:event/status (lost c))))
+        (is (= :accepted (:event/status (exec! c))))
+        (is (there? "C")))
+      (is (= [1 2 3] @sent) "everyone is told of each, once and in order"))
+    (is (= {:only-in-graph 0 :only-in-ledger 0} (history/differences (:connection op-log) @conn)))))
 
 
 (deftest failing-composite-op-leaves-graph-and-log-untouched

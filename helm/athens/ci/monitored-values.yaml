@@ -1,3 +1,5 @@
+fluree:
+  url: http://fluree.default:8090
 metrics:
   enabled: true
 opentelemetry:

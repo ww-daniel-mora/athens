@@ -2,19 +2,26 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 2.1.0-beta.71](https://img.shields.io/badge/Version-2.1.0--beta.71-informational?style=flat-square)  ![AppVersion: 2.1.0-beta.71](https://img.shields.io/badge/AppVersion-2.1.0--beta.71-informational?style=flat-square)
+![Version: 3.0.0-beta.3](https://img.shields.io/badge/Version-3.0.0--beta.3-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.3](https://img.shields.io/badge/AppVersion-3.0.0--beta.3-informational?style=flat-square)
 
 ## Install
 
+Athens keeps its graph in a [Fluree](https://flur.ee) 5 server, which this chart
+does not install. Give its address:
+
 ```sh
-helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace \
+  --set fluree.url=http://fluree:8090
 ```
+
+If the server asks for a token, name the secret that holds one in
+`fluree.existingSecret`. The token must not name a user: Athens decides who may do
+what, and Fluree applies its own rules to a named user.
 
 On a new installation, open Athens and create the first administrator with the
 token from the `athens-bootstrap` secret; the install notes show the command.
 
-Athens runs as one replica: the graph lives in its memory and one process
-writes its files. The volume claim is kept when the release is uninstalled.
+Athens runs as one replica: the graph lives in its memory. The volume claim is kept when the release is uninstalled.
 
 Passwords and keys are read from existing secrets, never from values.
 
@@ -38,6 +45,10 @@ Kubernetes: `>=1.29.0-0`
 | bootstrap.tokenKey | string | `"token"` | key of the token in the secret |
 | configEdn | string | `""` | replaces the generated CONFIG_EDN |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
+| fluree.existingSecret | string | `""` | secret that holds the token; none is sent when empty |
+| fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |
+| fluree.tokenKey | string | `"token"` | key of the token in the secret |
+| fluree.url | string | `""` | address, for example `http://fluree:8090`; required |
 | fullnameOverride | string | `""` | replaces the full resource name |
 | image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | image.repository | string | `"ghcr.io/ww-daniel-mora/athens"` | image repository |

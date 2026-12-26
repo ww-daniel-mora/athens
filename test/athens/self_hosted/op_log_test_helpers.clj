@@ -1,12 +1,21 @@
 (ns athens.self-hosted.op-log-test-helpers
+  "The tests need a Fluree server, at FLUREE_URL. `fluree server run --memory`
+  is enough."
   (:require
     [athens.self-hosted.op-log :as op-log]))
 
 
-(defn new-op-log
-  "Stands in for the OpLog component: an empty log in a temporary file."
+(defn new-ledger
+  "The configuration of a ledger that is not there yet."
   []
-  {:connection (op-log/open-temporary!)})
+  {:url    (or (System/getenv "FLUREE_URL") "http://localhost:8090")
+   :ledger (str "test-" (random-uuid))})
+
+
+(defn new-op-log
+  "Stands in for the OpLog component: an empty log."
+  []
+  {:connection (op-log/open! (new-ledger))})
 
 
 (defn events

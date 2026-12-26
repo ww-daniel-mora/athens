@@ -3,7 +3,7 @@
     [athens.common-db                              :as common-db]
     [athens.common-events                          :as common-events]
     [athens.self-hosted.clients                    :as clients]
-    [athens.self-hosted.op-log                     :as op-log]
+    [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
     [athens.self-hosted.secure-store               :as secure-store]
     [athens.self-hosted.secure-store-test-helpers  :as helpers]
     [athens.self-hosted.web.presence               :as presence]
@@ -31,7 +31,7 @@
   (helpers/with-store
     (fn [store]
       (let [conn    (common-db/create-conn)
-            log     (op-log/open-temporary!)
+            log     (:connection (op-log-helpers/new-op-log))
             admin   (helpers/bootstrap-admin! store)
             channel :fake-channel
             sent    (atom [])]
@@ -59,7 +59,7 @@
   (helpers/with-store
     (fn [store]
       (let [conn   (common-db/create-conn)
-            log    (op-log/open-temporary!)
+            log    (:connection (op-log-helpers/new-op-log))
             admin  (helpers/bootstrap-admin! store)
             invite (secure-store/create-link-invite! store (:user/uid admin) :member)
             member (secure-store/consume-password-invite!
@@ -80,7 +80,7 @@
   (helpers/with-store
     (fn [store]
       (let [conn    (common-db/create-conn)
-            log     (op-log/open-temporary!)
+            log     (:connection (op-log-helpers/new-op-log))
             admin   (helpers/bootstrap-admin! store)
             uid     (:user/uid admin)
             channel :fake-channel

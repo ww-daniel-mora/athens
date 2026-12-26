@@ -20,7 +20,7 @@
                            (throw (ex-info "Cannot load default-config" {})))
           config         (cfg/reload-env)
           merged-config  (cfg/merge-maps default-config config (:config-edn config))
-          ;; :in-memory? keeps the graph in a temporary file - useful for fast dev/test
+          ;; :in-memory? starts with an empty graph each time - useful for dev/test
           ;; instances, but must never be silently reachable via CONFIG_EDN
           ;; alone in a real deployment, or persistence disappears with no
           ;; warning. Requires the operator to also opt into ATHENS_DEBUG.
@@ -34,7 +34,9 @@
           merged-config  (cond-> merged-config
                            (:in-memory? merged-config) (assoc-in [:datascript :persist-base-path] nil))
           merged-config  (update merged-config :bootstrap-token
-                                 #(or % (not-empty (:athens-bootstrap-token config))))]
+                                 #(or % (not-empty (:athens-bootstrap-token config))))
+          merged-config  (update-in merged-config [:fluree :token]
+                                    #(or % (not-empty (:fluree-token config))))]
       ;; Never log the configuration itself: it includes every environment
       ;; variable, and so every secret given to this process.
       (log/info "Starting configuration component")

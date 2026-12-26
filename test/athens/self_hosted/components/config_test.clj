@@ -30,7 +30,7 @@
     (let [default-config (-> "config.default.edn" io/resource slurp edn/read-string)]
       (is (map? default-config))
       (is (= 3010 (get-in default-config [:http :port])))
-      (is (= "/srv/athens/datascript/op-log.sqlite" (get-in default-config [:op-log :path])))
+      (is (= {:url "http://fluree:8090" :ledger "athens" :token nil} (:fluree default-config)))
       (is (= "/srv/athens/datascript/persist/" (get-in default-config [:datascript :persist-base-path])))
       (is (false? (:in-memory? default-config))))))
 
@@ -49,11 +49,11 @@
       (is (nil? (:nrepl merged)))))
 
   (testing "deep-merges nested maps rather than replacing them wholesale"
-    (let [default-config {:op-log {:path "/log"} :http {:port 3010}}
+    (let [default-config {:fluree {:ledger "graph"} :http {:port 3010}}
           config-edn     {:http {:port 4000}}
           merged         (cfg/merge-maps default-config {} config-edn)]
-      ;; :op-log is untouched by the :http-only override.
-      (is (= "/log" (get-in merged [:op-log :path])))
+      ;; :fluree is untouched by the :http-only override.
+      (is (= "graph" (get-in merged [:fluree :ledger])))
       (is (= 4000 (get-in merged [:http :port]))))))
 
 

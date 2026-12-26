@@ -2,7 +2,7 @@
 
 Athens is a self-hosted knowledge graph. The application is a Clojure/http-kit
 backend with a ClojureScript (shadow-cljs, re-frame, Reagent) browser client.
-DataScript is the application graph and a SQLite op log is its durable record.
+DataScript is the application graph. Fluree keeps it and its history.
 
 ## Project tools
 
@@ -65,6 +65,8 @@ ever run that on a copy.
 
 - `npm run components` — regenerate compiled TSX components before a full
   ClojureScript build when JavaScript component sources changed.
+- `npm run server:fluree` — the Fluree server that the backend, its tests and
+  the browser tests need. Set `FLUREE_URL` to use another one.
 - `npm run server:test` — backend tests.
 - `npm run clj:outdated` / `npm outdated` — dependency-currency checks.
 - `yarn lint` — the code checks. They report nothing on a clean tree. Two more
