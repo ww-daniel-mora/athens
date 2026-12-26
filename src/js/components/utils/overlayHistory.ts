@@ -29,9 +29,18 @@ const marked = (): number => window.history.state?.[MARK] || 0;
 
 const withEntry = () => layers.filter(layer => layer.hasEntry);
 
+/**
+ * An embedded page adds entries of its own to the tab's history. `history.go`
+ * counts those too, and tells this page nothing when it lands on one.
+ */
 const stepBack = (entries: number) => {
   stepping = true;
-  window.history.go(-entries);
+  const { navigation } = window;
+  if (!navigation) {
+    window.history.go(-entries);
+    return;
+  }
+  navigation.traverseTo(navigation.entries()[navigation.currentEntry!.index - entries].key);
 };
 
 /**

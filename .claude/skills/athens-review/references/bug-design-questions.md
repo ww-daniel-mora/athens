@@ -131,3 +131,6 @@ A comment that explains a surprise is not a fix for it.
 | A test taps like no person would | A tap on a panel that still slid in was retried under the toolbar, one frame after a scroll | Wait until what is tapped stands still |
 | A wait keeps what it counted the last time | A graph test tapped before the zoom was drawn | A wait starts from nothing each time |
 | A script names a tool that one machine has | A release stopped on GitHub, while the check passed here | Tools come from `deps.edn` or `package.json` |
+| A lock that only an event from outside opens | After a link in an embedded page was followed, no link of Athens worked | Ask for the state that is wanted, by name, not for a number of steps |
+| A reader takes the newest number of the store for its own | A client that joined was told of an event that its graph did not have | Each view of a log holds its own position |
+| A test passes with the bug in place | The first test for an embedded page never added a history entry | Run a new test against the old code before trusting it |

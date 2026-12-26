@@ -134,6 +134,8 @@ These hold on a desktop as well:
   mouse, on hover.
 - The toolbar lets clicks through to the page wherever the page shows through it.
 - A count of unread notifications above 99 shows as "99+".
+- On the top block of a linked reference, Enter makes a block under it, and
+  Backspace at its start does nothing. A block beside it would not be shown there.
 
 Several blocks cannot be selected by touch: a drag over text scrolls or selects
 text. `test/mobile/action-parity.md` lists the touch path of each keyboard

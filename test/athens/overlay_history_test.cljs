@@ -122,3 +122,26 @@
                      #(is (= [:drawer "#here"] [(last @closed) (page)]))
                      back!
                      #(is (= "#before" (page)))])))))
+
+
+(deftest closing-over-an-embedded-page
+  (testing "takes the entry out, also when a link in the embedded page was followed"
+    (async done
+           (let [frame   (.createElement js/document "iframe")
+                 close!  (atom nil)
+                 length  (atom nil)
+                 opened? (atom false)]
+             (set! (.-srcdoc frame) "a page")
+             (steps done
+                    [#(do (.append (.-body js/document) frame)
+                          (open-page! "#here"))
+                     #(reset! close! (coverPage (fn [])))
+                     #(do (reset! length (.-length js/history))
+                          (set! (.. frame -contentWindow -location -hash) "#followed"))
+                     #(is (= (inc @length) (.-length js/history)))
+                     #(@close!)
+                     #(leavePage (fn [on-overlay?]
+                                   (is (not on-overlay?))
+                                   (reset! opened? true)))
+                     #(is @opened?)
+                     #(.remove frame)])))))

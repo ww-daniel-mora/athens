@@ -170,6 +170,24 @@ test('Backspace at the start of an embedded block leaves it where it is', async 
   await expectOutline(page, title, [{ string: 'before' }, { string: 'xsource' }, { string: embed }, { string: '' }]);
 });
 
+test('Enter in a linked reference: the next letter is under the block that it shows', async ({ page }) => {
+  const title = await newPage(page);
+  const target = `${title}-target`;
+  await page.keyboard.insertText(`see [[${target}]]`);
+  await page.keyboard.press('Escape');
+  await waitForRemoteIdle(page);
+  await createPage(page, target);
+  await page.locator('main .block-embed .block-content').first().click({ position: { x: 5, y: 5 } });
+  await expect(page.locator(editor)).toHaveValue(`see [[${target}]]`);
+  await setCaret(page, 0);
+  await page.keyboard.press('Backspace');
+  await takeClock(page);
+  await setCaret(page, `see [[${target}]]`.length);
+  await sendInOneTask(page, ['Enter', 'x']);
+  await expect(page.locator(editor)).toHaveValue('x');
+  await expectOutline(page, title, [{ string: `see [[${target}]]`, children: [{ string: 'x' }] }]);
+});
+
 test('Enter in an embed of a block with children: the next letter is in its new first child', async ({ page }) => {
   const title = await newPage(page);
   await page.keyboard.type('source');
