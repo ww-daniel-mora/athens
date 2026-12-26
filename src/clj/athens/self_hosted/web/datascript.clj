@@ -349,9 +349,12 @@
             (answer conn config log event)))
         (catch ExceptionInfo ex
           (case (:type (ex-data ex))
-            :fluree/unanswered (throw ex)
-            ;; First again, which says nothing about this event.
-            :op-log/conflict   (throw (ex-info (ex-message ex) {:type :fluree/unanswered} ex))
+            (:fluree/unanswered :op-log/conflict)
+            (do
+              ;; The message is one of ours, without text of the graph.
+              (log/error "Not known whether event-id:" id "is saved." (ex-message ex))
+              (metrics/inc! :athens/event-processed-total {:status "unanswered"})
+              (throw (ex-info (ex-message ex) {:type :fluree/unanswered} ex)))
             (reject ex (ex-message ex) (ex-data ex))))
         (catch Exception ex
           ;; Unexpected, so its message was not written for anyone to read. The

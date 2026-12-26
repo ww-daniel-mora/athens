@@ -3,10 +3,11 @@
   is of one log, after one of its events, and only the last one is kept."
   (:refer-clojure :exclude [load])
   (:require
-    [clojure.data.json :as json]
-    [clojure.java.io   :as io]
-    [clojure.string    :as str]
-    [datascript.core   :as d])
+    [athens.common.logging :as log]
+    [clojure.data.json     :as json]
+    [clojure.java.io       :as io]
+    [clojure.string        :as str]
+    [datascript.core       :as d])
   (:import
     (java.io
       File)
@@ -44,20 +45,26 @@
         partial (io/file folder "partial")]
     (io/make-parents target)
     (spit partial (json/write-str (d/serializable db)))
-    ;; In one step, so that a snapshot is there whole or not at all.
+    ;; In one step, so that Athens stopping halfway leaves no half of one.
     (Files/move (.toPath partial) (.toPath target)
                 (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE StandardCopyOption/REPLACE_EXISTING]))
     (run! io/delete-file (remove #{target} (snapshots folder)))))
 
 
 (defn load
-  "The snapshot of the log as [db event-id], or nil."
+  "The snapshot of the log as [db event-id], or nil when there is none that can be
+  read: a power cut can leave an empty file."
   [folder log-id]
   (when-some [^File file (first (filter #(str/starts-with? (.getName ^File %) (prefix log-id)) (snapshots folder)))]
-    [(d/from-serializable (json/read-str (slurp file)))
-     (UUID/fromString (subs (.getName file)
-                            (count (prefix log-id))
-                            (- (count (.getName file)) (count extension))))]))
+    (try
+      [(d/from-serializable (json/read-str (slurp file)))
+       (UUID/fromString (subs (.getName file)
+                              (count (prefix log-id))
+                              (- (count (.getName file)) (count extension))))]
+      (catch Exception ex
+        ;; Not the message, which can quote the file.
+        (log/warn "Cannot read the snapshot, replaying the log instead:" (.getName (class ex)))
+        nil))))
 
 
 (def frequency

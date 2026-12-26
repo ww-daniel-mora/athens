@@ -33,7 +33,7 @@ test('edits made without a connection are sent when it is back', async ({ page, 
   await context.setOffline(true);
   await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
     .__ATHENS_BEHAVIOR__.dropConnection());
-  const notice = page.getByRole('status').filter({ hasText: 'No connection' });
+  const notice = page.getByRole('status').filter({ hasText: 'Changes are not being saved' });
   await expect(notice).toBeVisible({ timeout: 15_000 });
 
   await writeNextBlock(page, 'written offline');

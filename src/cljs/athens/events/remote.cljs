@@ -68,8 +68,8 @@
     (if show?
       (util/toast #js {:id          "offline"
                        :status      "warning"
-                       :title       "No connection"
-                       :description "You can keep editing. Keep this page open: your changes are sent when the connection is back."
+                       :title       "Changes are not being saved"
+                       :description "You can keep editing. Keep this page open: your changes are sent as soon as that works again."
                        :duration    js/Infinity})
       (util/dismiss-toast "offline"))))
 

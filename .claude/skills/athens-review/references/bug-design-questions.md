@@ -170,3 +170,4 @@ A comment that explains a surprise is not a fix for it.
 | A limit hid that the code behind it cannot take more | Once pages of any size were read whole, deleting one with 2600 blocks overflowed the stack | When you lift a limit, test everything behind it at ten times the old size |
 | An `Error` is not an `Exception` | A stack overflow was not caught, and the person got no answer at all | Turn it into the failure that callers handle, in the one place where it can happen |
 | Two ways to send, and only one looks at the result | An edit made offline that is too large kept "No connection" up for ever | One function decides what happens to an edit that can never be sent |
+| A safe message is dropped by a rule for unsafe ones | Fluree refused every write, and the log did not say why | Keep the rule for what libraries say. Log what we wrote ourselves |

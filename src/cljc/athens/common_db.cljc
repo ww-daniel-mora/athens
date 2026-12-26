@@ -125,7 +125,8 @@
 
 (defn pull
   "`datascript.core/pull` with everything that matches: that one leaves out all
-  values of an attribute after the first 1000, and says nothing."
+  values of an attribute after the first 1000, and says nothing. Name the attributes:
+  what `*` finds is still cut off."
   [db pattern eid]
   #_{:clj-kondo/ignore [:discouraged-var]}
   (d/pull db (unlimited (:schema db) pattern) eid))

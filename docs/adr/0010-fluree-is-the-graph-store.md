@@ -18,7 +18,7 @@ one server that needs neither a coordinator nor much memory.
 
 - Fluree is the only store of the graph. One ledger holds one graph.
 - One transaction writes an event, its number, and the triples that it changed.
-  The history and the graph can therefore not differ. `athens.self-hosted.triples`
+  The history and the graph in Fluree can therefore not differ. `athens.self-hosted.triples`
   says how a datom is written, `athens.self-hosted.op-log` how an event is.
 - The transaction only applies when the log is where this server left it and does
   not have the event. Nothing is applied or sent to anyone before that.

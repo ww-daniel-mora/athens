@@ -98,6 +98,18 @@
         (is (empty? (.list (io/file path))))))))
 
 
+(deftest a-snapshot-that-cannot-be-read-is-deleted
+  (doseq [text ["" "{\"count\":"]]
+    (let [event (new-page "A")
+          log   (log-of event)
+          path  (snapshot-path)
+          file  (io/file path (str (log-id log) "." (:event/id event) ".json"))]
+      (io/make-parents file)
+      (spit file text)
+      (is (= #{"A"} (titles (start log path))) (pr-str text))
+      (is (not (.exists file))))))
+
+
 (deftest starting-changes-nothing-that-the-ledger-does-not-have
   (testing "such as a link to a block that was made after the link"
     (let [event  common-events/build-atomic-event
