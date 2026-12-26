@@ -2,6 +2,73 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.3 (2026-12-26)
+
+### Feat
+
+- **mobile**: what a mouse finds by hovering is reachable by touch
+- **mobile**: a query block can be deleted from its menu
+- **mobile**: typed blocks can be filled in by touch
+- **mobile**: home-screen install
+- **mobile**: graph view by touch
+- **mobile**: dialogs are full screen or bottom sheets below md
+- **mobile**: a navigation bar at the bottom below md
+- **mobile**: fit the query block on a phone
+- **mobile**: m2-1 editing bar above the on-screen keyboard
+- **mobile**: m1-4 make every control a 44px touch target
+
+### Fix
+
+- the event name check uses the linter that the project declares
+- close the eighteenth round of review findings
+- an editor whose text is saved takes a newer one
+- close the sixteenth round of review findings
+- close the fifteenth round of review findings
+- close the fourteenth round of review findings
+- close the thirteenth round of review findings
+- close the twelfth round of review findings
+- close the eleventh round of review findings
+- close the tenth round of review findings
+- close the ninth round of review findings
+- make the menus follow the text, and end editing with the page
+- close the seventh round of review findings
+- close the sixth round of review findings
+- close the fifth round of review findings
+- close the fourth round of review findings
+- replay an accepted event the way it was accepted
+- close the third round of review findings
+- close the second round of review findings
+- close the first round of review findings
+- **ui**: give components back the styles the theme dropped
+- **graph**: its number settings are saved, and a page's graph shows what links to it
+- **api**: edits can be sent as json
+- **mobile**: a tap on a control inside a tooltip trigger still acts
+- **mobile**: a comment thread keeps its composer and keyboard on a phone
+- **views**: a conditional child no longer stands in an element's props slot
+- **mobile**: one undo takes back Enter and the text it saved
+- **mobile**: taps, drags and drawers act on what the finger is on
+- **mobile**: a picker's commit leaves the focus where the flow puts it
+- **mobile**: pressing on a block leaves no cursor move queued
+- **mobile**: a click moves the cursor before the next key
+- **events**: making a page never renames one
+- **mobile**: a new block takes the next key at once
+- **search**: the cursor starts in the search box
+- **mobile**: the right sidebar drawer takes the whole screen below md
+- **editing**: leaving a block keeps focus where the person clicked
+- **mobile**: drag sidebar items and board cards by touch
+- **mobile**: the pages table fits beside a sidebar on a tablet
+- **mobile**: keys and taps reach what they are meant for
+- **mobile**: the editing bar uses the undo library
+- **ui**: m3-6 drop the exit animation from every dialog
+
+### Refactor
+
+- close the seventeenth round of review findings
+
+### Perf
+
+- **web**: send client files compressed, and only when they changed
+
 ## v3.0.0-beta.2 (2026-12-25)
 
 ### Fix
