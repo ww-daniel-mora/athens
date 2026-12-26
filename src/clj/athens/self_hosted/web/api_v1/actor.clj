@@ -5,8 +5,7 @@
   cookie or a PAT Bearer token, re-checked live against SecureStore on
   every single request (no caching, matching auth/active-session-user's
   and auth/active-api-token-account's own 'never trust a cache'
-  discipline). Every /api/v1 route - graph and, from later tickets,
-  every non-graph domain too - authenticates through this one function,
+  discipline). Every /api/v1 route authenticates through this one function,
   not a locally hand-copied wrap-require-user."
   (:require
     [athens.self-hosted.auth               :as auth]

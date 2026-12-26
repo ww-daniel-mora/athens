@@ -408,3 +408,41 @@ test('a tap on a block puts the cursor there before the next key', async ({ page
   });
   expect(focused).toBe(true);
 });
+
+// Held down, the key repeats before a slow page has drawn the first undo.
+test('two undos before the page is drawn take back two edits', async ({ page }) => {
+  // The app takes hold of this function as it loads.
+  await page.addInitScript(() => {
+    const w = window as any;
+    const draw = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    let hold = false;
+    window.requestAnimationFrame = f => (hold ? held.push(f) : draw(f));
+    w.__holdDrawing = () => { hold = true; };
+    w.__draw = () => { hold = false; held.splice(0).forEach(f => draw(f)); };
+  });
+  await bootWithFeatures(page);
+  const title = `two undos ${stamp()}`;
+  await createPage(page, title);
+  await page.locator('main .block-body').first().click();
+  await expect(page.locator(editor)).toBeFocused();
+  for (const text of ['one', ' two', ' three']) {
+    await page.keyboard.type(text);
+    // Longer than the autosave waits: each is an edit of its own.
+    await page.waitForTimeout(2_300);
+    await waitForRemoteIdle(page);
+  }
+  expect(await outline(page, title)).toEqual([{ string: 'one two three' }]);
+  await page.evaluate(async () => {
+    (window as any).__holdDrawing();
+    for (let i = 0; i < 2; i++) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'z', code: 'KeyZ', ctrlKey: true, keyCode: 90, bubbles: true, cancelable: true } as KeyboardEventInit));
+      await new Promise(done => setTimeout(done, 100));
+    }
+    (window as any).__draw();
+  });
+  await waitForRemoteIdle(page);
+  await expect(page.locator(editor)).toHaveValue('one');
+  await expect.poll(() => outline(page, title)).toEqual([{ string: 'one' }]);
+});

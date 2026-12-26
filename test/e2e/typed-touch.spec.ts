@@ -147,3 +147,30 @@ test('Enter on a picker with nothing chosen moves on', async ({ page }) => {
   await expect(input).not.toHaveAttribute('role', 'combobox');
   await expect(input).toBeFocused();
 });
+
+test('a choice that is there already is confirmed with Enter and with a tap', async ({ page }) => {
+  const keys = await setUpType(page, ['Choice', 'Text']);
+  const input = page.locator(slot);
+  const rail = page.locator('main .typed-rail');
+  await rail.getByText(keys[0], { exact: true }).tap();
+  await expect(input).toHaveAttribute('role', 'combobox');
+  await input.fill('B');
+  await page.keyboard.press('Enter');
+  await expect(input).not.toHaveAttribute('role', 'combobox');
+
+  for (const confirm of [
+    () => page.keyboard.press('Enter'),
+    async () => {
+      await input.tap();
+      await page.getByRole('option', { name: 'B', exact: true }).tap();
+    },
+  ]) {
+    await rail.getByText('B', { exact: true }).tap();
+    await expect(input).toHaveAttribute('role', 'combobox');
+    await expect(input).toBeFocused();
+    await confirm();
+    await expect(input).not.toHaveAttribute('role', 'combobox');
+    await expect(input).toBeFocused();
+    await expect(rail.getByText('B', { exact: true })).toBeVisible();
+  }
+});

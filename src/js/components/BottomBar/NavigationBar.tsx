@@ -79,7 +79,6 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
       <Box
         as="span"
         aria-hidden
-        className="navigation-badge"
         position="absolute"
         top="2px"
         left="calc(50% + 3px)"

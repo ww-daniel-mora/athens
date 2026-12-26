@@ -98,12 +98,23 @@
 
 
 (defn- unsaved?
-  "Is `string`, the draft in the editor of `uid`, not in the graph yet?"
+  "Is `string`, the draft in the editor of `uid`, not in the graph yet? An editor
+  that does not show the last change of its block yet looks as if it had unsaved
+  text: see `:editing/draw`."
   [uid string]
   (let [uid   (common-db/own-uid uid)
         ;; A page has none, and neither has a composer.
         saved (common-db/get-block-string @db/dsdb uid)]
     (boolean (and string saved (not= string saved)))))
+
+
+;; Draws the changes of the graph at once. An undo or a redo ends with this: the next
+;; key can come before the browser draws, and would save the text that was undone.
+(rf/reg-event-fx
+  :editing/draw
+  (fn [_ _]
+    (r/flush)
+    {}))
 
 
 (defn- save-draft!

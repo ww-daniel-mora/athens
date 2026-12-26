@@ -77,7 +77,7 @@
 
 (def secure-store-error-status
   "HTTP status per SecureStore :secure-store/error type (see secure_store.clj's
-  fail!) - shared across every /api/v1 domain ticket that calls into
+  fail!) - shared across every /api/v1 domain that calls into
   SecureStore, so each doesn't invent its own mapping. :not-active is
   401, not 403 - it means the account stopped being active in the window
   between wrap-actor's check and the SQL transaction (a session that just

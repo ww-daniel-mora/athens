@@ -63,14 +63,11 @@ immediately:
   tap-driven affordances vs. keyboard Tab-interception), whether to show a
   hover-only affordance at all, touch target sizing.
 - Use viewport-width breakpoints (Chakra's `useBreakpointValue` /
-  `base`/`md`/`lg` tokens, or `athens.screen/narrow?`) only for *layout* decisions: does a row have
-  room to stay wide, does a dialog go full-screen. `SettingsShell.tsx`'s
-  `useBreakpointValue<'lg' | 'full'>({ base: 'full', md: 'lg' })` is the
-  reference example of a *correct* viewport-driven decision (it picks a
-  dialog chrome, not an interaction mode) and should be cited as the
-  pattern to follow for other full-screen-on-mobile surfaces (Comments
-  threads, the sentence of a query) precisely because it swaps chrome around
-  the *same* component tree rather than forking it.
+  `base`/`md`/`lg` tokens, or `athens.screen/narrow?`) only
+  for *layout* decisions: does a row have room to stay wide, does a dialog fill the
+  screen. For a dialog that does so below `md`, spread `fullScreenBelowMd` from
+  `src/js/components/utils/fullScreenDialog.ts` on its content, as search and help
+  do. It stays one component tree with another frame.
 - Do not use viewport width as a proxy for "is this a touch device." A
   narrow desktop window is not a touch device; a tablet in landscape can
   be wider than `md`.

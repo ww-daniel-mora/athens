@@ -290,7 +290,10 @@
   [{:keys [query-data columns]}]
   (let [narrow?            (screen/narrow?)
         ;; cqw is the width of the scroller, an inline-size container.
-        title-col          (if narrow? "fit-content(min(50vw, calc(100cqw - 6em)))" "minmax(20em, 1fr)")
+        title-min-width    "20em"
+        title-col          (if narrow?
+                             "fit-content(min(50vw, calc(100cqw - 6em)))"
+                             (str "minmax(" title-min-width ", 1fr)"))
         property-col-width (if narrow? "6em" "12em")
         grid-template-cols (str title-col " " (string/join " " (repeat (count columns) property-col-width)))
         title-cell         (cond-> {:position "sticky" :left 0 :bg "background.floor"
@@ -305,7 +308,7 @@
      ;; The grid is as wide as its columns. A grid only as wide as the scroller
      ;; unpins the title once the scroll passes that width.
      [:> Grid (cond-> {:templateColumns grid-template-cols :textAlign "start"
-                       :minWidth (str "calc(20em + " (count columns) " * 12em)")}
+                       :minWidth (str "calc(" title-min-width " + " (count columns) " * " property-col-width ")")}
                 narrow? (assoc :width "max-content" :minWidth "100%"))
       [:> Heading (merge title-cell {:size "sm" :fontWeight "normal" :color "foreground.secondary"}) "Title"]
       (for [column columns]

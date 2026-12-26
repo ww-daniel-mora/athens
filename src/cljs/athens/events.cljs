@@ -447,7 +447,8 @@
               db''           (undo/push-redo db' undo-evt-id [dsdb undo-evt])]
           (log/debug ":undo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
           {:db db''
-           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
+           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]
+                              [:editing/draw]]]]})
         {})
       (catch :default _
         {:toast (clj->js {:status "error"
@@ -470,7 +471,8 @@
               db''           (undo/push-undo db' undo-evt-id [dsdb undo-evt])]
           (log/debug ":redo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
           {:db db''
-           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]]]]})
+           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]
+                              [:editing/draw]]]]})
         {})
       (catch :default _
         {:toast (clj->js {:status "error"

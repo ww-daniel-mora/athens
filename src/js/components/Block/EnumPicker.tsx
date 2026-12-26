@@ -7,6 +7,7 @@ export interface EnumPickerProps {
   options: string[];
   onSelectExisting: (label: string) => void;
   onCreateNew?: (label: string) => void;
+  // The person has decided, also when it is for the value that is there already.
   onCommit?: () => void;
   placeholder?: string;
   id?: string;
@@ -47,6 +48,13 @@ export const EnumPicker = (props: EnumPickerProps) => {
     [filteredOptions]
   );
 
+  // Commits run inside the combobox's flushSync, where nothing else can render.
+  // After it, a commit can replace the field and focus the next one at once, and
+  // the combobox has no field left to take the focus back to.
+  const commit = () => {
+    if (onCommit) queueMicrotask(onCommit);
+  };
+
   const api = useCombobox({
     collection,
     value: value ? [value] : [],
@@ -74,10 +82,11 @@ export const EnumPicker = (props: EnumPickerProps) => {
       } else if (creatable) {
         onCreateNew?.(selected);
       }
-      // This runs inside the combobox's flushSync, where nothing else can
-      // render. After it, a commit can replace the field and focus the next one
-      // at once, and the combobox has no field left to take the focus back to.
-      if (onCommit) queueMicrotask(onCommit);
+      commit();
+    },
+    // Picking the same value again is no change of value.
+    onSelect: (details) => {
+      if (details.itemValue === value) commit();
     },
   });
 
@@ -111,7 +120,8 @@ export const EnumPicker = (props: EnumPickerProps) => {
     // The commit may focus another field before this key press ends.
     e.preventDefault();
     e.stopPropagation();
-    api.setValue([trimmed]);
+    if (trimmed === value) commit();
+    else api.setValue([trimmed]);
   };
 
   return (

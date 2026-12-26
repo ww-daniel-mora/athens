@@ -126,3 +126,5 @@ A comment that explains a surprise is not a fix for it.
 | One lookup answers "which one should act?" and "which one is mine?" | A block open in two places wrote a change into the other copy's textarea, and the next key there saved the old text | A component keeps hold of its own element |
 | A button borrows a key that means two things | "Hide keyboard" sent Escape, which saves a block and gives up an edited comment | The button does what its label says |
 | "Unsaved" is worked out from what was last drawn | Two changes of a block arrived between two renders, and an editor whose text was saved took itself for unsaved and wrote it over the newer one | Remember what was saved until it is drawn, in a function without a view, with a test for each case |
+| "The value changed" stands in for "the person decided" | Enter on a choice that was filled already did nothing | A callback for each |
+| A state of the screen is read before the screen has it | A second undo before the first was drawn saved the undone text again | What changes the graph for a key draws before it ends |
