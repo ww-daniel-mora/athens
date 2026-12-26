@@ -6,6 +6,7 @@
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.graph.composite :as composite]
     [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.logging                :as log]
     [clojure.pprint                       :as pp]
     [datascript.core :as d]))
@@ -68,13 +69,16 @@
   [_db evt-db {:op/keys [args]}]
   (let [{:block/keys [uid]}    args
         {:block/keys [open]} (common-db/get-block evt-db [:block/uid uid])]
-    [(atomic-graph-ops/make-block-open-op uid open)]))
+    [(atomic-graph-ops/make-block-open-op uid (not (false? open)))]))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/new
-  [_db _evt-db {:op/keys [args]}]
+  [_db evt-db {:op/keys [args]}]
   (let [{:block/keys [uid]} args]
-    [(atomic-graph-ops/make-block-remove-op uid)]))
+    ;; Making a block that is there moves it.
+    (if (common-db/e-by-av evt-db :block/uid uid)
+      [(atomic-graph-ops/make-block-move-op uid (common-db/get-position evt-db uid))]
+      [(atomic-graph-ops/make-block-remove-op uid)])))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/remove
@@ -125,9 +129,12 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/new
-  [_db _evt-db {:op/keys [args]}]
+  [_db evt-db {:op/keys [args]}]
   (let [{:page/keys [title]} args]
-    [(atomic-graph-ops/make-page-remove-op title)]))
+    ;; Making a page that is there does nothing.
+    (if (common-db/e-by-av evt-db :node/title title)
+      []
+      [(atomic-graph-ops/make-page-remove-op title)])))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :shortcut/new
@@ -150,40 +157,34 @@
     [move-op]))
 
 
-(defn reorder-ops
-  "Reverse the order of operations in coll.
-  Then, for all contiguous operations involving positions, restore their original relative order.
-    e.g.: a b m1 m2 m3 c -> c m1 m2 m3 b a
-  Position operations keep their relative order to ensure that chains of relative moves still work.
-  This is in part a quirk of the `forward bias` in our location resolution that favors :first
-  and :after positions, and is not meant to be a universal solution.
-  There are valid combination of relative moves that will still not be correctly undone."
-  [coll]
-  (let [position-op?       #(-> % :op/type #{:block/move :block/new
-                                             ;; Neither :block/save or :block/remove use positions,
-                                             ;; but :block/remove is undo to :block/new followed by
-                                             ;; :block/save, and thus these two types end up being
-                                             ;; part of sequential move operations.
-                                             :block/save :block/remove})
-        restore-move-order #(if (position-op? (first %))
-                              (reverse %)
-                              %)]
-    (->> coll
-         reverse
-         (partition-by position-op?)
-         (map restore-move-order)
-         (apply concat)
-         (into []))))
+(defn- with-graph-before
+  "Each of the atomic ops with the graph that it changed, given the graph before the
+  first."
+  [evt-db ops]
+  (map vector
+       ops
+       (reductions (fn [db op]
+                     (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
+                   evt-db
+                   (butlast ops))))
 
 
+(defn- of-new-block?
+  "Whether an op writes to a block that is not in the graph. Undoing takes that block
+  away, so what was in it does not matter."
+  [db {:op/keys [type args]}]
+  (and (#{:block/save :block/open} type)
+       (not (common-db/e-by-av db :block/uid (:block/uid args)))))
+
+
+;; The last op is undone first, each back to the graph that it found: a place such as
+;; "after that block" is only right in the graph it was read from.
 (defmethod resolve-atomic-op-to-undo-ops :composite/consequence
-  [db evt-db {:op/keys [_consequences] :as op}]
-  (let [atomic-ops (graph-ops/extract-atomics op)
-        undo-ops   (->> atomic-ops
-                        reorder-ops
-                        (mapcat (partial resolve-atomic-op-to-undo-ops db evt-db))
-                        (into []))]
-    undo-ops))
+  [db evt-db op]
+  (into []
+        (comp (remove (fn [[op _]] (of-new-block? evt-db op)))
+              (mapcat (fn [[op before]] (resolve-atomic-op-to-undo-ops db before op))))
+        (reverse (with-graph-before evt-db (graph-ops/extract-atomics op)))))
 
 
 ;; TODO: should there be a distinction between undo and redo?
