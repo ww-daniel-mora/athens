@@ -42,10 +42,7 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       zIndex={1}
       ref={mainContentRef}
       as="main"
-      // Stable selector for anything that needs this component's own
-      // sidebar-aware width/height (e.g. graph.cljs's canvas sizing,
-      // which previously measured #app's parent - the full window,
-      // sidebar included - instead of the actual available content area).
+      // The comments rail finds what scrolls by this class.
       className="main-content"
       flex="1 1"
       position="relative"
@@ -64,12 +61,11 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       // comments rail at this element's right edge stays beside it.
       mr={isRightSidebarOpen ? `${unsavedRightSidebarWidth}vw` : 0}
       // The comments rail is absolutely positioned inside this element, so
-      // the padding is what stops it overlapping the prose. Reserved for as
-      // long as comments are switched on rather than only on pages that
-      // happen to have discussion: the alternative reflows the whole document
-      // the moment someone leaves the first comment on a page. A side benefit
-      // is that it caps the line length, which runs past 120 characters at
-      // 1280px without it.
+      // the padding is what stops it overlapping the prose. Reserved whenever
+      // the rail is in use (`active?` in views/comments/rail.cljs), also on a
+      // page without discussion: else the first comment on a page would reflow
+      // the whole document. It also caps the line length, which runs past 120
+      // characters at 1280px without it.
       pr={`${railWidth}px`}
       css={{
         "--app-header-height": toolbarHeight,

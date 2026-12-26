@@ -12,8 +12,8 @@
 # listed signal in the same file is not reported.
 #
 # Comments, and ClojureScript strings that span lines (docstrings), are not
-# scanned. CSS responsive-object props and CSS @media rules are not signals
-# here: only explicit JS/CLJS breakpoint reads are.
+# scanned. Style props that depend on the width (`mdDown`, `{base, md}`) are
+# not signals here. `pointer: coarse` is one, also in a CSS rule.
 #
 # Usage: scripts/check-input-signals.sh [--list]
 #   --list prints "group<TAB>file<TAB>signal" for every pair found.

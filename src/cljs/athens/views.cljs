@@ -71,8 +71,9 @@
                                ;; path string this route resolves to.
                                :currentRouteKey (:path @current-route)
                                ;; Below md the sidebar is a drawer, and the layout
-                               ;; opens it when this turns true: whoever opens an
-                               ;; item need not know the width of the screen.
+                               ;; opens it when this turns true or an item is
+                               ;; added: whoever opens one need not know the width
+                               ;; of the screen.
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
                                :rightSidebarItemCount (count (right-sidebar/items))
                                :isGraphLoading (boolean @loading)}

@@ -110,6 +110,12 @@
   (:user/display-name (:auth/current-user db)))
 
 
+;; The same, for a view.
+(rf/reg-sub
+  :auth/current-user-display-name
+  current-user-display-name)
+
+
 (rf/reg-sub
   :auth/instance-features
   (fn [db _]

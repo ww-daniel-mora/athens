@@ -1,12 +1,13 @@
 import { KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { isTextField } from "../utils/isTextField";
 
 // A press with a mouse takes focus out of a field, and a finger's does not.
 // dnd-kit clears the text selection as a drag starts, and Chrome then scrolls
 // to a field that still has focus, away from what is dragged.
 const leaveField = () => {
-  const field = document.activeElement as HTMLElement | null;
-  if (field?.matches("input, textarea")) field.blur();
+  const field = document.activeElement;
+  if (isTextField(field)) field.blur();
 };
 
 // How every drag starts. Mouse and touch have a sensor each: a PointerSensor

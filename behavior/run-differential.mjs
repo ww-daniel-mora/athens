@@ -534,7 +534,7 @@ async function geometrySanity(page, label) {
     // isn't "sticking out of the viewport" (the overflow check above
     // wouldn't catch it) and doesn't change the element's own rendered
     // size (nothing here is zero-size or icon-oversized either). Confirmed
-    // as a real bug: TaskCreationField.tsx's active-field dashed outline
+    // as a real bug: FieldSlot.tsx's active-field dashed outline
     // sat inside a generic, unrelated block-content wrapper whose own
     // `overflow: hidden` boundary coincided almost exactly with the
     // field's own top edge, silently clipping the outline's top line with
