@@ -551,7 +551,7 @@
 
 (deftest a-page-can-have-more-than-1000-blocks
   (let [conn     (common-db/create-conn)
-        resolve! #(d/transact! conn (common-db/tx-with-middleware @conn %))
+        resolve! #(reset! conn (:db-after (common-db/with-upkeep @conn %)))
         blocks   #(common-db/get-children-uids @conn [:node/title "Long"])]
     (resolve! [{:node/title "Long" :block/uid "long"
                 :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order %) (range 1500))}])
@@ -582,7 +582,7 @@
 
 
 (deftest an-event-too-deep-to-apply-is-answered
-  (with-redefs [common-db/tx-with-middleware (fn deeper [db tx] (inc (deeper db tx)))]
+  (with-redefs [common-db/with-upkeep (fn deeper [db tx] (inc (deeper db tx)))]
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))]
       (is (= :rejected (:event/status (web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {} event)))))))
 

@@ -721,7 +721,7 @@
     (= (count parents) 1)))
 
 
-(defn- uids-below
+(defn uids-below
   "Uids of all blocks and properties under uid, a parent before what it holds."
   [db uid]
   (let [held (fn [uid]
@@ -1089,6 +1089,18 @@
       (update-refs-tx lookup-ref before after))))
 
 
+(defn- link-txs
+  "What to transact as well for the links to follow the texts that changed."
+  [{:keys [db-after tx-data]}]
+  (into []
+        (comp (keep parseable-string-datom)
+              ;; Use db-after for the before-refs to ensure retracted entities are
+              ;; already removed, otherwise we get entity-missing errors from trying
+              ;; to retract refs with lookup-refs to missing entities.
+              (mapcat (partial update-refs db-after)))
+        tx-data))
+
+
 (defn linkmaker
   "Maintains the linked nature of Knowledge Graph.
 
@@ -1101,18 +1113,7 @@
   Named after [Keymaker](https://en.wikipedia.org/wiki/Keymaker). "
   [db input-tx]
   (try
-    (let [{:keys [db-after
-                  tx-data]}  (d/with db input-tx)
-          linkmaker-txs      (into []
-                                   (comp (keep parseable-string-datom)
-                                         ;; Use db-after for the before-refs to ensure retracted
-                                         ;; entities are already removed, otherwise we get
-                                         ;; entity-missing errors from trying to retract refs
-                                         ;; with lookup-refs to missing entities.
-                                         (mapcat (partial update-refs db-after)))
-                                   tx-data)
-          with-linkmaker-txs (into (vec input-tx) linkmaker-txs)]
-      with-linkmaker-txs)
+    (into (vec input-tx) (link-txs (d/with db input-tx)))
     (catch #?(:cljs :default
               :clj Exception) e
       (linkmaker-error-handler e input-tx))))
@@ -1134,33 +1135,17 @@
     block-fixes))
 
 
-(defn keep-block-order
-  "Checks for `:block/order` violations and generates fixing TXs.
-
-  Arguments: whatever it takes"
+(defn- order-txs
+  "What to transact as well for the children of each block to be numbered from 0."
   [{:keys [db-before db-after tx-data]}]
-  (let [mod-eids       (->> tx-data
-                            (keep (fn [[eid attr]]
-                                    (when (= :block/order attr)
-                                      (eid->lookup-ref db-after eid))))
-                            set)
-        old-parents    (when db-before
-                         (->> mod-eids
-                              (map #(get-parent-eid db-before %))
-                              (remove #(string/blank? (v-by-ea db-after % :block/uid)))
-                              set))
-        new-parents    (->> mod-eids
-                            (map #(get-parent-eid db-after %))
-                            set)
-        both-parents   (set/union old-parents new-parents)
-        parents-blocks (->> both-parents
-                            (remove nil?)
-                            (map #(pull db-after '[:block/uid {:block/children [:block/uid :block/order]}] %)))
-        new-violations (doall
-                         (remove #(or (empty? %)
-                                      (nil? (:block/uid %)))
-                                 (mapcat fix-block-order parents-blocks)))]
-    new-violations))
+  (let [there?  #(seq (d/datoms db-after :eavt % :block/uid))
+        moved   (into #{} (comp (filter #(= :block/order (:a %))) (map :e) (filter there?)) tx-data)
+        parent  (fn [db eid] (:e (first (d/datoms db :avet :block/children eid))))
+        parents (into #{} (comp (mapcat (fn [eid] [(parent db-before eid) (parent db-after eid)]))
+                                (filter some?)
+                                (filter there?))
+                      moved)]
+    (into [] (mapcat #(fix-block-order (pull db-after '[{:block/children [:block/uid :block/order]}] %))) parents)))
 
 
 (defn orderkeeper-error
@@ -1179,18 +1164,29 @@
   - `input-tx`: Graph structure modifying TX, whose `:block/order` mistakes are corrected"
   [db input-tx]
   (try
-    (let [tx-report            (d/with db input-tx)
-          orderkeeper-txs      (into []
-                                     (keep-block-order tx-report))
-          with-orderkeeper-txs (into (vec input-tx) orderkeeper-txs)]
-      with-orderkeeper-txs)
+    (into (vec input-tx) (order-txs (d/with db input-tx)))
     (catch #?(:cljs :default
               :clj Exception) e
       (orderkeeper-error e input-tx)
       input-tx)))
 
 
-(defn tx-with-middleware
-  [db tx-data]
-  (let [linkmaker-txs (tracing/span :athens.db/linkmaker (linkmaker db tx-data))]
-    (tracing/span :athens.db/orderkeeper (orderkeeper db linkmaker-txs))))
+(defn with-upkeep
+  "`d/with`, and then links that follow the texts and children numbered in order.
+  Returns the report of all of it. The graph is worked out again only when there was
+  something to put right."
+  [db tx]
+  (let [follow (fn [[tx report] find-txs on-error]
+                 (let [more (try (find-txs report)
+                                 (catch #?(:cljs :default
+                                           :clj Exception) e
+                                   (on-error e tx)
+                                   nil))]
+                   (if (seq more)
+                     (let [tx (into (vec tx) more)]
+                       [tx (d/with db tx)])
+                     [tx report])))]
+    (-> [tx (d/with db tx)]
+        (as-> state (tracing/span :athens.db/linkmaker (follow state link-txs linkmaker-error-handler)))
+        (as-> state (tracing/span :athens.db/orderkeeper (follow state order-txs orderkeeper-error)))
+        second)))

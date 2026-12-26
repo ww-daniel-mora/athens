@@ -442,10 +442,9 @@
   (let [[event-tx event-ref] (resolve-event-tx event)
         transact             (fn [acc tx]
                                (let [{:keys [db-after tx-data]}
-                                     (d/with (:db acc)
-                                             (if middleware?
-                                               (common-db/tx-with-middleware (:db acc) tx)
-                                               tx))]
+                                     (if middleware?
+                                       (common-db/with-upkeep (:db acc) tx)
+                                       (d/with (:db acc) tx))]
                                  {:db      db-after
                                   :tx-data (into (:tx-data acc) tx-data)}))]
     ;; Each atomic op resolves against the result of the one before it. A
