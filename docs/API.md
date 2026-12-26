@@ -74,6 +74,10 @@ curl http://localhost:3010/api/v1/pages/From%20the%20API \
   look before you send it again.
 - `GET /api/v1/pages`, `GET /api/v1/pages/{title}`, `GET /api/v1/blocks/{uid}`
   — read pages and blocks.
+- `GET /api/v1/pages/{title}/history`, `GET /api/v1/pages/{title}/history/{seq}`
+  — the changes to a page, newest first, and the page as it was after any of them.
+  Ask for older changes with `?before=` and the `version/seq` of the last one you
+  have.
 - `GET /api/v1/comments`, `GET /api/v1/types/{name}/blocks`,
   `GET /api/v1/blocks/{uid}/reactions` — comments, blocks of a
   user-defined type (e.g. `/api/v1/types/Task/blocks`, see

@@ -19,7 +19,7 @@
       UUID)))
 
 
-(def ^:private page-size 500)
+(def ^:private batch-size 500)
 
 
 (defn- op-iri
@@ -131,13 +131,13 @@
 
 
 (defn append!
-  "Records event under id, with its `changes` in the graph (`triples/changes`),
-  and moves the position to it: the caller now brings its graph there. Returns
+  "Records event under id, with its `changes` in the graph and the pages that they
+  are about (`triples/changes`), and moves the position to it: the caller now brings its graph there. Returns
   its sequence number.
 
   Throws `:op-log/conflict` when the log has gone on past the position, or has id
   already. After `:fluree/unanswered` the entry may or may not be there."
-  [log ^UUID id event {:keys [removed added]}]
+  [log ^UUID id event {:keys [removed added pages]}]
   (let [here (position log)
         next (inc here)
         op   (op-iri id)
@@ -146,6 +146,7 @@
                     (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
                          "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
                          op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal data) " .\n"
+                         (string/join (map #(str op " <urn:athens-log:page> " % " .\n") pages))
                          (string/join " .\n" added) " }\n"
                          "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
                                   FILTER NOT EXISTS { " op " <urn:athens-log:seq> ?seq } }"))
@@ -155,10 +156,17 @@
     (reset! (:position log) next)))
 
 
-(defn- page
+(defn- batch
   [log since]
   (query log "SELECT ?id ?seq ?data { ?id <urn:athens-log:seq> ?seq ; <urn:athens-log:edn> ?data FILTER(?seq > " since ") }
-              ORDER BY ?seq LIMIT " page-size))
+              ORDER BY ?seq LIMIT " batch-size))
+
+
+(defn- entry
+  [{:keys [seq id data]}]
+  {:seq   seq
+   :id    (UUID/fromString (subs (str id) (count "urn:uuid:")))
+   :event (edn/read-string data)})
 
 
 (defn entries
@@ -166,14 +174,32 @@
   not a seq: entries are read as they are used, so a long log is never in memory."
   [log since]
   (eduction cat
-            (map (fn [{:keys [seq id data]}]
-                   {:seq   seq
-                    :id    (UUID/fromString (subs (str id) (count "urn:uuid:")))
-                    :event (edn/read-string data)}))
-            (iteration #(page log %)
+            (map entry)
+            (iteration #(batch log %)
                        :initk since
                        :somef not-empty
-                       :kf    #(when (= page-size (count %)) (:seq (peek %))))))
+                       :kf    #(when (= batch-size (count %)) (:seq (peek %))))))
+
+
+(defn entries-about
+  "The last `limit` entries, newest first, that changed `page` (its name, see
+  `triples/iri`), of those before sequence number `before`, if given."
+  [log page {:keys [before limit]}]
+  (mapv entry (query log "SELECT ?id ?seq ?data { ?id <urn:athens-log:page> " page " ;
+                                                      <urn:athens-log:seq> ?seq ;
+                                                      <urn:athens-log:edn> ?data "
+                     (when before (str "FILTER(?seq < " before ")"))
+                     "} ORDER BY DESC(?seq) LIMIT " limit)))
+
+
+(defn as-of
+  "The part of a SELECT that asks the ledger as it was after entry `seq`, or nil when
+  there is no such entry."
+  [log seq]
+  (when-some [{:keys [t]} (first (query log "PREFIX f: <https://ns.flur.ee/db#>
+                                             SELECT ?t { ?op <urn:athens-log:seq> " seq " .
+                                                         << ?op <urn:athens-log:seq> ?seq >> f:t ?t }"))]
+    (fluree/as-of log t)))
 
 
 (defn follow!

@@ -162,6 +162,13 @@
     :else                                                      value))
 
 
+(defn as-of
+  "The part of a SELECT, before its pattern, that asks the ledger as it was after its
+  transaction number `t`."
+  [{:keys [ledger]} t]
+  (str " FROM <" (string/replace (URLEncoder/encode ledger StandardCharsets/UTF_8) "+" "%20") ":main@t:" t "> "))
+
+
 (defn select
   "The rows of a SPARQL SELECT: a map from the name of each variable, as a
   keyword, to its value: a URI, a string, a number or a boolean."

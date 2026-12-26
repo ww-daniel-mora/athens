@@ -4,12 +4,14 @@
   A thing is named after its identity in the graph, such as a block's uid, and a
   property after its attribute: `:block/string` is `<urn:athens:block/string>`."
   (:require
+    [athens.common-db          :as common-db]
     [athens.self-hosted.fluree :as fluree]
     [clojure.string            :as string]
     [datascript.core           :as d])
   (:import
     (java.net
       URI
+      URLDecoder
       URLEncoder)
     (java.nio.charset
       StandardCharsets)))
@@ -26,7 +28,7 @@
   #{:block/property-of+key :migrations/version :schema/version})
 
 
-(defn- iri
+(defn iri
   "The name of the thing whose identity `attribute` is `v`, or of `attribute`."
   ([attribute]
    (str "<urn:athens:" (namespace attribute) "/" (name attribute) ">"))
@@ -68,19 +70,59 @@
                         [s p o])))
 
 
+(defn- lookup
+  "The lookup ref of the thing with this name."
+  [^URI name]
+  (let [[kind attribute v] (string/split (subs (str name) (count "urn:athens:")) #"/" 3)
+        v                  (URLDecoder/decode ^String v StandardCharsets/UTF_8)]
+    [(keyword kind attribute) (cond-> v (= ["time" "ts"] [kind attribute]) parse-long)]))
+
+
+(defn- attribute
+  "The attribute of the property with this name."
+  [^URI name]
+  (apply keyword (string/split (subs (str name) (count "urn:athens:")) #"/")))
+
+
+(defn as-entities
+  "Rows of triples (`:s`, `:p`, `:o`) as DataScript transaction data."
+  [rows]
+  (for [{:keys [s p o]} rows
+        :let            [[k v] (lookup s)]]
+    (assoc {k v} (attribute p) (if (instance? URI o) (into {} [(lookup o)]) o))))
+
+
 (defn- has?
   [db [e a v]]
   (boolean (seq (d/datoms db :eavt e a v))))
 
 
+(defn- page-uid
+  "The uid of the page that the entity `e` is or is on, or nil."
+  [db e]
+  (let [top (d/entity db (or (peek (common-db/get-parent-eids db e)) e))]
+    (when (:node/title top)
+      (:block/uid top))))
+
+
 (defn changes
-  "The triples that are `:removed` and `:added` between two dbs. `tx-data` holds
-  every datom that changed on the way, more than once if it did."
+  "The triples that are `:removed` and `:added` between two dbs, and the names of
+  the `:pages` that they are about, before or after. `tx-data` holds every datom
+  that changed on the way, more than once if it did."
   [before after tx-data]
-  (let [facts (into [] (comp (remove (comp left-out :a)) (map (juxt :e :a :v)) (distinct)) tx-data)
-        only  (fn [db other] (into [] (filter #(and (has? db %) (not (has? other %)))) facts))]
-    {:removed (mapv #(triple [before after] %) (only before after))
-     :added   (mapv #(triple [after before] %) (only after before))}))
+  (let [facts   (into [] (comp (remove (comp left-out :a)) (map (juxt :e :a :v)) (distinct)) tx-data)
+        only    (fn [db other] (into [] (filter #(and (has? db %) (not (has? other %)))) facts))
+        removed (only before after)
+        added   (only after before)
+        ;; The list of shortcuts is not a part of the pages in it.
+        content (into #{} (comp (remove (comp #{:page/sidebar} second)) (map first)) (concat removed added))]
+    {:removed (mapv #(triple [before after] %) removed)
+     :added   (mapv #(triple [after before] %) added)
+     :pages   (into #{}
+                    (comp (mapcat (fn [e] [(page-uid before e) (page-uid after e)]))
+                          (remove nil?)
+                          (map #(iri :block/uid %)))
+                    content)}))
 
 
 (defn all

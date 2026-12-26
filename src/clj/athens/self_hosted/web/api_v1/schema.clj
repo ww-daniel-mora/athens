@@ -87,6 +87,24 @@
   [:map [:title :string]])
 
 
+(def version-path
+  [:map [:title :string] [:seq pos-int?]])
+
+
+(def versions-query
+  [:map
+   [:before {:optional true} pos-int?]
+   [:limit {:optional true} [:int {:min 1 :max 200}]]])
+
+
+(def version
+  "A change to a page. The author and the time are not known of every one."
+  [:map
+   [:version/seq pos-int?]
+   [:version/time [:maybe :int]]
+   [:version/user [:maybe :string]]])
+
+
 (def document
   "Recursive internal-representation page/block document - see this
   namespace's docstring. :block/children/:block/properties values are

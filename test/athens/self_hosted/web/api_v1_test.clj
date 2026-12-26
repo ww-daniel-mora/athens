@@ -106,6 +106,33 @@
                                     {:token "athens_pat_garbage"})))))))
 
 
+(deftest page-history
+  (let [conn    (common-db/create-conn)
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                     (test-asset-store) *secure-store* (disabled-mailer))
+        token   (new-token! conn "ann" :member)
+        get!    (fn [uri & [query]]
+                  (handler {:request-method :get :uri uri :query-params (or query {})
+                            :headers {"authorization" (str "Bearer " token)}}))
+        post!   #(request! handler :post "/api/v1/ops" {:token token :body-params %})
+        seqs    #(map :version/seq (get-in % [:body :versions]))]
+    (post! (atomic-graph-ops/make-page-new-op "Plan"))
+    (post! (atomic-graph-ops/make-block-new-op "a" {:page/title "Plan" :relation :first}))
+    (post! (graph-ops/build-block-save-op @conn "a" "one"))
+    (post! (graph-ops/build-block-save-op @conn "a" "two"))
+    (testing "the changes, newest first, in pieces"
+      (is (= [4 3 2 1] (seqs (get! "/api/v1/pages/Plan/history"))))
+      (is (= [3 2] (seqs (get! "/api/v1/pages/Plan/history" {"before" "4" "limit" "2"}))))
+      (is (= #{"ann"} (into #{} (map :version/user) (get-in (get! "/api/v1/pages/Plan/history") [:body :versions]))))
+      (is (= 400 (:status (get! "/api/v1/pages/Plan/history" {"limit" "0"})))))
+    (testing "the page after a change"
+      (is (= "one" (get-in (get! "/api/v1/pages/Plan/history/3") [:body :block/children 0 :block/string]))))
+    (testing "what is not there"
+      (is (= [404 404 400] (map (comp :status get!) ["/api/v1/pages/None/history" "/api/v1/pages/Plan/history/99" "/api/v1/pages/Plan/history/x"]))))
+    (testing "not without an account"
+      (is (= [401 401] (map #(:status (request! handler :get %)) ["/api/v1/pages/Plan/history" "/api/v1/pages/Plan/history/3"]))))))
+
+
 (deftest routes-outside-api-v1-fall-through
   (testing "a reitit ring-handler with no matching route returns nil, so it
             composes with compojure/routes' `some`-based fallthrough - not a

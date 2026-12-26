@@ -20,6 +20,9 @@ one server that needs neither a coordinator nor much memory.
 - One transaction writes an event, its number, and the triples that it changed.
   The history and the graph in Fluree can therefore not differ. `athens.self-hosted.triples`
   says how a datom is written, `athens.self-hosted.op-log` how an event is.
+- The transaction also names the pages that the event changed. That makes the history
+  of a page one query. The page as it was after an event is read from Fluree as of
+  that transaction.
 - The transaction only applies when the log is where this server left it and does
   not have the event. Nothing is applied or sent to anyone before that.
 - Every event first asks where the log is. What the log has and the graph in memory

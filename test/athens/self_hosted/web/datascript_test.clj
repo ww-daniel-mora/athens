@@ -10,9 +10,9 @@
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
     [athens.self-hosted.fluree            :as fluree]
-    [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
+    [athens.self-hosted.replay            :as replay]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
@@ -521,7 +521,7 @@
         (is (= :accepted (:event/status (exec! (event (atomic-graph-ops/make-page-rename-op "B" "C"))))))
         (is (there? "C")))
       (is (= [1 2 3] @sent) "everyone is told of each, once and in order"))
-    (is (= {:only-in-graph 0 :only-in-ledger 0} (history/differences (:connection op-log) @conn)))))
+    (is (= {:only-in-graph 0 :only-in-ledger 0} (replay/differences (:connection op-log) @conn)))))
 
 
 (deftest an-event-waits-while-fluree-has-another-log

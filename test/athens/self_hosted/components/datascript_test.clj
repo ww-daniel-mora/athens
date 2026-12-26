@@ -8,9 +8,9 @@
     [athens.self-hosted.components.metrics         :as metrics]
     [athens.self-hosted.components.op-log          :as op-log-component]
     [athens.self-hosted.fluree                     :as fluree]
-    [athens.self-hosted.history                    :as history]
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
+    [athens.self-hosted.replay                     :as replay]
     [athens.self-hosted.web.persistence            :as persistence]
     [clojure.java.io                               :as io]
     [clojure.test                                  :refer [deftest is testing]]
@@ -32,7 +32,7 @@
 (defn- log-of
   [& events]
   (let [op-log (op-log-helpers/new-op-log)]
-    (history/load! (:connection op-log) (map (juxt :event/id identity) events))
+    (replay/load! (:connection op-log) (map (juxt :event/id identity) events))
     op-log))
 
 
@@ -135,7 +135,7 @@
                          (event (atomic-graph-ops/make-block-new-op "zzz" {:page/title "P" :relation :last}))
                          (new-page "Later"))]
       (is (= {:only-in-graph 0 :only-in-ledger 0}
-             (history/differences (:connection op-log) (start op-log nil)))))))
+             (replay/differences (:connection op-log) (start op-log nil)))))))
 
 
 (deftest a-first-start-that-was-cut-off-is-done-again

@@ -80,13 +80,34 @@
     {:status 200 :body {:pages (graph-api/list-pages api)}}))
 
 
+(defn- no-page
+  [title]
+  (problem/not-found (str "No page titled \"" title "\".")))
+
+
 (defn- page-read-handler
   [api]
   (fn [{:keys [parameters]}]
     (let [title (get-in parameters [:path :title])]
       (if-let [page (graph-api/read-page api title)]
         {:status 200 :body page}
-        (problem/not-found (str "No page titled \"" title "\"."))))))
+        (no-page title)))))
+
+
+(defn- page-versions-handler
+  [api]
+  (fn [{{{:keys [title]} :path query :query} :parameters}]
+    (if-some [versions (graph-api/page-versions api title (merge {:limit 50} query))]
+      {:status 200 :body {:versions versions}}
+      (no-page title))))
+
+
+(defn- page-version-handler
+  [api]
+  (fn [{{{:keys [title seq]} :path} :parameters}]
+    (if-some [page (graph-api/read-page-version api title seq)]
+      {:status 200 :body page}
+      (problem/not-found (str "The page \"" title "\" has no version " seq ".")))))
 
 
 (defn- block-read-handler
@@ -205,6 +226,20 @@
                 :responses  {200 {:body v1-schema/document}
                              404 {:body v1-schema/problem-response}}
                 :handler    (page-read-handler api)}}]
+
+        ["/pages/:title/history"
+         {:get {:summary    "The changes to a page, newest first. `before` asks for those before a change."
+                :parameters {:path v1-schema/title-path :query v1-schema/versions-query}
+                :responses  {200 {:body [:map [:versions [:vector v1-schema/version]]]}
+                             404 {:body v1-schema/problem-response}}
+                :handler    (page-versions-handler api)}}]
+
+        ["/pages/:title/history/:seq"
+         {:get {:summary    "A page as it was right after a change: any one, not only one to that page."
+                :parameters {:path v1-schema/version-path}
+                :responses  {200 {:body v1-schema/document}
+                             404 {:body v1-schema/problem-response}}
+                :handler    (page-version-handler api)}}]
 
         ["/blocks/:uid"
          {:get {:summary    "Read a block's full internal-representation document."

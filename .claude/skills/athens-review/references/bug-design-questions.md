@@ -172,3 +172,4 @@ A comment that explains a surprise is not a fix for it.
 | Two ways to send, and only one looks at the result | An edit made offline that is too large kept "No connection" up for ever | One function decides what happens to an edit that can never be sent |
 | A safe message is dropped by a rule for unsafe ones | Fluree refused every write, and the log did not say why | Keep the rule for what libraries say. Log what we wrote ourselves |
 | A value about one thing is reported by one of the places that change it | The size of the graph read 0 from every start to the first edit | Report it where the thing lives, whenever it changes |
+| A query is quick for now and slow for the past | A page as it was took 21 seconds from the middle of the history, and half a second at the end | Time a query on history at an old point and on a large page. Name the property that you ask Fluree for |

@@ -2,7 +2,10 @@
   "The tests need a Fluree server, at FLUREE_URL. `fluree server run --memory`
   is enough."
   (:require
-    [athens.self-hosted.op-log :as op-log]))
+    [athens.common-events.graph.atomic :as atomic-graph-ops]
+    [athens.common-events.graph.ops    :as graph-ops]
+    [athens.self-hosted.op-log         :as op-log]
+    [datascript.core                   :as d]))
 
 
 (defn new-ledger
@@ -22,3 +25,25 @@
   "Every event in the log, oldest first."
   [{:keys [connection]}]
   (into [] (map :event) (op-log/entries connection 0)))
+
+
+(defn random-op
+  "An edit of a small outline, so that edits often meet. Some do not apply."
+  [^java.util.Random random db]
+  (let [pick  #(nth % (.nextInt random (count %)))
+        uids  (into ["none"] (d/q '[:find [?u ...] :where [?b :block/uid ?u] [?b :block/string]] db))
+        pages (into ["Page"] (d/q '[:find [?t ...] :where [_ :node/title ?t]] db))
+        place (fn []
+                (if (.nextBoolean random)
+                  {:page/title (pick pages) :relation (pick [:first :last])}
+                  {:block/uid (pick uids) :relation (pick [:first :last :before :after {:page/title "key"}])}))]
+    (case (.nextInt random 11)
+      (0 1) (atomic-graph-ops/make-block-new-op (str (random-uuid)) (place))
+      (2 3) (graph-ops/build-block-save-op db (pick uids) (pick ["plain" "[[Page]] and [[Other]]" "#tag ((none))" "\"q\" \\ \n \ud83c\udfb2" "don\\u0027t \\u0022" ""]))
+      4     (atomic-graph-ops/make-block-move-op (pick uids) (place))
+      5     (atomic-graph-ops/make-block-remove-op (pick uids))
+      6     (atomic-graph-ops/make-block-open-op (pick uids) (.nextBoolean random))
+      7     (atomic-graph-ops/make-page-rename-op (pick pages) (pick ["Page" "Other" "Third"]))
+      8     (atomic-graph-ops/make-shortcut-new-op (pick pages))
+      9     (atomic-graph-ops/make-shortcut-move-op (pick ["Page" "Gone"]) {:page/title (pick pages) :relation (pick [:before :after])})
+      10    (atomic-graph-ops/make-shortcut-remove-op (pick pages)))))

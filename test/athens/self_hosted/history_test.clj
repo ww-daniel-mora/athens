@@ -1,146 +1,103 @@
 (ns athens.self-hosted.history-test
   (:require
-    [athens.athens-datoms                   :refer [welcome-event]]
     [athens.common-db                       :as common-db]
     [athens.common-events                   :as common-events]
     [athens.common-events.graph.atomic      :as atomic-graph-ops]
     [athens.common-events.graph.ops         :as graph-ops]
-    [athens.self-hosted.fluree              :as fluree]
     [athens.self-hosted.history             :as history]
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [athens.self-hosted.save-load           :as save-load]
     [athens.self-hosted.web.datascript      :as web.datascript]
-    [clojure.string                         :as string]
     [clojure.test                           :refer [deftest is testing]]
-    [datascript.core                        :as d])
-  (:import
-    (java.io
-      File)
-    (java.nio.file
-      Files)
-    (java.nio.file.attribute
-      FileAttribute)))
+    [datascript.core                        :as d]))
 
 
-(def ^:private welcome [[(:event/id welcome-event) welcome-event]])
-(def ^:private same {:only-in-graph 0 :only-in-ledger 0})
+(defn- new-graph
+  "A graph with the page P. `:dbs` has the graph after each entry."
+  []
+  (let [conn  (common-db/create-conn)
+        dbs   (atom {})
+        log   (op-log-helpers/new-op-log)
+        exec! (fn [op]
+                (let [event (common-events/add-user-uid (common-events/build-atomic-event op) "ann")
+                      {:event/keys [status seq]} (web.datascript/exec! {:conn conn} log {} event)]
+                  (when (= :accepted status)
+                    (swap! dbs assoc seq @conn)
+                    seq)))]
+    (exec! (atomic-graph-ops/make-page-new-op "P"))
+    {:log (:connection log) :conn conn :dbs dbs :exec! exec! :p (common-db/get-page-uid @conn "P")}))
 
 
-(defn- op->pair
-  [op]
-  (let [event (common-events/build-atomic-event op)]
-    [(:event/id event) event]))
+(defn- seqs
+  [log uid & {:as opts}]
+  (map :version/seq (history/versions log uid (merge {:limit 100} opts))))
 
 
-(defn- random-op
-  "An edit of a small outline, so that edits often meet. Some do not apply."
-  [^java.util.Random random db]
-  (let [pick  #(nth % (.nextInt random (count %)))
-        uids  (into ["none"] (d/q '[:find [?u ...] :where [?b :block/uid ?u] [?b :block/string]] db))
-        pages (into ["Page"] (d/q '[:find [?t ...] :where [_ :node/title ?t]] db))
-        place (fn []
-                (if (.nextBoolean random)
-                  {:page/title (pick pages) :relation (pick [:first :last])}
-                  {:block/uid (pick uids) :relation (pick [:first :last :before :after {:page/title "key"}])}))]
-    (case (.nextInt random 11)
-      (0 1) (atomic-graph-ops/make-block-new-op (str (random-uuid)) (place))
-      (2 3) (graph-ops/build-block-save-op db (pick uids) (pick ["plain" "[[Page]] and [[Other]]" "#tag ((none))" "\"q\" \\ \n \ud83c\udfb2" "don\\u0027t \\u0022" ""]))
-      4     (atomic-graph-ops/make-block-move-op (pick uids) (place))
-      5     (atomic-graph-ops/make-block-remove-op (pick uids))
-      6     (atomic-graph-ops/make-block-open-op (pick uids) (.nextBoolean random))
-      7     (atomic-graph-ops/make-page-rename-op (pick pages) (pick ["Page" "Other" "Third"]))
-      8     (atomic-graph-ops/make-shortcut-new-op (pick pages))
-      9     (atomic-graph-ops/make-shortcut-move-op (pick ["Page" "Gone"]) {:page/title (pick pages) :relation (pick [:before :after])})
-      10    (atomic-graph-ops/make-shortcut-remove-op (pick pages)))))
+(deftest versions-are-the-edits-of-the-page
+  (let [{:keys [log conn exec! p]} (new-graph)
+        first-at (common-db/compat-position @conn {:page/title "P" :relation :first})]
+    (is (= [1] (seqs log p)))
+    (is (= 2 (exec! (atomic-graph-ops/make-block-new-op "a" first-at))))
+    (is (= 3 (exec! (atomic-graph-ops/make-page-new-op "Q"))))
+    (is (= 4 (exec! (atomic-graph-ops/make-block-new-op "b" {:block/uid "a" :relation :first}))))
+    (testing "newest first, not those of another page"
+      (is (= [4 2 1] (seqs log p)))
+      (is (= [3] (seqs log (common-db/get-page-uid @conn "Q")))))
+    (testing "in pieces"
+      (is (= [4] (seqs log p :limit 1)))
+      (is (= [2 1] (seqs log p :before 4))))
+    (testing "who and when"
+      (let [[{:version/keys [user time]}] (history/versions log p {:limit 1})]
+        (is (= "ann" user))
+        (is (pos-int? time))))
+    (testing "a move is an edit of both pages"
+      (is (= 5 (exec! (atomic-graph-ops/make-block-move-op "b" {:page/title "Q" :relation :first}))))
+      (is (= 5 (first (seqs log p)) (first (seqs log (common-db/get-page-uid @conn "Q"))))))
+    (testing "a new name changes the pages that link to it"
+      (exec! (graph-ops/build-block-save-op @conn "a" "to [[Q]]"))
+      (let [seq (exec! (atomic-graph-ops/make-page-rename-op "Q" "R"))]
+        (is (= seq (first (seqs log p))))))
+    (testing "a shortcut is not an edit of the page"
+      (let [before (seqs log p)]
+        (exec! (atomic-graph-ops/make-shortcut-new-op "P"))
+        (is (= before (seqs log p)))))))
 
 
-(deftest the-ledger-holds-the-graph-that-the-events-make
-  (testing "after the starting pages"
-    (let [log (:connection (op-log-helpers/new-op-log))
-          db  (history/load! log welcome)]
-      (is (= same (history/differences log db)))
-      (is (< 100 (count (d/datoms db :eavt))))))
-  (testing "after any edits"
-    (let [seed   (System/nanoTime)
-          random (java.util.Random. seed)
-          op-log (op-log-helpers/new-op-log)
-          conn   (common-db/create-conn)
-          exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log {} (common-events/build-atomic-event %)))]
-      (exec! (atomic-graph-ops/make-page-new-op "Page"))
-      (let [answers (frequencies (repeatedly 400 #(exec! (random-op random @conn))))]
-        (is (< 150 (:accepted answers)) (str "seed " seed answers)))
-      (is (= same (history/differences (:connection op-log) @conn)) (str "seed " seed)))))
+(deftest a-page-is-shown-as-it-was
+  (let [{:keys [log conn exec! p]} (new-graph)
+        text #(->> (history/document log p %) :block/children (map :block/string))]
+    (exec! (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first}))
+    (let [one  (exec! (graph-ops/build-block-save-op @conn "a" "one"))
+          two  (exec! (graph-ops/build-block-save-op @conn "a" "two"))
+          gone (exec! (atomic-graph-ops/make-block-remove-op "a"))]
+      (is (= ["one"] (text one)))
+      (is (= ["two"] (text two)))
+      (is (= [] (text gone))))
+    (testing "under the name that it had"
+      (exec! (atomic-graph-ops/make-page-rename-op "P" "New"))
+      (is (= "P" (:page/title (history/document log p 1)))))
+    (testing "nothing before it was made, and nothing for an entry that is not there"
+      (let [seq (exec! (atomic-graph-ops/make-page-new-op "Late"))
+            uid (common-db/get-page-uid @conn "Late")]
+        (is (some? (history/document log uid seq)))
+        (is (nil? (history/document log uid (dec seq))))
+        (is (nil? (history/document log uid (inc seq))))))))
 
 
-(deftest a-difference-is-found
-  (let [log (:connection (op-log-helpers/new-op-log))
-        db  (history/load! log welcome)
-        uid (common-db/get-page-uid db "Welcome")]
-    (is (= {:only-in-graph 1 :only-in-ledger 1}
-           (history/differences log (d/db-with db [[:db/add [:block/uid uid] :node/title "Else"]]))))))
-
-
-(deftest a-saved-file-loads-into-another-ledger
-  (let [file   (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
-        source (op-log-helpers/new-ledger)
-        target (op-log-helpers/new-ledger)
-        ;; The last one does not apply. It is history all the same.
-        pairs  (conj welcome (op->pair (atomic-graph-ops/make-block-save-op "missing" "text")))
-        _      (op-log/create! source #(history/load! % pairs))]
-    (is (= (count pairs) (save-load/save! source file) (save-load/load! target file)))
-    (is (= pairs (into [] (map (juxt :id :event)) (op-log/entries (op-log/open target) 0))))
-    (is (thrown? Exception (save-load/load! target file)) "a log with events is not touched")
-    (testing "saving a graph that is not there leaves the file alone"
-      (is (thrown? Exception (save-load/save! (op-log-helpers/new-ledger) file)))
-      (is (= pairs (read-string (slurp file)))))
-    (testing "a short name is one, a folder is not"
-      (let [folder (.getParentFile (File/createTempFile "athens-test" ".edn" (.toFile (Files/createTempDirectory "athens" (make-array FileAttribute 0)))))]
-        (is (= (count pairs) (save-load/save! source (str folder "/g"))))
-        (is (thrown-with-msg? Exception #"is a folder" (save-load/save! source (str folder))))))
-    (testing "files from older versions have string ids"
-      (spit file (pr-str (mapv #(update % 0 str) pairs)))
-      (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file))))))
-
-
-(deftest events-about-accounts-never-reach-fluree
-  (let [file    (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
-        config  (op-log-helpers/new-ledger)
-        secret  "argon2-hash"
-        account [(random-uuid) {:event/type :op/atomic
-                                :event/op   {:op/type :user/invite :op/atomic? true :op/args {:user/password-hash secret}}}]
-        written #(pr-str (fluree/select (fluree/connect config) "SELECT ?s ?p ?o { ?s ?p ?o }"))]
-    (spit file (pr-str (conj welcome account)))
-    (is (= "Left out 1 events about accounts\n" (with-out-str (is (= 2 (save-load/load! config file))))))
-    (is (and (string/includes? (written) "Welcome") (not (string/includes? (written) secret))))
-    (is (thrown? Exception (history/load! (:connection (op-log-helpers/new-op-log)) [account])))))
-
-
-(deftest an-import-that-stopped-is-done-again
-  (let [file   (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
-        config (op-log-helpers/new-ledger)]
-    (is (thrown? Exception (op-log/create! config (fn [log]
-                                                    (history/load! log welcome)
-                                                    (throw (Exception. "stopped"))))))
-    (testing "Athens does not start a graph of its own over it"
-      (is (thrown-with-msg? Exception #"load again" (op-log/create! config #(history/load! % welcome)))))
-    (spit file (pr-str (conj welcome (op->pair (atomic-graph-ops/make-page-new-op "P")))))
-    (is (= 2 (save-load/load! config file)))
-    (is (= 2 (op-log/last-seq (op-log/open config))))
-    (testing "a file without events makes nothing"
-      (spit file "[]")
-      (is (thrown-with-msg? Exception #"no events" (save-load/load! (op-log-helpers/new-ledger) file))))))
-
-
-(deftest a-shortcut-to-a-page-that-is-gone-is-not-moved
-  (let [event  op->pair
-        pairs  [(event (atomic-graph-ops/make-page-new-op "P"))
-                (event (atomic-graph-ops/make-page-new-op "Q"))
-                (event (atomic-graph-ops/make-shortcut-new-op "P"))
-                (event (atomic-graph-ops/make-shortcut-new-op "Q"))
-                (event (atomic-graph-ops/make-page-remove-op "Q"))
-                (event (atomic-graph-ops/make-shortcut-move-op "Q" {:page/title "P" :relation :before}))]
-        log    (:connection (op-log-helpers/new-op-log))
-        db     (history/load! log pairs)]
-    (is (= ["P"] (common-db/get-sidebar-titles db)))
-    (is (= same (history/differences log db)))))
+(deftest every-version-is-what-the-edits-had-made
+  (let [seed   (System/nanoTime)
+        random (java.util.Random. seed)
+        {:keys [log conn dbs exec!]} (new-graph)]
+    (dotimes [_ 150]
+      (exec! (op-log-helpers/random-op random @conn)))
+    (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)
+            seq (keys @dbs)
+            :let [expected (common-db/get-internal-representation (@dbs seq) [:block/uid uid])]]
+      (when-not (= expected (history/document log uid seq))
+        (is (= expected (history/document log uid seq)) (str "seed " seed " entry " seq))))
+    (testing "and each entry that changed a page is one of its versions"
+      (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)]
+        (let [document #(common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid])
+              changed  (into #{} (filter #(not= (document %) (document (dec %)))) (keys @dbs))]
+          (is (empty? (remove (set (seqs log uid :limit 1000)) changed)) (str "seed " seed)))))
+    (is (< 50 (op-log/last-seq log)))))

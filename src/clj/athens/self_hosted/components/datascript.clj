@@ -3,8 +3,8 @@
     [athens.common-db                      :as common-db]
     [athens.common.logging                 :as log]
     [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.history            :as history]
     [athens.self-hosted.op-log             :as op-log]
+    [athens.self-hosted.replay             :as replay]
     [athens.self-hosted.web.persistence    :as persistence]
     [com.stuartsierra.component            :as component]))
 
@@ -48,7 +48,7 @@
       (let [since   (or seq 0)
             last-id (atom nil)
             _       (op-log/follow! log since (fn [{:keys [id] :as entry}]
-                                                (history/apply-entry! conn entry)
+                                                (replay/apply-entry! conn entry)
                                                 (reset! last-id id)))
             total   (- (op-log/position log) since)]
         (when (and path (< persistence/frequency total))

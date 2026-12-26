@@ -20,6 +20,7 @@
     [athens.common-events                :as common-events]
     [athens.common-events.graph.ops      :as graph-ops]
     [athens.common-events.schema         :as schema]
+    [athens.self-hosted.history          :as history]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
@@ -39,6 +40,15 @@
   (read-page
     [this title]
     "Internal-representation map for the page titled `title`, or nil.")
+
+  (page-versions
+    [this title opts]
+    "The changes to the page that is now titled `title`, or nil when there is no such
+    page. See `history/versions`.")
+
+  (read-page-version
+    [this title seq]
+    "That page as it was after change `seq`, or nil. See `history/document`.")
 
   (read-block
     [this uid]
@@ -115,6 +125,18 @@
   (read-page
     [_ title]
     (common-db/get-internal-representation @(:conn datascript) [:node/title title]))
+
+
+  (page-versions
+    [_ title opts]
+    (when-some [uid (common-db/get-page-uid @(:conn datascript) title)]
+      (history/versions (:connection op-log) uid opts)))
+
+
+  (read-page-version
+    [_ title seq]
+    (when-some [uid (common-db/get-page-uid @(:conn datascript) title)]
+      (history/document (:connection op-log) uid seq)))
 
 
   (read-block
