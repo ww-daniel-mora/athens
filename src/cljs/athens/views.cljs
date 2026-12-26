@@ -10,6 +10,8 @@
     [athens.events.auth]
     [athens.features.bottom-bar.view :as bottom-bar.view]
     [athens.features.notifications.view :as notifications.view]
+    [athens.features.page-history.core :as page-history]
+    [athens.features.page-history.view :as page-history.view]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
     [athens.subs]
@@ -130,7 +132,9 @@
                                         ;; positions itself into - see
                                         ;; MainContent.tsx's own comment.
                                         :railWidth (if (comments-rail/active?) 320 0)}
-                        [pages/view]
+                        (if (page-history/title)
+                          [page-history.view/page]
+                          [pages/view])
                         [comments-rail/comments-rail]]
                        [right-sidebar.view/right-sidebar]]]
                      [notifications.view/panel]

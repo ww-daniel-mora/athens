@@ -979,19 +979,6 @@
   (concat children properties))
 
 
-(defn time-range
-  [db eid]
-  (let [all-times (->> (pull db '[{:block/edits [{:event/time [:time/ts]}]}
-                                  {:block/children ...}
-                                  {:block/_property-of ...}]
-                             eid)
-                       (tree-seq has-descendants? descendants)
-                       (mapcat :block/edits)
-                       (map (comp :time/ts :event/time))
-                       sort)]
-    [(first all-times) (last all-times)]))
-
-
 (defn extract-tag-values
   "Extracts `tag` values from `children-fn` children with `extractor-fn` from parser AST."
   [ast tag-selector children-fn extractor-fn]

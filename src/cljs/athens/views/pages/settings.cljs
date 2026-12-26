@@ -86,23 +86,18 @@
                    [[:> Box {:fontSize "sm" :color "foreground.secondary"} help]])))])
 
 
-(defn feature-flags-comp
+(defn browser-preferences-comp
   "What this browser prefers. Features that people share are switched on for the
   whole instance: see instance-features-comp."
-  [_ _]
+  []
   (let [dark? (subscribe [:theme/dark])]
-    (fn [{:keys [time-controls]} update-fn]
+    (fn []
       [settings-card {:title "Browser preferences"
-                      :glance "This device only"
-                      :help "Optional experimental features that aren't ready for prime time — we can't guarantee these will continue working or be supported in the future."}
+                      :glance "This device only"}
        [:> (.-Root Field)
         [:> SimpleSwitch {:isChecked @dark?
                           :onChange #(dispatch [:theme/toggle])}
-         "Dark theme"]]
-       [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked time-controls
-                          :onChange #(update-fn :time-controls %)}
-         "Time Controls"]]])))
+         "Dark theme"]]])))
 
 
 (defn notifications-comp
@@ -130,7 +125,7 @@
 
 (defn instance-features-comp
   "Admin-only, instance-wide (docs/adr/0005-adjacent: a new resource, not
-  a per-user preference like feature-flags-comp above) - every account
+  a per-user preference like browser-preferences-comp above) - every account
   on this instance sees the same value for these, set here."
   []
   (let [features (subscribe [:auth/instance-features])]
@@ -430,8 +425,7 @@
 
 (defn page
   []
-  (let [{:keys [feature-flags]} @(subscribe [:settings])
-        admin? @(subscribe [:auth/admin?])
+  (let [admin? @(subscribe [:auth/admin?])
         open?  @(subscribe [:settings/open?])]
     [:> SettingsShell
      {:open           (boolean open?)
@@ -441,7 +435,7 @@
                         [:<>
                          [account-comp]
                          [tokens-comp]
-                         [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
+                         [browser-preferences-comp]
                          [notifications-comp]
                          [reset-settings-comp #(dispatch [:settings/reset])]])
       :adminPanel     (when admin?

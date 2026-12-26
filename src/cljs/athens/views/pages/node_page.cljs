@@ -14,13 +14,13 @@
     [athens.db :as db :refer [get-unlinked-references]]
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
+    [athens.features.page-history.core :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.patterns :as patterns]
     [athens.reactive :as reactive]
     [athens.router :as router]
-    [athens.time-controls :as time-controls]
     [athens.types.properties.schema-view :as property-schema]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.handlers :as type-handlers]
@@ -202,8 +202,8 @@
 
 
 (defn menu-dropdown
-  [_node _daily-note? _on-daily-notes?]
-  (fn [node daily-note? on-daily-notes?]
+  [_node _daily-note?]
+  (fn [node daily-note?]
     (let [{:block/keys [uid]
            sidebar :page/sidebar
            title :node/title} node
@@ -248,22 +248,11 @@
                          :onClick  #(right-sidebar/open-item! [:page title])
                          :disabled contains-item?}
             [:> ArrowRightOnBoxIcon]
-            "Open in Sidebar"]]
-          (when (and (not on-daily-notes?)
-                     (time-controls/enabled?))
-            [:<>
-             [:> MenuItem {:value "toggle-time-slider"
-                           :onClick (fn []
-                                      (dispatch [:time/set-page-range title])
-                                      (dispatch [:time/toggle-slider]))}
-              [:> TimeNowIcon]
-              "Toggle Time Slider"]
-             [:> MenuItem {:value "toggle-time-heatmap"
-                           :onClick (fn []
-                                      (dispatch [:time/set-page-range title])
-                                      (dispatch [:time/toggle-heatmap]))}
-              [:> TimeNowIcon]
-              "Toggle Time Heatmap"]])
+            "Open in Sidebar"]
+           [:> MenuItem {:value "page-history"
+                         :onClick #(page-history/open! title)}
+            [:> TimeNowIcon]
+            "Page history"]]
           [:> (.-Separator Menu)]
           [:> MenuItem {:value "delete-page"
                         :onClick (fn []
@@ -491,7 +480,7 @@
                [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
-             [menu-dropdown node daily-note? on-daily-notes?]]]
+             [menu-dropdown node daily-note?]]]
 
            [:> ButtonGroup {:size "sm"
                             :colorPalette "subtle"
@@ -523,9 +512,6 @@
             [:> PageHeaderImage {:src (-> properties (get ":header/url") :block/string)}])]
 
          [:> PageBody {}
-
-          (when-not on-daily-notes?
-            [time-controls/slider title])
 
           (when (types-db/type-page-reactive? title)
             [type-schema/type-schema-el title])

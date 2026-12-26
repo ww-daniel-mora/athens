@@ -547,6 +547,12 @@ export const PageIcon = createIcon({
   ),
 });
 
+export const PlayIcon = createIcon({
+  displayName: 'PlayIcon',
+  viewBox: '0 0 14 14',
+  path: <path d="M4 2.6v8.8a.5.5 0 0 0 .77.42l6.8-4.4a.5.5 0 0 0 0-.84l-6.8-4.4A.5.5 0 0 0 4 2.6Z" fill="currentColor" />,
+});
+
 export const PauseIcon = createIcon({
   displayName: 'PauseIcon',
   viewBox: '0 0 14 14',

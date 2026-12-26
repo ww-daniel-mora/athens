@@ -58,7 +58,6 @@
     [athens.subs.inline-refs                   :as inline-refs.subs]
     [athens.subs.linked-refs                   :as linked-ref.subs]
     [athens.subs.selection                     :as select-subs]
-    [athens.time-controls                      :as time-controls]
     ;; need to require it for multimethod participation
     [athens.types.core                         :as types]
     ;; need to require it for multimethod participation
@@ -528,8 +527,7 @@
                                                               #js {:ref container-ref-ref
                                                                    :event e
                                                                    :component menu-component
-                                                                   :key "block"})))
-                        :css        (merge {} (time-controls/block-styles block-o))}
+                                                                   :key "block"})))}
           (when (= @drag-target :before) [drop-area-indicator/drop-area-indicator {:placement "above"}])
 
           [:<>

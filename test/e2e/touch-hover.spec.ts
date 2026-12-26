@@ -95,30 +95,6 @@ test('tapping the avatars on a block names who is there', async ({ page, context
     await other.close();
 });
 
-const openTimeSlider = async (page: Page) => {
-    await freshPage(page, 'tap slider');
-    await saveLastBlockAndEnter(page, 'first');
-    await saveLastBlockAndEnter(page, 'second');
-    await waitForRemoteIdle(page);
-    await page.evaluate(() => {
-        const w: any = window;
-        const c = w.cljs.core;
-        const k = (name: string) => c.keyword(name);
-        w.re_frame.core.dispatch(c.vector(c.keyword('settings', 'update-in'),
-            c.vector(k('feature-flags'), k('time-controls')), true));
-    });
-    await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Toggle Time Slider' }).click();
-};
-
-test('the time slider dates both its ends under a finger', async ({ page }) => {
-    await openTimeSlider(page);
-    await expect(page.getByRole('slider').first()).toBeVisible();
-    const dates = page.locator('.time-slider-dates');
-    await expect(dates).toHaveCSS('opacity', '1');
-    await expect(dates.getByText(/GMT/)).toHaveCount(2);
-});
-
 test('a comment\'s actions and a thread\'s actions show under a finger', async ({ page }) => {
     await freshPage(page, 'hover comments', { comments: true });
     await saveLastBlockAndEnter(page, 'discuss me');
@@ -141,13 +117,5 @@ test.describe('with a mouse', () => {
         await expect(tooltip(page, 'Help')).toBeVisible();
         await page.mouse.move(0, 300);
         await expect(tooltip(page, 'Help')).toBeHidden();
-    });
-
-    test('the time slider dates show while the mouse is over it', async ({ page }) => {
-        await openTimeSlider(page);
-        const dates = page.locator('.time-slider-dates');
-        await expect(dates).toHaveCSS('opacity', '0');
-        await page.getByRole('slider').first().hover({ force: true });
-        await expect(dates).toHaveCSS('opacity', '1');
     });
 });

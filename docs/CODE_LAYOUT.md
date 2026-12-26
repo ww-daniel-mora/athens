@@ -32,6 +32,7 @@ exists. For the others, the last column says where that code is.
 | Folder | Holds | Where it is now |
 |---|---|---|
 | `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs`, `listeners.cljs` (shortcuts that work everywhere); what back does while something covers the page is in `src/js/components/utils/overlayHistory.ts`, and that it does so only below `md` in `hooks/useBackCloses.tsx` |
+| `features/page_history/` | a page as it was after each change, playing the changes, bringing one back | in place |
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |

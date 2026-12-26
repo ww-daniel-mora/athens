@@ -130,8 +130,6 @@ These hold on a desktop as well:
   than 52rem, as in a window of 1024px with the left sidebar open. The page
   titles would have no room beside them.
 - A query block's menu has "Delete query" when no blocks are under it.
-- The time slider shows its two dates below it instead of in tooltips: with a
-  mouse, on hover.
 - The toolbar lets clicks through to the page wherever the page shows through it.
 - A count of unread notifications above 99 shows as "99+".
 - On the top block of a linked reference, Enter makes a block under it, and
