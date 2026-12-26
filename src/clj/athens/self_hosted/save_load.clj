@@ -40,9 +40,9 @@
 (defn save!
   "Writes every event to file, which is replaced only by a complete one. Returns the
   number of events."
-  [{:keys [url ledger] :as fluree} file]
+  [{:keys [ledger] :as fluree} file]
   (let [log     (or (op-log/open fluree)
-                    (throw (ex-info (str "There is no graph in the ledger " ledger " at " url) {})))
+                    (throw (ex-info (str "There is no graph in the ledger " ledger) {})))
         target  (.getAbsoluteFile (io/file file))
         _       (when (.isDirectory target)
                   (throw (ex-info (str file " is a folder") {})))

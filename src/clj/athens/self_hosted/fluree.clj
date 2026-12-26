@@ -1,7 +1,8 @@
 (ns athens.self-hosted.fluree
   "Talks SPARQL to one ledger of a Fluree server.
 
-  What it sends throws `:fluree/refused` or `:fluree/unanswered` when that happens.
+  Each request throws `:fluree/refused` when Fluree says no, and `:fluree/unanswered`
+  when there is no answer.
   After an `update!` without an answer the change may or may not be there: ask."
   (:require
     [clojure.data.json :as json]
@@ -30,6 +31,13 @@
 (def ^:private answer-timeout (Duration/ofSeconds 30))
 
 
+(defn- unanswered
+  [status cause]
+  (ex-info (str "Fluree did not answer" (when status (str " (" status ")")))
+           (cond-> {:type :fluree/unanswered} status (assoc :status status))
+           cause))
+
+
 (defn- send!
   "Returns {:status :body}."
   [{:keys [^HttpClient client token]} ^HttpRequest$Builder request]
@@ -40,7 +48,7 @@
         ^HttpResponse response (try
                                  (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))
                                  (catch IOException ex
-                                   (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered} ex))))]
+                                   (throw (unanswered nil ex))))]
     {:status (.statusCode response) :body (.body response)}))
 
 
@@ -57,15 +65,15 @@
 
 
 (defn- check
-  "The body of an answer with an expected status. 502 and 504 are no answer: they
-  come from something in between, and Fluree may have done what was asked."
+  "The body of an answer with an expected status. 502 and 504 come from something in
+  between, and Fluree says 429 and 503 when it is busy: ask again later."
   [what expected {:keys [status body]}]
   (cond
-    (expected status) body
-    (#{502 504} status) (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered :status status}))
+    (expected status)             body
+    (#{429 502 503 504} status) (throw (unanswered status nil))
     ;; The body can quote the request, which holds text of the graph.
-    :else             (throw (ex-info (str "Fluree refused to " what " (" status ")")
-                                      {:type :fluree/refused :status status}))))
+    :else                         (throw (ex-info (str "Fluree refused to " what " (" status ")")
+                                                  {:type :fluree/refused :status status}))))
 
 
 (defn- one-line
@@ -144,10 +152,11 @@
 
 (defn select
   "The rows of a SPARQL SELECT: a map from the name of each variable, as a
-  keyword, to its value: a URI, a string, a number or a boolean."
+  keyword, to its value: a URI, a string, a number or a boolean. Never throws
+  `:fluree/refused`: a question that is refused says nothing about what is there."
   [connection sparql]
-  (let [answer (check "answer" #{200}
-                      (post! connection (str "/query/" (main-branch connection)) "application/sparql-query" sparql))]
+  (let [{:keys [status body]} (post! connection (str "/query/" (main-branch connection)) "application/sparql-query" sparql)
+        answer                (if (= 200 status) body (throw (unanswered status nil)))]
     (mapv (fn [row]
             (into {} (map (fn [[variable binding]] [(keyword variable) (value binding)])) row))
           (get-in (json/read-str answer) ["results" "bindings"]))))

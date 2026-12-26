@@ -542,8 +542,8 @@
   (testing "Fluree says no"
     (let [op-log (op-log-helpers/new-op-log)
           event  (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "P"))]
-      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree refused to update (503)" {:type :fluree/refused})))]
-        (is (= [:rejected "Fluree refused to update (503)"]
+      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree refused to update (400)" {:type :fluree/refused})))]
+        (is (= [:rejected "Fluree refused to update (400)"]
                ((juxt :event/status :reject/reason)
                 (web.datascript/exec! {:conn (common-db/create-conn)} op-log {} event))))))))
 
@@ -566,6 +566,16 @@
                ((juxt :event/status (comp :type :reject/data)) (answer (assoc page :odd odd)))))))
     (is (= :accepted (:event/status (answer page))))
     (is (= [page] (op-log-helpers/events op-log)))))
+
+
+(deftest a-change-that-others-could-not-receive-is-refused
+  (let [op-log (op-log-helpers/new-op-log)
+        exec!  #(web.datascript/exec! {:conn (common-db/create-conn)} op-log {} (common-events/build-atomic-event %))
+        deep   (nth (iterate (fn [x] {:op/trigger x}) {}) 1100)]
+    (doseq [[what op] {"over 1 MB"      (atomic-graph-ops/make-page-new-op (apply str (repeat 1100000 "x")))
+                       "nested too deep" (assoc (atomic-graph-ops/make-page-new-op "P") :op/trigger deep)}]
+      (is (= [:rejected :too-large] ((juxt :event/status (comp :type :reject/data)) (exec! op))) what))
+    (is (empty? (op-log-helpers/events op-log)))))
 
 
 (deftest op-that-cannot-be-logged-is-not-applied

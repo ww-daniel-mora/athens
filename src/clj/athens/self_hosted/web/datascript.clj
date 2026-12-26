@@ -297,6 +297,7 @@
   (let [before               @conn
         ;; Resolved before it is logged, so an op that fails reaches neither the
         ;; log nor the shared graph.
+        _                    (clients/check-sendable (assoc event :event/seq Long/MAX_VALUE))
         _                    (atomic-resolver/check-new-event before event)
         {:keys [db tx-data]} (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
                                                 (atomic-resolver/apply-event before event))

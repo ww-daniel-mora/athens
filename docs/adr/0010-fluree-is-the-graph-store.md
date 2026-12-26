@@ -23,8 +23,10 @@ one server that needs neither a coordinator nor much memory.
 - The transaction only applies when the log is where this server left it and does
   not have the event. Nothing is applied or sent to anyone before that.
 - Every event first asks where the log is. What the log has and the graph in memory
-  lacks is applied and sent out before the event is looked at. So a write that got
-  no answer is tried once more, which cannot save it twice.
+  lacks is applied and sent out before the event is looked at. So an event can be
+  sent again as often as it takes, and is saved once.
+- When Fluree does not answer, nobody is told that an edit was rejected, as it may be
+  saved. The browser keeps the edit, connects again and sends it again.
 - A log that was not filled to the end, by an import or a first start that stopped,
   cannot be opened.
 - DataScript is the graph in memory, which edits are checked against and clients

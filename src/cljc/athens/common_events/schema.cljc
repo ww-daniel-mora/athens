@@ -202,13 +202,6 @@
   (m/validator event-response))
 
 
-(defn explain-event-response
-  [data]
-  (-> event-response
-      (m/explain data)
-      (me/humanize)))
-
-
 (def datom
   [:vector any?])
 

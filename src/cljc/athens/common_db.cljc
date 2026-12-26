@@ -1054,7 +1054,6 @@
   ;; The message can quote text of the graph.
   (log/error "❌ Linkmaker failure." (pr-str (type e)))
   ;; Return the original, un-modified, input tx so that transactions can still move forward.
-  ;; We can always run linkmaker again later over all strings if we think the db is not correctly linked.
   ;; TODO(reporting): report the error type, without any identifiable information.
   input-tx)
 
@@ -1076,42 +1075,26 @@
 
   Arguments:
   - `db`: Current Datascript DB value
-  - `input-tx` (optional): Graph structure modifying TX, analyzed for link updates
-
-  If `input-tx` is provided, linkmaker will only update links related to that tx.
-  If `input-tx` is not provided, all links in the db are checked for updates.
+  - `input-tx`: Graph structure modifying TX, whose links are updated
 
   Named after [Keymaker](https://en.wikipedia.org/wiki/Keymaker). "
-
-  ([db]
-   (try
-     (let [datoms        (d/datoms db :eavt)
-           linkmaker-txs (into []
-                               (comp (keep parseable-string-datom)
-                                     (mapcat (partial update-refs db)))
-                               datoms)]
-       linkmaker-txs)
-     (catch #?(:cljs :default
-               :clj Exception) e
-       (linkmaker-error-handler e []))))
-
-  ([db input-tx]
-   (try
-     (let [{:keys [db-after
-                   tx-data]}  (d/with db input-tx)
-           linkmaker-txs      (into []
-                                    (comp (keep parseable-string-datom)
-                                          ;; Use db-after for the before-refs to ensure retracted
-                                          ;; entities are already removed, otherwise we get
-                                          ;; entity-missing errors from trying to retract refs
-                                          ;; with lookup-refs to missing entities.
-                                          (mapcat (partial update-refs db-after)))
-                                    tx-data)
-           with-linkmaker-txs (into (vec input-tx) linkmaker-txs)]
-       with-linkmaker-txs)
-     (catch #?(:cljs :default
-               :clj Exception) e
-       (linkmaker-error-handler e input-tx)))))
+  [db input-tx]
+  (try
+    (let [{:keys [db-after
+                  tx-data]}  (d/with db input-tx)
+          linkmaker-txs      (into []
+                                   (comp (keep parseable-string-datom)
+                                         ;; Use db-after for the before-refs to ensure retracted
+                                         ;; entities are already removed, otherwise we get
+                                         ;; entity-missing errors from trying to retract refs
+                                         ;; with lookup-refs to missing entities.
+                                         (mapcat (partial update-refs db-after)))
+                                   tx-data)
+          with-linkmaker-txs (into (vec input-tx) linkmaker-txs)]
+      with-linkmaker-txs)
+    (catch #?(:cljs :default
+              :clj Exception) e
+      (linkmaker-error-handler e input-tx))))
 
 
 (defn fix-block-order
@@ -1172,33 +1155,18 @@
 
   Arguments:
   - `db`: Current Datascript DB value
-  - `input-tx`: (optional): Graph structure modifying TX, analyzed for `:block/order` mistakes
-
-  If `input-tx` is provided, orderkeeper will only update `:block/order` related to that TX.
-  If `input-tx` is not provided, all `:block/order` will be checked."
-  ([db]
-   (try
-     (let [datoms          (d/datoms db :eavt)
-           orderkeeper-txs (into []
-                                 (keep-block-order {:db-after  db
-                                                    :tx-data   datoms}))]
-       orderkeeper-txs)
-     (catch #?(:cljs :default
-               :clj Exception) e
-       (orderkeeper-error e [])
-       [])))
-
-  ([db input-tx]
-   (try
-     (let [tx-report            (d/with db input-tx)
-           orderkeeper-txs      (into []
-                                      (keep-block-order tx-report))
-           with-orderkeeper-txs (into (vec input-tx) orderkeeper-txs)]
-       with-orderkeeper-txs)
-     (catch #?(:cljs :default
-               :clj Exception) e
-       (orderkeeper-error e input-tx)
-       input-tx))))
+  - `input-tx`: Graph structure modifying TX, whose `:block/order` mistakes are corrected"
+  [db input-tx]
+  (try
+    (let [tx-report            (d/with db input-tx)
+          orderkeeper-txs      (into []
+                                     (keep-block-order tx-report))
+          with-orderkeeper-txs (into (vec input-tx) orderkeeper-txs)]
+      with-orderkeeper-txs)
+    (catch #?(:cljs :default
+              :clj Exception) e
+      (orderkeeper-error e input-tx)
+      input-tx)))
 
 
 (defn tx-with-middleware

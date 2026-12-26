@@ -15,7 +15,7 @@
   (start
     [component]
     (let [{:keys [in-memory? fluree]} (:config config)
-          _          (log/info "Opening the op log at" (:url fluree))
+          _          (log/info "Opening the op log in the ledger" (:ledger fluree))
           fluree     (cond-> fluree
                        in-memory? (assoc :ledger (str "temporary-" (random-uuid))))
           connection (or (op-log/open fluree)

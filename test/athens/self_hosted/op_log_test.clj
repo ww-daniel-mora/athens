@@ -128,11 +128,18 @@
                 (catch Exception ex (ex-message ex)))))))
 
 
-(deftest a-server-error-does-not-mean-no
-  (testing "something between here and Fluree can answer for it, after it did the work"
-    (let [server     (http/run-server (constantly {:status 502}) {:port 0 :legacy-return-value? false})
-          connection (fluree/connect {:url (str "http://localhost:" (http/server-port server)) :ledger "l"})]
-      (try
-        (is (= :fluree/unanswered (try (fluree/update! connection "INSERT DATA {}")
-                                       (catch Exception ex (:type (ex-data ex))))))
-        (finally (http/server-stop! server))))))
+(deftest only-a-refused-update-means-no
+  (let [status     (atom nil)
+        server     (http/run-server (fn [_] {:status @status}) {:port 0 :legacy-return-value? false})
+        connection (fluree/connect {:url (str "http://localhost:" (http/server-port server)) :ledger "l"})
+        answer     (fn [f code]
+                     (reset! status code)
+                     (try (f connection "") (catch Exception ex (:type (ex-data ex)))))]
+    (try
+      (testing "which Fluree itself says, and not because it is busy"
+        (is (= {400 :fluree/refused, 413 :fluree/refused, 500 :fluree/refused
+                429 :fluree/unanswered, 502 :fluree/unanswered, 503 :fluree/unanswered, 504 :fluree/unanswered}
+               (into {} (map (juxt identity #(answer fluree/update! %))) [400 413 429 500 502 503 504]))))
+      (testing "a refused question says nothing about an edit that was sent before"
+        (is (= #{:fluree/unanswered} (set (map #(answer fluree/select %) [400 401 429 500 503])))))
+      (finally (http/server-stop! server)))))
