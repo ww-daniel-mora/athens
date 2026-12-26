@@ -14,31 +14,28 @@ All notable changes to this project will be documented in this file. See [standa
 - **mobile**: dialogs are full screen or bottom sheets below md
 - **mobile**: a navigation bar at the bottom below md
 - **mobile**: fit the query block on a phone
-- **mobile**: m2-1 editing bar above the on-screen keyboard
-- **mobile**: m1-4 make every control a 44px touch target
+- **mobile**: an editing bar above the on-screen keyboard
+- **mobile**: make every control a 44px touch target
 
 ### Fix
 
 - the event name check uses the linter that the project declares
-- close the eighteenth round of review findings
 - an editor whose text is saved takes a newer one
-- close the sixteenth round of review findings
-- close the fifteenth round of review findings
-- close the fourteenth round of review findings
-- close the thirteenth round of review findings
-- close the twelfth round of review findings
-- close the eleventh round of review findings
-- close the tenth round of review findings
-- close the ninth round of review findings
+- a block that is open in two places shows in both what was typed in one
+- undo takes back text that was just typed, and an undone text does not come back
+- text picked from a menu is saved however the page is left
+- Enter, Backspace and Delete in an embed or a linked reference stay inside it
+- a comment being edited is not sent by undo, nor lost by "Hide keyboard"
+- a refused edit keeps the caret in its text and tells nobody that they were mentioned
+- Tab and Shift+Tab keep the selection
+- the daily notes go back past the start of a year
+- Enter in an empty search no longer makes a page without a title
+- Ctrl+O on a hashtag makes the page of that name
+- a stored depth that is not a number no longer hangs the graph view
+- **mobile**: Back closes what covers the page, one thing at a time
+- **mobile**: going to a page closes what covers it
 - make the menus follow the text, and end editing with the page
-- close the seventh round of review findings
-- close the sixth round of review findings
-- close the fifth round of review findings
-- close the fourth round of review findings
 - replay an accepted event the way it was accepted
-- close the third round of review findings
-- close the second round of review findings
-- close the first round of review findings
 - **ui**: give components back the styles the theme dropped
 - **graph**: its number settings are saved, and a page's graph shows what links to it
 - **api**: edits can be sent as json
@@ -59,11 +56,7 @@ All notable changes to this project will be documented in this file. See [standa
 - **mobile**: the pages table fits beside a sidebar on a tablet
 - **mobile**: keys and taps reach what they are meant for
 - **mobile**: the editing bar uses the undo library
-- **ui**: m3-6 drop the exit animation from every dialog
-
-### Refactor
-
-- close the seventeenth round of review findings
+- **ui**: drop the exit animation from every dialog
 
 ### Perf
 

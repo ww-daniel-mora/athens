@@ -66,8 +66,8 @@ immediately:
   `base`/`md`/`lg` tokens, or `athens.screen/narrow?`) only
   for *layout* decisions: does a row have room to stay wide, does a dialog fill the
   screen. For a dialog that does so below `md`, spread `fullScreenBelowMd` from
-  `src/js/components/utils/fullScreenDialog.ts` on its content, as search and help
-  do. It stays one component tree with another frame.
+  `src/js/components/utils/fullScreenDialog.ts` on its content, as search, help
+  and settings do. It stays one component tree with another frame.
 - Do not use viewport width as a proxy for "is this a touch device." A
   narrow desktop window is not a touch device; a tablet in landscape can
   be wider than `md`.
@@ -111,7 +111,7 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | Navigation bar: Today, Search, Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
 | Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
-| Search, help, notifications and the right sidebar fill the screen | below `md` | there is no room beside them |
+| Search, help, settings, notifications and the right sidebar fill the screen | below `md` | there is no room beside them |
 | The graph's controls are below the graph | below `md` | on top they would cover much of it |
 | A swipe on a board comes to rest on a column | below `md` | one column fills the screen |
 | A query sentence has one field per line, and a property's name a line of its own | below `md` | side by side they do not fit |

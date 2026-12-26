@@ -4,10 +4,9 @@ import {
   Tabs,
   CloseButton,
   Box,
-  useBreakpointValue,
 } from '@chakra-ui/react';
 import { useBackCloses } from '@/hooks/useBackCloses';
-import { fullScreen } from '@/utils/fullScreenDialog';
+import { fullScreenBelowMd } from '@/utils/fullScreenDialog';
 
 export interface SettingsShellProps {
   open: boolean;
@@ -18,18 +17,15 @@ export interface SettingsShellProps {
 }
 
 // Desktop gets a modal (size "lg" == 42rem maxW, matching the design mockup);
-// narrow viewports get the same component tree full-screen instead of a second
-// implementation - Chakra's own responsive-value hook picks the size per
-// breakpoint, no hand-rolled media queries needed.
+// narrow viewports get the same component tree full-screen.
 export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPanel }: SettingsShellProps) => {
-  const size = useBreakpointValue<'lg' | 'full'>({ base: 'full', md: 'lg' }) ?? 'lg';
   useBackCloses(open, () => onOpenChange(false));
 
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(details) => onOpenChange(details.open)}
-      size={size}
+      size={{ base: 'full', md: 'lg' }}
       scrollBehavior="inside"
     >
       <Dialog.Backdrop />
@@ -45,7 +41,7 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
           minWidth={0}
           overflowX="hidden"
           // Full screen reaches the edges; the centred modal does not.
-          {...(size === 'full' && fullScreen)}
+          {...fullScreenBelowMd}
         >
           <Dialog.Header
             display="flex"
@@ -58,7 +54,8 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
             {/* Positioned from the content's edge, so its padding does not move it. */}
             <Dialog.CloseTrigger
               asChild
-              {...(size === 'full' && { mt: "var(--safe-area-inset-top)", mr: "var(--safe-area-inset-right)" })}
+              mt={{ mdDown: 'var(--safe-area-inset-top)' }}
+              mr={{ mdDown: 'var(--safe-area-inset-right)' }}
             >
               <CloseButton />
             </Dialog.CloseTrigger>

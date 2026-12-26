@@ -13,7 +13,6 @@ src/cljs/athens/views/comments/rail.cljs | matchMedia-width | layout | is there 
 src/cljs/athens/views/help.cljs | screen/narrow? | layout | stacks the help dialog's two-column grid
 src/js/components/AppToolbar/AppToolbar.tsx | useMediaQuery | layout | secondary toolbar buttons collapse to a menu below 900px
 src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | sidebars are docked or overlay drawers
-src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout | full-screen settings dialog below md
 
 # Pointer type
 src/cljs/athens/views/athena.cljs | pointer:coarse | input-mode | the shift + enter hint needs a keyboard
