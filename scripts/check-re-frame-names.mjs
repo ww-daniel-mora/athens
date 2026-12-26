@@ -4,7 +4,7 @@
 // them looks as if it works. clj-kondo finds the names (its re-frame analysis).
 import { spawnSync } from 'node:child_process';
 
-const { stdout, error } = spawnSync('clj-kondo', ['--lint', 'src/cljs', 'src/cljc', '--config',
+const { stdout, error } = spawnSync('clojure', ['-M:clj-kondo', '--lint', 'src/cljs', 'src/cljc', '--config',
   '{:output {:format :json} :analysis {:keywords true :context [:re-frame.core]}}'],
 { encoding: 'utf8', maxBuffer: 1 << 28 });
 if (error) throw error;
