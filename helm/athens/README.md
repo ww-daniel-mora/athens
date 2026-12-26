@@ -56,6 +56,9 @@ version that finds an empty ledger starts a new graph, so copy the graph first:
    `load` also says how many it left out: old logs can have events about accounts.
 6. Upgrade the release.
 
+A link that was written before its block or page was made can be missing from the
+linked references. It is there again once the block with the link is edited.
+
 ## Secrets
 
 Passwords and keys are read from existing secrets, never from values.
@@ -83,7 +86,7 @@ Kubernetes: `>=1.29.0-0`
 | fluree.existingSecret | string | `""` | secret that holds the token; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |
 | fluree.tokenKey | string | `"token"` | key of the token in the secret |
-| fluree.url | string | `""` | address, for example `http://fluree:8090`; required |
+| fluree.url | string | `""` | address, for example `http://fluree:8090`; required, and not used with `configEdn` |
 | fullnameOverride | string | `""` | replaces the full resource name |
 | image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | image.repository | string | `"ghcr.io/ww-daniel-mora/athens"` | image repository |

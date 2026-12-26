@@ -489,14 +489,15 @@
         lost    (fn [then? event]
                   (let [update! fluree/update!
                         select  fluree/select
-                        stored? (atom false)]
+                        stored? (atom false)
+                        no-answer (ex-info "Fluree did not answer" {:type :fluree/unanswered})]
                     (with-redefs [fluree/update! (fn [connection sparql]
                                                    (update! connection sparql)
                                                    (reset! stored? true)
-                                                   (throw (java.net.http.HttpTimeoutException. "no answer")))
+                                                   (throw no-answer))
                                   fluree/select  (fn [connection sparql]
                                                    (when (and @stored? (not then?))
-                                                     (throw (java.net.ConnectException.)))
+                                                     (throw no-answer))
                                                    (select connection sparql))]
                       (exec! event))))
         there?  #(some? (common-db/e-by-av @conn :node/title %))
@@ -528,6 +529,26 @@
            (exec-logged! conn event (constantly nil))))
     (is (= "original" (block-string conn "b1")))
     (is (= db-before @conn))))
+
+
+(deftest a-made-up-event-cannot-harm-the-server
+  (let [conn   (seeded-conn)
+        op-log (op-log-helpers/new-op-log)
+        answer #(deref (future (web.datascript/exec! {:conn conn} op-log {} %)) 10000 :stuck)
+        event  common-events/build-atomic-event
+        under  #(atomic-graph-ops/make-block-new-op %1 {:block/uid %2 :relation {:page/title "key"}})
+        page   (event (atomic-graph-ops/make-page-new-op "P"))]
+    (testing "with blocks that are under themselves"
+      (doseq [op [(under "x" "x")
+                  (composite-ops/make-consequence-op {:op/type :test/composite} [(under "x" "y") (under "y" "x")])]]
+        (is (= [:rejected :block-under-itself]
+               ((juxt :event/status (comp :type :reject/data)) (answer (event op)))))))
+    (testing "with something in it that cannot be read back"
+      (doseq [odd [(keyword "a b") (keyword "a)b") (symbol "a b") (java.net.URI. "http://a") ##NaN]]
+        (is (= [:rejected :op-log/unreadable]
+               ((juxt :event/status (comp :type :reject/data)) (answer (assoc page :odd odd)))))))
+    (is (= :accepted (:event/status (answer page))))
+    (is (= [page] (op-log-helpers/events op-log)))))
 
 
 (deftest op-that-cannot-be-logged-is-not-applied

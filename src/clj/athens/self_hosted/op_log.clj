@@ -2,9 +2,9 @@
   "The ordered record of every change to a graph: one Fluree ledger per graph.
 
   An entry is an event as the server accepted it, under a sequence number that
-  only grows. No entry of a finished log is changed or removed. What the event changed in
-  the graph is written with it, in one Fluree transaction, so the ledger holds the
-  graph too, as it is and as it was (`athens.self-hosted.triples`).
+  only grows. No entry of a finished log is changed or removed. What the event
+  changed in the graph is written with it, in one Fluree transaction, so the ledger
+  holds the graph too, as it is and as it was (`athens.self-hosted.triples`).
 
   One server writes the log. The `position` is the last entry that its own graph
   has, which can be behind the log. An event is only added right after it.
@@ -15,8 +15,8 @@
     [clojure.edn               :as edn]
     [clojure.string            :as string])
   (:import
-    (java.io
-      IOException)
+    (clojure.lang
+      ExceptionInfo)
     (java.util
       UUID)))
 
@@ -41,7 +41,7 @@
 
 
 (defn last-seq
-  "Sequence number of the newest entry, or 0 when there is none."
+  "Sequence number of the newest entry, 0 before the first."
   [log]
   (:seq (first (query log "SELECT ?seq { <urn:athens-log:log> <urn:athens-log:last> ?seq }"))))
 
@@ -112,6 +112,16 @@
   @(:position log))
 
 
+(defn- written
+  "The event as text. Refuses one that would not come back as it was, such as one
+  with a keyword that has a space: a log that cannot be read is lost."
+  [event]
+  (let [data (pr-str event)]
+    (when-not (= event (try (edn/read-string data) (catch RuntimeException _ nil)))
+      (throw (ex-info "This change cannot be written down" {:type :op-log/unreadable})))
+    data))
+
+
 (defn append!
   "Records event under id, with its `changes` in the graph (`triples/changes`),
   and moves the position to it: the caller now brings its graph there. Returns
@@ -122,20 +132,23 @@
   [log ^UUID id event {:keys [removed added]}]
   (let [here (position log)
         next (inc here)
-        op   (op-iri id)]
+        op   (op-iri id)
+        data (written event)]
     (try
       (fluree/update! log
                       (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
                            "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
-                           op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal (pr-str event)) " .\n"
+                           op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal data) " .\n"
                            (string/join " .\n" added) " }\n"
                            "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
                                   FILTER NOT EXISTS { " op " <urn:athens-log:seq> ?seq } }"))
       ;; Fluree answers the same when nothing matched.
       (when-not (= next (seq-of log id))
         (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
-      (catch IOException ex
-        (throw (ex-info "Fluree did not answer" {:type :op-log/unanswered} ex))))
+      (catch ExceptionInfo ex
+        (throw (if (= :fluree/unanswered (:type (ex-data ex)))
+                 (ex-info (ex-message ex) {:type :op-log/unanswered} ex)
+                 ex))))
     (reset! (:position log) next)))
 
 

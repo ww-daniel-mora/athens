@@ -70,8 +70,8 @@
 
 
 (defn load!
-  "Fills an empty log with [id event] pairs, one entry each, of the graph only. Returns the graph
-  that they make. Writes nothing when one of them cannot be stored."
+  "Fills an empty log with [id event] pairs, one entry each, of the graph only.
+  Returns the graph that they make. Writes nothing when one of them cannot be stored."
   [log pairs]
   (let [steps (vec (steps pairs))]
     (when (or (empty? steps) (not-every? (comp of-the-graph? :event) steps))

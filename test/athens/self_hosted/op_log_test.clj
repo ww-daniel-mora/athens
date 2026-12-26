@@ -1,5 +1,6 @@
 (ns athens.self-hosted.op-log-test
   (:require
+    [athens.self-hosted.fluree              :as fluree]
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [clojure.test                           :refer [deftest is testing]]))
@@ -115,3 +116,12 @@
   (let [config (-> (op-log-helpers/new-ledger) (update :ledger str " a") (update :url str "/"))]
     (op-log/create! config (constantly nil))
     (is (= 0 (op-log/last-seq (op-log/open config))))))
+
+
+(deftest a-token-from-a-file-is-used-and-never-shown
+  (testing "with the line end of the file"
+    (is (= "secret" (:token (fluree/connect {:url "http://f" :ledger "l" :token "secret\n"})))))
+  (testing "or refused without quoting it"
+    (is (= "The token for Fluree is not one line of plain letters"
+           (try (fluree/connect {:url "http://f" :ledger "l" :token "sec\nret"})
+                (catch Exception ex (ex-message ex)))))))

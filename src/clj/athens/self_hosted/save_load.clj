@@ -101,5 +101,10 @@
         (println summary)
         (System/exit (if help 0 1)))
       (let [{:keys [config]} (component/start (config/new-config))]
-        (println (first arguments) (command (:fluree config) file) "events")
-        (shutdown-agents)))))
+        (try
+          (println (first arguments) (command (:fluree config) file) "events")
+          (shutdown-agents)
+          (catch Exception ex
+            (binding [*out* *err*]
+              (run! #(println (or (ex-message %) (class %))) (take-while some? (iterate ex-cause ex))))
+            (System/exit 1)))))))

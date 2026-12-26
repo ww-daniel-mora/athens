@@ -11,6 +11,7 @@
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
     [athens.self-hosted.web.persistence            :as persistence]
+    [clojure.java.io                               :as io]
     [clojure.test                                  :refer [deftest is testing]]
     [com.stuartsierra.component                    :as component]
     [datascript.core                               :as d])
@@ -31,6 +32,11 @@
   (let [op-log (op-log-helpers/new-op-log)]
     (history/load! (:connection op-log) (map (juxt :event/id identity) events))
     op-log))
+
+
+(defn- log-id
+  [op-log]
+  (op-log/id (:connection op-log)))
 
 
 (defn- snapshot-path
@@ -63,30 +69,33 @@
 
 
 (deftest snapshot-is-continued-from-its-own-event
-  (let [[a b]  [(new-page "A") (new-page "B")]
-        path   (snapshot-path)]
+  (let [[a b] [(new-page "A") (new-page "B")]
+        log   (log-of a b)
+        path  (snapshot-path)]
     ;; Only the snapshot has this page, which shows that it was used.
-    (persistence/save! path (db-with-pages "A" "Only in the snapshot") (:event/id a))
-    (is (= #{"A" "Only in the snapshot" "B"} (titles (start (log-of a b) path))))))
+    (persistence/save! path (log-id log) (db-with-pages "A" "Only in the snapshot") (:event/id a))
+    (is (= #{"A" "Only in the snapshot" "B"} (titles (start log path))))))
 
 
-(deftest snapshot-of-another-log-is-discarded
-  (let [path (snapshot-path)]
-    (persistence/save! path (db-with-pages "Of another graph") (random-uuid))
-    (is (= #{"A"} (titles (start (log-of (new-page "A")) path))))
-    (is (nil? (persistence/load path)))))
-
-
-(deftest snapshot-with-identity-data-is-never-loaded
+(deftest a-snapshot-that-is-not-of-this-log-is-deleted
   (let [a    (new-page "A")
-        path (snapshot-path)]
-    (persistence/save! path
-                       (d/db-with (db-with-pages "A") [{:user/uid "u1" :user/password-hash "argon2-hash"}])
-                       (:event/id a))
-    (let [db (start (log-of a) path)]
-      (is (= #{"A"} (titles db)))
-      (is (empty? (filter (comp #{"user"} namespace :a) (d/datoms db :eavt)))))
-    (is (nil? (persistence/load path)))))
+        log  (log-of a)
+        path (snapshot-path)
+        db   (db-with-pages "Of another graph")]
+    (doseq [[what save!] {"of a log with the same events, which an import makes"
+                          #(persistence/save! path (random-uuid) db (:event/id a))
+
+                          "after an event that a restored log does not have"
+                          #(persistence/save! path (log-id log) db (random-uuid))
+
+                          "of an older version, which can hold accounts"
+                          #(doto (io/file path (str (:event/id a) ".json"))
+                             io/make-parents
+                             (spit "{}"))}]
+      (testing what
+        (save!)
+        (is (= #{"A"} (titles (start log path))))
+        (is (empty? (.list (io/file path))))))))
 
 
 (deftest starting-changes-nothing-that-the-ledger-does-not-have
@@ -136,9 +145,10 @@
 
 (deftest long-replay-is-saved-as-a-snapshot
   (let [path   (snapshot-path)
-        events (mapv #(new-page (str "Page " %)) (range (inc persistence/frequency)))]
-    (start (apply log-of events) path)
-    (is (= (:event/id (peek events)) (second (persistence/load path))))))
+        events (mapv #(new-page (str "Page " %)) (range (inc persistence/frequency)))
+        log    (apply log-of events)]
+    (start log path)
+    (is (= (:event/id (peek events)) (second (persistence/load path (log-id log)))))))
 
 
 (deftest new-graph-starts-with-the-welcome-page

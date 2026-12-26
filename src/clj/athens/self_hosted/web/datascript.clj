@@ -94,10 +94,12 @@
   property itself. A property belongs to its owner: whoever may not change a
   comment may not change its type either."
   [db atomic-ops ref]
-  (loop [ref ref, path []]
+  (loop [ref ref, path [], seen #{}]
+    (when (seen ref)
+      (throw (ex-info "A block cannot be under itself" {:type :block-under-itself})))
     (let [[k parent-ref] (when ref (key+parent-ref db atomic-ops ref))]
       (if k
-        (recur parent-ref (conj path k))
+        (recur parent-ref (conj path k) (conj seen ref))
         {:keys path :owner ref}))))
 
 
@@ -252,11 +254,11 @@
 (defn- after-commit!
   "What follows once an event is in the log and in the graph. A failure here
   must not reach the sender as a rejection: the event did happen."
-  [conn config pre-tx-db {:event/keys [id op] :as event}]
+  [conn config log pre-tx-db {:event/keys [id op] :as event}]
   (try
     (clients/broadcast! event)
     (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
-      (when (persistence/throttled-save! persist-base-path conn event)
+      (when (persistence/throttled-save! persist-base-path (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
     (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
     (let [new-pages  (count (graph-ops/ops->new-page-titles op))
@@ -286,7 +288,7 @@
   (op-log/follow! log (fn [{:keys [seq event] :as entry}]
                         (let [before @conn]
                           (history/apply-entry! conn entry)
-                          (after-commit! conn config before (assoc event :event/seq seq))))))
+                          (after-commit! conn config log before (assoc event :event/seq seq))))))
 
 
 (defn- commit!
@@ -301,7 +303,7 @@
         seq                  (tracing/with-span "append to log" {}
                                                 (append! log id event (triples/changes before db tx-data)))]
     (d/reset-conn! conn db)
-    (after-commit! conn config before (assoc event :event/seq seq))
+    (after-commit! conn config log before (assoc event :event/seq seq))
     seq))
 
 

@@ -122,7 +122,7 @@ persistence:
 
 # fluree: the Fluree server that keeps the graph; this chart does not install one
 fluree:
-  # -- address, for example `http://fluree:8090`; required
+  # -- address, for example `http://fluree:8090`; required, and not used with `configEdn`
   url: ""
   # -- ledger of the graph; Athens creates it
   ledger: athens

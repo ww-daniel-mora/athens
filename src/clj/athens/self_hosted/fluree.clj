@@ -1,12 +1,14 @@
 (ns athens.self-hosted.fluree
   "Talks SPARQL to one ledger of a Fluree server.
 
-  Every function throws when Fluree refuses a request or does not answer. After
-  an `update!` without an answer the change may or may not be there: ask."
+  Every function throws `:fluree/refused` or `:fluree/unanswered` when it has to.
+  After an `update!` without an answer the change may or may not be there: ask."
   (:require
     [clojure.data.json :as json]
     [clojure.string    :as string])
   (:import
+    (java.io
+      IOException)
     (java.net
       URI
       URLEncoder)
@@ -35,7 +37,10 @@
                                  true  (.timeout answer-timeout)
                                  true  (.header "Accept" "application/sparql-results+json, application/json")
                                  token (.header "Authorization" (str "Bearer " token)))
-        ^HttpResponse response (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))]
+        ^HttpResponse response (try
+                                 (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))
+                                 (catch IOException ex
+                                   (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered} ex))))]
     {:status (.statusCode response) :body (.body response)}))
 
 
@@ -61,12 +66,22 @@
                     {:type :fluree/refused :status status}))))
 
 
+(defn- one-line
+  "The token without the line end that a file has. An odd one is refused here: what
+  Java says about it has the token in it."
+  [token]
+  (when-some [token (some-> token string/trim not-empty)]
+    (when-not (re-matches #"[\x21-\x7e]+" token)
+      (throw (ex-info "The token for Fluree is not one line of plain letters" {:type :fluree/bad-token})))
+    token))
+
+
 (defn connect
   "The connection to `ledger` on the server at `url`. `token` is for a server that
   asks for one. Sends nothing."
   [{:keys [url token ledger]}]
   {:url    (string/replace url #"/+$" "")
-   :token  token
+   :token  (one-line token)
    :ledger ledger
    ;; Fluree speaks HTTP/1.1 only in the clear.
    :client (-> (HttpClient/newBuilder)

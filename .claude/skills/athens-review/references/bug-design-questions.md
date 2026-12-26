@@ -149,3 +149,7 @@ A comment that explains a surprise is not a fix for it.
 | A repair runs beside the one way to change the graph | Links that a restart added were missing in Fluree | One way in; a repair goes through it or does not exist |
 | A finished step and the whole look the same from outside | A first start that was cut off could not be repeated | Make each step safe to do again, and stop it after each write in a test |
 | A filter says nothing about what it drops | A good copy looked like a bad one | Count what is left out |
+| A copy is known by the id of its last event, and an import keeps those ids | The snapshot of the old version was used for the new log | Name the whole thing that a copy is of |
+| A walk over input from outside expects the shape that the next step checks | One message with a block under itself stopped all edits | A walk over input has an end of its own |
+| What is stored is checked for some values only | An odd keyword would have made the log unreadable | Read back what is about to be written, all of it |
+| A library's message quotes a secret | A token with a line end was printed | Check a secret before a library sees it |
