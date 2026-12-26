@@ -22,12 +22,10 @@
   has `:blocked?`, which is true when the browser forbids that channel."
   (:require
     [athens.db :as db]
-    [athens.events.auth :as events.auth]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
-    [athens.subs :as subs]
     [re-frame.core :as rf]
-    [re-frame.db :as rf-db]))
+    [reagent.core :as r]))
 
 
 (defn notification-ops
@@ -51,12 +49,17 @@
   (inbox/notification-ops happening))
 
 
+(defn- read-mine
+  []
+  (inbox/mine @db/dsdb (:user/display-name @(rf/subscribe [:auth/current-user]))))
+
+
 (defn my-notifications
   "Returns the notifications of the signed-in person, newest first. Includes
   archived ones. Returns an empty list when nobody is signed in.
   A view that calls this updates when the answer changes."
   []
-  (inbox/mine @db/dsdb (events.auth/current-user-display-name @rf-db/app-db)))
+  @(r/track read-mine))
 
 
 (defn preferences
@@ -106,7 +109,7 @@
   archived ones, unknown types, and muted types.
   A view that calls this updates when the answer changes."
   []
-  (inbox/unread-count (my-notifications) (subs/settings-value @rf-db/app-db)))
+  (inbox/unread-count (my-notifications) @(rf/subscribe [:settings])))
 
 
 (defn button-name
@@ -116,3 +119,11 @@
   (if (pos? unread)
     (str "Notifications, " unread " unread")
     "Notifications"))
+
+
+(defn unread-label
+  "Returns the text of the badge for `n` unread notifications. Returns nil for
+  zero, and `99+` for more than 99."
+  [n]
+  (when (pos? n)
+    (if (> n 99) "99+" (str n))))

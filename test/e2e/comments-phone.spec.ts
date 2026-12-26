@@ -113,7 +113,8 @@ test('a thread is written, read, replied to, resolved and closed by touch', asyn
     await expect(disclosure(page, '2 comments')).toHaveCount(0);
     await expectUsable(page);
     await panel(page).getByRole('button', { name: /1 resolved · Show/ }).tap();
-    await disclosure(page, '2 comments').tap();
+    // It was open when it was resolved.
+    await expect(disclosure(page, '2 comments')).toHaveAttribute('aria-expanded', 'true');
     await expect(comment(page, 'a reply by thumb')).toBeVisible();
     await panel(page).getByRole('button', { name: 'Reopen' }).tap();
     await expect(panel(page).getByText(/resolved/)).toHaveCount(0);
@@ -131,4 +132,25 @@ test('a composer left empty closes', async ({ page }) => {
     await expect(composer(page)).toBeFocused();
     await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
     await expect(composer(page)).toHaveCount(0);
+});
+
+test('with comments hidden, a composer closes after its comment is sent', async ({ page }) => {
+    await bootWithFeatures(page, { comments: true });
+    await createPage(page, `phone hidden comments ${Date.now().toString(36)}`);
+    await page.locator('.block-container').first().tap();
+    await saveLastBlockAndEnter(page, 'quiet block');
+    await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
+    await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).tap();
+    await page.getByRole('menuitem', { name: 'Hide comments' }).tap();
+    try {
+        await page.locator('main .block-container [aria-label="Block anchor"]').first().tap();
+        await page.getByRole('menuitem', { name: 'Add comment' }).tap();
+        await send(page, 'said in passing');
+        await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
+        await expect(composer(page)).toHaveCount(0);
+        await expect(panel(page)).toHaveCount(0);
+    } finally {
+        await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).tap();
+        await page.getByRole('menuitem', { name: 'Show comments' }).tap();
+    }
 });

@@ -32,11 +32,3 @@
   (or (= :home route-name)
       (and (some? page-uid) (= uid page-uid))
       (and (some? page-title) (= title page-title))))
-
-
-(defn unread-label
-  "Returns the text of the badge for `n` unread notifications. Returns nil for
-  zero, and `99+` for more than 99."
-  [n]
-  (when (pos? n)
-    (if (> n 99) "99+" (str n))))

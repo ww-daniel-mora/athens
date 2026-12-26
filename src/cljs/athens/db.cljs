@@ -380,8 +380,7 @@
         prev-block-uid                (:block/uid prev-block)]
     (when (and prev-block-uid
                (not (:node/title prev-block)))
-      (cond-> prev-block-uid
-        embed-id (str "-embed-" embed-id)))))
+      (common-db/in-embed prev-block-uid embed-id))))
 
 
 (defn next-sibling-recursively
@@ -426,8 +425,8 @@
      (cond-> (:block/uid next-block)
 
        ;; only go to next block if it's part of current embed scheme
-       (and embed-id (js/document.querySelector (str "#editable-uid-" (:block/uid next-block) "-embed-" embed-id)))
-       (str "-embed-" embed-id))))
+       (and embed-id (js/document.querySelector (str "#editable-uid-" (common-db/in-embed (:block/uid next-block) embed-id))))
+       (common-db/in-embed embed-id))))
   ([uid selection?]
    (if selection?
      (let [[o-uid embed-id]     (uid-and-embed-id uid)
@@ -435,8 +434,8 @@
        (cond-> (:block/uid next-block-recursive)
 
          ;; only go to next block if it's part of current embed scheme
-         (and embed-id (js/document.querySelector (str "#editable-uid-" (:block/uid next-block-recursive) "-embed-" embed-id)))
-         (str "-embed-" embed-id)))
+         (and embed-id (js/document.querySelector (str "#editable-uid-" (common-db/in-embed (:block/uid next-block-recursive) embed-id))))
+         (common-db/in-embed embed-id)))
      (next-block-uid uid))))
 
 

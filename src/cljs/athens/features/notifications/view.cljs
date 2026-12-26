@@ -9,7 +9,6 @@
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog]]
-    [athens.db :as db]
     [athens.features.notifications.core :as notifications]
     [athens.features.notifications.impl.delivery]
     [athens.features.notifications.impl.inbox :as inbox]
@@ -102,7 +101,7 @@
   ;; :user/display-name (see athens.events.auth/current-user-display-name).
   (let [display-name (:user/display-name @(rf/subscribe [:auth/current-user]))]
     {:user-page (inbox/page-title display-name)
-     :listed    (filterv inbox/in-inbox? (inbox/mine @db/dsdb display-name))}))
+     :listed    (filterv inbox/in-inbox? (notifications/my-notifications))}))
 
 
 (defn- title-button
@@ -136,14 +135,14 @@
                                           (when (.. e -shiftKey)
                                             (right-sidebar/open-item! [:page user-page])))}
           [:> BellIcon]]]
-        (when (> num-notifications 0)
+        (when-let [label (notifications/unread-label num-notifications)]
           [:> Badge {:position "absolute"
                      :bg "gold"
                      :pointerEvents "none"
                      :color "goldContrast"
                      :right "-3px"
                      :bottom "-1px"
-                     :zIndex 1} num-notifications])]
+                     :zIndex 1} label])]
 
        [:> PopoverPositioner
         [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}

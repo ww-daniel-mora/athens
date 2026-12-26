@@ -612,7 +612,16 @@
         add-property-map)))
 
 
+(defn in-embed
+  "The uid that the block `uid` goes by inside the embed `embed-id`. Outside an
+  embed, `embed-id` is nil, and it goes by `uid`."
+  [uid embed-id]
+  (str uid (when embed-id
+             (str "-embed-" embed-id))))
+
+
 (defn uid-and-embed-id
+  "Undoes `in-embed`: `[uid embed-id]`, where `embed-id` is nil outside an embed."
   [uid]
   (or (some->> uid
                (re-find #"^(.+)-embed-(.+)")

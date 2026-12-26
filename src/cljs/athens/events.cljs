@@ -177,8 +177,8 @@
                                                                       new-vec)
 
                            ;; shift up started from inside the embed should not go outside embed block
-                           o-embed (let [selected-uid (str prev-block-o-uid "-embed-" o-embed)
-                                         html-el      (js/document.querySelector (str "#editable-uid-" prev-block-o-uid "-embed-" o-embed))]
+                           o-embed (let [selected-uid (common-db/in-embed prev-block-o-uid o-embed)
+                                         html-el      (js/document.querySelector (str "#editable-uid-" selected-uid))]
                                      (if html-el
                                        (into [selected-uid] selected-items)
                                        selected-items))
@@ -592,14 +592,9 @@
 
 (defn- focus-on-uid
   ([uid embed-id]
-   [:editing/uid
-    (str uid (when embed-id
-               (str "-embed-" embed-id)))])
+   [:editing/uid (common-db/in-embed uid embed-id)])
   ([uid embed-id idx]
-   [:editing/uid
-    (str uid (when embed-id
-               (str "-embed-" embed-id)))
-    idx]))
+   [:editing/uid (common-db/in-embed uid embed-id) idx]))
 
 
 (reg-event-fx
@@ -756,23 +751,16 @@
   :unindent/multi
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
-    (let [f-editor-uid                (first uids)
-          [f-uid f-embed-id]          (common-db/uid-and-embed-id (first uids))
-          sanitized-selected-uids     (mapv (comp
-                                              first
-                                              common-db/uid-and-embed-id) uids)
-          {parent-uid :block/uid
-           :as        parent}         (common-db/get-parent @db/dsdb [:block/uid f-uid])
-          same-parent?                (common-db/same-parent? @db/dsdb sanitized-selected-uids)
-          is-parent-root-embed?       (when same-parent?
-                                        (editing/embed-root? (getElement (str "editable-uid-" f-editor-uid))
-                                                             (editing/in-embed parent-uid f-embed-id)))
-          context-root-uid            (get-in db [:current-route :path-params :id])
-          do-nothing?                 (or (not same-parent?)
-                                          is-parent-root-embed?
-                                          (editing/unindent-blocked? parent context-root-uid))]
-      (log/debug ":unindent/multi do-nothing?" do-nothing?)
-      (when-not do-nothing?
+    (let [editor-uid              (first uids)
+          [uid embed-id]          (common-db/uid-and-embed-id editor-uid)
+          sanitized-selected-uids (mapv (comp first common-db/uid-and-embed-id) uids)
+          {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
+                                    (editing/unindent-parent
+                                      {:uid              uid
+                                       :embed-id         embed-id
+                                       :element          (getElement (str "editable-uid-" editor-uid))
+                                       :context-root-uid (get-in db [:current-route :path-params :id])}))]
+      (when parent-uid
         {:fx [[:async-flow {:id             :unindent-multi-async-flow
                             :db-path        [:async-flow :unindent-multi]
                             :first-dispatch [:drop-multi/sibling {:source-uids  sanitized-selected-uids

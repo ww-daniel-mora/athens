@@ -384,3 +384,12 @@
                  :block/open   true,
                  :block/string "three",
                  :block/uid    "uid3"}}}}))))
+
+
+(t/deftest embed-uids
+  (t/testing "a block goes by a uid of its own in an embed"
+    (t/is (= "one-embed-e" (common-db/in-embed "one" "e")))
+    (t/is (= "one" (common-db/in-embed "one" nil))))
+  (t/testing "both parts are read back"
+    (t/is (= ["one" "e"] (common-db/uid-and-embed-id (common-db/in-embed "one" "e"))))
+    (t/is (= ["one" nil] (common-db/uid-and-embed-id "one")))))

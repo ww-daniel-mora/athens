@@ -46,9 +46,5 @@ Phase F).
 
 **Going forward**: the plan's literal verification bar (`navAppeared:
 true`, full e2e green) is reachable again - no more need for the
-"error-count-vs-baseline" workaround `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase
-D entry introduced. Use `playwright-boot-check.mjs`/e2e normally for
+"error-count-vs-baseline" workaround. Use `playwright-boot-check.mjs`/e2e normally for
 Phases E onward.
-
-See `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase D entry (superseded by this fix)
-and `mem:modernization/plan-v2-overview`.

@@ -38,6 +38,3 @@ or any future `cljc.java-time` bump)**: always bump `deps.edn`'s
 (+`locale`/`locale_en-us`/`timezone`) together, in the same verification
 cycle, and read `yarn install`'s full output for new "unmet peer dependency"
 lines every time - don't just check exit code 0.
-
-See `mem:modernization/plan-v2-overview` for the broader plan this fits into,
-and `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase B section for the full narrative.

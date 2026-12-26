@@ -31,10 +31,11 @@
     (if (or (nil? eid)
             (.hasAttribute textarea "data-custom-tab"))
       {:can-indent false :can-outdent false}
-      (let [parent (common-db/get-parent @db/dsdb eid)]
-        {:can-indent  (boolean (editing/indent-target uid))
-         :can-outdent (not (or (editing/embed-root? textarea (editing/in-embed (:block/uid parent) embed-id))
-                               (editing/unindent-blocked? parent context-root-uid)))}))))
+      {:can-indent  (some? (editing/indent-target uid))
+       :can-outdent (some? (editing/unindent-parent {:uid              uid
+                                                     :embed-id         embed-id
+                                                     :element          textarea
+                                                     :context-root-uid context-root-uid}))})))
 
 
 (defn- target-textarea

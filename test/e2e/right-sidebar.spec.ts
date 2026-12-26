@@ -151,3 +151,21 @@ test('deleting a page takes it out of the sidebar and leaves a closed sidebar cl
     await expect(page.locator('#right-sidebar').getByText(title)).toHaveCount(0);
     await deleteCurrentPage(page);
 });
+
+test('deleting the open page from the phone\'s drawer leaves that page', async ({ page }) => {
+    test.skip(!isPhone(page), 'only a phone has the drawer');
+    await bootWithFeatures(page, {});
+    const stamp = Date.now().toString(36);
+    const titles = [`drawer before ${stamp}`, `drawer deleted ${stamp}`];
+    const sidebar = page.locator('#right-sidebar');
+    await createPage(page, titles[0]);
+    await openCurrentPageInSidebar(page, titles[0]);
+    await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
+    await createPage(page, titles[1]);
+    await openCurrentPageInSidebar(page, titles[1]);
+    await sidebar.getByRole('button', { name: 'Page menu' }).first().tap();
+    await page.getByRole('menuitem', { name: 'Delete Page' }).tap();
+    await waitForRemoteIdle(page);
+    await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
+    await expect.poll(() => page.url()).not.toContain(encodeURIComponent(titles[1]));
+});

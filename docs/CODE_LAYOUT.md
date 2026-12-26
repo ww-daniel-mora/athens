@@ -19,8 +19,8 @@ and a few files own most of the application.
    and `views.cljs` suit a small feature. In a large one they become two new
    files that hold everything.
 
-Rule 5 comes from this repository: `events.cljs` has 1,632 lines and
-`textarea_keydown.cljs` 1,128.
+Rule 5 comes from this repository: `events.cljs` and `textarea_keydown.cljs`
+have more than a thousand lines each.
 
 `npm run -s lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
 
@@ -29,16 +29,17 @@ Rule 5 comes from this repository: `events.cljs` has 1,632 lines and
 | Folder | Holds | Comes from |
 |---|---|---|
 | `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs` |
-| `features/right_sidebar/` | the items kept beside the page | `views/right_sidebar` |
+| `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
-| `features/editor/` | what each key does, autocomplete, paste | `textarea_keydown.cljs`, `editor.cljs`, the enter, indent and backspace events |
+| `features/editor/` | what each key does, autocomplete, paste | `editing.cljs` (Enter, Backspace, indent, unindent), `textarea_keydown.cljs`, `editor.cljs` |
+| `features/bottom_bar/` | the bar at the bottom of a phone: navigation, or the keys a phone does not have | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |
-| `features/notifications/` | inbox, delivery, toasts | `notifications`, `views/notifications` |
+| `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
-| `lib/` | what several features use, each a library of its own: dates, undo, parser, graph access, sync | `dates`, `undo`, `parser`, `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo (both in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
 
 ## Shared and server
 

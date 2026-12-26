@@ -115,11 +115,8 @@ Concretely:
   entries: `:tasks :queries :reactions :notifications :properties
   :cover-photo :comments`) — it is not something an admin opts an instance
   into, it is a bar every future UI change must already clear.
-- Any component doing programmatic `.focus()` management must budget for
-  Zag's ambiguous focus-timing behavior defensively (the `setTimeout`
-  pattern `focus-config-step!` already uses is the documented workaround,
-  not a one-off hack) — this becomes a standing gotcha referenced from the
-  review checklist, not something each future author rediscovers
-  independently.
+- A key that moves the caret renders and focuses inside its own handler. A timer
+  loses the next key. The exception is a combobox that takes focus back while it
+  closes (chakra-ui/zag#2755): the query sentence waits for that.
 - No change to ADR 27's scope: still one deployment shape, one origin, no
   Electron, no native app.

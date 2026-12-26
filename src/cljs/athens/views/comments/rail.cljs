@@ -23,12 +23,8 @@
     [re-frame.core                       :as rf]))
 
 
-;; Narrow-viewport detection, mirroring athens.madlibs.stepper's
-;; coarse-pointer sub: a matchMedia list read once at load and kept
-;; current by its own change listener. The breakpoint is the rail's own
-;; (it needs room for a readable prose measure AND a 320px gutter)
-;; rather than the app's generic md, but the mechanism is deliberately
-;; the one already proven here instead of a second approach.
+;; The rail needs room for a line of text that reads well and a gutter of 320px, so
+;; its breakpoint is its own.
 
 (def ^:private wide-enough-mql
   (when (exists? js/window)
@@ -47,9 +43,7 @@
     (:comments.rail/wide? db (if wide-enough-mql (.-matches wide-enough-mql) true))))
 
 
-;; Not ^:private - this defonce exists only for its addEventListener side
-;; effect at namespace load and is never read again (same convention, and
-;; same clj-kondo reason, as stepper's coarse-pointer-listener).
+;; Public only because clj-kondo reports a private var that nothing reads.
 (defonce wide-listener
   (when wide-enough-mql
     (.addEventListener wide-enough-mql "change"

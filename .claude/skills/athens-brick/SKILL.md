@@ -80,6 +80,9 @@ These words in a promise each need a certain test:
   change, `r/flush`, and look at every answer. A plain read always recomputes, so
   it proves nothing. Do it for each kind of change that alters the answer, such as
   deleting the thing an answer points to, and for the way back: making it again.
+  Then change something that has nothing to do with the answer, and see that the
+  view stays still. Subscribe in `core`; reading `@app-db` there draws every view
+  again at each change of anything.
 - "every", "all": include an item that is hidden, broken or already gone.
 - "one step to undo": test it for every command that says so.
 - "leaves X alone", "only", "changes nothing": check X too, not just the thing

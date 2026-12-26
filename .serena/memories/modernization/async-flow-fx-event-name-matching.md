@@ -1,13 +1,12 @@
 # async-flow-fx: match by specific event, not bare event-name
 
-`athens.events/transact-async-flow` (backs `:indent`, `:unindent`,
-`:enter/split-block`, `:backspace/*`, and most other single-block editing
-operations) used to build its `day8.re-frame/async-flow-fx` rules with
+`athens.events/transact-async-flow` (backs `:block/move` and other single-block operations; the
+moves of the editor are in `athens.editing` and do not use it) used to build its `day8.re-frame/async-flow-fx` rules with
 `:events :success-resolve-forward-transact` / `:fail-resolve-forward-transact`
 - bare keywords. `day8.re-frame.forward-events-fx/as-callback-pred` treats a
 bare keyword as "match *any* dispatch of this event name" - so if two
 same-type operations were ever in flight at once (e.g. two
-`:enter/split-block` calls from typing across two blocks quickly), the
+calls of one operation), the
 first one's resolution satisfied *both* flows' rules, since the
 `:id`/`:db-path` was also a static per-operation-type value shared by both.
 This is the exact failure class as the *original* modernization pass's
@@ -22,8 +21,7 @@ entities went missing or appeared duplicated with different
 `:block/uid`/`:db/id`, depending on timing. Almost certainly pre-existing
 (nothing about the trigger mechanism is React-19-specific), but React
 19/Reagent 2.0's different effect timing changed how close together rapid
-dispatches land, making it manifest far more often - see
-`mem:modernization/plan-v2-overview` for the broader context.
+dispatches land, making it manifest far more often.
 
 **Fix** (commit `69a354eb`), two parts, both needed:
 1. `:id`/`:db-path` now include the triggering event's own `:event/id`.
@@ -59,6 +57,4 @@ doesn't lose data, `:up`/`:down` never touch async-flow at all): the
 `athens.effects`), a real `:db/id`-as-React-key bug (fixed anyway, see
 `athens.views.blocks.core`), and React.memo via
 `reagent.impl.util/*always-update*` (tested by forcing it globally
-off - the stuck-textarea bug persisted unchanged). Root cause not found;
-documented as a known, scoped, non-data-affecting issue in
-`plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase F entry for future investigation.
+off - the stuck-textarea bug persisted unchanged). Root cause not found.

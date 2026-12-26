@@ -132,8 +132,10 @@ test.describe('on a narrow screen', () => {
             // that in its own time, here later than the new page opens.
             await page.addInitScript(() => {
                 const back = history.back.bind(history);
-                history.back = () => { setTimeout(back, 300); };
-                addEventListener('popstate', () => { (window as any).__wentBack = true; }, true);
+                const w = window as any;
+                w.__goingBack = 0;
+                history.back = () => { w.__goingBack++; setTimeout(back, 300); };
+                addEventListener('popstate', () => { w.__goingBack = 0; }, true);
             });
             const pageName = await open(page, 'nav address');
             await stopEditing(page);
@@ -144,8 +146,9 @@ test.describe('on a narrow screen', () => {
                 if (make === 'Enter') await page.locator(athenaInputFieldLocator).press('Enter');
                 else await search(page).getByRole('button', { name: /create page/i }).tap();
                 await expect(title(page)).toHaveText(made);
+                await expect(search(page)).toBeHidden();
                 await waitForRemoteIdle(page);
-                await page.waitForFunction(() => (window as any).__wentBack);
+                await page.waitForFunction(() => (window as any).__goingBack === 0);
                 await page.reload();
                 await page.locator('[data-athens-ready="true"]').waitFor();
                 await expect(title(page)).toHaveText(made);

@@ -357,27 +357,46 @@
       (is (= 2 (notifications/unread-count))))))
 
 
+(deftest counting-only-when-something-changed
+  (tell-twice!)
+  (run-test-sync
+    (reset! rf-db/app-db (signed-in "bob"))
+    (testing "a view stays as it is while other state changes"
+      (is (= [2] (following notifications/unread-count
+                            #(swap! rf-db/app-db assoc :mouse/down? true)))))
+    (testing "a view follows a switch"
+      (is (= [2 1] (following notifications/unread-count
+                              #(notifications/set-preference! :comment false)))))))
+
+
 (deftest switched-on-for-the-instance
-  (testing "follows the instance setting"
+  (testing "a view follows the instance setting"
     (run-test-sync
       (reset! rf-db/app-db {:auth/instance-features {:notifications true}})
-      (is (true? (notifications/enabled?)))
-      (reset! rf-db/app-db {:auth/instance-features {:notifications false}})
-      (is (false? (notifications/enabled?))))))
+      (is (= [true false]
+             (following notifications/enabled?
+                        #(reset! rf-db/app-db {:auth/instance-features {:notifications false}})))))))
 
 
 (deftest the-full-screen-list
-  (testing "starts closed, and opens and closes as told"
+  (testing "starts closed, and a view follows it"
     (run-test-sync
       (reset! rf-db/app-db {})
-      (is (false? (notifications/panel-open?)))
-      (notifications/set-panel-open! true)
-      (is (true? (notifications/panel-open?)))
-      (notifications/set-panel-open! false)
-      (is (false? (notifications/panel-open?))))))
+      (is (= [false true] (following notifications/panel-open? #(notifications/set-panel-open! true))))
+      (is (= [true false] (following notifications/panel-open? #(notifications/set-panel-open! false)))))))
 
 
 (deftest the-button-that-opens-them
   (testing "says how many are unread"
     (is (= "Notifications, 3 unread" (notifications/button-name 3)))
     (is (= "Notifications" (notifications/button-name 0)))))
+
+
+(deftest labelling-the-badge
+  (testing "shows nothing for zero"
+    (is (nil? (notifications/unread-label 0))))
+  (testing "shows the number up to 99"
+    (is (= "1" (notifications/unread-label 1)))
+    (is (= "99" (notifications/unread-label 99))))
+  (testing "shows 99+ above that"
+    (is (= "99+" (notifications/unread-label 100)))))

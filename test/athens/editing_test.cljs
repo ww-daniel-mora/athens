@@ -14,6 +14,7 @@
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
+    [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
 
 
@@ -101,6 +102,16 @@
            (:outline (after #(editing/backspace! "three" "")))))))
 
 
+(deftest an-unsaved-mention
+  (testing "counts for the block that holds the text after the move"
+    (let [checked (atom [])]
+      (run-test-sync
+        (reset! rf-db/app-db {})
+        (rf/reg-event-fx :check-for-mentions (fn [_ [_ & what]] (swap! checked conj what) nil))
+        (editing/backspace! "two" "[[@Bob]]")
+        (is (= [["child" "[[@Bob]]"]] @checked))))))
+
+
 (deftest indent
   (testing "moves the block under the one above, with the text that was typed"
     (is (= {"two" {:block/uid "one" :relation :last} "one" nil}
@@ -113,11 +124,14 @@
 
 
 (deftest unindent
+  (testing "is possible below the first level of what is shown"
+    (is (nil? (editing/unindent-parent {:uid "two"})))
+    (is (= "one" (:block/uid (editing/unindent-parent {:uid "child"}))))
+    (is (nil? (editing/unindent-parent {:uid "child" :context-root-uid "one"}))))
   (testing "moves the block out after its parent, with the text that was typed"
     (is (= {:outline [["one"] ["child!"] ["two"]] :editing "child!"}
            (after #(editing/unindent! {:uid "child" :string "child!"})))))
   (testing "does nothing at the level of the page"
-    (is (true? (editing/unindent-blocked? (common-db/get-parent @db/dsdb [:block/uid "two"]) nil)))
     (is (= [["one"] ["child!"] ["two"]]
            (:outline (after #(editing/unindent! {:uid "two" :string "two"})))))))
 
@@ -127,16 +141,10 @@
     (set! (.-className embed) "block-embed")
     (set! (.-innerHTML embed) "<div data-uid='one-embed-e'><textarea></textarea></div>")
     (let [textarea (.querySelector embed "textarea")]
-      (testing "a block goes by a uid of its own"
-        (is (= "one-embed-e" (editing/in-embed "one" "e")))
-        (is (= "one" (editing/in-embed "one" nil))))
-      (testing "the block that the embed shows is known"
-        (is (true? (editing/embed-root? textarea "one-embed-e")))
-        (is (false? (editing/embed-root? textarea "child-embed-e")))
-        (is (false? (editing/embed-root? nil "one-embed-e"))))
-      (testing "its children do not leave it"
+      (testing "a child of the block that it shows does not leave it"
+        (is (nil? (editing/unindent-parent {:uid "child" :embed-id "e" :element textarea})))
         (is (= [["one" ["child"]] ["two"]]
                (:outline (after #(editing/unindent! {:uid      "child"
                                                      :embed-id "e"
-                                                     :textarea textarea
+                                                     :element  textarea
                                                      :string   "child"})))))))))

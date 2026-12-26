@@ -22,8 +22,11 @@ const sendInOneTask = (page: Page, keys: string[]) => page.evaluate((list) => {
   const codes: Record<string, number> = { Enter: 13, Backspace: 8, Delete: 46, Tab: 9, 'Shift+Tab': 9 };
   for (const key of list) {
     if (key in codes) {
-      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',
+      const taken = !document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',
         { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+'), keyCode: codes[key], bubbles: true, cancelable: true } as KeyboardEventInit));
+      // A browser acts only on a real key. This does what it would do next.
+      if (!taken && key === 'Backspace') document.execCommand('delete');
+      if (!taken && key === 'Delete') document.execCommand('forwardDelete');
     } else {
       document.execCommand('insertText', false, key);
     }
@@ -209,6 +212,28 @@ test('Delete at the end of a block keeps the next letter at the join', async ({ 
   await sendInOneTask(page, ['Delete', 'x']);
   await expect(page.locator(editor)).toHaveValue('alphaxbeta');
   await expectOutline(page, title, [{ string: 'alphaxbeta' }]);
+});
+
+test('a real Backspace and Delete join two blocks and take no letter', async ({ page }) => {
+  const title = await newPage(page);
+  await page.keyboard.type('alpha');
+  await enterAndWait(page);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator(editor)).toHaveValue('alpha');
+  await enterAndWait(page);
+  await page.keyboard.type('beta');
+  await setCaret(page, 0);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator(editor)).toHaveValue('alphabeta');
+  await setCaret(page, 5);
+  await enterAndWait(page);
+  await focusBlockEditor(page, 'alpha');
+  await expect.poll(() => outline(page, title)).toEqual([{ string: 'alpha' }, { string: 'beta' }]);
+  await setCaret(page, 5);
+  await page.keyboard.press('Delete');
+  await expect(page.locator(editor)).toHaveValue('alphabeta');
+  await takeClock(page);
+  await expectOutline(page, title, [{ string: 'alphabeta' }]);
 });
 
 test('one Undo takes back the Enter and the text it saved', async ({ page }) => {

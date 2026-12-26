@@ -80,3 +80,13 @@ A comment that explains a surprise is not a fix for it.
 | A test does two slow things under one time limit | The graph settled, and the reload had no time left | One promise a test; the time limit belongs to the file whose page is slow |
 | A test works by position on data that other tests add to | "Left of the leftmost dot" was off the canvas once the graph was large | Look for a place that has what the test needs, and say so when there is none |
 | A list of accepted exceptions stays after the last one is fixed | An empty allowlist still had code to read, update and explain it | Remove the mechanism with its last entry |
+| A key's handler moves the focus and lets the browser act on the key too | Backspace joined two blocks, and the browser then deleted a letter at the join | Whoever moves the editor inside a key cancels the key; say so where the commands are documented |
+| A test sends keys the browser ignores | Script-made key events have no action of their own, so the lost letter could not show | Use real key presses; a helper that cannot must do what the browser would |
+| A function reads the whole app state in a view | The bell was drawn again, and read every notification again, at each cursor move of anyone | Read by subscription; test that a view stays still when something else changes |
+| One "close" rule serves two meanings | A composer that a send replaced looked like one that was left, so a fix for the first broke the second | Ask whether this composer was left, not whether a thread exists |
+| Leaving a page has an owner, and an older caller goes around it | "Delete Page" in the drawer only closed the drawer | When a rule gets an owner, search for every old way of doing it |
+| A list is right only for the block it started from | A mention check named a block that the join had removed | Name the block that holds the text afterwards |
+| A name covers half of a rule | `unindent-blocked?` left out the embed, so three callers added it by hand | One function gives the whole answer: `unindent-parent` |
+| The guide tells people to do what the change removes | The checklist asked for a timer around every focus, the cause of the lost keys | Search the guides for the old way in the same change |
+| What was open is remembered by whoever happens to be drawn | A resolved thread came back open only while the composer's flag stayed set, and closed once the flag was right | Keep the state with the parent that outlives the part, here the panel of threads |
+| A test waits on another site | A page with a video and a map never finished loading in Firefox | Tests refuse every request to another host |

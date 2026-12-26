@@ -1,7 +1,5 @@
 # Chakra UI v2→v3 migration (Phase G) — key technical findings
 
-Full narrative in `plans/archive/MODERNIZATION_LEARNINGS.md`'s Phase G entry. This is the greppable index.
-
 ## Status as of 2026-08-01 (end of session)
 Phase G is functionally complete. App boots cleanly (5/5 clean `playwright-boot-check.mjs`
 runs), every reachable interactive component (block/reaction/comment/Kanban/notification
@@ -12,8 +10,7 @@ been fixed to v3's compound API and verified live via Playwright interaction. Th
 "Explicitly deferred" below — now DONE, not deferred) is also complete: Accordion, Breadcrumb,
 Button, Divider→`separator`, FormLabel→`field`, Menu, Modal→`dialog`, Popover, Spinner, Switch,
 Table, Tooltip, Alert, plus a new `toast` slotRecipe (v2's dynamic per-status Alert-variant
-function has no v3 equivalent - replaced with a CSS-var-per-`data-type` approach instead, see
-plans/archive/MODERNIZATION_LEARNINGS.md). `SimpleAvatar.tsx` now replicates v2's `makeAvatarColor` contrast
+function has no v3 equivalent - replaced with a CSS-var-per-`data-type` approach instead). `SimpleAvatar.tsx` now replicates v2's `makeAvatarColor` contrast
 fallback directly (moved out of the theme system entirely, since v3 recipes can't be
 prop-aware functions the way v2's `baseStyle` could).
 
@@ -23,7 +20,7 @@ prop-aware functions the way v2's `baseStyle` could).
 "verified live" claim made before this was fixed could only ever have confirmed DOM
 structure/interactivity, never actual visual styling (Chakra's CSS was silently failing to
 parse in the test browser the whole time). Bumped to `^1.62.1` + fresh `npx playwright install
-chromium` — full narrative and the debugging trail in plans/archive/MODERNIZATION_LEARNINGS.md. Re-verify
+chromium`. Re-verify
 anything that later needs "does this look right" evidence using the NEW browser; screenshots/
 computed-style checks taken before this fix in this session's history are not meaningful
 evidence of visual correctness, only of DOM/interactivity correctness.
@@ -153,7 +150,7 @@ Also fixed one real but unrelated bug noticed along the way: `graph-root`'s `For
 their identity changes, even if the instance hasn't) - swapping a reactive `r/atom` on every
 render. Moved to a stable binding. Confirmed via testing this does NOT explain the loop above.
 
-## Real, flagged-not-fixed e2e flake found this session (see plans/archive/MODERNIZATION_LEARNINGS.md)
+## Real, flagged-not-fixed e2e flake found this session
 `block-context-menu.spec.ts` reproducibly times out in `deleteCurrentPage`'s click on the left
 sidebar's "Find or Create a Page" button (`element is not stable`/`detached from DOM`) - traced
 to `test/e2e/utils.ts`'s `waitForBoot` returning before the WS handshake/DB-dump load finishes

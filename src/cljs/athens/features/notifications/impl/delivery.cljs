@@ -136,11 +136,7 @@
   (update-title-badge! (my-current-notifications)))
 
 
-;; Not ^:private - this defonce's only job is the .addEventListener side
-;; effect at namespace load, never read again; clj-kondo's unused-
-;; private-var check only fires on private vars, so this is the
-;; deliberate way to spell "yes, really never referenced" (same
-;; convention as athens.madlibs.stepper's coarse-pointer-listener).
+;; Public only because clj-kondo reports a private var that nothing reads.
 (defonce visibility-listener
   ;; Visibility flipping either direction changes whether the badge
   ;; should show at all, independent of whether the notification count
