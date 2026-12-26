@@ -58,6 +58,15 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   if (delta) scrollingAncestor(element)?.scrollBy({ top: delta, behavior: scrollBehavior() });
 };
 
+/** Whether some of the focused field can be seen above the keyboard and the bar. */
+export const isFocusedFieldInView = () => {
+  const box = document.activeElement?.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  if (!box || !viewport) return false;
+  return box.bottom > viewport.offsetTop
+    && box.top < viewport.offsetTop + viewport.height - bottomBarHeight();
+};
+
 /** Scrolls the focused field back into view, after content has moved it. */
 export const revealFocusedField = () => {
   if (window.visualViewport) scrollFocusedIntoView(window.visualViewport);

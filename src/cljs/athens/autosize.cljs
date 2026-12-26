@@ -6,6 +6,7 @@
   that is, and wait for it by the frame."
   (:require
     ["react-textarea-autosize$default" :as TextareaAutosize]
+    [athens.common-db :as common-db]
     [clojure.set :as set]
     [clojure.string :as str]
     [reagent.core :as r]))
@@ -16,11 +17,14 @@
 (defonce ^:private node-registry (r/atom {}))
 
 
+(def ^:private editor-prefix "editable-uid-")
+
+
 (defn editor-id
   "The :id of the editor of the block or page at `uid`. A block in an embed goes
   by the uid of `athens.common-db/in-embed`."
   [uid]
-  (str "editable-uid-" uid))
+  (str editor-prefix uid))
 
 
 (defn registered-node
@@ -29,12 +33,17 @@
   (get @node-registry id))
 
 
-(defn registered-node-with-prefix
-  "The DOM node of a currently-mounted textarea whose :id starts with this
-  prefix, if any - used when the exact id isn't known (e.g. an embed's
-  suffix changed across a re-render)."
-  [prefix]
-  (some (fn [[id node]] (when (str/starts-with? id prefix) node)) @node-registry))
+(defn editor?
+  "Is `element` the editor of a block or page?"
+  [element]
+  (str/starts-with? (.-id element) editor-prefix))
+
+
+(defn embedded-editor
+  "The editor of the block `uid` in whichever embed shows it, if any."
+  [uid]
+  (let [in-an-embed (editor-id (common-db/in-embed uid ""))]
+    (some (fn [[id node]] (when (str/starts-with? id in-an-embed) node)) @node-registry)))
 
 
 (defn- register-ref!

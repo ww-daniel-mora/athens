@@ -443,3 +443,39 @@ test('text typed into a comment survives an edit of it from elsewhere', async ({
   await expect(mine).toHaveValue('first version and my words');
   await other.close();
 });
+
+test('a comment from someone else leaves the page where it was scrolled to', async ({ page, context }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  // Scrolls at once, so that a scroll is over when the comment is there.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openAddComment(page);
+  await writeComment(page, 'mine');
+  await expect(commentContent(page, 'mine')).toBeVisible();
+  await waitForRemoteIdle(page);
+  const title = (await page.locator('h1.page-title .block').first().innerText()).trim();
+  const composer = (tab: Page) => commentsPanel(tab).getByPlaceholder('Write your comment here').first();
+  await expect(composer(page)).toBeFocused();
+  // Something to scroll through, below the thread.
+  await page.addStyleTag({ content: '.comments-panel { margin-bottom: 3000px }' });
+  await commentsPanel(page).hover();
+  await page.mouse.wheel(0, 1500);
+  const top = () => composer(page).evaluate(el => Math.round(el.getBoundingClientRect().top));
+  await expect.poll(top).toBeLessThan(-500);
+  const before = await top();
+
+  const other = await context.newPage();
+  await waitForBoot(other);
+  await visitPage(other, title);
+  if (!await composer(other).isVisible()) {
+    await commentsPanel(other).getByRole('button', { name: /1 comment/ }).click();
+  }
+  await composer(other).click();
+  await writeComment(other, 'theirs');
+  await expect(commentsPanel(page).getByText('theirs').first()).toBeAttached();
+  await waitForRemoteIdle(page);
+
+  // The new comment is above the composer, so it may move down by that much.
+  expect(await top()).toBeLessThan(before + 200);
+  await expect(composer(page)).toBeFocused();
+  await other.close();
+});

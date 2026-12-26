@@ -89,8 +89,13 @@ A comment that explains a surprise is not a fix for it.
 | A name covers half of a rule | `unindent-blocked?` left out the embed, so three callers added it by hand | One function gives the whole answer: `unindent-parent` |
 | The guide tells people to do what the change removes | The checklist asked for a timer around every focus, the cause of the lost keys | Search the guides for the old way in the same change |
 | What was open is remembered by whoever happens to be drawn | A resolved thread came back open only while the composer's flag stayed set, and closed once the flag was right | Keep the state with the parent that outlives the part, here the panel of threads |
-| A test waits on another site | A page with a video and a map never finished loading in Firefox | Tests refuse every request to another host |
+| A test waits on another site | An embedded video or map loaded the real site, so a run depended on the network | Tests refuse every request to another host |
 | A decision lives in a plan that readers do not have | The phone's bars looked like a breach of the rule against phone-only controls | Put the decision and its reason in the ADR that states the rule |
 | A list says "each" and nobody counted | The list of keyboard actions left out seven, so a reviewer saw no gap | Compare the list with its source, here the shortcuts in the help dialog |
 | A save writes what the editor holds, changed or not | An autosave just after Undo wrote the old text back, and the Undo was gone | An editor saves only what differs from the text it was given |
 | The guard is in the wrong place | The save was skipped when it equalled the graph of now, which the undo had just changed | Compare a draft with what it started from, not with what is there now |
+| A tool for developers runs in every test | Pages "froze" for a minute, and each time a limit was raised or a video was blamed | When a page does not answer, pause it and read the stack before giving a cause |
+| A check reads one of two languages | The hover check matched JSX only and was silent for ClojureScript | Break the rule once in each language and see the check fail |
+| A new rule sits where history is replayed too | An event the old server had accepted was refused at the next start, and the notes written after it were gone | Judge an event once, when it is made; replay applies what was accepted |
+| Two owners put the caret back | Tab kept the selection, and then the second owner set a caret from one number | One owner; the other says nothing about the caret |
+| A condition says what happened, not what it means | Anyone's comment scrolled the page back to a composer that had been scrolled away from | Ask what the rule protects: a composer that was in view |

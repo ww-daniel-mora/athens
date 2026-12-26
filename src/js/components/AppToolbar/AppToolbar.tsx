@@ -157,11 +157,8 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     setMobileRightDrawerOpen,
   } = React.useContext(LayoutContext);
 
-  // On a narrow viewport each sidebar is an ephemeral overlay drawer, not
-  // the persisted cross-device preference these toggle handlers otherwise
-  // dispatch to - see MainSidebar.tsx/RightSidebar.tsx and
-  // doc/adr/0028-mobile-responsive-web.md. Tapping the hamburger on a
-  // phone must never flip what desktop sees next login.
+  // On a narrow screen the right sidebar is a drawer, and opening it does not
+  // change the saved setting of the docked one.
   const onPressRightSidebarToggle = isNarrowViewport
     ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
     : handlePressRightSidebarToggle;
@@ -214,8 +211,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       <Flex
         as={motion.div}
         key="leftSidebar tools"
-        // Lines up with a docked sidebar. A drawer docks nothing, and the saved
-        // preference followed onto a phone pushed the right-hand controls off screen.
+        // Lines up with a docked sidebar.
         {...layoutAnimationProps(isLeftSidebarDocked ? mainSidebarWidth + "px" : "auto")}
         justifyContent="space-between"
         flexShrink={0}

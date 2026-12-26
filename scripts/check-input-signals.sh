@@ -63,7 +63,7 @@ scan() {
         sig("hover", "onNodeHover",    "onNodeHover")
         sig("hover", "onLinkHover",    "onLinkHover")
         # The layer style that shows a control on hover.
-        sig("hover", "revealOnHover", "layerStyle=.revealOnHover")
+        sig("hover", "revealOnHover", "layerStyle(=| +).revealOnHover")
         # Tooltips open on hover without any of the spellings above.
         sig("hover", "tooltip",
             "(<|:> )SimpleTooltip([^A-Za-z]|$)|<Tooltip\\.Root")

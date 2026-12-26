@@ -1,6 +1,6 @@
 (ns athens.router
   (:require
-    ["/components/hooks/useBackCloses" :refer [goBack leavePage]]
+    ["/components/hooks/useBackCloses" :refer [goBack leavePage uncoverPage]]
     [athens.common-db                   :as common-db]
     [athens.common.logging              :as log]
     [athens.db                          :as db]
@@ -144,8 +144,12 @@
 (rf/reg-fx
   :navigate!
   (fn-traced [route]
-             (leavePage (fn [on-overlay?]
-                          (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))
+             ;; The page that is open needs no entry of its own: back would seem
+             ;; to do nothing. It only has to be seen.
+             (if (= (apply rfee/href route) (.. js/window -location -hash))
+               (uncoverPage)
+               (leavePage (fn [on-overlay?]
+                            (apply (if on-overlay? rfee/replace-state rfee/push-state) route))))))
 
 
 ;; router definition
