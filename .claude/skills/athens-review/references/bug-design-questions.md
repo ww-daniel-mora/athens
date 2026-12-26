@@ -125,3 +125,4 @@ A comment that explains a surprise is not a fix for it.
 | A sort by a text that is not in order: month, day, year | The daily notes stopped at December 31 in January: the days were sorted as text | Keep the order that things are added in, or sort by the date |
 | One lookup answers "which one should act?" and "which one is mine?" | A block open in two places wrote a change into the other copy's textarea, and the next key there saved the old text | A component keeps hold of its own element |
 | A button borrows a key that means two things | "Hide keyboard" sent Escape, which saves a block and gives up an edited comment | The button does what its label says |
+| "Unsaved" is worked out from what was last drawn | Two changes of a block arrived between two renders, and an editor whose text was saved took itself for unsaved and wrote it over the newer one | Remember what was saved |
