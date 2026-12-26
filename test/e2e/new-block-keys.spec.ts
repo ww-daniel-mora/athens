@@ -236,6 +236,19 @@ test('a real Backspace and Delete join two blocks and take no letter', async ({ 
   await expectOutline(page, title, [{ string: 'alphabeta' }]);
 });
 
+test('Undo after a Backspace that joins two blocks parts them, and keeps what was typed', async ({ page }) => {
+  const title = await newPage(page);
+  await takeClock(page);
+  await page.keyboard.type('alpha');
+  await enterAndWait(page);
+  await page.keyboard.type('beta');
+  await setCaret(page, 0);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator(editor)).toHaveValue('alphabeta');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expectOutline(page, title, [{ string: 'alpha' }, { string: 'beta' }]);
+});
+
 test('one Undo takes back the Enter and the text it saved', async ({ page }) => {
   const title = await newPage(page);
   await takeClock(page);

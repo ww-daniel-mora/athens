@@ -109,14 +109,13 @@ chevron is used.
 - `prefers-reduced-motion`: both swaps are instant.
 - Pressed backgrounds appear with no transition.
 
-## Notes for the builder
+## Behaviour
 
-- Disabled states need real conditions: outdent at the top level; indent with
-  no previous sibling; undo and redo with an empty stack
-  (`athens.lib.undo.core/count-undo`, `count-redo`).
-- Buttons need accessible names (Outdent, Indent, Undo, Redo, Insert page
-  link, Commands, Hide keyboard) and the bell keeps "Notifications, N
-  unread". The navigation bar marks the active item with `aria-current`.
-- The editing bar must not take focus from the textarea.
-- Below `md` the top toolbar keeps only the overflow menu and, on scroll, the
-  page title.
+- A button that can do nothing is dimmed: outdent at the top level, indent
+  without a block above, undo and redo with nothing to take back.
+- Every button has a name, also the four that show only an icon. The bell's name
+  says how many are unread. The navigation bar marks the active item with
+  `aria-current`.
+- The editing bar never takes the focus from the block.
+- Below `md` the top toolbar has the avatars of the others online, the overflow
+  menu and, on scroll, the page title.

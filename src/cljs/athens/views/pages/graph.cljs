@@ -13,6 +13,7 @@
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
    [athens.router :as router]
+    [athens.screen :as screen]
    [clojure.set :as set]
    [datascript.core :as d]
    [re-frame.core :as rf :refer [subscribe]]
@@ -350,7 +351,7 @@
        :reagent-render
        (fn [local-node-eid]
          (let [dark?                            @(subscribe [:theme/dark])
-               coarse?                          @(subscribe [:pointer/coarse?])
+               coarse?                          (screen/coarse-pointer?)
                graph-conf                       @(subscribe [:graph/conf])
                all-links                        (build-links)
                all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)

@@ -649,18 +649,24 @@ const config = defineConfig({
   // `globalCss` in Chakra v3 (not `theme.styles.global`), so omitting this block leaves
   // --app-height undefined and causes the main layout to collapse to its content height.
   globalCss: {
-    // A rule, not an effect: it holds as soon as the bar is in the document,
-    // before anything measures the room above it.
+    // The room for the bar at the bottom. Rules, not effects: they hold as soon
+    // as a bar is in the document, before anything measures what is left.
     ':root:has(.navigation-bar)': {
       '--bottom-bar-height': 'var(--navigation-bar-height)',
     },
+    ':root:has(.editing-bar)': {
+      '--bottom-bar-height': 'var(--editing-bar-height)',
+    },
     ':root': {
       '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
+      // On top of a keyboard it is not at the edge of the screen.
+      '--editing-bar-height':
+        'calc(48px + max(0px, var(--safe-area-inset-bottom) - var(--keyboard-inset)))',
       // Written by useVisualViewport when an on-screen keyboard covers the
       // bottom of the page; the app fits above it.
       '--keyboard-inset': '0px',
-      // The height of the bar docked at the bottom. EditingBar sets its own;
-      // NavigationBar's is the rule below.
+      // The height of the bar in the document; the rules above set it. Nothing
+      // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
       // What the keyboard leaves, for overlays that cover the bottom bar.
       '--screen-height': 'calc(100vh - var(--keyboard-inset))',

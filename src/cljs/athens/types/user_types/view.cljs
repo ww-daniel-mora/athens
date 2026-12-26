@@ -19,6 +19,7 @@
     [athens.parse-renderer          :as parser]
     [athens.reactive                :as reactive]
     [athens.router                  :as router]
+    [athens.screen :as screen]
     [athens.types.core              :as types]
     [athens.types.dispatcher        :as dispatcher]
     [athens.types.properties.editors :as editors]
@@ -181,7 +182,7 @@
   past the first slot returns to the title."
   [block-uid title type-props steps step-idx]
   (let [flow-id         (creation/flow-id block-uid)
-        coarse-pointer? @(rf/subscribe [:pointer/coarse?])
+        coarse-pointer? (screen/coarse-pointer?)
         on-finish       [[:typed.creation/finish! block-uid]]
         focus-current!  #(when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
                            (focus-slot! block-uid (nth steps idx)))
@@ -191,6 +192,8 @@
         ;; On a touch screen, committing a value is the advance gesture
         ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2); with a
         ;; keyboard, Tab advances.
+        ;; Not left to the step event after the last step: the events that it sends
+        ;; in turn run after the tap, too late to keep the keyboard.
         finish!         (fn []
                           (hold-keyboard!)
                           (rf/dispatch-sync [:typed.creation/finish! block-uid])

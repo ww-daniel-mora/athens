@@ -5,13 +5,12 @@
 # file | signal | layout or input-mode | reason
 
 # Viewport width
-src/cljs/athens/features/bottom_bar/view.cljs | viewport/narrow? | layout | the navigation bar is on narrow screens
-src/cljs/athens/screen.cljs | matchMedia-width | layout | the media query behind viewport/narrow?
-src/cljs/athens/screen.cljs | viewport/narrow? | layout | defines the subscription
-src/cljs/athens/types/query/view.cljs | viewport/narrow? | layout | narrower title and property columns in the query table
-src/cljs/athens/views/comments/rail.cljs | comments.rail/wide? | layout | is there room for the comment rail beside the text
+src/cljs/athens/features/bottom_bar/view.cljs | screen/narrow? | layout | the navigation bar is on narrow screens
+src/cljs/athens/screen.cljs | matchMedia-width | layout | the media query behind screen/narrow?
+src/cljs/athens/types/query/view.cljs | screen/narrow? | layout | narrower title and property columns in the query table
+src/cljs/athens/views/comments/rail.cljs | matchMedia-width | layout | is there room for the comment rail beside the text
 src/cljs/athens/views/comments/rail.cljs | matchMedia-width | layout | the rail's own 1100px breakpoint
-src/cljs/athens/views/help.cljs | viewport/narrow? | layout | stacks the help dialog's two-column grid
+src/cljs/athens/views/help.cljs | screen/narrow? | layout | stacks the help dialog's two-column grid
 src/js/components/AppToolbar/AppToolbar.tsx | useMediaQuery | layout | secondary toolbar buttons collapse to a menu below 900px
 src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | sidebars are docked or overlay drawers
 src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout | full-screen settings dialog below md
@@ -24,12 +23,12 @@ src/js/components/Block/Container.tsx | pointer:coarse | input-mode | 44px block
 src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px property name
 src/js/components/Block/Toggle.tsx | pointer:coarse | input-mode | 44px collapse toggle
 src/js/theme/theme.js | pointer:coarse | input-mode | touch targets are at least 44px under a finger
-src/cljs/athens/screen.cljs | pointer/coarse? | input-mode | defines the subscription
-src/cljs/athens/screen.cljs | pointer:coarse | input-mode | the media query behind pointer/coarse?
-src/cljs/athens/features/bottom_bar/view.cljs | pointer/coarse? | input-mode | the editing bar stands in for keys a touch device does not have
-src/cljs/athens/types/query/view.cljs | pointer/coarse? | input-mode | Tab interception is not wired up on touch
-src/cljs/athens/types/user_types/view.cljs | pointer/coarse? | input-mode | committing a value advances to the next slot on touch
-src/cljs/athens/views/pages/graph.cljs | pointer/coarse? | input-mode | a finger cannot hover, hits a finger-wide area and pans where it drags
+src/cljs/athens/screen.cljs | pointer:coarse | input-mode | the media query behind screen/coarse-pointer?
+src/cljs/athens/editing.cljs | screen/coarse-pointer? | input-mode | what opens is there to be read: a script cannot open the keyboard
+src/cljs/athens/features/bottom_bar/view.cljs | screen/coarse-pointer? | input-mode | the editing bar stands in for keys a touch device does not have
+src/cljs/athens/types/query/view.cljs | screen/coarse-pointer? | input-mode | Tab interception is not wired up on touch
+src/cljs/athens/types/user_types/view.cljs | screen/coarse-pointer? | input-mode | committing a value advances to the next slot on touch
+src/cljs/athens/views/pages/graph.cljs | screen/coarse-pointer? | input-mode | a finger cannot hover, hits a finger-wide area and pans where it drags
 src/js/components/hooks/usePointerCoarse.tsx | pointer:coarse | input-mode | media query behind the hook
 src/js/components/hooks/usePointerCoarse.tsx | usePointerCoarse | input-mode | hook definition
 src/js/components/hooks/useVisualViewport.tsx | pointer:coarse | input-mode | only a touch device has a keyboard that resizes the window, so only there is that a reason to scroll the focused field

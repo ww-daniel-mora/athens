@@ -70,7 +70,7 @@
 (defn- editing-target-node
   [uid]
   (let [[uid embed-id] (db/uid-and-embed-id uid)
-        html-id        #(str "editable-uid-" (common-db/in-embed uid %))]
+        html-id        #(autosize/editor-id (common-db/in-embed uid %))]
     (if embed-id
       (or
         ;; find exact embed block
@@ -106,7 +106,7 @@
         ;; Only the editor being left. This runs after the click that ended the
         ;; editing, which may have put focus in another field already.
         (when-let [active-el (.-activeElement js/document)]
-          (when (str/starts-with? (.-id active-el) "editable-uid-")
+          (when (str/starts-with? (.-id active-el) (autosize/editor-id nil))
             (.blur active-el)))
         ;; Waits up to 10 animation frames for the target to mount.
         (focus-editing-target! uid editing-index 10)))))

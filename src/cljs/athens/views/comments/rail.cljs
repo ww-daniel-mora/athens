@@ -19,6 +19,7 @@
   language's principle 4, not a second implementation."
   (:require
     ["/components/Comments/CommentsRail" :refer [CommentsRailRoot]]
+    [athens.screen :as screen]
     [athens.views.comments.core          :as comments.core]
     [re-frame.core                       :as rf]))
 
@@ -26,28 +27,9 @@
 ;; The rail needs room for a line of text that reads well and a gutter of 320px, so
 ;; its breakpoint is its own.
 
-(def ^:private wide-enough-mql
-  (when (exists? js/window)
-    (.matchMedia js/window "(min-width: 1100px)")))
-
-
-(rf/reg-event-db
-  :comments.rail/set-wide!
-  (fn [db [_ wide?]]
-    (assoc db :comments.rail/wide? wide?)))
-
-
-(rf/reg-sub
-  :comments.rail/wide?
-  (fn [db _]
-    (:comments.rail/wide? db (if wide-enough-mql (.-matches wide-enough-mql) true))))
-
-
-;; Public only because clj-kondo reports a private var that nothing reads.
-(defonce wide-listener
-  (when wide-enough-mql
-    (.addEventListener wide-enough-mql "change"
-                       (fn [e] (rf/dispatch [:comments.rail/set-wide! (.-matches e)])))))
+(defn- wide-enough?
+  []
+  (screen/matches? "(min-width: 1100px)"))
 
 
 (defn active?
@@ -63,7 +45,7 @@
   (boolean (and (comments.core/enabled?)
                 (not (#{:pages :graph} @(rf/subscribe [:current-route/name])))
                 @(rf/subscribe [:comment/show-comments?])
-                @(rf/subscribe [:comments.rail/wide?]))))
+                (wide-enough?))))
 
 
 (defn comments-rail

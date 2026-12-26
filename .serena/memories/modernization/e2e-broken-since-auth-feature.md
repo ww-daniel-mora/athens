@@ -41,10 +41,8 @@ unrelated to auth). `playwright-boot-check.mjs` now genuinely reports
 `navAppeared: true` across repeated runs against a fresh
 `isolated-backend.sh` instance - the 401 that used to be error #3 of 4 is
 gone; only the 3 known pre-existing React 18 `createRoot`/`findDOMNode`
-deprecation warnings remain (Reagent 1.3/React 18 mismatch, tracked for
-Phase F).
+deprecation warnings remain (Reagent 1.3/React 18 mismatch, harmless).
 
-**Going forward**: the plan's literal verification bar (`navAppeared:
+**Going forward**: the verification bar (`navAppeared:
 true`, full e2e green) is reachable again - no more need for the
-"error-count-vs-baseline" workaround. Use `playwright-boot-check.mjs`/e2e normally for
-Phases E onward.
+"error-count-vs-baseline" workaround. Use `playwright-boot-check.mjs`/e2e normally.

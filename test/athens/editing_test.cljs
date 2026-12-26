@@ -102,6 +102,20 @@
            (:outline (after #(editing/backspace! "three" "")))))))
 
 
+(deftest a-refused-save
+  (testing "stops the edit: the block and the editor stay where they are"
+    (let [tried (atom 0)
+          moved (atom [])]
+      (run-test-sync
+        (reset! rf-db/app-db {})
+        (rf/reg-event-fx :resolve-transact-forward (fn [_ _] (swap! tried inc) nil))
+        (rf/reg-event-fx :editing/uid (fn [_ [_ & where]] (swap! moved conj where) nil))
+        (editing/backspace! "two" "unsaved")
+        (is (= 1 @tried))
+        (is (= [["one" ["child"]] ["two"]] (outline)))
+        (is (empty? @moved))))))
+
+
 (deftest an-unsaved-mention
   (testing "counts for the block that holds the text after the move"
     (let [checked (atom [])]

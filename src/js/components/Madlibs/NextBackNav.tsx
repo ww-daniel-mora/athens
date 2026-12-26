@@ -10,11 +10,8 @@ export interface NextBackNavProps {
   nextLabel?: string;
 }
 
-// The tap-driven fallback for athens.madlibs.stepper's free-text fields
-// (title, tags) specifically - structured fields (assignee, priority,
-// due-date) auto-advance directly from their own commit callback and
-// never need this. Only rendered on a coarse pointer (see usePointerCoarse);
-// a keyboard has Tab.
+// Back and Next buttons, for stepping through fields by touch. Only the stories
+// use it: no screen has it.
 export const NextBackNav = (props: NextBackNavProps) => {
   const { onBack, onNext, backDisabled, nextLabel = 'Next' } = props;
   const reduceMotion = useReducedMotion();

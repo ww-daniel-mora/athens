@@ -1,36 +1,13 @@
 (ns athens.madlibs.stepper
-  "Generic step-index state machine for 'mad libs' style tab-through field
-  sequences - Task's /task creation and saved-row property editing, and
-  Board's config sentence, all drive Tab/Shift-Tab through a caller-
-  supplied ordered :steps vector via this one shared mechanism instead of
-  each hand-rolling its own (confirmed, before this existed: Task alone
-  had two independent hand-written copies of this exact logic - a local
-  Reagent atom for fresh creation, app-db for re-editing a saved row).
+  "Moves through the fields of a sentence one at a time: the slots of a typed
+  block, and the sentence of a query.
 
-  App-db-backed, not component-local state, unconditionally - moving
-  focus between fields can change Athens' :editing/uid and remount the
-  surrounding component; a local atom loses its place across that
-  remount. That's specifically why the saved-row copy this generalizes
-  was already app-db-backed; using the same mechanism for fresh creation
-  too closes a latent fragility gap that copy never had a reason to hit
-  in practice, not just deduplication.
+  The current step is in app-db under a `flow-id`, a vector such as
+  `[:madlibs.flow/query-config uid]`, so that it survives the fields mounting
+  again and several sentences can be open at once.
 
-  Flow state is keyed by a caller-supplied `flow-id` (any value, by
-  convention a [namespaced-keyword uid] vector, e.g.
-  [:madlibs.flow/task-edit uid]) so multiple independent mad-libs flows
-  can be active at once without collision.
-
-  :on-finish/:on-cancel/:on-enter are re-frame dispatch-vectors (a
-  sequence of events to dispatch), matching this codebase's existing
-  :graph/update-in :on-success/:on-failure convention - not raw
-  functions, so events stay serializable/loggable. All optional: a flow
-  with nothing to finish or cancel (Board's sentence - each field commits
-  independently, no submit/cancel concept) omits them entirely.
-  :on-enter defaults to :on-finish when omitted - most flows treat
-  Enter-anytime the same as naturally completing the last step; only
-  one so far (task-el's saved-row editing) needs Enter to do something
-  different (refocus the title) from what completing the last field via
-  Tab does (navigate away)."
+  `:on-finish`, `:on-cancel` and `:on-enter` are vectors of events to dispatch.
+  All are optional; `:on-enter` is `:on-finish` when left out."
   (:require
     [clojure.string :as str]
     [re-frame.core  :as rf]
@@ -108,58 +85,17 @@
 
 
 (defn keyboard-driver
-  "Returns an onKeyDown handler implementing the shared mad-libs Tab
-  contract: Tab advances, Shift+Tab retreats, Enter finishes immediately
-  regardless of current step, Escape cancels immediately.
+  "An onKeyDown handler: Tab goes on, Shift+Tab goes back, Enter finishes and
+  Escape cancels.
 
-  :on-step-change (optional, a plain 0-arg fn, not a dispatch-vector)
-  focuses the control of the new step. Each caller names its own step
-  elements, so focus is not part of this layer. It runs after every Tab,
-  Shift+Tab and Backspace that changes the step, once the new step is on
-  screen and inside the key's own handler. Focus there loses no key; focus
-  from a timer can.
+  `:on-step-change`, a function, focuses the field of the new step. It runs after
+  every change of step, once the new step is on screen and inside the key's own
+  handler, so that the next key is not lost.
 
-  :on-backspace-try-clear/:on-backspace-exhausted (optional, plain fns,
-  not dispatch-vectors - :on-backspace-try-clear needs a synchronous
-  boolean return, which a serializable event vector can't express
-  either) implement the same 'Backspace on empty deletes/merges it'
-  idiom ordinary blocks and Task's own title already have, generalized
-  to a whole mad-libs sentence, one step at a time, with no special
-  case anywhere for a step that happens to be showing its own untouched
-  default (Board's layout/sort-by/sort-direction, from DEFAULT-PROPS)
-  instead of something the user actually chose: a default's own
-  fallback text is just this step's displayed text, exactly the same as
-  any real value, deleted the exact same way. Two earlier designs both
-  special-cased defaults differently (skip an unbroken run of them in
-  one keypress; later, still skip each one in a single press but only
-  once its text was already visible) and both were reverted after
-  direct user feedback - defaults behaving in any way differently from
-  a real choice is itself the thing that reads as arbitrary, not
-  whichever specific shortcut was taken.
-
-  Concretely: the browser's own native character-by-character deletion
-  runs untouched for as long as the focused step's displayed text is
-  non-empty - real or default, no distinction. Only once that text is
-  empty does Backspace intercept: it clears the step's own committed
-  value (a genuine no-op if it was already at default - nothing was
-  ever really there to remove) and unconditionally moves one step back,
-  in the very same keypress. No step ever gets an extra 'now empty,
-  still parked here' stop of its own - clearing and retreating happen
-  together, always, for every step alike.
-
-  If already at the first step when this fires, on-backspace-exhausted
-  runs instead - for a sentence with no 'outer' field to hand off to
-  (Board's config row) that means deleting the block itself; for one
-  that's a step INSIDE a larger flow (Task's metadata fields, tabbed
-  into from the title) it can mean handing focus back to that outer
-  field instead, whose own existing empty-backspace behavior takes over
-  from there.
-
-  This is the one input-method-specific piece of the whole mechanism -
-  the mobile seam. A future stepper/tap-driver (Next/Back buttons, a
-  bottom-sheet) would dispatch the exact same :madlibs.step/advance!/
-  retreat!/finish!/cancel! events from a different trigger, without
-  touching anything above this function."
+  Backspace deletes text as usual while the field shows any, a default as well as
+  a chosen value. In an empty field it calls `:on-backspace-try-clear` with the
+  step, to clear the saved value, and goes one step back. On the first step it
+  calls `:on-backspace-exhausted` instead."
   [{:keys [flow-id steps on-finish on-cancel on-enter on-step-change
            on-backspace-try-clear on-backspace-exhausted]}]
   (fn [e]
@@ -199,31 +135,8 @@
 
 
 (defn clear-from-fields
-  "Builds a keyboard-driver :on-backspace-try-clear fn from `fields` - a
-  map of {step {:value current-value :default default-value :clear!
-  (fn [])}}. A field has something to clear exactly when :value differs
-  from :default (typically nil, but Board's layout/sort-by/sort-direction
-  steps have real non-nil defaults - see athens.types.query.view); when
-  it does, :clear! runs and this reports true, matching
-  on-backspace-try-clear's own contract.
-
-  This is the single place \"what counts as clearable, and how do we
-  clear it\" is decided for every mad-libs sentence in the app - Board's
-  config row and both of Task's metadata flows (fresh creation and
-  saved-row editing) all build a `fields` map and hand it here instead
-  of each hand-rolling its own case/when-based clearing fn (which is
-  exactly what used to happen: three near-identical copies, two of them
-  in the same file for the same fields). Changing the clearing mechanism
-  itself - not which fields exist or what clears them, but the decision
-  logic around it - happens once, here, for every consumer at once.
-
-  keyboard-driver's Backspace case calls this purely for the :clear!
-  side effect (a harmless no-op when the step is already at its own
-  default - nothing was really there to remove) - it doesn't branch on
-  the return value. Whether a step counts as \"real\" is never used to
-  decide how Backspace behaves; a default's own fallback text gets no
-  special treatment anywhere in this mechanism, see keyboard-driver's
-  own docstring."
+  "An `:on-backspace-try-clear` for `keyboard-driver`. `fields` maps a step to its
+  `:value`, its `:default`, and `:clear!`, which is called when the two differ."
   [fields]
   (fn [step]
     (let [{:keys [value default clear!]} (get fields step)]

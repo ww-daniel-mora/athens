@@ -35,18 +35,21 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/js/components/Block/Taskbox.tsx` | `_hover` | Removes the status button's hover background | styling only | |
 | `src/js/components/Comments/CommentChip.tsx` | `_hover` | Background highlight | styling only | |
 | `src/js/components/Comments/Comments.tsx` | `:hover` | Darkens the anchor button in a comment row | styling only | |
+| `src/js/components/Comments/Comments.tsx` | `revealOnHover` | A comment's actions; a thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/js/components/Layout/RightSidebar.tsx` | `tooltip` | "Open in main view" and "Remove from sidebar" labels on two icon buttons | reveals information | hold the button |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `_hover` | Makes the invisible sidebar resize handle visible; resizing is mouse events only | reveals action | none: the handle resizes with mouse events only |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `onMouseMove` | Tracks an ongoing resize drag; does nothing on plain hover | styling only | |
 | `src/js/components/Notifications/NotificationItem.tsx` | `_hover` | Background highlight and pointer cursor | styling only | |
+| `src/js/components/Notifications/NotificationItem.tsx` | `revealOnHover` | A notification's Archive button | reveals action | under a coarse pointer they always show |
 | `src/js/components/PresenceDetails/PresenceDetails.tsx` | `_hover` | Background highlight on the presence button | styling only | |
 | `src/js/components/PresenceDetails/PresenceDetails.tsx` | `onMouseEnter` | Opens the "N members online" tooltip | reveals information | tap the avatars; the menu lists the other members by name (no count) |
 | `src/js/components/PresenceDetails/PresenceDetails.tsx` | `onMouseLeave` | Closes that tooltip | styling only | |
 | `src/js/components/PresenceDetails/PresenceDetails.tsx` | `tooltip` | "N members online" | reveals information | tap the avatars; the menu lists the other members by name (no count) |
 | `src/js/components/Query/KanbanBoard.tsx` | `_hover` | Card background highlight | styling only | |
+| `src/js/components/Time/TimeSlider.tsx` | `revealOnHover` | The dates at both ends of the time slider | reveals information | under a coarse pointer they always show |
 | `src/js/components/utils/SimpleTooltip.tsx` | `tooltip` | The shared tooltip wrapper; what it shows depends on each call site, listed in the other rows | reveals information | hold the trigger, or tap one that is not a control |
 | `src/js/theme/theme.js` | `_hover` | Background colour in the button and accordion recipes | styling only | |
-| `src/js/theme/theme.js` | `:hover` | The `revealOnHover` layer style: shows comment actions, thread Resolve and Unfollow, and a notification's Archive button | reveals action | under a coarse pointer they always show |
+| `src/js/theme/theme.js` | `:hover` | The `revealOnHover` layer style; the rows that name it say what it shows | reveals action | under a coarse pointer they always show |
 
 ## Outside the check
 

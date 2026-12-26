@@ -28,7 +28,7 @@
   right where they left off instead of needing to click back in."
   [block state-hooks item]
   (let [block-uid (:block/uid block)
-        target    (autosize/registered-node (str "editable-uid-" block-uid))]
+        target    (autosize/registered-node (autosize/editor-id block-uid))]
     (when target
       (.focus target)
       ;; A plain, one-off deref, not rf/subscribe - this onClick handler

@@ -1,6 +1,6 @@
 # Touch paths for keyboard actions
 
-The touch path of each keyboard-only action, or `none` and why. One row per action, naming the e2e test that performs it by touch.
+The touch path of each keyboard-only action, or `none` and why. One row per action. The last column names the browser test that does it by touch; it is empty where there is none.
 
 | Action | Keyboard | Touch path | Test |
 |---|---|---|---|
@@ -13,5 +13,17 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
 | Search | Ctrl/Cmd+K | Navigation bar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu | same |
+| Turn a block into a checkbox | Ctrl/Cmd+Enter | `/`, Todo | |
+| Bold, italic, strikethrough, highlight | Ctrl/Cmd+B, I, Y, H | type the marks, such as `**` | |
+| Fold and unfold a block | Ctrl/Cmd+Up, Down | the arrow beside the bullet | |
+| Zoom into a block | Ctrl/Cmd+O | Block menu, Open block | |
+| Zoom out of a block | Ctrl/Cmd+Alt+O | the breadcrumb above it | |
+| Open a link in the text | Ctrl/Cmd+O | tap the link while the block is not edited | |
+| Show the right sidebar | Ctrl/Cmd+Shift+\ | Top toolbar, More, Show right sidebar | `right-sidebar.spec.ts`: "a saved sidebar is there after a reload, and a phone drawer starts closed" |
+| Comment on a block | Ctrl/Cmd+Alt+M | Block menu, Add comment | `comments-phone.spec.ts`: "a thread is written, read, replied to, resolved and closed by touch" |
+| Open a search result in the right sidebar | Shift+Enter | open the page, then its button "Open in right sidebar" | |
+| Today, all pages, graph, settings, theme | Alt+D, A, G, Ctrl/Cmd+comma, Alt+T | Navigation bar and the left sidebar | |
+| Paste without formatting | Ctrl/Cmd+Shift+V | none: the system's paste menu decides | |
+| Text size | Ctrl/Cmd+plus, minus, 0 | the browser's own setting | |
 | Delete a query block | Backspace on its empty first field | Block menu, Delete query | `queries.spec.ts`: "Backspace deletes each field character by character, defaults included, then deletes the block" |
 | Select several blocks | Shift+Up, Shift+Down | none: by touch, blocks are chosen one at a time | |

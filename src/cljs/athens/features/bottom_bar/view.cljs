@@ -1,13 +1,14 @@
 (ns ^:no-doc athens.features.bottom-bar.view
   "The bottom bar on screen. Only the page frame uses this."
   (:require
-    ["/components/NavigationBar/NavigationBar" :refer [LayoutNavigationBar]]
+    ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
     [athens.autosize                     :as autosize]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.notifications.core  :as notifications]
     [athens.lib.dates.core               :as dates]
     [athens.router                       :as router]
+    [athens.screen :as screen]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -59,10 +60,10 @@
        (fn []
          (let [editing-uid @(rf/subscribe [:editing/uid])
                textarea    (when editing-uid
-                             @(r/track autosize/registered-node (str "editable-uid-" editing-uid)))]
+                             @(r/track autosize/registered-node (autosize/editor-id editing-uid)))]
            (case (bottom-bar/bar
-                   {:coarse?        @(rf/subscribe [:pointer/coarse?])
-                    :narrow?        @(rf/subscribe [:viewport/narrow?])
+                   {:coarse?        (screen/coarse-pointer?)
+                    :narrow?        (screen/narrow?)
                     :editing-block? (boolean (and textarea
                                                   (not @elsewhere?)
                                                   (.. textarea -classList (contains "block-input-textarea"))))})
