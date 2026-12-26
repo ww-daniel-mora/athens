@@ -2,7 +2,7 @@ import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
-import { openLeftSidebar } from './state-utils';
+import { isNarrow, openLeftSidebar } from './state-utils';
 
 // Automatic accessibility sweep over the app's shared chrome and every
 // top-level surface, in both themes. axe-core can only see a subset of real
@@ -79,7 +79,7 @@ for (const dark of [false, true]) {
             const stamp = `${dark ? 'dark' : 'light'} ${Date.now().toString(36)}`;
             const titles = [`axe one ${stamp}`, `axe two ${stamp}`];
             const sidebar = page.locator('#right-sidebar');
-            const phone = page.viewportSize()!.width < 768;
+            const phone = isNarrow(page);
             for (const title of titles) {
                 await createPage(page, title);
                 await openCurrentPageInSidebar(page, title);

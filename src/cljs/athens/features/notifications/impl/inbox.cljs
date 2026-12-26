@@ -89,6 +89,13 @@
   (str "[[@" display-name "]]"))
 
 
+(defn my-name
+  "The name that the signed in person's inbox goes by: that of the account, not
+  the :username of the browser. For a view."
+  []
+  (:user/display-name @(rf/subscribe [:auth/current-user])))
+
+
 (defn page-title
   "The page that holds this person's inbox."
   [display-name]

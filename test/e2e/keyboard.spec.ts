@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter } from './utils';
-import { waitForStableLayout } from './state-utils';
+import { fakeKeyboard, KEYBOARD, waitForStableLayout } from './state-utils';
 
 // The on-screen keyboard never hides the block being typed in, nor the menu attached to it.
 //
@@ -13,25 +13,12 @@ import { waitForStableLayout } from './state-utils';
 // - the layout viewport shrinks too (`interactive-widget=resizes-content`):
 //   the browser window itself is made shorter.
 //
-// What a real keyboard does, and when, is only provable on a phone (section 5 of
-// the plan).
+// What a real keyboard does, and when, needs a check on a phone.
 
 // On a phone or tablet, whichever project runs this.
 test.use({ hasTouch: true });
 
-const KEYBOARD = 300;
 const ROWS = 30;
-
-const fakeKeyboard = () => {
-    const viewport = window.visualViewport!;
-    const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!;
-    let covered = 0;
-    Object.defineProperty(viewport, 'height', { get: () => real.call(viewport) - covered });
-    (window as any).__keyboard = (height: number) => {
-        covered = height;
-        viewport.dispatchEvent(new Event('resize'));
-    };
-};
 
 type Keyboard = {
     inset: string;

@@ -141,17 +141,6 @@
   (goBack))
 
 
-(rf/reg-fx
-  :navigate!
-  (fn-traced [route]
-             ;; The page that is open needs no entry of its own: back would seem
-             ;; to do nothing. It only has to be seen.
-             (if (= (apply rfee/href route) (.. js/window -location -hash))
-               (uncoverPage)
-               (leavePage (fn [on-overlay?]
-                            (apply (if on-overlay? rfee/replace-state rfee/push-state) route))))))
-
-
 ;; router definition
 
 (def routes
@@ -174,6 +163,26 @@
   [new-match]
   (when new-match
     (rf/dispatch [:navigated new-match])))
+
+
+(defn- open-path
+  "The path of the page that is open. The app's bare address is the home page."
+  []
+  (let [path (subs (.. js/window -location -hash) 1)]
+    (if (= "" path) "/" path)))
+
+
+(rf/reg-fx
+  :navigate!
+  (fn-traced [route]
+             (let [path (open-path)]
+               (if (= (apply rfee/href route) (str "#" path))
+                 ;; The page that is open needs no entry of its own: back would
+                 ;; seem to do nothing. The rest of going there still happens.
+                 (do (uncoverPage)
+                     (on-navigate (rfe/match-by-path router path)))
+                 (leavePage (fn [on-overlay?]
+                              (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))))
 
 
 (defn navigate

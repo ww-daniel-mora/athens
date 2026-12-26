@@ -42,7 +42,7 @@
   [element]
   (boolean (and element
                 (.matches element "input, textarea, [contenteditable=true]")
-                (not (.matches element ".block-input-textarea")))))
+                (not (editor-elements/block-editor? element)))))
 
 
 (defn bottom-bar
@@ -66,7 +66,7 @@
                     :narrow?        (screen/narrow?)
                     :editing-block? (boolean (and textarea
                                                   (not @elsewhere?)
-                                                  (.. textarea -classList (contains "block-input-textarea"))))})
+                                                  (editor-elements/block-editor? textarea)))})
              :editing    [editing-bar editing-uid textarea]
              :navigation [navigation]
              nil)))})))

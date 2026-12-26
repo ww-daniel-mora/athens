@@ -1,5 +1,5 @@
 (ns athens.self-hosted.components.metrics
-  "Prometheus metrics registry. What the Helm chart scrapes."
+  "Prometheus metrics registry. Prometheus scrapes it."
   (:require
     [athens.common.logging      :as log]
     [athens.self-hosted.version :as version]

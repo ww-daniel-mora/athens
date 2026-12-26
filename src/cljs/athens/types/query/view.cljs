@@ -115,8 +115,8 @@
 
 (defn group-by-options
   "Every property key present anywhere in the live result set, computed
-  client-side from data already fetched for the query - the one thing
-  the plan calls out as not needing a new reactive query of its own."
+  client-side from data already fetched for the query, so it
+  needs no reactive query of its own."
   [query-data]
   (->> query-data
        (mapcat keys)
@@ -232,22 +232,10 @@
                                     :onSelectExisting  on-select!}]])
         step->value {:entity-type select :layout layout :sort-by s-by
                      :sort-direction s-direction :group-by g-by}
-        ;; Declares, per step, what its current/default values are and
-        ;; how to clear it back to unset - stepper/clear-from-fields (the
-        ;; one shared place every mad-libs sentence's Backspace-clearing
-        ;; decision logic lives) does the actual "does this differ from
-        ;; default, so clear it" comparison and reports back to
-        ;; keyboard-driver. :default is always nil here, same as every
-        ;; one of Task's own metadata fields - layout/sort-by/sort-
-        ;; direction no longer have a separate non-nil "default" concept
-        ;; of their own (query.handlers/convert-block-to-query! writes
-        ;; them as real properties at creation instead), so unset really
-        ;; does mean nil for every step alike, not "matches some other
-        ;; value nobody chose."
+        ;; Per step, its value and how to unset it, for Backspace.
         fields (into {}
                      (map (fn [[step prop-key]]
                             [step {:value   (get step->value step)
-                                   :default nil
                                    :clear!  #(handlers/clear-namespaced-property! handlers/prefix uid prop-key)}]))
                      STEP->PROP-KEY)]
     [:> Sentence

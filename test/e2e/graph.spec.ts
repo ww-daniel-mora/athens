@@ -2,7 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
 import { stamp } from './types-utils';
-import { expectNoSidewaysScroll, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
+import { expectNoSidewaysScroll, isNarrow, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // The graph is a canvas, so what it shows is read from the drawing calls of the
 // last frame, and its pan and zoom from the transform d3 keeps on the canvas.
@@ -138,7 +138,7 @@ test('the graph controls leave the canvas free on a phone and take a finger', as
     await expect(controls.getByRole('spinbutton')).toHaveCount(3);
     await waitForStableLayout(page);
 
-    if (page.viewportSize()!.width < 768) {
+    if (isNarrow(page)) {
         const above = (await canvas.boundingBox())!;
         const below = (await controls.boundingBox())!;
         expect(above.y + above.height).toBeLessThanOrEqual(below.y + 0.5);

@@ -308,7 +308,7 @@
              ;; a frame after each key and loses the keys typed meanwhile.
              {:default-value  @read-value
               :placeholder    (or placeholder "")
-              :class          ["block-input-textarea" (when (and (empty? @selected-items) @is-editing?) "is-editing")]
+              :class          [editor-elements/block-editor-class (when (and (empty? @selected-items) @is-editing?) "is-editing")]
               :style          style
               :auto-focus     auto-focus?
               :aria-label     (or aria-label "Block content")
@@ -320,7 +320,7 @@
               :id             (editor-elements/editor-id uid)
               ;; Tab does something of this editor's own here, not
               ;; indent: the editing bar disables those two buttons.
-              :data-custom-tab (when (:tab-handler state-hooks) true)
+              editor-elements/own-tab-attribute (when (:tab-handler state-hooks) true)
               :on-focus       (fn [e]
                                 ;; Native focus is the ownership
                                 ;; boundary for keyboard input. Keep

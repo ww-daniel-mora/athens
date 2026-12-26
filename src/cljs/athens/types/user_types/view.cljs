@@ -213,7 +213,6 @@
                                                      (into {}
                                                            (map (fn [k]
                                                                   [k {:value   (not-empty (editors/raw-value block-uid k))
-                                                                      :default nil
                                                                       :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
                                                            steps))
                            :on-backspace-exhausted back-to-title!})

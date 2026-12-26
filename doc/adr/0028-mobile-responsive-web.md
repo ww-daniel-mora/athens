@@ -90,7 +90,9 @@ The Madlibs stepper (`athens.madlibs.stepper`) is the reference
 implementation of this rule already landing in the codebase incidentally:
 its event API (`:madlibs.step/advance!`/`retreat!`/`finish!`/`cancel!`) is
 independent of how it is operated. `keyboard-driver` is its only part for a
-keyboard; by touch, a field's own commit sends the same events.
+keyboard; by touch, a field's own commit sends the same
+events, except on the last step: that finishes the block directly, which keeps
+the keyboard.
 Concretely:
 
 - Board's config sentence already always-mounts every field (no stepping

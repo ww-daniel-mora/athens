@@ -2,7 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, pageTitleLocator, athenaInputFieldLocator, saveLastBlockAndEnter, todaysDate, waitForRemoteIdle } from './utils';
-import { openLeftSidebar, waitForStableLayout } from './state-utils';
+import { isNarrow, openLeftSidebar, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
@@ -40,9 +40,21 @@ const stopEditing = async (page: Page) => {
 test('the navigation bar is there below md only', async ({ page }) => {
     await open(page, 'nav presence');
     await stopEditing(page);
-    const narrow = page.viewportSize()!.width < 768;
+    const narrow = isNarrow(page);
     // Not merely hidden: from md up it is not in the DOM.
     await expect(nav(page)).toHaveCount(narrow ? 1 : 0);
+});
+
+test('Daily Notes puts the caret in today, also when the feed is open', async ({ page }) => {
+    test.skip(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches), 'fine pointer only');
+    await open(page, 'nav caret');
+    await stopEditing(page);
+    for (const time of ['first', 'again']) {
+        await page.keyboard.press('Alt+d');
+        await expect(title(page), time).toHaveText(todaysDate());
+        await expect(page.locator('textarea.block-input-textarea:focus'), time).toHaveCount(1);
+        await stopEditing(page);
+    }
 });
 
 test.describe('on a narrow screen', () => {
@@ -135,6 +147,18 @@ test.describe('on a narrow screen', () => {
             const entries = await page.evaluate(() => history.length);
             for (let i = 0; i < 3; i++) await item(page, /^Today$/).tap();
             await waitForRemoteIdle(page);
+            expect(await page.evaluate(() => history.length)).toBe(entries);
+        });
+
+        test('Today adds nothing to the history right after launch', async ({ page }) => {
+            await bootWithFeatures(page, { notifications: true });
+            await expect(title(page)).toHaveText(todaysDate());
+            await stopEditing(page);
+            expect(await page.evaluate(() => location.hash)).toBe('');
+            const entries = await page.evaluate(() => history.length);
+            await item(page, /^Today$/).tap();
+            await waitForRemoteIdle(page);
+            await waitForStableLayout(page);
             expect(await page.evaluate(() => history.length)).toBe(entries);
         });
 

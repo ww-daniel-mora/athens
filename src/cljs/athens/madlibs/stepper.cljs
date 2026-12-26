@@ -136,10 +136,9 @@
 
 (defn clear-from-fields
   "An `:on-backspace-try-clear` for `keyboard-driver`. `fields` maps a step to its
-  `:value`, its `:default`, and `:clear!`, which is called when the two differ."
+  `:value`, nil when it is not set, and `:clear!`, which is called when it is."
   [fields]
   (fn [step]
-    (let [{:keys [value default clear!]} (get fields step)]
-      (when (not= value default)
-        (clear!)
-        true))))
+    (let [{:keys [value clear!]} (get fields step)]
+      (when (some? value)
+        (clear!)))))

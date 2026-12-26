@@ -8,8 +8,8 @@
   athens.common-events.graph.schema/atomic-op, reused directly rather
   than redeclared - that endpoint's entire reason for existing is
   accepting the *same* op vocabulary the WS protocol already speaks, so
-  reusing its schema isn't a shortcut, it's the point (see the plan's
-  'single vocabulary, two transports' framing). Its response shape keeps
+  reusing its schema isn't a shortcut, it's the point: one vocabulary,
+  two transports. Its response shape keeps
   its own :event/status convention (docs/adr/0002) rather than RFC 9457 -
   ops-response types that convention precisely, it doesn't replace it.
 
@@ -61,10 +61,6 @@
    [:instance {:optional true} :string]])
 
 
-;; Retained as an alias during the expand phase - some not-yet-migrated
-;; call sites still return the older {:error string} shape. Remove once
-;; every /api/v1 error response has moved to problem-response (tracked in
-;; the unified-API plan's later tickets).
 (def account
   "The safe subset of a SecureStore account api-v1.actor/public-account
   ever attaches to a request or returns in a response - mirrors

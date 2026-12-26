@@ -42,7 +42,7 @@
     [this uid context]
     "Render Block/Entity Type as a compact card, e.g. for a kanban board -
      title plus a curated metadata summary, not the full outline. Callers
-     (board/kanban.cljs, query/kanban.cljs) own the shared card shell
+     (query/kanban.cljs) own the shared card shell
      (drag handle, hover/drag-over styling, open-in-sidebar action); this
      method returns only the inner title+metadata content, keeping density-
      specific presentation out of every caller. `context` is a map for

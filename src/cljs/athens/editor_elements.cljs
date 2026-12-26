@@ -30,6 +30,26 @@
   (str/starts-with? (.-id element) prefix))
 
 
+;; The editor of a page's title is not one of these.
+(def block-editor-class "block-input-textarea")
+
+
+(defn block-editor?
+  "Is `element` the editor of a block, or a composer, which works like one?"
+  [element]
+  (.. element -classList (contains block-editor-class)))
+
+
+;; Set on an editor where Tab does something of its own.
+(def own-tab-attribute :data-custom-tab)
+
+
+(defn moves-with-tab?
+  "Does Tab move the block that `element` edits in and out?"
+  [element]
+  (not (.hasAttribute element (name own-tab-attribute))))
+
+
 (defn focused
   "The editor that has focus as `[uid text]`, if any."
   []

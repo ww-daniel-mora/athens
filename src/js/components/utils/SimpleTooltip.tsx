@@ -4,7 +4,6 @@ import { Portal, Tooltip } from '@chakra-ui/react';
 export interface SimpleTooltipProps {
   label: React.ReactNode;
   isOpen?: boolean;
-  hasArrow?: boolean;
   placement?: string;
   children: React.ReactElement;
   /**
@@ -92,7 +91,7 @@ const useOpenByTouch = () => {
 // `<Tooltip label={...}>{child}</Tooltip>` call shape every real usage in this codebase already
 // has, so call sites don't need their own compound-API rewrite.
 export const SimpleTooltip = React.forwardRef<HTMLElement, SimpleTooltipProps>(
-  ({ label, isOpen, hasArrow, placement, children, triggerId, ...rest }, ref) => {
+  ({ label, isOpen, placement, children, triggerId, ...rest }, ref) => {
     const [openByPointer, setOpenByPointer] = React.useState(false);
     const [openByTouch, touchProps] = useOpenByTouch();
 
@@ -126,7 +125,6 @@ export const SimpleTooltip = React.forwardRef<HTMLElement, SimpleTooltipProps>(
         <Portal>
           <Tooltip.Positioner pointerEvents="none">
             <Tooltip.Content>
-              {hasArrow && <Tooltip.Arrow />}
               {label}
             </Tooltip.Content>
           </Tooltip.Positioner>

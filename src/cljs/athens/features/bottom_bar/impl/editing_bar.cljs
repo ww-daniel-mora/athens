@@ -29,7 +29,7 @@
   (let [[uid] (common-db/uid-and-embed-id editing-uid)
         eid   (common-db/e-by-av @db/dsdb :block/uid uid)]
     (if (or (nil? eid)
-            (.hasAttribute textarea "data-custom-tab"))
+            (not (editor-elements/moves-with-tab? textarea)))
       {:can-indent false :can-outdent false}
       {:can-indent  (some? (editing/indent-target uid))
        :can-outdent (some? (editing/unindent-parent {:uid              uid

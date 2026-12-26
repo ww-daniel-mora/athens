@@ -1,26 +1,11 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { expectNoSidewaysScroll, visitPage, waitForStableLayout } from './state-utils';
+import { expectNoSidewaysScroll, fakeKeyboard, KEYBOARD, visitPage, waitForStableLayout } from './state-utils';
 
 // Comment threads on a narrow phone, where they sit under their block.
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-const KEYBOARD = 300;
-
-// Playwright has no on-screen keyboard: this covers the bottom of the visual
-// viewport, as one does (see keyboard.spec.ts).
-const fakeKeyboard = () => {
-    const viewport = window.visualViewport!;
-    const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!;
-    let covered = 0;
-    Object.defineProperty(viewport, 'height', { get: () => real.call(viewport) - covered });
-    (window as any).__keyboard = (height: number) => {
-        covered = height;
-        viewport.dispatchEvent(new Event('resize'));
-    };
-};
 
 const panel = (page: Page) => page.locator('.comments-panel');
 const composer = (page: Page) => panel(page).getByPlaceholder('Write your comment here');
