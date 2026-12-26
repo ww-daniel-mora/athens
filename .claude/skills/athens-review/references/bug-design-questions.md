@@ -130,3 +130,4 @@ A comment that explains a surprise is not a fix for it.
 | A state of the screen is read before the screen has it | A second undo before the first was drawn saved the undone text again | What changes the graph for a key draws before it ends |
 | A test taps like no person would | A tap on a panel that still slid in was retried under the toolbar, one frame after a scroll | Wait until what is tapped stands still |
 | A wait keeps what it counted the last time | A graph test tapped before the zoom was drawn | A wait starts from nothing each time |
+| A script names a tool that one machine has | A release stopped on GitHub, while the check passed here | Tools come from `deps.edn` or `package.json` |
