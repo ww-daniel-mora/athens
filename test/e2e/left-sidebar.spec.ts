@@ -1,8 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import {
-    menuButtonLocator, bootWithFeatures
-} from './utils';
+import { bootWithFeatures, isNarrow, menuButtonLocator } from './utils';
 
 // :left-sidebar/toggle and :left-sidebar/open (src/cljs/athens/views/left_sidebar/)
 // had zero test coverage before this - confirmed via grep across test/ for any
@@ -28,7 +26,7 @@ test('left sidebar toggles open and closed', async ({ page }) => {
   const { width, height } = page.viewportSize()!;
   // Below md the sidebar is a drawer over the page: it covers the menu
   // button, and tapping the dimmed page beside it closes it.
-  const isDrawer = width < 768;
+  const isDrawer = isNarrow(page);
   const toggle = async (isOpen: boolean) => {
     if (isDrawer && isOpen) {
       await page.touchscreen.tap(width - 10, height / 2);

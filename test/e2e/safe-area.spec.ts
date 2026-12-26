@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { isNarrow, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
+import { bootWithFeatures, createPage, isNarrow, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
 //

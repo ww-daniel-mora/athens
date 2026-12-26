@@ -1,6 +1,8 @@
 (ns athens.editing
-  "Moves of the editor: a click on a block, and the edits of the outline that
-  move it: Enter, Backspace, indent and unindent.
+  "Moves of the editor: a click on a block, the edits of the outline that move
+  it (Enter, Backspace, indent and unindent), and whether a page opens for
+  reading or for typing. The events that only put the caret in a block, such as
+  `:editing/uid`, are in `athens.events`.
 
   A key can follow one of these before a frame passes. Each command here
   applies its edit, renders, and moves focus and caret before it returns. Only
@@ -19,6 +21,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editor-elements               :as editor-elements]
+    [athens.lib.undo.core                 :as undo]
     [athens.screen                        :as screen]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
@@ -91,16 +94,23 @@
     (not (identical? before @db/dsdb))))
 
 
+(defn- unsaved?
+  "Is `string`, which the editor of `uid` holds, not in the graph yet?"
+  [uid string]
+  (let [[uid] (common-db/uid-and-embed-id uid)
+        ;; A page has none, and neither has a composer.
+        saved (common-db/get-block-string @db/dsdb uid)]
+    (boolean (and string saved (not= string saved)))))
+
+
 (defn- save-draft!
   "Saves what the editor holds before an edit moves or splits its block. The
   editor takes the edited string only when its own draft is in the graph, and a
   draft left behind would later overwrite the edit. Returns whether the draft was
   `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
-  (let [[uid] (common-db/uid-and-embed-id uid)
-        ;; A page has none, and neither has a composer.
-        saved (common-db/get-block-string @db/dsdb uid)]
-    (when (and string saved (not= string saved))
+  (let [[uid] (common-db/uid-and-embed-id uid)]
+    (when (unsaved? uid string)
       (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
         (do (r/flush) :saved)
         :refused))))
@@ -142,6 +152,7 @@
   nil when it cannot be indented."
   [uid]
   (let [db       @db/dsdb
+        [uid]    (common-db/uid-and-embed-id uid)
         siblings (db/sibling-uids uid)
         prev-uid (:block/uid (db/nth-sibling uid :before))]
     (when (and prev-uid (not= uid (first siblings)))
@@ -224,7 +235,8 @@
 (defn- split-block-edit
   "Moves what follows `index` in `value` to a new block."
   [{:keys [uid value index relation]}]
-  (let [new-uid (common.utils/gen-block-uid)]
+  (let [[uid]   (common-db/uid-and-embed-id uid)
+        new-uid (common.utils/gen-block-uid)]
     ;; At the end of the text the block keeps all of `value`, so its editor
     ;; and the graph agree without a save of their own.
     {:carries-draft? (= index (count value))
@@ -251,7 +263,7 @@
 (defn- indent-edit
   [{editor-uid :uid :keys [string]}]
   (when-let [{prev-uid :block/uid
-              :keys    [relation]} (indent-target (first (common-db/uid-and-embed-id editor-uid)))]
+              :keys    [relation]} (indent-target editor-uid)]
     (let [db     @db/dsdb
           [uid]  (common-db/uid-and-embed-id editor-uid)
           prev   (common-db/get-block db [:block/uid prev-uid])
@@ -395,7 +407,7 @@
 (defn add-child!
   "Gives the block or page at `uid` an empty first child."
   [uid]
-  (apply-edit! nil #(new-block-edit uid :first)))
+  (apply-edit! nil #(new-block-edit (first (common-db/uid-and-embed-id uid)) :first)))
 
 
 (defn backspace!
@@ -422,6 +434,14 @@
   What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(indent-edit args)))
+
+
+(defn can-undo?
+  "Would `undo!` undo something, in the app state `app-db` and with `string` in
+  the editor of `uid`?"
+  [app-db uid string]
+  (or (pos? (undo/count-undo app-db))
+      (unsaved? uid string)))
 
 
 (defn undo!

@@ -10,6 +10,7 @@
     [athens.db                            :as db]
     [athens.editing                       :as editing]
     [athens.events]
+    [athens.lib.undo.core                 :as undo]
     [athens.reactive                      :as reactive]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -91,6 +92,22 @@
            (after #(editing/add-child! "one"))))))
 
 
+(deftest undo
+  (testing "is possible for text that is typed and not saved, before any other edit"
+    (is (= [false true true]
+           [(editing/can-undo? {} "two" "two")
+            (editing/can-undo? {} "two" "two!")
+            (editing/can-undo? (undo/record-edit {} "id" :edit) "two" "two")]))))
+
+
+(deftest the-uid-in-an-embed
+  (testing "a block goes by the uid of its editor"
+    (is (= [["one" ["child"]] ["t" ["wo"]]]
+           (:outline (after #(editing/split-block! {:uid "two-embed-1" :value "two" :index 1 :relation :first})))))
+    (is (= [["one" [""] ["child"]] ["t" ["wo"]]]
+           (:outline (after #(editing/add-child! "one-embed-1")))))))
+
+
 (deftest backspace
   (testing "joins the text to the block above, and edits that"
     (is (= {:outline [["one" ["childtwo"]]] :editing "childtwo"}
@@ -136,6 +153,7 @@
   (testing "moves the block under the one above, with the text that was typed"
     (is (= {"two" {:block/uid "one" :relation :last} "one" nil}
            {"two" (editing/indent-target "two") "one" (editing/indent-target "one")}))
+    (is (= (editing/indent-target "two") (editing/indent-target "two-embed-1")))
     (is (= {:outline [["one" ["child"] ["two!"]]] :editing "two!"}
            (after #(editing/indent! {:uid "two" :string "two!"})))))
   (testing "does nothing to a first block"

@@ -2,7 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { waitForStableLayout } from './state-utils';
+import { fakeKeyboard, KEYBOARD, waitForStableLayout } from './state-utils';
 
 // The editing bar gives a block's keyboard-only actions a touch path.
 
@@ -88,6 +88,18 @@ test.describe('by touch', () => {
         await expect(button(page, 'Outdent')).toBeDisabled();
     });
 
+    test('undo takes back the first text typed after a reload', async ({ page }) => {
+        await threeBlocks(page, 'bar undo');
+        await waitForRemoteIdle(page);
+        await page.reload();
+        await editBlock(page, 'two', 3);
+        await expect(button(page, 'Undo')).toBeDisabled();
+        await page.keyboard.type(' more');
+        await button(page, 'Undo').tap();
+        await expect(editor(page)).toHaveValue('two');
+        await expect(button(page, 'Undo')).toBeDisabled();
+    });
+
     test('[[, / and hide keyboard work as typing does', async ({ page }) => {
         await threeBlocks(page, 'bar menus');
         await editBlock(page, 'two', 3);
@@ -133,17 +145,7 @@ test.describe('by touch', () => {
 
     test('the bar sits on the keyboard, and the block and its menu stay above it', async ({ page }) => {
         test.setTimeout(120_000);
-        // As in keyboard.spec.ts: only the visual viewport shrinks.
-        await page.addInitScript(() => {
-            const viewport = window.visualViewport!;
-            const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!;
-            let covered = 0;
-            Object.defineProperty(viewport, 'height', { get: () => real.call(viewport) - covered });
-            (window as any).__keyboard = (height: number) => {
-                covered = height;
-                viewport.dispatchEvent(new Event('resize'));
-            };
-        });
+        await page.addInitScript(fakeKeyboard);
         await threeBlocks(page, 'bar keyboard');
         for (let i = 1; i <= 25; i++) await saveLastBlockAndEnter(page, `row ${i}`);
 
@@ -166,8 +168,8 @@ test.describe('by touch', () => {
         });
         await expect.poll(clear, 'room between the block and the bar').toBeGreaterThanOrEqual(-0.5);
 
-        await page.evaluate(() => (window as any).__keyboard(300));
-        await expect.poll(bottomEdge).toBeCloseTo(viewportHeight - 300, 0);
+        await page.evaluate(height => (window as any).__keyboard(height), KEYBOARD);
+        await expect.poll(bottomEdge).toBeCloseTo(viewportHeight - KEYBOARD, 0);
         await expect.poll(clear, 'room between the block and the bar').toBeGreaterThanOrEqual(-0.5);
 
         const menu = page.locator('.autocomplete-popover');

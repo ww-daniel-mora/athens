@@ -38,3 +38,11 @@
     (is (not (bottom-bar/today? {:route-name :page-by-title :page-title "Reading list"} today)))
     (is (not (bottom-bar/today? {:route-name :pages} today)))
     (is (not (bottom-bar/today? {:route-name :graph} {})))))
+
+
+(deftest being-in-the-editing-bar
+  (testing "is so for the bar and what is in it, and not for the rest of the page"
+    (let [page (js/document.createElement "main")]
+      (set! (.-innerHTML page) "<div class='editing-bar'><button></button></div><p></p>")
+      (is (= [true true false]
+             (map #(bottom-bar/in-editing-bar? (.querySelector page %)) [".editing-bar" "button" "p"]))))))

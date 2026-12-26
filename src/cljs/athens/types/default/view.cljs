@@ -169,8 +169,7 @@
   [_this block-data callbacks]
   (let [show-edit-atom? (r/atom true)
         enter-handler   (fn [uid d-key-down]
-                          (let [[uid _]               (common-db/uid-and-embed-id uid)
-                                {:keys [start value]} d-key-down]
+                          (let [{:keys [start value]} d-key-down]
                             (editing/split-block! {:uid      uid
                                                    :value    value
                                                    :index    start

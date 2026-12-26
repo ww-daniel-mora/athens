@@ -5,6 +5,7 @@
     [athens.db :as db]
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
+    [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router :as router]
     [athens.subs :as subs]
@@ -94,13 +95,13 @@
         ;; A property picker's list is portalled out of its block.
         closest-picker       (.. e -target (closest "[data-scope=\"combobox\"]"))
         ;; The editing bar acts on the block being edited.
-        closest-editing-bar  (.. e -target (closest ".editing-bar"))
+        closest-editing-bar  (bottom-bar/in-editing-bar? (.-target e))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
                                  closest-editing-bar closest-picker)]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))
-    (when (and (nil? closest)
+    (when (and (not closest)
                editing-uid)
       ;; Before this returns: a tap's mousedown and click arrive together, and
       ;; a queued event would blur what the click has just focused.

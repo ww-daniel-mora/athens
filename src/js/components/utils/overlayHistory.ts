@@ -6,8 +6,9 @@
 // The router never sees these pops: the URL does not change.
 //
 // Going to a page closes what covers it, except what `staysOpen`, so whoever
-// navigates need not know what is open. All of this holds below `md`: `useBackCloses` puts nothing on the list
-// on a wider screen, where whoever opens something also closes it.
+// navigates need not know what is open. All of this holds below `md`: `useBackCloses`
+// puts nothing on the list on a wider screen, where whoever opens something also
+// closes it.
 
 const MARK = "athensOverlay";
 
@@ -100,7 +101,8 @@ export const coverPage = (close: () => void, staysOpen = false) => {
     // Already taken off: back closed it.
     if (at < 0) return;
     layers.splice(at, 1);
-    if (!layers.length && isOverlayEntry()) {
+    // A pending pop takes the entry out already; a second would leave the page.
+    if (!layers.length && !expected && isOverlayEntry()) {
       expected++;
       window.history.back();
     }

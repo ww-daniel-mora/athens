@@ -68,6 +68,8 @@ export const EditingBar = (props: EditingBarProps) => {
 
   return (
     <Flex
+      // The theme, useVisualViewport and athens.features.bottom-bar.core find the
+      // bar by these.
       className="bottom-bar editing-bar"
       role="toolbar"
       aria-label="Editing"

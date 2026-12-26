@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
+import { bootWithFeatures, createPage, isNarrow, pageTitleLocator, saveLastBlock, todaysDate } from './utils';
 import { stamp } from './types-utils';
-import { expectNoSidewaysScroll, isNarrow, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
+import { expectNoSidewaysScroll, touchPinch, touchSwipe, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // The graph is a canvas, so what it shows is read from the drawing calls of the
 // last frame, and its pan and zoom from the transform d3 keeps on the canvas.

@@ -1,10 +1,6 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
-import {
-    bootWithFeatures, createPage, deleteCurrentPage, exactBlock, openCurrentPageInSidebar, saveLastBlockAndEnter,
-    waitForRemoteIdle,
-} from './utils';
-import { isNarrow } from './state-utils';
+import { bootWithFeatures, createPage, deleteCurrentPage, exactBlock, isNarrow, openCurrentPageInSidebar, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // Regression, two halves. The graph replaces the whole database when it loads,
 // and views that did not hear of it showed an empty sidebar until something was

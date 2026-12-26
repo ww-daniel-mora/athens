@@ -32,3 +32,10 @@
   (or (= :home route-name)
       (and (some? page-uid) (= uid page-uid))
       (and (some? page-title) (= title page-title))))
+
+
+(defn in-editing-bar?
+  "Checks whether `element` is in the editing bar, which acts on the block being
+  edited."
+  [element]
+  (some? (.closest element ".editing-bar")))

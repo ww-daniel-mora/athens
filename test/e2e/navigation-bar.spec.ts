@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
-import { isNarrow, openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
+import { openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });

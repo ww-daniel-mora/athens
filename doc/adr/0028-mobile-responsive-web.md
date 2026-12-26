@@ -141,11 +141,9 @@ action.
 ## Consequences
 
 - Mobile-readiness is a cross-cutting quality bar enforced through the
-  review/acceptance process (`references/review-checklist.md`), not an 8th
-  runtime instance-feature flag next to `:tasks`/`:queries`/etc.
-  (`src/clj/athens/self_hosted/web/api_v1/schema.clj:137-154`, currently 7
-  entries: `:tasks :queries :reactions :notifications :properties
-  :cover-photo :comments`) — it is not something an admin opts an instance
+  review/acceptance process (`references/review-checklist.md`), not another
+  runtime instance-feature flag (`instance-features` in
+  `src/clj/athens/self_hosted/web/api_v1/schema.clj`) — it is not something an admin opts an instance
   into, it is a bar every future UI change must already clear.
 - Enter, Backspace, Delete and Tab in a block, and going from slot to slot,
   render and focus inside the key's own handler (`athens.editing`), so that the

@@ -130,14 +130,6 @@
                           [:editing/page-opened (or uid (when home? (:uid today)))])]})))))
 
 
-;; effects
-
-(defn go-back!
-  "Leaves the page for the one before it, also from an open drawer."
-  []
-  (goBack))
-
-
 ;; router definition
 
 (def routes
@@ -162,6 +154,8 @@
     (rf/dispatch [:navigated new-match])))
 
 
+;; effects
+
 (defn- open-path
   "The path of the page that is open. The app's bare address is the home page."
   []
@@ -180,6 +174,14 @@
                      (on-navigate (rfe/match-by-path router path)))
                  (leavePage (fn [on-overlay?]
                               (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))))
+
+
+;; going somewhere
+
+(defn go-back!
+  "Leaves the page for the one before it, also from an open drawer."
+  []
+  (goBack))
 
 
 (defn navigate

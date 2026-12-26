@@ -49,8 +49,7 @@
 
 (defn convert-block-to-query!
   "Turns any block into a query block in place - the /query slash
-  command's entry point (see textarea_keydown.cljs's auto-complete-
-  slash). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
+  command (`athens.views.blocks.textarea-keydown/complete!`). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
   atomic event, applied synchronously (an input-mode transition: the
   next keystroke must not land in the obsolete plain-block editor). The
   entity-type picker itself has no default - it is populated from
