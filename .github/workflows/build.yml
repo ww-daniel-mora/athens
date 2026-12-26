@@ -81,9 +81,9 @@ jobs:
          run: |
            kind load docker-image "ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}" --name chart-testing
            kubectl create deployment fluree --image="$(scripts/fluree.sh --image)"
-          kubectl expose deployment fluree --port 8090
-          kubectl rollout status deployment fluree --timeout 3m
-          ct install --charts helm/athens
+           kubectl expose deployment fluree --port 8090
+           kubectl rollout status deployment fluree --timeout 3m
+           ct install --charts helm/athens
 
    style:
      runs-on: ubuntu-latest

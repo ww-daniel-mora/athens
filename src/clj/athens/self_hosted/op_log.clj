@@ -62,21 +62,37 @@
       (assoc connection :id id :position (atom 0)))))
 
 
+(defn- unfinished
+  "How many entries a log has that was not filled to the end, or nil."
+  [connection]
+  (when (fluree/ledger? connection)
+    (:last (first (query connection "SELECT ?last { <urn:athens-log:log> <urn:athens-log:last> ?last
+                                                    FILTER NOT EXISTS { <urn:athens-log:log> <urn:athens-log:id> ?id } }")))))
+
+
 (defn create!
   "Makes a log in the ledger of `config`, and the ledger. `(fill! log)` adds its
-  first entries. Until that has returned there is nothing to `open`: a log that was
-  not filled to the end is deleted by the next `create!`."
+  first entries. Until that has returned there is nothing to `open`. Refuses a
+  ledger that has a log, or entries that someone else is adding or left there."
   [config fill!]
-  (when (open config)
-    (throw (ex-info "The ledger has a log already" {:type :op-log/exists})))
   (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :position (atom 0))]
-    (when (and (fluree/ledger? log) (last-seq log))
-      (fluree/drop-ledger! log))
+    (when (or (open config) (pos? (or (unfinished log) 0)))
+      (throw (ex-info (str "The ledger " (:ledger config) " has a log already, or an import that is not finished")
+                      {:type :op-log/exists})))
     (fluree/create-ledger! log)
-    (fluree/update! log "INSERT DATA { <urn:athens-log:log> <urn:athens-log:last> 0 }")
+    (fluree/update! log "INSERT { <urn:athens-log:log> <urn:athens-log:last> 0 }
+                         WHERE { FILTER NOT EXISTS { <urn:athens-log:log> <urn:athens-log:last> ?last } }")
     (fill! log)
     (fluree/update! log (str "INSERT DATA { <urn:athens-log:log> <urn:athens-log:id> " (fluree/literal (:id log)) " }"))
     log))
+
+
+(defn drop-unfinished!
+  "Deletes the ledger of `config` if it has a log that was not filled to the end."
+  [config]
+  (let [connection (fluree/connect config)]
+    (when (unfinished connection)
+      (fluree/drop-ledger! connection))))
 
 
 (defn id
@@ -86,7 +102,8 @@
 
 
 (defn position
-  "The last entry that this server's graph has."
+  "The last entry that this server's graph has. `append!` and `follow!` move it, and
+  their callers change the graph with them."
   [log]
   @(:position log))
 

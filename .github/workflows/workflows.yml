@@ -1,0 +1,17 @@
+name: workflows
+
+# On its own: a workflow that cannot be read cannot report that.
+on:
+  push:
+    paths:
+      - '.github/**'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint the workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color

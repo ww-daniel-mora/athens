@@ -85,10 +85,13 @@
                                                     (append-all! log entries)
                                                     (throw (Exception. "stopped"))))))
     (is (nil? (op-log/open config)))
-    (testing "and is made anew"
+    (is (thrown? Exception (op-log/create! config (constantly nil))) "nor is it taken for an empty ledger")
+    (testing "and is made anew once it is dropped"
+      (op-log/drop-unfinished! config)
       (op-log/create! config #(append-all! % (take 1 entries)))
       (is (= (take 1 entries) (pairs (op-log/open config) 0))))
     (testing "but one that is complete is left alone"
+      (op-log/drop-unfinished! config)
       (is (thrown? Exception (op-log/create! config (constantly nil))))
       (is (= (take 1 entries) (pairs (op-log/open config) 0))))))
 

@@ -82,8 +82,7 @@
 
 (def v7-schema
   {;; Uploaded file metadata - see athens.self-hosted.web.assets. The
-   ;; actual bytes never live in the graph (see AssetStore and
-   ;; event_log.clj's size-ceiling comment); this is only the small,
+   ;; actual bytes never live in the graph (see AssetStore); this is only the small,
    ;; durably-logged record of what was uploaded and where to find it.
    ;; :asset/hash is :db.unique/identity both for O(1) lookup and so re-uploading
    ;; identical bytes upsert-merges into the existing entity instead of
@@ -1054,9 +1053,8 @@
 
 (defn linkmaker-error-handler
   [e input-tx]
-  (log/error e "❌ Linkmaker failure.")
-  (log/debug "Linkmaker original TX:\n" (with-out-str
-                                          (pp/pprint input-tx)))
+  ;; The message can quote text of the graph.
+  (log/error "❌ Linkmaker failure." (pr-str (type e)))
   ;; Return the original, un-modified, input tx so that transactions can still move forward.
   ;; We can always run linkmaker again later over all strings if we think the db is not correctly linked.
   ;; TODO(reporting): report the error type, without any identifiable information.
@@ -1189,9 +1187,7 @@
 
 (defn orderkeeper-error
   [ex input-tx]
-  (log/error ex "❌ Orderkeeper failure.")
-  (log/debug "Orderkeeper original TX:\n" (with-out-str
-                                            (pp/pprint input-tx)))
+  (log/error "❌ Orderkeeper failure." (pr-str (type ex)))
   input-tx)
 
 

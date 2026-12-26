@@ -56,8 +56,8 @@
         (log/info "Loaded the snapshot at" seq))
       (let [since   (or seq 0)
             last-id (atom nil)
-            _       (op-log/follow! log since (fn [{:keys [id event]}]
-                                                (d/reset-conn! conn (:db (history/replay @conn id event)))
+            _       (op-log/follow! log since (fn [{:keys [id] :as entry}]
+                                                (history/apply-entry! conn entry)
                                                 (reset! last-id id)))
             total   (- (op-log/position log) since)]
         (when (and path (< persistence/frequency total))

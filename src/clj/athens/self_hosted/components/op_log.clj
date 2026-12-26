@@ -1,6 +1,6 @@
 (ns athens.self-hosted.components.op-log
   (:require
-    [athens.athens-datoms       :as datoms]
+    [athens.athens-datoms       :refer [welcome-event]]
     [athens.common.logging      :as log]
     [athens.self-hosted.history :as history]
     [athens.self-hosted.op-log  :as op-log]
@@ -20,7 +20,7 @@
                        in-memory? (assoc :ledger (str "temporary-" (random-uuid))))
           connection (or (op-log/open fluree)
                          (do (log/info "New op log, adding the welcome page")
-                             (op-log/create! fluree #(history/load! % datoms/welcome-events))))]
+                             (op-log/create! fluree #(history/load! % [[(:event/id welcome-event) welcome-event]]))))]
       (when in-memory?
         (log/warn "Athens starts with an empty graph of its own each time (:in-memory?)"))
       (log/info "Op log open at" (op-log/last-seq connection))

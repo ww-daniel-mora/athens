@@ -31,7 +31,7 @@ You need Java 25, the Clojure CLI, Node.js, Yarn and Docker.
 ```sh
 yarn install
 yarn client:dev-build
-yarn server:fluree &
+yarn server:fluree       # keeps running; go on in another terminal
 scripts/test-server.sh
 ```
 

@@ -26,7 +26,7 @@
   #{:block/property-of+key :migrations/version :schema/version})
 
 
-(defn iri
+(defn- iri
   "The name of the thing whose identity `attribute` is `v`, or of `attribute`."
   ([attribute]
    (str "<urn:athens:" (namespace attribute) "/" (name attribute) ">"))

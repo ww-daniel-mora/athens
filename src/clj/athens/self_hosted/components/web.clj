@@ -142,6 +142,11 @@
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
               ;; acknowledge
               (clients/send! channel result))))
+        (catch Exception ex
+          ;; The client waits for an answer and there is none. A closed
+          ;; connection is one: it connects again and starts over.
+          (log/error "Closing a connection, its message failed with" (.getName (class ex)) (pr-str (:type (ex-data ex))))
+          (http/close channel))
         (finally
           (when event-id (MDC/remove "event-id")))))))
 

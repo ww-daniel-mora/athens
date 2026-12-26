@@ -1,15 +1,17 @@
 (ns athens.self-hosted.history-test
   (:require
-    [athens.athens-datoms                   :as datoms]
+    [athens.athens-datoms                   :refer [welcome-event]]
     [athens.common-db                       :as common-db]
     [athens.common-events                   :as common-events]
     [athens.common-events.graph.atomic      :as atomic-graph-ops]
     [athens.common-events.graph.ops         :as graph-ops]
+    [athens.self-hosted.fluree              :as fluree]
     [athens.self-hosted.history             :as history]
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.save-load           :as save-load]
     [athens.self-hosted.web.datascript      :as web.datascript]
+    [clojure.string                         :as string]
     [clojure.test                           :refer [deftest is testing]]
     [datascript.core                        :as d])
   (:import
@@ -17,6 +19,7 @@
       File)))
 
 
+(def ^:private welcome [[(:event/id welcome-event) welcome-event]])
 (def ^:private same {:only-in-graph 0 :only-in-ledger 0})
 
 
@@ -51,7 +54,7 @@
 (deftest the-ledger-holds-the-graph-that-the-events-make
   (testing "after the starting pages"
     (let [log (:connection (op-log-helpers/new-op-log))
-          db  (history/load! log datoms/welcome-events)]
+          db  (history/load! log welcome)]
       (is (= same (history/differences log db)))
       (is (< 100 (count (d/datoms db :eavt))))))
   (testing "after any edits"
@@ -68,7 +71,7 @@
 
 (deftest a-difference-is-found
   (let [log (:connection (op-log-helpers/new-op-log))
-        db  (history/load! log datoms/welcome-events)
+        db  (history/load! log welcome)
         uid (common-db/get-page-uid db "Welcome")]
     (is (= {:only-in-graph 1 :only-in-ledger 1}
            (history/differences log (d/db-with db [[:db/add [:block/uid uid] :node/title "Else"]]))))))
@@ -79,7 +82,7 @@
         source (op-log-helpers/new-ledger)
         target (op-log-helpers/new-ledger)
         ;; The last one does not apply. It is history all the same.
-        pairs  (conj datoms/welcome-events (op->pair (atomic-graph-ops/make-block-save-op "missing" "text")))
+        pairs  (conj welcome (op->pair (atomic-graph-ops/make-block-save-op "missing" "text")))
         _      (op-log/create! source #(history/load! % pairs))]
     (is (= (count pairs) (save-load/save! source file) (save-load/load! target file)))
     (is (= pairs (into [] (map (juxt :id :event)) (op-log/entries (op-log/open target) 0))))
@@ -90,6 +93,35 @@
     (testing "files from older versions have string ids"
       (spit file (pr-str (mapv #(update % 0 str) pairs)))
       (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file))))))
+
+
+(deftest events-about-accounts-never-reach-fluree
+  (let [file    (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
+        config  (op-log-helpers/new-ledger)
+        secret  "argon2-hash"
+        account [(random-uuid) {:event/type :op/atomic
+                                :event/op   {:op/type :user/invite :op/atomic? true :op/args {:user/password-hash secret}}}]
+        written #(pr-str (fluree/select (fluree/connect config) "SELECT ?s ?p ?o { ?s ?p ?o }"))]
+    (spit file (pr-str (conj welcome account)))
+    (is (= 1 (save-load/load! config file)))
+    (is (and (string/includes? (written) "Welcome") (not (string/includes? (written) secret))))
+    (is (thrown? Exception (history/load! (:connection (op-log-helpers/new-op-log)) [account])))))
+
+
+(deftest an-import-that-stopped-is-done-again
+  (let [file   (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
+        config (op-log-helpers/new-ledger)]
+    (is (thrown? Exception (op-log/create! config (fn [log]
+                                                    (history/load! log welcome)
+                                                    (throw (Exception. "stopped"))))))
+    (testing "Athens does not start a graph of its own over it"
+      (is (thrown? Exception (op-log/create! config #(history/load! % welcome)))))
+    (spit file (pr-str (conj welcome (op->pair (atomic-graph-ops/make-page-new-op "P")))))
+    (is (= 2 (save-load/load! config file)))
+    (is (= 2 (op-log/last-seq (op-log/open config))))
+    (testing "a file without events makes nothing"
+      (spit file "[]")
+      (is (thrown-with-msg? Exception #"no events" (save-load/load! (op-log-helpers/new-ledger) file))))))
 
 
 (deftest a-shortcut-to-a-page-that-is-gone-is-not-moved

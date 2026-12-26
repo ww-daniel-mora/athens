@@ -3,7 +3,8 @@
     [athens.common-db :as common-db]
     [athens.common-events :as common-events]
     [athens.common-events.bfs :as bfs]
-    [athens.common-events.graph.atomic :as atomic-graph-ops]))
+    [athens.common-events.graph.atomic :as atomic-graph-ops]
+    [athens.common-events.graph.composite :as composite]))
 
 
 (def welcome-page-title "Welcome")
@@ -224,12 +225,11 @@
                                                                                                        "athens/query/where/value" (prop "")}}])}}]}])
 
 
-(def welcome-events
-  (let [op           (bfs/build-paste-op common-db/empty-db welcome-page-internal-representation)
-        welcome-page (common-events/build-atomic-event op)
-        add-sidebar  (common-events/build-atomic-event (atomic-graph-ops/make-shortcut-new-op welcome-page-title))
-        starter      (common-events/build-atomic-event
-                       (bfs/build-paste-op common-db/empty-db starter-types-internal-representation))]
-    [[(:event/id welcome-page) welcome-page]
-     [(:event/id add-sidebar) add-sidebar]
-     [(:event/id starter) starter]]))
+(def welcome-event
+  "Makes what a new graph starts with. One event, so that it is there whole or not."
+  (common-events/build-atomic-event
+    (composite/make-consequence-op
+      {:op/type :graph/welcome}
+      [(bfs/build-paste-op common-db/empty-db welcome-page-internal-representation)
+       (atomic-graph-ops/make-shortcut-new-op welcome-page-title)
+       (bfs/build-paste-op common-db/empty-db starter-types-internal-representation)])))

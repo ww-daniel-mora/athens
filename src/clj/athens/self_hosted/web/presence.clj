@@ -47,8 +47,15 @@
   knows another log, or has too much to catch up on."
   [log {:keys [log-id seq]}]
   (let [here (op-log/position log)]
-    (when (and (= log-id (op-log/id log))
-               (<= 0 (- here seq) max-missed-events))
+    (cond
+      (not (and (= log-id (op-log/id log))
+                (<= 0 (- here seq) max-missed-events)))
+      nil
+
+      (= seq here)
+      []
+
+      :else
       (into []
             (comp (take-while #(<= (:seq %) here))
                   (map (fn [{:keys [seq event]}] (assoc event :event/seq seq))))

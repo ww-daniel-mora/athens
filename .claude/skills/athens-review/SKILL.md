@@ -30,6 +30,7 @@ are findings.
    brick is entered other than by its front door, or promises something its
    contract test does not cover.
 2. Run `node .claude/skills/athens-review/scripts/measure-design.mjs` and follow `references/bricks.md`.
+   When `.github` changed, run `actionlint`.
    Every design finding names the number, or the failed question, behind it.
 
 A new or changed brick is also reviewed with `references/review-a-brick.md`.

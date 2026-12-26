@@ -7,15 +7,15 @@
     [athens.common.logging                :as log]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.triples           :as triples]
-    [clojure.set                          :as set])
+    [clojure.set                          :as set]
+    [datascript.core                      :as d])
   (:import
     (clojure.lang
       ExceptionInfo)))
 
 
 (def ^:private identity-op-types
-  "Events about accounts, which some old logs hold. Accounts live in the
-  SecureStore and have no place in the graph."
+  "Events about accounts, which some logs from older versions hold."
   #{:user/invite
     :user/complete-invite
     :user/update-role
@@ -24,23 +24,33 @@
     :api-token/revoke})
 
 
-(defn replay
+(defn of-the-graph?
+  "Whether event is one of the graph. Accounts live in the SecureStore, and events
+  about them hold hashes that must not get into Fluree."
+  [event]
+  (not (identity-op-types (common-events/find-event-or-atomic-op-type event))))
+
+
+(defn- replay
   "What the event that was accepted as `id` makes of `db`, as {:db :tx-data}. An
   event that does not apply changes nothing, so that one bad event does not keep
   a graph from starting."
   [db id event]
-  (let [op-type (common-events/find-event-or-atomic-op-type event)
-        nothing {:db db :tx-data []}]
+  (let [nothing {:db db :tx-data []}]
     (try
-      (if (identity-op-types op-type)
-        nothing
-        (atomic/apply-event db event))
+      (atomic/apply-event db event)
       ;; Not the event, nor the message: both can hold graph text.
       (catch Exception ex
-        (log/error "Skipped event" (pr-str id) op-type
+        (log/error "Skipped event" (pr-str id) (common-events/find-event-or-atomic-op-type event)
                    "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
                    "at:" (str (first (.getStackTrace ex))))
         nothing))))
+
+
+(defn apply-entry!
+  "Brings the graph in conn up to date with an entry of the log."
+  [conn {:keys [id event]}]
+  (d/reset-conn! conn (:db (replay @conn id event))))
 
 
 (defn- steps
@@ -60,10 +70,12 @@
 
 
 (defn load!
-  "Fills an empty log with [id event] pairs, one entry each. Returns the graph
+  "Fills an empty log with [id event] pairs, one entry each, of the graph only. Returns the graph
   that they make. Writes nothing when one of them cannot be stored."
   [log pairs]
   (let [steps (vec (steps pairs))]
+    (when (or (empty? steps) (not-every? (comp of-the-graph? :event) steps))
+      (throw (ex-info "There are no events, or some are not of the graph" {:type :history/not-a-graph})))
     (run! (fn [{:keys [id event changes]}] (op-log/append! log id event changes)) steps)
     (:db (peek steps))))
 

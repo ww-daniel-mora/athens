@@ -15,7 +15,7 @@ need helm || exit 1
 helm lint --strict --kube-version "$KUBE" "$CHART" >"$OUT/lint" 2>&1 && ok "helm lint --strict" || { bad "helm lint --strict"; cat "$OUT/lint"; }
 
 render() { helm template review "$CHART" --kube-version "$KUBE" "$@"; }
-render >"$OUT/default.yaml" 2>"$OUT/err" && ok "helm template (default values)" || { bad "helm template (default values)"; cat "$OUT/err"; }
+render -f "$CHART/ci/default-values.yaml" >"$OUT/default.yaml" 2>"$OUT/err" && ok "helm template" || { bad "helm template"; cat "$OUT/err"; }
 for v in "$CHART"/ci/*-values.yaml; do
   [ -e "$v" ] || continue
   render -f "$v" >"$OUT/$(basename "$v")" 2>"$OUT/err" && ok "helm template ($(basename "$v"))" || { bad "helm template ($(basename "$v"))"; cat "$OUT/err"; }

@@ -8,7 +8,8 @@
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
-    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
+    [athens.self-hosted.op-log                    :as op-log]
+    [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.data.json                            :as json]
@@ -175,6 +176,21 @@
       (is (eventually (fn [] (= 2 (count (filter #(and (= (first ids) (:event/id %)) (:event/status %)) @(:received bob)))))))
       (is (= #{(+ seq 1)} (set (keep #(when (= (first ids) (:event/id %)) (:event/seq %)) @(:received bob)))))
       (is (= 3 (count (edits bob)))))))
+
+
+(deftest a-hello-that-cannot-be-answered-closes-the-connection
+  (let [bob                  (join! "bob")
+        {:keys [log-id seq]} (first (dumps bob))
+        _                    (new-page! bob "Missed")
+        hello                #(common-events/build-presence-hello-event {:username "alice" :color "#fff"} {:log-id log-id :seq %})]
+    (with-redefs [op-log/entries (fn [& _] (throw (java.net.ConnectException. "Fluree is gone")))]
+      (testing "so that the client tries again"
+        (let [alice (connect (login "alice") nil)]
+          (say! alice (hello seq))
+          (is (eventually #(deref (:closed? alice))))
+          (is (eventually #(= 1 (count @clients/clients))) "and gets nothing until then")))
+      (testing "but one that has missed nothing needs no answer from the log"
+        (is (empty? (edits (join! "alice" {:log-id log-id :seq (inc seq)}))))))))
 
 
 (deftest only-this-origin-may-connect

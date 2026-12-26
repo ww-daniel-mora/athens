@@ -67,12 +67,15 @@
 
 
 (defn load!
-  "Makes the graph's log from file. Returns the number of events, or throws and
-  leaves no log. Never adds to a log that is there."
+  "Makes the graph's log from file, in place of an import that was not finished.
+  Returns the number of events. Never adds to a log that is there."
   [fluree file]
-  (let [;; Files from older versions have the id as a string.
-        pairs (mapv (fn [[id event]] [(UUID/fromString (str id)) event])
+  (let [pairs (into []
+                    (comp (filter (comp history/of-the-graph? second))
+                          ;; Files from older versions have the id as a string.
+                          (map (fn [[id event]] [(UUID/fromString (str id)) event])))
                     (edn/read-string (slurp file)))]
+    (op-log/drop-unfinished! fluree)
     (op-log/create! fluree #(fill! % pairs))
     (count pairs)))
 

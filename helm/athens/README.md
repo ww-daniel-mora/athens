@@ -42,12 +42,17 @@ kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
 The graph moves from the volume to Fluree, and `fluree.url` is required. A new
 version that finds an empty ledger starts a new graph, so copy the graph first:
 
-1. Copy `/srv/athens/datascript/op-log.sqlite` out of the pod.
-2. In a checkout of `v3.0.0-beta.3`, write it to a file:
-   `scripts/athens-cli.sh save --log op-log.sqlite --file graph.edn`
-3. In a checkout of this version, load that into Fluree:
-   `CONFIG_EDN='{:fluree {:url "http://localhost:8090"}}' scripts/athens-cli.sh load --file graph.edn`
-4. Upgrade the release.
+1. Have everyone stop editing. An edit made after the next step is not copied.
+2. Copy the folder with the old log. Its files belong together: the newest edits can
+   be in `op-log.sqlite-wal`.
+   `kubectl --namespace athens cp athens-POD:/srv/athens/datascript ./datascript`
+3. In a checkout of `v3.0.0-beta.3`, write it to a file:
+   `scripts/athens-cli.sh save --log datascript/op-log.sqlite --file graph.edn`
+4. In a checkout of this version, load that into Fluree, here through
+   `kubectl port-forward svc/fluree 8090`, with the token if the server asks for one:
+   `FLUREE_TOKEN=... CONFIG_EDN='{:fluree {:url "http://localhost:8090"}}' scripts/athens-cli.sh load --file graph.edn`
+5. Both commands print the number of events. They must be the same.
+6. Upgrade the release.
 
 ## Secrets
 

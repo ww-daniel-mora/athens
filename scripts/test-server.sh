@@ -17,4 +17,5 @@ export CONFIG_EDN="{:http {:port ${1:-3000}}
  :fluree {:url \"${FLUREE_URL:-http://localhost:8090}\"}
  :datascript {:persist-base-path \"$DATA/persist/\"}
  :assets {:disk {:base-path \"$DATA/assets/\"}}}"
+curl -fsS --output /dev/null --retry 120 --retry-delay 1 --retry-all-errors "${FLUREE_URL:-http://localhost:8090}/health"
 exec clojure -M:athens

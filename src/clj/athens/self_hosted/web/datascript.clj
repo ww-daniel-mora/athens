@@ -285,9 +285,9 @@
   "Applies and broadcasts what is in the log and not in the graph: an event whose
   append got no answer."
   [conn config log]
-  (op-log/follow! log (fn [{:keys [seq id event]}]
+  (op-log/follow! log (fn [{:keys [seq event] :as entry}]
                         (let [before @conn]
-                          (d/reset-conn! conn (:db (history/replay before id event)))
+                          (history/apply-entry! conn entry)
                           (after-commit! conn config before (assoc event :event/seq seq))))))
 
 
