@@ -8,6 +8,7 @@
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
+    [athens.self-hosted.fluree                    :as fluree]
     [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.secure-store              :as secure-store]
@@ -36,6 +37,7 @@
 (def ^:private http-client (HttpClient/newHttpClient))
 (def ^:dynamic *conn* nil)
 (def ^:dynamic *store* nil)
+(def ^:dynamic *op-log* nil)
 
 
 (use-fixtures :each
@@ -47,11 +49,12 @@
           (helpers/insert-account! store {:uid uid :email (str uid "@example.com")
                                           :display-name uid :role role}))
         (let [conn   (common-db/create-conn)
+              op-log (op-log-helpers/new-op-log)
               server (component/start
                        (web/map->WebServer
                          {:config       {:config {:in-memory? true :http {:port port}}}
                           :datascript   {:conn conn}
-                          :op-log       (op-log-helpers/new-op-log)
+                          :op-log       op-log
                           :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                           :oidc         {}
                           :invitation-mailer (reify mailer/InvitationMailer
@@ -62,7 +65,7 @@
                                                (send-invitation-email! [_ _ _] nil))
                           :secure-store store}))]
           (try
-            (binding [*conn* conn *store* store] (test-fn))
+            (binding [*conn* conn *store* store *op-log* op-log] (test-fn))
             (finally (component/stop server)
                      (reset! clients/clients {}))))))))
 
@@ -191,6 +194,31 @@
           (is (eventually #(= 1 (count @clients/clients))) "and gets nothing until then")))
       (testing "but one that has missed nothing needs no answer from the log"
         (is (empty? (edits (join! "alice" {:log-id log-id :seq (inc seq)}))))))))
+
+
+(deftest an-edit-that-may-be-saved-is-sent-again
+  (let [bob     (join! "bob")
+        event   (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Once"))
+        answer  (fn [client] (some #(when (= (:event/id event) (:event/id %)) (:event/status %)) @(:received client)))
+        update! fluree/update!
+        select  fluree/select
+        gone    (ex-info "Fluree did not answer" {:type :fluree/unanswered})
+        stored? (atom false)]
+    (testing "its sender is not told that it was rejected, but has to connect again"
+      (with-redefs [fluree/update! (fn [connection sparql]
+                                     (update! connection sparql)
+                                     (reset! stored? true)
+                                     (throw gone))
+                    fluree/select  (fn [connection sparql]
+                                     (if @stored? (throw gone) (select connection sparql)))]
+        (say! bob event)
+        (is (eventually #(deref (:closed? bob))))
+        (is (nil? (answer bob)))))
+    (testing "and it is there once"
+      (let [again (join! "bob")]
+        (say! again event)
+        (is (eventually #(= :accepted (answer again))))
+        (is (= 1 (count (filter #(= (:event/id event) (:event/id %)) (op-log-helpers/events *op-log*)))))))))
 
 
 (deftest only-this-origin-may-connect

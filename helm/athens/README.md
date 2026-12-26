@@ -34,7 +34,8 @@ kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
 ```
 
 `athens-cli load` makes a graph from such a file, in a ledger that has none. To
-restore over a graph, load into another ledger and set `fluree.ledger` to it.
+restore over a graph, load into another ledger (`:ledger` in step 4 below) and set
+`fluree.ledger` to it.
 
 ## Upgrade
 
@@ -48,13 +49,18 @@ version that finds an empty ledger starts a new graph, so copy the graph first:
    be in `op-log.sqlite-wal`.
    `kubectl --namespace athens cp athens-POD:/srv/athens/datascript ./datascript`
 3. In a checkout of `v3.0.0-beta.3`, write it to a file:
-   `scripts/athens-cli.sh save --log datascript/op-log.sqlite --file graph.edn`
+   `scripts/athens-cli.sh save --log /full/path/to/datascript/op-log.sqlite --file /full/path/to/graph.edn`
 4. In a checkout of this version, load that into Fluree, here through
    `kubectl port-forward svc/fluree 8090`, with the token if the server asks for one:
-   `FLUREE_TOKEN=... CONFIG_EDN='{:fluree {:url "http://localhost:8090"}}' scripts/athens-cli.sh load --file graph.edn`
+   `FLUREE_TOKEN=... CONFIG_EDN='{:fluree {:url "http://localhost:8090" :ledger "athens"}}' scripts/athens-cli.sh load --file /full/path/to/graph.edn`
+   `:ledger` is the chart's `fluree.ledger`.
 5. Both commands print the number of events. They must be the same.
    `load` also says how many it left out: old logs can have events about accounts.
 6. Upgrade the release.
+
+With Docker Compose the folder of step 2 is `./athens-data/datascript`. Save the file
+there and load it with
+`docker compose run --rm athens athens-cli load --file /srv/athens/datascript/graph.edn`.
 
 A link that was written before its block or page was made can be missing from the
 linked references. It is there again once the block with the link is edited.

@@ -3,7 +3,8 @@
     [athens.self-hosted.fluree              :as fluree]
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [clojure.test                           :refer [deftest is testing]]))
+    [clojure.test                           :refer [deftest is testing]]
+    [org.httpkit.server                     :as http]))
 
 
 (def ^:private no-changes {:removed [] :added []})
@@ -125,3 +126,13 @@
     (is (= "The token for Fluree is not one line of plain letters"
            (try (fluree/connect {:url "http://f" :ledger "l" :token "sec\nret"})
                 (catch Exception ex (ex-message ex)))))))
+
+
+(deftest a-server-error-does-not-mean-no
+  (testing "something between here and Fluree can answer for it, after it did the work"
+    (let [server     (http/run-server (constantly {:status 502}) {:port 0 :legacy-return-value? false})
+          connection (fluree/connect {:url (str "http://localhost:" (http/server-port server)) :ledger "l"})]
+      (try
+        (is (= :fluree/unanswered (try (fluree/update! connection "INSERT DATA {}")
+                                       (catch Exception ex (:type (ex-data ex))))))
+        (finally (http/server-stop! server))))))

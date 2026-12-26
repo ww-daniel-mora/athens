@@ -57,13 +57,15 @@
 
 
 (defn- check
-  "The body of an answer with an expected status."
+  "The body of an answer with an expected status. A server error is no answer: it
+  can come from something in between, after Fluree did what was asked."
   [what expected {:keys [status body]}]
-  (if (expected status)
-    body
+  (cond
+    (expected status) body
+    (<= 500 status)   (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered :status status}))
     ;; The body can quote the request, which holds text of the graph.
-    (throw (ex-info (str "Fluree refused to " what " (" status ")")
-                    {:type :fluree/refused :status status}))))
+    :else             (throw (ex-info (str "Fluree refused to " what " (" status ")")
+                                      {:type :fluree/refused :status status}))))
 
 
 (defn- one-line

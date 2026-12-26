@@ -16,7 +16,11 @@
     [datascript.core                        :as d])
   (:import
     (java.io
-      File)))
+      File)
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)))
 
 
 (def ^:private welcome [[(:event/id welcome-event) welcome-event]])
@@ -90,6 +94,10 @@
     (testing "saving a graph that is not there leaves the file alone"
       (is (thrown? Exception (save-load/save! (op-log-helpers/new-ledger) file)))
       (is (= pairs (read-string (slurp file)))))
+    (testing "a short name is one, a folder is not"
+      (let [folder (.getParentFile (File/createTempFile "athens-test" ".edn" (.toFile (Files/createTempDirectory "athens" (make-array FileAttribute 0)))))]
+        (is (= (count pairs) (save-load/save! source (str folder "/g"))))
+        (is (thrown-with-msg? Exception #"is a folder" (save-load/save! source (str folder))))))
     (testing "files from older versions have string ids"
       (spit file (pr-str (mapv #(update % 0 str) pairs)))
       (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file))))))

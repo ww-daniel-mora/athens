@@ -153,3 +153,5 @@ A comment that explains a surprise is not a fix for it.
 | A walk over input from outside expects the shape that the next step checks | One message with a block under itself stopped all edits | A walk over input has an end of its own |
 | What is stored is checked for some values only | An odd keyword would have made the log unreadable | Read back what is about to be written, all of it |
 | A library's message quotes a secret | A token with a line end was printed | Check a secret before a library sees it |
+| Two answers, yes and no, for three outcomes | An edit that was saved was reported as not saved | Give "not known" an outcome of its own, and say what the caller does then |
+| A log line picks sections of the configuration | The metrics token was in the log | Name the values to show |

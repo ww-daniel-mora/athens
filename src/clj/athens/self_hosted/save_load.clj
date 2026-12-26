@@ -44,7 +44,9 @@
   (let [log     (or (op-log/open fluree)
                     (throw (ex-info (str "There is no graph in the ledger " ledger " at " url) {})))
         target  (.getAbsoluteFile (io/file file))
-        partial (File/createTempFile (.getName target) ".partial" (.getParentFile target))]
+        _       (when (.isDirectory target)
+                  (throw (ex-info (str file " is a folder") {})))
+        partial (File/createTempFile "athens" ".partial" (.getParentFile target))]
     (try
       (let [total (write-events! partial log)]
         (Files/move (.toPath partial) (.toPath target)

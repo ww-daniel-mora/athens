@@ -144,7 +144,7 @@
               (clients/send! channel result))))
         (catch Exception ex
           ;; The client waits for an answer and there is none. A closed
-          ;; connection is one: it connects again and starts over.
+          ;; connection is one: it connects again and sends what had no answer.
           (log/error "Closing a connection, its message failed with" (.getName (class ex)) (pr-str (:type (ex-data ex))))
           (http/close channel))
         (finally
@@ -399,10 +399,8 @@
       (do
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
-      (let [;; select only the fields we care about for the startup log
-            printable-config (-> config :config (select-keys [:http :datascript :nrepl :metrics]))
-            metrics-config   (-> config :config :metrics)]
-        (log/info "Starting WebServer with config:" (pr-str printable-config))
+      (let [metrics-config (-> config :config :metrics)]
+        (log/info "Starting the web server on port" (-> config :config :http :port))
         ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
         ;; only worth printing when bootstrap is actually still reachable (no
         ;; account exists yet) and no operator-pinned CONFIG_EDN override

@@ -506,8 +506,9 @@
       (testing "asking the log once more finds it"
         (is (= [:accepted 1] ((juxt :event/status :event/seq) (lost true (page "A")))))
         (is (there? "A")))
-      (testing "when that gets no answer either, the graph is behind the log"
-        (is (= :rejected (:event/status (lost false (page "B")))))
+      (testing "when that gets no answer either, nobody is told that it is not saved"
+        (is (= :outcome-unknown (try (lost false (page "B"))
+                                     (catch clojure.lang.ExceptionInfo ex (:type (ex-data ex))))))
         (is (not (there? "B")))
         (is (= [1 2] ((juxt op-log/position op-log/last-seq) (:connection op-log)))))
       (testing "until the next event, which already sees it"
@@ -529,6 +530,16 @@
            (exec-logged! conn event (constantly nil))))
     (is (= "original" (block-string conn "b1")))
     (is (= db-before @conn))))
+
+
+(deftest an-edit-that-is-certainly-not-saved-is-rejected
+  (testing "Fluree answers questions, but not this edit"
+    (let [op-log (op-log-helpers/new-op-log)
+          event  (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "P"))]
+      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
+        (is (= [:rejected "Fluree did not answer"]
+               ((juxt :event/status :reject/reason)
+                (web.datascript/exec! {:conn (common-db/create-conn)} op-log {} event))))))))
 
 
 (deftest a-made-up-event-cannot-harm-the-server
