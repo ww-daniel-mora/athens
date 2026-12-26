@@ -223,6 +223,7 @@
   (tracing/span :athens.remote/add-memory-event!
     ;; Apply the new event, store it in the memory stage, and save the tx-data for rollback.
     (log/debug "add-memory-event apply event id" (pr-str id))
+    (atomic-resolver/check-new-event @conn event)
     (let [id'     (utils/uuid->string id)
           tx-data (atomic-resolver/resolve-transact! conn event)
           db'     (-> db

@@ -92,11 +92,18 @@
     (is (= #{"A" "B"} (titles (start (log-of (new-page "A") bad (new-page "B")) nil))))))
 
 
-(deftest logged-page-new-that-would-rename-a-page-is-skipped
-  (let [day    "March 13, 2021"
-        rename (common-events/build-atomic-event (atomic-graph-ops/make-page-rename-op day "Renamed day"))
-        db     (start (log-of (new-page day) rename (new-page day) (new-page "After")) nil)]
-    (is (= #{"Renamed day" "After"} (titles db)))))
+(deftest a-logged-event-keeps-what-it-did-when-it-was-accepted
+  (testing "a day made again after it was renamed, and what was written on it"
+    (let [day   "March 13, 2021"
+          event common-events/build-atomic-event
+          db    (start (log-of (new-page day)
+                               (event (atomic-graph-ops/make-page-rename-op day "Renamed day"))
+                               (new-page day)
+                               (event (atomic-graph-ops/make-block-new-op "note" {:page/title day :relation :first}))
+                               (event (atomic-graph-ops/make-block-save-op "note" "my notes")))
+                       nil)]
+      (is (= #{day} (titles db)))
+      (is (= "my notes" (common-db/get-block-string db "note"))))))
 
 
 (deftest long-replay-is-saved-as-a-snapshot

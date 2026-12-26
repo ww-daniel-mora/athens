@@ -303,7 +303,8 @@
           :else
           ;; Resolved before it is logged, so an op that fails reaches neither
           ;; the log nor the shared graph.
-          (let [next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
+          (let [_       (atomic-resolver/check-new-event pre-tx-db event)
+                next-db (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
                                            (:db (atomic-resolver/apply-event pre-tx-db event)))
                 seq     (tracing/with-span "append to log" {}
                                            (append! op-log id event))]
