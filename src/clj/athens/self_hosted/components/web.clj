@@ -99,8 +99,8 @@
   (fn receive-handler
     [channel msg]
     (let [username (clients/get-client-username channel)
-          data     (common-events/deserialize msg)
-          errors   (common-events/validate-serialized-event msg)
+          data     (try (common-events/deserialize msg) (catch Exception _ nil))
+          errors   (when data (common-events/validate-serialized-event msg))
           ;; Bound for the whole cond below, not just the :else branch's own
           ;; log calls - every log/* call anywhere in this call tree
           ;; (valid-event-handler, presence-handler, atomic-op-handler, the
@@ -112,6 +112,9 @@
       (when event-id (MDC/put "event-id" (str event-id)))
       (try
         (cond
+          (nil? data)
+          (throw (ex-info "This is not a message" {:type :unreadable-message}))
+
           ;; TODO: we should be able to validate the serialized event without deserializing it, but
           ;; we also need to build a rejected event to pass back to the client, and to do that we need
           ;; the :event/id, which we only get after deserializing the event.

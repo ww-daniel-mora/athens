@@ -479,36 +479,42 @@
     (is (= [first-edit second-edit] (op-log-helpers/events op-log)))))
 
 
+(defn- type-of
+  "What `f` throws."
+  [f]
+  (try
+    (f)
+    (catch clojure.lang.ExceptionInfo ex
+      (:type (ex-data ex)))))
+
+
 (deftest an-event-is-not-lost-when-its-append-got-no-answer
   (let [conn    (common-db/create-conn)
         op-log  (op-log-helpers/new-op-log)
         event   #(common-events/build-atomic-event %)
         page    #(event (atomic-graph-ops/make-page-new-op %))
         exec!   #(web.datascript/exec! {:conn conn} op-log {} %)
-        ;; Stored, but not answered. `then?` is whether the next question is.
-        lost    (fn [then? event]
-                  (let [update! fluree/update!
-                        select  fluree/select
-                        stored? (atom false)
-                        no-answer (ex-info "Fluree did not answer" {:type :fluree/unanswered})]
-                    (with-redefs [fluree/update! (fn [connection sparql]
-                                                   (update! connection sparql)
-                                                   (reset! stored? true)
-                                                   (throw no-answer))
-                                  fluree/select  (fn [connection sparql]
-                                                   (when (and @stored? (not then?))
-                                                     (throw no-answer))
-                                                   (select connection sparql))]
-                      (exec! event))))
+        gone    (ex-info "Fluree did not answer" {:type :fluree/unanswered})
+        update! fluree/update!
+        ;; Stored, but not answered.
+        lost    (fn [event]
+                  (with-redefs [fluree/update! (fn [connection sparql]
+                                                 (update! connection sparql)
+                                                 (throw gone))]
+                    (type-of #(exec! event))))
         there?  #(some? (common-db/e-by-av @conn :node/title %))
         sent    (atom [])]
     (with-redefs [clients/broadcast! #(swap! sent conj (:event/seq %))]
-      (testing "asking the log once more finds it"
-        (is (= [:accepted 1] ((juxt :event/status :event/seq) (lost true (page "A")))))
+      (testing "sent again it is found"
+        (let [a (page "A")]
+          (is (= :fluree/unanswered (lost a)))
+          (is (= [:accepted 1] ((juxt :event/status :event/seq) (exec! a)))))
         (is (there? "A")))
-      (testing "when that gets no answer either, nobody is told that it is not saved"
-        (is (= :outcome-unknown (try (lost false (page "B"))
-                                     (catch clojure.lang.ExceptionInfo ex (:type (ex-data ex))))))
+      (testing "nobody is told that it is not saved, also when Fluree stays away"
+        (let [b (page "B")]
+          (is (= :fluree/unanswered (lost b)))
+          (with-redefs [fluree/select (fn [& _] (throw gone))]
+            (is (= :fluree/unanswered (type-of #(exec! b))))))
         (is (not (there? "B")))
         (is (= [1 2] ((juxt op-log/position op-log/last-seq) (:connection op-log)))))
       (testing "until the next event, which already sees it"
@@ -533,11 +539,11 @@
 
 
 (deftest an-edit-that-is-certainly-not-saved-is-rejected
-  (testing "Fluree answers questions, but not this edit"
+  (testing "Fluree says no"
     (let [op-log (op-log-helpers/new-op-log)
           event  (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "P"))]
-      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
-        (is (= [:rejected "Fluree did not answer"]
+      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree refused to update (503)" {:type :fluree/refused})))]
+        (is (= [:rejected "Fluree refused to update (503)"]
                ((juxt :event/status :reject/reason)
                 (web.datascript/exec! {:conn (common-db/create-conn)} op-log {} event))))))))
 

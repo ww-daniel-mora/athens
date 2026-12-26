@@ -327,36 +327,15 @@
         (common-events/build-event-accepted id seq)))))
 
 
-(defn- not-saved?
-  "Whether it is certain, after `ex` in a second try, that the event is not in the log."
-  [log id ex]
-  (case (:type (ex-data ex))
-    :fluree/unanswered false
-    :op-log/unanswered (try
-                         (nil? (op-log/seq-of log id))
-                         (catch ExceptionInfo _ false))
-    true))
-
-
-(defn- answer-again
-  "The second try, after one that the log may have all the same: it looks first."
-  [conn config log {:event/keys [id] :as event}]
-  (try
-    (answer conn config log event)
-    (catch ExceptionInfo ex
-      (throw (if (not-saved? log id ex)
-               ex
-               (ex-info "Fluree did not say whether this change is saved" {:type :outcome-unknown} ex))))))
-
-
 (defn exec!
   "Checks, logs, applies and broadcasts one event as a single step. The lock
   covers all of it, so every client receives events in the order of the log,
   and receives the event as the server recorded it. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing.
 
-  Throws `:outcome-unknown` when the event may be saved. The sender has to send it
-  again, and must not be told that it was rejected."
+  Throws `:fluree/unanswered` when Fluree does not answer. The event may be saved,
+  now or when it was sent before, so nobody may say that it was rejected. Sending
+  it again, with the same id, is safe."
   [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event}]
   (locking single-writer-guard
     (let [start-ns (System/nanoTime)
@@ -368,12 +347,12 @@
         (try
           (answer conn config log event)
           (catch ExceptionInfo ex
-            ;; The log may have it all the same. The second time looks first.
-            (when-not (#{:op-log/conflict :op-log/unanswered} (:type (ex-data ex)))
+            ;; Another server was first. The second time follows it.
+            (when-not (= :op-log/conflict (:type (ex-data ex)))
               (throw ex))
-            (answer-again conn config log event)))
+            (answer conn config log event)))
         (catch ExceptionInfo ex
-          (when (= :outcome-unknown (:type (ex-data ex)))
+          (when (= :fluree/unanswered (:type (ex-data ex)))
             (throw ex))
           (reject ex (ex-message ex) (ex-data ex)))
         (catch Exception ex

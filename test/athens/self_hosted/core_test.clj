@@ -1,6 +1,7 @@
 (ns athens.self-hosted.core-test
   (:require
     [athens.self-hosted.core    :as core]
+    [athens.self-hosted.fluree  :as fluree]
     [clojure.string             :as string]
     [clojure.test               :refer [deftest is testing]]
     [com.stuartsierra.component :as component]))
@@ -29,6 +30,8 @@
 
 (deftest a-failed-start-is-explained-without-secrets
   (testing "a message of Athens is shown"
-    (is (= "op-log: clojure.lang.ExceptionInfo, not finished" (said (ex-info "not finished" {:type :a/b})))))
+    (is (= "op-log: clojure.lang.ExceptionInfo, not finished" (said (ex-info "not finished" {})))))
+  (testing "such as the most likely mistake"
+    (is (string/includes? (said (try (fluree/connect {:url "fluree:8090"}) (catch Exception ex ex))) "has to start with http://")))
   (testing "one of a library can quote what it was given"
-    (is (= "op-log: java.lang.IllegalArgumentException" (said (IllegalArgumentException. "bad token hush"))))))
+    (is (= "op-log: java.lang.IllegalArgumentException" (said (try (java.net.URI/create "bad token hush") (catch Exception ex ex)))))))

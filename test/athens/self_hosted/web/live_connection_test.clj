@@ -196,8 +196,16 @@
         (is (empty? (edits (join! "alice" {:log-id log-id :seq (inc seq)}))))))))
 
 
+(deftest something-that-is-not-a-message-closes-the-connection
+  (doseq [text ["garbage" "[" ""]]
+    (let [bob (join! "bob")]
+      (.join (.sendText ^WebSocket (:socket bob) text true))
+      (is (eventually #(deref (:closed? bob))) (pr-str text)))))
+
+
 (deftest an-edit-that-may-be-saved-is-sent-again
   (let [bob     (join! "bob")
+        position (select-keys (first (dumps bob)) [:log-id :seq])
         event   (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Once"))
         answer  (fn [client] (some #(when (= (:event/id event) (:event/id %)) (:event/status %)) @(:received client)))
         update! fluree/update!
@@ -213,7 +221,12 @@
                                      (if @stored? (throw gone) (select connection sparql)))]
         (say! bob event)
         (is (eventually #(deref (:closed? bob))))
-        (is (nil? (answer bob)))))
+        (is (nil? (answer bob)))
+        (testing "as often as Fluree is still away"
+          (let [again (join! "bob" position)]
+            (say! again event)
+            (is (eventually #(deref (:closed? again))))
+            (is (nil? (answer again)))))))
     (testing "and it is there once"
       (let [again (join! "bob")]
         (say! again event)

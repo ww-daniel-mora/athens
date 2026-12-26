@@ -175,6 +175,7 @@
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
                       [actor/wrap-actor secure-store]
+                      problem/wrap-unavailable
                       rrc/coerce-exceptions-middleware
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware]

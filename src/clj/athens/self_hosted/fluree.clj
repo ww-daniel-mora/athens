@@ -1,7 +1,7 @@
 (ns athens.self-hosted.fluree
   "Talks SPARQL to one ledger of a Fluree server.
 
-  Every function throws `:fluree/refused` or `:fluree/unanswered` when it has to.
+  What it sends throws `:fluree/refused` or `:fluree/unanswered` when that happens.
   After an `update!` without an answer the change may or may not be there: ask."
   (:require
     [clojure.data.json :as json]
@@ -57,12 +57,12 @@
 
 
 (defn- check
-  "The body of an answer with an expected status. A server error is no answer: it
-  can come from something in between, after Fluree did what was asked."
+  "The body of an answer with an expected status. 502 and 504 are no answer: they
+  come from something in between, and Fluree may have done what was asked."
   [what expected {:keys [status body]}]
   (cond
     (expected status) body
-    (<= 500 status)   (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered :status status}))
+    (#{502 504} status) (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered :status status}))
     ;; The body can quote the request, which holds text of the graph.
     :else             (throw (ex-info (str "Fluree refused to " what " (" status ")")
                                       {:type :fluree/refused :status status}))))
@@ -82,6 +82,9 @@
   "The connection to `ledger` on the server at `url`. `token` is for a server that
   asks for one. Sends nothing."
   [{:keys [url token ledger]}]
+  ;; Not shown, as an address can have a password in it.
+  (when-not (re-find #"^https?://" (str url))
+    (throw (ex-info "The address of Fluree has to start with http:// or https://" {:type :fluree/bad-address})))
   {:url    (string/replace url #"/+$" "")
    :token  (one-line token)
    :ledger ledger

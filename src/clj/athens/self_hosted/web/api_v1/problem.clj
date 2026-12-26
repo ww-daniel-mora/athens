@@ -12,7 +12,10 @@
   way an https:// URL would, so this stays honest about not hosting
   anything at that address."
   (:require
-    [clojure.string :as str]))
+    [clojure.string :as str])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- urn
@@ -73,6 +76,18 @@
 (defn forbidden
   [detail]
   (problem 403 :forbidden detail))
+
+
+(defn wrap-unavailable
+  "Answers 503 when Fluree does not answer. A change that was sent may be saved."
+  [handler]
+  (fn [request]
+    (try
+      (handler request)
+      (catch ExceptionInfo ex
+        (if (= :fluree/unanswered (:type (ex-data ex)))
+          (problem 503 :unavailable (str (ex-message ex) ". A change may be saved all the same."))
+          (throw ex))))))
 
 
 (def secure-store-error-status

@@ -12,6 +12,7 @@
     [athens.self-hosted.components.op-log     :as op-log]
     [athens.self-hosted.components.secure-store :as secure-store]
     [athens.self-hosted.components.web        :as web]
+    [clojure.string                           :as string]
     [com.stuartsierra.component               :as component]))
 
 
@@ -45,10 +46,11 @@
   "What to say about a component that did not start. Its exception holds the whole
   configuration, and so every secret: Java would print that."
   [ex]
-  (let [cause (or (ex-cause ex) ex)]
+  (let [cause   (or (ex-cause ex) ex)
+        ;; What a library says can quote what it was given.
+        athens? (some-> (first (.getStackTrace ^Throwable cause)) .getClassName (string/starts-with? "athens."))]
     (str (name (:system-key (ex-data ex) :unknown)) ": " (.getName (class cause))
-         ;; Only messages of Athens' own are known to hold nothing secret.
-         (when (:type (ex-data cause)) (str ", " (ex-message cause))))))
+         (when athens? (str ", " (ex-message cause))))))
 
 
 (defn -main

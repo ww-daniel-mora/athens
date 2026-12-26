@@ -154,4 +154,6 @@ A comment that explains a surprise is not a fix for it.
 | What is stored is checked for some values only | An odd keyword would have made the log unreadable | Read back what is about to be written, all of it |
 | A library's message quotes a secret | A token with a line end was printed | Check a secret before a library sees it |
 | Two answers, yes and no, for three outcomes | An edit that was saved was reported as not saved | Give "not known" an outcome of its own, and say what the caller does then |
+| One question, "is it saved?", is decided in three places | The fix for the row above held for the first try only | One rule in one place: no answer means not known. Test with the outage still going on |
+| A field that errors happen to have stands for "ours" | A failed start did not say why | Ask where it was thrown |
 | A log line picks sections of the configuration | The metrics token was in the log | Name the values to show |

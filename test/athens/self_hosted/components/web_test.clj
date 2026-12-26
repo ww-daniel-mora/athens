@@ -11,6 +11,7 @@
     [athens.common-db                  :as common-db]
     [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.web :as web]
+    [athens.self-hosted.fluree         :as fluree]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -167,7 +168,10 @@
                                   {\"op/type\": \"block/new\", \"op/atomic?\": true,
                                    \"op/args\": {\"block/uid\": \"json-block\",
                                                  \"block/position\": {\"page/title\": \"Grouped via JSON\", \"relation\": \"first\"}}}]}")))
-            (is (= 400 (send! "{\"op/type\": \"no/such\", \"op/atomic?\": true, \"op/args\": {}}")))))
+            (is (= 400 (send! "{\"op/type\": \"no/such\", \"op/atomic?\": true, \"op/args\": {}}")))
+            (testing "503 when Fluree does not answer, as the change may be saved"
+              (with-redefs [fluree/select (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
+                (is (= 503 (send! "{\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"P\"}}")))))))
 
         (testing "plain JSON still works for reads - the generic-tooling fallback"
           (let [result (get-request 18394 "/api/v1/pages"

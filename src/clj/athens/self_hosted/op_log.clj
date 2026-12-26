@@ -15,8 +15,6 @@
     [clojure.edn               :as edn]
     [clojure.string            :as string])
   (:import
-    (clojure.lang
-      ExceptionInfo)
     (java.util
       UUID)))
 
@@ -128,27 +126,22 @@
   its sequence number.
 
   Throws `:op-log/conflict` when the log has gone on past the position, or has id
-  already, and `:op-log/unanswered` when the entry may or may not be there."
+  already. After `:fluree/unanswered` the entry may or may not be there."
   [log ^UUID id event {:keys [removed added]}]
   (let [here (position log)
         next (inc here)
         op   (op-iri id)
         data (written event)]
-    (try
-      (fluree/update! log
-                      (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
-                           "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
-                           op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal data) " .\n"
-                           (string/join " .\n" added) " }\n"
-                           "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
+    (fluree/update! log
+                    (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
+                         "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
+                         op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal data) " .\n"
+                         (string/join " .\n" added) " }\n"
+                         "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
                                   FILTER NOT EXISTS { " op " <urn:athens-log:seq> ?seq } }"))
-      ;; Fluree answers the same when nothing matched.
-      (when-not (= next (seq-of log id))
-        (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
-      (catch ExceptionInfo ex
-        (throw (if (= :fluree/unanswered (:type (ex-data ex)))
-                 (ex-info (ex-message ex) {:type :op-log/unanswered} ex)
-                 ex))))
+    ;; Fluree answers the same when nothing matched.
+    (when-not (= next (seq-of log id))
+      (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
     (reset! (:position log) next)))
 
 
