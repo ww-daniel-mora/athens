@@ -2,6 +2,44 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.4 (2026-12-26)
+
+### BREAKING CHANGE
+
+- Athens needs a Fluree 5 server. The chart requires fluree.url.
+`athens-cli save` of the version before writes a file that `athens-cli load`
+reads.
+
+### Feat
+
+- athens-cli is in the image, to copy the graph to a file and back
+- Fluree is the store of the graph
+- talk SPARQL to a Fluree ledger
+
+### Fix
+
+- the log says why edits are not saved
+- pages of any size can be deleted
+- who leaves while Fluree is slow is not shown as online
+- pages with more than 1000 blocks keep their order and are deleted whole
+- **ui**: search is as wide as before on a desktop
+- say so when edits are not saved yet
+- edits wait whatever keeps Fluree from saving them
+- edits wait while Fluree is busy
+- no answer from Fluree never counts as a rejection
+- an edit that may be saved is not reported as lost
+- **security**: one odd message cannot stop the server
+- **security**: a start that fails does not print the configuration
+- **ui**: settings is centred on a desktop again
+- a connection that cannot be answered is closed, and an import is safe
+- any text can be saved, and a graph is there whole or not at all
+- **mobile**: links work after one in an embedded page was followed
+- two quick undos take back two edits, and picking a choice again goes on
+
+### Refactor
+
+- **ui**: settings fills the screen by the same rule as search and help
+
 ## v3.0.0-beta.3 (2026-12-26)
 
 ### Feat
