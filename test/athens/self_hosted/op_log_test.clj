@@ -4,7 +4,12 @@
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [clojure.test                           :refer [deftest is testing]]
-    [org.httpkit.server                     :as http]))
+    [org.httpkit.server                     :as http])
+  (:import
+    (java.net
+      ServerSocket)
+    (java.time
+      Duration)))
 
 
 (def ^:private no-changes {:removed [] :added []})
@@ -126,6 +131,22 @@
     (is (= "The token for Fluree is not one line of plain letters"
            (try (fluree/connect {:url "http://f" :ledger "l" :token "sec\nret"})
                 (catch Exception ex (ex-message ex)))))))
+
+
+(deftest an-answer-that-stops-halfway-is-none
+  (with-open [server (ServerSocket. 0)]
+    (let [half       (future
+                       (with-open [socket (.accept server)]
+                         (.read (.getInputStream socket) (byte-array 65536))
+                         (doto (.getOutputStream socket)
+                           (.write (.getBytes "HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\n{\"res"))
+                           .flush)
+                         (Thread/sleep 5000)))
+          connection (fluree/connect {:url (str "http://localhost:" (.getLocalPort server)) :ledger "l"})]
+      (with-redefs [fluree/answer-timeout (Duration/ofMillis 300)]
+        (is (= :fluree/unanswered
+               (deref (future (try (fluree/select connection "") (catch Exception ex (:type (ex-data ex))))) 4000 :hangs))))
+      (future-cancel half))))
 
 
 (deftest only-too-large-means-no

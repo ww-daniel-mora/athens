@@ -2,7 +2,6 @@
   (:require
     [athens.async                :as async]
     [athens.common-db            :as common-db]
-    [athens.common-events.schema :as schema]
     [athens.common.logging       :as log]
     [athens.editor-elements      :as editor-elements]
     [athens.self-hosted.client   :as client]
@@ -13,8 +12,6 @@
     [com.stuartsierra.component  :as component]
     [day8.re-frame.async-flow-fx]
     [goog.dom.selection          :refer [setCursorPosition]]
-    [malli.core                  :as m]
-    [malli.error                 :as me]
     [re-frame.core               :as rf]))
 
 
@@ -180,11 +177,17 @@
       (reset! self-hosted-client nil))))
 
 
+(defn- refuse!
+  "For an edit that can never be sent."
+  [event]
+  (rf/dispatch [:remote/reject-forwarded-event event]))
+
+
 ;; events: those the server has not answered for, oldest first.
 (rf/reg-fx
   :remote/accept-edits!
   (fn [events]
-    (client/accept-edits! events)))
+    (run! refuse! (client/accept-edits! events))))
 
 
 (rf/reg-fx
@@ -202,18 +205,8 @@
 (rf/reg-fx
   :remote/send-event-fx!
   (fn [event]
-    (if (schema/valid-event? event)
-      ;; valid event let's send it
-      (do
-        (log/debug "Sending event:" (pr-str event))
-        (let [ret (client/send-edit! event)]
-          (when (= :rejected (:result ret))
-            (rf/dispatch [:remote/reject-forwarded-event event])
-            (log/warn "Tried to send invalid event. Error:" (pr-str (:reason ret))))))
-      (let [explanation (-> schema/event
-                            (m/explain event)
-                            (me/humanize))]
-        (log/warn "Tried to send invalid event. Error:" (pr-str explanation))))))
+    (when (= :rejected (:result (client/send-edit! event)))
+      (refuse! event))))
 
 
 (rf/reg-fx

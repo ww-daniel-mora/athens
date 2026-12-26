@@ -437,6 +437,29 @@
     [tx ref]))
 
 
+(defn- apply-event*
+  [db event middleware?]
+  (let [[event-tx event-ref] (resolve-event-tx event)
+        transact             (fn [acc tx]
+                               (let [{:keys [db-after tx-data]}
+                                     (d/with (:db acc)
+                                             (if middleware?
+                                               (common-db/tx-with-middleware (:db acc) tx)
+                                               tx))]
+                                 {:db      db-after
+                                  :tx-data (into (:tx-data acc) tx-data)}))]
+    ;; Each atomic op resolves against the result of the one before it. A
+    ;; composite (e.g. Board's :graph/update-in) holds several; a span for each
+    ;; shows which one took the time.
+    (reduce (fn [acc atomic]
+              (tracing/span (keyword "athens.resolve" (name (or (:op/type atomic) :unknown)))
+                (transact acc (resolve-to-tx (:db acc) atomic event-ref))))
+            (transact {:db db :tx-data []} event-tx)
+            (if (graph-ops/atomic-composite? event)
+              (graph-ops/extract-atomics event)
+              [event]))))
+
+
 (defn apply-event
   "The db that `event` makes of `db`, as {:db :tx-data}. Throws, having changed
   nothing, when any part of the event does not resolve.
@@ -448,25 +471,12 @@
   ([db event]
    (apply-event db event true))
   ([db event middleware?]
-   (let [[event-tx event-ref] (resolve-event-tx event)
-         transact             (fn [acc tx]
-                                (let [{:keys [db-after tx-data]}
-                                      (d/with (:db acc)
-                                              (if middleware?
-                                                (common-db/tx-with-middleware (:db acc) tx)
-                                                tx))]
-                                  {:db      db-after
-                                   :tx-data (into (:tx-data acc) tx-data)}))]
-     ;; Each atomic op resolves against the result of the one before it. A
-     ;; composite (e.g. Board's :graph/update-in) holds several; a span for each
-     ;; shows which one took the time.
-     (reduce (fn [acc atomic]
-               (tracing/span (keyword "athens.resolve" (name (or (:op/type atomic) :unknown)))
-                 (transact acc (resolve-to-tx (:db acc) atomic event-ref))))
-             (transact {:db db :tx-data []} event-tx)
-             (if (graph-ops/atomic-composite? event)
-               (graph-ops/extract-atomics event)
-               [event])))))
+   #?(:cljs (apply-event* db event middleware?)
+      ;; Not an Exception, so nobody who handles an event that fails would see it.
+      :clj  (try
+              (apply-event* db event middleware?)
+              (catch StackOverflowError ex
+                (throw (ex-info "This change is nested too deep" {:type :too-large} ex)))))))
 
 
 (defn check-new-event

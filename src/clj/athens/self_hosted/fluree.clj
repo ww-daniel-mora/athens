@@ -7,8 +7,6 @@
     [clojure.data.json :as json]
     [clojure.string    :as string])
   (:import
-    (java.io
-      IOException)
     (java.net
       URI
       URISyntaxException
@@ -24,7 +22,11 @@
     (java.nio.charset
       StandardCharsets)
     (java.time
-      Duration)))
+      Duration)
+    (java.util.concurrent
+      ExecutionException
+      TimeUnit
+      TimeoutException)))
 
 
 (def ^:private connect-timeout (Duration/ofSeconds 5))
@@ -37,15 +39,19 @@
 
 
 (defn- send!
-  "Returns {:status :body}."
+  "Returns {:status :body}. `answer-timeout` is for the whole answer: that of a
+  request ends with the first line of it on some versions of Java."
   [{:keys [^HttpClient client token]} ^HttpRequest$Builder request]
   (let [request                (cond-> request
-                                 true  (.timeout answer-timeout)
                                  true  (.header "Accept" "application/sparql-results+json, application/json")
                                  token (.header "Authorization" (str "Bearer " token)))
+        answer                 (.sendAsync client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))
         ^HttpResponse response (try
-                                 (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))
-                                 (catch IOException ex
+                                 (.get answer (.toMillis ^Duration answer-timeout) TimeUnit/MILLISECONDS)
+                                 (catch ExecutionException ex
+                                   (throw (unanswered "Fluree did not answer" (ex-cause ex))))
+                                 (catch TimeoutException ex
+                                   (.cancel answer true)
                                    (throw (unanswered "Fluree did not answer" ex))))]
     {:status (.statusCode response) :body (.body response)}))
 

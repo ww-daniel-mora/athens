@@ -182,11 +182,11 @@
 
 (defn accept-edits!
   "Sends the edits the server has not answered for, oldest first. From then on
-  edits are sent as they are made."
+  edits are sent as they are made. Returns those that can never be sent."
   [events]
   (log/info "WSClient sending" (count events) "unanswered edits")
   (reset! accepting-edits? true)
-  (run! send! events))
+  (filterv #(= :rejected (:result (send! %))) events))
 
 
 (defn- check-connection!

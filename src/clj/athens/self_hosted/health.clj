@@ -1,5 +1,5 @@
 (ns athens.self-hosted.health
-  "Cheap, read-only liveness checks shared by /health-check
+  "Whether every store answers. Shared by /health-check
   (components/web.clj) and the admin-only instance-status endpoint
   (web/api_v1/admin.clj) - a leaf namespace with no dependency on either,
   so both can require it without a circular require (components/web.clj

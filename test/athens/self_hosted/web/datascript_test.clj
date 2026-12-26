@@ -567,6 +567,26 @@
       (is (empty? (d/q '[:find ?u :where [_ :block/order ?o] [_ :block/uid ?u]] @conn))))))
 
 
+(deftest a-large-page-is-removed-whole
+  (doseq [[blocks children] [[5000 0] [900 5]]]
+    (testing (str blocks " blocks with " children " in each")
+      (let [block (fn block
+                    [uid held]
+                    {:block/uid uid :block/string "" :block/open true :block/order 0
+                     :block/children (mapv #(block (str uid "-" %) 0) (range held))})
+            db    (d/db-with @(common-db/create-conn)
+                             [{:node/title "Large" :block/uid "large"
+                               :block/children (mapv #(block (str "b" %) children) (range blocks))}])
+            event (common-events/build-atomic-event (atomic-graph-ops/make-page-remove-op "Large"))]
+        (is (empty? (d/datoms (:db (atomic-resolver/apply-event db event)) :aevt :block/uid)))))))
+
+
+(deftest an-event-too-deep-to-apply-is-answered
+  (with-redefs [common-db/tx-with-middleware (fn deeper [db tx] (inc (deeper db tx)))]
+    (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))]
+      (is (= :rejected (:event/status (web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {} event)))))))
+
+
 (deftest failing-composite-op-leaves-graph-and-log-untouched
   (let [conn      (seeded-conn)
         db-before @conn

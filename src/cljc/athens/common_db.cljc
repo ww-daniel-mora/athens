@@ -720,34 +720,32 @@
     (= (count parents) 1)))
 
 
+(defn- uids-below
+  "Uids of all blocks and properties under uid, a parent before what it holds."
+  [db uid]
+  (let [held (fn [uid]
+               (->> (pull db '[{:block/children [:block/uid]} {:block/_property-of [:block/uid]}] [:block/uid uid])
+                    ((juxt :block/children :block/_property-of))
+                    (sequence (comp cat (map :block/uid)))))]
+    (loop [found (vec (held uid))
+           next  0]
+      (if (< next (count found))
+        (recur (into found (held (nth found next))) (inc next))
+        found))))
+
+
 ;; TODO: support removing two string refs from the same block.
 (defn retract-uid-recursively-tx
   "Retract all blocks of a page, including the page.
   Replaces block string refs to removed entities by their ref text."
   [db event-ref uid]
-  (let [block                 (get-block db [:block/uid uid])
-        parent                (->> [:block/uid uid] (get-parent db))
-        descendants           (concat [] (:block/children block) (:block/_property-of block))
-        has-descendants?      (seq descendants)
-        descendants-uids      (when has-descendants?
-                                (loop [acc        []
-                                       to-look-at descendants]
-                                  (if-let [look-at (first to-look-at)]
-                                    (let [c-uid   (:block/uid look-at)
-                                          c-block (get-block db [:block/uid c-uid])]
-                                      (recur (conj acc c-uid)
-                                             (concat (rest to-look-at)
-                                                     (:block/children c-block)
-                                                     (:block/_property-of c-block))))
-                                    acc)))
+  (let [parent                (->> [:block/uid uid] (get-parent db))
+        descendants-uids      (uids-below db uid)
         all-uids-to-remove    (conj (set descendants-uids) uid)
         uid->refs             (->> all-uids-to-remove
-                                   (map (fn [uid]
-                                          (let [block    (get-block db [:block/uid uid])
-                                                rev-refs (set (:block/_refs block))]
-                                            (when-not (empty? rev-refs)
-                                              [uid (set rev-refs)]))))
-                                   (remove nil?)
+                                   (keep (fn [uid]
+                                           (when-some [refs (:block/_refs (pull db '[:block/_refs] [:block/uid uid]))]
+                                             [uid (set refs)])))
                                    (into {}))
         ref-eids              (mapcat second uid->refs)
         eids->uids            (->> ref-eids
@@ -787,10 +785,10 @@
                                          {:block/uid (:block/uid parent)})))
         retract-entity        [:db/retractEntity [:block/uid uid]]
         txs                   (cond-> []
-                                has-descendants? (into retract-kids)
-                                has-asserts?     (into asserts)
-                                edit-parent      (conj edit-parent)
-                                true             (conj retract-entity))]
+                                true         (into retract-kids)
+                                has-asserts? (into asserts)
+                                edit-parent  (conj edit-parent)
+                                true         (conj retract-entity))]
     txs))
 
 
@@ -902,8 +900,10 @@
   (let [title->uid (get-page-uid db title)
         uid->title (get-page-title db uid)
         key       (:page/title relation)
-        block     (get-block db [:block/uid (or uid title->uid)])
-        keys      (->> block :block/properties keys set)]
+        ;; Not its children: there can be thousands.
+        block     (when-some [uid (or uid title->uid)]
+                    (pull db '[:block/key {:block/_property-of [{:block/key [:node/title]}]}] [:block/uid uid]))
+        keys      (into #{} (map (comp :node/title :block/key)) (:block/_property-of block))]
     ;; Fail on error conditions.
     (when-some [fail-msg (cond
                            (and uid uid->title)
@@ -930,15 +930,12 @@
   ;; Validate the position itself before determining the parent.
   (validate-position db position)
   (let [;; Pages must be referenced by title but internally we still use uids for them.
-        uid                     (or uid (get-page-uid db title))
-        {parent-uid :block/uid} (if (or (#{:first :last} relation)
-                                        (:page/title relation))
-                                  ;; We already know the blocks exists because of validate-position
-                                  (get-block db [:block/uid uid])
-                                  (if-let [parent (get-parent db [:block/uid uid])]
-                                    parent
-                                    (throw (ex-info "Ref block does not have parent" {:block/uid uid}))))]
-    [uid parent-uid]))
+        uid (or uid (get-page-uid db title))]
+    [uid (if (or (#{:first :last} relation)
+                 (:page/title relation))
+           uid
+           (or (second (get-parent-eid db [:block/uid uid]))
+               (throw (ex-info "Ref block does not have parent" {:block/uid uid}))))]))
 
 
 (defn drop-prop-position
@@ -1170,7 +1167,7 @@
         both-parents   (set/union old-parents new-parents)
         parents-blocks (->> both-parents
                             (remove nil?)
-                            (map #(get-block db-after %)))
+                            (map #(pull db-after '[:block/uid {:block/children [:block/uid :block/order]}] %)))
         new-violations (doall
                          (remove #(or (empty? %)
                                       (nil? (:block/uid %)))

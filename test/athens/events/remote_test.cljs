@@ -7,6 +7,7 @@
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
     [athens.lib.undo.core                 :as undo]
+    [athens.self-hosted.client            :as client]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -183,3 +184,10 @@
               (rf/dispatch [:remote/connected])
               (rf/dispatch [:remote/still-offline short-outage])
               (is (= [true false false] @notices)))))))))
+
+
+(deftest an-edit-made-offline-that-can-never-be-sent-is-refused-later
+  (let [large (common-events/build-atomic-event
+                (atomic-ops/make-block-save-op "b1" (apply str (repeat 2000000 "x"))))
+        small (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))]
+    (is (= [large] (client/accept-edits! [small large])))))
