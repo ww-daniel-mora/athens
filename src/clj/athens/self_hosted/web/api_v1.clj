@@ -190,7 +190,8 @@
          {:post {:summary    "Submit an atomic or composite graph operation - the same op vocabulary the WS protocol speaks."
                  :parameters {:body v1-schema/ops-body}
                  :responses  {200 {:body v1-schema/ops-response}
-                              400 {:body v1-schema/ops-response}}
+                              400 {:body v1-schema/ops-response}
+                              503 {:description "Fluree did not answer. The change may be saved: look before you send it again."}}
                  :handler    (ops-handler api)}}]
 
         ["/pages"

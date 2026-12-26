@@ -272,15 +272,6 @@
       (log-failure "Failed after applying" id op ex))))
 
 
-(defn- append!
-  [log id event changes]
-  (let [start-ns (System/nanoTime)
-        seq      (op-log/append! log id event changes)]
-    (metrics/observe! :athens/op-log-append-duration-seconds
-                      (/ (- (System/nanoTime) start-ns) 1e9))
-    seq))
-
-
 (defn- follow-log!
   "Applies and broadcasts what is in the log and not in the graph: an event whose
   append got no answer."
@@ -294,16 +285,20 @@
 (defn- commit!
   "Logs, applies and broadcasts an event. Returns its sequence number."
   [conn config log {:event/keys [id op] :as event}]
+  (clients/check-sendable (assoc event :event/seq Long/MAX_VALUE))
   (let [before               @conn
         ;; Resolved before it is logged, so an op that fails reaches neither the
         ;; log nor the shared graph.
-        _                    (clients/check-sendable (assoc event :event/seq Long/MAX_VALUE))
         _                    (atomic-resolver/check-new-event before event)
         {:keys [db tx-data]} (tracing/with-span "resolve op" {:athens.op/type (str (:op/type op))}
                                                 (atomic-resolver/apply-event before event))
-        seq                  (tracing/with-span "append to log" {}
-                                                (append! log id event (triples/changes before db tx-data)))]
+        changes              (triples/changes before db tx-data)
+        start-ns             (System/nanoTime)
+        seq                  (tracing/with-span "append to log" {} (op-log/append! log id event changes))
+        end-ns               (System/nanoTime)]
+    ;; Nothing in between: the log is one ahead of the graph here.
     (d/reset-conn! conn db)
+    (metrics/observe! :athens/op-log-append-duration-seconds (/ (- end-ns start-ns) 1e9))
     (after-commit! conn config log before (assoc event :event/seq seq))
     seq))
 

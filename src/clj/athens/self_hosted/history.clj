@@ -1,5 +1,7 @@
 (ns athens.self-hosted.history
-  "What the events of a graph make when they are applied again, in order."
+  "What the events of a graph make when they are applied again, in order: which
+  events are of the graph, how a log is filled with them, and whether a ledger holds
+  what they make."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]

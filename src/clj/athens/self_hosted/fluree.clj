@@ -1,8 +1,7 @@
 (ns athens.self-hosted.fluree
   "Talks SPARQL to one ledger of a Fluree server.
 
-  Each request throws `:fluree/refused` when Fluree says no, and `:fluree/unanswered`
-  when there is no answer.
+  Each request throws `:fluree/unanswered` when it did not get what it asked for.
   After an `update!` without an answer the change may or may not be there: ask."
   (:require
     [clojure.data.json :as json]
@@ -32,10 +31,8 @@
 
 
 (defn- unanswered
-  [status cause]
-  (ex-info (str "Fluree did not answer" (when status (str " (" status ")")))
-           (cond-> {:type :fluree/unanswered} status (assoc :status status))
-           cause))
+  [message cause]
+  (ex-info message {:type :fluree/unanswered} cause))
 
 
 (defn- send!
@@ -48,7 +45,7 @@
         ^HttpResponse response (try
                                  (.send client (.build ^HttpRequest$Builder request) (HttpResponse$BodyHandlers/ofString))
                                  (catch IOException ex
-                                   (throw (unanswered nil ex))))]
+                                   (throw (unanswered "Fluree did not answer" ex))))]
     {:status (.statusCode response) :body (.body response)}))
 
 
@@ -65,15 +62,13 @@
 
 
 (defn- check
-  "The body of an answer with an expected status. 502 and 504 come from something in
-  between, and Fluree says 429 and 503 when it is busy: ask again later."
+  "The body of an answer with an expected status. No other status says anything about
+  what was asked: a disk that is full is a \"bad request\" to Fluree."
   [what expected {:keys [status body]}]
-  (cond
-    (expected status)             body
-    (#{429 502 503 504} status) (throw (unanswered status nil))
-    ;; The body can quote the request, which holds text of the graph.
-    :else                         (throw (ex-info (str "Fluree refused to " what " (" status ")")
-                                                  {:type :fluree/refused :status status}))))
+  (if (expected status)
+    body
+    ;; Not the body: it can quote the request, which holds text of the graph.
+    (throw (unanswered (str "Fluree could not " what " (" status ")") nil))))
 
 
 (defn- one-line
@@ -134,10 +129,13 @@
 
 
 (defn update!
-  "Runs a SPARQL update: all of it, or none."
+  "Runs a SPARQL update: all of it, or none. Throws `:fluree/too-large` when Fluree
+  will never take it."
   [connection sparql]
-  (check "update" #{200}
-         (post! connection (str "/update?ledger=" (main-branch connection)) "application/sparql-update" sparql))
+  (let [answer (post! connection (str "/update?ledger=" (main-branch connection)) "application/sparql-update" sparql)]
+    (when (= 413 (:status answer))
+      (throw (ex-info "This change is too large" {:type :fluree/too-large})))
+    (check "save this" #{200} answer))
   nil)
 
 
@@ -152,14 +150,17 @@
 
 (defn select
   "The rows of a SPARQL SELECT: a map from the name of each variable, as a
-  keyword, to its value: a URI, a string, a number or a boolean. Never throws
-  `:fluree/refused`: a question that is refused says nothing about what is there."
+  keyword, to its value: a URI, a string, a number or a boolean."
   [connection sparql]
-  (let [{:keys [status body]} (post! connection (str "/query/" (main-branch connection)) "application/sparql-query" sparql)
-        answer                (if (= 200 status) body (throw (unanswered status nil)))]
+  (let [answer (check "look this up" #{200}
+                      (post! connection (str "/query/" (main-branch connection)) "application/sparql-query" sparql))
+        rows   (try
+                 (get-in (json/read-str answer) ["results" "bindings"])
+                 (catch Exception ex
+                   (throw (unanswered "Fluree's answer cannot be read" ex))))]
     (mapv (fn [row]
             (into {} (map (fn [[variable binding]] [(keyword variable) (value binding)])) row))
-          (get-in (json/read-str answer) ["results" "bindings"]))))
+          rows)))
 
 
 (defn literal

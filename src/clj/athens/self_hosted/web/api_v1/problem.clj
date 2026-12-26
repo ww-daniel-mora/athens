@@ -1,8 +1,8 @@
 (ns athens.self-hosted.web.api-v1.problem
-  "RFC 9457 Problem Details for every non-/ops /api/v1 error response - see
-  docs/adr/0004-rfc9457-problem-details-for-api-errors.md. /ops keeps its
-  own :event/status/:reject/reason shape (docs/adr/0002), shared with the
-  WebSocket protocol - this namespace is deliberately not used there.
+  "RFC 9457 Problem Details for /api/v1 error responses - see
+  docs/adr/0004-rfc9457-problem-details-for-api-errors.md. The verdict
+  on an op keeps its own :event/status/:reject/reason shape (docs/adr/0002), shared
+  with the WebSocket protocol. Without a verdict, /ops answers a problem too.
 
   `type` is a stable, URI-shaped identifier, not a dereferenced link - no
   GET /api/v1/errors/{type} page exists or is planned (RFC 9457 makes this
@@ -86,7 +86,7 @@
       (handler request)
       (catch ExceptionInfo ex
         (if (= :fluree/unanswered (:type (ex-data ex)))
-          (problem 503 :unavailable (str (ex-message ex) ". A change may be saved all the same."))
+          (problem 503 :unavailable (str (ex-message ex) ". A change may be saved all the same: look before you send it again."))
           (throw ex))))))
 
 

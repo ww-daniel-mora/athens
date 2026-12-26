@@ -72,6 +72,7 @@
   "Saves at every `frequency`th call. Returns whether it did."
   [folder log-id conn {:event/keys [id]}]
   (when (>= (swap! counter inc) frequency)
-    (save! folder log-id @conn id)
+    ;; First, so that a save that fails is not tried again at every event.
     (reset! counter 0)
+    (save! folder log-id @conn id)
     true))

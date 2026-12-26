@@ -539,11 +539,11 @@
 
 
 (deftest an-edit-that-is-certainly-not-saved-is-rejected
-  (testing "Fluree says no"
+  (testing "Fluree will never take it"
     (let [op-log (op-log-helpers/new-op-log)
           event  (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "P"))]
-      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "Fluree refused to update (400)" {:type :fluree/refused})))]
-        (is (= [:rejected "Fluree refused to update (400)"]
+      (with-redefs [fluree/update! (fn [& _] (throw (ex-info "This change is too large" {:type :fluree/too-large})))]
+        (is (= [:rejected "This change is too large"]
                ((juxt :event/status :reject/reason)
                 (web.datascript/exec! {:conn (common-db/create-conn)} op-log {} event))))))))
 

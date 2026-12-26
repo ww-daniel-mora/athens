@@ -128,18 +128,19 @@
                 (catch Exception ex (ex-message ex)))))))
 
 
-(deftest only-a-refused-update-means-no
-  (let [status     (atom nil)
-        server     (http/run-server (fn [_] {:status @status}) {:port 0 :legacy-return-value? false})
+(deftest only-too-large-means-no
+  (let [answer     (atom nil)
+        server     (http/run-server (fn [_] @answer) {:port 0 :legacy-return-value? false})
         connection (fluree/connect {:url (str "http://localhost:" (http/server-port server)) :ledger "l"})
-        answer     (fn [f code]
-                     (reset! status code)
+        type-of    (fn [f response]
+                     (reset! answer response)
                      (try (f connection "") (catch Exception ex (:type (ex-data ex)))))]
     (try
-      (testing "which Fluree itself says, and not because it is busy"
-        (is (= {400 :fluree/refused, 413 :fluree/refused, 500 :fluree/refused
-                429 :fluree/unanswered, 502 :fluree/unanswered, 503 :fluree/unanswered, 504 :fluree/unanswered}
-               (into {} (map (juxt identity #(answer fluree/update! %))) [400 413 429 500 502 503 504]))))
-      (testing "a refused question says nothing about an edit that was sent before"
-        (is (= #{:fluree/unanswered} (set (map #(answer fluree/select %) [400 401 429 500 503])))))
+      (is (= :fluree/too-large (type-of fluree/update! {:status 413})))
+      (testing "a disk that Fluree cannot write to is a 400"
+        (is (= #{:fluree/unanswered} (set (map #(type-of fluree/update! {:status %}) [400 401 404 429 500 502 503 504])))))
+      (testing "an answer that is not one says nothing about an edit that was sent before"
+        (is (= #{:fluree/unanswered} (set (map #(type-of fluree/select %)
+                                               [{:status 400} {:status 413} {:status 503}
+                                                {:status 200 :body "<html>maintenance</html>"}])))))
       (finally (http/server-stop! server)))))
