@@ -8,17 +8,22 @@
 
 
 (defn textarea
-  [{:keys [id] :as props}]
-  [:> TextareaAutosize
-   (-> props
-       (set/rename-keys {:on-change      :onChange
-                         :on-focus       :onFocus
-                         :on-paste       :onPaste
-                         :on-key-down    :onKeyDown
-                         :on-blur        :onBlur
-                         :on-click       :onClick
-                         :on-mouse-enter :onMouseEnter
-                         :on-mouse-down  :onMouseDown
-                         :auto-focus     :autoFocus
-                         :default-value  :defaultValue})
-       (assoc :ref (fn [el] (editor-elements/register! id el))))])
+  [_props]
+  (let [gone! (atom nil)]
+    (fn [{:keys [id] :as props}]
+      [:> TextareaAutosize
+       (-> props
+           (set/rename-keys {:on-change      :onChange
+                             :on-focus       :onFocus
+                             :on-paste       :onPaste
+                             :on-key-down    :onKeyDown
+                             :on-blur        :onBlur
+                             :on-click       :onClick
+                             :on-mouse-enter :onMouseEnter
+                             :on-mouse-down  :onMouseDown
+                             :auto-focus     :autoFocus
+                             :default-value  :defaultValue})
+           (assoc :ref (fn [element]
+                         (when-let [f @gone!] (f))
+                         (reset! gone! (when element
+                                         (editor-elements/register! id element))))))])))

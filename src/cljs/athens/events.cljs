@@ -415,8 +415,9 @@
             (event-correlation/untrack! (:event/id event))
             (log/error ":resolve-transact-forward failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
             {:fx (cond-> [[:dispatch [:fail-resolve-forward-transact event]]]
-                   ;; The one refusal that a person can cause and act on: the
-                   ;; change that linked to the day is not made either.
+                   ;; :uid-taken: the page of a day cannot be made, because
+                   ;; another page has its uid. The edit that links to that day
+                   ;; is refused with it, so say so.
                    (= :uid-taken (:reason (ex-data e)))
                    (conj [:toast (clj->js {:status      "error"
                                            :title       (ex-message e)
@@ -660,8 +661,8 @@
           event       (common-events/build-atomic-event new-page-op)]
       {:fx [[:dispatch-n [[:resolve-transact-forward event]
                           [:page/new-followup title shift?]
-                          ;; Nobody asked for today's note, so it opens
-                          ;; like any other page.
+                          ;; Nobody asked for today's note, so it is not
+                          ;; opened for typing.
                           (if (= :auto-make-daily-note source)
                             [:editing/block-opened block-uid]
                             [:editing/page-made block-uid])]]]})))

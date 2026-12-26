@@ -9,6 +9,8 @@
     [reagent.core :as r]))
 
 
+;; The editors by id, the one that mounted last at the end. A block that is open in
+;; two places has two.
 ;; A ratom, so that a view can follow an editor mounting and unmounting
 ;; (through reagent.core/track on the fns below).
 (defonce ^:private mounted (r/atom {}))
@@ -70,21 +72,34 @@
 
 
 (defn register!
-  "Notes that the textarea with `id` is now `element`, or gone when nil."
+  "Notes that the textarea `element` with `id` is on the page. Returns a function
+  that notes that it is gone."
   [id element]
-  (if element
-    (swap! mounted assoc id element)
-    (swap! mounted dissoc id)))
+  (swap! mounted update id (fnil conj []) element)
+  (fn []
+    (swap! mounted (fn [editors]
+                     (let [others (filterv #(not (identical? element %)) (get editors id))]
+                       (if (seq others)
+                         (assoc editors id others)
+                         (dissoc editors id)))))))
+
+
+(defn- one-of
+  "The editor to act on: the one with focus, or else the one that mounted last."
+  [elements]
+  (or (some #(when (identical? % (.-activeElement js/document)) %) elements)
+      (peek elements)))
 
 
 (defn editor
-  "The mounted editor of the block or page at `uid`, if any."
+  "The mounted editor of the block or page at `uid`, if any. Of a block that is
+  open in two places, the one with focus."
   [uid]
-  (get @mounted (editor-id uid)))
+  (one-of (get @mounted (editor-id uid))))
 
 
 (defn embedded-editor
   "The mounted editor of the block `uid` in whichever embed shows it, if any."
   [uid]
   (let [in-an-embed (editor-id (common-db/in-embed uid ""))]
-    (some (fn [[id element]] (when (str/starts-with? id in-an-embed) element)) @mounted)))
+    (some (fn [[id elements]] (when (str/starts-with? id in-an-embed) (one-of elements))) @mounted)))

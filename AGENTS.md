@@ -67,5 +67,7 @@ ever run that on a copy.
   ClojureScript build when JavaScript component sources changed.
 - `npm run server:test` — backend tests.
 - `npm run clj:outdated` / `npm outdated` — dependency-currency checks.
-- `yarn lint` — every lint. It reports nothing on a clean tree.
+- `yarn lint` — the code checks. They report nothing on a clean tree. Two more
+  run on their own: `yarn style` (format of Clojure files) and
+  `yarn docs && yarn lint:docs` (docstrings).
 

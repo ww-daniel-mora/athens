@@ -176,7 +176,10 @@
   pills. Tab/Shift+Tab/Enter/Backspace follow the shared mad-libs
   contract (athens.madlibs.stepper/keyboard-driver); Escape ends
   creation, leaving the remaining slots empty. Shift+Tab or Backspace
-  past the first slot returns to the title."
+  past the first slot returns to the title.
+
+  On a coarse pointer Enter, or committing a value, goes to the next slot, and
+  \"Done\" finishes."
   [block-uid title type-props steps step-idx]
   (let [flow-id         (creation/flow-id block-uid)
         coarse-pointer? (screen/coarse-pointer?)
