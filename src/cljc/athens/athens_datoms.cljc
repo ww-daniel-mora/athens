@@ -226,7 +226,7 @@
 
 
 (def welcome-event
-  "Makes what a new graph starts with. One event, so that it is there whole or not."
+  "Makes what an empty graph starts with. One event, so that it is there whole or not."
   (common-events/build-atomic-event
     (composite/make-consequence-op
       {:op/type :graph/welcome}

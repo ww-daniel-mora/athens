@@ -89,6 +89,10 @@
     (is (nil? (:bootstrap-token (started-config {:athens-bootstrap-token ""}))))))
 
 
+(deftest the-environment-is-not-part-of-the-configuration
+  (is (not (str/includes? (pr-str (started-config {:athens-smtp-password "hush" :home "/hush"})) "hush"))))
+
+
 (deftest configuration-is-never-logged
   (log.test/with-log
     (started-config {:assets-s3-secret-access-key "hush"})

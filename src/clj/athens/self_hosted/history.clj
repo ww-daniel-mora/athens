@@ -84,6 +84,6 @@
   "How many triples are only in `db`, and only in the ledger of `log`."
   [log db]
   (let [here  (set (triples/all db))
-        there (set (triples/in-ledger log))]
+        there (into #{} (map triples/of-row) (op-log/facts log))]
     {:only-in-graph  (count (set/difference here there))
      :only-in-ledger (count (set/difference there here))}))

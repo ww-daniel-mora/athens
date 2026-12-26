@@ -2,7 +2,7 @@
   "The ordered record of every change to a graph: one Fluree ledger per graph.
 
   An entry is an event as the server accepted it, under a sequence number that
-  only grows. Nothing here changes or removes an entry. What the event changed in
+  only grows. No entry of a finished log is changed or removed. What the event changed in
   the graph is written with it, in one Fluree transaction, so the ledger holds the
   graph too, as it is and as it was (`athens.self-hosted.triples`).
 
@@ -15,6 +15,8 @@
     [clojure.edn               :as edn]
     [clojure.string            :as string])
   (:import
+    (java.io
+      IOException)
     (java.util
       UUID)))
 
@@ -76,9 +78,11 @@
   ledger that has a log, or entries that someone else is adding or left there."
   [config fill!]
   (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :position (atom 0))]
-    (when (or (open config) (pos? (or (unfinished log) 0)))
-      (throw (ex-info (str "The ledger " (:ledger config) " has a log already, or an import that is not finished")
-                      {:type :op-log/exists})))
+    (when (open config)
+      (throw (ex-info (str "The ledger " (:ledger config) " has a graph already") {:type :op-log/exists})))
+    (when (pos? (or (unfinished log) 0))
+      (throw (ex-info (str "The ledger " (:ledger config) " has an import that is not finished. Run athens-cli load again")
+                      {:type :op-log/unfinished})))
     (fluree/create-ledger! log)
     (fluree/update! log "INSERT { <urn:athens-log:log> <urn:athens-log:last> 0 }
                          WHERE { FILTER NOT EXISTS { <urn:athens-log:log> <urn:athens-log:last> ?last } }")
@@ -114,21 +118,24 @@
   its sequence number.
 
   Throws `:op-log/conflict` when the log has gone on past the position, or has id
-  already. After any other error the entry may or may not be there."
+  already, and `:op-log/unanswered` when the entry may or may not be there."
   [log ^UUID id event {:keys [removed added]}]
   (let [here (position log)
         next (inc here)
         op   (op-iri id)]
-    (fluree/update! log
-                    (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
-                         "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
-                         op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal (pr-str event)) " .\n"
-                         (string/join " .\n" added) " }\n"
-                         "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
+    (try
+      (fluree/update! log
+                      (str "DELETE { <urn:athens-log:log> <urn:athens-log:last> " here " .\n" (string/join " .\n" removed) " }\n"
+                           "INSERT { <urn:athens-log:log> <urn:athens-log:last> " next " .\n"
+                           op " <urn:athens-log:seq> " next " ; <urn:athens-log:edn> " (fluree/literal (pr-str event)) " .\n"
+                           (string/join " .\n" added) " }\n"
+                           "WHERE { <urn:athens-log:log> <urn:athens-log:last> " here " .
                                   FILTER NOT EXISTS { " op " <urn:athens-log:seq> ?seq } }"))
-    ;; Fluree answers the same when nothing matched.
-    (when-not (= next (seq-of log id))
-      (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
+      ;; Fluree answers the same when nothing matched.
+      (when-not (= next (seq-of log id))
+        (throw (ex-info "The log has gone on, or has this event already" {:type :op-log/conflict})))
+      (catch IOException ex
+        (throw (ex-info "Fluree did not answer" {:type :op-log/unanswered} ex))))
     (reset! (:position log) next)))
 
 
@@ -164,3 +171,15 @@
            (f entry)
            (reset! (:position log) (:seq entry)))
          (entries log since))))
+
+
+(defn facts
+  "The graph that the ledger holds: a row with `:s`, `:p` and `:o` for each triple,
+  without those of the log itself."
+  [log]
+  (into []
+        (comp (map :p)
+              (remove #(string/starts-with? (str %) "urn:athens-log:"))
+              (mapcat (fn [p]
+                        (map #(assoc % :p p) (query log "SELECT ?s ?o { ?s <" p "> ?o }")))))
+        (query log "SELECT DISTINCT ?p { ?s ?p ?o }")))

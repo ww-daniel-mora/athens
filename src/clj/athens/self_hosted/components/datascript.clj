@@ -63,7 +63,6 @@
         (when (and path (< persistence/frequency total))
           (persistence/save! path @conn @last-id))
         (log/info "✅ Replayed" total "events."))
-      (common-db/health-check conn)
       (assoc component :conn conn)))
 
 

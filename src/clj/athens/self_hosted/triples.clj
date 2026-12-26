@@ -59,19 +59,13 @@
   (str (entity-iri dbs e) " " (iri a) " " (object dbs a v)))
 
 
-(defn in-ledger
-  "Every triple of the graph that the ledger of `log` holds."
-  [log]
-  (let [write #(cond (instance? URI %) (str "<" % ">")
-                     (string? %)       (fluree/literal %)
-                     :else             (str %))]
-    (into []
-          (comp (map :p)
-                (filter #(string/starts-with? (str %) "urn:athens:"))
-                (mapcat (fn [p]
-                          (map (fn [{:keys [s o]}] (string/join " " (map write [s p o])))
-                               (fluree/select log (str "SELECT ?s ?o { ?s <" p "> ?o }"))))))
-          (fluree/select log "SELECT DISTINCT ?p { ?s ?p ?o }"))))
+(defn of-row
+  "The triple that Fluree answers with as a row, see `op-log/facts`."
+  [{:keys [s p o]}]
+  (string/join " " (map #(cond (instance? URI %) (str "<" % ">")
+                               (string? %)       (fluree/literal %)
+                               :else             (str %))
+                        [s p o])))
 
 
 (defn- has?

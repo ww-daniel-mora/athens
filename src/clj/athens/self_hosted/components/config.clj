@@ -8,6 +8,13 @@
     [config.core                :as cfg]))
 
 
+(def ^:private settings
+  "The keys of the configuration. What it is read from also has every environment
+  variable of this process."
+  [:http :fluree :datascript :secure-store :assets :metrics :oidc :nrepl
+   :in-memory? :bootstrap-token :athens-debug])
+
+
 (defrecord Configuration
   []
 
@@ -37,10 +44,9 @@
                                  #(or % (not-empty (:athens-bootstrap-token config))))
           merged-config  (update-in merged-config [:fluree :token]
                                     #(or % (not-empty (:fluree-token config))))]
-      ;; Never log the configuration itself: it includes every environment
-      ;; variable, and so every secret given to this process.
+      ;; Never log the configuration itself: it holds secrets.
       (log/info "Starting configuration component")
-      (assoc component :config merged-config)))
+      (assoc component :config (select-keys merged-config settings))))
 
 
   (stop

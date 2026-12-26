@@ -18,6 +18,13 @@ CONFIG_EDN='{:fluree {:url "http://localhost:8091" :ledger "athens"}}' \
 
 The last command needs a Fluree 5 server (here on port 8091) and an empty ledger.
 
+For Docker Compose, put the file in `./athens-data/datascript/` instead, and load it
+before Athens first starts:
+
+```sh
+docker compose run --rm athens athens-cli load --file /srv/athens/datascript/events.edn
+```
+
 Run the export with Java 17: Fluree's client stops working on later versions. If the
 ledger's index is damaged, add `blocks` as a third argument to read the events
 from the chain of blocks instead.

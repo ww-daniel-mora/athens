@@ -103,7 +103,7 @@
                                 :event/op   {:op/type :user/invite :op/atomic? true :op/args {:user/password-hash secret}}}]
         written #(pr-str (fluree/select (fluree/connect config) "SELECT ?s ?p ?o { ?s ?p ?o }"))]
     (spit file (pr-str (conj welcome account)))
-    (is (= 1 (save-load/load! config file)))
+    (is (= "Left out 1 events about accounts\n" (with-out-str (is (= 2 (save-load/load! config file))))))
     (is (and (string/includes? (written) "Welcome") (not (string/includes? (written) secret))))
     (is (thrown? Exception (history/load! (:connection (op-log-helpers/new-op-log)) [account])))))
 
@@ -115,7 +115,7 @@
                                                     (history/load! log welcome)
                                                     (throw (Exception. "stopped"))))))
     (testing "Athens does not start a graph of its own over it"
-      (is (thrown? Exception (op-log/create! config #(history/load! % welcome)))))
+      (is (thrown-with-msg? Exception #"load again" (op-log/create! config #(history/load! % welcome)))))
     (spit file (pr-str (conj welcome (op->pair (atomic-graph-ops/make-page-new-op "P")))))
     (is (= 2 (save-load/load! config file)))
     (is (= 2 (op-log/last-seq (op-log/open config))))

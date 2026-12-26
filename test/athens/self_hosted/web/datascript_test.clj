@@ -9,6 +9,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
+    [athens.self-hosted.fluree            :as fluree]
     [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
@@ -484,31 +485,28 @@
         event   #(common-events/build-atomic-event %)
         page    #(event (atomic-graph-ops/make-page-new-op %))
         exec!   #(web.datascript/exec! {:conn conn} op-log {} %)
-        ;; The first of `n` tries to append is stored, and none of them is answered.
-        lost    (fn [n event]
-                  (let [append! op-log/append!
-                        tries   (atom 0)]
-                    (with-redefs [op-log/append! (fn [log id event changes]
-                                                   (if (< n (swap! tries inc))
-                                                     (append! log id event changes)
-                                                     (do
-                                                       ;; Another position, as nothing told this server that it is there.
-                                                       (append! (update log :position (comp atom deref)) id event changes)
-                                                       (throw (java.net.http.HttpTimeoutException. "no answer")))))
-                                  op-log/look-up (let [look-up op-log/look-up]
-                                                   (fn [& args]
-                                                     (if (and (< 1 n) (pos? @tries))
-                                                       (throw (java.net.ConnectException.))
-                                                       (apply look-up args))))]
+        ;; Stored, but not answered. `then?` is whether the next question is.
+        lost    (fn [then? event]
+                  (let [update! fluree/update!
+                        select  fluree/select
+                        stored? (atom false)]
+                    (with-redefs [fluree/update! (fn [connection sparql]
+                                                   (update! connection sparql)
+                                                   (reset! stored? true)
+                                                   (throw (java.net.http.HttpTimeoutException. "no answer")))
+                                  fluree/select  (fn [connection sparql]
+                                                   (when (and @stored? (not then?))
+                                                     (throw (java.net.ConnectException.)))
+                                                   (select connection sparql))]
                       (exec! event))))
         there?  #(some? (common-db/e-by-av @conn :node/title %))
         sent    (atom [])]
     (with-redefs [clients/broadcast! #(swap! sent conj (:event/seq %))]
       (testing "asking the log once more finds it"
-        (is (= [:accepted 1] ((juxt :event/status :event/seq) (lost 1 (page "A")))))
+        (is (= [:accepted 1] ((juxt :event/status :event/seq) (lost true (page "A")))))
         (is (there? "A")))
       (testing "when that gets no answer either, the graph is behind the log"
-        (is (= :rejected (:event/status (lost 2 (page "B")))))
+        (is (= :rejected (:event/status (lost false (page "B")))))
         (is (not (there? "B")))
         (is (= [1 2] ((juxt op-log/position op-log/last-seq) (:connection op-log)))))
       (testing "until the next event, which already sees it"

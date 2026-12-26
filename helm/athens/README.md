@@ -33,7 +33,8 @@ kubectl --namespace athens exec deploy/athens -- athens-cli save --file /tmp/gra
 kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
 ```
 
-`athens-cli load` makes a new ledger from such a file.
+`athens-cli load` makes a graph from such a file, in a ledger that has none. To
+restore over a graph, load into another ledger and set `fluree.ledger` to it.
 
 ## Upgrade
 
@@ -52,6 +53,7 @@ version that finds an empty ledger starts a new graph, so copy the graph first:
    `kubectl port-forward svc/fluree 8090`, with the token if the server asks for one:
    `FLUREE_TOKEN=... CONFIG_EDN='{:fluree {:url "http://localhost:8090"}}' scripts/athens-cli.sh load --file graph.edn`
 5. Both commands print the number of events. They must be the same.
+   `load` also says how many it left out: old logs can have events about accounts.
 6. Upgrade the release.
 
 ## Secrets

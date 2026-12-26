@@ -68,16 +68,19 @@
 
 (defn load!
   "Makes the graph's log from file, in place of an import that was not finished.
-  Returns the number of events. Never adds to a log that is there."
+  Leaves out events that are not of the graph, and says how many. Returns the number
+  of events in the file. Never adds to a log that is there."
   [fluree file]
-  (let [pairs (into []
-                    (comp (filter (comp history/of-the-graph? second))
-                          ;; Files from older versions have the id as a string.
-                          (map (fn [[id event]] [(UUID/fromString (str id)) event])))
-                    (edn/read-string (slurp file)))]
+  (let [events (edn/read-string (slurp file))
+        pairs  (into []
+                     (comp (filter (comp history/of-the-graph? second))
+                           ;; Files from older versions have the id as a string.
+                           (map (fn [[id event]] [(UUID/fromString (str id)) event])))
+                     events)]
     (op-log/drop-unfinished! fluree)
     (op-log/create! fluree #(fill! % pairs))
-    (count pairs)))
+    (println "Left out" (- (count events) (count pairs)) "events about accounts")
+    (count events)))
 
 
 (def ^:private options

@@ -69,7 +69,7 @@ server accepts a message and its response is lost.
 ## Health and observability
 
 `/health-check` includes a SecureStore query. Because HTTP starts only after
-migration, a migration failure is visible as process startup failure; Kubernetes
-liveness/readiness checks use the same endpoint. Prometheus counters cover
+migration, a migration failure is visible as process startup failure. The Helm
+chart's readiness probe uses it. Prometheus counters cover
 invitation delivery outcomes and retry attempts with non-sensitive labels.
 

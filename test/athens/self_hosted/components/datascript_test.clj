@@ -6,6 +6,7 @@
     [athens.common-events.resolver.atomic          :as atomic]
     [athens.self-hosted.components.datascript      :as datascript]
     [athens.self-hosted.components.op-log          :as op-log-component]
+    [athens.self-hosted.fluree                     :as fluree]
     [athens.self-hosted.history                    :as history]
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
@@ -86,6 +87,32 @@
       (is (= #{"A"} (titles db)))
       (is (empty? (filter (comp #{"user"} namespace :a) (d/datoms db :eavt)))))
     (is (nil? (persistence/load path)))))
+
+
+(deftest starting-changes-nothing-that-the-ledger-does-not-have
+  (testing "such as a link to a block that was made after the link"
+    (let [event  common-events/build-atomic-event
+          op-log (log-of (new-page "P")
+                         (event (atomic-graph-ops/make-block-new-op "b1" {:page/title "P" :relation :first}))
+                         (event (atomic-graph-ops/make-block-save-op "b1" "((zzz)) and [[Later]]"))
+                         (event (atomic-graph-ops/make-block-new-op "zzz" {:page/title "P" :relation :last}))
+                         (new-page "Later"))]
+      (is (= {:only-in-graph 0 :only-in-ledger 0}
+             (history/differences (:connection op-log) (start op-log nil)))))))
+
+
+(deftest a-first-start-that-was-cut-off-is-done-again
+  (let [config    {:fluree (op-log-helpers/new-ledger)}
+        start-log #(component/start (assoc (op-log-component/new-op-log) :config {:config config}))
+        update!   fluree/update!]
+    (doseq [n [1 2 3]]
+      (let [calls (atom 0)]
+        (with-redefs [fluree/update! (fn [connection sparql]
+                                       (when (= n (swap! calls inc))
+                                         (throw (java.net.ConnectException.)))
+                                       (update! connection sparql))]
+          (is (thrown? Exception (start-log)) (str "stopped before write " n)))))
+    (is (contains? (titles (start (start-log) nil)) "Welcome"))))
 
 
 (deftest event-that-cannot-be-applied-does-not-stop-the-start

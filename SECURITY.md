@@ -43,7 +43,7 @@ check with the rule.
    `secure_store_test.clj`, `web/live_connection_test.clj`.
 6. **Logs, metrics and traces hold no graph text and no secrets.** Log ids,
    types and counts. People who read logs are not necessarily people with an
-   account. *Checked by* `config_test.clj`, `tracing_test.clj`.
+   account. *Checked by* `config_test.clj`, `core_test.clj`, `tracing_test.clj`.
 7. **The browser is told what to refuse.** Scripts run only from Athens itself,
    other sites cannot open a socket or send a change as the user, embedded
    pages are sandboxed, and uploads are never served as something that runs.
@@ -58,8 +58,6 @@ check with the rule.
   person's login by guessing. Their open sessions are not affected.
 - The first administrator needs a one-time token. If none is configured, the
   server prints it to its log until the first account exists.
-- The published image runs as root unless told otherwise; the Helm chart runs
-  it as an ordinary user with a read-only file system.
 
 How accounts, invitations and sessions work is in
 [docs/AUTH_DESIGN.md](docs/AUTH_DESIGN.md); the store itself is in

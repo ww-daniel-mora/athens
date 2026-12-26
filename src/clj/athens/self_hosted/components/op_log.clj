@@ -19,10 +19,12 @@
           fluree     (cond-> fluree
                        in-memory? (assoc :ledger (str "temporary-" (random-uuid))))
           connection (or (op-log/open fluree)
-                         (do (log/info "New op log, adding the welcome page")
-                             (op-log/create! fluree #(history/load! % [[(:event/id welcome-event) welcome-event]]))))]
+                         (op-log/create! fluree (constantly nil)))]
       (when in-memory?
         (log/warn "Athens starts with an empty graph of its own each time (:in-memory?)"))
+      (when (zero? (op-log/last-seq connection))
+        (log/info "An empty graph, adding the welcome page")
+        (history/load! connection [[(:event/id welcome-event) welcome-event]]))
       (log/info "Op log open at" (op-log/last-seq connection))
       (assoc component :connection connection)))
 

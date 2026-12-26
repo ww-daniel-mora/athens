@@ -8,7 +8,6 @@
     [athens.common.tracing    :as tracing]
     [athens.parser            :as parser]
     [clojure.data             :as data]
-    [clojure.pprint           :as pp]
     [clojure.set              :as set]
     [clojure.string           :as string]
     [clojure.walk             :as walk]
@@ -671,7 +670,6 @@
 (defn same-parent?
   "Given a coll of uids, determine if uids are all direct children of the same parent."
   [db uids]
-  #_(log/debug "same parent")
   (let [parents (->> uids
                      (mapv own-uid)
                      (d/q '[:find ?parents
@@ -1092,9 +1090,6 @@
                                (comp (keep parseable-string-datom)
                                      (mapcat (partial update-refs db)))
                                datoms)]
-       #_(log/debug "linkmaker:"
-                    "\nall:" (with-out-str (pp/pprint datoms))
-                    "\nlinkmaker-txs:" (with-out-str (pp/pprint linkmaker-txs)))
        linkmaker-txs)
      (catch #?(:cljs :default
                :clj Exception) e
@@ -1113,11 +1108,6 @@
                                           (mapcat (partial update-refs db-after)))
                                     tx-data)
            with-linkmaker-txs (into (vec input-tx) linkmaker-txs)]
-       #_(log/debug "linkmaker:"
-                    "\ninput-tx:" (with-out-str (pp/pprint input-tx))
-                    "\ntx-data:" (with-out-str (pp/pprint tx-data))
-                    "\nlinkmaker-txs:" (with-out-str (pp/pprint linkmaker-txs))
-                    "\nwith-linkmaker-txs:" (with-out-str (pp/pprint with-linkmaker-txs)))
        with-linkmaker-txs)
      (catch #?(:cljs :default
                :clj Exception) e
@@ -1125,7 +1115,7 @@
 
 
 (defn fix-block-order
-  [{:block/keys [children] :as parent-block}]
+  [{:block/keys [children]}]
   (let [sorted-kids  (->> children
                           (sort-by #(vector (:block/order %)
                                             (:block/uid %))))
@@ -1135,15 +1125,8 @@
                                {:block/uid   uid
                                 :block/order idx}))
                            indexed-kids)]
-    #_(log/debug "indexed-kids:" (with-out-str
-                                   (pp/pprint indexed-kids))
-                 "\nblock-fixes:" (with-out-str
-                                    (pp/pprint block-fixes)))
     (when-not (empty? block-fixes)
-      (log/error "\nNeeded to fix block-order:\n" (with-out-str
-                                                    (pp/pprint block-fixes))
-                 "\nOf parent:\n" (with-out-str
-                                    (pp/pprint parent-block))))
+      (log/warn "Fixed the order of" (count block-fixes) "blocks"))
     block-fixes))
 
 
@@ -1173,15 +1156,6 @@
                          (remove #(or (empty? %)
                                       (nil? (:block/uid %)))
                                  (mapcat fix-block-order parents-blocks)))]
-    #_(log/debug "keep-block-order:"
-                 "\ntx-data:" (with-out-str
-                                (pp/pprint tx-data))
-                 "\nmod-eids:" (pr-str mod-eids)
-                 "\nold-parents:" (pr-str old-parents)
-                 "\nnew-parents:" (pr-str new-parents)
-                 "\nparents-blocks:\n" (with-out-str
-                                         (pp/pprint parents-blocks))
-                 "\nnew-violations:" (pr-str new-violations))
     new-violations))
 
 
@@ -1227,64 +1201,7 @@
        input-tx))))
 
 
-(defn block-uid-nil-eater-error
-  [ex input-tx]
-  (log/error ex "❌ `:block/uid nil` eater error")
-  input-tx)
-
-
-(defn block-uid-nil-eater
-  "Eats (removes) all block with `:block/order` nil"
-  ([db]
-   (block-uid-nil-eater db []))
-  ([db input-tx]
-   (try
-     (let [tx-report        (d/with db input-tx)
-           violating-db-ids (d/q '[:find ?eid
-                                   :keys db/id
-                                   :where [?eid :block/order]
-                                   (not [?eid :block/uid])]
-                                 (:db-after tx-report))
-           retractions      (into []
-                                  (for [{eid :db/id} violating-db-ids]
-                                    (do
-                                      (log/warn "block-uid-nil-eater, have to remove :db/id" eid)
-                                      [:db/retractEntity eid])))
-           with-eater       (into (vec input-tx) retractions)]
-       with-eater)
-     (catch #?(:cljs :default
-               :clj Exception) e
-       (block-uid-nil-eater-error e input-tx)))))
-
-
 (defn tx-with-middleware
   [db tx-data]
-  ;; Hasn't really found any problems in a while, and does a full index
-  ;; scan so it's pretty slow.
-  #_(block-uid-nil-eater db tx-data)
   (let [linkmaker-txs (tracing/span :athens.db/linkmaker (linkmaker db tx-data))]
     (tracing/span :athens.db/orderkeeper (orderkeeper db linkmaker-txs))))
-
-
-(defn health-check
-  [conn]
-  ;; NB: these could be events as well, and then we wouldn't always rerun them.
-  ;; But rerunning them after replaying all events helps us find events that produce
-  ;; states that need fixing.
-  (log/info "Knowledge graph health check...")
-  (let [linkmaker-txs       (linkmaker @conn)
-        orderkeeper-txs     (orderkeeper @conn)
-        block-nil-eater-txs (block-uid-nil-eater @conn)]
-    (when-not (empty? linkmaker-txs)
-      (log/warn "linkmaker fixes#:" (count linkmaker-txs))
-      (log/debug "linkmaker fixes:" (pr-str linkmaker-txs))
-      (d/transact! conn linkmaker-txs))
-    (when-not (empty? orderkeeper-txs)
-      (log/warn "orderkeeper fixes#:" (count orderkeeper-txs))
-      (log/debug "orderkeeper fixes:" (pr-str orderkeeper-txs))
-      (d/transact! conn orderkeeper-txs))
-    (when-not (empty? block-nil-eater-txs)
-      (log/warn "block-uid-nil-eater fixes#:" (count block-nil-eater-txs))
-      (log/debug "block-uid-nil-eater fixes:" (pr-str block-nil-eater-txs))
-      (d/transact! conn block-nil-eater-txs))
-    (log/info "✅ Knowledge graph health check.")))

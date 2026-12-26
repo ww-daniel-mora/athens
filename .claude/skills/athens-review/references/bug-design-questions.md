@@ -145,3 +145,7 @@ A comment that explains a surprise is not a fix for it.
 | A local file became a network call inside a row of side effects | A client that connected while Fluree was away waited for ever | When a dependency moves away, look at every caller for "it cannot fail" |
 | A rule about what may be stored is applied on reading | An import would have written password hashes to Fluree | Check on the way in |
 | "Abandoned" and "in progress" look the same | A server that started during an import deleted it | Only the one who starts over may delete |
+| An exception carries the object it failed in, with its configuration | A start without Fluree printed every secret | Give a component only the settings it needs, and test the failed start |
+| A repair runs beside the one way to change the graph | Links that a restart added were missing in Fluree | One way in; a repair goes through it or does not exist |
+| A finished step and the whole look the same from outside | A first start that was cut off could not be repeated | Make each step safe to do again, and stop it after each write in a test |
+| A filter says nothing about what it drops | A good copy looked like a bad one | Count what is left out |

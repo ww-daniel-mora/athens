@@ -37,7 +37,7 @@ one server that needs neither a coordinator nor much memory.
 ## Consequences
 
 An installation has a second server to run, monitor and back up. `athens-cli save`
-writes the events to a text file, and `athens-cli load` fills an empty ledger from
+writes the events to a text file, and `athens-cli load` makes a ledger from
 one and compares the result with what the events make.
 
 An edit waits for Fluree, 3 to 10 ms on one machine. Fluree 5 is new, and its next

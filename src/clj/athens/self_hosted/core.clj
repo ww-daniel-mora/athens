@@ -41,8 +41,22 @@
 (def system (new-system))
 
 
+(defn- why
+  "What to say about a component that did not start. Its exception holds the whole
+  configuration, and so every secret: Java would print that."
+  [ex]
+  (let [cause (or (ex-cause ex) ex)]
+    (str (name (:system-key (ex-data ex) :unknown)) ": " (.getName (class cause))
+         ;; Only messages of Athens' own are known to hold nothing secret.
+         (when (:type (ex-data cause)) (str ", " (ex-message cause))))))
+
+
 (defn -main
   [& _args]
   (log/info "Athens Self-Hosted Starting")
-  (alter-var-root #'system component/start)
-  (log/info "Athens Self-Hosted ready to do thy bidding"))
+  (try
+    (alter-var-root #'system component/start)
+    (log/info "Athens Self-Hosted ready to do thy bidding")
+    (catch Exception ex
+      (log/error "Athens cannot start." (why ex))
+      (System/exit 1))))

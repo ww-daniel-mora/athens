@@ -16,9 +16,7 @@
     [datascript.core                       :as d])
   (:import
     (clojure.lang
-      ExceptionInfo)
-    (java.io
-      IOException)))
+      ExceptionInfo)))
 
 
 (def supported-atomic-ops
@@ -342,9 +340,9 @@
       (try
         (try
           (answer conn config log event)
-          (catch Exception ex
+          (catch ExceptionInfo ex
             ;; The log may have it all the same. The second time looks first.
-            (when-not (or (instance? IOException ex) (= :op-log/conflict (:type (ex-data ex))))
+            (when-not (#{:op-log/conflict :op-log/unanswered} (:type (ex-data ex)))
               (throw ex))
             (answer conn config log event)))
         (catch ExceptionInfo ex
