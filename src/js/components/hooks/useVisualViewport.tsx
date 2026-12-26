@@ -1,3 +1,4 @@
+import { isTextField } from '../utils/isTextField';
 import * as React from "react";
 import getCaretCoordinates from "textarea-caret";
 
@@ -39,8 +40,8 @@ const scrollingAncestor = (element: Element) => {
 };
 
 const scrollFocusedIntoView = (viewport: VisualViewport, behavior = scrollBehavior()) => {
-  const element = document.activeElement as HTMLElement | null;
-  if (!element?.matches('textarea, input, [contenteditable]:not([contenteditable="false"])')) return;
+  const element = document.activeElement;
+  if (!isTextField(element)) return;
 
   const box = element.getBoundingClientRect();
   const height = viewport.height - bottomBarHeight();

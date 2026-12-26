@@ -88,9 +88,9 @@
   "An onKeyDown handler: Tab goes on, Shift+Tab goes back, Enter finishes and
   Escape cancels.
 
-  `:on-step-change`, a function, focuses the field of the new step. It runs after
-  Tab, Shift+Tab and Backspace, once the new step is on screen and inside the key's
-  own handler, so that the next key is not lost. When Tab or Shift+Tab leaves the
+  `:on-step-change`, a function, focuses the field of the new step. It is called
+  after Tab, Shift+Tab and Backspace, once the new step is on screen and inside the
+  key's own handler: one that focuses at once loses no key. When Tab or Shift+Tab leaves the
   sentence, `:madlibs.step/current` is nil. It does not run after Enter or Escape.
 
   Backspace deletes text as usual while the field shows any, a default as well as

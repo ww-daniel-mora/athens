@@ -50,15 +50,17 @@
 
 (defn- resume-draft!
   "Takes over focus, caret and text in the same commit that replaced the old
-  editor, so no key arrives in between. Only if nothing else took the focus."
-  [uid textarea update-fn]
+  editor, so no key arrives in between. Only if nothing else took the focus.
+
+  `carry-fn` gets the text when it is not what `textarea` shows."
+  [uid textarea carry-fn]
   (let [{:keys [value start end] :as draft} @moved-draft]
     (when (and textarea (= uid (:uid draft)))
       (reset! moved-draft nil)
       (when (identical? (.-body js/document) (.-activeElement js/document))
         (when (not= value (.-value textarea))
           (set! (.-value textarea) value)
-          (update-fn value))
+          (carry-fn value))
         (.focus textarea)
         (.setSelectionRange textarea start end)))))
 
@@ -79,6 +81,9 @@
         ;; block that is open in two places has two.
         own-textarea                 (atom nil)
         last-graph-value             (atom initial-value)
+        ;; What was last sent to the graph from here. A change by someone else can
+        ;; arrive before this one was rendered, and only the later is then seen.
+        last-saved                   (atom initial-value)
         ;; Only text that was changed here and is not in the graph yet. After an
         ;; undo the draft is still the text from before it until the next
         ;; render, and saving that would take the undo back. A draft that a move
@@ -90,6 +95,7 @@
                                          (when-not (contains? #{@last-graph-value
                                                                 (common-db/get-block-string @db/dsdb uid)}
                                                               draft)
+                                           (reset! last-saved draft)
                                            (db/transact-state-for-uid uid draft source))))
         save-fn                      #(save-changed! :block-save)
         autosave-pending?            (atom false)
@@ -115,7 +121,11 @@
       {:display-name "block-string-editor"
        :component-did-mount
        (fn [_]
-         (resume-draft! (:block/uid block-data) @own-textarea update-fn))
+         (resume-draft! (:block/uid block-data) @own-textarea
+                        ;; The editor that was replaced has saved it.
+                        (fn [draft]
+                          (reset! last-saved draft)
+                          (update-fn draft))))
        :component-will-unmount
        (fn [_]
          (leave-draft! (:block/uid block-data) @own-textarea)
@@ -131,13 +141,13 @@
                              _refs]} (merge block-o block)]
 
            ;; Adopt a graph change only while the editor is clean. A local draft
-           ;; that has diverged from the previous graph value is authoritative
+           ;; that is neither the previous graph value nor saved is authoritative
            ;; until its own save lands; blindly resetting on every render was the
            ;; split-brain path that turned a typed "/todo" back into "/o".
            (let [previous-graph-value @last-graph-value]
              (when (not= previous-graph-value string)
                (reset! last-graph-value string)
-               (when (= @local-value previous-graph-value)
+               (when (contains? #{previous-graph-value @last-saved} @local-value)
                  (reset! local-value string)
                  ;; A mounted textarea does not follow its default value, and
                  ;; the next key would save what it still shows.

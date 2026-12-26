@@ -2,6 +2,7 @@
   "The bottom bar on screen. Only the page frame uses this."
   (:require
     ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
+    ["/components/utils/isTextField" :refer [isTextField]]
     [athens.editor-elements :as editor-elements]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
@@ -34,9 +35,8 @@
 (defn- other-field?
   "Is `element` somewhere to type that is not a block?"
   [element]
-  (boolean (and element
-                (.matches element "input, textarea, [contenteditable=true]")
-                (not (editor-elements/block-editor? element)))))
+  (and (isTextField element)
+       (not (editor-elements/block-editor? element))))
 
 
 (defn bottom-bar

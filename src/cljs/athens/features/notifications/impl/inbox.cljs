@@ -87,7 +87,7 @@
   "The name that the signed in person's inbox goes by: that of the account, not
   the :username of the browser. For a view."
   []
-  (:user/display-name @(rf/subscribe [:auth/current-user])))
+  @(rf/subscribe [:auth/current-user-display-name]))
 
 
 (defn page-title

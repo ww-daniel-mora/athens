@@ -15,21 +15,11 @@ export const layoutAnimationTransition = {
   type: "spring"
 };
 
-// Every caller of layoutAnimationProps spreads its result onto a Chakra
-// component with `as={motion.div}` (RightSidebar, MainSidebar,
-// AppToolbar). That combination is a documented Chakra/framer-motion
-// conflict when a *top-level* `transition` prop is also passed directly to
-// the component - Chakra's style layer treats `transition` as a CSS style
-// prop (expects a string) and silently corrupts the rest of that render's
-// style resolution (confirmed live: see FieldSlot.tsx's own comments, and
-// chakra-ui/chakra-ui#2538/#5883/
-// #7062). This helper is safe today only because `transition` here lives
-// *nested inside* the `animate` target object, never promoted to a
-// top-level prop on the component - keep it that way. If a future change
-// needs transition control that isn't expressible inside `animate`, don't
-// add a top-level `transition=` prop to any `as={motion.div}` call site -
-// switch that site to a plain motion.div with no Chakra component sharing
-// the node instead (the fix already applied twice this project).
+// Callers spread the result of layoutAnimationProps onto a Chakra component with
+// `as={motion.div}`. `transition` stays inside `animate`: as a prop of the
+// component Chakra takes it for the CSS property, and the other styles of that
+// render are lost with it (chakra-ui/chakra-ui#2538, #5883, #7062). Where `animate`
+// cannot say what is needed, use a plain motion.div.
 /**
  * Props used to control layout changes
  */

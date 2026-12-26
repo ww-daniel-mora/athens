@@ -1,4 +1,5 @@
-# Every use of a viewport or pointer signal in src/js and src/cljs.
+# Every file in src/js and src/cljs whose code reads a viewport or pointer signal.
+# Styles that depend on the width (`mdDown`, `{base, md}`) are not listed.
 # Checked by scripts/check-input-signals.sh (ADR 0028 rule 1: pointer signals
 # decide input mode, viewport width decides layout).
 #
