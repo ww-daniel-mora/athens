@@ -38,16 +38,11 @@
 
 
 (defn- target-textarea
-  "The editor to act on, focused. The focused one when it is this block's: a
-  block open in two places has two editors."
+  "The editor to act on, focused."
   [editing-uid]
-  (let [id     (editor-elements/editor-id editing-uid)
-        active (.-activeElement js/document)]
-    (if (= id (some-> active .-id))
-      active
-      (when-let [textarea (editor-elements/editor editing-uid)]
-        (.focus textarea)
-        textarea))))
+  (when-let [textarea (editor-elements/editor editing-uid)]
+    (.focus textarea)
+    textarea))
 
 
 (defn- move!

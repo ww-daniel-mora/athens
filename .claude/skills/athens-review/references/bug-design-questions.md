@@ -121,3 +121,4 @@ A comment that explains a surprise is not a fix for it.
 | Callers ask a question before they call, each in its own way | A link to the open page added a history entry when the page was open by its other address | The function that acts asks, once |
 | Two calls belong together, and each caller has to make both | Text picked from a menu was not saved: the text had changed, and nobody had asked for a save | One function that does both |
 | One call stands for two steps, and half of it can be impossible | Deleting the first page from the drawer left a dead Back: one jump of two was out of range | One step at a time |
+| A registry has room for one, and there can be two | A block open in the drawer and on the page has two editors: when one left, the other was forgotten until it rendered again | Whoever leaves takes out only itself |

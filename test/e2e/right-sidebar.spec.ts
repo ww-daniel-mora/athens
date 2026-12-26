@@ -185,3 +185,22 @@ test('"Open in main view" in the phone\'s drawer shows the page', async ({ page 
     await page.goBack();
     await expect(page.locator('main h1.page-title').first()).toContainText(titles[1]);
 });
+
+// The block has an editor in the drawer and one on the page behind it.
+test('a block edited in the phone\'s drawer has its editing bar on the page too', async ({ page }) => {
+    test.skip(!isNarrow(page), 'only a phone has the drawer');
+    await bootWithFeatures(page, {});
+    const title = `drawer twice ${Date.now().toString(36)}`;
+    const sidebar = page.locator('#right-sidebar');
+    const bar = page.getByRole('toolbar', { name: 'Editing' });
+    await createPage(page, title);
+    await saveLastBlockAndEnter(page, 'open in two places');
+    await openCurrentPageInSidebar(page, title);
+    await sidebar.locator('.block-body').first().tap();
+    await expect(bar).toBeVisible();
+    await page.goBack();
+    await expect(sidebar).toHaveCount(0);
+    await page.locator('main .block-body').first().tap();
+    await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveCount(1);
+    await expect(bar).toBeVisible();
+});

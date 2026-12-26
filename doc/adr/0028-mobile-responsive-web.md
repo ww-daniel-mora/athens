@@ -57,12 +57,13 @@ immediately:
 
 ### Rule 1 — pointer-mode and layout are different axes; use different signals
 
-- Use CSS `(pointer: coarse)` / JS `matchMedia('(pointer: coarse)').matches`
-  for any *input-mode* decision: which interaction pattern to wire up (e.g.
+- Use the pointer for any *input-mode* decision: `(pointer: coarse)` in CSS,
+  `athens.screen/coarse-pointer?` in ClojureScript and `usePointerCoarse` in TSX.
+  Such a decision is which interaction pattern to wire up (e.g.
   tap-driven affordances vs. keyboard Tab-interception), whether to show a
   hover-only affordance at all, touch target sizing.
 - Use viewport-width breakpoints (Chakra's `useBreakpointValue` /
-  `base`/`md`/`lg` tokens) only for *layout* decisions: does a row have
+  `base`/`md`/`lg` tokens, or `athens.screen/narrow?`) only for *layout* decisions: does a row have
   room to stay wide, does a dialog go full-screen. `SettingsShell.tsx`'s
   `useBreakpointValue<'lg' | 'full'>({ base: 'full', md: 'lg' })` is the
   reference example of a *correct* viewport-driven decision (it picks a
@@ -113,7 +114,8 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | Navigation bar: Today, Search, Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
 | Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
-| Notifications fill the screen | below `md` | the bell's popover has no room beside it |
+| Search, help, notifications and the right sidebar fill the screen | below `md` | there is no room beside them |
+| The graph's controls are below the graph | below `md` | on top they would cover much of it |
 | A swipe on a board comes to rest on a column | below `md` | one column fills the screen |
 | A query sentence has one field per line, and a property's name a line of its own | below `md` | side by side they do not fit |
 | Small dialogs are sheets at the bottom | below `md` | the same component, where a thumb reaches it |

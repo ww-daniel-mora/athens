@@ -22,7 +22,8 @@
 ## Pointer and touch mode
 
 - Input-mode decisions (`(pointer: coarse)` vs. mouse) are gated on
-  `matchMedia('(pointer: coarse)')`, never on viewport width — see
+  the pointer (`athens.screen/coarse-pointer?`, `usePointerCoarse`), never on
+  viewport width — see
   `doc/adr/0028-mobile-responsive-web.md`
 - Enter, Backspace, Delete and Tab in a block render and focus inside the key's
   own handler, so that the next key is not lost: go through `athens.editing`.

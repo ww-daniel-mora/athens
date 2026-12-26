@@ -1,14 +1,11 @@
 (ns athens.types.query.handlers
-  "Graph-write logic for the query block, kept free of any UI/editor
-  dependency so that athens.views.blocks.textarea-keydown (itself
-  required BY editor.cljs) can call convert-block-to-query! without a
-  circular require.
+  "What the query block does to the graph.
 
-  Also home to clear-namespaced-property!/delete-block-via-backspace! -
-  generic helpers for the shared madlibs backspace-to-clear/
-  backspace-to-delete behavior (athens.madlibs.stepper's own
-  :on-backspace-try-clear/:on-backspace-exhausted), used by the query
-  block and by Task's handlers.cljs."
+  Must not require `athens.views.blocks.textarea-keydown` or the view of the
+  query: both require this one.
+
+  `clear-namespaced-property!` and `delete-block-via-backspace!` are for the typed
+  block's sentence as well."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -40,8 +37,8 @@
   sentence is never in a state where one of these fields holds a value
   nobody actually wrote - athens.madlibs.stepper's Backspace mechanism
   never needs to treat them differently from a field the user picked.
-  Plain literals rather than imported from view.cljs: this namespace
-  stays free of any UI dependency, and view.cljs requires this one."
+  Plain literals rather than imported from view.cljs, which requires this
+  namespace."
   {(str prefix "layout")         "table"
    (str prefix "sort/by")        ":create/time"
    (str prefix "sort/direction") "desc"})

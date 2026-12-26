@@ -3,10 +3,7 @@ import { useToken } from '@chakra-ui/react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 export interface FieldSlotProps {
-  // Whether this is the currently-active step in a mad-libs tab-through
-  // sequence - draws the dashed "you are here" outline agreed on in the
-  // task-madlibs mockup (the pattern this component was originally built
-  // for, before being generalized to any mad-libs consumer).
+  // Whether this is the current step. Draws a dashed border.
   active?: boolean;
   // Only a title-shaped field needs a deliberate width band (wide enough
   // to type real content, capped so it doesn't run the whole row) - every

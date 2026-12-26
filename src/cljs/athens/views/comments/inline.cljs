@@ -184,10 +184,7 @@
                                      ;; Without an override, cmd/ctrl-Enter falls
                                      ;; through to textarea_keydown's generic
                                      ;; TODO-prefix cycling and writes a literal
-                                     ;; "{{[[TODO]]}} " into the comment body
-                                     ;; (confirmed live). Same markup-leak already
-                                     ;; fixed for task titles - see
-                                     ;; inline_task_title.cljs's own cmd-enter-handler.
+                                     ;; "{{[[TODO]]}} " into the comment body.
                                      ;; Here cmd-Enter simply means commit, matching
                                      ;; the convention every comparable tool uses.
                                      :cmd-enter-handler       (fn [_uid _d-key-down] (submit-edit!))

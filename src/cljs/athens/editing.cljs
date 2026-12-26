@@ -44,7 +44,9 @@
 
 
 ;; Puts the caret in the block `uid` of what has opened, if that is not to be read.
-;; A page as a whole goes through :editing/page-opened.
+;; The router says that a page has opened (:editing/page-opened). This is for what
+;; appears after that, or beside it: a block found by search, or today's note, which
+;; is made once the daily notes are open.
 (rf/reg-event-fx
   :editing/block-opened
   (fn [_ [_ uid]]

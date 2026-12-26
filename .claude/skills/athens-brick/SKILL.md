@@ -127,7 +127,8 @@ is written. Test the saved names once.
 
 Run these and paste the last lines of each:
 
-1. `npx --yes yarn@1.22.22 -s lint` : every lint, no findings
+1. `npx --yes yarn@1.22.22 -s lint` : no findings; `yarn style` : nothing to
+   reformat
 2. `npm run -s docs && npm run -s lint:docs` : nothing reported
 3. Your runner's `unit` (browser side). For `.clj` and `.cljc` also the server
    suite, with the command in your task.

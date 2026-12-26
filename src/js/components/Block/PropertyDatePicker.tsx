@@ -32,6 +32,14 @@ const toDateValue = (iso: string): CalendarDate[] => {
 export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
   const { value, onChange, id, placeholder } = props;
   const isCoarse = usePointerCoarse();
+  const iso = toDateValue(value)[0]?.toString() ?? '';
+  const systemPicker = React.useRef<HTMLInputElement>(null);
+
+  // The input holds what is being typed, and follows a value from elsewhere.
+  React.useEffect(() => {
+    const input = systemPicker.current;
+    if (input && input.value !== iso) input.value = iso;
+  }, [iso]);
 
   // A finger gets the system's date picker: it is built for thumbs and needs
   // no room on the page.
@@ -43,8 +51,8 @@ export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
         size="sm"
         width="auto"
         aria-label={placeholder || 'Date'}
-        key={value}
-        defaultValue={toDateValue(value)[0]?.toString() ?? ''}
+        ref={systemPicker}
+        defaultValue={iso}
         // With a keyboard, a year is a date from its first digit on: 0002. Those
         // are below the minimum, and not what the person means yet.
         min="1000-01-01"

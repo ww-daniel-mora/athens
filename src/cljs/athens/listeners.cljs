@@ -29,7 +29,7 @@
   - backspace: delete all blocks
   - up/down: change editing textarea
   - tab: indent/unindent blocks
-  Can't use textarea-key-down from keybindings.cljs because textarea is no longer focused."
+  Can't use textarea-key-down because the textarea is no longer focused."
   [e]
   ;; A plain, one-off deref, not rf/subscribe - every handler in this
   ;; file is a goog.events/listen registration (see init below), never a
