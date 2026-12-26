@@ -57,14 +57,14 @@
   identity from, live, on every op - never from clients/get-client-session's
   cache, which is mutable and no longer trusted for identity at all (see
   presence.clj's update-handler whitelist and this ns's own
-  session-cache-is-never-trusted-for-identity test below). clients/add-
-  client! is still called, matching production shape, purely for the
+  session-cache-is-never-trusted-for-identity test below). the
+  registry still gets an entry, matching production shape, purely for the
   username logging atomic-op-handler still does - it carries no identity
   weight in this test suite anymore."
   [_conn uid email display-name]
   (helpers/insert-account! *secure-store*
                            {:uid uid :email email :display-name display-name})
-  (clients/add-client! uid {:username display-name :user/uid uid :user/role :member})
+  (swap! clients/clients assoc uid {:username display-name :user/uid uid :user/role :member})
   {:user/uid uid})
 
 
@@ -143,7 +143,7 @@
       (try
         ;; Simulate a cache that disagrees with the live session - e.g. a stale
         ;; or (pre-whitelist) forged entry naming a different account entirely.
-        (clients/add-client! channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
+        (swap! clients/clients assoc channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
         (let [op         (atomic-graph-ops/make-page-new-op "Cache Disagreement Page")
               event      (make-atomic-op-event op)
               result     (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
@@ -522,6 +522,49 @@
         (is (there? "C")))
       (is (= [1 2 3] @sent) "everyone is told of each, once and in order"))
     (is (= {:only-in-graph 0 :only-in-ledger 0} (history/differences (:connection op-log) @conn)))))
+
+
+(deftest an-event-waits-while-fluree-has-another-log
+  (let [conn   (common-db/create-conn)
+        op-log (op-log-helpers/new-op-log)
+        log    (:connection op-log)
+        page   #(common-events/build-atomic-event (atomic-graph-ops/make-page-new-op %))
+        exec!  #(web.datascript/exec! {:conn conn} op-log {} %)
+        put!   (fn [sparql] (fluree/update! log sparql))]
+    (run! (comp exec! page) ["A" "B"])
+    (testing "one that is behind the graph"
+      (put! "DELETE DATA { <urn:athens-log:log> <urn:athens-log:last> 2 }; INSERT DATA { <urn:athens-log:log> <urn:athens-log:last> 1 }")
+      (is (= :fluree/unanswered (type-of #(exec! (page "C"))) (type-of #(op-log/last-seq log)))))
+    (testing "one that is empty"
+      (fluree/drop-ledger! log)
+      (fluree/create-ledger! log)
+      (is (= :fluree/unanswered (type-of #(exec! (page "C"))) (type-of #(op-log/last-seq log)))))
+    (is (= 2 (op-log/position log)))))
+
+
+(deftest an-event-that-others-are-always-ahead-of-is-not-rejected
+  (with-redefs [op-log/append! (fn [& _] (throw (ex-info "The log has gone on" {:type :op-log/conflict})))]
+    (is (= :fluree/unanswered
+           (type-of #(web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {}
+                                           (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))))))))
+
+
+(deftest a-page-can-have-more-than-1000-blocks
+  (let [conn     (common-db/create-conn)
+        resolve! #(d/transact! conn (common-db/tx-with-middleware @conn %))
+        blocks   #(common-db/get-children-uids @conn [:node/title "Long"])]
+    (resolve! [{:node/title "Long" :block/uid "long"
+                :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order %) (range 1500))}])
+    (testing "they keep their order"
+      (is (= (map #(str "b" %) (range 1500)) (blocks)))
+      (let [event (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op "new" {:page/title "Long" :relation :first}))]
+        (d/reset-conn! conn (:db (atomic-resolver/apply-event @conn event)))
+        (is (= (cons "new" (map #(str "b" %) (range 1500))) (blocks)))
+        (is (= 1501 (count (d/q '[:find ?o :where [_ :block/order ?o]] @conn))) "each has its own place")))
+    (testing "and all follow the page"
+      (is (= 1500 (count (common-db/get-linked-refs-by-page-title @conn "Long"))))
+      (d/reset-conn! conn (:db (atomic-resolver/apply-event @conn (common-events/build-atomic-event (atomic-graph-ops/make-page-remove-op "Long")))))
+      (is (empty? (d/q '[:find ?u :where [_ :block/order ?o] [_ :block/uid ?u]] @conn))))))
 
 
 (deftest failing-composite-op-leaves-graph-and-log-untouched

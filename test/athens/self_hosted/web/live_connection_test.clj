@@ -13,6 +13,7 @@
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [athens.self-hosted.web.datascript            :as web.datascript]
     [clojure.data.json                            :as json]
     [clojure.test                                 :refer [deftest is testing use-fixtures]]
     [com.stuartsierra.component                   :as component]
@@ -232,6 +233,23 @@
         (say! again event)
         (is (eventually #(= :accepted (answer again))))
         (is (= 1 (count (filter #(= (:event/id event) (:event/id %)) (op-log-helpers/events *op-log*)))))))))
+
+
+(deftest who-leaves-before-the-graph-is-sent-is-not-there
+  (let [alice (join! "alice")
+        ;; Something slow has the lock that joining needs.
+        left  (locking web.datascript/single-writer-guard
+                (let [bob (connect (login "bob") nil)]
+                  (say! bob (common-events/build-presence-hello-event {:username "bob" :color "#000000"} nil))
+                  (Thread/sleep 300)
+                  (.abort ^WebSocket (:socket bob))
+                  (Thread/sleep 300)
+                  bob))]
+    (is (some? left))
+    (say! alice (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "After")))
+    (is (eventually #(= 1 (count @clients/clients))))
+    (Thread/sleep 300)
+    (is (= ["alice"] (map :user/uid (vals @clients/clients))))))
 
 
 (deftest only-this-origin-may-connect

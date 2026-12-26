@@ -31,18 +31,24 @@
       "<unknown>"))
 
 
-(defn add-client!
-  [channel session]
-  (log/debug "add-client! username:" (:username session))
-  (swap! clients assoc channel session)
-  (metrics/gauge-set! :athens/websocket-connections-active (count @clients)))
-
-
 (defn remove-client!
   [channel]
   (log/debug "remove-client! username:" (get-client-username channel))
   (swap! clients dissoc channel)
   (metrics/gauge-set! :athens/websocket-connections-active (count @clients)))
+
+
+(defn add-client!
+  "Throws when the channel is closed: a client can leave before its first message is
+  handled, and nothing would remove it."
+  [channel session]
+  (log/debug "add-client! username:" (:username session))
+  (swap! clients assoc channel session)
+  (metrics/gauge-set! :athens/websocket-connections-active (count @clients))
+  ;; Asked last. Whoever leaves after this is found by `remove-client!`.
+  (when-not (http/open? channel)
+    (remove-client! channel)
+    (throw (ex-info "This client has left" {:type :client-left}))))
 
 
 ;; Public send API

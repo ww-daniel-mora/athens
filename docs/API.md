@@ -70,6 +70,8 @@ curl http://localhost:3010/api/v1/pages/From%20the%20API \
 - `POST /api/v1/ops` — submit any atomic or composite graph operation.
   Some operation types (account management: invite/role/revoke) require an
   admin-role token — see `web/datascript.clj`'s role gate.
+  A 503 means that Fluree gave no answer. The change may be saved all the same, so
+  look before you send it again.
 - `GET /api/v1/pages`, `GET /api/v1/pages/{title}`, `GET /api/v1/blocks/{uid}`
   — read pages and blocks.
 - `GET /api/v1/comments`, `GET /api/v1/types/{name}/blocks`,

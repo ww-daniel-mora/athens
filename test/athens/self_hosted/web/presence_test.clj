@@ -35,7 +35,8 @@
             admin   (helpers/bootstrap-admin! store)
             channel :fake-channel
             sent    (atom [])]
-        (with-redefs [http/send! (fn [_channel msg] (swap! sent conj msg))]
+        (with-redefs [http/open? (constantly true)
+                      http/send! (fn [_channel msg] (swap! sent conj msg))]
           (testing "missing and unknown sessions are rejected"
             (is (= :rejected
                    (:event/status
@@ -68,7 +69,8 @@
                       :display-name "Member"
                       :password "a sufficiently long password"})]
         (secure-store/revoke-account! store (:user/uid admin) (:user/uid member))
-        (with-redefs [http/send! (fn [& _])]
+        (with-redefs [http/open? (constantly true)
+                      http/send! (fn [& _])]
           (is (= :rejected
                  (:event/status
                    (presence/hello-handler conn log store :channel
@@ -85,7 +87,8 @@
             uid     (:user/uid admin)
             channel :fake-channel
             sent    (atom [])]
-        (with-redefs [http/send! (fn [_channel msg] (swap! sent conj msg))]
+        (with-redefs [http/open? (constantly true)
+                      http/send! (fn [_channel msg] (swap! sent conj msg))]
           (presence/hello-handler conn log store channel {:user/uid uid} (hello-event "Admin"))
           (reset! sent [])
           (let [result (presence/update-handler
@@ -113,7 +116,8 @@
 ;; broadcast, so that would stream all live edits to an unauthenticated socket.
 (deftest presence-update-from-unregistered-channel-is-refused
   (let [sent (atom [])]
-    (with-redefs [http/send! (fn [channel msg] (swap! sent conj [channel msg]))]
+    (with-redefs [http/open? (constantly true)
+                  http/send! (fn [channel msg] (swap! sent conj [channel msg]))]
       (let [result (presence/update-handler
                      :anonymous-channel
                      {:event/id   (random-uuid)

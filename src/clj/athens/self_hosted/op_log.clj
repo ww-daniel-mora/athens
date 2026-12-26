@@ -38,18 +38,28 @@
   (:seq (first (query log "SELECT ?seq { " (op-iri id) " <urn:athens-log:seq> ?seq }"))))
 
 
-(defn last-seq
-  "Sequence number of the newest entry, 0 before the first."
-  [log]
-  (:seq (first (query log "SELECT ?seq { <urn:athens-log:log> <urn:athens-log:last> ?seq }"))))
-
-
 (defn look-up
   "What a new event has to know: `:last`, the newest entry, and `:seq`, the entry
-  that the event with id is already, if any."
-  [log id]
-  (first (query log "SELECT ?last ?seq { <urn:athens-log:log> <urn:athens-log:last> ?last
-                                         OPTIONAL { " (op-iri id) " <urn:athens-log:seq> ?seq } }")))
+  that the event with id is already, if any.
+
+  Throws `:fluree/unanswered` when Fluree has another log, or not all that the graph
+  has, as after an older copy was put back: it cannot answer for this one."
+  [log event-id]
+  ;; Asked first: while Fluree answers, the position can move on.
+  (let [here  @(:position log)
+        found (first (query log "SELECT ?log ?last ?seq { <urn:athens-log:log> <urn:athens-log:id> ?log ;
+                                                                               <urn:athens-log:last> ?last
+                                                          OPTIONAL { " (op-iri event-id) " <urn:athens-log:seq> ?seq } }"))]
+    (when-not (and (= (:id log) (:log found))
+                   (<= here (:last found)))
+      (throw (ex-info "Fluree does not have the log that this graph was made from" {:type :fluree/unanswered})))
+    found))
+
+
+(defn last-seq
+  "Sequence number of the newest entry, 0 before the first. Throws like `look-up`."
+  [log]
+  (:last (look-up log (UUID. 0 0))))
 
 
 (defn open

@@ -32,6 +32,6 @@
   (testing "a message of Athens is shown"
     (is (= "op-log: clojure.lang.ExceptionInfo, not finished" (said (ex-info "not finished" {})))))
   (testing "such as the most likely mistake"
-    (is (string/includes? (said (try (fluree/connect {:url "fluree:8090"}) (catch Exception ex ex))) "has to start with http://")))
+    (is (string/includes? (said (try (fluree/connect {:url "fluree:8090"}) (catch Exception ex ex))) "has to be like http://")))
   (testing "one of a library can quote what it was given"
     (is (= "op-log: java.lang.IllegalArgumentException" (said (try (java.net.URI/create "bad token hush") (catch Exception ex ex)))))))

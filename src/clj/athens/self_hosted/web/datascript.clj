@@ -329,7 +329,7 @@
   and receives the event as the server recorded it. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing.
 
-  Throws `:fluree/unanswered` when Fluree does not answer. The event may be saved,
+  Throws `:fluree/unanswered` when Fluree does not answer for this log. The event may be saved,
   now or when it was sent before, so nobody may say that it was rejected. Sending
   it again, with the same id, is safe."
   [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event}]
@@ -348,9 +348,11 @@
               (throw ex))
             (answer conn config log event)))
         (catch ExceptionInfo ex
-          (when (= :fluree/unanswered (:type (ex-data ex)))
-            (throw ex))
-          (reject ex (ex-message ex) (ex-data ex)))
+          (case (:type (ex-data ex))
+            :fluree/unanswered (throw ex)
+            ;; First again, which says nothing about this event.
+            :op-log/conflict   (throw (ex-info (ex-message ex) {:type :fluree/unanswered} ex))
+            (reject ex (ex-message ex) (ex-data ex))))
         (catch Exception ex
           ;; Unexpected, so its message was not written for anyone to read. The
           ;; sender still needs an answer: without one it waits forever.

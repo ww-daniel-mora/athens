@@ -11,6 +11,7 @@
       IOException)
     (java.net
       URI
+      URISyntaxException
       URLEncoder)
     (java.net.http
       HttpClient
@@ -81,14 +82,21 @@
     token))
 
 
+(defn- base-address
+  "The address without a slash at its end. An odd one is refused here, and not
+  shown: it can have a password in it."
+  [url]
+  (let [uri (try (URI. (str url)) (catch URISyntaxException _ nil))]
+    (when-not (and uri (#{"http" "https"} (.getScheme uri)) (.getHost uri))
+      (throw (ex-info "The address of Fluree has to be like http://host:8090" {:type :fluree/bad-address})))
+    (string/replace url #"/+$" "")))
+
+
 (defn connect
   "The connection to `ledger` on the server at `url`. `token` is for a server that
   asks for one. Sends nothing."
   [{:keys [url token ledger]}]
-  ;; Not shown, as an address can have a password in it.
-  (when-not (re-find #"^https?://" (str url))
-    (throw (ex-info "The address of Fluree has to start with http:// or https://" {:type :fluree/bad-address})))
-  {:url    (string/replace url #"/+$" "")
+  {:url    (base-address url)
    :token  (one-line token)
    :ledger ledger
    ;; Fluree speaks HTTP/1.1 only in the clear.

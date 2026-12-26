@@ -41,8 +41,9 @@
   [channel status]
   (let [{:keys [username] :as session} (clients/get-client-session channel)]
     (clients/remove-client! channel)
-    ;; Notify clients after removing the one that left.
-    (presence/goodbye-handler session)
+    ;; Notify clients after removing the one that left. Not everyone said hello.
+    (when session
+      (presence/goodbye-handler session))
     (log/info "username:" (pr-str username) "!! closed connection, status:" (pr-str status))))
 
 

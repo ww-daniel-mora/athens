@@ -164,3 +164,6 @@ A comment that explains a surprise is not a fix for it.
 | Each review adds one more status to a list | Fluree says "bad request" when its disk is full, and edits were thrown away | List what is certain, and let all the rest be the safe case |
 | "Connected" stands for "all is well" | While Fluree was away nothing said that edits were not saved | Name the state the user cares about: every edit is saved |
 | A shared style and its users set the same property, and a merge keeps one of them whole | Search became narrow on a desktop when the phone style got a width | After a change to something shared, run the screenshots of all its users |
+| A library's default leaves things out and says nothing | `d/pull` stops at 1000 values: long pages lost their order, and deleting one left blocks behind | Wrap it once with the default you want, and let the linter refuse the bare one |
+| A step that was quick under a lock became a slow one | Someone who left while waiting for it was "online" until the next restart | Check again, after the wait, what was true before it |
+| One error stands for two situations | An older database that was put back made every edit look like a conflict, and rejected it | Give each situation its own answer, and test the one that "cannot happen" |
