@@ -260,7 +260,6 @@
     (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
       (when (persistence/throttled-save! persist-base-path (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
-    (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
     (let [new-pages  (count (graph-ops/ops->new-page-titles op))
           new-blocks (count (graph-ops/ops->new-block-uids op))
           ;; Compares old links with new ones, so it needs the db from before.

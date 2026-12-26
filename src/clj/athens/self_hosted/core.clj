@@ -32,7 +32,7 @@
     :op-log     (component/using (op-log/new-op-log)
                                  [:config])
     :datascript (component/using (datascript/new-datascript)
-                                 [:config :op-log])
+                                 [:config :op-log :metrics])
     :webserver  (component/using (web/new-web-server)
                                  [:config :datascript :op-log :metrics :oidc :secure-store :invitation-mailer])
     :nrepl      (component/using (nrepl/new-nrepl-server)
