@@ -1,11 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, waitForPageNavigation, bootWithFeatures } from './utils';
+import { createPage, deleteCurrentPage, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
 import { closeLeftDrawer, openLeftSidebar, touchDrag } from './state-utils';
-
-const waitForRemoteIdle = async (page) => {
-  await page.waitForFunction(() => (window as any).__ATHENS_BEHAVIOR__?.synced?.());
-};
 
 const openPageMenu = async (page) => {
   await page.locator('h1.page-title').getByRole('button', { name: 'Page menu' }).click();

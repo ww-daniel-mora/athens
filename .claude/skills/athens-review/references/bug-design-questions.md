@@ -160,3 +160,4 @@ A comment that explains a surprise is not a fix for it.
 | A status is read without asking which request it answers | A busy server counted as "no", and so did a refused question after an edit | Only a refusal of the change itself is a no. Test each status with each kind of request |
 | A limit is checked on sending, not on accepting | An edit over 1 MB was saved and never shown to others | Check that a change can reach everyone before it is saved |
 | A rule about secrets is a comment at one of the places it holds for | Fluree's address was logged, with a password if it had one | Do not log addresses at all |
+| "Done" looks at what has begun, not at what waits | A test reloaded the page before an edit was sent | Count the queue as work that is left |

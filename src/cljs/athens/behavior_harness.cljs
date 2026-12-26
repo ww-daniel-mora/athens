@@ -11,7 +11,8 @@
     [athens.lib.undo.core :as undo]
     [athens.self-hosted.client :as self-hosted-client]
     [datascript.core :as d]
-    [re-frame.db     :as rf-db]))
+    [re-frame.db     :as rf-db]
+    [re-frame.router :as rf-router]))
 
 
 (declare entity->node)
@@ -66,13 +67,14 @@
 
 
 (defn synced?
-  "True when all optimistic remote events have been acknowledged. Local DBs do
-  not have an event-sync state and are always settled after boot."
+  "True when the server has acknowledged every edit. An edit that is still waiting
+  to be handled is not in the event-sync state yet, so the queue counts too."
   []
   (let [app-db     @rf-db/app-db
         memory-log (get-in app-db [:remote/event-sync :stages :memory])
         server-log (get-in app-db [:remote/event-sync :stages :server])]
-    (and (not= false (:db/synced app-db))
+    (and (empty? (.-queue ^js rf-router/event-queue))
+         (not= false (:db/synced app-db))
          (or (nil? memory-log) (empty? memory-log))
          (or (nil? server-log) (empty? server-log)))))
 
