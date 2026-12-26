@@ -35,19 +35,13 @@
   "Identity of the event this notification is about (registry/dedupe-key).
   Stored rather than recomputed so the duplicate check is a direct
   comparison instead of a reconstruction that could drift from whatever
-  built the original. Replaces the old athens/notification/for-user
-  property, which was written on every notification and never read by
-  anything - the inbox a notification lives in already establishes whose
-  it is."
+  built the original."
   "athens/notification/dedupe-key")
 
 
 (def ^:private PROP-BODY
   "The trigger block's text, snapshotted when the notification was
-  created. Previously the body was re-fetched live from the trigger
-  block at render time, which meant editing that block silently
-  rewrote history in your inbox and deleting it blanked the
-  notification entirely. A notification is a record of a moment, so it
+  created. A notification is a record of a moment, so it
   keeps the text from that moment; the live block is still used for the
   navigation target, and its absence is surfaced explicitly as
   :deleted? rather than as empty text."

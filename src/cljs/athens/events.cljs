@@ -664,7 +664,7 @@
                           ;; like any other page.
                           (if (= :auto-make-daily-note source)
                             [:editing/opened [:editing/uid block-uid]]
-                            [:editing/uid block-uid])]]]})))
+                            [:editing/page-made block-uid])]]]})))
 
 
 (reg-event-fx

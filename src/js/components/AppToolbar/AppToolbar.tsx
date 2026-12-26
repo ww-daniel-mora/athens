@@ -313,7 +313,13 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       zIndex={2}
       bottom="auto"
       className="toolbar"
+      // It lies over the top of the page. While that shows through, only its own
+      // controls and what they open take the pointer.
+      pointerEvents={shouldShowUnderlay ? "auto" : "none"}
       css={{
+        "& button, & a, & [data-scope]": {
+          pointerEvents: "auto",
+        },
         WebkitAppRegion: "drag",
         "& button, & a": {
           WebkitAppRegion: "no-drag"

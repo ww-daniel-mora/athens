@@ -6,8 +6,8 @@
   `[:madlibs.flow/query-config uid]`, so that it survives the fields mounting
   again and several sentences can be open at once.
 
-  `:on-finish`, `:on-cancel` and `:on-enter` are vectors of events to dispatch.
-  All are optional; `:on-enter` is `:on-finish` when left out."
+  `:on-finish` and `:on-cancel` are vectors of events to dispatch. Both are
+  optional."
   (:require
     [clojure.string :as str]
     [re-frame.core  :as rf]
@@ -96,7 +96,7 @@
   a chosen value. In an empty field it calls `:on-backspace-try-clear` with the
   step, to clear the saved value, and goes one step back. On the first step it
   calls `:on-backspace-exhausted` instead."
-  [{:keys [flow-id steps on-finish on-cancel on-enter on-step-change
+  [{:keys [flow-id steps on-finish on-cancel on-step-change
            on-backspace-try-clear on-backspace-exhausted]}]
   (fn [e]
     (case (.-key e)
@@ -111,7 +111,7 @@
       "Enter"
       (do (.preventDefault e) (.stopPropagation e)
           (some-> js/document.activeElement .blur)
-          (rf/dispatch-sync [:madlibs.step/finish! flow-id {:on-finish (or on-enter on-finish)}]))
+          (rf/dispatch-sync [:madlibs.step/finish! flow-id {:on-finish on-finish}]))
 
       "Escape"
       (do (.preventDefault e) (.stopPropagation e)

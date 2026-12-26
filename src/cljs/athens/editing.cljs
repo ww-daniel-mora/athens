@@ -44,19 +44,32 @@
       {:dispatch event})))
 
 
+;; Someone has just made a page, whose first block is `uid`: it opens for typing.
+(rf/reg-event-fx
+  :editing/page-made
+  (fn [{:keys [db]} [_ uid]]
+    {:db       (assoc db ::new-block uid)
+     :dispatch [:editing/uid uid]}))
+
+
 ;; The page at `page-uid` has opened, or one that shows no blocks, without a uid.
 ;; The caret goes to its first block. On a coarse pointer editing ends instead,
-;; unless it is in the page that opened: someone has just made that one.
+;; except in a page just made.
 (rf/reg-event-fx
   :editing/page-opened
   (fn [{:keys [db]} [_ page-uid]]
-    (if (screen/coarse-pointer?)
-      (let [[uid] (common-db/uid-and-embed-id (or (:editing/uid db) ""))
-            in    (into #{uid} (map :block/uid) (db/get-parents-recursively [:block/uid uid]))]
-        (when-not (contains? in page-uid)
-          {:db (assoc db :editing/uid nil)}))
-      (when page-uid
-        {:dispatch [:editing/first-child page-uid]}))))
+    (let [{:keys [::new-block] uid :editing/uid} db
+          db (dissoc db ::new-block)]
+      (cond
+        (not (screen/coarse-pointer?))
+        (cond-> {:db db}
+          page-uid (assoc :dispatch [:editing/first-child page-uid]))
+
+        (and new-block page-uid (= new-block uid (db/get-first-child-uid page-uid @db/dsdb)))
+        {:db db}
+
+        :else
+        {:db (assoc db :editing/uid nil)}))))
 
 
 (defn edit!

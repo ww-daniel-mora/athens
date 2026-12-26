@@ -267,7 +267,7 @@
   - Enter then also does what Enter always does."
   [block-uid steps]
   (let [flow-id (creation/flow-id block-uid)]
-    {:tab-handler   (fn [_uid _embed-id {:keys [shift]}]
+    {:tab-handler   (fn [{:keys [shift]}]
                       (when-not shift
                         (if (seq steps)
                           (do (rf/dispatch-sync [:madlibs.step/set! flow-id 0])

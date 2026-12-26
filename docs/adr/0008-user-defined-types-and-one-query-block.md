@@ -27,7 +27,7 @@ own text. Two query block types also ship side by side:
 - `/board` (`athens.types.board.*`), which reads entity types and columns
   from whatever the graph contains.
 
-The roadmap left the choice between them open.
+The choice between them was open.
 
 That makes Task a special case. Nothing a user builds can get the same
 treatment. This ADR replaces it with a general mechanism, and Task becomes

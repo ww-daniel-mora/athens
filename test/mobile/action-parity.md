@@ -22,7 +22,8 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Show the right sidebar | Ctrl/Cmd+Shift+\ | Top toolbar, More, Show right sidebar | `right-sidebar.spec.ts`: "a saved sidebar is there after a reload, and a phone drawer starts closed" |
 | Comment on a block | Ctrl/Cmd+Alt+M | Block menu, Add comment | `comments-phone.spec.ts`: "a thread is written, read, replied to, resolved and closed by touch" |
 | Open a search result in the right sidebar | Shift+Enter | open the page, then its button "Open in right sidebar" | |
-| Today, all pages, graph, settings, theme | Alt+D, A, G, Ctrl/Cmd+comma, Alt+T | Navigation bar and the left sidebar | |
+| Daily notes, all pages, graph, settings, theme | Alt+D, A, G, Ctrl/Cmd+comma, Alt+T | The left sidebar | `navigation-bar.spec.ts`: "Daily Notes in the drawer closes it when the feed is already open" |
+| Today | Alt+D, except on the page of a day: there the feed starts at that day | Navigation bar, Today | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Paste without formatting | Ctrl/Cmd+Shift+V | none: the system's paste menu decides | |
 | Text size | Ctrl/Cmd+plus, minus, 0 | the browser's own setting | |
 | Delete a query block | Backspace on its empty first field | Block menu, Delete query | `queries.spec.ts`: "Backspace deletes each field character by character, defaults included, then deletes the block" |

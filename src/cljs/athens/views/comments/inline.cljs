@@ -169,7 +169,7 @@
                                       [_uid _d-key-down]
                                       (submit-edit!))
                   tab-handler       (fn jetsam-tab-handler
-                                      [_uid _embed-id _d-key-down])
+                                      [_d-key-down])
                   backspace-handler (fn jetsam-backspace-handler
                                       [_uid _value])
                   delete-handler    (fn jetsam-delete-handler
@@ -474,7 +474,7 @@
                                       [_uid _d-key-down]
                                       (submit!))
                   tab-handler       (fn jetsam-tab-handler
-                                      [_uid _embed-id _d-key-down])
+                                      [_d-key-down])
                   backspace-handler (fn jetsam-backspace-handler
                                       [_uid _value])
                   delete-handler    (fn jetsam-delete-handler

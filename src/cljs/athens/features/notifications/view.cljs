@@ -49,9 +49,7 @@
     (str author " " (registry/verb type))]
    [:> Text
     (if deleted?
-      ;; The trigger block is gone. Previously this rendered as silently
-      ;; blank text, because the body was looked up live and a missing
-      ;; block just yielded nil.
+      ;; The trigger block is gone.
       [:> Text {:as "span" :color "foreground.secondary" :fontStyle "italic"}
        (if (seq body) body "(deleted)")]
       [parse-renderer/parse-and-render body uid])]])
