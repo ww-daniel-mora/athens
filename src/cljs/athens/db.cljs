@@ -418,7 +418,7 @@
      (cond-> (:block/uid next-block)
 
        ;; only go to next block if it's part of current embed scheme
-       (and embed-id (js/document.querySelector (str "#" (editor-elements/editor-id (common-db/in-embed (:block/uid next-block) embed-id)))))
+       (and embed-id (editor-elements/editor (common-db/in-embed (:block/uid next-block) embed-id)))
        (common-db/in-embed embed-id))))
   ([uid selection?]
    (if selection?
@@ -427,7 +427,7 @@
        (cond-> (:block/uid next-block-recursive)
 
          ;; only go to next block if it's part of current embed scheme
-         (and embed-id (js/document.querySelector (str "#" (editor-elements/editor-id (common-db/in-embed (:block/uid next-block-recursive) embed-id)))))
+         (and embed-id (editor-elements/editor (common-db/in-embed (:block/uid next-block-recursive) embed-id)))
          (common-db/in-embed embed-id)))
      (next-block-uid uid))))
 

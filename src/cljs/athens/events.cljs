@@ -86,6 +86,12 @@
 
 
 (reg-event-db
+  :athena/close
+  (fn [db _]
+    (assoc db :athena/open false)))
+
+
+(reg-event-db
   :athena/update-recent-items
   (fn-traced [db [_ selected-page]]
              (when (nil? ((set (:athena/recent-items db)) selected-page))
@@ -179,7 +185,7 @@
 
                            ;; shift up started from inside the embed should not go outside embed block
                            o-embed (let [selected-uid (common-db/in-embed prev-block-o-uid o-embed)
-                                         html-el      (js/document.querySelector (str "#" (editor-elements/editor-id selected-uid)))]
+                                         html-el      (editor-elements/editor selected-uid)]
                                      (if html-el
                                        (into [selected-uid] selected-items)
                                        selected-items))
@@ -730,6 +736,7 @@
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
                                     (editing/unindent-parent
                                       {:uid              uid
+                                       ;; The first on the page, when it is open twice.
                                        :element          (getElement (editor-elements/editor-id editor-uid))
                                        :context-root-uid (get-in db [:current-route :path-params :id])}))]
       (when parent-uid

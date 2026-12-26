@@ -204,6 +204,7 @@ test.describe('on a narrow screen', () => {
             await stopEditing(page);
             const second = `nav back two ${Date.now().toString(36)}`;
             await createPage(page, second);
+            await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(1);
             await stopEditing(page);
             const url = page.url();
             const stillHere = async () => {
@@ -263,6 +264,55 @@ test.describe('on a narrow screen', () => {
             expect(page.url()).toBe(url);
             // Not on a second entry for this page, left over from the drawer.
             expect(await page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
+        });
+
+        test('a recent page in search opens, and back returns', async ({ page }) => {
+            const first = await open(page, 'nav recent');
+            const second = `nav other ${Date.now().toString(36)}`;
+            await createPage(page, second);
+            await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(1);
+            await stopEditing(page);
+            const find = async () => {
+                await item(page, /^Search$/).tap();
+                await expect(search(page)).toBeVisible();
+            };
+            // Picking a result makes the page a recent one.
+            await find();
+            await page.locator(athenaInputFieldLocator).fill(first);
+            await search(page).getByRole('button', { name: first }).last().tap();
+            await expect(title(page)).toHaveText(first);
+            await page.goBack();
+            await expect(title(page)).toHaveText(second);
+            await find();
+            await search(page).getByRole('button', { name: first }).first().tap();
+            await expect(search(page)).toBeHidden();
+            await expect(title(page)).toHaveText(first);
+            await page.goBack();
+            await expect(title(page)).toHaveText(second);
+        });
+
+        test('going to a page closes what covers it, whoever asked', async ({ page }) => {
+            const other = await open(page, 'nav cover');
+            const pageName = `nav covered ${Date.now().toString(36)}`;
+            await createPage(page, pageName);
+            await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(1);
+            await stopEditing(page);
+            const go = (to: string) => page.evaluate((target) => {
+                const w: any = window;
+                w.athens.router.navigate_page(target);
+            }, to);
+            await item(page, /^Notifications/).tap();
+            await expect(notifications(page)).toBeVisible();
+            // A link in a notification can lead to the page that is open.
+            await go(pageName);
+            await expect(notifications(page)).toBeHidden();
+            await item(page, /^Notifications/).tap();
+            await expect(notifications(page)).toBeVisible();
+            await go(other);
+            await expect(notifications(page)).toBeHidden();
+            await expect(title(page)).toHaveText(other);
+            await page.goBack();
+            await expect(title(page)).toHaveText(pageName);
         });
 
         test('Daily Notes in the drawer closes it when the feed is already open', async ({ page }) => {

@@ -59,7 +59,8 @@ export const useLayoutState = (props) => {
 
   // A layout decision (does either sidebar have room to stay docked), so
   // viewport width is the correct signal here - see
-  // doc/adr/0028-mobile-responsive-web.md's Rule 1. Same breakpoint tokens
+  // doc/adr/0028-mobile-responsive-web.md's Rule 1. `athens.screen/narrow?` is
+  // the same question asked from ClojureScript. Same breakpoint tokens
   // SettingsShell.tsx already uses for its own responsive dialog chrome.
   const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
 

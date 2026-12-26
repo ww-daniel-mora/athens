@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
-import { visitPage } from './state-utils';
+import { visitPage, waitForStableLayout } from './state-utils';
 
 // A block can hold several independent
 // threads, stacked as independently-expandable disclosures, reusing the
@@ -51,7 +51,7 @@ const openAddComment = async (page: Page) => {
   await addComment.click();
 };
 
-// A collapsed thread's disclosure now previews the last comment's text,
+// A collapsed thread's disclosure previews the last comment's text,
 // so a short comment's exact text
 // can appear twice: once as that preview, once as the real rendered
 // comment. Scope to the actual parsed-comment markup (span.block) so
@@ -450,9 +450,13 @@ test('a comment from someone else leaves the page where it was scrolled to', asy
   // Something to scroll through, below the thread.
   await page.addStyleTag({ content: '.comments-panel { margin-bottom: 3000px }' });
   await commentsPanel(page).hover();
-  await page.mouse.wheel(0, 1500);
   const top = () => composer(page).evaluate(el => Math.round(el.getBoundingClientRect().top));
-  await expect.poll(top).toBeLessThan(-500);
+  // How far one turn of the wheel goes differs by browser.
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 500);
+    return top();
+  }).toBeLessThan(-500);
+  await waitForStableLayout(page);
   const before = await top();
 
   const other = await context.newPage();

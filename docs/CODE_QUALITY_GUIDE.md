@@ -3,8 +3,7 @@
 > Compiled 2026-07-31. Every rule below is sourced from a real, cited piece of
 > Clojure-community guidance — this is not a list of personal opinions. Where a
 > source is quoted or paraphrased, the link is inline. Use this as a checklist
-> when writing or reviewing Clojure/ClojureScript code in this repo, and as the
-> rubric behind the audit findings in this same document.
+> when writing or reviewing Clojure/ClojureScript code in this repo.
 
 ## Sources
 
@@ -159,5 +158,5 @@ without reading the assertions.
 to fake collaborators is a sign the code under test isn't actually decoupled
 from its dependencies; prefer passing collaborators as arguments (dependency
 injection) where the design allows it. Athens' own `component`-based backend
-already supports this well (see `athens.self-hosted.components.fluree` — tests
+already supports this well (see `athens.self-hosted.components.op-log` — tests
 can construct a fresh component rather than redefining a var).

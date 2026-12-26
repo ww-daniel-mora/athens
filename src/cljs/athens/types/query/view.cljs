@@ -314,7 +314,7 @@
                                     :className "query-table-title"}
                              narrow? (assoc :minWidth 0 :pr 2 :overflowWrap "anywhere"))
         property-cell      (if narrow? {:px 1 :overflowWrap "anywhere"} {})]
-    ;; The class is how mobile-invariants.spec.ts allows this scroller.
+    ;; The class is how test/e2e/state-utils.ts allows this scroller.
     [:> TableScroller (cond-> {:className "query-table-scroller" :py 4 :width "100%"}
                         narrow? (assoc :containerType "inline-size"
                                        :css #js {"&[data-more-right] .query-table-title"

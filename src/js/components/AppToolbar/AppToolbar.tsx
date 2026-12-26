@@ -247,7 +247,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       justifyContent="flex-end"
     >
       {presenceDetails}
-      {/* The navigation bar has these two below md. */}
+      {/* Below md the navigation bar has the bell and the menu. */}
       {!isNarrowViewport && notificationPopover}
       {canShowFullSecondaryMenu
         ? secondaryToolbarItems(secondaryTools)

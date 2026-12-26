@@ -646,21 +646,21 @@
 ;; Tab
 
 (defn handle-tab
-  "Moves the block in one level, or out with Shift, and keeps the selection. A `tab-handler` takes the key instead."
+  "Moves the block in one level, or out with Shift, and keeps the selection. A
+  `tab-handler` takes the key instead."
   [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
         selected-items                 (select-subs/items-value db)
-        current-root-uid               (router/current-route-uid-value db)
-        [uid embed-id]                 (common-db/uid-and-embed-id uid)]
+        current-root-uid               (router/current-route-uid-value db)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
-        (tab-handler uid embed-id d-key-down)
+        (let [[uid embed-id] (common-db/uid-and-embed-id uid)]
+          (tab-handler uid embed-id d-key-down))
         ((if shift editing/unindent! editing/indent!)
          {:uid              uid
           :element          (:target d-key-down)
           :context-root-uid current-root-uid
-          :embed-id         embed-id
           :string           @read-value})))))
 
 
@@ -980,7 +980,7 @@
                                              (.. e preventDefault)
                                              (if (fn? backspace-handler)
                                                (backspace-handler uid value)
-                                               (editing/backspace! uid value)))
+                                               (editing/backspace! uid value target)))
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
                       (.. e preventDefault)
@@ -1033,7 +1033,7 @@
 
 
 (defn handle-delete
-  "Delete has the same behavior as pressing backspace on the next block."
+  "At the end of a block, does what Backspace does at the start of the next."
   [e uid {:keys [read-value delete-handler]}]
   (let [{:keys [start end value] :as d-key-down} (destruct-key-down e)]
     (if (fn? delete-handler)
@@ -1048,6 +1048,7 @@
             (.. e preventDefault)
             (editing/backspace! (common-db/in-embed next-block-uid embed-id)
                                 (:block/string next-block)
+                                (:target d-key-down)
                                 [uid @read-value])))))))
 
 

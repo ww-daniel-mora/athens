@@ -4,10 +4,15 @@
 // current URL marked `athensOverlay`. Back pops that entry, which closes what
 // was opened last. Closing it any other way takes the entry out again.
 // The router never sees these pops: the URL does not change.
+//
+// Going to a page closes what covers it, so whoever navigates need not know what
+// is open.
 
 const MARK = "athensOverlay";
 
-const layers: Array<() => void> = [];
+type Layer = { close: () => void, staysOpen: boolean };
+
+const layers: Layer[] = [];
 let markedUrl = "";
 // Pops caused by our own history.back().
 let expected = 0;
@@ -17,19 +22,28 @@ let waiting: Array<(onOverlay: boolean) => void> = [];
 
 const isOverlayEntry = () => !!window.history.state?.[MARK];
 
+const closing = () => layers.filter(layer => !layer.staysOpen);
+
 /**
- * Calls `go` when the history can take a new page. `onOverlay` says that the
- * current entry is only there for something open. The new page takes its place:
- * back would land on the old page twice.
+ * Calls `go` when the history can take a new page, and closes what is open.
+ * `onOverlay` says that the current entry is only there for something open. The
+ * new page takes its place: back would land on the old page twice.
  */
 export const leavePage = (go: (onOverlay: boolean) => void) => {
   // An entry on its way out must not be replaced: the page would go with it.
-  if (expected) waiting.push(go);
-  else go(isOverlayEntry());
+  if (expected) {
+    waiting.push(go);
+    return;
+  }
+  go(isOverlayEntry());
+  const open = closing();
+  // Off the list first: their entry has gone, and closing must not take one out.
+  layers.splice(0, layers.length, ...layers.filter(layer => layer.staysOpen));
+  open.forEach(layer => layer.close());
 };
 
-/** Closes what was opened last over the page, if anything. */
-export const uncoverPage = () => layers[layers.length - 1]?.();
+/** Closes what covers the page, for a link to the page that is there already. */
+export const uncoverPage = () => closing().forEach(layer => layer.close());
 
 /** Goes to the page before this one, past the entry of anything open. */
 export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
@@ -60,7 +74,7 @@ const onPop = (event: PopStateEvent) => {
   // Landing on a marked entry, or on another URL, is the router's business.
   if (!layers.length || isOverlayEntry() || window.location.href !== markedUrl) return;
   event.stopImmediatePropagation();
-  const close = layers.pop();
+  const { close } = layers.pop();
   arm();
   close();
 };
@@ -72,12 +86,16 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", onPop, true);
 }
 
-/** Puts something open on top. Back calls `close`. Returns a function that takes it off again. */
-export const coverPage = (close: () => void) => {
-  layers.push(close);
+/**
+ * Puts something open on top. Back calls `close`, and so does going to a page
+ * unless it `staysOpen`. Returns a function that takes it off again.
+ */
+export const coverPage = (close: () => void, staysOpen = false) => {
+  const layer = { close, staysOpen };
+  layers.push(layer);
   arm();
   return () => {
-    const at = layers.indexOf(close);
+    const at = layers.indexOf(layer);
     // Already taken off: back closed it.
     if (at < 0) return;
     layers.splice(at, 1);

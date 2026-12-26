@@ -1,16 +1,16 @@
 // Style props that make a small dialog a sheet on the bottom edge below `md`,
-// above the on-screen keyboard. From `md` up they give the recipe's own values.
+// above the on-screen keyboard. From `md` up the dialog is as the recipe has it.
 
 export const sheetPositioner = {
-  alignItems: { base: 'flex-end', md: 'flex-start' },
-  height: { base: 'var(--screen-height)', md: '100dvh' },
+  alignItems: { mdDown: 'flex-end' },
+  height: { mdDown: 'var(--screen-height)' },
 };
 
 export const sheetContent = {
-  my: { base: 0, md: 16 },
-  maxWidth: { base: '100%', md: 'md' },
-  borderBottomRadius: { base: 0, md: 'l3' },
-  maxHeight: { base: '100%', md: 'none' },
-  overflowY: { base: 'auto', md: 'visible' },
-  pb: { base: 'var(--safe-area-inset-bottom)', md: 0 },
+  my: { mdDown: 0 },
+  maxWidth: { mdDown: '100%' },
+  borderBottomRadius: { mdDown: 0 },
+  maxHeight: { mdDown: '100%' },
+  overflowY: { mdDown: 'auto' },
+  pb: { mdDown: 'var(--safe-area-inset-bottom)' },
 } as const;

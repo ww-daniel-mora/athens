@@ -204,7 +204,8 @@
    (let [current-route-page-title (current-route-page-title-value @rf-db/app-db)]
      (log/debug "navigate-page:" (pr-str {:title                    title
                                           :current-route-page-title current-route-page-title}))
-     (when-not (= current-route-page-title title)
+     (if (= current-route-page-title title)
+       (uncoverPage)
        (rf/dispatch [:navigate :page-by-title {:title title}]))))
   ([title e]
    (let [shift? (.-shiftKey e)]
@@ -222,7 +223,8 @@
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
    (let [[uid _embed-id]   (common-db/uid-and-embed-id uid)
          current-route-uid (current-route-uid-value @rf-db/app-db)]
-     (when (not= current-route-uid uid)
+     (if (= current-route-uid uid)
+       (uncoverPage)
        (rf/dispatch [:navigate :page {:id uid}]))))
   ([uid e]
    (let [[uid _embed-id] (common-db/uid-and-embed-id uid)
