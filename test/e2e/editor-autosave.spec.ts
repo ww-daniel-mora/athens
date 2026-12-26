@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, lastBlockSelector, saveLastBlock, waitForRemoteIdle } from './utils';
-import { visit } from './state-utils';
+import { visit, visitPage } from './state-utils';
 
 test('a zoomed-in editor that is replaced does not later overwrite newer text', async ({ page }) => {
   // The fake clock keeps the zoomed-in editor's 2s autosave pending until the
@@ -49,10 +49,12 @@ test('what is picked from a menu after a pause is saved, however the page is lef
   await createPage(page, name);
   await page.locator('main .block-body').first().click();
   await saveLastBlock(page, 'start');
-  const pageUrl = page.url();
   await visit(page, '/pages');
-  await page.goBack();
-  await page.locator(lastBlockSelector).click();
+  await visitPage(page, name);
+  const block = page.locator('main .block-body').first();
+  await expect(block).toContainText('start');
+  await block.click();
+  await expect(block.locator('textarea')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' [[autosave pick');
   // Longer than the autosave waits: it has saved what is typed so far.
@@ -62,9 +64,9 @@ test('what is picked from a menu after a pause is saved, however the page is lef
   await expect(page.locator('textarea.block-input-textarea:focus')).toHaveValue(`start [[${name}]]`);
   // The browser's back, which does not blur the editor.
   await page.goBack();
-  await expect(page).not.toHaveURL(pageUrl);
+  await expect(page).toHaveURL(/#\/pages$/);
   await waitForRemoteIdle(page);
   await page.goForward();
-  await expect(page.locator('main .block-body').first()).toContainText(name);
-  await expect(page.locator('main .block-body').first()).not.toContainText('[[autosave pick]]');
+  await expect(block).toContainText(name);
+  await expect(block).not.toContainText('[[autosave pick]]');
 });

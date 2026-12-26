@@ -315,7 +315,7 @@
               ;; Tab does something of this editor's own here, not
               ;; indent: the editing bar disables those two buttons.
               editor-elements/own-tab-attribute (when (:tab-handler state-hooks) true)
-              editor-elements/submitted-attribute (when (:submitted? state-hooks) true)
+              editor-elements/cancellable-attribute (when (:cancellable? state-hooks) true)
               :on-focus       (fn [e]
                                 ;; Native focus is the ownership
                                 ;; boundary for keyboard input. Keep

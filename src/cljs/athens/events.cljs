@@ -571,13 +571,6 @@
                  :rules          (wait-for-rft event success-dispatch-n failure-dispatch-n)}]))
 
 
-(defn- focus-on-uid
-  ([uid embed-id]
-   [:editing/uid (common-db/in-embed uid embed-id)])
-  ([uid embed-id idx]
-   [:editing/uid (common-db/in-embed uid embed-id) idx]))
-
-
 (reg-event-fx
   :check-for-mentions
   (fn [{app-db :db} [_ uid string]]
@@ -760,7 +753,7 @@
                            (:block/string (common-db/get-block-document @db/dsdb [:block/uid source-uid])))
           event     (-> (graph-ops/build-block-save-move-op @db/dsdb source-uid target-uid target-rel local-string)
                         common-events/build-atomic-event)]
-      {:fx [(transact-async-flow :block-move event [(focus-on-uid source-uid nil)])]})))
+      {:fx [(transact-async-flow :block-move event [[:editing/uid source-uid]])]})))
 
 
 (reg-event-fx

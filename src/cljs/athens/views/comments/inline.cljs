@@ -174,7 +174,7 @@
                                       [_uid _value])
                   delete-handler    (fn jetsam-delete-handler
                                       [_uid _d-key-down])
-                  state-hooks       {:submitted?              true
+                  state-hooks       {:cancellable?            true
                                      :save-fn                 blur-fn
                                      :update-fn               #(save-fn %)
                                      :read-value              value-atom

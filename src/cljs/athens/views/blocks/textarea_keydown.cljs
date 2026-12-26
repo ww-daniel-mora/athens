@@ -501,8 +501,6 @@
         results             (inline-search.subs/results-value db uid)
         index               (inline-search.subs/index-value db uid)
         {:keys [first-row? last-row?]} (caret-row target @caret-position)
-        top-row?             first-row?
-        bottom-row?          last-row?
         up?                  (= key-code KeyCodes.UP)
         down?                (= key-code KeyCodes.DOWN)
         left?                (= key-code KeyCodes.LEFT)
@@ -514,12 +512,12 @@
       shift (cond
               left?                        nil
               right?                       nil
-              (or (and up? top-row?)
-                  (and down? bottom-row?)) (do
-                                             (.. target blur)
-                                             (rf/dispatch [::select-events/add-item uid (cond
-                                                                                          up?   :first
-                                                                                          down? :last)])))
+              (or (and up? first-row?)
+                  (and down? last-row?)) (do
+                                           (.. target blur)
+                                           (rf/dispatch [::select-events/add-item uid (cond
+                                                                                        up?   :first
+                                                                                        down? :last)])))
 
       ;; Control (Command on mac): fold or unfold blocks
       (shortcut-key? meta ctrl)
@@ -575,12 +573,12 @@
 
       ;; index 0 is special - always go to index 0 when going up or down
       ;; when caret is anywhere between start and end preserve the position and offset by char
-      (and up? top-row?)      (when keyboard-navigation?
-                                (.. e preventDefault)
-                                (rf/dispatch [:up uid char-offset]))
-      (and down? bottom-row?) (when keyboard-navigation?
-                                (.. e preventDefault)
-                                (rf/dispatch [:down uid char-offset])))))
+      (and up? first-row?)      (when keyboard-navigation?
+                                  (.. e preventDefault)
+                                  (rf/dispatch [:up uid char-offset]))
+      (and down? last-row?) (when keyboard-navigation?
+                              (.. e preventDefault)
+                              (rf/dispatch [:down uid char-offset])))))
 
 
 ;; Tab
