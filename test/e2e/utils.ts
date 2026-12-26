@@ -169,9 +169,7 @@ export const waitForBoot = async (page: Page) => {
 // Instance features live in SecureStore's SQLite, which outlives the
 // test, the run, AND the backend process - so a partial patch leaves a
 // spec running against whatever the last spec (or the last run, hours
-// ago) happened to leave switched on. That coupling was real and
-// measurable: board.spec.ts goes from 1 failure to 6 purely on :comments
-// being left enabled by whatever ran before it.
+// ago) happened to leave switched on.
 const ALL_FEATURES_OFF = {
     queries: false,
     reactions: false,

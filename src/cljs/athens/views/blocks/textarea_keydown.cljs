@@ -586,7 +586,7 @@
       (cond
         left?          nil
         right?         nil
-        (or up? down?) (let [[uid _]        (db/uid-and-embed-id uid)
+        (or up? down?) (let [[uid _]        (common-db/uid-and-embed-id uid)
                              new-open-state (cond
                                               up?   false
                                               down? true)
@@ -652,7 +652,7 @@
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
         selected-items                 (select-subs/items-value db)
         current-root-uid               (router/current-route-uid-value db)
-        [uid embed-id]                 (db/uid-and-embed-id uid)]
+        [uid embed-id]                 (common-db/uid-and-embed-id uid)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
         (tab-handler uid embed-id d-key-down)
@@ -795,7 +795,7 @@
       ;; if caret within ((uid)), navigate to that uid
       ;; otherwise zoom into current block
 
-      (= key-code KeyCodes.O) (let [[uid _]   (db/uid-and-embed-id uid)
+      (= key-code KeyCodes.O) (let [[uid _]   (common-db/uid-and-embed-id uid)
                                     link      (str (replace-first head #"(?s)(.*)\[\[" "")
                                                    (replace-first tail #"(?s)\]\](.*)" ""))
                                     hashtag   (str (replace-first head #"(?s).*#" "")
@@ -838,7 +838,7 @@
                                       (router/navigate-page hashtag e)
                                       (let [block-uid (common.utils/gen-block-uid)]
                                         (.blur target)
-                                        (rf/dispatch [:page/new {:title     link
+                                        (rf/dispatch [:page/new {:title     hashtag
                                                                  :block-uid block-uid
                                                                  :shift?    shift
                                                                  :source    :kbd-ctrl-o}]))))
@@ -1041,10 +1041,10 @@
       (let [no-selection?             (= start end)
             end?                      (= end (count value))
             ;; using original block uid(o-uid) data to get next block
-            [o-uid embed-id]          (db/uid-and-embed-id uid)
+            [o-uid embed-id]          (common-db/uid-and-embed-id uid)
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
-          (let [next-block (db/get-block [:block/uid (-> next-block-uid db/uid-and-embed-id first)])]
+          (let [next-block (db/get-block [:block/uid (-> next-block-uid common-db/uid-and-embed-id first)])]
             (.. e preventDefault)
             (editing/backspace! (common-db/in-embed next-block-uid embed-id)
                                 (:block/string next-block)

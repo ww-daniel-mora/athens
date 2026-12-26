@@ -99,3 +99,4 @@ A comment that explains a surprise is not a fix for it.
 | A new rule sits where history is replayed too | An event the old server had accepted was refused at the next start, and the notes written after it were gone | Judge an event once, when it is made; replay applies what was accepted |
 | Two owners put the caret back | Tab kept the selection, and then the second owner set a caret from one number | One owner; the other says nothing about the caret |
 | A condition says what happened, not what it means | Anyone's comment scrolled the page back to a composer that had been scrolled away from | Ask what the rule protects: a composer that was in view |
+| A test writes the markup that the code expects | The rule for an embed's first block never held in the app: it compared an embed's uid with a plain one, and the unit test had made up the embed's uid | Take test markup from what the app draws, and cover the rule once in a browser |

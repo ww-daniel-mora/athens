@@ -2,7 +2,7 @@
   "The bottom bar on screen. Only the page frame uses this."
   (:require
     ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
-    [athens.autosize                     :as autosize]
+    [athens.editor-elements :as editor-elements]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.notifications.core  :as notifications]
@@ -60,7 +60,7 @@
        (fn []
          (let [editing-uid @(rf/subscribe [:editing/uid])
                textarea    (when editing-uid
-                             @(r/track autosize/registered-node (autosize/editor-id editing-uid)))]
+                             @(r/track editor-elements/editor editing-uid))]
            (case (bottom-bar/bar
                    {:coarse?        (screen/coarse-pointer?)
                     :narrow?        (screen/narrow?)

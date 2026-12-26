@@ -171,8 +171,8 @@
     - source-uids       : Uids of the blocks which are being dropped
     - target-uid        : Uid of the block on which source is being dropped"
   [source-uids target-uid drag-target]
-  (let [source-uids          (mapv (comp first db/uid-and-embed-id) source-uids)
-        target-uid           (first (db/uid-and-embed-id target-uid))
+  (let [source-uids          (mapv (comp first common-db/uid-and-embed-id) source-uids)
+        target-uid           (first (common-db/uid-and-embed-id target-uid))
         event                (if (= drag-target :first)
                                [:drop-multi/child {:source-uids source-uids
                                                    :target-uid  target-uid}]
@@ -192,7 +192,7 @@
   ;; Plain deref, not rf/subscribe - see block-drag-over above.
   (let [app-db                  @rf-db/app-db
         {target-uid :block/uid} block
-        [target-uid _]          (db/uid-and-embed-id target-uid)
+        [target-uid _]          (common-db/uid-and-embed-id target-uid)
         drag-target             (drag.subs/drag-target-value app-db target-uid)
         source-uid              (.. e -dataTransfer (getData "text/plain"))
         effect-allowed          (.. e -dataTransfer -effectAllowed)
@@ -409,13 +409,6 @@
      [:<>
       [:> MenuSeparator]
       [block-reaction/reactions-menu-list uid user-id]])
-   ;; There used to be an "Archive" item here, shown when the block being
-   ;; right-clicked was itself a raw notification block. It was only ever
-   ;; reachable because notification blocks leaked into the outline as
-   ;; ordinary content (see notifications/internal-property?); now that
-   ;; the inbox is hidden, no notification block renders as a block at
-   ;; all, so the item could never appear. Archiving lives in the
-   ;; notification popover, where the notification is actually shown.
    (when show-debug-details?
      [block-debug-properties uid-sanitized-block])])
 
@@ -601,11 +594,7 @@
             ;; The permanent marker that this block carries discussion.
             ;; Deliberately NOT gated on @show-comments?: that preference
             ;; governs whether the conversation is displayed, not whether
-            ;; the fact of one is knowable. Hiding comments used to make a
-            ;; block with an active thread completely indistinguishable
-            ;; from one without - no count, no dot, no trace - which is
-            ;; invisible state, against the design language's own
-            ;; "visible state, quiet chrome" principle.
+            ;; the fact of one is knowable.
             (when-let [summary (and comments-enabled?
                                     (comments/block-comment-summary properties))]
               [:> CommentChip {:count          (:count summary)
@@ -621,11 +610,8 @@
             ;; threads read off the already-reactive `properties` map
             ;; destructured above (comments/threads-from-properties)
             ;; instead of a fresh @db/dsdb snapshot read - see that
-            ;; function's own docstring. Visibility goes through one
-            ;; shared predicate so this and the zoomed block page below
-            ;; can't drift apart again (they previously disagreed: the
-            ;; outline suppressed even an open composer while the zoomed
-            ;; page did not).
+            ;; function's own docstring. This and the zoomed block page share one
+            ;; predicate for whether they show.
             ;; One conversation, two possible homes. The block always
             ;; owns it - a thread exists exactly while its block is
             ;; rendered - and the rail is reached by portal rather than

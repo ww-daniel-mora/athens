@@ -85,17 +85,8 @@ export const useLayoutState = (props) => {
   // Skips the very first render (a route "changing" from nothing to the
   // initial route on mount isn't a navigation to close anything for).
   //
-  // Deliberately NOT applied to the right drawer. It used to close both,
-  // but the right sidebar is a persistent reference panel (open-in-
-  // sidebar, block-ref context menus, notifications - see the effect
-  // below), not a navigation affordance like the left one - closing it on
-  // every navigation fought the very mechanism that's supposed to open
-  // it: isRightSidebarPersistedOpen only *transitions* false->true once,
-  // so once it's already true, a later navigation closed the drawer here
-  // with nothing left to re-trigger the watcher below and reopen it
-  // (confirmed live: opening a kanban card in the sidebar, then
-  // navigating anywhere, permanently closed it for the rest of the
-  // session even though the persisted flag stayed true the whole time).
+  // Not the right drawer: it holds what is kept beside the page, and nothing
+  // would open it again. The effect below only sees the saved setting change.
   const isFirstRouteRender = React.useRef(true);
   React.useEffect(() => {
     if (isFirstRouteRender.current) {

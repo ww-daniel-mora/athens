@@ -2,7 +2,7 @@
   "The bar at the bottom of the screen: the editing bar or the navigation bar.
 
   The navigation bar leads to today's page, search, notifications, and the menu.
-  The editing bar stands in for the keys that a phone does not have.")
+  The editing bar stands in for the keys that an on-screen keyboard does not have.")
 
 
 (defn bar

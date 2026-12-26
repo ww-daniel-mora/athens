@@ -31,12 +31,12 @@ exists. For the others, the last column says where that code is.
 
 | Folder | Holds | Where it is now |
 |---|---|---|
-| `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs` |
+| `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs`; what back does while something covers the page is in `src/js/components/utils/overlayHistory.ts` |
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
-| `features/editor/` | what each key does, autocomplete, paste | `editing.cljs` (Enter, Backspace, indent, unindent), `textarea_keydown.cljs`, `editor.cljs` |
-| `features/bottom_bar/` | the bar at the bottom of a phone: navigation, or the keys a phone does not have | in place |
+| `features/editor/` | what each key does, autocomplete, paste | `editing.cljs` (Enter, Backspace, indent, unindent), `textarea_keydown.cljs`, `editor.cljs`, `editor_elements.cljs` |
+| `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |
 | `features/notifications/` | inbox, delivery, toasts | in place |

@@ -146,7 +146,28 @@ test('Enter in an embed: the next letter is in the new block', async ({ page }) 
   await setCaret(page, 6);
   await sendInOneTask(page, ['Enter', 'x']);
   await expect(page.locator(editor)).toHaveValue('x');
-  await expectOutline(page, title, [{ string: 'source' }, { string: 'x' }, { string: embed }, { string: '' }]);
+  // Under the block that the embed shows: one beside it would not be in the embed.
+  await expectOutline(page, title, [{ string: 'source', children: [{ string: 'x' }] }, { string: embed }, { string: '' }]);
+});
+
+test('Backspace at the start of an embedded block leaves it where it is', async ({ page }) => {
+  const title = await newPage(page);
+  await page.keyboard.type('before');
+  await enterAndWait(page);
+  await page.keyboard.type('source');
+  const uid = (await page.locator(editor).getAttribute('id'))!.replace('editable-uid-', '');
+  await enterAndWait(page);
+  const embed = `{{[[embed]]: ((${uid}))}}`;
+  await page.keyboard.insertText(embed);
+  await enterAndWait(page);
+  await page.locator('main .block-embed .block-content').first().click();
+  await expect(page.locator(editor)).toHaveValue('source');
+  await setCaret(page, 0);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('x');
+  await expect(page.locator(editor)).toHaveValue('xsource');
+  await page.keyboard.press('Escape');
+  await expectOutline(page, title, [{ string: 'before' }, { string: 'xsource' }, { string: embed }, { string: '' }]);
 });
 
 test('Enter in an embed of a block with children: the next letter is in its new first child', async ({ page }) => {
@@ -260,6 +281,37 @@ test('Enter right after Tab splits the block, and the text is there once', async
   await setCaret(page, 2);
   await sendInOneTask(page, ['Tab', 'Enter']);
   await expectOutline(page, title, [{ string: 'alpha', children: [{ string: 'ch' }, { string: 'ld' }] }]);
+});
+
+test('Enter on an empty block under an embedded one makes another in the embed', async ({ page }) => {
+  // On a page of its own, so that the embed is the only place that shows it.
+  const source = await newPage(page);
+  await page.keyboard.type('source');
+  const uid = (await page.locator(editor).getAttribute('id'))!.replace('editable-uid-', '');
+  await waitForRemoteIdle(page);
+  await createPage(page, `keys-${stamp()}`);
+  await page.locator('main .block-body').first().click();
+  await page.keyboard.insertText(`{{[[embed]]: ((${uid}))}}`);
+  await enterAndWait(page);
+  await page.locator('main .block-embed .block-content').first().click();
+  await expect(page.locator(editor)).toHaveValue('source');
+  await takeClock(page);
+  await setCaret(page, 6);
+  await sendInOneTask(page, ['Enter', 'x', 'Enter', 'Enter', 'y']);
+  await expect(page.locator('main .block-embed').locator('textarea:focus')).toHaveValue('y');
+  await expectOutline(page, source, [
+    { string: 'source', children: [{ string: 'x' }, { string: '' }, { string: 'y' }] }]);
+});
+
+test('Undo takes back text that was just typed, and only that', async ({ page }) => {
+  const title = await newPage(page);
+  await takeClock(page);
+  await page.keyboard.type('alpha');
+  await enterAndWait(page);
+  await page.keyboard.type('beta');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator(editor)).toHaveValue('');
+  await expectOutline(page, title, [{ string: 'alpha' }, { string: '' }]);
 });
 
 test('Undo after a Backspace that joins two blocks parts them, and keeps what was typed', async ({ page }) => {

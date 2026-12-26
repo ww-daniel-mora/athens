@@ -51,12 +51,10 @@ const openAddComment = async (page: Page) => {
   await addComment.click();
 };
 
-// A collapsed thread's disclosure now previews the last comment's text
-// (finding #1 of the design review - collapsed threads used to be
-// indistinguishable from each other), so a short comment's exact text
+// A collapsed thread's disclosure now previews the last comment's text,
+// so a short comment's exact text
 // can appear twice: once as that preview, once as the real rendered
-// comment. Scope to the actual parsed-comment markup (span.block, the
-// same convention tasks.spec.ts already uses for note content) so
+// comment. Scope to the actual parsed-comment markup (span.block) so
 // assertions target the real comment, not its disclosure preview.
 const commentContent = (page: Page, text: string) =>
   commentsPanel(page).locator('span.block:visible').filter({ hasText: text });
@@ -64,12 +62,8 @@ const commentContent = (page: Page, text: string) =>
 const writeComment = async (page: Page, text: string) => {
   const composeBox = commentsPanel(page).locator('textarea.block-input-textarea:focus');
   await composeBox.waitFor();
-  // A small per-keystroke delay is this codebase's established e2e
-  // convention for typing into a real block-editor textarea (see
-  // tasks.spec.ts's own page.keyboard.type(..., { delay: 10 }) calls) -
-  // confirmed live that 0-delay pressSequentially can outrun the
-  // controlled-input update cycle shared by every block editor
-  // (comments' compose box included) and drop characters.
+  // Without a delay, typing can outrun a block editor's updates and drop
+  // characters.
   await composeBox.pressSequentially(text, { delay: 10 });
   await page.keyboard.press('Enter');
 };
@@ -113,9 +107,7 @@ test('a second thread survives a page reload as a real, persisted, independent t
 
   const pageTitle = await page.locator('h1.page-title').first().innerText();
   // A bare page.reload() races the app's WS handshake + DataScript
-  // rehydration against router resolution and can transiently 404 -
-  // confirmed live earlier this session (tasks.spec.ts's own
-  // "turning the tasks flag off..." test hit the identical race).
+  // rehydration against router resolution and can transiently 404.
   // waitForBoot + a real search re-navigation (the same path createPage
   // itself uses) sidesteps it - by the time the search result is
   // clickable, the graph is genuinely ready.

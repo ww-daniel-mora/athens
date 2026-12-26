@@ -2,10 +2,11 @@
   (:require
     ["/components/Block/Content"                 :refer [Content]]
     [athens.autosize                             :as autosize]
+    [athens.common-db :as common-db]
     [athens.common.logging                       :as log]
     [athens.config                               :as config]
-    [athens.db                                   :as db]
     [athens.editing                              :as editing]
+    [athens.editor-elements                      :as editor-elements]
     [athens.events.selection                     :as select-events]
     [athens.parse-renderer                       :refer [parse-and-render]]
     [athens.subs                                 :as subs]
@@ -228,7 +229,7 @@
   ;; single imperative DOM handler prop, never a Reagent render pass -
   ;; see find-selected-items' own docstring.
   (let [app-db         @rf-db/app-db
-        [target-uid _] (db/uid-and-embed-id target-uid)
+        [target-uid _] (common-db/uid-and-embed-id target-uid)
         source-uid     (subs/editing-uid-value app-db)
         shift?         (.-shiftKey e)]
     (if (and shift?
@@ -316,7 +317,7 @@
               ;; that does not break a line says so.
               :enterKeyHint   (or enter-key-hint "enter")
               :autoCapitalize "sentences"
-              :id             (autosize/editor-id uid)
+              :id             (editor-elements/editor-id uid)
               ;; Tab does something of this editor's own here, not
               ;; indent: the editing bar disables those two buttons.
               :data-custom-tab (when (:tab-handler state-hooks) true)

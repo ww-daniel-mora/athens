@@ -24,9 +24,8 @@
 - Input-mode decisions (`(pointer: coarse)` vs. mouse) are gated on
   `matchMedia('(pointer: coarse)')`, never on viewport width — see
   `doc/adr/0028-mobile-responsive-web.md`
-- A key that moves the caret renders and focuses inside its own handler, so that
-  the next key is not lost (`athens.editing`). A field that a closing combobox
-  takes focus back from is the one exception: `focus-config-step!`
+- Enter, Backspace, Delete and Tab in a block render and focus inside the key's
+  own handler, so that the next key is not lost: go through `athens.editing`.
 
 ## Mobile principles
 

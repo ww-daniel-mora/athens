@@ -127,10 +127,10 @@
   [all-links node-id levels]
   (loop [cur-nodes #{node-id}
          levels    levels]
-    (if (= levels 0)
-      cur-nodes
+    (if (pos? levels)
       (recur (apply set/union cur-nodes (mapv #(linked-nodes all-links %) cur-nodes))
-             (- levels 1)))))
+             (- levels 1))
+      cur-nodes)))
 
 
 ;; -------------------------------------------------------------------

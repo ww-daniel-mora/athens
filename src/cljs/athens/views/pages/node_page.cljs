@@ -13,6 +13,7 @@
     [athens.common.logging :as log]
     [athens.db :as db :refer [get-unlinked-references]]
     [athens.editing :as editing]
+    [athens.editor-elements :as editor-elements]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
@@ -42,7 +43,7 @@
 
 (defn handle-new-first-child-block-click
   [parent-uid]
-  (editing/add-child! (first (db/uid-and-embed-id parent-uid))))
+  (editing/add-child! (first (common-db/uid-and-embed-id parent-uid))))
 
 
 (defn handle-enter
@@ -479,7 +480,7 @@
                {:value       (:title/local @state)
                 :enterKeyHint "enter"
                 :aria-label  "Page title"
-                :id          (autosize/editor-id uid)
+                :id          (editor-elements/editor-id uid)
                 :class       (when @(subscribe [:editing/is-editing uid]) "is-editing")
                 :on-blur     (fn [_]
                                ;; add title Untitled-n for empty titles

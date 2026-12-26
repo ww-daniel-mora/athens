@@ -17,6 +17,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.editing                       :as editing]
     [athens.types.property-ops            :as property-ops]
     [athens.utils.in-flight               :as in-flight]
     [re-frame.core                        :as rf]))
@@ -140,7 +141,7 @@
   [op-type block-uid]
   (let [prev-uid (db/prev-block-uid block-uid)]
     (when (and (delete-block! op-type block-uid) prev-uid)
-      (rf/dispatch-sync [:editing/uid prev-uid]))))
+      (editing/edit! prev-uid))))
 
 
 (defn delete-query-via-backspace!

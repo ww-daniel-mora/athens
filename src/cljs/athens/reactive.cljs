@@ -77,8 +77,8 @@
   @(r/track compute* f args))
 
 
-;; NB: like the previous posh-based pull, this will not throw on missing ident, and will
-;; start returning a value once the entity exists.
+;; Does not throw on a missing ident, and starts returning a value once the entity
+;; exists.
 
 (defn- pull*
   [pull-pattern eid]
@@ -87,9 +87,8 @@
 
 
 (defn pull
-  "Reactive version of datascript.core/pull. conn is accepted for call-site compatibility
-  with the previous posh-based signature but is always db/dsdb in this codebase - the actual
-  conn watched is fixed at watch!/unwatch! time, not per-call."
+  "Reactive version of datascript.core/pull. Always reads db/dsdb, whatever conn is
+  passed."
   [_conn pull-pattern eid]
   (r/track pull* pull-pattern eid))
 
@@ -101,8 +100,8 @@
 
 
 (defn q
-  "Reactive version of datascript.core/q. conn is accepted for call-site compatibility with
-  the previous posh-based signature but is always db/dsdb in this codebase, same as pull above."
+  "Reactive version of datascript.core/q. Always reads db/dsdb, whatever conn is
+  passed."
   [query _conn & args]
   (r/track q* query args))
 

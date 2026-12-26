@@ -1,6 +1,6 @@
 (ns athens.router
   (:require
-    ["/components/hooks/useBackCloses" :refer [goBack leavePage uncoverPage]]
+    ["/components/utils/overlayHistory" :refer [goBack leavePage uncoverPage]]
     [athens.common-db                   :as common-db]
     [athens.common.logging              :as log]
     [athens.db                          :as db]
@@ -220,12 +220,12 @@
   "Don't navigate if already on the page."
   ([uid]
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
-   (let [[uid _embed-id]   (db/uid-and-embed-id uid)
+   (let [[uid _embed-id]   (common-db/uid-and-embed-id uid)
          current-route-uid (current-route-uid-value @rf-db/app-db)]
      (when (not= current-route-uid uid)
        (rf/dispatch [:navigate :page {:id uid}]))))
   ([uid e]
-   (let [[uid _embed-id] (db/uid-and-embed-id uid)
+   (let [[uid _embed-id] (common-db/uid-and-embed-id uid)
          shift           (.. e -shiftKey)]
      (if shift
        (do

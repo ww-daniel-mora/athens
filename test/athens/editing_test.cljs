@@ -159,12 +159,17 @@
 (deftest in-an-embed
   (let [embed (.createElement js/document "div")]
     (set! (.-className embed) "block-embed")
-    (set! (.-innerHTML embed) "<div data-uid='one-embed-e'><textarea></textarea></div>")
-    (let [textarea (.querySelector embed "textarea")]
+    (set! (.-innerHTML embed) "<div data-uid='one'><textarea></textarea></div>")
+    (let [textarea (.querySelector embed "textarea")
+          enter    (fn [uid value start]
+                     (:outline (after #(editing/enter! uid {:value value :start start :target textarea}))))]
       (testing "a child of the block that it shows does not leave it"
-        (is (nil? (editing/unindent-parent {:uid "child" :embed-id "e" :element textarea})))
+        (is (nil? (editing/unindent-parent {:uid "child" :element textarea})))
         (is (= [["one" ["child"]] ["two"]]
-               (:outline (after #(editing/unindent! {:uid      "child"
-                                                     :embed-id "e"
-                                                     :element  textarea
-                                                     :string   "child"})))))))))
+               (:outline (after #(editing/unindent! {:uid     "child"
+                                                     :element textarea
+                                                     :string  "child"}))))))
+      (testing "Enter in an empty child makes another one"
+        (is (= [["one" [""] [""]] ["two"]] (enter "child" "" 0))))
+      (testing "Enter in the block that it shows makes a child of it"
+        (is (= [["on" ["e" [""] [""]]] ["two"]] (enter "one-embed-e" "one" 2)))))))

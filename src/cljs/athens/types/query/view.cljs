@@ -202,12 +202,10 @@
 
 (defn options-el
   "The query block's config row as a mad-libs sentence (Sentence/FieldSlot/
-  EnumPicker/athens.madlibs.stepper - same generic framework Task's
-  own creation/editing flow uses) instead of a ButtonGroup of
-  QueryRadioMenus - see the mad-libs-framework plan for why. Unlike
-  Task's flow, there's nothing to finish or cancel here: every field is
-  always live and commits independently the moment a value is picked
-  (update-query-property, unchanged). Every field is also always on the
+  EnumPicker/athens.madlibs.stepper, as for typed blocks). There is
+  nothing to finish or cancel here: every field is always live and
+  commits by itself the moment a value is picked
+  (update-query-property). Every field is also always on the
   page, in reading order, so Tab is left to the browser and the current step
   follows the focus. The stepper's keyboard driver adds only Backspace, Enter
   and Escape.

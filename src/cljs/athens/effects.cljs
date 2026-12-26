@@ -1,11 +1,10 @@
 (ns athens.effects
   (:require
     [athens.async                :as async]
-    [athens.autosize             :as autosize]
     [athens.common-db            :as common-db]
     [athens.common-events.schema :as schema]
     [athens.common.logging       :as log]
-    [athens.db                   :as db]
+    [athens.editor-elements      :as editor-elements]
     [athens.self-hosted.client   :as client]
     [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
@@ -68,11 +67,11 @@
 
 (defn- editing-target-node
   [uid]
-  (let [[uid embed-id] (db/uid-and-embed-id uid)
-        exact          (autosize/registered-node (autosize/editor-id (common-db/in-embed uid embed-id)))]
+  (let [[uid embed-id] (common-db/uid-and-embed-id uid)
+        exact          (editor-elements/editor (common-db/in-embed uid embed-id))]
     ;; An embed that renders again has a new id.
     (or exact
-        (when embed-id (autosize/embedded-editor uid)))))
+        (when embed-id (editor-elements/embedded-editor uid)))))
 
 
 (defn- focus-editing-target!
@@ -100,7 +99,7 @@
         ;; Only the editor being left. This runs after the click that ended the
         ;; editing, which may have put focus in another field already.
         (when-let [active-el (.-activeElement js/document)]
-          (when (autosize/editor? active-el)
+          (when (editor-elements/editor? active-el)
             (.blur active-el)))
         ;; Waits up to 10 animation frames for the target to mount.
         (focus-editing-target! uid editing-index 10)))))

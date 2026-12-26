@@ -3,6 +3,7 @@
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
+    [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router :as router]
@@ -168,7 +169,7 @@
                                                                 ;; Dispatch our custom undo/redo.
                                                                 (if shift
                                                                   (dispatch [:redo])
-                                                                  (dispatch [:undo])))
+                                                                  (editing/undo!)))
                                            KeyCodes.O         (do
                                                                 ;; Disable the default "Open file..." behaviour.
                                                                 ;; We use this for navigation instead.
@@ -255,7 +256,7 @@
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (not-empty uids)
-      (let [uids           (mapv (comp first db/uid-and-embed-id) uids)
+      (let [uids           (mapv (comp first common-db/uid-and-embed-id) uids)
             copy-data      (->> uids
                                 (map #(common-db/get-block-document @db/dsdb [:block/uid %]))
                                 (map #(blocks-to-clipboard-data 0 %))
