@@ -282,8 +282,7 @@
   ;; the content's min-content width - CSS Grid's `1fr` track has an
   ;; implicit `minmax(auto, 1fr)`, not `minmax(0, 1fr)`, so it overflows
   ;; the dialog rather than wrapping. Below md, stack instead of a fixed
-  ;; two-column grid - same graceful-degradation call as AllPagesTable.tsx per
-  ;; doc/adr/0028-mobile-responsive-web.md's Rule 1.
+  ;; two-column grid (doc/adr/0028-mobile-responsive-web.md, Rule 1).
   (let [narrow? (screen/narrow?)]
     [:> Box {:display (if narrow? "flex" "grid")
              :flexDirection (when narrow? "column")

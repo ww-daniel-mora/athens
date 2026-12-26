@@ -23,7 +23,7 @@ exception blocks everything queued after it, not just its own callers.
 **Fix**: `@js-joda/core` needs a version that actually has
 `OffsetDateTime`/`OffsetTime` (added well before the current npm latest,
 `6.1.0` as of 2026-08 - didn't bisect the exact minimum, just went straight
-to latest per the plan's true-latest bias). Bumping `@js-joda/core` alone
+to latest because we take the newest versions). Bumping `@js-joda/core` alone
 then cascades further peer-dependency requirements: `@js-joda/locale_en-us`
 (used indirectly via `tick.locale-en-us`, required by `athens.lib.dates.core`)
 needs a 5.x that itself peer-requires a *new, previously absent* package

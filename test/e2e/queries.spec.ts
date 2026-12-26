@@ -324,32 +324,6 @@ const dragColumnHeaderTest = async (page: Page) => {
   expect(afterReload).toEqual(afterDrag);
 };
 
-// There's no "Delete" item anywhere in the app's block context menu
-// (generic, not Board-specific), and Board's config sentence renders no
-// <textarea> at all, so the ordinary backspace-when-empty-deletes-the-
-// block path never attaches - Board had no discoverable way to delete
-// itself. Fixed by generalizing the "Backspace on an empty thing
-// deletes/merges it" idiom (already true for ordinary blocks) into the
-// shared madlibs framework itself (athens.madlibs.stepper's
-// :on-backspace-try-clear/:on-backspace-exhausted).
-//
-// layout/sort-by/sort-direction get no special treatment anywhere, not
-// just in how Backspace walks the sentence but in what they even ARE:
-// athens.types.query.handlers/convert-block-to-query! now writes
-// "table"/":create/time"/"desc" as real properties the moment a board
-// is created, rather than leaving them to a merge-time display
-// fallback (the previous shape of athens.types.query.view's own
-// DEFAULT-PROPS) - so there's never a state where one of these three
-// fields shows text nobody actually committed. Every step's displayed
-// text, real or starting value, is deleted character by character the
-// same way, and once it's empty, the very same Backspace both clears
-// the committed value (genuinely removing it, since it's a real
-// property) AND moves back exactly one step, in the same keystroke -
-// no field ever gets an extra "now empty, still parked here" stop of
-// its own. Three earlier designs each special-cased default-looking
-// fields differently and were all reverted after direct user feedback
-// - defaults behaving any differently from a real choice, anywhere in
-// the system, was itself what read as arbitrary.
 test('Tab right after opening a field moves on, however slowly the screen redraws', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Tab needs a keyboard');
   await setUpType(page);

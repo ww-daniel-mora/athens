@@ -5,8 +5,8 @@
 // was opened last. Closing it any other way takes the entry out again.
 // The router never sees these pops: the URL does not change.
 //
-// Going to a page closes what covers it, so whoever navigates need not know what
-// is open. All of this holds below `md`: `useBackCloses` puts nothing on the list
+// Going to a page closes what covers it, except what `staysOpen`, so whoever
+// navigates need not know what is open. All of this holds below `md`: `useBackCloses` puts nothing on the list
 // on a wider screen, where whoever opens something also closes it.
 
 const MARK = "athensOverlay";

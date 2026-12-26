@@ -35,7 +35,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
   // narrow viewport, the persisted cross-device preference otherwise - see
   // doc/adr/0028-mobile-responsive-web.md.
   const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
-  useBackCloses(isNarrowViewport && mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false), currentRouteKey);
+  useBackCloses(mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false), currentRouteKey);
 
   const { ref: markerRef, inView } = useInView({ threshold: 0 });
 

@@ -212,14 +212,7 @@
         value  (.. target -value)]
     (update-fn value)
     (idle-fn)
-    ;; Typing is just typing - the open half of an auto-paired char (e.g.
-    ;; either "[" of "[[") is never intercepted, so it lands here as a
-    ;; completely ordinary, already-inserted keystroke. This reacts to that
-    ;; afterward, splicing in the matching close-char as its own follow-up
-    ;; edit - see textarea-keydown/auto-close-typed-pair!'s docstring for
-    ;; why doing it here instead of intercepting the keydown is what fixes
-    ;; the cursor bugs the old execCommand-based approach had.
-    (textarea-keydown/auto-close-typed-pair! e uid target value update-fn)))
+    (textarea-keydown/typed! e uid target update-fn)))
 
 
 (defn textarea-click

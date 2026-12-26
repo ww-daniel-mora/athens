@@ -16,6 +16,12 @@
     (type-value db uid)))
 
 
+(defn start-value
+  "Where the query begins in the text, right after the trigger."
+  [db uid]
+  (get-in db [:inline-search uid :start]))
+
+
 (defn index-value
   [db uid]
   (get-in db [:inline-search uid :index]))

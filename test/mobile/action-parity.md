@@ -8,8 +8,8 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Outdent | Shift+Tab | Editing bar, Outdent | same |
 | Undo | Ctrl/Cmd+Z | Editing bar, Undo | same |
 | Redo | Ctrl/Cmd+Shift+Z | Editing bar, Redo | same |
-| Link a page | `[[` | Editing bar, `[[` | `editing-bar.spec.ts`: "[[, / and hide keyboard work as typing does" |
-| Block commands | `/` | Editing bar, `/` | same |
+| Link a page | `[[` | Editing bar, `[[` | `editing-bar.spec.ts`: "[[, / and hide keyboard work as typing does"; `inline-menus.spec.ts`: "links a page" |
+| Block commands | `/` | Editing bar, `/` | same; `inline-menus.spec.ts`: "filters the commands, and Enter takes the first" |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
 | Search | Ctrl/Cmd+K | Navigation bar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu | same |

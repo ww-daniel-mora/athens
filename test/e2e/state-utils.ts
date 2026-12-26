@@ -161,3 +161,31 @@ export const fakeKeyboard = () => {
 
 /** Is the window narrower than Chakra's `md`, where a phone's layout begins? */
 export const isNarrow = (page: Page) => page.viewportSize()!.width < 768;
+
+/**
+ * Types in the focused field as an on-screen keyboard does: its keydown does not
+ * say which key it is, so only the text tells. While it composes a word it sends
+ * `insertCompositionText`, else `insertText`. '\b' deletes one character.
+ */
+export const typeOnScreen = async (page: Page, text: string, composes = false) => {
+    for (const char of text) {
+        await page.evaluate(({ char, composes }) => {
+            const field = document.activeElement as HTMLTextAreaElement;
+            const key = { key: 'Unidentified', keyCode: 229, bubbles: true, cancelable: true };
+            field.dispatchEvent(new KeyboardEvent('keydown', key));
+            const { selectionStart: start, selectionEnd: end, value } = field;
+            const deletes = char === '\b';
+            const head = value.slice(0, deletes && start === end ? start - 1 : start) + (deletes ? '' : char);
+            // The prototype's setter: React takes its own for no change.
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+                .call(field, head + value.slice(end));
+            field.setSelectionRange(head.length, head.length);
+            field.dispatchEvent(new InputEvent('input', {
+                inputType: deletes ? 'deleteContentBackward' : composes ? 'insertCompositionText' : 'insertText',
+                data: deletes ? null : char,
+                bubbles: true,
+            }));
+            field.dispatchEvent(new KeyboardEvent('keyup', key));
+        }, { char, composes });
+    }
+};
