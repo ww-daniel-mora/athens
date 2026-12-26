@@ -32,19 +32,34 @@
 (def ^:private offline-notice-delay-ms 5000)
 
 
+;; An outage lasts until we are connected and the server has answered for every
+;; edit. When it cannot save, it lets us connect and closes the connection again.
 (rf/reg-event-fx
   :remote/connection-lost
-  (fn [_ _]
-    {:dispatch-n     [[:presence/clear]
-                      [:conn-status :reconnecting]]
-     :dispatch-later [{:ms offline-notice-delay-ms :dispatch [:remote/still-offline]}]}))
+  (fn [{:keys [db]} _]
+    (let [outage (or (:remote/outage db) (random-uuid))]
+      (cond-> {:db         (assoc db :remote/outage outage)
+               :dispatch-n [[:presence/clear]
+                            [:conn-status :reconnecting]]}
+        (not (:remote/outage db))
+        (assoc :dispatch-later [{:ms offline-notice-delay-ms :dispatch [:remote/still-offline outage]}])))))
 
 
 (rf/reg-event-fx
   :remote/still-offline
-  (fn [{:keys [db]} _]
-    (when (= :reconnecting (:connection-status db))
+  (fn [{:keys [db]} [_ outage]]
+    (when (= outage (:remote/outage db))
       {:remote/offline-notice true})))
+
+
+(rf/reg-event-fx
+  :remote/all-answered
+  (fn [{:keys [db]} _]
+    (cond-> {:fx [[:dispatch [:db/sync]]]}
+      (:remote/outage db)
+      (assoc :db (dissoc db :remote/outage)
+             :remote/offline-notice false
+             :remote/outage-over nil))))
 
 
 (rf/reg-fx
@@ -65,11 +80,10 @@
   (fn [{:keys [db]} _]
     (let [unanswered (vals (get-in db [:remote/event-sync :stages :memory]))]
       (log/info ":remote/connected")
-      {:remote/offline-notice false
-       :fx [[:remote/accept-edits! unanswered]
+      {:fx [[:remote/accept-edits! unanswered]
             [:dispatch [:conn-status :connected]]
             (when (empty? unanswered)
-              [:dispatch [:db/sync]])]})))
+              [:dispatch [:remote/all-answered]])]})))
 
 
 (rf/reg-event-fx
@@ -82,8 +96,9 @@
 
 (rf/reg-event-fx
   :remote/disconnect!
-  (fn [_ _]
-    {:remote/client-disconnect! nil
+  (fn [{:keys [db]} _]
+    {:db                        (dissoc db :remote/outage)
+     :remote/client-disconnect! nil
      :remote/offline-notice     false
      :dispatch-n                [[:remote/stop-event-sync]
                                  [:presence/clear]]}))
@@ -326,10 +341,10 @@
 
 
 (defn- all-answered-fx
-  "Marks the graph as synced when there is no edit left to wait for."
+  "For when an answer came: says so when there is no edit left to wait for."
   [db]
   (when (empty? (event-sync/stage-log (:remote/event-sync db) :memory))
-    [:dispatch [:db/sync]]))
+    [:dispatch [:remote/all-answered]]))
 
 
 (def ^:private block-deleted-title

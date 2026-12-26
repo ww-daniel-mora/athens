@@ -162,3 +162,4 @@ A comment that explains a surprise is not a fix for it.
 | A rule about secrets is a comment at one of the places it holds for | Fluree's address was logged, with a password if it had one | Do not log addresses at all |
 | "Done" looks at what has begun, not at what waits | A test reloaded the page before an edit was sent | Count the queue as work that is left |
 | Each review adds one more status to a list | Fluree says "bad request" when its disk is full, and edits were thrown away | List what is certain, and let all the rest be the safe case |
+| "Connected" stands for "all is well" | While Fluree was away nothing said that edits were not saved | Name the state the user cares about: every edit is saved |

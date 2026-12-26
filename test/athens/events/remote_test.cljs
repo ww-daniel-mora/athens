@@ -10,6 +10,7 @@
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
+    [day8.re-frame.test                   :refer-macros [run-test-sync]]
     [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
@@ -151,3 +152,34 @@
     (from-server! event)
     (late-save! "b1" "half a thought")
     (is (= [] @toasts))))
+
+
+(deftest an-outage-lasts-until-every-edit-is-answered
+  (let [notices (atom [])
+        lose!   #(rf/dispatch [:remote/connection-lost])
+        outage  #(:remote/outage @rf-db/app-db)]
+    (run-test-sync
+      (rf/reg-fx :remote/offline-notice #(swap! notices conj %))
+      (rf/reg-fx :remote/accept-edits! identity)
+      (rf/reg-fx :remote/outage-over identity)
+      (rf/reg-fx :dispatch-later identity)
+      (let [event (edit! (atomic-ops/make-block-save-op "b1" "typed"))]
+        (lose!)
+        (let [first-outage (outage)]
+          (testing "connecting again does not end it while an edit is not saved"
+            (rf/dispatch [:remote/connected])
+            (lose!)
+            (is (= first-outage (outage)))
+            (rf/dispatch [:remote/still-offline first-outage])
+            (is (= [true] @notices)))
+          (testing "the answer does"
+            (rf/dispatch [:remote/connected])
+            (rf/dispatch [:remote/apply-forwarded-event (assoc event :event/seq 1)])
+            (is (nil? (outage)))
+            (is (= [true false] @notices)))
+          (testing "and a short one says nothing"
+            (lose!)
+            (let [short-outage (outage)]
+              (rf/dispatch [:remote/connected])
+              (rf/dispatch [:remote/still-offline short-outage])
+              (is (= [true false false] @notices)))))))))

@@ -64,6 +64,12 @@
   (connect-to-self-hosted! url))
 
 
+(defn reset-reconnect-delay!
+  "For when the connection works: the next one that is lost is tried again soon."
+  []
+  (swap! timers assoc :attempts 0))
+
+
 (defn- reconnect-later!
   "Tries again after a second, and then twice as long after every failure. Never
   gives up: a phone can be without a network for hours."
@@ -221,7 +227,6 @@
   (if (= :accepted status)
     (do
       (log/info "Successfully connected to Lan-Party.")
-      (swap! timers assoc :attempts 0)
       (rf/dispatch [:remote/connected]))
 
     (do

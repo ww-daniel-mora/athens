@@ -188,6 +188,12 @@
 
 
 (rf/reg-fx
+  :remote/outage-over
+  (fn [_]
+    (client/reset-reconnect-delay!)))
+
+
+(rf/reg-fx
   :remote/reconnect!
   (fn [_]
     (client/reconnect!)))
