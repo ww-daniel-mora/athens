@@ -239,7 +239,7 @@
   {:selected nil :linked #{}})
 
 
-;; Half of the 44px a touch target measures, in screen pixels.
+;; Half of the theme's --touch-target, in screen pixels.
 (def ^:private finger-radius 22)
 
 

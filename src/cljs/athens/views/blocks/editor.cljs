@@ -284,7 +284,7 @@
         last-key-w-shift?      (r/atom nil)
         last-event             (r/atom nil)]
     (fn block-editor-render
-      [block {:keys [save-fn read-value show-edit? placeholder style auto-focus? on-focus aria-label enter-key-hint] :as state-hooks}]
+      [block {:keys [save-fn read-value element show-edit? placeholder style auto-focus? on-focus aria-label enter-key-hint] :as state-hooks}]
       (let [{:block/keys [uid original-uid]} block
             editing? (or @show-edit?
                          @is-editing?
@@ -299,7 +299,8 @@
             [autosize/textarea
              ;; The textarea owns the draft: a controlled value is written back
              ;; a frame after each key and loses the keys typed meanwhile.
-             {:default-value  @read-value
+             {:element        element
+              :default-value  @read-value
               :placeholder    (or placeholder "")
               :class          [editor-elements/block-editor-class (when (and (empty? @selected-items) @is-editing?) "is-editing")]
               :style          style

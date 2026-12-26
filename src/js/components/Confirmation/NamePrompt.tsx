@@ -1,6 +1,6 @@
 import React from 'react';
 import { Portal, Dialog, Button, ButtonGroup, Field, Input, Text } from "@chakra-ui/react"
-import { BackCloses } from '@/Layout/BackCloses';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { sheetContent, sheetPositioner } from '@/utils/bottomSheet';
 
 // A one-field naming dialog - e.g. "Name this type" when making a type
@@ -18,6 +18,7 @@ export const NamePrompt = ({
 }) => {
   const [value, setValue] = React.useState(defaultValue || '');
   const inputRef = React.useRef(null);
+  useBackCloses(isOpen, onClose);
 
   React.useEffect(() => {
     if (isOpen) setValue(defaultValue || '');
@@ -30,8 +31,7 @@ export const NamePrompt = ({
     onClose();
   };
 
-  return (<>
-    <BackCloses open={isOpen} onClose={onClose} />
+  return (
     <Dialog.Root
     open={isOpen}
     initialFocusEl={() => inputRef.current}
@@ -79,5 +79,5 @@ export const NamePrompt = ({
       </Dialog.Positioner>
     </Portal>
   </Dialog.Root>
-  </>);
+  );
 }

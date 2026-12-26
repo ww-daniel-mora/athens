@@ -39,7 +39,7 @@ export const Toggle = (props: ToggleProps) => {
         // Wider than its grid column: it reaches left into the indent, or the
         // page padding, which hold nothing else.
         "@media (pointer: coarse)": {
-          minWidth: "44px",
+          minWidth: "var(--touch-target)",
           alignItems: "center",
           justifySelf: "end",
         },

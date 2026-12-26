@@ -89,14 +89,14 @@
   Escape cancels.
 
   `:on-step-change`, a function, focuses the field of the new step. It runs after
-  every change of step, once the new step is on screen and inside the key's own
-  handler, so that the next key is not lost. It also runs when Tab or Shift+Tab
-  leaves the sentence: `:madlibs.step/current` is nil then.
+  Tab, Shift+Tab and Backspace, once the new step is on screen and inside the key's
+  own handler, so that the next key is not lost. When Tab or Shift+Tab leaves the
+  sentence, `:madlibs.step/current` is nil. It does not run after Enter or Escape.
 
   Backspace deletes text as usual while the field shows any, a default as well as
   a chosen value. In an empty field it calls `:on-backspace-try-clear` with the
-  step, to clear the saved value, and goes one step back. On the first step it
-  calls `:on-backspace-exhausted` instead."
+  step, to clear the saved value, and goes one step back. On the first step there
+  is none, and it calls `:on-backspace-exhausted` after the clearing."
   [{:keys [flow-id steps on-finish on-cancel on-step-change
            on-backspace-try-clear on-backspace-exhausted]}]
   (fn [e]

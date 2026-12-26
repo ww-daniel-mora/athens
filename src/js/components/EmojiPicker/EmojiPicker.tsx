@@ -12,7 +12,8 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { PlusIcon } from '@/Icons/Icons'
-import { BackCloses } from '@/Layout/BackCloses';
+import { useBackCloses } from '@/hooks/useBackCloses';
+import { sheetPopoverContent, sheetPopoverPositioner } from '@/utils/bottomSheet';
 import { rawSemanticColors, rawSemanticShadows } from '../theme/rawSemanticTokens';
 
 // Workaround for https://github.com/nolanlawson/emoji-picker-element/issues/220
@@ -108,16 +109,8 @@ interface EmojiPickerPopoverProps extends EmojiPickerProps {
 
 export const EmojiPickerPopoverContent = ({ onEmojiSelected, onClose }) => {
   return <Portal>
-    {/* A sheet on the bottom edge below md, wherever its button is. */}
-    <PopoverPositioner css={{ mdDown: {
-      position: "fixed !important",
-      top: "auto !important",
-      bottom: "var(--keyboard-inset) !important",
-      left: "0 !important",
-      right: "0 !important",
-      transform: "none !important",
-    } }}>
-      <PopoverContent minWidth="max-content" mdDown={{ width: "100%", pb: "var(--safe-area-inset-bottom)" }}>
+    <PopoverPositioner css={sheetPopoverPositioner}>
+      <PopoverContent minWidth="max-content" css={sheetPopoverContent}>
         <PopoverBody p={0} >
           <EmojiPicker onEmojiSelected={(event) => {
             onEmojiSelected(event);
@@ -131,9 +124,9 @@ export const EmojiPickerPopoverContent = ({ onEmojiSelected, onClose }) => {
 
 export const EmojiPickerPopover = ({ onEmojiSelected, buttonLabel = <PlusIcon /> }: EmojiPickerPopoverProps) => {
   const { open, onToggle, onClose } = useDisclosure()
+  useBackCloses(open, onClose);
 
-  return <><BackCloses open={open} onClose={onClose} />
-  <PopoverRoot
+  return <PopoverRoot
     restoreFocus={false}
     closeOnInteractOutside={false}
     open={open}
@@ -143,5 +136,5 @@ export const EmojiPickerPopover = ({ onEmojiSelected, buttonLabel = <PlusIcon />
       <Button onClick={onToggle}>{buttonLabel}</Button>
     </PopoverTrigger>
     <EmojiPickerPopoverContent onEmojiSelected={onEmojiSelected} onClose={onClose} />
-  </PopoverRoot></>
+  </PopoverRoot>
 }

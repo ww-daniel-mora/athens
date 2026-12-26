@@ -139,3 +139,28 @@ test('with comments hidden, a composer closes after its comment is sent', async 
         await page.getByRole('menuitem', { name: 'Show comments' }).tap();
     }
 });
+
+test('hiding the keyboard keeps what was changed in a comment', async ({ page }) => {
+    await bootWithFeatures(page, { comments: true });
+    await createPage(page, `phone comment edit ${Date.now().toString(36)}`);
+    await page.locator('.block-container').first().tap();
+    await saveLastBlockAndEnter(page, 'a block');
+    await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
+    await page.locator('main .block-container').filter({ hasText: 'a block' }).last().locator('[aria-label="Block anchor"]').tap();
+    await page.getByRole('menuitem', { name: 'Add comment' }).tap();
+    await send(page, 'first words');
+
+    await panel(page).getByRole('button', { name: 'Comment actions' }).first().tap();
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).tap();
+    const editor = panel(page).locator('textarea.block-input-textarea').first();
+    await expect(editor).toHaveValue('first words');
+    await editor.tap();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' and more');
+    await page.locator('.editing-bar').getByRole('button', { name: 'Hide keyboard' }).tap();
+    await expect(editor).not.toBeFocused();
+    await expect(editor).toHaveValue('first words and more');
+    await editor.tap();
+    await editor.press('Enter');
+    await expect(comment(page, 'first words and more')).toBeVisible();
+});

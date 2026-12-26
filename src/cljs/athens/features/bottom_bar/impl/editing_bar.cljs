@@ -113,7 +113,11 @@
              :onPageLink     #(type! "[" 219 2)
              :onCommand      #(type! "/" 191 1)
              ;; Escape closes an open menu first; here the keyboard goes too.
+             ;; In text that has to be submitted Escape gives it up, so there
+             ;; only the focus goes.
              :onHideKeyboard (fn []
                                (rf/dispatch-sync [::inline-search.events/close! editing-uid])
-                               (some-> (target-textarea editing-uid)
-                                       (textarea-keydown/press-key! "Escape" 27 false)))}]))})))
+                               (when-let [target (target-textarea editing-uid)]
+                                 (if (editor-elements/submitted? target)
+                                   (.blur target)
+                                   (textarea-keydown/press-key! target "Escape" 27 false))))}]))})))

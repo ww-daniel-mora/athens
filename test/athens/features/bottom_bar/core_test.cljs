@@ -28,8 +28,10 @@
 
 
 (deftest showing-today
-  (testing "is the daily notes feed"
-    (is (bottom-bar/today? {:route-name :home} today)))
+  (testing "is the daily notes feed, unless it starts at another day"
+    (is (bottom-bar/today? {:route-name :home} today))
+    (is (bottom-bar/today? {:route-name :home :feed-start "08-04-2026"} today))
+    (is (not (bottom-bar/today? {:route-name :home :feed-start "08-03-2026"} today))))
   (testing "is today's own page, found by uid or by title"
     (is (bottom-bar/today? {:route-name :page :page-uid "08-04-2026"} today))
     (is (bottom-bar/today? {:route-name :page-by-title :page-title "August 04, 2026"} today)))

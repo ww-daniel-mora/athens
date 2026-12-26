@@ -56,10 +56,16 @@
 (def submitted-attribute :data-submitted)
 
 
+(defn submitted?
+  "Is the text of `element` saved when it is submitted, and not before?"
+  [element]
+  (.hasAttribute element (name submitted-attribute)))
+
+
 (defn draft
   "The text that the editor `element` holds, or nil when only submitting saves it."
   [element]
-  (when-not (.hasAttribute element (name submitted-attribute))
+  (when-not (submitted? element)
     (.-value element)))
 
 
@@ -93,7 +99,7 @@
 
 (defn editor
   "The mounted editor of the block or page at `uid`, if any. Of a block that is
-  open in two places, the one with focus."
+  open in two places, the one with focus, or else the one that mounted last."
   [uid]
   (one-of (get @mounted (editor-id uid))))
 

@@ -63,7 +63,7 @@ export const Anchor = React.forwardRef((props: AnchorProps, ref) => {
       // Under a finger the row is 44px (see Container), and the glyph sits
       // level with the first line of text.
       "@media (pointer: coarse)": {
-        minWidth: "44px",
+        minWidth: "var(--touch-target)",
         alignItems: "center",
       },
       // Chakra takes a nested key without `&` for a property name.

@@ -204,3 +204,44 @@ test('a block edited in the phone\'s drawer has its editing bar on the page too'
     await expect(page.locator('main textarea.block-input-textarea:focus')).toHaveCount(1);
     await expect(bar).toBeVisible();
 });
+
+// Each copy has a textarea of its own, and types into the text that it shows.
+for (const [first, second] of [['main', '#right-sidebar'], ['#right-sidebar', 'main']]) {
+    test(`a block open in two places keeps what was typed in ${first} when typing goes on in ${second}`, async ({ page }) => {
+        test.skip(isNarrow(page) && first === 'main', 'the drawer covers the page');
+        await bootWithFeatures(page, {});
+        const title = `two places ${Date.now().toString(36)}`;
+        await createPage(page, title);
+        await saveLastBlockAndEnter(page, 'hello');
+        await openCurrentPageInSidebar(page, title);
+        const body = (place: string) => page.locator(`${place} .block-body`).first();
+        const editor = (place: string) => body(place).locator('textarea');
+        // The first click shows both textareas, and can focus the other one.
+        const edit = async (place: string) => {
+            await body(place).click();
+            await editor(place).click();
+            await expect(editor(place)).toBeFocused();
+        };
+
+        await edit(first);
+        await page.keyboard.press('End');
+        await page.keyboard.type(' one');
+        // The autosave's 2s, and the graph's answer.
+        await expect(editor(second)).toHaveValue('hello one', { timeout: 10_000 });
+        await expect(editor(first)).toHaveValue('hello one');
+
+        if (isNarrow(page)) {
+            await page.goBack();
+            await expect(page.locator('#right-sidebar')).toHaveCount(0);
+        }
+        await edit(second);
+        await page.keyboard.press('End');
+        await page.keyboard.type(' two');
+        await expect(editor(second)).toHaveValue('hello one two');
+        await page.keyboard.press('Escape');
+        await expect(body(second).locator('span.block')).toHaveText('hello one two');
+        await waitForRemoteIdle(page);
+        await page.reload();
+        await expect(body('main').locator('span.block')).toHaveText('hello one two');
+    });
+}

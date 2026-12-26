@@ -1,5 +1,6 @@
 (ns athens.screen-test
   (:require
+    ["/theme/theme" :refer [theme]]
     [athens.screen :as screen]
     [clojure.test :refer [deftest is testing]]
     [reagent.core :as r]))
@@ -24,3 +25,21 @@
         (r/dispose! view))
       (finally
         (set! (.-matchMedia js/window) ask)))))
+
+
+(deftest narrow
+  (testing "is what Chakra calls below `md`"
+    (let [ask   (.-matchMedia js/window)
+          asked (atom nil)]
+      (set! (.-matchMedia js/window)
+            (fn [query]
+              (reset! asked query)
+              #js {:matches true :addEventListener (fn [])}))
+      (try
+        ;; Asks anew, not from what the app has asked already.
+        (with-redefs [screen/matches? #(.-matches (js/matchMedia %))]
+          (screen/narrow?))
+        (is (= (str "@media screen and " @asked)
+               (.down (.-breakpoints theme) "md")))
+        (finally
+          (set! (.-matchMedia js/window) ask))))))

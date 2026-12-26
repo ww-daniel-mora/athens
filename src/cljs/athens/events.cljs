@@ -261,10 +261,11 @@
     (assoc db :daily-notes/items uids)))
 
 
+;; The feed goes back in time, so a day that is added is older than the rest.
 (reg-event-db
   :daily-note/add
   (fn [db [_ uid]]
-    (update db :daily-notes/items (comp vec rseq sort distinct conj) uid)))
+    (update db :daily-notes/items (comp vec distinct conj) uid)))
 
 
 ;; On boot the router and the daily notes view both ask for today, the second
@@ -737,7 +738,9 @@
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
                                     (editing/unindent-parent
                                       {:uid              uid
-                                       ;; The first on the page, when it is open twice.
+                                       ;; Selected blocks have no focus to tell which one it
+                                       ;; is, when it is open twice. The first in the document
+                                       ;; is the page's, as is the context root.
                                        :element          (getElement (editor-elements/editor-id editor-uid))
                                        :context-root-uid (get-in db [:current-route :path-params :id])}))]
       (when parent-uid
