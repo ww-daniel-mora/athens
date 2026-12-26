@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, exactBlock, pageTitleLocator, athenaInputFieldLocator, saveLastBlockAndEnter, todaysDate, waitForRemoteIdle } from './utils';
-import { isNarrow, openLeftSidebar, waitForStableLayout } from './state-utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
+import { isNarrow, openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
@@ -137,6 +137,39 @@ test.describe('on a narrow screen', () => {
             await expect(search(page)).toBeHidden();
             await waitForStableLayout(page);
             await expect(page.locator('textarea:focus')).toHaveCount(0);
+        });
+
+        test('leaving a page ends editing, and coming back shows what it says by then', async ({ page, context }) => {
+            const other = await open(page, 'nav other');
+            const pageName = `nav left ${Date.now().toString(36)}`;
+            await createPage(page, pageName);
+            await page.locator('textarea.block-input-textarea:focus').fill('mine');
+            await stopEditing(page);
+            await waitForRemoteIdle(page);
+            await page.locator('main .block-container').first().tap();
+            await expect(page.locator('textarea.block-input-textarea:focus')).toHaveValue('mine');
+            // By the address, so that nothing takes the focus first.
+            await page.evaluate(address => { location.hash = address; }, `#/page-t/${encodeURIComponent(other)}`);
+            await expect(title(page)).toHaveText(other);
+            await expect(nav(page)).toBeVisible();
+
+            const someoneElse = await context.newPage();
+            await waitForBoot(someoneElse);
+            await visitPage(someoneElse, pageName);
+            await someoneElse.locator('main .block-container').first().tap();
+            await someoneElse.locator('textarea.block-input-textarea:focus').fill('theirs');
+            await stopEditing(someoneElse);
+            await expect(exactBlock(someoneElse, 'theirs')).toBeVisible();
+            await waitForRemoteIdle(someoneElse);
+
+            await page.goBack();
+            await expect(title(page)).toHaveText(pageName);
+            await expect(exactBlock(page, 'theirs')).toBeVisible();
+            await expect(nav(page)).toBeVisible();
+            await expect(page.locator('textarea.block-input-textarea:focus')).toHaveCount(0);
+            // Longer than an editor waits before it saves.
+            await page.waitForTimeout(2500);
+            await expect(exactBlock(page, 'theirs')).toBeVisible();
         });
 
         test('Today adds nothing to the history while today is open', async ({ page }) => {

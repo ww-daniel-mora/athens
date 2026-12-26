@@ -78,13 +78,9 @@ export const useLayoutState = (props) => {
   const [mobileLeftDrawerOpen, setMobileLeftDrawerOpen] = React.useState(false);
   const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = React.useState(false);
 
-  // Standard mobile-drawer UX for the LEFT drawer specifically: navigating
-  // closes it, the same as tapping the backdrop does. Without this,
-  // opening the drawer to reach the "Find or Create a Page" search (it
-  // lives inside the drawer content) left it open as a persistent overlay
-  // for the rest of the session - confirmed live, not a hypothetical.
-  // Skips the very first render (a route "changing" from nothing to the
-  // initial route on mount isn't a navigation to close anything for).
+  // The left drawer closes when the route changes. Going to a page from the app
+  // has closed it by then (utils/overlayHistory.ts); this is for an address typed
+  // in the browser. The first route is no change.
   //
   // Not the right drawer: it holds what is kept beside the page, and nothing
   // would open it again. The effect below only sees the saved setting change.

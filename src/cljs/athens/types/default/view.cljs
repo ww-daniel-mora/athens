@@ -33,7 +33,9 @@
 
 
 ;; Indenting, outdenting and making a property move a block to another parent,
-;; which replaces its editor. What the user was doing in the old one goes here.
+;; which replaces its editor. What the user was doing in the old one goes here,
+;; for the new one in the same commit. An editor that mounts later, as when the
+;; page is opened again, starts from the graph.
 (defonce ^:private moved-draft (atom nil))
 
 
@@ -49,7 +51,8 @@
       (reset! moved-draft {:uid   uid
                            :value (.-value node)
                            :start (.-selectionStart node)
-                           :end   (.-selectionEnd node)}))))
+                           :end   (.-selectionEnd node)})
+      (js/queueMicrotask #(reset! moved-draft nil)))))
 
 
 (defn- resume-draft!

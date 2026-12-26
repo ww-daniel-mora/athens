@@ -29,7 +29,7 @@ tx frequency), not preemptively.
 **Verification methodology worth reusing** if this file (or anything
 else reactive/timing-sensitive) is touched again: full `test/e2e` isn't
 enough on its own on this shared, resource-contended machine - a lone
-failure needs isolated re-runs (per the plan's guardrail 6), but for
+failure needs isolated re-runs (to tell it from a real one), but for
 something specifically timing-sensitive like undo/redo, go one step
 further: write a standalone Playwright script (not a `test/e2e` spec)
 that drives the exact interaction against a *fresh, unique page* each

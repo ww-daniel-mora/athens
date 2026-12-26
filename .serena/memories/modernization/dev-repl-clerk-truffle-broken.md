@@ -1,7 +1,7 @@
 # Dev (go)/(reset) REPL workflow currently broken — clerk's Truffle version
 
 Discovered 2026-08-01 while trying to verify the `com.stuartsierra/component`
-1.0.0→1.2.0 bump per the plan's "real (go)/(reset) cycle" requirement.
+1.0.0→1.2.0 bump because of the "real (go)/(reset) cycle" requirement.
 
 **Symptom**: `(require 'user) (in-ns 'user) (go)` (or `dev.clj`'s equivalent)
 crashes with:

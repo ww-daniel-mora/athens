@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, waitForRemoteIdle } from './utils';
+import { typeOnScreen } from './state-utils';
 
 // Every inline menu (/, [[, ((, #, ;;, ::) picked by pointer - a tap on the
 // touch projects - and typing with no delay between keys, where the second key
@@ -103,6 +104,59 @@ test('an existing property picked from the :: menu', async ({ page, hasTouch }) 
   await pick(suggestion(page, new RegExp(`^${target}$`)));
   // The picked page is the key, not the half-typed query.
   await expect(page.getByRole('button', { name: 'Property name' }).filter({ hasText: new RegExp(`^:?${target}:?$`) })).toBeVisible();
+});
+
+for (const composes of [false, true]) {
+  test.describe(composes ? 'an on-screen keyboard that composes' : 'an on-screen keyboard', () => {
+    test('links a page', async ({ page, hasTouch }) => {
+      const { target, pick } = await setUp(page, hasTouch);
+      await typeOnScreen(page, `see [[${target.slice(0, -1)}`, composes);
+      await pick(suggestion(page, target));
+      await expect(focused(page)).toHaveValue(`see [[${target}]]`);
+      await expect(focused(page)).toHaveJSProperty('selectionStart', `see [[${target}]]`.length);
+    });
+
+    test('filters the commands, and Enter takes the first', async ({ page, hasTouch }) => {
+      await setUp(page, hasTouch);
+      await typeOnScreen(page, '/embe', composes);
+      const items = page.locator('[id^="dropdown-item-"]');
+      await expect(items).toHaveText([/YouTube Embed/, /iframe Embed/, /Block Embed/]);
+      await page.keyboard.press('Enter');
+      await expect(focused(page)).toHaveValue('{{[[youtube]]: }}');
+    });
+
+    test('closes a menu whose trigger is deleted, and Enter keeps the text', async ({ page, hasTouch }) => {
+      await setUp(page, hasTouch);
+      for (const trigger of ['/', '#', ';;']) {
+        await typeOnScreen(page, trigger, composes);
+        await expect(page.locator('.autocomplete-popover')).toBeVisible();
+        await typeOnScreen(page, '\b', composes);
+        await expect(page.locator('.autocomplete-popover')).toBeHidden();
+        await focused(page).fill('');
+      }
+      await typeOnScreen(page, '/\bhello world', composes);
+      await page.keyboard.press('Enter');
+      await expect(focused(page)).toHaveValue('');
+      await expect(page.locator('main span.block', { hasText: /^hello world$/ })).toHaveCount(1);
+    });
+  });
+}
+
+test('an on-screen keyboard types over the closing half of a pair', async ({ page, hasTouch }) => {
+  await setUp(page, hasTouch);
+  await typeOnScreen(page, '[[new page]]');
+  await expect(focused(page)).toHaveValue('[[new page]]');
+  await expect(page.locator('.autocomplete-popover')).toBeHidden();
+});
+
+test('a slash command after an earlier slash replaces its own text only', async ({ page, hasTouch }) => {
+  await setUp(page, hasTouch);
+  await page.keyboard.type('a/b /');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.autocomplete-popover')).toBeHidden();
+  await page.keyboard.type('/todo');
+  await page.keyboard.press('Enter');
+  await expect(focused(page)).toHaveValue('a/b {{[[TODO]]}} ');
 });
 
 for (const [open, close] of [['[[', ']]'], ['((', '))']]) {

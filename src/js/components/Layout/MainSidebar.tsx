@@ -24,7 +24,7 @@ export const MainSidebar = (props) => {
   // cross-device :left-sidebar/open preference, so opening it on a phone
   // never touches what desktop sees.
   const isOpen = isNarrowViewport ? mobileLeftDrawerOpen : isMainSidebarOpen;
-  useBackCloses(isNarrowViewport && mobileLeftDrawerOpen, () => setMobileLeftDrawerOpen(false));
+  useBackCloses(mobileLeftDrawerOpen, () => setMobileLeftDrawerOpen(false));
 
   return (
     <AnimatePresence initial={false}>

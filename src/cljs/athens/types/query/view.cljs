@@ -174,9 +174,7 @@
 
 
 (def ^:private STEP->PROP-KEY
-  "Maps each CONFIG-STEPS keyword to its get*/update-query-property key -
-  used by options-el's on-backspace-try-clear to look up a step's current
-  value and default without a second, parallel case statement."
+  "Maps each step to the property it sets."
   {:entity-type    "select"
    :layout         "layout"
    :sort-by        "sort/by"

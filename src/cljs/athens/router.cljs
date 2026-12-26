@@ -103,7 +103,7 @@
                            (dissoc :merge-prompt))
            :timeout    {:action :clear
                         :id     :merge-prompt}
-           :dispatch-n [[:editing/opened [:editing/first-child (:block/uid page-block)]]]})
+           :dispatch-n [[:editing/page-opened (:block/uid page-block)]]})
         (let [uid               (-> new-match :path-params :id)
               ;; TODO make the page title query work when zoomed in on a block
               node-title        (common-db/get-page-title @db/dsdb uid)
@@ -126,11 +126,8 @@
                         :id     :merge-prompt}
            :dispatch-n [(when home?
                           [:daily-note/ensure-day today])
-                        (when-let [parent-uid (and (not loading?)
-                                                   (or uid
-                                                       (and home?
-                                                            (:uid today))))]
-                          [:editing/opened [:editing/first-child parent-uid]])]})))))
+                        (when-not loading?
+                          [:editing/page-opened (or uid (when home? (:uid today)))])]})))))
 
 
 ;; effects

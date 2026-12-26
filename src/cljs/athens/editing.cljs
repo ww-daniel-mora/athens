@@ -44,6 +44,21 @@
       {:dispatch event})))
 
 
+;; The page at `page-uid` has opened, or one that shows no blocks, without a uid.
+;; The caret goes to its first block. On a coarse pointer editing ends instead,
+;; unless it is in the page that opened: someone has just made that one.
+(rf/reg-event-fx
+  :editing/page-opened
+  (fn [{:keys [db]} [_ page-uid]]
+    (if (screen/coarse-pointer?)
+      (let [[uid] (common-db/uid-and-embed-id (or (:editing/uid db) ""))
+            in    (into #{uid} (map :block/uid) (db/get-parents-recursively [:block/uid uid]))]
+        (when-not (contains? in page-uid)
+          {:db (assoc db :editing/uid nil)}))
+      (when page-uid
+        {:dispatch [:editing/first-child page-uid]}))))
+
+
 (defn edit!
   "Moves the editor to the block or page at `uid`. The caret goes to `index`
   when given."

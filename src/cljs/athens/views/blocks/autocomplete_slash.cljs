@@ -2,33 +2,12 @@
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
     ["@chakra-ui/react" :refer [Text]]
-    [athens.editor-elements :as editor-elements]
     [athens.events.inline-search :as inline-search.events]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core :as rf]
-    [re-frame.db :as rf-db]
     [reagent.core :as r]
     [reagent.ratom :as ratom]))
-
-
-(defn slash-item-click
-  "Puts what `item` stands for in the block, and the caret back in its editor.
-
-  The press blurs the editor, and saving on blur can replace it before the click
-  gets here. So this asks for the editor that is mounted now."
-  [block state-hooks item]
-  (let [block-uid (:block/uid block)
-        target    (editor-elements/editor block-uid)]
-    (when target
-      (.focus target)
-      ;; A plain, one-off deref, not rf/subscribe - this onClick handler
-      ;; only fires later, imperatively, outside any Reagent render pass,
-      ;; same reasoning as textarea-keydown/textarea-key-down's own db
-      ;; deref (see that function's docstring). auto-complete-slash's
-      ;; 5-arg arity ignores it (kept only to disambiguate cljs's
-      ;; arity-by-count dispatch from its 4-arg keyboard-event arity).
-      (textarea-keydown/auto-complete-slash @rf-db/app-db block-uid state-hooks target item))))
 
 
 (defn slash-menu-el
@@ -38,7 +17,7 @@
         inline-search-index   (rf/subscribe [::inline-search.subs/index block-uid])
         inline-search-results (rf/subscribe [::inline-search.subs/results block-uid])
         open?                 (ratom/reaction (= @inline-search-type :slash))]
-    (fn [block state-hooks _last-event _state]
+    (fn [_block state-hooks _last-event _state]
       [:> Autocomplete {:event   @last-event
                         :isOpen  @open?
                         :onClose #(when @open?
@@ -59,7 +38,7 @@
                 [:> AutocompleteButton {:id          (str "dropdown-item-" i)
                                         :command     kbd
                                         :isActive    (when (= i @inline-search-index) "isActive")
-                                        :onClick     (fn [_] (slash-item-click block state-hooks item))}
+                                        :onClick     (fn [_] (textarea-keydown/pick! block-uid state-hooks item))}
                  [:<>
                   [(r/adapt-react-class icon) {:boxSize 6 :mr 3 :ml 0}]
                   text]]]))))])))

@@ -128,7 +128,8 @@ These hold on a desktop as well:
   than 52rem, as in a window of 1024px with the left sidebar open. The page
   titles would have no room beside them.
 - A query block's menu has "Delete query".
-- The time slider shows its two dates below it instead of in tooltips.
+- The time slider shows its two dates below it instead of in tooltips: with a
+  mouse, on hover.
 - A count of unread notifications above 99 shows as "99+".
 
 Several blocks cannot be selected by touch: a drag over text scrolls or selects
