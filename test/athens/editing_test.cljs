@@ -94,12 +94,12 @@
 (deftest backspace
   (testing "joins the text to the block above, and edits that"
     (is (= {:outline [["one" ["childtwo"]]] :editing "childtwo"}
-           (after #(editing/backspace! "two" "two")))))
+           (after #(editing/backspace! "two" "two" nil)))))
   (testing "keeps a block when both it and the one above have children"
     (edit-graph! (atomic-ops/make-block-new-op "three" {:page/title "Notes" :relation :last}))
     (edit-graph! (atomic-ops/make-block-new-op "four" {:block/uid "three" :relation :last}))
     (is (= [["one" ["childtwo"]] ["" [""]]]
-           (:outline (after #(editing/backspace! "three" "")))))))
+           (:outline (after #(editing/backspace! "three" "" nil)))))))
 
 
 (deftest a-refused-save
@@ -116,7 +116,7 @@
         (is (= 1 @tried))
         (is (empty? @told))
         (reset! tried 0)
-        (editing/backspace! "two" "unsaved")
+        (editing/backspace! "two" "unsaved" nil)
         (is (= 1 @tried))
         (is (= [["one" ["child"]] ["two"]] (outline)))
         (is (empty? @moved))))))
@@ -128,7 +128,7 @@
       (run-test-sync
         (reset! rf-db/app-db {})
         (rf/reg-event-fx :check-for-mentions (fn [_ [_ & what]] (swap! checked conj what) nil))
-        (editing/backspace! "two" "[[@Bob]]")
+        (editing/backspace! "two" "[[@Bob]]" nil)
         (is (= [["child" "[[@Bob]]"]] @checked))))))
 
 
@@ -159,12 +159,21 @@
 (deftest in-an-embed
   (let [embed (.createElement js/document "div")]
     (set! (.-className embed) "block-embed")
-    (set! (.-innerHTML embed) "<div data-uid='one-embed-e'><textarea></textarea></div>")
-    (let [textarea (.querySelector embed "textarea")]
+    (set! (.-innerHTML embed) "<div data-uid='one'><textarea></textarea></div>")
+    (let [textarea (.querySelector embed "textarea")
+          enter    (fn [uid value start]
+                     (:outline (after #(editing/enter! uid {:value value :start start :target textarea}))))]
       (testing "a child of the block that it shows does not leave it"
-        (is (nil? (editing/unindent-parent {:uid "child" :embed-id "e" :element textarea})))
+        (is (nil? (editing/unindent-parent {:uid "child" :element textarea})))
         (is (= [["one" ["child"]] ["two"]]
-               (:outline (after #(editing/unindent! {:uid      "child"
-                                                     :embed-id "e"
-                                                     :element  textarea
-                                                     :string   "child"})))))))))
+               (:outline (after #(editing/unindent! {:uid     "child"
+                                                     :element textarea
+                                                     :string  "child"}))))))
+      (testing "Backspace removes neither the block that it shows nor one outside it"
+        (let [before (outline)]
+          (is (= before (:outline (after #(editing/backspace! "one-embed-e" "one" textarea)))))
+          (is (= before (:outline (after #(editing/backspace! "two-embed-e" "two" textarea ["child" "child"])))))))
+      (testing "Enter in an empty child makes another one"
+        (is (= [["one" [""] [""]] ["two"]] (enter "child" "" 0))))
+      (testing "Enter in the block that it shows makes a child of it"
+        (is (= [["on" ["e" [""] [""]]] ["two"]] (enter "one-embed-e" "one" 2)))))))

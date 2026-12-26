@@ -139,3 +139,25 @@ export const touchPinch = async (page: Page, at: Point, from: number, to: number
     for (let i = 1; i <= 12; i++) await send('touchMove', ...pair(from + (to - from) * i / 12));
     await send('touchEnd');
 };
+
+/** The height of the keyboard that `fakeKeyboard` stands in for. */
+export const KEYBOARD = 300;
+
+/**
+ * Playwright has no on-screen keyboard. Run this in the page, and
+ * `window.__keyboard(height)` covers the bottom of the visual viewport as one
+ * does (see keyboard.spec.ts).
+ */
+export const fakeKeyboard = () => {
+    const viewport = window.visualViewport!;
+    const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!;
+    let covered = 0;
+    Object.defineProperty(viewport, 'height', { get: () => real.call(viewport) - covered });
+    (window as any).__keyboard = (height: number) => {
+        covered = height;
+        viewport.dispatchEvent(new Event('resize'));
+    };
+};
+
+/** Is the window narrower than Chakra's `md`, where a phone's layout begins? */
+export const isNarrow = (page: Page) => page.viewportSize()!.width < 768;

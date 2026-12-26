@@ -4,10 +4,10 @@
   (:require
     ["/components/Icons/Icons"  :refer [PencilIcon]]
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton Text]]
-    [athens.autosize            :as    autosize]
     [athens.common-db           :as common-db]
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
+    [athens.editor-elements     :as    editor-elements]
     [athens.parse-renderer      :as    parser]
     [athens.reactive            :as    reactive]
     [athens.router              :as    router]
@@ -39,7 +39,7 @@
 
 (defn- editor-node
   [uid]
-  (autosize/registered-node (autosize/editor-id uid)))
+  (editor-elements/editor uid))
 
 
 (defn- leave-draft!

@@ -38,14 +38,14 @@ const scrollingAncestor = (element: Element) => {
   return null;
 };
 
-const scrollFocusedIntoView = (viewport: VisualViewport) => {
+const scrollFocusedIntoView = (viewport: VisualViewport, behavior = scrollBehavior()) => {
   const element = document.activeElement as HTMLElement | null;
   if (!element?.matches('textarea, input, [contenteditable]:not([contenteditable="false"])')) return;
 
   const box = element.getBoundingClientRect();
   const height = viewport.height - bottomBarHeight();
   if (box.height <= height || !(element instanceof HTMLTextAreaElement)) {
-    element.scrollIntoView({ behavior: scrollBehavior(), block: "nearest", inline: "nearest" });
+    element.scrollIntoView({ behavior, block: "nearest", inline: "nearest" });
     return;
   }
 
@@ -55,7 +55,7 @@ const scrollFocusedIntoView = (viewport: VisualViewport) => {
   const below = top + caret.height - (viewport.offsetTop + height);
   const above = top - viewport.offsetTop;
   const delta = below > 0 ? below : Math.min(above, 0);
-  if (delta) scrollingAncestor(element)?.scrollBy({ top: delta, behavior: scrollBehavior() });
+  if (delta) scrollingAncestor(element)?.scrollBy({ top: delta, behavior });
 };
 
 /** Whether some of the focused field can be seen above the keyboard and the bar. */
@@ -68,8 +68,8 @@ export const isFocusedFieldInView = () => {
 };
 
 /** Scrolls the focused field back into view, after content has moved it. */
-export const revealFocusedField = () => {
-  if (window.visualViewport) scrollFocusedIntoView(window.visualViewport);
+export const revealFocusedField = (behavior?: ScrollBehavior) => {
+  if (window.visualViewport) scrollFocusedIntoView(window.visualViewport, behavior);
 };
 
 /**

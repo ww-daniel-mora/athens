@@ -33,9 +33,10 @@
 
 (defn narrow?
   "Is the screen narrower than Chakra's `md`? A view that asks follows the
-  answer."
+  answer. The query is Chakra's own for `mdDown`: components ask Chakra, and both
+  have to change sides at the same width."
   []
-  (matches? "(max-width: 47.9375em)"))
+  (matches? "(max-width: 47.9975rem)"))
 
 
 (def edge-padding

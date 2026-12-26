@@ -45,7 +45,10 @@ export const PropertyDatePicker = (props: PropertyDatePickerProps) => {
         aria-label={placeholder || 'Date'}
         key={value}
         defaultValue={toDateValue(value)[0]?.toString() ?? ''}
-        onChange={(e) => onChange(e.target.value)}
+        // With a keyboard, a year is a date from its first digit on: 0002. Those
+        // are below the minimum, and not what the person means yet.
+        min="1000-01-01"
+        onChange={(e) => e.target.validity.valid && onChange(e.target.value)}
       />
     );
   }

@@ -2,7 +2,7 @@
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
     ["@chakra-ui/react" :refer [Text]]
-    [athens.autosize :as autosize]
+    [athens.editor-elements :as editor-elements]
     [athens.events.inline-search :as inline-search.events]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -12,15 +12,10 @@
 
 
 (defn inline-item-click
-  "See athens.views.blocks.autocomplete-slash/slash-item-click's docstring -
-  same stale-target race (fixed the same way, via the node registry
-  instead of a raw querySelector). The completion functions below write
-  through the block's own controlled :value now (textarea-keydown/
-  replace-range!), not document.execCommand, so refocusing isn't strictly
-  required for correctness anymore - kept so the user can keep typing
-  right where they left off."
+  "Puts `expansion` in the block `uid`, and the caret back in its editor: the one
+  that is mounted now, as in `athens.views.blocks.autocomplete-slash`."
   [state-hooks uid expansion]
-  (let [target (autosize/registered-node (autosize/editor-id uid))
+  (let [target (editor-elements/editor uid)
         ;; A plain, one-off deref, not rf/subscribe - this onClick handler
         ;; only fires later, imperatively, outside any Reagent render
         ;; pass, same reasoning as textarea-keydown/textarea-key-down's

@@ -3,11 +3,14 @@
   move it: Enter, Backspace, indent and unindent.
 
   A key can follow one of these before a frame passes. Each command here
-  applies its edit, renders, and moves focus and caret before it returns.
+  applies its edit, renders, and moves focus and caret before it returns. Only
+  `undo!` leaves its edit to the event queue.
+
+  The `uid` that a command takes is the one that the editor goes by, so inside an
+  embed the uid of `athens.common-db/in-embed`.
   Call them from DOM event handlers only, never from a re-frame handler. A key's
   handler also cancels the key: the browser would apply it to the new editor."
   (:require
-    [athens.autosize :as autosize]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
@@ -15,6 +18,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.editor-elements               :as editor-elements]
     [athens.screen                        :as screen]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
@@ -65,10 +69,10 @@
   draft left behind would later overwrite the edit. Returns whether the draft was
   `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
-  (let [[uid] (db/uid-and-embed-id uid)]
-    (when (and string
-               (db/e-by-av :block/uid uid)
-               (not= string (common-db/get-block-string @db/dsdb uid)))
+  (let [[uid] (common-db/uid-and-embed-id uid)
+        ;; A page has none, and neither has a composer.
+        saved (common-db/get-block-string @db/dsdb uid)]
+    (when (and string saved (not= string saved))
       (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
         (do (r/flush) :saved)
         :refused))))
@@ -96,7 +100,7 @@
     (doseq [[block-uid string] (or (when done? mentions)
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
-                                            (map (comp first db/uid-and-embed-id))
+                                            (map (comp first common-db/uid-and-embed-id))
                                             (filter #(db/e-by-av :block/uid %))
                                             first)
                                        draft]]))]
@@ -121,27 +125,46 @@
                       :first))})))
 
 
+(defn- embed-root
+  "The uid of the block that the embed or reference around `element` shows, or
+  nil outside one. What is next to that block is not on screen there, so an edit
+  may not leave it."
+  [element]
+  (some-> element
+          (.closest ".block-embed")
+          .-firstChild
+          (.getAttribute "data-uid")))
+
+
 (defn- embed-root?
-  "Is `uid`, as it goes by in an embed, the block that the embed around `element`
-  shows?"
+  "Is the block `uid` the one that the embed around `element` shows?"
   [element uid]
-  (= uid (some-> element
-                 (.closest ".block-embed")
-                 .-firstChild
-                 (.getAttribute "data-uid"))))
+  (and (some? uid)
+       (= uid (embed-root element))))
+
+
+(defn- in-same-embed?
+  "Is the block `uid` under the one that the embed around `element` shows? Every
+  block is when there is no embed."
+  [element uid]
+  (let [root (embed-root element)]
+    (or (nil? root)
+        (boolean (some (comp #{root} :block/uid)
+                       (db/get-parents-recursively [:block/uid uid]))))))
 
 
 (defn unindent-parent
   "The parent that the block `uid` would move out of, or nil when it cannot be
   unindented: it is on the first level of the page, of the zoomed block, or of the
   embed around `element`."
-  [{:keys [uid embed-id element context-root-uid]}]
-  (let [{parent-uid :block/uid
+  [{:keys [uid element context-root-uid]}]
+  (let [[uid]               (common-db/uid-and-embed-id uid)
+        {parent-uid :block/uid
          :as        parent} (common-db/get-parent @db/dsdb [:block/uid uid])]
     (when-not (or (nil? parent)
                   (:node/title parent)
                   (= context-root-uid parent-uid)
-                  (embed-root? element (common-db/in-embed parent-uid embed-id)))
+                  (embed-root? element parent-uid))
       parent)))
 
 
@@ -198,9 +221,11 @@
 
 
 (defn- indent-edit
-  [{:keys [uid embed-id string]}]
-  (when-let [{prev-uid :block/uid :keys [relation]} (indent-target uid)]
+  [{editor-uid :uid :keys [string]}]
+  (when-let [{prev-uid :block/uid
+              :keys    [relation]} (indent-target (first (common-db/uid-and-embed-id editor-uid)))]
     (let [db     @db/dsdb
+          [uid]  (common-db/uid-and-embed-id editor-uid)
           prev   (common-db/get-block db [:block/uid prev-uid])
           closed (and (not (:block/open prev))
                       (seq (common-db/sorted-prop+children-uids db [:block/uid prev-uid])))]
@@ -210,14 +235,15 @@
                          {:op/type :indent}
                          (cond-> [(graph-ops/build-block-save-move-op db uid prev-uid relation string)]
                            closed (conj (atomic-graph-ops/make-block-open-op prev-uid true))))
-       :uid            (common-db/in-embed uid embed-id)})))
+       :uid            editor-uid})))
 
 
 (defn- unindent-edit
-  [{:keys [uid embed-id string] :as block}]
+  [{editor-uid :uid :keys [string] :as block}]
   (when-let [{parent-uid :block/uid
               parent-key :block/key} (unindent-parent block)]
     (let [db           @db/dsdb
+          [uid]        (common-db/uid-and-embed-id editor-uid)
           property-key (common-db/property-key db [:block/uid uid])
           grandparent  (:block/uid (common-db/get-parent db [:block/uid parent-uid]))
           move         #(graph-ops/build-block-save-move-op db uid %1 %2 string)]
@@ -227,16 +253,16 @@
                          property-key (move grandparent {:page/title property-key})
                          parent-key   (move grandparent :first)
                          :else        (move parent-uid :after))
-       :uid            (common-db/in-embed uid embed-id)})))
+       :uid            editor-uid})))
 
 
 (defn- enter-edit
   "A new block goes in the place that the caret and the block call for: beside it,
   under it, above it, or holding the text after the caret. An empty block that is
   not on the first level moves out instead."
-  [uid {:keys [value start target]}]
-  (let [root-embed?                         (embed-root? target uid)
-        [uid embed-id]                      (db/uid-and-embed-id uid)
+  [editor-uid {:keys [value start target]}]
+  (let [[uid]                               (common-db/uid-and-embed-id editor-uid)
+        root-embed?                         (embed-root? target uid)
         block                               (db/get-block [:block/uid uid])
         block-properties                    (common-db/get-block-property-document @db/dsdb [:block/uid uid])
         has-comments?                       (not-empty (get block-properties ":comment/threads"))
@@ -244,12 +270,12 @@
                                                  (empty? (:block/children block)))
         {parent-uid :block/uid
          :as        parent}                 (db/get-parent [:block/uid uid])
-        is-parent-root-embed?               (embed-root? target (common-db/in-embed parent-uid embed-id))
+        is-parent-root-embed?               (embed-root? target parent-uid)
         root-block?                         (boolean (:node/title parent))
         context-root-uid                    (get-in @rf-db/app-db [:current-route :path-params :id])
         ;; A typed block's slot properties live in its rail, not the
-        ;; outline - counting them made Enter at the end of its title add a
-        ;; child instead of a sibling.
+        ;; outline. Counted, they would make Enter at the end of its title add
+        ;; a child instead of a sibling.
         has-children?                       (seq (common-db/outline-prop+children-uids @db/dsdb [:block/uid uid]))
         caret-at-the-end-of-text            (= start
                                                (count value))
@@ -261,10 +287,9 @@
                                                                  :value          value
                                                                  :index          start
                                                                  :relation       relation}))
-        unindent                            #(unindent-edit {:uid              uid
+        unindent                            #(unindent-edit {:uid              editor-uid
                                                              :element          target
                                                              :context-root-uid context-root-uid
-                                                             :embed-id         embed-id
                                                              :string           ""})]
     (assert parent-uid (str "[Enter] no parent for block-uid: " uid))
     (cond
@@ -274,7 +299,7 @@
       (and (:block/open block)
            has-children?
            caret-at-the-end-of-text)          (new-block-edit uid :first)
-      (and embed-id root-embed?
+      (and root-embed?
            caret-at-the-end-of-text)          (open-block-add-child-edit uid)
       (and (not (:block/open block))
            has-children?
@@ -283,11 +308,9 @@
            (or (= context-root-uid parent-uid)
                root-block?))                  (sibling)
       (and (:block/open block)
-           embed-id root-embed?
+           root-embed?
            (not caret-at-the-end-of-text))    (split :first)
-      (and (empty? value) embed-id
-           (not is-parent-root-embed?))       (unindent)
-      (and (empty? value) embed-id
+      (and (empty? value)
            is-parent-root-embed?)             (sibling)
       (not caret-at-the-start-of-text)        (split :after)
       (empty? value)                          (unindent)
@@ -297,10 +320,9 @@
 (defn- backspace-edit
   "Removes the block at `uid` and appends `value`, its string, to the block
   before it. A property is moved out to its parent instead. Returns nil when the
-  block has to stay."
-  [uid value]
-  (let [root-embed?            (embed-root? (js/document.getElementById (autosize/editor-id uid)) uid)
-        db                     @db/dsdb
+  block has to stay. `element` is the editor that has the key."
+  [uid value element]
+  (let [db                     @db/dsdb
         [uid embed-id]         (common-db/uid-and-embed-id uid)
         block                  (common-db/get-block db [:block/uid uid])
         children-uids          (common-db/sorted-prop+children-uids db [:block/uid uid])
@@ -311,7 +333,7 @@
         prev-sib-children-uids (common-db/sorted-prop+children-uids db [:block/uid (:block/uid prev-sib)])]
     (cond
       (or (not parent)
-          root-embed?
+          (not (in-same-embed? element uid))
           (and (seq children-uids) (seq prev-sib-children-uids))
           (and (seq children-uids) (= parent prev-block)))
       nil
@@ -350,19 +372,19 @@
 
 (defn backspace!
   "Does what Backspace does at the start of the block at `uid`, which holds
-  `value`. `draft`, a `[uid string]` pair, is the focused editor when that is
-  another block."
-  ([uid value]
-   (backspace! uid value [uid value]))
-  ([uid value draft]
-   (apply-edit! draft #(backspace-edit uid value))))
+  `value`. `element` is the editor that has the key. `draft`, a `[uid string]`
+  pair, is what that editor holds when it is another block's."
+  ([uid value element]
+   (backspace! uid value element [uid value]))
+  ([uid value element draft]
+   (apply-edit! draft #(backspace-edit uid value element))))
 
 
 (defn unindent!
   "Moves the block at `:uid` out one level, saving `:string` in it.
   What was selected stays selected. Does nothing when `unindent-parent` finds no
   parent; pass its keys, or the block can leave the zoomed block
-  (`:context-root-uid`) or the embed (`:embed-id`, `:element`) that it is in."
+  (`:context-root-uid`) or the embed around `:element` that it is in."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(unindent-edit args)))
 
@@ -372,3 +394,12 @@
   What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(indent-edit args)))
+
+
+(defn undo!
+  "Undoes the last edit. Text that is typed and not saved yet is the last edit.
+  The save has happened when this returns, the undo is in the event queue."
+  []
+  (when-let [[uid string] (editor-elements/focused)]
+    (save-draft! uid string))
+  (rf/dispatch [:undo]))

@@ -42,7 +42,6 @@
 
 ;; -------------------------------------------------------------------
 ;; --- re-frame stuff ---
-;; --- read comments at top of file for more ---
 
 
 (defn graph-conf-value
@@ -127,10 +126,10 @@
   [all-links node-id levels]
   (loop [cur-nodes #{node-id}
          levels    levels]
-    (if (= levels 0)
-      cur-nodes
+    (if (pos? levels)
       (recur (apply set/union cur-nodes (mapv #(linked-nodes all-links %) cur-nodes))
-             (- levels 1)))))
+             (- levels 1))
+      cur-nodes)))
 
 
 ;; -------------------------------------------------------------------
@@ -446,8 +445,7 @@
 
 (defn page
   "The graph of the whole database, or the local graph around one page. Returns
-  nil for a uid that no page has.
-  Keep in mind block-uid -> db/id (more convenient)"
+  nil for a uid that is not in the graph."
   ([]
    [:> Flex {:class     "graph-page"
              :direction "column"

@@ -90,12 +90,14 @@ The Madlibs stepper (`athens.madlibs.stepper`) is the reference
 implementation of this rule already landing in the codebase incidentally:
 its event API (`:madlibs.step/advance!`/`retreat!`/`finish!`/`cancel!`) is
 independent of how it is operated. `keyboard-driver` is its only part for a
-keyboard; by touch, a field's own commit sends the same events.
+keyboard; by touch, a field's own commit sends the same
+events, except on the last step: that finishes the block directly, which keeps
+the keyboard.
 Concretely:
 
 - Board's config sentence already always-mounts every field (no stepping
   necessary) — on a coarse-pointer device it needs no new driver at all,
-  just skipping `keyboard-driver`'s Tab-interception wiring.
+  just no `keyboard-driver`: Backspace, Enter and Escape stay with the field.
 - In a typed block, committing a slot's value or pressing Enter goes on to the
   next slot, and "Done" finishes: a finger has no Tab. There are no Next and
   Back buttons.
@@ -113,7 +115,7 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
 | Small dialogs are sheets at the bottom | below `md` | the same component, where a thumb reaches it |
 | The system's date picker | coarse pointer | it is made for thumbs |
-| A query table scrolls sideways under a fixed title column | below `md` | a row keeps its name while its other columns are read |
+| A query table's title column is narrower, shows two lines, and has a shadow at its edge | below `md` | it leaves room for the columns that scroll beside it |
 | In a typed block a committed value or Enter goes to the next slot, and "Done" finishes | coarse pointer | a finger has no Tab |
 | In the graph a tap shows a page's name and links, and a second tap opens it | coarse pointer | a finger cannot hover |
 | Holding a control, or tapping what is not one, shows its tooltip | coarse pointer | a finger cannot hover |
@@ -143,8 +145,10 @@ action.
   entries: `:tasks :queries :reactions :notifications :properties
   :cover-photo :comments`) — it is not something an admin opts an instance
   into, it is a bar every future UI change must already clear.
-- A key that moves the caret renders and focuses inside its own handler. A timer
-  loses the next key. The exception is a combobox that takes focus back while it
-  closes (chakra-ui/zag#2755): the query sentence waits for that.
+- Enter, Backspace, Delete and Tab in a block, and going from slot to slot,
+  render and focus inside the key's own handler (`athens.editing`), so that the
+  next key is not lost. Two things do not: arrow keys, which go through the event
+  queue, and a combobox that takes focus back while it closes
+  (chakra-ui/zag#2755), which the query sentence waits for.
 - No change to ADR 27's scope: still one deployment shape, one origin, no
   Electron, no native app.

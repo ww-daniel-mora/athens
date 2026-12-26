@@ -2,7 +2,7 @@
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
     ["@chakra-ui/react" :refer [Text]]
-    [athens.autosize :as autosize]
+    [athens.editor-elements :as editor-elements]
     [athens.events.inline-search :as inline-search.events]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -13,22 +13,13 @@
 
 
 (defn slash-item-click
-  "Clicking an autocomplete item blurs the textarea first (mousedown fires,
-  and moves focus, before click does), and that blur's save-fn can
-  re-render the textarea before the click handler runs here - a raw
-  document.querySelector for it can then return null or a stale node (see
-  athens.autosize's own docstring: this exact race is why :editing/focus
-  moved off querySelector already). Use the synchronous node registry
-  instead, so this always resolves the actually-current textarea.
+  "Puts what `item` stands for in the block, and the caret back in its editor.
 
-  auto-complete-slash itself now writes through the block's own controlled
-  :value (state-hooks' update-fn, see textarea-keydown/replace-range!)
-  rather than document.execCommand, so unlike before, this doesn't strictly
-  need focus to work correctly - kept anyway so the user can keep typing
-  right where they left off instead of needing to click back in."
+  The press blurs the editor, and saving on blur can replace it before the click
+  gets here. So this asks for the editor that is mounted now."
   [block state-hooks item]
   (let [block-uid (:block/uid block)
-        target    (autosize/registered-node (autosize/editor-id block-uid))]
+        target    (editor-elements/editor block-uid)]
     (when target
       (.focus target)
       ;; A plain, one-off deref, not rf/subscribe - this onClick handler

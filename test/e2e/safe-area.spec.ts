@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
+import { isNarrow, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
 //
@@ -57,7 +57,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await visitPage(page, title);
         await waitForStableLayout(page);
         // Below md the navigation bar holds some of what the toolbar holds.
-        const narrow = page.viewportSize()!.width < 768;
+        const narrow = isNarrow(page);
         const controls = page.locator('.toolbar button:visible, .navigation-bar button:visible');
         expect(await controls.count()).toBeGreaterThanOrEqual(narrow ? 6 : 3);
         for (const control of await controls.all()) {

@@ -71,7 +71,7 @@
                                ;; if page doesn't exist, create and open
                                (and (zero? index) (nil? item))
                                (let [block-uid (utils/gen-block-uid)]
-                                 (dispatch [:athena/toggle])
+                                 (dispatch [:athena/close])
                                  (log/debug "athena key down" (pr-str {:block-uid block-uid
                                                                        :title     query}))
                                  (dispatch [:page/new {:title     query
@@ -80,7 +80,7 @@
                                                        :source    :athena}]))
                                ;; if shift: open in right-sidebar
                                shift?
-                               (do (dispatch [:athena/toggle])
+                               (do (dispatch [:athena/close])
                                    (let [title (:node/title item)]
                                      (right-sidebar/open-item! (if title
                                                                  [:page title]
@@ -88,7 +88,7 @@
                                ;; else open in main view
                                :else
                                (let [title (:node/title item)]
-                                 (dispatch [:athena/toggle])
+                                 (dispatch [:athena/close])
                                  (if title
                                    (router/navigate-page title)
                                    (router/navigate-uid navigate-uid))
@@ -217,6 +217,7 @@
                             :query query
                             :preview string
                             :on-click (fn [e]
+                                        (dispatch [:athena/close])
                                         (router/navigate-page title e))}]))))])]))
 
 
@@ -253,7 +254,7 @@
                      :on-hover #(on-hover i)
                      :on-click (fn [_e]
                                  (let [block-uid (utils/gen-block-uid)]
-                                   (dispatch [:athena/toggle])
+                                   (dispatch [:athena/close])
                                    (dispatch [:page/new {:title     query
                                                          :block-uid block-uid
                                                          :source    :athena}])))}]
@@ -270,7 +271,7 @@
                                                       :block/uid    uid
                                                       :block/string string
                                                       :query        query}]
-                                   (dispatch [:athena/toggle])
+                                   (dispatch [:athena/close])
                                    (dispatch [:athena/update-recent-items selected-page])
                                    (if parent
                                      (router/navigate-uid navigate-to-uid)
@@ -291,7 +292,7 @@
       ;; surface.
       [:<>
        [:> BackCloses {:open    (boolean @athena-open?)
-                       :onClose #(dispatch [:athena/toggle])}]
+                       :onClose #(dispatch [:athena/close])}]
        [:> (.-Root Dialog) {:scrollBehavior "inside"
                             :size           "md"
                             :motionPreset   "none"
@@ -300,7 +301,7 @@
                             :open           @athena-open?
                             :onOpenChange   (fn [details]
                                               (when-not (.-open details)
-                                                (dispatch [:athena/toggle])))}
+                                                (dispatch [:athena/close])))}
         [:> (.-Backdrop Dialog)]
         [:> (.-Positioner Dialog)
          [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
@@ -325,7 +326,7 @@
                            :zIndex 1
                            :top "calc(var(--safe-area-inset-top) + 1.75rem)"
                            :right "calc(var(--safe-area-inset-right) + 0.5rem)"
-                           :onClick #(dispatch [:athena/toggle])}]
+                           :onClick #(dispatch [:athena/close])}]
           [:> Input
            {:type "search"
             :inputMode "search"

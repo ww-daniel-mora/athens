@@ -1,6 +1,6 @@
 (ns athens.router
   (:require
-    ["/components/hooks/useBackCloses" :refer [goBack leavePage uncoverPage]]
+    ["/components/utils/overlayHistory" :refer [goBack leavePage uncoverPage]]
     [athens.common-db                   :as common-db]
     [athens.common.logging              :as log]
     [athens.db                          :as db]
@@ -141,17 +141,6 @@
   (goBack))
 
 
-(rf/reg-fx
-  :navigate!
-  (fn-traced [route]
-             ;; The page that is open needs no entry of its own: back would seem
-             ;; to do nothing. It only has to be seen.
-             (if (= (apply rfee/href route) (.. js/window -location -hash))
-               (uncoverPage)
-               (leavePage (fn [on-overlay?]
-                            (apply (if on-overlay? rfee/replace-state rfee/push-state) route))))))
-
-
 ;; router definition
 
 (def routes
@@ -174,6 +163,26 @@
   [new-match]
   (when new-match
     (rf/dispatch [:navigated new-match])))
+
+
+(defn- open-path
+  "The path of the page that is open. The app's bare address is the home page."
+  []
+  (let [path (subs (.. js/window -location -hash) 1)]
+    (if (= "" path) "/" path)))
+
+
+(rf/reg-fx
+  :navigate!
+  (fn-traced [route]
+             (let [path (open-path)]
+               (if (= (apply rfee/href route) (str "#" path))
+                 ;; The page that is open needs no entry of its own: back would
+                 ;; seem to do nothing. The rest of going there still happens.
+                 (do (uncoverPage)
+                     (on-navigate (rfe/match-by-path router path)))
+                 (leavePage (fn [on-overlay?]
+                              (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))))
 
 
 (defn navigate
@@ -204,7 +213,8 @@
    (let [current-route-page-title (current-route-page-title-value @rf-db/app-db)]
      (log/debug "navigate-page:" (pr-str {:title                    title
                                           :current-route-page-title current-route-page-title}))
-     (when-not (= current-route-page-title title)
+     (if (= current-route-page-title title)
+       (uncoverPage)
        (rf/dispatch [:navigate :page-by-title {:title title}]))))
   ([title e]
    (let [shift? (.-shiftKey e)]
@@ -220,12 +230,13 @@
   "Don't navigate if already on the page."
   ([uid]
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
-   (let [[uid _embed-id]   (db/uid-and-embed-id uid)
+   (let [[uid _embed-id]   (common-db/uid-and-embed-id uid)
          current-route-uid (current-route-uid-value @rf-db/app-db)]
-     (when (not= current-route-uid uid)
+     (if (= current-route-uid uid)
+       (uncoverPage)
        (rf/dispatch [:navigate :page {:id uid}]))))
   ([uid e]
-   (let [[uid _embed-id] (db/uid-and-embed-id uid)
+   (let [[uid _embed-id] (common-db/uid-and-embed-id uid)
          shift           (.. e -shiftKey)]
      (if shift
        (do

@@ -89,6 +89,18 @@ test('the name prompt for a type is a sheet above the keyboard', async ({ page }
     await expect(prompt).toBeHidden();
 });
 
+test('on a wide screen the name prompt is as wide as other dialogs', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await fresh(page, 'wide prompt');
+    await page.evaluate(() => {
+        const w: any = window;
+        const c = w.cljs.core;
+        w.re_frame.core.dispatch(c.vector(c.keyword('user-types', 'prompt-type-name'), 'no-such-block'));
+    });
+    const prompt = page.getByRole('dialog').filter({ hasText: 'Make a type' });
+    await expect.poll(async () => Math.round((await prompt.boundingBox())?.width ?? 0)).toBe(512);
+});
+
 // The picker fetches its emoji from a CDN, so nothing here picks one.
 test('the emoji picker is a sheet', async ({ page }) => {
     await bootWithFeatures(page, { reactions: true });

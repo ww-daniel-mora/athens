@@ -2,13 +2,11 @@ import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, deleteCurrentPage, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, stamp } from './types-utils';
-import { centre, chooseOption, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
+import { centre, chooseOption, isNarrow, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
 
 // What a finger drags: right sidebar items, board columns and board cards. A
 // held finger drags and a swipe scrolls. Where a moving finger cannot be sent
 // (Firefox), or there is none (desktop), the reorder is done with the mouse.
-
-const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
 type Point = { x: number, y: number };
 
@@ -36,12 +34,12 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
     await createPage(page, name);
     await openCurrentPageInSidebar(page, name);
     // The drawer covers the page.
-    if (isPhone(page)) {
+    if (isNarrow(page)) {
       await sidebar.getByRole('button', { name: 'Close right sidebar' }).click();
       await expect(sidebar).toHaveCount(0);
     }
   }
-  if (isPhone(page)) {
+  if (isNarrow(page)) {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
   }
@@ -129,7 +127,7 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
     await waitForStableLayout(page);
   };
 
-  if (finger && isPhone(page)) {
+  if (finger && isNarrow(page)) {
     for (const target of [header('alpha'), card('card one').getByText('card one')]) {
       const from = await centre(target);
       await touchSwipe(page, from, { x: from.x - 120, y: from.y });
@@ -168,7 +166,7 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
   await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
   await expect(sidebar.getByText('card one')).toHaveCount(0);
   await waitForRemoteIdle(page);
-  if (isPhone(page)) {
+  if (isNarrow(page)) {
     await sidebar.getByRole('button', { name: 'Close right sidebar' }).click();
     await expect(sidebar).toHaveCount(0);
   }

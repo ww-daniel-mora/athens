@@ -59,7 +59,8 @@ export const useLayoutState = (props) => {
 
   // A layout decision (does either sidebar have room to stay docked), so
   // viewport width is the correct signal here - see
-  // doc/adr/0028-mobile-responsive-web.md's Rule 1. Same breakpoint tokens
+  // doc/adr/0028-mobile-responsive-web.md's Rule 1. `athens.screen/narrow?` is
+  // the same question asked from ClojureScript. Same breakpoint tokens
   // SettingsShell.tsx already uses for its own responsive dialog chrome.
   const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
 
@@ -85,17 +86,8 @@ export const useLayoutState = (props) => {
   // Skips the very first render (a route "changing" from nothing to the
   // initial route on mount isn't a navigation to close anything for).
   //
-  // Deliberately NOT applied to the right drawer. It used to close both,
-  // but the right sidebar is a persistent reference panel (open-in-
-  // sidebar, block-ref context menus, notifications - see the effect
-  // below), not a navigation affordance like the left one - closing it on
-  // every navigation fought the very mechanism that's supposed to open
-  // it: isRightSidebarPersistedOpen only *transitions* false->true once,
-  // so once it's already true, a later navigation closed the drawer here
-  // with nothing left to re-trigger the watcher below and reopen it
-  // (confirmed live: opening a kanban card in the sidebar, then
-  // navigating anywhere, permanently closed it for the rest of the
-  // session even though the persisted flag stayed true the whole time).
+  // Not the right drawer: it holds what is kept beside the page, and nothing
+  // would open it again. The effect below only sees the saved setting change.
   const isFirstRouteRender = React.useRef(true);
   React.useEffect(() => {
     if (isFirstRouteRender.current) {

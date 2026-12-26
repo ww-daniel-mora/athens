@@ -1,7 +1,6 @@
 (ns athens.events
   (:require
     ["/components/theme/themeColor"       :refer [setThemeColor] :rename {setThemeColor set-theme-color!}]
-    [athens.autosize :as autosize]
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
@@ -15,6 +14,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editing                       :as editing]
+    [athens.editor-elements               :as editor-elements]
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
@@ -86,6 +86,12 @@
 
 
 (reg-event-db
+  :athena/close
+  (fn [db _]
+    (assoc db :athena/open false)))
+
+
+(reg-event-db
   :athena/update-recent-items
   (fn-traced [db [_ selected-page]]
              (when (nil? ((set (:athena/recent-items db)) selected-page))
@@ -153,11 +159,11 @@
   way first."
   [app-db selected-items]
   (let [first-item       (first selected-items)
-        [_ o-embed]      (db/uid-and-embed-id first-item)
+        [_ o-embed]      (common-db/uid-and-embed-id first-item)
         prev-block-uid   (db/prev-block-uid first-item)
-        prev-block-o-uid (-> prev-block-uid db/uid-and-embed-id first)
+        prev-block-o-uid (-> prev-block-uid common-db/uid-and-embed-id first)
         prev-block       (db/get-block [:block/uid prev-block-o-uid])
-        parent           (db/get-parent [:block/uid (-> first-item db/uid-and-embed-id first)])
+        parent           (db/get-parent [:block/uid (-> first-item common-db/uid-and-embed-id first)])
         editing-uid      (subs/editing-uid-value app-db)
         editing-idx      (first (keep-indexed (fn [idx x]
                                                 (when (= x editing-uid)
@@ -172,14 +178,14 @@
                            (= (:block/uid parent) prev-block-o-uid) (let [parent-children (-> (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid])
                                                                                               set)
                                                                           to-keep         (->> selected-items
-                                                                                               (map #(-> % db/uid-and-embed-id first))
+                                                                                               (map #(-> % common-db/uid-and-embed-id first))
                                                                                                (filter (fn [x] (not (contains? parent-children x)))))
                                                                           new-vec         (into [prev-block-uid] to-keep)]
                                                                       new-vec)
 
                            ;; shift up started from inside the embed should not go outside embed block
                            o-embed (let [selected-uid (common-db/in-embed prev-block-o-uid o-embed)
-                                         html-el      (js/document.querySelector (str "#" (autosize/editor-id selected-uid)))]
+                                         html-el      (editor-elements/editor selected-uid)]
                                      (if html-el
                                        (into [selected-uid] selected-items)
                                        selected-items))
@@ -481,7 +487,7 @@
   Only works for the main window. app-db is threaded in from the caller's
   own reg-event-fx :db cofx - see select-up's docstring above for why."
   [app-db uid]
-  (let [[uid _]    (db/uid-and-embed-id uid)
+  (let [[uid _]    (common-db/uid-and-embed-id uid)
         window-uid (router/current-route-uid-compat-value app-db)]
     (and uid window-uid (= uid window-uid))))
 
@@ -725,13 +731,13 @@
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
     (let [editor-uid              (first uids)
-          [uid embed-id]          (common-db/uid-and-embed-id editor-uid)
+          [uid]                   (common-db/uid-and-embed-id editor-uid)
           sanitized-selected-uids (mapv (comp first common-db/uid-and-embed-id) uids)
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
                                     (editing/unindent-parent
                                       {:uid              uid
-                                       :embed-id         embed-id
-                                       :element          (getElement (autosize/editor-id editor-uid))
+                                       ;; The first on the page, when it is open twice.
+                                       :element          (getElement (editor-elements/editor-id editor-uid))
                                        :context-root-uid (get-in db [:current-route :path-params :id])}))]
       (when parent-uid
         {:fx [[:async-flow {:id             :unindent-multi-async-flow
@@ -793,7 +799,7 @@
   :paste-internal
   (fn [_ [_ uid local-str internal-representation]]
     (when (seq internal-representation)
-      (let [[uid]      (db/uid-and-embed-id uid)
+      (let [[uid]      (common-db/uid-and-embed-id uid)
             op         (bfs/build-paste-op @db/dsdb
                                            uid
                                            local-str

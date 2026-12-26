@@ -1,6 +1,6 @@
 (ns athens.views.blocks.bullet
   (:require
-    [athens.db :as db]
+    [athens.common-db :as common-db]
     [athens.events.dragging :as drag.events]
     [re-frame.core :as rf]))
 
@@ -12,7 +12,7 @@
   [e uid]
   (let [effect-allowed (if (.. e -shiftKey) "link" "move")]
     (set! (.. e -dataTransfer -effectAllowed) effect-allowed))
-  (.. e -dataTransfer (setData "text/plain" (-> uid db/uid-and-embed-id first)))
+  (.. e -dataTransfer (setData "text/plain" (-> uid common-db/uid-and-embed-id first)))
   (rf/dispatch [::drag.events/set-dragging! uid true]))
 
 

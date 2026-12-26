@@ -4,8 +4,7 @@ import {
     bootWithFeatures, createPage, deleteCurrentPage, exactBlock, openCurrentPageInSidebar, saveLastBlockAndEnter,
     waitForRemoteIdle,
 } from './utils';
-
-const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+import { isNarrow } from './state-utils';
 
 // Regression, two halves. The graph replaces the whole database when it loads,
 // and views that did not hear of it showed an empty sidebar until something was
@@ -20,7 +19,7 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
     await openCurrentPageInSidebar(page, titles[0]);
 
     await page.reload();
-    if (isPhone(page)) {
+    if (isNarrow(page)) {
         await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
         // "Show", not "Hide": the drawer did not open by itself.
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
@@ -29,7 +28,7 @@ test('a saved sidebar is there after a reload, and a phone drawer starts closed'
     await expect(sidebar.getByText(titles[0]).first()).toBeAttached();
 
     // The drawer covers the page.
-    if (isPhone(page)) {
+    if (isNarrow(page)) {
         await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
         await expect(sidebar).toHaveCount(0);
     }
@@ -55,12 +54,12 @@ test('sidebar items can be reordered with the mouse and with the keyboard', asyn
         await createPage(page, title);
         await openCurrentPageInSidebar(page, title);
         // The drawer covers the page.
-        if (isPhone(page)) {
+        if (isNarrow(page)) {
             await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
             await expect(sidebar).toHaveCount(0);
         }
     }
-    if (isPhone(page)) {
+    if (isNarrow(page)) {
         await page.locator('.toolbar').getByRole('button', { name: /^(Menu|More)$/ }).click();
         await page.getByRole('menuitem', { name: 'Show right sidebar' }).click();
     }
@@ -132,7 +131,7 @@ test('a breadcrumb in the sidebar changes the sidebar, not the page', async ({ p
 // uid was expected, so the item stayed; and removing the last item toggled the
 // sidebar instead of closing it, which opened one that was closed.
 test('deleting a page takes it out of the sidebar and leaves a closed sidebar closed', async ({ page }) => {
-    test.skip(isPhone(page), 'a phone drawer has its own open state');
+    test.skip(isNarrow(page), 'a phone drawer has its own open state');
     await bootWithFeatures(page, {});
     const title = `sidebar delete ${Date.now().toString(36)}`;
     await createPage(page, title);
@@ -153,7 +152,7 @@ test('deleting a page takes it out of the sidebar and leaves a closed sidebar cl
 });
 
 test('deleting the open page from the phone\'s drawer leaves that page', async ({ page }) => {
-    test.skip(!isPhone(page), 'only a phone has the drawer');
+    test.skip(!isNarrow(page), 'only a phone has the drawer');
     await bootWithFeatures(page, {});
     const stamp = Date.now().toString(36);
     const titles = [`drawer before ${stamp}`, `drawer deleted ${stamp}`];

@@ -59,8 +59,7 @@
 
   (changes-since
     [this cursor]
-    "Not yet implemented - see CSRF/API plan's deferred change-feed
-    design (needs a cursor over the op log)."))
+    "Not implemented: it needs a cursor over the op log."))
 
 
 (defn- asset-create-blobs-exist?
@@ -152,7 +151,7 @@
 
   (changes-since
     [_ _cursor]
-    (throw (ex-info "changes-since is not yet implemented - needs a cursor over the op log, see the API plan's deferred section" {}))))
+    (throw (ex-info "changes-since is not implemented: it needs a cursor over the op log" {}))))
 
 
 (defn new-graph-api

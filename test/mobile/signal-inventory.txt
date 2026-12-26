@@ -25,7 +25,7 @@ src/js/theme/theme.js | pointer:coarse | input-mode | touch targets are at least
 src/cljs/athens/screen.cljs | pointer:coarse | input-mode | the media query behind screen/coarse-pointer?
 src/cljs/athens/editing.cljs | screen/coarse-pointer? | input-mode | what opens is there to be read: a script cannot open the keyboard
 src/cljs/athens/features/bottom_bar/view.cljs | screen/coarse-pointer? | input-mode | the editing bar stands in for keys a touch device does not have
-src/cljs/athens/types/query/view.cljs | screen/coarse-pointer? | input-mode | Tab interception is not wired up on touch
+src/cljs/athens/types/query/view.cljs | screen/coarse-pointer? | input-mode | Backspace, Enter and Escape stay with the field on touch
 src/cljs/athens/types/user_types/view.cljs | screen/coarse-pointer? | input-mode | committing a value advances to the next slot on touch
 src/cljs/athens/views/pages/graph.cljs | screen/coarse-pointer? | input-mode | a finger cannot hover, hits a finger-wide area and pans where it drags
 src/js/components/hooks/usePointerCoarse.tsx | pointer:coarse | input-mode | media query behind the hook

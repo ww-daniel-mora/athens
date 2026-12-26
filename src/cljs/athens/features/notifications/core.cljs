@@ -51,7 +51,7 @@
 
 (defn- read-mine
   []
-  (inbox/mine @db/dsdb (:user/display-name @(rf/subscribe [:auth/current-user]))))
+  (inbox/mine @db/dsdb (inbox/my-name)))
 
 
 (defn my-notifications

@@ -8,6 +8,7 @@ import {
   OutdentIcon,
 } from '@/Icons/Icons';
 import { insetPress } from '@/utils/insetPress';
+import { revealFocusedField } from '../hooks/useVisualViewport';
 
 export interface EditingBarProps {
   canOutdent?: boolean;
@@ -62,9 +63,7 @@ const Glyph = ({ children }) => (
 export const EditingBar = (props: EditingBarProps) => {
   React.useLayoutEffect(() => {
     // The app just got shorter, maybe over the field being typed in.
-    if (document.activeElement?.matches('textarea')) {
-      document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    revealFocusedField('auto');
   }, []);
 
   return (

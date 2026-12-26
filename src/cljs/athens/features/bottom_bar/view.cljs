@@ -2,7 +2,7 @@
   "The bottom bar on screen. Only the page frame uses this."
   (:require
     ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
-    [athens.autosize                     :as autosize]
+    [athens.editor-elements :as editor-elements]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.notifications.core  :as notifications]
@@ -42,7 +42,7 @@
   [element]
   (boolean (and element
                 (.matches element "input, textarea, [contenteditable=true]")
-                (not (.matches element ".block-input-textarea")))))
+                (not (editor-elements/block-editor? element)))))
 
 
 (defn bottom-bar
@@ -60,13 +60,13 @@
        (fn []
          (let [editing-uid @(rf/subscribe [:editing/uid])
                textarea    (when editing-uid
-                             @(r/track autosize/registered-node (autosize/editor-id editing-uid)))]
+                             @(r/track editor-elements/editor editing-uid))]
            (case (bottom-bar/bar
                    {:coarse?        (screen/coarse-pointer?)
                     :narrow?        (screen/narrow?)
                     :editing-block? (boolean (and textarea
                                                   (not @elsewhere?)
-                                                  (.. textarea -classList (contains "block-input-textarea"))))})
+                                                  (editor-elements/block-editor? textarea)))})
              :editing    [editing-bar editing-uid textarea]
              :navigation [navigation]
              nil)))})))

@@ -62,7 +62,8 @@ test('committing each kind of slot opens the next one', async ({ page }) => {
 
   await expect(input).toHaveAttribute('type', 'date');
   await expect(input).toBeFocused();
-  await input.fill('2027-03-14');
+  // Digit by digit: the year is one from its first digit on.
+  await input.pressSequentially('03142027', { delay: 20 });
 
   await expect(input).toHaveAttribute('role', 'combobox');
   await expect(input).toBeFocused();

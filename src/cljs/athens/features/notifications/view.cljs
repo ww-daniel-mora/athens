@@ -16,8 +16,7 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
-    [athens.screen :as screen]
-    [re-frame.core :as rf]))
+    [athens.screen :as screen]))
 
 
 (defn- ->js-notification
@@ -93,10 +92,8 @@
 (defn- my-inbox
   "The signed in person's page of notifications, and what is listed from it."
   []
-  ;; An inbox goes by the name of the account, not by the :username of the browser.
-  (let [display-name (:user/display-name @(rf/subscribe [:auth/current-user]))]
-    {:user-page (inbox/page-title display-name)
-     :listed    (filterv inbox/in-inbox? (notifications/my-notifications))}))
+  {:user-page (inbox/page-title (inbox/my-name))
+   :listed    (filterv inbox/in-inbox? (notifications/my-notifications))})
 
 
 (defn- title-button

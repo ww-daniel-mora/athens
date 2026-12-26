@@ -12,6 +12,7 @@
     [athens.common.logging           :as log]
     [athens.common.utils             :as common.utils]
     [athens.db                       :as db]
+    [athens.editing                  :as editing]
     [athens.parse-renderer           :as parse-renderer]
     [athens.reactive                 :as reactive]
     [athens.util                     :as util]
@@ -284,15 +285,7 @@
      [:> Text (str num-comments " comment" (when (not= num-comments 1) "s"))]
      [:> Text {:color "foreground.secondary"}
       (timeAgo (:time last-comment))]]
-    ;; Collapsed threads used to be indistinguishable from each other -
-    ;; same avatar, same count, same timestamp. last-comment's :string was
-    ;; already being passed in and just never rendered.
-    ;;
-    ;; Only while collapsed, though: the preview is a stand-in for the
-    ;; conversation, so once the conversation itself is on screen it is
-    ;; redundant. It was not gated at all, so an expanded single-comment
-    ;; thread printed that comment twice - once as this snippet and once
-    ;; as the real thing, directly below it, word for word.
+    ;; Tells collapsed threads apart. An open one shows the comment itself.
     (when (and @hide? last-comment)
       [:> Text {:fontSize   "xs"
                 :color      "foreground.secondary"
@@ -416,11 +409,7 @@
                      ;; No :gridArea here - inline-comments-panel's own
                      ;; outer VStack owns "comments" now, since several
                      ;; of these can be stacked as its ordinary children.
-                     ;; Every instance claiming the same named grid area
-                     ;; used to be harmless when only one ever exsted at
-                     ;; once (the pre-multi-thread design) - with several
-                     ;; live side by side, it collapsed them all into the
-                     ;; same overlapping cell instead of stacking.
+                     ;; In one grid area they would lie on top of each other.
                      {:color "foreground.secondary"
                       :flex "1 0 auto"
                       :bg "background.upper"
@@ -480,8 +469,7 @@
                                         ;; the key or tap that sent this one returns, so a
                                         ;; phone keeps its keyboard up.
                                         (reset! compose-uid (common.utils/gen-block-uid))
-                                        (r/flush)
-                                        (rf/dispatch-sync [:editing/uid @compose-uid])))
+                                        (editing/edit! @compose-uid)))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
                                       (submit!))
@@ -536,13 +524,8 @@
               :justifyContent "flex-start"
               :color    "foreground.secondary"
               :my 1
-              ;; Deliberately borderless. This used to carry a collapsed
-              ;; thread's exact border/radius so it would read as a peer
-              ;; in the same list - but it isn't a peer, it's the action
-              ;; that creates one, and giving an action the same weight
-              ;; as the content it acts on flattens the hierarchy. A
-              ;; quiet text affordance under the threads reads as what it
-              ;; is without competing with them.
+              ;; No border: it is not a thread but the action that makes one,
+              ;; and should not weigh as much as the threads above it.
               :borderRadius "sm"
               ;; A fresh uid, generated here, client-side, rather than a
               ;; nil sentinel - see athens.views.comments.core's

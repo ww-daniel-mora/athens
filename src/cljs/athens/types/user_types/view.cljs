@@ -43,12 +43,9 @@
 
 
 (defn- hold-keyboard!
-  "iOS Safari only opens the on-screen keyboard for a focus() made
-  synchronously inside the tap's own handler, and a slot's editor doesn't
-  exist until the next render. So the tap focuses an off-screen proxy
-  input right away (raising the keyboard), and focus-slot! then moves
-  focus to the real editor, which keeps the keyboard up. Harmless with a
-  hardware keyboard."
+  "Keeps the on-screen keyboard up while one editor makes way for the next. The
+  keyboard closes when no field has focus, and the next editor is not there until
+  a render, so an input off the screen has focus in between."
   []
   (let [proxy (or (.getElementById js/document "typed-focus-proxy")
                 (let [el (.createElement js/document "input")]
@@ -189,9 +186,6 @@
         back-to-title!  (fn []
                           (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
                           (rf/dispatch [:editing/uid block-uid]))
-        ;; On a touch screen, committing a value is the advance gesture
-        ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2); with a
-        ;; keyboard, Tab advances.
         ;; Not left to the step event after the last step: the events that it sends
         ;; in turn run after the tap, too late to keep the keyboard.
         finish!         (fn []
@@ -200,11 +194,14 @@
                           ;; Removes the slot's editor at once: a combobox left
                           ;; in the page takes the focus back a frame later.
                           (r/flush))
+        ;; On a touch screen committing a value goes on to the next slot
+        ;; (doc/adr/0028-mobile-responsive-web.md, Rule 2). With a keyboard, Tab
+        ;; does.
         advance!        #(when coarse-pointer?
                            (if (= step-idx (dec (count steps)))
                              (finish!)
                              (do (hold-keyboard!)
-                                 (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps :on-finish on-finish}])
+                                 (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps}])
                                  (focus-current!))))
         driver          (stepper/keyboard-driver
                           {:flow-id                flow-id
@@ -216,7 +213,6 @@
                                                      (into {}
                                                            (map (fn [k]
                                                                   [k {:value   (not-empty (editors/raw-value block-uid k))
-                                                                      :default nil
                                                                       :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
                                                            steps))
                            :on-backspace-exhausted back-to-title!})
