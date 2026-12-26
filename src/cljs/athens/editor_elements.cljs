@@ -52,20 +52,21 @@
   (not (.hasAttribute element (name own-tab-attribute))))
 
 
-;; Set on an editor whose text is saved when it is submitted, and not before.
-(def submitted-attribute :data-submitted)
+;; Set on an editor that changes a saved text only when it is submitted.
+(def cancellable-attribute :data-cancellable)
 
 
-(defn submitted?
-  "Is the text of `element` saved when it is submitted, and not before?"
+(defn cancellable?
+  "Does leaving `element` give up what was changed in it? So for a comment that is
+  edited. A new comment is not in the graph yet, and its composer keeps the text."
   [element]
-  (.hasAttribute element (name submitted-attribute)))
+  (.hasAttribute element (name cancellable-attribute)))
 
 
 (defn draft
-  "The text that the editor `element` holds, or nil when only submitting saves it."
+  "The text that the editor `element` holds, or nil when it is `cancellable?`."
   [element]
-  (when-not (submitted? element)
+  (when-not (cancellable? element)
     (.-value element)))
 
 

@@ -1,9 +1,11 @@
 # async-flow-fx: match by specific event, not bare event-name
 
-`athens.events/transact-async-flow` (backs `:block/move` and other single-block operations; the
-moves of the editor are in `athens.editing` and do not use it) used to build its `day8.re-frame/async-flow-fx` rules with
-`:events :success-resolve-forward-transact` / `:fail-resolve-forward-transact`
-- bare keywords. `day8.re-frame.forward-events-fx/as-callback-pred` treats a
+The rules of a `day8.re-frame/async-flow-fx` flow match on the id of the event
+that the flow waits for, and the flow's `:id` and `:db-path` hold that id too: see
+`wait-for-rft` and `transact-async-flow` in `athens.events`.
+
+A bare event name in a rule fails. With `:events :success-resolve-forward-transact`,
+`day8.re-frame.forward-events-fx/as-callback-pred` treats a
 bare keyword as "match *any* dispatch of this event name" - so if two
 same-type operations were ever in flight at once (e.g. two
 calls of one operation), the
