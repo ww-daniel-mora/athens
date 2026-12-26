@@ -4,15 +4,8 @@
 version: "3.4"
 services:
   athens:
-    # No published ghcr.io image exists yet for the current (post-modernization,
-    # Fluree 2.0.3 client) repo state - built locally from athens.dockerfile
-    # instead. That Dockerfile now pins eclipse-temurin:17-jre specifically:
-    # verified directly that the same jar under a newer JVM (25) hangs
-    # indefinitely creating a fresh Fluree 2.0.3 ledger (gets stuck at the
-    # ledger-existence check and never proceeds), while Java 17 completes
-    # normally in ~30s - matches scripts/verify-fluree.sh's own explicit
-    # JAVA17_HOME override, cited there against fluree/db#163.
-    image: athens-lan-party:v2.1.0-beta.71
+    # Built here from athens.dockerfile. Older tags cannot use Fluree 5.
+    image: athens-lan-party:fluree-5
     build:
       context: .
       dockerfile: athens.dockerfile
@@ -73,20 +66,20 @@ services:
       start_period: 15s
 
   fluree:
-    # Under default settings maximum recommended event size is 2mb.
-    # Can be increased via fdb-memory-reindex-max to up to 10mb.
-    # Do not point 2.0.3 at a beta17 volume. Follow FLUREE_UPGRADE_PLAN.md:
-    # export the ordered event log and replay it into a fresh 2.0.3 volume.
-    image: fluree/ledger:2.0.3@sha256:c066eecae7200a83bcf960a1705476f10050b8dedd43cd806488e4d518e4d3b3
+    image: fluree/server:5.0.3@sha256:87bdab2abfffabecba9f154d1beb3552f59e836af18209f4305a784e4c27befd
     restart: always
     # Deliberately no host-published port. Athens reaches Fluree over this
     # compose network; expose 8090 manually only for bounded maintenance.
     volumes:
-      - ./athens-data/fluree:/var/lib/fluree
+      # A volume of its own: Fluree 5 cannot open the files of Fluree 2 in
+      # ./athens-data/fluree. tools/fluree-v2-export reads those.
+      - fluree-5:/var/lib/fluree
     healthcheck:
-      # Verified in the immutable 2.0.3 image above.
-      test: curl -f localhost:8090/fdb/health
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/health"]
       interval: 15s
       timeout: 30s
       retries: 3
       start_period: 15s
+
+volumes:
+  fluree-5:
