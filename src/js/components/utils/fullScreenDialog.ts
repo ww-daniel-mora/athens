@@ -3,6 +3,7 @@
 // What does not fit scrolls inside it.
 
 export const fullScreen = {
+  maxWidth: '100dvw',
   minHeight: 'var(--screen-height)',
   maxHeight: 'var(--screen-height)',
   my: 0,

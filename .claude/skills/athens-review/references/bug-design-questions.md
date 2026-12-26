@@ -139,6 +139,7 @@ A comment that explains a surprise is not a fix for it.
 | "Open" also makes | A save with a misspelt ledger wrote an empty file over a good backup | Reading never creates |
 | A rule first shows in the code that relies on it | A shortcut to a page that is gone made a page without a uid, and only the import found it | Check it where the thing is made |
 | Code catches up only when it hits a conflict | The graph stayed behind the log until an edit happened to clash | Ask where the log is at the start of every step |
+| A responsive `size` leaves out what only one size sets | Settings stuck to the top edge on a desktop | Keep one size, and put what differs on a phone in one place |
 | A check cannot run when the thing it checks is broken | The CI file did not parse, so CI said nothing | Lint workflows in a workflow of their own |
 | Instructions name one file of a live database | The upgrade steps left out the newest edits | Try written steps on a running system, with a count at the start and the end |
 | A local file became a network call inside a row of side effects | A client that connected while Fluree was away waited for ever | When a dependency moves away, look at every caller for "it cannot fail" |

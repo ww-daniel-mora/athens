@@ -25,7 +25,7 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
     <Dialog.Root
       open={open}
       onOpenChange={(details) => onOpenChange(details.open)}
-      size={{ base: 'full', md: 'lg' }}
+      size="lg"
       scrollBehavior="inside"
     >
       <Dialog.Backdrop />
