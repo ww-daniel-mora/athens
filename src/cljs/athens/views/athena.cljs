@@ -314,10 +314,10 @@
                                         :class "athena-modal"
                                         :overflow "hidden"
                                         :backdropFilter "blur(20px)"
-                                        :bg "background.vibrancy"
-                                        :maxWidth {:base "100vw" :md "calc(100vw - 4rem)"}}
-                                       (assoc-in (js->clj fullScreenBelowMd :keywordize-keys true)
-                                                 [:maxHeight :md] "60vh"))
+                                        :bg "background.vibrancy"}
+                                       (-> (js->clj fullScreenBelowMd :keywordize-keys true)
+                                           (assoc-in [:maxWidth :md] "calc(100vw - 4rem)")
+                                           (assoc-in [:maxHeight :md] "60vh")))
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
           [:> CloseButton {:aria-label "Close search"
