@@ -307,6 +307,68 @@
         (is (= ["Buy paint"] (page-now)))))))
 
 
+(defn- apply-op!
+  [op]
+  (atomic-resolver/resolve-transact! db/dsdb (common-events/build-atomic-event op)))
+
+
+(deftest when-the-page-changes-meanwhile
+  (testing "a page that got another name is still the one that is shown and restored"
+    (with-history
+      (fn []
+        (page-history/open! "Plan")
+        (apply-op! (atomic-ops/make-page-rename-op "Plan" "Archive"))
+        (apply-op! (atomic-ops/make-page-new-op "Plan"))
+        (apply-op! (atomic-ops/make-block-new-op "other" {:page/title "Plan" :relation :first}))
+        (page-history/go-to! 3)
+        (is (string/includes? (last @requests) "/pages/Archive/"))
+        (page-history/restore!)
+        (is (= [""] (page-now)))
+        (is (= ["Buy paint" "Ask Sam"]
+               (map :block/string (:block/children (common-db/get-internal-representation @db/dsdb [:node/title "Archive"]))))))))
+  (testing "a page that was deleted is not restored, and that is said"
+    (with-history
+      (fn []
+        (page-history/open! "Plan")
+        (page-history/go-to! 3)
+        (apply-op! (atomic-ops/make-page-remove-op "Plan"))
+        (page-history/restore!)
+        (is (= [] @sent))
+        (is (= 1 (count @toasts)))))))
+
+
+(deftest long-histories
+  (let [entry  #(js/parseInt (last (string/split % #"/")))
+        server (fn [{:keys [url opts on-success]}]
+                 (rf/dispatch
+                   (conj on-success
+                         (if (string/ends-with? url "/history")
+                           {:versions (if (:before (:query-params opts))
+                                        []
+                                        (for [n (range 100 0 -1)] #:version{:seq n :time n :user "ann"}))}
+                           {:page/title "Plan" :block/children [(block "a" (str (entry url)))]}))))]
+    (testing "a page made by the first entry of the log has nothing before it"
+      (with-history
+        server
+        (fn []
+          (page-history/open! "Plan")
+          (page-history/go-to! 1)
+          (is (= ["1"] (texts)))
+          (page-history/go-to! 0)
+          (is (= [] (texts)))
+          (is (not-any? #(string/ends-with? % "/0") @requests)))))
+    (testing "the page that is shown stays until the next one is there, however far that is"
+      (let [late (atom nil)]
+        (with-history
+          #(if (string/ends-with? (:url %) "/history/10") (reset! late %) (server %))
+          (fn []
+            (page-history/open! "Plan")
+            (page-history/go-to! 10)
+            (is (= ["100"] (texts)))
+            (server @late)
+            (is (= ["10"] (texts)))))))))
+
+
 (deftest closing
   (with-history
     (fn []

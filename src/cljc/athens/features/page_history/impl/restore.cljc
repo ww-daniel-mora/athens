@@ -5,7 +5,8 @@
     [athens.common-events.graph.atomic :as atomic]
     [athens.common-events.graph.ops    :as graph-ops]
     [athens.common.utils               :as utils]
-    [athens.features.page-history.impl.film :as film]))
+    [athens.features.page-history.impl.film :as film]
+    [datascript.core :as d]))
 
 
 (defn- below
@@ -44,24 +45,51 @@
     (block document)))
 
 
+(defn- longest-rising
+  "The most items that can stay when the others are taken out and `:index` is to go up
+  from each to the next."
+  [items]
+  ;; For each length: the run of that length that ends lowest, its last item first.
+  (let [runs (reduce (fn [runs {:keys [index] :as item}]
+                       (let [n (loop [low 0 high (count runs)]
+                                 (if (= low high)
+                                   low
+                                   (let [middle (quot (+ low high) 2)]
+                                     (if (< (:index (first (runs middle))) index)
+                                       (recur (inc middle) high)
+                                       (recur low middle)))))]
+                         (assoc runs n (conj (if (pos? n) (runs (dec n)) ()) item))))
+                     []
+                     items)]
+    (peek runs)))
+
+
 (defn- staying
-  "Those of the children that need not move, given where they are now: the ones that
-  are in the right order already."
+  "Those of the children that need not move, given where they are now: as many as are
+  in the right order already."
   [now parent children]
-  (first (reduce (fn [[stay highest] uid]
-                   (let [{:keys [index slot] :as place} (now uid)]
-                     (if (and (= [parent :child] [(:parent place) slot]) (< highest index))
-                       [(conj stay uid) index]
-                       [stay highest])))
-                 [#{} -1]
-                 children)))
+  (->> children
+       (keep (fn [uid]
+               (let [{:keys [index slot] :as place} (now uid)]
+                 (when (= [parent :child] [(:parent place) slot])
+                   {:uid uid :index index}))))
+       longest-rising
+       (into #{} (map :uid))))
+
+
+(defn- written-before?
+  "Whether a block was made before `time`."
+  [db time uid]
+  (when-some [made (get-in (d/entity db [:block/uid uid]) [:block/create :event/time :time/ts])]
+    (< made time)))
 
 
 (defn ops
-  "The operations that make the page with this uid what `document` says. The page keeps
-  its name, because other pages use it. A block that is still there keeps its comments
-  and reactions, one that comes back has those it had."
-  [db uid document]
+  "The operations that make the page with this uid what `document` says it was at
+  `time`. The page keeps its name, because other pages use it. A block that is still
+  there keeps its comments and reactions, one that comes back has those it had. A block
+  that was somewhere else at that time stays on the page: nothing else has it."
+  [db uid document time]
   (let [title    (common-db/get-page-title db uid)
         now      (places (common-db/get-internal-representation db [:block/uid uid]) uid)
         document (assoc (own-uids db now document) :block/uid uid)
@@ -94,16 +122,18 @@
                              :when (not (stay u))]
                          (put u (if before {:block/uid before :relation :after} (in parent-uid :first))))
                        (mapcat arrange blocks))))
+        guest?   (into #{} (filter #(and (not (then %)) (written-before? db time %))) (keys now))
+        kept?    (fn [u] (or (= uid u) (then u) (guest? u)))
         gone     (for [[u {:keys [parent]}] now
-                       :when (and (not (then u))
-                                  (or (= uid parent) (then parent) (evicted u)))]
+                       :when (and (not (kept? u)) (kept? parent) (not (guest? parent)))]
                    (atomic/make-block-remove-op u))
         blocks   (->> (tree-seq map?
                                 #(cond->> (below %)
                                    (or (= uid (:block/uid %)) (now (:block/uid %))) (remove (comp film/conversation :slot)))
                                 document)
                       rest)]
-    (->> (concat (for [u evicted] (atomic/make-block-move-op u (in uid :last)))
+    (->> (concat (for [u (into evicted (filter #(not (kept? (:parent (now %))))) guest?)]
+                   (atomic/make-block-move-op u (in uid :last)))
                  (arrange document)
                  gone
                  (for [{:block/keys [open?] u :block/uid} blocks

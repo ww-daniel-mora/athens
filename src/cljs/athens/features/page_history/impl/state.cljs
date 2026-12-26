@@ -46,7 +46,7 @@
   (-> state
       (assoc-in [:pages n] page)
       (update :asked disj n)
-      (update :pages #(into {} (filter (fn [[k _]] (<= (abs (- k (:at state))) kept))) %))))
+      (update :pages #(into {} (filter (fn [[k _]] (or (= k (:shown state)) (<= (abs (- k (:at state))) kept)))) %))))
 
 
 (def ^:private no-page {:lines []})
@@ -84,7 +84,7 @@
   [state]
   (if (not= :ready (:status state))
     [state []]
-    (let [state (if (and (zero? (:at state)) (not (contains? (:pages state) 0)) (zero? (seq-of state 0)))
+    (let [state (if (and (not (contains? (:pages state) 0)) (zero? (seq-of state 0)))
                   (with-page state 0 no-page)
                   state)
           asks  (vec (take (- at-once (count (:asked state))) (wanted state)))]

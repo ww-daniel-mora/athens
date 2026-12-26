@@ -10,8 +10,9 @@
 
 
 (defn- url
-  [{:keys [title]} & more]
-  (apply str "/api/v1/pages/" (js/encodeURIComponent title) "/history" more))
+  "Asks by the name that the page has now: it can get another one meanwhile."
+  [{:keys [uid title]} & more]
+  (apply str "/api/v1/pages/" (js/encodeURIComponent (or (common-db/get-page-title @db/dsdb uid) title)) "/history" more))
 
 
 (defn- request
@@ -147,14 +148,21 @@
 (rf/reg-event-fx
   ::restore
   (fn [{:keys [db]} _]
-    (let [{:keys [title pages versions at] :as history} (some-> (::history db) state/pause)]
-      (when-some [document (when history (get-in pages [at :document]))]
-        {:db (dissoc db ::history)
-         :fx [[:dispatch [:graph/transact :page-history/restore
-                          (fn [graph]
-                            (when-some [uid (common-db/get-page-uid graph title)]
-                              (restore/ops graph uid document)))
-                          {:on-success [[::restored (:version/time (nth versions (dec at)))]]}]]]}))))
+    (let [{:keys [uid pages versions at] :as history} (some-> (::history db) state/pause)
+          document (when history (get-in pages [at :document]))]
+      (cond
+        (nil? document)
+        nil
+
+        (common-db/get-page-title @db/dsdb uid)
+        (let [time (:version/time (nth versions (dec at)))]
+          {:db (dissoc db ::history)
+           :fx [[:dispatch [:graph/transact :page-history/restore
+                            #(restore/ops % uid document time)
+                            {:on-success [[::restored time]]}]]]})
+
+        :else
+        {:toast #js {:status "error" :title "This page was deleted, so it cannot be restored"}}))))
 
 
 (rf/reg-event-fx

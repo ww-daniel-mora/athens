@@ -32,8 +32,10 @@
 
 
 (defn- restore-event
-  [db uid document]
-  (common-events/build-atomic-event (composite/make-consequence-op {:op/type :page-history/restore} (restore/ops db uid document))))
+  "`time` is that of the version. Without it, every block counts as made since."
+  ([db uid document] (restore-event db uid document 0))
+  ([db uid document time]
+   (common-events/build-atomic-event (composite/make-consequence-op {:op/type :page-history/restore} (restore/ops db uid document time)))))
 
 
 (defn- plain
@@ -90,7 +92,7 @@
         uid  (page-uid db)
         then (document db uid)]
     (testing "a page that did not change is no edit"
-      (is (= [] (restore/ops db uid then))))
+      (is (= [] (restore/ops db uid then 0))))
     (testing "brings a deleted block back under its own uid, so that links to it work"
       (let [back (after (edit db (atomic-ops/make-block-remove-op "b")) (restore-event (edit db (atomic-ops/make-block-remove-op "b")) uid then))]
         (is (= then (document back uid)))))
@@ -102,7 +104,46 @@
                (document back (common-db/get-page-uid db "Elsewhere"))))))
     (testing "keeps the name of the page"
       (let [renamed (edit db (graph-ops/build-page-rename-op db "Page" "New"))]
-        (is (= [] (restore/ops renamed uid then)))))))
+        (is (= [] (restore/ops renamed uid then 0)))))))
+
+
+(defn- edit-at
+  [db time op]
+  (after db (assoc (common-events/build-atomic-event op) :event/create-time time)))
+
+
+(deftest what-was-written-elsewhere-is-not-deleted
+  (let [db    (-> (new-page)
+                  (edit-at 1000 (atomic-ops/make-block-new-op "note" {:page/title "Elsewhere" :relation :last}))
+                  (edit-at 1000 (atomic-ops/make-block-save-op "note" "important"))
+                  (edit-at 1000 (atomic-ops/make-block-save-op "a" "see ((note))")))
+        uid   (page-uid db)
+        then  (document db uid)
+        back  (fn [now] (document (after now (restore-event now uid then 2000)) uid))
+        uids  #(map :block/uid (:block/children %))]
+    (testing "a block that moved here stays, and links to it still work"
+      (let [page (back (edit-at db 3000 (atomic-ops/make-block-move-op "note" {:page/title "Page" :relation :last})))]
+        (is (= ["a" "b" "note"] (uids page)))
+        (is (= "see ((note))" (:block/string (first (:block/children page)))))))
+    (testing "also from under a block that goes"
+      (let [page (back (-> db
+                           (edit-at 3000 (atomic-ops/make-block-new-op "new" {:page/title "Page" :relation :first}))
+                           (edit-at 3000 (atomic-ops/make-block-move-op "note" {:block/uid "new" :relation :last}))))]
+        (is (= ["a" "b" "note"] (uids page)))))
+    (testing "a block that was written here since goes"
+      (is (= then (back (edit-at db 3000 (atomic-ops/make-block-new-op "new" {:page/title "Page" :relation :last}))))))))
+
+
+(deftest only-what-is-out-of-order-moves
+  (let [uids  (map str (range 40))
+        db    (reduce edit (edit common-db/empty-db (atomic-ops/make-page-new-op "Page"))
+                      (for [u uids] (atomic-ops/make-block-new-op u {:page/title "Page" :relation :last})))
+        uid   (page-uid db)
+        moves (fn [& ops] (count (restore/ops (reduce edit db ops) uid (document db uid) 0)))]
+    (is (= 1 (moves (atomic-ops/make-block-move-op "0" {:page/title "Page" :relation :last}))))
+    (is (= 1 (moves (atomic-ops/make-block-move-op "39" {:page/title "Page" :relation :first}))))
+    (is (= 2 (moves (atomic-ops/make-block-move-op "5" {:page/title "Page" :relation :last})
+                    (atomic-ops/make-block-move-op "30" {:page/title "Page" :relation :first}))))))
 
 
 (deftest comments-are-not-part-of-the-page

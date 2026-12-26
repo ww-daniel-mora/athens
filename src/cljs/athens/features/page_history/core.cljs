@@ -69,7 +69,7 @@
 
 
 (defn speed
-  "Returns how fast the changes play: 1, 2 or 4."
+  "Returns how fast the changes play: 1, 2, or 4."
   []
   @(rf/subscribe [::subs/speed]))
 
