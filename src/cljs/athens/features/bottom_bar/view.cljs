@@ -13,13 +13,6 @@
     [reagent.core                        :as r]))
 
 
-(defn- go-today!
-  []
-  ;; An empty feed starts at today, wherever the person was before.
-  (rf/dispatch [:daily-note/reset []])
-  (router/navigate :home))
-
-
 (defn- navigation
   []
   (let [place     {:route-name @(rf/subscribe [:current-route/name])
@@ -31,7 +24,7 @@
      {:isToday         (bottom-bar/today? place (dates/get-day))
       :notificationsName (notifications/button-name unread)
       :unreadLabel     (notifications/unread-label unread)
-      :onToday         go-today!
+      :onToday         router/nav-today
       :onSearch        #(rf/dispatch [:athena/toggle])
       :onNotifications (when notifying
                          #(notifications/set-panel-open! true))}]))

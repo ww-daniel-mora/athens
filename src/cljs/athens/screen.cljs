@@ -41,7 +41,8 @@
 
 (def edge-padding
   "The padding that keeps the content of a full screen dialog clear of cutouts
-  and the gesture bar."
+  and the gesture bar. Such a dialog takes its height from `--screen-height`, which
+  ends at the on-screen keyboard, and has no margin."
   {:pt "var(--safe-area-inset-top)"
    :pr "var(--safe-area-inset-right)"
    :pb "var(--safe-area-inset-bottom)"

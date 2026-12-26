@@ -22,8 +22,8 @@ features have made ad hoc, inconsistent calls about it: some use
 `useBreakpointValue` for responsive layout (`SettingsShell.tsx`), most have
 never been evaluated on a touch device at all.
 
-Two more specific gaps surfaced during design-loop work on the Madlibs
-(Task/Board) surfaces this session:
+Two more specific gaps surfaced in the sentences of typed blocks and
+queries (`athens.madlibs.stepper`):
 
 1. There is no standing rule for *which* signal should drive an
    input-method-specific decision (do we need a touch-friendly control
@@ -68,7 +68,7 @@ immediately:
   reference example of a *correct* viewport-driven decision (it picks a
   dialog chrome, not an interaction mode) and should be cited as the
   pattern to follow for other full-screen-on-mobile surfaces (Comments
-  threads, Board's config editor) precisely because it swaps chrome around
+  threads, the sentence of a query) precisely because it swaps chrome around
   the *same* component tree rather than forking it.
 - Do not use viewport width as a proxy for "is this a touch device." A
   narrow desktop window is not a touch device; a tablet in landscape can
@@ -95,7 +95,7 @@ events, except on the last step: that finishes the block directly, which keeps
 the keyboard.
 Concretely:
 
-- Board's config sentence already always-mounts every field (no stepping
+- The sentence of a query already always-mounts every field (no stepping
   necessary) — on a coarse-pointer device it needs no new driver at all,
   just no `keyboard-driver`: Backspace, Enter and Escape stay with the field.
 - In a typed block, committing a slot's value or pressing Enter goes on to the
@@ -130,6 +130,7 @@ These hold on a desktop as well:
 - A query block's menu has "Delete query".
 - The time slider shows its two dates below it instead of in tooltips: with a
   mouse, on hover.
+- The toolbar lets clicks through to the page wherever the page shows through it.
 - A count of unread notifications above 99 shows as "99+".
 
 Several blocks cannot be selected by touch: a drag over text scrolls or selects

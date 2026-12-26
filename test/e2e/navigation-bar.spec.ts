@@ -139,6 +139,31 @@ test.describe('on a narrow screen', () => {
             await expect(page.locator('textarea:focus')).toHaveCount(0);
         });
 
+        test('going up or back to the page around a block ends editing it', async ({ page }) => {
+            const pageName = await open(page, 'nav up');
+            const editor = page.locator('textarea.block-input-textarea:focus');
+            await editor.fill('outer');
+            await page.keyboard.press('Enter');
+            await expect(editor).toHaveValue('');
+            await page.keyboard.press('Tab');
+            await editor.fill('inner');
+            await stopEditing(page);
+            await waitForRemoteIdle(page);
+            const outer = await page.locator('main .block-container').first().getAttribute('data-uid');
+            for (const way of ['breadcrumb', 'back']) {
+                await page.evaluate(address => { location.hash = address; }, `#/page/${outer}`);
+                await expect(page.locator('.page-header span.block', { hasText: 'outer' }), way).toBeVisible();
+                await waitForStableLayout(page);
+                await page.locator('main .block-container').filter({ hasText: 'inner' }).last().locator('.block-content').tap();
+                await expect(editor, way).toHaveValue('inner');
+                if (way === 'back') await page.goBack();
+                else await page.locator('.page-header a').filter({ hasText: pageName }).first().tap();
+                await expect(title(page), way).toHaveText(pageName);
+                await expect(nav(page), way).toBeVisible();
+                await expect(page.locator('textarea.is-editing'), way).toHaveCount(0);
+            }
+        });
+
         test('leaving a page ends editing, and coming back shows what it says by then', async ({ page, context }) => {
             const other = await open(page, 'nav other');
             const pageName = `nav left ${Date.now().toString(36)}`;

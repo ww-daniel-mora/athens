@@ -18,7 +18,7 @@
 (defn- after-flush
   "Yield once to the event loop, then run f.
 
-  Every callback these tests assert on (:on-finish/:on-cancel/:on-enter)
+  Every callback these tests assert on (:on-finish/:on-cancel)
   is delivered by stepper.cljs through re-frame's `:dispatch-n` effect,
   which uses the ASYNC router (queued via goog.async.nextTick) - unlike
   the `dispatch-sync` calls driving the tests themselves. So on the line
@@ -190,23 +190,6 @@
              (after-flush
                (fn []
                  (t/is (= :via-enter @finished))
-                 (done))))))
-
-
-(t/deftest keyboard-driver-enter-prefers-on-enter-over-on-finish-test
-  (t/async done
-           (let [called  (atom nil)
-                 handler (stepper/keyboard-driver
-                           {:flow-id flow-a :steps steps
-                            :on-finish [[:stepper-test/record4! :finish]]
-                            :on-enter  [[:stepper-test/record4! :enter]]})]
-             (rf/reg-event-db :stepper-test/record4!
-                              (fn [db [_ v]] (reset! called v) db))
-             (rf/dispatch-sync [:madlibs.step/set! flow-a 0])
-             (handler (key-event "Enter"))
-             (after-flush
-               (fn []
-                 (t/is (= :enter @called))
                  (done))))))
 
 

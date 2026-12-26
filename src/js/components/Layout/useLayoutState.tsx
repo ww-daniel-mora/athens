@@ -93,14 +93,9 @@ export const useLayoutState = (props) => {
     setMobileLeftDrawerOpen(false);
   }, [currentRouteKey]);
 
-  // Every caller of athens.features.right-sidebar.core/open-item! (block-ref context menus, the
-  // kanban card shell's open-in-sidebar button, notifications, router.cljs
-  // navigation, etc.) only ever sets persisted graph properties, with no way
-  // to reach this ephemeral boolean - on a narrow viewport that left the
-  // drawer invisibly closed no matter what was opened underneath it
-  // (confirmed live: tapping a kanban card's open-in-sidebar icon appeared to
-  // do nothing). So something being opened while the graph is on screen - the
-  // sidebar switched on, or one more item in it - opens the drawer.
+  // What opens an item in the right sidebar only sets saved graph properties. So
+  // something being opened while the graph is on screen - the sidebar switched on,
+  // or one more item in it - opens the drawer.
   //
   // What the graph already held when it loaded is not "something being
   // opened": the drawer starts closed (see above). One-directional on

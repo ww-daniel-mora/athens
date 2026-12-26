@@ -188,19 +188,26 @@
   (rf/dispatch [:navigate page]))
 
 
-(defn nav-daily-notes
-  "When user is already on a date node-page, clicking on daily notes goes to that date and allows scrolling."
+(defn- open-feed
+  "Goes to the feed of daily notes, which starts at the `day-uids`, or at today
+  without any."
+  [day-uids]
+  (rf/dispatch [:daily-note/reset day-uids])
+  (navigate :home))
+
+
+(defn nav-today
+  "Goes to the feed, at today."
   []
-  ;; A plain, one-off deref, not rf/subscribe - this is called from
-  ;; onClick handlers throughout the app, never from a Reagent render
-  ;; pass, so there's no reaction for subscribe to attach to. See
-  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
-  ;; docstring for the full reasoning (first fixed there).
+  (open-feed []))
+
+
+(defn nav-daily-notes
+  "Goes to the feed. From the page of a day it starts at that day, else at today."
+  []
+  ;; A deref, not a subscription: click handlers call this, outside a render.
   (let [route-uid (current-route-uid-value @rf-db/app-db)]
-    (if (dates/is-daily-note route-uid)
-      (rf/dispatch [:daily-note/reset [route-uid]])
-      (rf/dispatch [:daily-note/reset []]))
-    (navigate :home)))
+    (open-feed (if (dates/is-daily-note route-uid) [route-uid] []))))
 
 
 (defn navigate-page

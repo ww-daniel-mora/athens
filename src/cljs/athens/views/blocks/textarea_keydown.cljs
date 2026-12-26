@@ -247,7 +247,7 @@
   :multipart-params accepts a raw js/File directly). On selection,
   dispatches [:upload-attachment file target idx] - events.cljs owns the
   actual upload/insert, this is purely the picker-opening mechanics."
-  [_block-uid target idx]
+  [target idx]
   (let [input (.createElement js/document "input")]
     (set! (.-type input) "file")
     (set! (.-accept input) "image/png,image/jpeg,image/gif,application/pdf")
@@ -283,7 +283,7 @@
     (= expansion :upload-attachment)
     (do
       (replace-range! state-hooks target value from end "" from)
-      (open-attachment-picker! block-uid target from))
+      (open-attachment-picker! target from))
 
     (and (vector? expansion) (= :create-typed (first expansion)))
     (do
@@ -404,8 +404,8 @@
 
 (defn press-key!
   "Delivers a key to the editor in `textarea` as a keyboard would, so that a
-  button and its shortcut are one implementation. False when the editor took the
-  key over, the way a native keydown would not have its default action."
+  button and its shortcut are one implementation. Returns false when the editor
+  handled the key, so that what a browser does by itself must not follow."
   [textarea key key-code shift?]
   (.dispatchEvent textarea (js/KeyboardEvent. "keydown" #js {:key        key
                                                              :keyCode    key-code
@@ -595,8 +595,7 @@
         current-root-uid               (router/current-route-uid-value db)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
-        (let [[uid embed-id] (common-db/uid-and-embed-id uid)]
-          (tab-handler uid embed-id d-key-down))
+        (tab-handler d-key-down)
         ((if shift editing/unindent! editing/indent!)
          {:uid              uid
           :element          (:target d-key-down)
@@ -800,15 +799,9 @@
   - typing any pair-char while a selection is active, which should wrap the
     selection instead of the browser's native behavior of deleting it.
 
-  Opening a brand-new pair with the selection collapsed - the common case,
-  e.g. typing the first or second \"[\" of \"[[\" - is deliberately NOT
-  intercepted here. It's just a normal keystroke: native-typed like any
-  other character, with the matching close-char inserted as a follow-up
-  reaction in typed! (see auto-close-typed-pair! below) rather
-  than a synchronous interception of the native insertion. See that
-  function's docstring for why this split is what actually fixes the
-  class of cursor/ordering bugs this code used to fight with
-  requestAnimationFrame patches."
+  An opening char with nothing selected is left to the browser, and
+  auto-close-typed-pair! adds its other half afterwards: a character that the
+  browser inserts keeps the caret and the next key in order."
   [e]
   (let [{:keys [key start end value]} (destruct-key-down e)
         close-chars (-> PAIR-CHARS vals set)]
