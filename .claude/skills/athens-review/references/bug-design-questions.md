@@ -129,3 +129,4 @@ A comment that explains a surprise is not a fix for it.
 | "The value changed" stands in for "the person decided" | Enter on a choice that was filled already did nothing | A callback for each |
 | A state of the screen is read before the screen has it | A second undo before the first was drawn saved the undone text again | What changes the graph for a key draws before it ends |
 | A test taps like no person would | A tap on a panel that still slid in was retried under the toolbar, one frame after a scroll | Wait until what is tapped stands still |
+| A wait keeps what it counted the last time | A graph test tapped before the zoom was drawn | A wait starts from nothing each time |
