@@ -119,3 +119,5 @@ A comment that explains a surprise is not a fix for it.
 | A function that does something is used where a value is expected | `{:fx (util/toast …)}` handed the id of the toast to re-frame as effects | What an event handler returns is data: register an effect |
 | The same job is done by key and by text | An on-screen keyboard left half of `[]` behind: deleting the pair still went by the key | Look for every other job that goes by the key when one of them moves to the text |
 | Callers ask a question before they call, each in its own way | A link to the open page added a history entry when the page was open by its other address | The function that acts asks, once |
+| Two calls belong together, and each caller has to make both | Text picked from a menu was not saved: the text had changed, and nobody had asked for a save | One function that does both |
+| One call stands for two steps, and half of it can be impossible | Deleting the first page from the drawer left a dead Back: one jump of two was out of range | One step at a time |

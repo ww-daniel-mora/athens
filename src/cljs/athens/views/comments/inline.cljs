@@ -177,7 +177,6 @@
                   state-hooks       {:submitted?              true
                                      :save-fn                 blur-fn
                                      :update-fn               #(save-fn %)
-                                     :idle-fn                 #(log/debug "idle-fn" (pr-str %))
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler
@@ -452,7 +451,6 @@
                                                 (not (seq @value-atom)))
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
-                  idle-fn           #(log/debug "idle-fn" (pr-str %))
                   submit!           (fn []
                                       (when (not (str/blank? @value-atom))
                                         ;; Passing username because we need the username for other ops before the block is created.
@@ -474,7 +472,6 @@
                                       [_uid _d-key-down])
                   state-hooks       {:save-fn                 save-fn
                                      :update-fn               update-fn
-                                     :idle-fn                 idle-fn
                                      :read-value              value-atom
                                      :show-edit?              show-edit-atom?
                                      :enter-handler           enter-handler

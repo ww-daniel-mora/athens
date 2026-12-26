@@ -54,8 +54,12 @@ export const leavePage = (go: (onOverlay: boolean) => void) => {
 /** Closes what covers the page, for a link to the page that is there already. */
 export const uncoverPage = () => [...layers].forEach(layer => layer.close());
 
-/** Goes to the page before this one, past the entry of anything open. */
-export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
+/** Goes to the page before this one, if there is one. */
+export const goBack = () => {
+  // On its own: with no page before this one the browser would do neither.
+  if (!stepping && marked()) stepBack(marked());
+  leavePage(() => window.history.go(-1));
+};
 
 const addEntry = (layer: Layer) => {
   layer.hasEntry = true;

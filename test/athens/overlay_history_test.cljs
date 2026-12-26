@@ -1,7 +1,7 @@
 (ns athens.overlay-history-test
   "What components/utils/overlayHistory promises about the browser's history."
   (:require
-    ["/components/utils/overlayHistory" :refer [coverPage leavePage]]
+    ["/components/utils/overlayHistory" :refer [coverPage goBack leavePage]]
     [cljs.test :refer-macros [async deftest is testing]]))
 
 
@@ -95,3 +95,16 @@
                         (coverPage (fn [] (swap! closed conj :search))))
                      back!
                      #(is (= [[:search] "#here"] [@closed (page)]))])))))
+
+
+(deftest going-back
+  (testing "closes what is open, and goes to the page before"
+    (async done
+           (let [closed (atom [])]
+             (steps done
+                    [#(do (open-page! "#before")
+                          (open-page! "#here")
+                          (coverPage (fn [] (swap! closed conj :drawer)))
+                          (coverPage (fn [] (swap! closed conj :dialog))))
+                     goBack
+                     #(is (= [#{:drawer :dialog} "#before"] [(set @closed) (page)]))])))))

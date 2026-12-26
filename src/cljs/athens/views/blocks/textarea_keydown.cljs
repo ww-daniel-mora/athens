@@ -391,8 +391,8 @@
   "Completes the open menu of `uid` with the `result` that was clicked, and puts
   the caret back in the editor.
 
-  The press blurs the editor, and saving on blur can replace it before the click
-  gets here. So this asks for the editor that is mounted now."
+  The editor can be another element than when the menu was drawn, so this asks for
+  the one that is mounted now."
   [uid state-hooks result]
   (when-let [target (editor-elements/editor uid)]
     (.focus target)
@@ -811,30 +811,32 @@
                   (= key (nth value start nil)))))))
 
 
-(defn double-pair-type
+;; "[[]]" -> :page, "(())" -> :block.
+(def ^:private DOUBLE-PAIRS
+  (into {}
+        (for [type [:page :block]
+              :let [trigger (TRIGGERS type)]]
+          [(apply str trigger (map (comp PAIR-CHARS str) trigger)) type])))
+
+
+(defn- double-pair-type
   "If the 4 characters centered on cursor position idx in value form an
   empty double-pair ([[]] or (())), the inline-search type it should open,
   else nil."
   [value idx]
   (when (and (>= idx 2) (<= (+ idx 2) (count value)))
-    (case (subs value (- idx 2) (+ idx 2))
-      "[[]]" :page
-      "(())" :block
-      nil)))
+    (DOUBLE-PAIRS (subs value (- idx 2) (+ idx 2)))))
 
 
-(defn double-pair-wrap-type
+(defn- double-pair-wrap-type
   "Same as double-pair-type, but for the wrap-selection case: the
   just-inserted open/close chars aren't adjacent, they're on either side of
   whatever was already selected, so the two pairs of chars are checked
   independently instead of as one contiguous window."
   [value start end]
   (when (and (>= start 1) (<= (+ end 3) (count value)))
-    (case (str (subs value (dec start) (inc start))
-               (subs value (+ end 1) (+ end 3)))
-      "[[]]" :page
-      "(())" :block
-      nil)))
+    (DOUBLE-PAIRS (str (subs value (dec start) (inc start))
+                       (subs value (+ end 1) (+ end 3))))))
 
 
 (defn handle-pair-char

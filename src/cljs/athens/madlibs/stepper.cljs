@@ -90,7 +90,8 @@
 
   `:on-step-change`, a function, focuses the field of the new step. It runs after
   every change of step, once the new step is on screen and inside the key's own
-  handler, so that the next key is not lost.
+  handler, so that the next key is not lost. It also runs when Tab or Shift+Tab
+  leaves the sentence: `:madlibs.step/current` is nil then.
 
   Backspace deletes text as usual while the field shows any, a default as well as
   a chosen value. In an empty field it calls `:on-backspace-try-clear` with the

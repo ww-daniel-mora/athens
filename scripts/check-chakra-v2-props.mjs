@@ -3,6 +3,7 @@
 // colorScheme, rightIcon/leftIcon, IconButton's icon, ...) on a *raw* Chakra
 // component. Chakra drops a prop it does not know without a build error or a
 // console warning, so the page is quietly missing a highlight, icon or gap.
+// Also finds a `slots` list in theme.js.
 //
 // Deliberately scoped to *raw* Chakra components only (imported directly
 // from "@chakra-ui/react"), not this codebase's own custom components under
@@ -176,4 +177,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-if (!process.exitCode) console.log('PASS: no Chakra v2-only prop names found on raw v3 components.');
+if (!process.exitCode) console.log('PASS: no Chakra v2-only prop names found on raw v3 components, and no slot lists in the theme.');
