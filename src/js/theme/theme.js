@@ -39,11 +39,11 @@ const radii = {
 // Controls are at least 44x44 under a finger.
 // min-* so that no glyph grows and a size set on the control still applies to a
 // fine pointer. A component that sets its own minWidth/minHeight overrides the
-// recipe and has to repeat this.
+// recipe and has to repeat this, with --touch-target.
 const touchTarget = {
   '@media (pointer: coarse)': {
-    minWidth: '44px',
-    minHeight: '44px',
+    minWidth: 'var(--touch-target)',
+    minHeight: 'var(--touch-target)',
   },
 }
 
@@ -668,6 +668,7 @@ const config = defineConfig({
       // The height of the bar in the document; the rules above set it. Nothing
       // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
+      '--touch-target': '44px',
       // What the keyboard leaves, for overlays that cover the bottom bar.
       '--screen-height': 'calc(100vh - var(--keyboard-inset))',
       '--app-height': 'calc(var(--screen-height) - var(--bottom-bar-height))',

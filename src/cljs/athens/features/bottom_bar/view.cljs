@@ -17,7 +17,8 @@
   []
   (let [place     {:route-name @(rf/subscribe [:current-route/name])
                    :page-uid   @(rf/subscribe [:current-route/uid])
-                   :page-title @(rf/subscribe [:current-route/page-title])}
+                   :page-title @(rf/subscribe [:current-route/page-title])
+                   :feed-start (first @(rf/subscribe [:daily-notes/items]))}
         notifying (notifications/enabled?)
         unread    (if notifying (notifications/unread-count) 0)]
     [:> LayoutNavigationBar

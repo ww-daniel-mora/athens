@@ -6,7 +6,7 @@ import {
   Box,
   useBreakpointValue,
 } from '@chakra-ui/react';
-import { BackCloses } from '@/Layout/BackCloses';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { fullScreen } from '@/utils/fullScreenDialog';
 
 export interface SettingsShellProps {
@@ -23,10 +23,9 @@ export interface SettingsShellProps {
 // breakpoint, no hand-rolled media queries needed.
 export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPanel }: SettingsShellProps) => {
   const size = useBreakpointValue<'lg' | 'full'>({ base: 'full', md: 'lg' }) ?? 'lg';
+  useBackCloses(open, () => onOpenChange(false));
 
   return (
-    <>
-    <BackCloses open={open} onClose={() => onOpenChange(false)} />
     <Dialog.Root
       open={open}
       onOpenChange={(details) => onOpenChange(details.open)}
@@ -82,6 +81,5 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
         </Dialog.Content>
       </Dialog.Positioner>
     </Dialog.Root>
-    </>
   );
 };

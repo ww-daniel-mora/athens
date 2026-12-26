@@ -1,6 +1,6 @@
 import React from 'react';
 import { Portal, Dialog, Button, ButtonGroup } from "@chakra-ui/react"
-import { BackCloses } from '@/Layout/BackCloses';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { sheetContent, sheetPositioner } from '@/utils/bottomSheet';
 
 // v3 has no separate AlertDialog family - it's folded into Dialog with role="alertdialog", and
@@ -18,9 +18,9 @@ export const Confirmation = ({
   onClose
 }) => {
   const cancelRef = React.useRef();
+  useBackCloses(isOpen, onClose);
 
-  return (<>
-    <BackCloses open={isOpen} onClose={onClose} />
+  return (
     <Dialog.Root
     role="alertdialog"
     open={isOpen}
@@ -60,5 +60,5 @@ export const Confirmation = ({
       </Dialog.Positioner>
     </Portal>
   </Dialog.Root>
-  </>);
+  );
 }

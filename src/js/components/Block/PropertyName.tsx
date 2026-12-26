@@ -35,8 +35,8 @@ export const PropertyName = (props: PropertyNameProps) => {
       p={0}
       css={{
         "@media (pointer: coarse)": {
-          minWidth: "44px",
-          minHeight: "44px",
+          minWidth: "var(--touch-target)",
+          minHeight: "var(--touch-target)",
         },
         "& svg": {
           pointerEvents: "none",

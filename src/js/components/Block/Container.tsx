@@ -181,9 +181,9 @@ export const Container = forwardRef((props, ref) => {
         // the bullet. The textarea and the rendered text are padded alike so
         // that editing does not move the text.
         "@media (pointer: coarse)": {
-          "--control-height": "44px",
+          "--control-height": "var(--touch-target)",
           "& .block-body": {
-            gridTemplateColumns: "1em auto 44px 1fr auto calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
+            gridTemplateColumns: "1em auto var(--touch-target) 1fr auto calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
           },
           "& .block-content textarea, & .block-content > span": {
             paddingBlock: "10px",

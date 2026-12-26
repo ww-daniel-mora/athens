@@ -267,7 +267,7 @@
                                 :borderBottomColor "separator.divider"}
                     "&:hover::after" {:opacity 0}
                     ;; :minHeight above replaces the recipe's touch target.
-                    "@media (pointer: coarse)" {:minHeight "44px"}}
+                    "@media (pointer: coarse)" {:minHeight "var(--touch-target)"}}
               :onClick        #(reset! hide? (not @hide?))}
    ;; v3's Button has no leftIcon prop (v2-only) - a leading child achieves
    ;; the same look.

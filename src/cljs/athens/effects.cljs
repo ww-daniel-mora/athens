@@ -54,8 +54,8 @@
 ;; Focus the target block's textarea.
 ;; There can actually be multiple elements with the same #editable-uid-UID HTML id -
 ;; the same unique datascript block can be rendered multiple times: node-page, right
-;; sidebar, linked/unlinked references. athens.editor-elements knows the one
-;; that mounted last.
+;; sidebar, linked/unlinked references. athens.editor-elements/editor
+;; says which one counts.
 
 ;; If an index is passed, set cursor to that index.
 

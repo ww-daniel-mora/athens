@@ -1,6 +1,9 @@
 (ns athens.autosize
   "The npm react-textarea-autosize component, for props in kebab-case. Each one
-  is known to `athens.editor-elements` by its :id while it is mounted."
+  is known to `athens.editor-elements` by its :id while it is mounted.
+
+  `:element`, an atom, holds the textarea while it is mounted, for whoever rendered
+  it: a block that is open in two places has two with the same :id."
   (:require
     ["react-textarea-autosize$default" :as TextareaAutosize]
     [athens.editor-elements :as editor-elements]
@@ -10,9 +13,9 @@
 (defn textarea
   [_props]
   (let [gone! (atom nil)]
-    (fn [{:keys [id] :as props}]
+    (fn [{:keys [id element] :as props}]
       [:> TextareaAutosize
-       (-> props
+       (-> (dissoc props :element)
            (set/rename-keys {:on-change      :onChange
                              :on-focus       :onFocus
                              :on-paste       :onPaste
@@ -23,7 +26,8 @@
                              :on-mouse-down  :onMouseDown
                              :auto-focus     :autoFocus
                              :default-value  :defaultValue})
-           (assoc :ref (fn [element]
+           (assoc :ref (fn [textarea]
                          (when-let [f @gone!] (f))
-                         (reset! gone! (when element
-                                         (editor-elements/register! id element))))))])))
+                         (reset! gone! (when textarea
+                                         (editor-elements/register! id textarea)))
+                         (when element (reset! element textarea)))))])))

@@ -122,3 +122,6 @@ A comment that explains a surprise is not a fix for it.
 | Two calls belong together, and each caller has to make both | Text picked from a menu was not saved: the text had changed, and nobody had asked for a save | One function that does both |
 | One call stands for two steps, and half of it can be impossible | Deleting the first page from the drawer left a dead Back: one jump of two was out of range | One step at a time |
 | A registry has room for one, and there can be two | A block open in the drawer and on the page has two editors: when one left, the other was forgotten until it rendered again | Whoever leaves takes out only itself |
+| A sort by a text that is not in order: month, day, year | The daily notes stopped at December 31 in January: the days were sorted as text | Keep the order that things are added in, or sort by the date |
+| One lookup answers "which one should act?" and "which one is mine?" | A block open in two places wrote a change into the other copy's textarea, and the next key there saved the old text | A component keeps hold of its own element |
+| A button borrows a key that means two things | "Hide keyboard" sent Escape, which saves a block and gives up an edited comment | The button does what its label says |

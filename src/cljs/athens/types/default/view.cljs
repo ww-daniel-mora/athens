@@ -7,7 +7,6 @@
     [athens.common-db           :as common-db]
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
-    [athens.editor-elements     :as    editor-elements]
     [athens.parse-renderer      :as    parser]
     [athens.reactive            :as    reactive]
     [athens.router              :as    router]
@@ -39,36 +38,29 @@
 (defonce ^:private moved-draft (atom nil))
 
 
-(defn- editor-node
-  [uid]
-  (editor-elements/editor uid))
-
-
 (defn- leave-draft!
-  [uid]
-  (when-let [node (editor-node uid)]
-    (when (identical? node (.-activeElement js/document))
-      (reset! moved-draft {:uid   uid
-                           :value (.-value node)
-                           :start (.-selectionStart node)
-                           :end   (.-selectionEnd node)})
-      (js/queueMicrotask #(reset! moved-draft nil)))))
+  [uid textarea]
+  (when (and textarea (identical? textarea (.-activeElement js/document)))
+    (reset! moved-draft {:uid   uid
+                         :value (.-value textarea)
+                         :start (.-selectionStart textarea)
+                         :end   (.-selectionEnd textarea)})
+    (js/queueMicrotask #(reset! moved-draft nil))))
 
 
 (defn- resume-draft!
   "Takes over focus, caret and text in the same commit that replaced the old
   editor, so no key arrives in between. Only if nothing else took the focus."
-  [uid update-fn]
-  (let [{:keys [value start end] :as draft} @moved-draft
-        node                                (editor-node uid)]
-    (when (and node (= uid (:uid draft)))
+  [uid textarea update-fn]
+  (let [{:keys [value start end] :as draft} @moved-draft]
+    (when (and textarea (= uid (:uid draft)))
       (reset! moved-draft nil)
       (when (identical? (.-body js/document) (.-activeElement js/document))
-        (when (not= value (.-value node))
-          (set! (.-value node) value)
+        (when (not= value (.-value textarea))
+          (set! (.-value textarea) value)
           (update-fn value))
-        (.focus node)
-        (.setSelectionRange node start end)))))
+        (.focus textarea)
+        (.setSelectionRange textarea start end)))))
 
 
 (defn- block-string-editor
@@ -83,6 +75,9 @@
         ;; graph value between consecutive key events and lose characters.
         initial-value                (:block/string block-data "")
         local-value                  (atom initial-value)
+        ;; Its own textarea. The block's uid does not say which one that is: a
+        ;; block that is open in two places has two.
+        own-textarea                 (atom nil)
         last-graph-value             (atom initial-value)
         ;; Only text that was changed here and is not in the graph yet. After an
         ;; undo the draft is still the text from before it until the next
@@ -109,7 +104,8 @@
                                        (.fire autosaver))
         state-hooks                  {:save-fn        save-fn
                                       :update-fn      update-fn
-                                      :read-value     local-value}]
+                                      :read-value     local-value
+                                      :element        own-textarea}]
     ;; A pending autosave must not outlive its editor. Converting a block
     ;; (slash command -> typed block or query) replaces the editor, and the
     ;; old one's timer would later write its stale draft over whatever had
@@ -119,10 +115,10 @@
       {:display-name "block-string-editor"
        :component-did-mount
        (fn [_]
-         (resume-draft! (:block/uid block-data) update-fn))
+         (resume-draft! (:block/uid block-data) @own-textarea update-fn))
        :component-will-unmount
        (fn [_]
-         (leave-draft! (:block/uid block-data))
+         (leave-draft! (:block/uid block-data) @own-textarea)
          (.stop autosaver)
          (when @autosave-pending?
            (autosave!)))
@@ -145,7 +141,7 @@
                  (reset! local-value string)
                  ;; A mounted textarea does not follow its default value, and
                  ;; the next key would save what it still shows.
-                 (when-let [node (editor-node (:block/uid block))]
+                 (when-let [node @own-textarea]
                    (when (not= (.-value node) string)
                      (set! (.-value node) string))))))
 
