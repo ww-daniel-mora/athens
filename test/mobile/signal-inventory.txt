@@ -18,7 +18,7 @@ src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout 
 
 # Pointer type
 src/cljs/athens/views/athena.cljs | pointer:coarse | input-mode | the shift + enter hint needs a keyboard
-src/cljs/athens/views/comments/inline.cljs | pointer:coarse | input-mode | a finger cannot hover, so a thread's actions always show
+src/cljs/athens/views/comments/inline.cljs | pointer:coarse | input-mode | 44px thread header, with its actions on a row of their own
 src/js/components/Block/Anchor.tsx | pointer:coarse | input-mode | 44px bullet hit area
 src/js/components/Block/Container.tsx | pointer:coarse | input-mode | 44px block rows and bullet column
 src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px property name

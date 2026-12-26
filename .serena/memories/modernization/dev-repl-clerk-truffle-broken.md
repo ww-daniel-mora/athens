@@ -27,7 +27,7 @@ method signature doesn't exist on whatever JDK this sandboxed dev
 environment is actually running. Never isolated further than "not
 component's fault" — worth a real investigation if the dev REPL workflow
 (`(go)`/`(reset)`) is ever actually needed, or when clerk's own SHA gets
-bumped in Phase L (see `plans/archive/DEPENDENCY_MODERNIZATION_PLAN.md`).
+bumped in Phase L.
 
 **Workaround used for backend verification throughout this pass**: boot the
 system directly via `(alter-var-root #'athens.self-hosted.core/system

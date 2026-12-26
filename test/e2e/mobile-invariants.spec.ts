@@ -5,7 +5,7 @@ import {
     saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
-import { chooseOption, leftDrawer, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
+import { chooseOption, leftDrawer, openLeftSidebar, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // On every route and state below, on a touch screen:
 //   scroll    nothing scrolls sideways that is not meant to
@@ -39,18 +39,6 @@ const measure = (root: Element) => {
             'spinbutton', 'treeitem'].map(role => `[role="${role}"]`),
     ].join(',');
 
-    // Static class names only: Chakra/Emotion generate `css-xxxx`, and
-    // styled-components generate `sc-xxxx` and `Name__Part-sc-xxxx`.
-    const stableClasses = (el: Element) => Array.from(el.classList)
-        .filter(c => !/^(css|sc)-|__|^chakra-|^[a-zA-Z]{5,6}$|\d{3,}|^(is|has)-/.test(c))
-        .sort();
-
-    const normalize = (s: string) => s
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}/g, '<date>')
-        .replace(/\d+/g, 'N');
-
     const isShown = (el: Element) => {
         if (el.closest('[inert]')) return false;
         if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
@@ -69,67 +57,9 @@ const measure = (root: Element) => {
         return true;
     };
 
-    // Where the element sits, using only markers that survive a rebuild.
-    const CONTEXTS: [string, string][] = [
-        ['[role="menu"]', 'menu'],
-        ['[role="listbox"]', 'listbox'],
-        ['[role="dialog"]', 'dialog'],
-        ['.typed-rail', 'typed-rail'],
-        ['.query-list', 'query-list'],
-        ['.query-conditions', 'query-conditions'],
-        ['[id^="query-config-"]', 'query-config'],
-        ['.board-el', 'query-results'],
-        ['.pinned-query', 'pinned-query'],
-        ['[role="columnheader"]', 'table-head'],
-        ['[role="table"]', 'table'],
-        ['#right-sidebar', 'right-sidebar'],
-        ['h1.page-title', 'page-title'],
-        ['.block-container', 'block'],
-        ['footer', 'footer'],
-        ['header', 'header'],
-    ];
-    const context = (el: Element) =>
-        CONTEXTS.find(([selector]) => el.parentElement?.closest(selector))?.[1] ?? 'page';
-
-    // Containers whose controls are named after the user's data.
-    const DATA_CONTEXTS = ['listbox', 'query-list', 'query-results', 'pinned-query', 'table', 'block'];
-
-    // `byText: false` for containers, whose text is all of their content.
-    const identify = (el: Element, byText = true) => {
-        const tag = el.tagName.toLowerCase();
-        const role = el.getAttribute('role');
-        const type = tag === 'input' ? el.getAttribute('type') : null;
-        const where = context(el);
-        // Autocomplete entries include the user's types; dnd-kit sortables
-        // are the sidebar shortcuts, i.e. page titles.
-        const generatedId = /^(dropdown-item|inline-search-item)/.exec(el.getAttribute('id') ?? '')?.[1];
-        const isData = DATA_CONTEXTS.includes(where)
-            || !!generatedId
-            || el.getAttribute('aria-roledescription') === 'sortable';
-        let name = el.getAttribute('aria-label')
-            || el.getAttribute('placeholder')
-            || el.getAttribute('title')
-            || '';
-        // Visible text names a static control. In a link or a data container
-        // it is the user's data, so it stays out of the key.
-        if (!name && byText && !isData && tag !== 'a' && role !== 'link' && role !== 'option'
-            && !['input', 'textarea', 'select'].includes(tag)) {
-            name = el.textContent ?? '';
-        }
-        // Query blanks carry their step in a wrapper id.
-        const step = el.closest('[id^="query-config-"]')?.id.match(/^query-config-([a-z-]+?)-[^a-z-]*[\w-]*$/);
-        const stepName = step
-            ? (['entity-type', 'layout', 'sort-by', 'sort-direction', 'group-by'].find(s => step[0].startsWith(`query-config-${s}-`)) ?? '')
-            : '';
-        const classes = stableClasses(el);
-        return [
-            where + (stepName ? `:${stepName}` : ''),
-            tag + (type ? `[type=${type}]` : '') + (role ? `[role=${role}]` : ''),
-            classes.length ? '.' + classes.join('.') : '',
-            generatedId ? `#${generatedId}` : '',
-            el.id === 'main-layout' ? '#main-layout' : '',
-            name ? `"${normalize(name).slice(0, 60)}"` : '',
-        ].filter(Boolean).join(' ');
+    const identify = (el: Element) => {
+        const name = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent;
+        return `${el.tagName.toLowerCase()} "${name?.trim().slice(0, 60)}" ${el.className}`;
     };
 
     const isRunningTextLink = (el: Element) => {
@@ -149,16 +79,6 @@ const measure = (root: Element) => {
         }
         return el;
     };
-
-    // Elements the user can drag sideways. `overflow-y: auto` alone is
-    // enough to make one, since it computes overflow-x to auto as well. A
-    // query table's own scroller is meant to.
-    const scroll = [root, ...Array.from(root.querySelectorAll('*'))]
-        .filter(el => /auto|scroll/.test(getComputedStyle(el).overflowX)
-            && el.scrollWidth > el.clientWidth
-            && el.checkVisibility({ checkVisibilityCSS: true })
-            && !el.matches('.query-table-scroller, .query-board-scroller'))
-        .map(el => identify(el, false));
 
     const small: string[] = [];
     const noHint: string[] = [];
@@ -183,7 +103,7 @@ const measure = (root: Element) => {
             noHint.push(identify(el));
         }
     }
-    return { controls, scroll, target: small, enterKey: noHint };
+    return { controls, target: small, enterKey: noHint };
 };
 
 // `scopes` is what the user can interact with in this state: the whole body for
@@ -198,20 +118,16 @@ const inspect = async (page: Page, scopes: Locator[]): Promise<Found> => {
         await expect(scope).toBeVisible();
         const result = await scope.evaluate(measure);
         controls += result.controls;
-        scroll.push(...result.scroll);
+        scroll.push(...await sidewaysScrollers(scope));
         small.push(...result.target);
         noHint.push(...result.enterKey);
     }
     // A state that measured nothing was not really reached.
     expect(controls, 'no controls measured').toBeGreaterThan(0);
-    // The page scrolls inside #main-layout and .main-content, not in the
-    // document, and an overlay's scopes do not include them.
+    // The page scrolls inside .main-content, which an overlay's scopes do not
+    // include.
     await expect(page.locator('#main-layout .main-content')).toHaveCount(1);
-    scroll.push(...(await page.locator('#main-layout').evaluate(measure)).scroll);
-    if (await page.evaluate(() =>
-        document.documentElement.scrollWidth > document.documentElement.clientWidth)) {
-        scroll.push('document');
-    }
+    scroll.push(...await sidewaysScrollers(page.locator('html')));
     const unique = (keys: string[]) => Array.from(new Set(keys)).sort();
     return { scroll: unique(scroll), target: unique(small), enterKey: unique(noHint) };
 };

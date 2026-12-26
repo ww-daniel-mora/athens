@@ -6,6 +6,9 @@ const disableSave = () => window.localStorage.setItem("E2E_IGNORE_SAVE", "true")
 export const enableSave = () => window.localStorage.removeItem("E2E_IGNORE_SAVE");
 
 export const test = base.extend({
+  // The welcome page embeds videos and maps, and a load waits for them. No test
+  // depends on another site: a request to one is refused at once.
+  proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" },
   page: async ({ page }, run) => {
     // Always disable save and save check on exit, because it needs special handling and
     // would delay every test by 15s.

@@ -15,20 +15,23 @@ let markedUrl = "";
 let expected = 0;
 
 // Navigations that came while such a pop was under way.
-let waiting: Array<(replace: boolean) => void> = [];
+let waiting: Array<(onOverlay: boolean) => void> = [];
 
 const isOverlayEntry = () => !!window.history.state?.[MARK];
 
 /**
- * Calls `go` when the history can take a new page. `replace` says that the
- * current entry is only there for something open, and becomes the new page's:
+ * Calls `go` when the history can take a new page. `onOverlay` says that the
+ * current entry is only there for something open. The new page takes its place:
  * back would land on the old page twice.
  */
-export const leavePage = (go: (replace: boolean) => void) => {
+export const leavePage = (go: (onOverlay: boolean) => void) => {
   // An entry on its way out must not be replaced: the page would go with it.
   if (expected) waiting.push(go);
   else go(isOverlayEntry());
 };
+
+/** Goes to the page before this one, past the entry of anything open. */
+export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
 
 const arm = () => {
   // A pending pop would undo the push; the pop's handler arms again.

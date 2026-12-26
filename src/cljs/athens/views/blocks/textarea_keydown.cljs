@@ -659,7 +659,7 @@
         (tab-handler uid embed-id d-key-down)
         ((if shift editing/unindent! editing/indent!)
          {:uid              uid
-          :textarea         (:target d-key-down)
+          :element          (:target d-key-down)
           :context-root-uid current-root-uid
           :embed-id         embed-id
           :string           @read-value
@@ -976,16 +976,13 @@
         look-behind-char (nth value (dec start) nil)]
 
     (cond
-      (and (block-start? e) no-selection?) (if (fn? backspace-handler)
-                                             (do
-                                               ;; A custom handler owns this
-                                               ;; structural input transition;
-                                               ;; the browser must not apply a
-                                               ;; second native deletion after
-                                               ;; it changes editor ownership.
-                                               (.. e preventDefault)
-                                               (backspace-handler uid value))
-                                             (editing/backspace! uid value))
+      ;; The browser deletes in the editor that has the focus when this returns,
+      ;; which can be another one by then.
+      (and (block-start? e) no-selection?) (do
+                                             (.. e preventDefault)
+                                             (if (fn? backspace-handler)
+                                               (backspace-handler uid value)
+                                               (editing/backspace! uid value)))
       ;; pair char: hide inline search and auto-balance
       possible-pair (do
                       (.. e preventDefault)
@@ -1050,8 +1047,8 @@
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
           (let [next-block (db/get-block [:block/uid (-> next-block-uid db/uid-and-embed-id first)])]
-            (editing/backspace! (cond-> next-block-uid
-                                  embed-id (str "-embed-" embed-id))
+            (.. e preventDefault)
+            (editing/backspace! (common-db/in-embed next-block-uid embed-id)
                                 (:block/string next-block)
                                 [uid @read-value])))))))
 

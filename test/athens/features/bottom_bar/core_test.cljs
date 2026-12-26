@@ -38,13 +38,3 @@
     (is (not (bottom-bar/today? {:route-name :page-by-title :page-title "Reading list"} today)))
     (is (not (bottom-bar/today? {:route-name :pages} today)))
     (is (not (bottom-bar/today? {:route-name :graph} {})))))
-
-
-(deftest labelling-the-badge
-  (testing "shows nothing for zero"
-    (is (nil? (bottom-bar/unread-label 0))))
-  (testing "shows the number up to 99"
-    (is (= "1" (bottom-bar/unread-label 1)))
-    (is (= "99" (bottom-bar/unread-label 99))))
-  (testing "shows 99+ above that"
-    (is (= "99+" (bottom-bar/unread-label 100)))))

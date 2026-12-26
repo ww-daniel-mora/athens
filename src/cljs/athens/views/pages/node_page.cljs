@@ -283,7 +283,7 @@
                                    (let [app-db @rf-db/app-db]
                                      (when (or (= (router/current-route-page-title-value app-db) title)
                                                (= (router/current-route-uid-value app-db) uid))
-                                       (.back js/window.history)))
+                                       (router/go-back!)))
                                    ;; if daily note, delete page and remove from daily notes, otherwise just delete page
                                    (if daily-note?
                                      (dispatch [:daily-note/delete uid title])

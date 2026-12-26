@@ -1,6 +1,6 @@
 (ns athens.router
   (:require
-    ["/components/hooks/useBackCloses" :refer [leavePage]]
+    ["/components/hooks/useBackCloses" :refer [goBack leavePage]]
     [athens.common-db                   :as common-db]
     [athens.common.logging              :as log]
     [athens.db                          :as db]
@@ -135,11 +135,17 @@
 
 ;; effects
 
+(defn go-back!
+  "Leaves the page for the one before it, also from an open drawer."
+  []
+  (goBack))
+
+
 (rf/reg-fx
   :navigate!
   (fn-traced [route]
-             (leavePage (fn [replace?]
-                          (apply (if replace? rfee/replace-state rfee/push-state) route)))))
+             (leavePage (fn [on-overlay?]
+                          (apply (if on-overlay? rfee/replace-state rfee/push-state) route)))))
 
 
 ;; router definition

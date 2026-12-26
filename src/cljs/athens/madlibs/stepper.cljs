@@ -116,7 +116,8 @@
   focuses the control of the new step. Each caller names its own step
   elements, so focus is not part of this layer. It runs after every Tab,
   Shift+Tab and Backspace that changes the step, once the new step is on
-  screen and before the next key arrives, so that no key is lost.
+  screen and inside the key's own handler. Focus there loses no key; focus
+  from a timer can.
 
   :on-backspace-try-clear/:on-backspace-exhausted (optional, plain fns,
   not dispatch-vectors - :on-backspace-try-clear needs a synchronous

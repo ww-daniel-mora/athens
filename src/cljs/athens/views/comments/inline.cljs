@@ -372,10 +372,8 @@
   very-first-ever-thread-on-this-block case and the explicit
   \"+ Start new thread\" action, so there's exactly one implementation
   for both, not two."
-  [block-uid thread-uid _data _resolved? _subscribed?]
-  (let [force-open?     @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])
-        hide?           (r/atom (not force-open?))
-        ;; A new one after each send: the composer's editor is uncontrolled, so
+  [_block-uid _thread-uid _hide? _data _resolved? _subscribed?]
+  (let [;; A new one after each send: the composer's editor is uncontrolled, so
         ;; only a new one comes up empty.
         compose-uid     (r/atom (common.utils/gen-block-uid))
         ;; Plain atom, not r/atom - see comment-el's value-atom above for
@@ -383,7 +381,7 @@
         ;; characters while typing fast.
         value-atom      (atom "")
         show-edit-atom? (r/atom true)]
-    (fn [block-uid thread-uid data resolved? subscribed?]
+    (fn [block-uid thread-uid hide? data resolved? subscribed?]
       (let [num-comments (count data)
             ;; :presence/current-username, NOT :username. The latter is
             ;; the legacy per-browser localStorage name - a random figure
@@ -459,11 +457,12 @@
               ^{:key (:block/uid item)}
               [comment-el item])
 
-            (let [block-o           {:block/uid      @compose-uid
+            (let [composer-uid      @compose-uid
+                  block-o           {:block/uid      composer-uid
                                      :block/children []}
-                  ;; Left empty, a composer that has no thread yet goes away.
-                  ;; A thread's own composer is part of the thread.
-                  save-fn           #(when (and (zero? num-comments)
+                  ;; Left empty, the composer closes. One that a send replaced
+                  ;; was not left.
+                  save-fn           #(when (and (= composer-uid @compose-uid)
                                                 (not (seq @value-atom)))
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
@@ -522,7 +521,7 @@
                         :css                       {".block-content" {:p 1}}
                         :shadow                   "focusPlaceholder"
                         :_focusWithin             {:shadow "focus"}}
-                ^{:key @compose-uid}
+                ^{:key composer-uid}
                 [editor/block-editor block-o state-hooks]]])])]))))
 
 
@@ -569,7 +568,12 @@
   ;; created once in the outer closure. Declared in the render body it
   ;; would be rebuilt on every re-render and the toggle would never
   ;; appear to do anything.
-  (let [show-resolved? (r/atom false)]
+  (let [show-resolved? (r/atom false)
+        ;; By thread. Here, so that a thread left open is open when it comes back
+        ;; from the resolved ones. A thread starts open while it is written.
+        hide?          (memoize
+                         (fn [block-uid thread-uid]
+                           (r/atom (not @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])))))]
     (fn [block-uid threads]
       (when (comments.core/enabled?)
         (let [show-editor  @(rf/subscribe [:comment/show-editor])
@@ -607,7 +611,7 @@
              (for [thread-uid (cond-> (mapv :block/uid (if @show-resolved? threads open-threads))
                                 pending? (conj pending-uid))]
                ^{:key thread-uid}
-               [inline-thread block-uid thread-uid
+               [inline-thread block-uid thread-uid (hide? block-uid thread-uid)
                 (if (contains? real-uids thread-uid)
                   (comments.core/get-comments-in-thread @db/dsdb thread-uid)
                   [])

@@ -38,7 +38,7 @@ this summary and takes precedence. The short version:
 - **Cross-file relationships**: `find_referencing_symbols` before changing a
   function's signature or deleting something that looks unused.
 - **Project memory**: `list_memories` / `read_memory` before starting
-  nontrivial work — this project has ~18 memories under `modernization/`
+  nontrivial work — this project has memories under `modernization/`
   covering real gotchas already hit once (fluree upgrade, Chakra v3
   migration, nREPL classpath isolation, the behavior harness, etc.). Write a
   new one (`write_memory`) when you learn something durable that isn't already there.
@@ -112,7 +112,7 @@ equivalents for a full audit; this MCP is for a single targeted lookup.
 
 ## What's already been learned
 
-- `.serena/memories/modernization/*` — 18 memories from the dependency
+- `.serena/memories/modernization/*` — memories from the dependency
   modernization work, each on one specific gotcha.
 - `docs/PRINCIPLES.md`, `docs/CODE_LAYOUT.md`: the rules the code follows and
   where things live.

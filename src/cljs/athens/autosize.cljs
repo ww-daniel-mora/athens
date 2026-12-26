@@ -1,12 +1,5 @@
 (ns athens.autosize
-  "A thin wrapper around the npm react-textarea-autosize package.
-
-  This wrapper exists only to keep both call sites (editor.cljs,
-  node_page.cljs) unchanged: they pass kebab-case prop keys (Reagent's
-  own convention for plain hiccup tags like :textarea), but the :>
-  interop form needed for a plain npm React component expects
-  React-native (camelCase) prop names directly - translated here so
-  neither call site needed to change.
+  "The npm react-textarea-autosize component, for props in kebab-case.
 
   It also keeps a registry of the textareas that are mounted, by :id, so that
   the :editing/focus effect can tell a textarea that is not there yet from one

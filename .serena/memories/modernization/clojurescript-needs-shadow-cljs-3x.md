@@ -36,6 +36,3 @@ ClojureScript to current latest in the same change and re-run
 `clojure -Stree | grep -i closure` first to confirm only one
 `closure-compiler*` version remains on the classpath before attempting a
 rebuild.
-
-See `mem:modernization/plan-v2-overview` and `plans/archive/MODERNIZATION_LEARNINGS.md`'s
-Phase B section.

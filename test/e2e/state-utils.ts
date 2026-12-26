@@ -75,17 +75,19 @@ export const chooseOption = async (page: Page, step: string, option: string) => 
     await waitForRemoteIdle(page);
 };
 
-// Nothing scrolls sideways but the query's own table and board, neither the
-// document nor any element of the page.
+// What can be dragged sideways inside `scope`, and `scope` itself, and is not
+// meant to be. A query's own table and board are. `overflow-y: auto` alone is
+// enough to make a scroller, since it computes overflow-x to auto as well.
+export const sidewaysScrollers = (scope: Locator) => scope.evaluate(root =>
+    [root, ...Array.from(root.querySelectorAll('*'))]
+        .filter(el => (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX))
+            && el.scrollWidth > el.clientWidth
+            && el.checkVisibility({ checkVisibilityCSS: true })
+            && !el.matches('.query-table-scroller, .query-board-scroller'))
+        .map(el => el.tagName + '.' + el.className));
+
 export const expectNoSidewaysScroll = async (page: Page) => {
-    await expect.poll(() => page.locator('#main-layout').evaluate(root => [
-        document.documentElement,
-        root,
-        ...Array.from(root.querySelectorAll('*')),
-    ].filter(el => (el === document.documentElement || /auto|scroll/.test(getComputedStyle(el).overflowX))
-        && el.scrollWidth > el.clientWidth
-        && !el.matches('.query-table-scroller, .query-board-scroller'))
-        .map(el => el.tagName + '.' + el.className))).toEqual([]);
+    await expect.poll(() => sidewaysScrollers(page.locator('html'))).toEqual([]);
 };
 
 type Point = { x: number, y: number };

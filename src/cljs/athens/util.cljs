@@ -3,6 +3,7 @@
     ["/components/utils/toaster" :refer [toaster]]
     ["@chakra-ui/react" :refer [Toaster Toast CloseButton]]
     ["textarea-caret" :as getCaretCoordinates]
+    [athens.common-db :as common-db]
     [athens.config :as config]
     [athens.web-utils :as web-utils]
     [clojure.string :as string]
@@ -90,7 +91,7 @@
    But for presence, the original uid is used instead because the embed uid
    is not present in other clients."
   [uid]
-  (-> uid (string/split #"-embed-") first))
+  (first (common-db/uid-and-embed-id uid)))
 
 
 (defn recursively-modify-block-for-embed
@@ -100,7 +101,7 @@
   (s/transform
     (specter-recursive-path #(contains? % :block/uid))
     (fn [{:block/keys [uid] :as block}]
-      (assoc block :block/uid (str uid "-embed-" embed-id)
+      (assoc block :block/uid (common-db/in-embed uid embed-id)
              :block/original-uid uid))
     block))
 

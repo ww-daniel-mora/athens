@@ -29,7 +29,7 @@
     [:> LayoutNavigationBar
      {:isToday         (bottom-bar/today? place (dates/get-day))
       :notificationsName (notifications/button-name unread)
-      :unreadLabel     (bottom-bar/unread-label unread)
+      :unreadLabel     (notifications/unread-label unread)
       :onToday         go-today!
       :onSearch        #(rf/dispatch [:athena/toggle])
       :onNotifications (when notifying

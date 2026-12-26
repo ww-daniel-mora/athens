@@ -51,15 +51,14 @@ export const RightSidebar = (props: RightSidebarProps) => {
     }
   }, [inView, setIsScrolledPastTitle]);
 
-  // `transition` here must stay nested inside `animate`, never a top-level
-  // prop on the Box below (Box uses as={motion.div}) - see
-  // useLayoutState.tsx's layoutAnimationProps comment for why.
   // The saved width is a share of a desktop window. On a phone that is too
   // narrow to read, so the drawer covers the page.
   const width = isNarrowViewport
     ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
     : unsavedRightSidebarWidth + "vw";
 
+  // `transition` stays inside `animate`. As a prop of the Box below, Chakra would
+  // take it for the CSS property.
   const layoutAnimation = {
     ...layoutAnimationProps(width),
     animate: {

@@ -2,6 +2,7 @@
   (:require
     [athens.async                :as async]
     [athens.autosize             :as autosize]
+    [athens.common-db            :as common-db]
     [athens.common-events.schema :as schema]
     [athens.common.logging       :as log]
     [athens.db                   :as db]
@@ -69,15 +70,15 @@
 (defn- editing-target-node
   [uid]
   (let [[uid embed-id] (db/uid-and-embed-id uid)
-        html-id        (str "editable-uid-" uid)]
+        html-id        #(str "editable-uid-" (common-db/in-embed uid %))]
     (if embed-id
       (or
         ;; find exact embed block
-        (autosize/registered-node (str html-id "-embed-" embed-id))
+        (autosize/registered-node (html-id embed-id))
         ;; find embedded that starts with current html id (embed id changed due to re-render)
-        (autosize/registered-node-with-prefix (str html-id "-embed-")))
+        (autosize/registered-node-with-prefix (html-id "")))
       ;; take default
-      (autosize/registered-node html-id))))
+      (autosize/registered-node (html-id nil)))))
 
 
 (defn- focus-editing-target!
@@ -107,8 +108,7 @@
         (when-let [active-el (.-activeElement js/document)]
           (when (str/starts-with? (.-id active-el) "editable-uid-")
             (.blur active-el)))
-        ;; 10 animation frames (~166ms at 60fps) - a similar total budget to the old
-        ;; 100ms setTimeout, but polled and resolved as soon as the target mounts.
+        ;; Waits up to 10 animation frames for the target to mount.
         (focus-editing-target! uid editing-index 10)))))
 
 
