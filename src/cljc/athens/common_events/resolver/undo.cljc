@@ -28,6 +28,22 @@
       neighbor-position (conj move-op))))
 
 
+(defn- restore-links
+  "The ops that write again the texts that linked to any of these blocks or pages, or
+  to what is in them. Taking those away turned the links into plain text."
+  [evt-db uids]
+  (let [gone (into #{} (mapcat #(cons % (common-db/uids-below evt-db %))) uids)]
+    (->> gone
+         (mapcat #(:block/_refs (common-db/get-block evt-db [:block/uid %])))
+         (map :db/id)
+         distinct
+         (map #(common-db/get-block evt-db %))
+         (remove (comp gone :block/uid))
+         (filter :block/string)
+         (map (fn [{:block/keys [uid string]}]
+                (atomic-graph-ops/make-block-save-op uid string))))))
+
+
 ;; Impl according to https://github.com/athensresearch/athens/blob/main/doc/adr/0021-undo-redo.md#approach
 (defmulti resolve-atomic-op-to-undo-ops
   #(:op/type %3))
@@ -45,17 +61,11 @@
 
 (defmethod resolve-atomic-op-to-undo-ops :block/remove
   [_db evt-db {:op/keys [args]}]
-  (let [{:block/keys [uid]}     args
-        {backrefs :block/_refs} (common-db/get-block evt-db [:block/uid uid])
-        position                (common-db/get-position evt-db uid)
-        repr                    [(common-db/get-internal-representation evt-db [:block/uid uid])]
-        repr-ops                (bfs/internal-representation->atomic-ops evt-db repr position)
-        save-ops                (->> backrefs
-                                     (map :db/id)
-                                     (map (partial common-db/get-block evt-db))
-                                     (map (fn [{:block/keys [uid string]}]
-                                            (atomic-graph-ops/make-block-save-op uid string))))]
-    (vec (concat repr-ops save-ops))))
+  (let [{:block/keys [uid]} args
+        position            (common-db/get-position evt-db uid)
+        repr                [(common-db/get-internal-representation evt-db [:block/uid uid])]
+        repr-ops            (bfs/internal-representation->atomic-ops evt-db repr position)]
+    (vec (concat repr-ops (restore-links evt-db [uid])))))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/move
@@ -84,18 +94,13 @@
 (defmethod resolve-atomic-op-to-undo-ops :page/remove
   [_db evt-db {:op/keys [args]}]
   (let [{:page/keys [title]} args
-        {sidebar   :page/sidebar
-         page-refs :block/_refs} (common-db/get-page-document evt-db [:node/title title])
+        {sidebar :page/sidebar
+         uid     :block/uid}      (common-db/get-page-document evt-db [:node/title title])
         page-repr                 [(common-db/get-internal-representation evt-db (:db/id (d/entity evt-db [:node/title title])))]
         repr-ops                  (bfs/internal-representation->atomic-ops evt-db page-repr nil)
-        save-ops                  (->> page-refs
-                                       (map :db/id)
-                                       (map (partial common-db/get-block evt-db))
-                                       (map (fn [{:block/keys [uid string]}]
-                                              (atomic-graph-ops/make-block-save-op uid string))))
-        shortcut-ops            (when sidebar
-                                  (restore-shortcut evt-db (:page/title args)))]
-    (vec (concat repr-ops save-ops shortcut-ops))))
+        shortcut-ops              (when sidebar
+                                    (restore-shortcut evt-db title))]
+    (vec (concat repr-ops (restore-links evt-db [uid]) shortcut-ops))))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/rename
@@ -157,16 +162,14 @@
     [move-op]))
 
 
-(defn- with-graph-before
-  "Each of the atomic ops with the graph that it changed, given the graph before the
-  first."
+(defn- graphs-before
+  "The graph that each of the ops changed, given the one before the first. Lazy: a
+  graph is worked out when it is asked for."
   [evt-db ops]
-  (map vector
-       ops
-       (reductions (fn [db op]
-                     (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
-                   evt-db
-                   (butlast ops))))
+  (reductions (fn [db op]
+                (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
+              evt-db
+              ops))
 
 
 (defn- of-new-block?
@@ -177,14 +180,39 @@
        (not (common-db/e-by-av db :block/uid (:block/uid args)))))
 
 
+(defn- names
+  "The uids and titles in what an op is told, but for the text."
+  [{:op/keys [args]}]
+  (filter string? (tree-seq coll? seq (dissoc args :block/string))))
+
+
+(defn- first-to-name
+  "Those of the ops that make a block that neither the graph nor an earlier op has."
+  [db ops]
+  (first (reduce (fn [[found named] {:op/keys [type args] :as op}]
+                   [(cond-> found
+                      (and (= :block/new type)
+                           (not (named (:block/uid args)))
+                           (not (common-db/e-by-av db :block/uid (:block/uid args))))
+                      (conj op))
+                    (into named (names op))])
+                 [#{} #{}]
+                 ops)))
+
+
 ;; The last op is undone first, each back to the graph that it found: a place such as
 ;; "after that block" is only right in the graph it was read from.
 (defmethod resolve-atomic-op-to-undo-ops :composite/consequence
   [db evt-db op]
-  (into []
-        (comp (remove (fn [[op _]] (of-new-block? evt-db op)))
-              (mapcat (fn [[op before]] (resolve-atomic-op-to-undo-ops db before op))))
-        (reverse (with-graph-before evt-db (graph-ops/extract-atomics op)))))
+  (let [ops    (graph-ops/extract-atomics op)
+        graphs (graphs-before evt-db ops)
+        makes? (first-to-name evt-db ops)]
+    (into []
+          (comp (remove (fn [[_ op]] (of-new-block? evt-db op)))
+                (mapcat (fn [[i op]]
+                          ;; A paste makes thousands of blocks. Each is just taken away.
+                          (resolve-atomic-op-to-undo-ops db (if (makes? op) evt-db (nth graphs i)) op))))
+          (reverse (map-indexed vector ops)))))
 
 
 ;; TODO: should there be a distinction between undo and redo?

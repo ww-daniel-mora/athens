@@ -2,6 +2,7 @@
   (:require
     [athens.common-db                       :as common-db]
     [athens.common-events                   :as common-events]
+    [athens.common-events.bfs               :as bfs]
     [athens.common-events.graph.atomic      :as atomic-ops]
     [athens.common-events.graph.composite   :as composite]
     [athens.common-events.graph.ops         :as graph-ops]
@@ -42,6 +43,50 @@
       (is (= (pages before)
              (pages (:db (resolver/apply-event after (undo/build-undo-event after before event)))))
           (str "seed " seed)))))
+
+
+(defn- apply-and-undo
+  "The pages after the op, and after undoing it."
+  [db op]
+  (let [event (common-events/build-atomic-event op)
+        after (:db (resolver/apply-event db event))]
+    [(pages after)
+     (pages (:db (resolver/apply-event after (undo/build-undo-event after db event))))]))
+
+
+(deftest links-to-what-comes-back-are-links-again
+  (let [db (reduce edit common-db/empty-db
+                   [(atomic-ops/make-page-new-op "Page")
+                    (atomic-ops/make-page-new-op "Other")
+                    (atomic-ops/make-block-new-op "outer" {:page/title "Page" :relation :last})
+                    (atomic-ops/make-block-new-op "inner" {:block/uid "outer" :relation :last})
+                    (atomic-ops/make-block-save-op "inner" "text")
+                    (atomic-ops/make-block-new-op "near" {:page/title "Page" :relation :last})
+                    (atomic-ops/make-block-save-op "near" "see ((inner))")
+                    (atomic-ops/make-block-new-op "far" {:page/title "Other" :relation :last})
+                    (atomic-ops/make-block-save-op "far" "see ((inner)) on [[Page]]")])]
+    (doseq [[what op] {"a block"               (atomic-ops/make-block-remove-op "outer")
+                       "a page"                (atomic-ops/make-page-remove-op "Page")
+                       "a block and its links" (composite/make-consequence-op {:op/type :selected/delete}
+                                                                              [(atomic-ops/make-block-remove-op "outer")
+                                                                               (atomic-ops/make-block-remove-op "near")])}
+            :let [[without back] (apply-and-undo db op)]]
+      (testing (str "deleting " what)
+        (is (not= (pages db) without))
+        (is (= (pages db) back))))))
+
+
+(deftest undoing-a-large-paste-works-out-no-graphs
+  (let [db    (reduce edit common-db/empty-db [(atomic-ops/make-page-new-op "Page")
+                                               (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :first})])
+        event (common-events/build-atomic-event (bfs/build-paste-op db "a" "a" (vec (for [i (range 50)] #:block{:string (str "row " i)}))))
+        after (:db (resolver/apply-event db event))
+        calls (atom 0)
+        apply-event resolver/apply-event
+        undone (with-redefs [resolver/apply-event (fn [& args] (swap! calls inc) (apply apply-event args))]
+                 (undo/build-undo-event after db event))]
+    (is (= (pages db) (pages (:db (resolver/apply-event after undone)))))
+    (is (> 5 @calls))))
 
 
 (deftest what-was-there-already-stays

@@ -187,9 +187,12 @@
          remove-op                (when empty-block?
                                     (graph-ops/build-block-remove-op db uid))]
      (composite/make-consequence-op {:op/type :block/paste}
-                                    (cond-> ir-ops
-                                      new-block-str? (conj block-save-op)
-                                      empty-block? (conj remove-op))))))
+                                    ;; The block that is there first, so that undoing it needs no
+                                    ;; graph with all that is pasted.
+                                    (into (cond-> []
+                                            new-block-str? (conj block-save-op)
+                                            empty-block?   (conj remove-op))
+                                          ir-ops)))))
 
 
 (defn db-from-repr
