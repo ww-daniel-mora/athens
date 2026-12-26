@@ -26,4 +26,4 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Paste without formatting | Ctrl/Cmd+Shift+V | none: the system's paste menu decides | |
 | Text size | Ctrl/Cmd+plus, minus, 0 | the browser's own setting | |
 | Delete a query block | Backspace on its empty first field | Block menu, Delete query | `queries.spec.ts`: "Backspace deletes each field character by character, defaults included, then deletes the block" |
-| Select several blocks | Shift+Up, Shift+Down | none: by touch, blocks are chosen one at a time | |
+| Select several blocks, or all | Shift+Up, Shift+Down, Ctrl/Cmd+A | none: by touch, blocks are chosen one at a time | |

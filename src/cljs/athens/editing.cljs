@@ -89,10 +89,11 @@
          :as   edit}                        (case draft-is
                                               :saved   (build)
                                               :refused nil
-                                              edit)]
-    (when (and edit (transact! op))
+                                              edit)
+        done?                               (and edit (transact! op))]
+    (when done?
       (edit! uid index))
-    (doseq [[block-uid string] (or mentions
+    (doseq [[block-uid string] (or (when done? mentions)
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
                                             (map (comp first db/uid-and-embed-id))
@@ -197,7 +198,7 @@
 
 
 (defn- indent-edit
-  [{:keys [uid embed-id string index]}]
+  [{:keys [uid embed-id string]}]
   (when-let [{prev-uid :block/uid :keys [relation]} (indent-target uid)]
     (let [db     @db/dsdb
           prev   (common-db/get-block db [:block/uid prev-uid])
@@ -209,12 +210,11 @@
                          {:op/type :indent}
                          (cond-> [(graph-ops/build-block-save-move-op db uid prev-uid relation string)]
                            closed (conj (atomic-graph-ops/make-block-open-op prev-uid true))))
-       :uid            (common-db/in-embed uid embed-id)
-       :index          index})))
+       :uid            (common-db/in-embed uid embed-id)})))
 
 
 (defn- unindent-edit
-  [{:keys [uid embed-id string index] :as block}]
+  [{:keys [uid embed-id string] :as block}]
   (when-let [{parent-uid :block/uid
               parent-key :block/key} (unindent-parent block)]
     (let [db           @db/dsdb
@@ -227,8 +227,7 @@
                          property-key (move grandparent {:page/title property-key})
                          parent-key   (move grandparent :first)
                          :else        (move parent-uid :after))
-       :uid            (common-db/in-embed uid embed-id)
-       :index          index})))
+       :uid            (common-db/in-embed uid embed-id)})))
 
 
 (defn- enter-edit
@@ -361,13 +360,15 @@
 
 (defn unindent!
   "Moves the block at `:uid` out one level, saving `:string` in it.
-  The caret goes to `:index`."
+  What was selected stays selected. Does nothing when `unindent-parent` finds no
+  parent; pass its keys, or the block can leave the zoomed block
+  (`:context-root-uid`) or the embed (`:embed-id`, `:element`) that it is in."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(unindent-edit args)))
 
 
 (defn indent!
   "Moves the block at `:uid` in one level, saving `:string` in it.
-  The caret goes to `:index`."
+  What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
   (apply-edit! [uid string] #(indent-edit args)))

@@ -82,12 +82,18 @@
         initial-value                (:block/string block-data "")
         local-value                  (atom initial-value)
         last-graph-value             (atom initial-value)
-        ;; Only text that was changed here. After an undo the draft is still the
-        ;; text from before it until the next render, and saving that would
-        ;; take the undo back.
+        ;; Only text that was changed here and is not in the graph yet. After an
+        ;; undo the draft is still the text from before it until the next
+        ;; render, and saving that would take the undo back. A draft that a move
+        ;; of the editor carried is in the graph; saving it again would land
+        ;; after the next key's edit.
         save-changed!                (fn [source]
-                                       (when (not= @local-value @last-graph-value)
-                                         (db/transact-state-for-uid (or original-uid uid) @local-value source)))
+                                       (let [uid   (or original-uid uid)
+                                             draft @local-value]
+                                         (when-not (contains? #{@last-graph-value
+                                                                (common-db/get-block-string @db/dsdb uid)}
+                                                              draft)
+                                           (db/transact-state-for-uid uid draft source))))
         save-fn                      #(save-changed! :block-save)
         autosave-pending?            (atom false)
         autosave!                    (fn []

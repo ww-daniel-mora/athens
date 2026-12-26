@@ -27,6 +27,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/views/blocks/editor.cljs` | `on-mouse-enter` | With the mouse button held, extends a multi-block selection to this block | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/views/blocks/reactions.cljs` | `tooltip` | "React with X" on each quick-reaction menu item; no shortcut text is passed | reveals information | the menu item itself shows the emoji; the tooltip adds nothing else |
 | `src/cljs/athens/views/comments/inline.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
+| `src/cljs/athens/views/comments/inline.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/cljs/athens/views/pages/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
 | `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | Text label of each icon-only secondary toolbar button | reveals information | hold the button; below 900px the overflow menu also shows icon and label |
 | `src/js/components/Block/Container.tsx` | `:hover` | Shows the vertical indent guide of an open block (also on focus within) | styling only | |
@@ -35,7 +36,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/js/components/Block/Taskbox.tsx` | `_hover` | Removes the status button's hover background | styling only | |
 | `src/js/components/Comments/CommentChip.tsx` | `_hover` | Background highlight | styling only | |
 | `src/js/components/Comments/Comments.tsx` | `:hover` | Darkens the anchor button in a comment row | styling only | |
-| `src/js/components/Comments/Comments.tsx` | `revealOnHover` | A comment's actions; a thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
+| `src/js/components/Comments/Comments.tsx` | `revealOnHover` | A comment's actions | reveals action | under a coarse pointer they always show |
 | `src/js/components/Layout/RightSidebar.tsx` | `tooltip` | "Open in main view" and "Remove from sidebar" labels on two icon buttons | reveals information | hold the button |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `_hover` | Makes the invisible sidebar resize handle visible; resizing is mouse events only | reveals action | none: the handle resizes with mouse events only |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `onMouseMove` | Tracks an ongoing resize drag; does nothing on plain hover | styling only | |

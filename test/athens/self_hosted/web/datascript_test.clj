@@ -454,6 +454,18 @@
     (is (= "edited" (block-string conn "b1")))))
 
 
+(deftest a-new-page-that-would-rename-another-is-refused
+  (let [conn  (seeded-conn)
+        day   "March 13, 2021"
+        event common-events/build-atomic-event]
+    (atomic-resolver/resolve-transact! conn (event (atomic-graph-ops/make-page-new-op day)))
+    (atomic-resolver/resolve-transact! conn (event (atomic-graph-ops/make-page-rename-op day "Renamed day")))
+    (let [db-before @conn]
+      (is (= {:status :rejected :logged []}
+             (exec-logged! conn (event (atomic-graph-ops/make-page-new-op day)) (constantly nil))))
+      (is (= db-before @conn)))))
+
+
 (deftest event-that-arrives-twice-is-applied-once
   (let [conn   (seeded-conn)
         op-log (op-log-helpers/new-op-log)

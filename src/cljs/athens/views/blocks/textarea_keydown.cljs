@@ -646,8 +646,7 @@
 ;; Tab
 
 (defn handle-tab
-  "Moves the block in one level, or out with Shift, and keeps the caret where it
-  was. A `tab-handler` takes the key instead."
+  "Moves the block in one level, or out with Shift, and keeps the selection. A `tab-handler` takes the key instead."
   [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
   (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
@@ -662,8 +661,7 @@
           :element          (:target d-key-down)
           :context-root-uid current-root-uid
           :embed-id         embed-id
-          :string           @read-value
-          :index            (:start d-key-down)})))))
+          :string           @read-value})))))
 
 
 (defn handle-escape

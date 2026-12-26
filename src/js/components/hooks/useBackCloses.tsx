@@ -30,6 +30,9 @@ export const leavePage = (go: (onOverlay: boolean) => void) => {
   else go(isOverlayEntry());
 };
 
+/** Closes what was opened last over the page, if anything. */
+export const uncoverPage = () => layers[layers.length - 1]?.();
+
 /** Goes to the page before this one, past the entry of anything open. */
 export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
 

@@ -9,7 +9,6 @@ src/cljs/athens/features/bottom_bar/view.cljs | screen/narrow? | layout | the na
 src/cljs/athens/screen.cljs | matchMedia-width | layout | the media query behind screen/narrow?
 src/cljs/athens/types/query/view.cljs | screen/narrow? | layout | narrower title and property columns in the query table
 src/cljs/athens/views/comments/rail.cljs | matchMedia-width | layout | is there room for the comment rail beside the text
-src/cljs/athens/views/comments/rail.cljs | matchMedia-width | layout | the rail's own 1100px breakpoint
 src/cljs/athens/views/help.cljs | screen/narrow? | layout | stacks the help dialog's two-column grid
 src/js/components/AppToolbar/AppToolbar.tsx | useMediaQuery | layout | secondary toolbar buttons collapse to a menu below 900px
 src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | sidebars are docked or overlay drawers

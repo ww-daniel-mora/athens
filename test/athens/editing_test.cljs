@@ -105,11 +105,17 @@
 (deftest a-refused-save
   (testing "stops the edit: the block and the editor stay where they are"
     (let [tried (atom 0)
-          moved (atom [])]
+          moved (atom [])
+          told  (atom [])]
       (run-test-sync
         (reset! rf-db/app-db {})
         (rf/reg-event-fx :resolve-transact-forward (fn [_ _] (swap! tried inc) nil))
         (rf/reg-event-fx :editing/uid (fn [_ [_ & where]] (swap! moved conj where) nil))
+        (rf/reg-event-fx :check-for-mentions (fn [_ [_ & what]] (swap! told conj what) nil))
+        (editing/indent! {:uid "two" :string "[[@Bob]]"})
+        (is (= 1 @tried))
+        (is (empty? @told))
+        (reset! tried 0)
         (editing/backspace! "two" "unsaved")
         (is (= 1 @tried))
         (is (= [["one" ["child"]] ["two"]] (outline)))

@@ -3,7 +3,7 @@
     ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
-    ["/components/hooks/useVisualViewport" :refer [revealFocusedField]]
+    ["/components/hooks/useVisualViewport" :refer [isFocusedFieldInView revealFocusedField]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
     ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem Button Box MenuSeparator Text VStack HStack Badge]]
@@ -346,15 +346,19 @@
 
 
 (defn- keep-composer-in-view
-  "Puts a focused composer back on screen when a comment lands above it."
+  "Keeps a focused composer on screen when a comment lands above it. One that the
+  person has scrolled away from stays where it is."
   [_num-comments _composer]
   (let [node (atom nil)]
     (r/create-class
       {:display-name         "keep-composer-in-view"
-       :component-did-update (fn [this [_ had]]
+       :get-snapshot-before-update
+       (fn [_ _ _]
+         (and (.contains @node (.-activeElement js/document))
+              (isFocusedFieldInView)))
+       :component-did-update (fn [this [_ had] _ was-in-view?]
                                (let [[_ has] (r/argv this)]
-                                 (when (and (< had has)
-                                            (.contains @node (.-activeElement js/document)))
+                                 (when (and was-in-view? (< had has))
                                    (revealFocusedField))))
        :reagent-render       (fn [_num-comments composer]
                                [:div {:ref #(reset! node %)} composer])})))

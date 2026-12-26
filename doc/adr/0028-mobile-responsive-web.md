@@ -96,34 +96,38 @@ Concretely:
 - Board's config sentence already always-mounts every field (no stepping
   necessary) — on a coarse-pointer device it needs no new driver at all,
   just skipping `keyboard-driver`'s Tab-interception wiring.
-- Task's madlibs fields should dispatch `:madlibs.step/advance!` directly
-  from each field's own commit callback (assignee selection, date pick)
-  for structured fields, with an explicit small Next/Back affordance
-  reserved only for genuinely ambiguous free-text fields (title,
-  tags-while-typing) — a field's own unambiguous completion is the advance
-  trigger, matching Typeform's mechanism, not a mandatory button on every
-  field.
+- In a typed block, committing a slot's value or pressing Enter goes on to the
+  next slot, and "Done" finishes: a finger has no Tab. There are no Next and
+  Back buttons.
 
 
 ### What a phone gets, and why
 
 Rule 2 asks for a reason for each control or behaviour that only a phone has.
-These are all of them.
 
 | What | When | Why |
 |---|---|---|
 | Editing bar: outdent, indent, undo, redo, `[[`, `/`, hide keyboard | coarse pointer, while a block is edited | an on-screen keyboard has no Tab, Ctrl or Escape |
-| Navigation bar: Today, Search, Notifications, Menu | below `md`, while no block is edited | the top of a phone is out of a thumb's reach |
-| Back closes what covers the page | any screen, while a drawer, dialog or sheet is open | back is how a phone closes things |
+| Navigation bar: Today, Search, Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
+| Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
 | Small dialogs are sheets at the bottom | below `md` | the same component, where a thumb reaches it |
 | The system's date picker | coarse pointer | it is made for thumbs |
 | A query table scrolls sideways under a fixed title column | below `md` | a row keeps its name while its other columns are read |
+| In a typed block a committed value or Enter goes to the next slot, and "Done" finishes | coarse pointer | a finger has no Tab |
+| In the graph a tap shows a page's name and links, and a second tap opens it | coarse pointer | a finger cannot hover |
+| Holding a control, or tapping what is not one, shows its tooltip | coarse pointer | a finger cannot hover |
+| "Close search" button | below `md` | search fills the screen, so there is no outside to tap |
 | A tap on a bullet opens the block's menu; a long press and a drag move the block | coarse pointer | there is no right button |
 
-One rule holds on a desktop as well: the list of all pages leaves out its date
-columns when the table is narrower than 52rem, as in a window of 1024px with the
-left sidebar open. The page titles would have no room beside them.
+These hold on a desktop as well:
+
+- The list of all pages leaves out its date columns when the table is narrower
+  than 52rem, as in a window of 1024px with the left sidebar open. The page
+  titles would have no room beside them.
+- A query block's menu has "Delete query".
+- The time slider shows its two dates below it instead of in tooltips.
+- A count of unread notifications above 99 shows as "99+".
 
 Several blocks cannot be selected by touch: a drag over text scrolls or selects
 text. `test/mobile/action-parity.md` lists the touch path of each keyboard

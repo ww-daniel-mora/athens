@@ -10,7 +10,6 @@
     [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
-    [clojure.string              :as str]
     [com.stuartsierra.component  :as component]
     [day8.re-frame.async-flow-fx]
     [goog.dom.selection          :refer [setCursorPosition]]
@@ -70,15 +69,10 @@
 (defn- editing-target-node
   [uid]
   (let [[uid embed-id] (db/uid-and-embed-id uid)
-        html-id        #(autosize/editor-id (common-db/in-embed uid %))]
-    (if embed-id
-      (or
-        ;; find exact embed block
-        (autosize/registered-node (html-id embed-id))
-        ;; find embedded that starts with current html id (embed id changed due to re-render)
-        (autosize/registered-node-with-prefix (html-id "")))
-      ;; take default
-      (autosize/registered-node (html-id nil)))))
+        exact          (autosize/registered-node (autosize/editor-id (common-db/in-embed uid embed-id)))]
+    ;; An embed that renders again has a new id.
+    (or exact
+        (when embed-id (autosize/embedded-editor uid)))))
 
 
 (defn- focus-editing-target!
@@ -106,7 +100,7 @@
         ;; Only the editor being left. This runs after the click that ended the
         ;; editing, which may have put focus in another field already.
         (when-let [active-el (.-activeElement js/document)]
-          (when (str/starts-with? (.-id active-el) (autosize/editor-id nil))
+          (when (autosize/editor? active-el)
             (.blur active-el)))
         ;; Waits up to 10 animation frames for the target to mount.
         (focus-editing-target! uid editing-index 10)))))

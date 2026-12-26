@@ -127,6 +127,17 @@ test.describe('on a narrow screen', () => {
             await expect(page.locator('textarea:focus')).toHaveCount(0);
         });
 
+        test('Today adds nothing to the history while today is open', async ({ page }) => {
+            await open(page, 'nav again');
+            await stopEditing(page);
+            await item(page, /^Today$/).tap();
+            await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/');
+            const entries = await page.evaluate(() => history.length);
+            for (let i = 0; i < 3; i++) await item(page, /^Today$/).tap();
+            await waitForRemoteIdle(page);
+            expect(await page.evaluate(() => history.length)).toBe(entries);
+        });
+
         test('a page made from search has the address of its own', async ({ page }) => {
             // Search takes its history entry back as it closes. A browser does
             // that in its own time, here later than the new page opens.
@@ -252,6 +263,19 @@ test.describe('on a narrow screen', () => {
             expect(page.url()).toBe(url);
             // Not on a second entry for this page, left over from the drawer.
             expect(await page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
+        });
+
+        test('Daily Notes in the drawer closes it when the feed is already open', async ({ page }) => {
+            const pageName = await open(page, 'nav feed');
+            await stopEditing(page);
+            await item(page, /^Today$/).tap();
+            await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/');
+            await openLeftSidebar(page);
+            await page.getByRole('button', { name: 'Daily Notes' }).tap();
+            await expect(drawerRow(page)).toBeHidden();
+            await expect.poll(() => page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
+            await page.goBack();
+            await expect(title(page)).toHaveText(pageName);
         });
 
         test('the right sidebar takes the screen and back closes it', async ({ page }) => {

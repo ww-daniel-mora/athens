@@ -24,9 +24,12 @@ have more than a thousand lines each.
 
 `npm run -s lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
 
+The tables give each folder and what belongs in it. A row marked *in place*
+exists. For the others, the last column says where that code is.
+
 ## Browser, `src/cljs/athens`
 
-| Folder | Holds | Comes from |
+| Folder | Holds | Where it is now |
 |---|---|---|
 | `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs` |
 | `features/right_sidebar/` | the items kept beside the page | in place |
@@ -43,11 +46,11 @@ have more than a thousand lines each.
 
 ## Shared and server
 
-| Folder | Change |
-|---|---|
-| `src/cljc/athens/graph/` | one home for reading and changing the graph: `common_db.cljc` and `common_events/` |
-| `src/clj/athens/self_hosted/` | stays; `op_log`, `secure_store` and `web` already say what they own |
-| `docs/adr/` | takes the records in `doc/adr` under their own numbers, so there is one folder |
+| Folder | Holds | Where it is now |
+|---|---|---|
+| `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
+| `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `docs/adr/` | decision records | here and in `doc/adr/` |
 
 ## What this is based on
 

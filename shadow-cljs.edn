@@ -35,13 +35,14 @@
                                    ;; same "dev when not baked" convention version.clj
                                    ;; already uses, rather than a hardcoded semver
                                    ;; nobody remembers to keep in sync.
-                                   :closure-defines    {re-frame.trace.trace-enabled? true
-                                                        athens.web-utils/VERSION      #shadow/env ["ATHENS_VERSION" "dev"]}
+                                   :closure-defines    {athens.web-utils/VERSION      #shadow/env ["ATHENS_VERSION" "dev"]}
                                    ;; Leaves npm code as it is. Closure cannot rewrite private
                                    ;; class fields, and every browser we support has them.
                                    :output-feature-set :es-unsupported
                                    :external-config {:devtools/config {:features-to-install [:formatters :hints]}}}
-                :dev              {:compiler-options {:closure-defines {re-frame.trace.trace-enabled?        true
+                ;; re-frame-10x reads the traces. client:dev-build turns them off for the
+                ;; tests: 10x falls behind a long test and holds the page up.
+                :dev              {:compiler-options {:closure-defines {re-frame.trace.trace-enabled?        #shadow/env ["RE_FRAME_TRACE" :as :bool :default true]
                                                                         day8.re-frame.tracing.trace-enabled? true}
                                                       ;; Hide redef warnings, we started having around 5 that show up
                                                       ;; on every rebuild due to clojure 1.11 adding new fns.

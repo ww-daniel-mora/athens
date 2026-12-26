@@ -214,32 +214,27 @@
          (bit-and (hash title) 0x7fffffff))))
 
 
+(defn- day-uid
+  "The uid of the day that `title` names, or nil."
+  [title]
+  (-> title dates/title-to-date (dates/get-day 0) :uid))
+
+
 (defmethod resolve-atomic-op-to-tx :page/new
   [db {:op/keys [args]} event-ref]
   (let [{:page/keys [title]} args
         page-exists?         (common-db/e-by-av db :node/title title)
-        page-uid             (or (-> title dates/title-to-date (dates/get-day 0) :uid)
+        page-uid             (or (day-uid title)
                                  (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid
                               :block/children []
                               :block/create   event-ref
                               :block/edits    event-ref}]
-    (cond
-      page-exists?
-      []
-
-      ;; A day's uid comes from its title. A map with a uid that is taken
-      ;; updates that entity, so this would rename the page that has it.
-      (common-db/e-by-av db :block/uid page-uid)
-      (throw (ex-info "Can't create the page: its uid belongs to another page or block."
-                      {:page/title title
-                       :block/uid  page-uid
-                       :op/type    :page/new
-                       :reason     :uid-taken}))
-
-      :else
-      [page])))
+    ;; A day's uid comes from its title, and a map with a uid that is taken
+    ;; updates that entity: this renames the page that has it. `check-new-event`
+    ;; refuses that.
+    (if page-exists? [] [page])))
 
 
 (defmethod resolve-atomic-op-to-tx :page/rename
@@ -471,6 +466,27 @@
              (if (graph-ops/atomic-composite? event)
                (graph-ops/extract-atomics event)
                [event])))))
+
+
+(defn check-new-event
+  "Throws when `event`, just made, would rename the page that has the uid of the
+  day it creates.
+
+  Apart from `apply-event`, which also replays the log: an event in there was
+  accepted, and the events after it count on what it did."
+  [db event]
+  (doseq [{:op/keys [type args]} (graph-ops/extract-atomics event)
+          :when                  (= :page/new type)
+          :let                   [title (:page/title args)
+                                  uid   (day-uid title)]]
+    (when (and uid
+               (not (common-db/e-by-av db :node/title title))
+               (common-db/e-by-av db :block/uid uid))
+      (throw (ex-info "Can't create the page: its uid belongs to another page or block."
+                      {:page/title title
+                       :block/uid  uid
+                       :op/type    :page/new
+                       :reason     :uid-taken})))))
 
 
 (defn- written-datoms

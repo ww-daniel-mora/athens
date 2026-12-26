@@ -113,7 +113,7 @@ chevron is used.
 
 - A button that can do nothing is dimmed: outdent at the top level, indent
   without a block above, undo and redo with nothing to take back.
-- Every button has a name, also the four that show only an icon. The bell's name
+- Every button has a name, also those that show only an icon. The bell's name
   says how many are unread. The navigation bar marks the active item with
   `aria-current`.
 - The editing bar never takes the focus from the block.

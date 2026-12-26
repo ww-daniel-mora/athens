@@ -236,6 +236,32 @@ test('a real Backspace and Delete join two blocks and take no letter', async ({ 
   await expectOutline(page, title, [{ string: 'alphabeta' }]);
 });
 
+test('Tab and Shift+Tab keep what is selected', async ({ page }) => {
+  await newPage(page);
+  await page.keyboard.type('alpha');
+  await enterAndWait(page);
+  await page.keyboard.type('one word here');
+  await page.locator(editor).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 8));
+  const selected = () => page.locator(editor).evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd));
+  await page.keyboard.press('Tab');
+  expect(await selected()).toBe('word');
+  await page.keyboard.press('Shift+Tab');
+  expect(await selected()).toBe('word');
+  await page.keyboard.type('X');
+  await expect(page.locator(editor)).toHaveValue('one X here');
+});
+
+test('Enter right after Tab splits the block, and the text is there once', async ({ page }) => {
+  const title = await newPage(page);
+  await takeClock(page);
+  await page.keyboard.type('alpha');
+  await enterAndWait(page);
+  await page.keyboard.type('chld');
+  await setCaret(page, 2);
+  await sendInOneTask(page, ['Tab', 'Enter']);
+  await expectOutline(page, title, [{ string: 'alpha', children: [{ string: 'ch' }, { string: 'ld' }] }]);
+});
+
 test('Undo after a Backspace that joins two blocks parts them, and keeps what was typed', async ({ page }) => {
   const title = await newPage(page);
   await takeClock(page);
