@@ -33,7 +33,7 @@
     "// client scripts": "",
     "dev": "yarn components && concurrently \"yarn components:watch\" \"yarn client:watch\"",
     "client:watch": "shadow-cljs watch app",
-    "client:dev-build": "yarn components && shadow-cljs compile app",
+    "client:dev-build": "yarn components && RE_FRAME_TRACE=false shadow-cljs compile app",
     "docs": "clojure -X:docs",
     "lint:docs": "vale sync && vale target/docs",
     "client:test": "yarn components && shadow-cljs compile karma-test && node scripts/karma-playwright-runner.mjs",
