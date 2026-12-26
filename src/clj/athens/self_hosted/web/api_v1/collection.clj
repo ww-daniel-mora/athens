@@ -5,8 +5,8 @@
 
   and are asked for with `limit` and `cursor`. `nextCursor` is null at the end of the
   list, and otherwise the `cursor` that asks for what follows. It says after which
-  item to go on, not how many came before, so nothing is missed or repeated when the
-  list changes meanwhile."
+  item to go on, not how many came before, so nothing is missed or repeated when
+  others come or go meanwhile."
   (:require
     [athens.self-hosted.web.api-v1.problem :as problem]
     [clojure.edn                           :as edn]
@@ -20,7 +20,7 @@
   "What a request for any list can ask."
   [:map
    [:limit {:optional true :description "How many items to answer with, at most."} [:int {:min 1 :max 200 :default 50}]]
-   [:cursor {:optional true :description "The `nextCursor` of the answer before this one."} [:string {:max 2000}]]])
+   [:cursor {:optional true :description "The `nextCursor` of the answer before this one."} [:string {:max 60000}]]])
 
 
 (defn of
@@ -33,7 +33,9 @@
 
 
 (defn- write-cursor
-  [list-name position]
+  [list-name position-schema position]
+  (when-not (m/validate position-schema position)
+    (throw (ex-info "An item of this list has no place in it" {:list list-name})))
   (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
                    (.getBytes (pr-str [list-name position]) "UTF-8")))
 
@@ -70,7 +72,7 @@
             items (if more? (pop items) items)]
         {:status 200
          :body   {:data items
-                  :meta {:next-cursor (when more? (write-cursor list-name (position (peek items))))}}}))))
+                  :meta {:next-cursor (when more? (write-cursor list-name position-schema (position (peek items))))}}}))))
 
 
 (defn sorted

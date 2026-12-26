@@ -33,8 +33,10 @@ These hold for every route, so after two or three you can guess the rest.
 - **Lists** have this one form. `limit` says how many items you want, 50 when you leave
   it out and 200 at most. For what follows, ask again with `cursor` set to
   `nextCursor`. It is null at the end. A cursor marks a place, not a number of items:
-  you miss nothing and see nothing twice when the list changes meanwhile. A cursor is
-  good for the list that it came from only. What is in it can change at any time.
+  you miss nothing and see nothing twice when others are added or removed meanwhile.
+  One that gets another name while you read a list by name can be missed or come twice.
+  A cursor is good for the list that it came from only. What is in it can change at any
+  time.
 - **Single things** are the answer itself, with the same fields wherever they appear.
 - **Statuses** are 200 for an answer, 201 for something that was made, and 204, without
   a body, for something that is gone.
@@ -46,7 +48,7 @@ These hold for every route, so after two or three you can guess the rest.
 
 ## Change the graph
 
-All changes to pages and blocks are operations. Send one or many. Athens makes all of
+All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of
 them or none, and everyone who has the graph open sees them at once.
 
 ```sh
@@ -67,8 +69,10 @@ You choose the `uid` of a new block. The `id` is a UUID, and you can leave it ou
 it you can send a change again when the answer got lost, and it is made only once. Do
 that after a 503, which means that Athens cannot tell whether the change was made.
 
+A page that a text links to, like Athens here, is made when it is not there.
+
 ## From a page in the browser
 
 A page that Athens itself serves can use the session cookie instead of a token.
-Requests that change something then need the header `X-Requested-With: XMLHttpRequest`,
+Requests that change something, and those to sign in, then need the header `X-Requested-With: XMLHttpRequest`,
 which a page on another site cannot send.

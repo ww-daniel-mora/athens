@@ -124,6 +124,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "uid" ],
         "type" : "object"
       },
       "Features" : {
@@ -582,7 +583,8 @@
               "const" : "block/move"
             },
             "uid" : {
-              "description" : "The block. For a new one, choose a uid that no other block has.",
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
               "type" : "string"
             }
           },
@@ -648,7 +650,8 @@
               "const" : "block/new"
             },
             "uid" : {
-              "description" : "The block. For a new one, choose a uid that no other block has.",
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
               "type" : "string"
             }
           },
@@ -663,7 +666,8 @@
               "const" : "block/open"
             },
             "uid" : {
-              "description" : "The block. For a new one, choose a uid that no other block has.",
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
               "type" : "string"
             }
           },
@@ -675,7 +679,8 @@
               "const" : "block/remove"
             },
             "uid" : {
-              "description" : "The block. For a new one, choose a uid that no other block has.",
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
               "type" : "string"
             }
           },
@@ -684,14 +689,15 @@
         }, {
           "properties" : {
             "string" : {
-              "description" : "The whole new text.",
+              "description" : "The whole new text. A page that it links to is made when it is not there.",
               "type" : "string"
             },
             "type" : {
               "const" : "block/save"
             },
             "uid" : {
-              "description" : "The block. For a new one, choose a uid that no other block has.",
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
               "type" : "string"
             }
           },
@@ -701,6 +707,7 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "to" : {
@@ -717,6 +724,7 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -729,6 +737,7 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -741,10 +750,12 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "to" : {
               "description" : "The new title. Links to the page follow.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -771,6 +782,7 @@
             },
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -783,6 +795,7 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -795,6 +808,7 @@
           "properties" : {
             "title" : {
               "description" : "The page.",
+              "minLength" : 1,
               "type" : "string"
             },
             "type" : {
@@ -1125,7 +1139,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -1494,7 +1508,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -1736,6 +1750,7 @@
     },
     "/api/v1/auth/bootstrap" : {
       "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
         "operationId" : "createFirstAccount",
         "requestBody" : {
           "content" : {
@@ -1806,6 +1821,7 @@
     },
     "/api/v1/auth/complete-invite" : {
       "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
         "operationId" : "acceptInvite",
         "requestBody" : {
           "content" : {
@@ -1854,6 +1870,16 @@
             },
             "description" : "The request does not have the right form."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
           "409" : {
             "content" : {
               "application/json" : {
@@ -1872,6 +1898,7 @@
     },
     "/api/v1/auth/login" : {
       "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
         "operationId" : "signIn",
         "requestBody" : {
           "content" : {
@@ -1923,6 +1950,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
           "429" : {
             "content" : {
               "application/json" : {
@@ -1941,6 +1978,7 @@
     },
     "/api/v1/auth/logout" : {
       "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
         "operationId" : "signOut",
         "responses" : {
           "204" : {
@@ -1955,6 +1993,16 @@
               }
             },
             "description" : "The request does not have the right form."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
           }
         },
         "security" : [ ],
@@ -1964,6 +2012,7 @@
     },
     "/api/v1/auth/session" : {
       "get" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
         "operationId" : "getSession",
         "responses" : {
           "200" : {
@@ -2023,7 +2072,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         }, {
@@ -2253,7 +2302,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -2339,7 +2388,7 @@
                 "additionalProperties" : false,
                 "properties" : {
                   "id" : {
-                    "description" : "A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once.",
+                    "description" : "A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once. Never use an id for another change: that one would not be made.",
                     "format" : "uuid",
                     "type" : "string"
                   },
@@ -2348,7 +2397,7 @@
                     "items" : {
                       "$ref" : "#/components/schemas/Operation"
                     },
-                    "maxItems" : 10000,
+                    "maxItems" : 500,
                     "minItems" : 1,
                     "type" : "array"
                   }
@@ -2459,7 +2508,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -2630,7 +2679,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -2946,7 +2995,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -3176,7 +3225,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],
@@ -3271,7 +3320,7 @@
           "name" : "cursor",
           "required" : false,
           "schema" : {
-            "maxLength" : 2000,
+            "maxLength" : 60000,
             "type" : "string"
           }
         } ],

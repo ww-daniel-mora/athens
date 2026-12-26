@@ -433,51 +433,39 @@
       {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
+(defn- take-back
+  "Undoes the newest edit of a list, and keeps the edit that does so in the other one.
+  `pop` and `push` are those of the lists, and `title` says that it did not work."
+  [db pop push title]
+  (let [failed (fn [status description]
+                 {:toast (clj->js {:status status :title title :description description})})]
+    (try
+      (if-some [[[before event] db'] (pop db)]
+        (let [now  @db/dsdb
+              undo (undo-resolver/build-undo-event now before event)]
+          (log/debug title (:event/id event) "as" (:event/id undo))
+          (if (undo-resolver/nothing? undo)
+            (assoc (failed "info" "Someone changed this since, and that stays.")
+                   :db db')
+            {:db (push db' (:event/id undo) [now undo])
+             :fx [[:dispatch-n [[:resolve-transact-forward undo]
+                                [:editing/draw]]]]}))
+        {})
+      (catch :default ex
+        (log/error ex title)
+        (failed "error" "It does not go together with how the graph is now.")))))
+
+
 (reg-event-fx
   :undo
   (fn [{:keys [db]} _]
-    (try
-      (log/debug ":undo count" (undo/count-undo db))
-      (if-some [[undo db'] (undo/pop-undo db)]
-        (let [[evt-dsdb evt] undo
-              evt-id         (:event/id evt)
-              dsdb           @db/dsdb
-              undo-evt       (undo-resolver/build-undo-event dsdb evt-dsdb evt)
-              undo-evt-id    (:event/id undo-evt)
-              db''           (undo/push-redo db' undo-evt-id [dsdb undo-evt])]
-          (log/debug ":undo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
-          {:db db''
-           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]
-                              [:editing/draw]]]]})
-        {})
-      (catch :default _
-        {:toast (clj->js {:status "error"
-                          :title "Couldn't undo"
-                          :description "Undo for this operation not supported in Lan-Party, yet."})}))))
+    (take-back db undo/pop-undo undo/push-redo "Couldn't undo")))
 
 
 (reg-event-fx
   :redo
   (fn [{:keys [db]} _]
-    (log/debug ":redo")
-    (try
-      (log/debug ":redo count" (undo/count-redo db))
-      (if-some [[redo db'] (undo/pop-redo db)]
-        (let [[evt-dsdb evt] redo
-              evt-id         (:event/id evt)
-              dsdb           @db/dsdb
-              undo-evt       (undo-resolver/build-undo-event dsdb evt-dsdb evt)
-              undo-evt-id    (:event/id undo-evt)
-              db''           (undo/push-undo db' undo-evt-id [dsdb undo-evt])]
-          (log/debug ":redo evt" (pr-str evt-id) "as" (pr-str undo-evt-id))
-          {:db db''
-           :fx [[:dispatch-n [[:resolve-transact-forward undo-evt]
-                              [:editing/draw]]]]})
-        {})
-      (catch :default _
-        {:toast (clj->js {:status "error"
-                          :title "Couldn't redo"
-                          :description "Redo for this operation not supported in Lan-Party, yet."})}))))
+    (take-back db undo/pop-redo undo/push-undo "Couldn't redo")))
 
 
 (reg-event-fx

@@ -453,6 +453,8 @@
   [store actor-uid invite-uid]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-admin! tx actor-uid)
+                         (when-not (queries/invite-by-uid tx {:invite_uid invite-uid})
+                           (fail! :not-found "Invitation not found."))
                          (when-not (affected? (queries/revoke-invite-row!
                                                 tx {:invite_uid invite-uid :now (now)}))
                            (fail! :invite-unavailable "Invitation is not pending."))

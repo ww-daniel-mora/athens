@@ -159,7 +159,9 @@
   [store config invitation-mailer]
   ["/auth"
    ;; There is no account yet to ask for.
-   {:tags ["Signing in"] :openapi {:security []}}
+   {:tags    ["Signing in"]
+    :openapi {:security    []
+              :description "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`."}}
    ["/session"
     {:get {:openapi   {:operationId "getSession"}
            :summary   "Who is signed in, and what this Athens can do"
@@ -172,13 +174,13 @@
             :summary    "Sign in"
             :parameters {:body v1-schema/login-body}
             :responses  (merge {200 {:body v1-schema/account :description "Signed in. The session is in a cookie."}}
-                               (v1-schema/problems 401 429))
+                               (v1-schema/problems 401 403 429))
             :handler    (login-handler store)}}]
 
    ["/logout"
     {:post {:openapi   {:operationId "signOut"}
             :summary   "Sign out"
-            :responses {204 {}}
+            :responses (merge {204 {}} (v1-schema/problems 403))
             :handler   logout-handler}}]
 
    ["/bootstrap"
@@ -192,5 +194,5 @@
     {:post {:openapi    {:operationId "acceptInvite"}
             :summary    "Make an account with an invite, and sign in"
             :parameters {:body v1-schema/complete-invite-body}
-            :responses  (merge {201 {:body v1-schema/account}} (v1-schema/problems 409))
+            :responses  (merge {201 {:body v1-schema/account}} (v1-schema/problems 403 409))
             :handler    (complete-invite-handler store)}}]])

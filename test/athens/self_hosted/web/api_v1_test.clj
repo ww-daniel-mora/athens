@@ -210,6 +210,25 @@
         (is (= "hello world" (get-in found [:body :string])))
         (is (= 404 (:status missing)))))
 
+    (testing "a list of a type, with pages in it, is read to its end"
+      (request! handler :post "/api/v1/ops"
+                {:token admin-tok
+                 :body-params (apply ops {:type "page/new" :title ":entity/type"}
+                                     (mapcat (fn [title]
+                                               [{:type "page/new" :title title}
+                                                {:type "block/new" :uid (str "type-" title) :position {:title title :property ":entity/type"}}
+                                                {:type "block/save" :uid (str "type-" title) :string "[[Book]]"}])
+                                             ["B1" "B2" "B3"]))})
+      (let [get! #(request! handler :get "/api/v1/types/Book/blocks" {:token admin-tok :query-params (cond-> {"limit" "1"} % (assoc "cursor" %))})
+            all  (take 5 (iteration get! :vf (comp :title first :data :body) :kf (comp :nextCursor :meta :body)))]
+        (is (= #{"B1" "B2" "B3"} (set all)))
+        (is (= 3 (count all)))))
+
+    (testing "a link in a text makes its page"
+      (is (= 200 (:status (request! handler :get "/api/v1/pages/Book" {:token admin-tok}))))
+      (is (= 3 (some #(when (= "Book" (:title %)) (:linkCount %))
+                     (get-in (request! handler :get "/api/v1/pages" {:token admin-tok}) [:body :data])))))
+
     (testing "GET /api/v1/blocks finds blocks in the whole graph"
       (let [get! #(request! handler :get (str "/api/v1/blocks" %1) {:token admin-tok :query-params %2})]
         (is (= [["hello world" "Read Me" []]]
@@ -573,7 +592,7 @@
             than their own must be rejected, not silently succeed
             (docs/adr/0005's one new authorization check)"
     (let [conn        (common-db/create-conn)
-          _admin-tok  (new-token! conn "admin-uid" :admin)
+          admin-tok  (new-token! conn "admin-uid" :admin)
           member-tok  (new-token! conn "member-uid" :member)
           _other-tok  (new-token! conn "other-uid" :member)
           handler     (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
@@ -582,6 +601,14 @@
                                     {:token member-tok :body-params {:displayName "Hijacked"}}))))
       (is (= 403 (:status (request! handler :patch "/api/v1/users/member-uid"
                                     {:token member-tok :body-params {:role "admin"}}))))
+      (testing "and sees nothing of it by asking for no change"
+        (is (= 403 (:status (request! handler :patch "/api/v1/users/admin-uid" {:token member-tok :body-params {}})))))
+      (testing "an admin hears that an account is not there"
+        (is (= 404 (:status (request! handler :patch "/api/v1/users/nobody" {:token admin-tok :body-params {}})))))
+      (testing "a change is made as a whole or not at all"
+        (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
+                                      {:token admin-tok :body-params {:displayName "New" :role "member"}}))))
+        (is (= "admin-uid" (:user/display-name (secure-store/account-by-uid *secure-store* "admin-uid")))))
       (testing "but a member can still update their own display-name"
         (is (= 200 (:status (request! handler :patch "/api/v1/users/member-uid"
                                       {:token member-tok :body-params {:displayName "Me"}}))))))))

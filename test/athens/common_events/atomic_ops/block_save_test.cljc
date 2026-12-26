@@ -130,15 +130,10 @@
           (t/is (= "two" (get-str)) "Redo string back to two")))
       (fixture/teardown! setup-repr))
 
-    (t/testing "redo with interleaved edit"
+    (t/testing "an interleaved edit stays"
       (fixture/setup! setup-repr)
-      (t/is (= "one" (get-str)) "Setup initialized string at one")
       (let [[evt-db evt] (save! "two")]
-        (t/is (= "two" (get-str)) "Changed string to two")
         (save! "three")
-        (t/is (= "three" (get-str)) "Interleaved op changed string to three")
-        (let [[evt-db' evt'] (fixture/undo! evt-db evt)]
-          (t/is (= "one" (get-str)) "Undo string back to one")
-          (fixture/undo! evt-db' evt')
-          (t/is (= "three" (get-str)) "Redo string back to three")))
+        (fixture/undo! evt-db evt)
+        (t/is (= "three" (get-str))))
       (fixture/teardown! setup-repr))))

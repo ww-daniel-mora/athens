@@ -1,20 +1,9 @@
 (ns athens.self-hosted.graph-api
-  "The GraphApi protocol - the one seam every client-facing API adapter
-  (today: none yet; next: the /api/v1 reitit surface) is meant to depend
-  on, instead of reaching into web.datascript/common-db/graph-ops
-  directly. Not introduced for swappable-backend flexibility - there is
-  exactly one implementation, DatascriptGraphApi, and no plan for a
-  second - but for two things a bare-function API doesn't give you: a
-  single, narrow, explicit contract an HTTP adapter can be written and
-  tested against without a live conn, and a clear boundary between
-  'public API surface' and 'internal implementation' so the two can
-  evolve independently, the same way this session's exec!/authorized?
-  work drew a boundary around write authorization rather than leaving it
-  implicit in each call site.
+  "What the API does with the graph, without HTTP. `web.api-v1` has the routes.
 
-  Every graph write funnels through submit-op! -> exec! -> authorized?,
-  identical to the WebSocket graph-write path. Account, invitation, and
-  credential writes use the separate transactional SecureStore boundary."
+  Every change goes through `web.datascript/exec!`, like those of the live connection,
+  so both have the same checks and the same order. Accounts, invitations and tokens are
+  in the SecureStore and are not here."
   (:require
     [athens.common-db                   :as common-db]
     [athens.common-events                :as common-events]
@@ -113,6 +102,13 @@
            :link-count (count _refs)}))
 
 
+(defn- document
+  "The page or block with all that is under it, a page with its uid too."
+  [db eid]
+  (some-> (common-db/get-internal-representation db eid)
+          (assoc :block/uid (common-db/get-block-uid db eid))))
+
+
 (defrecord DatascriptGraphApi
   [datascript op-log config asset-store]
 
@@ -150,7 +146,7 @@
 
   (read-page
     [_ title]
-    (common-db/get-internal-representation @(:conn datascript) [:node/title title]))
+    (document @(:conn datascript) [:node/title title]))
 
 
   (page-uid
@@ -165,12 +161,13 @@
 
   (read-page-version
     [_ uid seq]
-    (history/document (:connection op-log) uid seq))
+    (some-> (history/document (:connection op-log) uid seq)
+            (assoc :block/uid uid)))
 
 
   (read-block
     [_ uid]
-    (common-db/get-internal-representation @(:conn datascript) [:block/uid uid]))
+    (document @(:conn datascript) [:block/uid uid]))
 
 
   (find-blocks
@@ -201,7 +198,7 @@
            sort
            (drop-while #(and after (not (pos? (compare % after)))))
            (take n)
-           (mapv #(common-db/get-internal-representation db [:block/uid %]))))))
+           (mapv #(document db [:block/uid %]))))))
 
 
 (defn new-graph-api

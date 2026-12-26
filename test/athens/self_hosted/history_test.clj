@@ -115,6 +115,20 @@
         (is (= [["The state"] "[[The state]] #[[The state]] #[[Status]] and Status"] (seen)))))))
 
 
+(deftest a-name-that-two-pages-would-have-changes-nothing-else
+  (let [{:keys [log conn exec! p]} (new-graph)
+        rename! #(exec! (atomic-graph-ops/make-page-rename-op %1 %2))]
+    (run! exec! (map atomic-graph-ops/make-page-new-op ["Old" "Gone" "C" "D"]))
+    (exec! (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first}))
+    (let [seq (exec! (graph-ops/build-block-save-op @conn "a" "[[Old]] [[Gone]] [[C]] [[D]]"))]
+      (rename! "Old" "New")
+      (exec! (atomic-graph-ops/make-page-remove-op "Gone"))
+      (rename! "C" "Gone")
+      (rename! "D" "C")
+      (is (= "[[New]] [[Gone]] [[C]] [[D]]"
+             (-> (history/document log p seq) :block/children first :block/string))))))
+
+
 (deftest what-is-gone-now-was-there
   ;; The only link and the only property that the graph ever had.
   (let [{:keys [log conn exec! p]} (new-graph)]
@@ -149,7 +163,12 @@
   [db now uid]
   (let [called (for [[page title] (linked-titles db uid)]
                  [title (or (common-db/get-page-title now page) title)])
-        names  (if (or (empty? called) (apply distinct? (map second called))) (into {} called) {})]
+        ;; Those whose new name another one has too keep the old one.
+        names  (nth (iterate (fn [names]
+                               (into {} (for [[then now] names]
+                                          [then (if (< 1 (count (filter #{now} (vals names)))) then now)])))
+                             (into {} called))
+                    (count called))]
     (walk/postwalk (fn [x]
                      (cond-> x
                        (:block/string x)     (update :block/string common-db/rename-all-mentions names)

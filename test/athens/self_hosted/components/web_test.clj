@@ -133,6 +133,20 @@
         (is (re-find #"^\{\"data\"" (:body (get-request 18394 "/api/v1/pages" (assoc auth "Accept" "application/transit+json"))))))
       (testing "refuses what is not an operation"
         (is (= 400 (:status (send! "{\"ops\": [{\"type\": \"no/such\"}]}")))))
+      (testing "and what is not JSON, with a problem like any other"
+        (let [{:keys [status body]} (send! "{\"ops\": [")]
+          (is (= 400 status))
+          (is (re-find #"^\{.*urn:athens:problem:validation-failed" body))))
+      (testing "reads a list to its end past a very long title"
+        (let [title (apply str (repeat 9000 "é"))]
+          (is (= 200 (:status (send! (str "{\"ops\": [{\"type\": \"page/new\", \"title\": \"" title "\"}, {\"type\": \"page/new\", \"title\": \"" title "z\"}]}")))))
+          (loop [cursor nil, left 10]
+            (let [{:keys [status body]} (get-request 18394 (str "/api/v1/pages?limit=1" (some->> cursor (str "&cursor="))) auth)
+                  next (second (re-find #"\"nextCursor\":\"([^\"]+)" body))]
+              (is (= 200 status))
+              (is (pos? left))
+              (when (and next (= 200 status) (pos? left))
+                (recur next (dec left)))))))
       (testing "answers 503 when Fluree does not answer, as the change may be saved"
         (with-redefs [fluree/select (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
           (is (= 503 (:status (send! "{\"ops\": [{\"type\": \"page/new\", \"title\": \"P\"}]}"))))))

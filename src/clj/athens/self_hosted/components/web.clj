@@ -12,6 +12,7 @@
     [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
+    [athens.self-hosted.web.errors         :as web.errors]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [athens.self-hosted.web.session        :as session]
@@ -255,7 +256,7 @@
                     handler
                     {:safe-header    csrf-safe-header
                      :strategy       session/header-only-csrf
-                     :error-response (problem/forbidden "Send the header X-Requested-With with a request that has a session cookie. (CSRF)")})]
+                     :error-response (problem/forbidden "Send a token, or the header X-Requested-With. (CSRF)")})]
     (fn [request]
       (if (bearer-request? request)
         (handler request)
@@ -391,6 +392,7 @@
         (muuntaja.mw/wrap-format json-only)
         ring.params/wrap-params
         (session/wrap-session secure-store)
+        (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
         (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
 
@@ -416,7 +418,8 @@
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
                        (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer)
-                                        (-> config :config :http)))
+                                        ;; An address holds the title of a page, or a place in a list.
+                                        (merge {:max-line 65536} (-> config :config :http))))
           ;; A separate listener, only started at all when explicitly
           ;; enabled - no open socket for /metrics otherwise. :token falls
           ;; back to METRICS_TOKEN, the same env-var-fallback pattern

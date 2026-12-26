@@ -188,3 +188,11 @@ A comment that explains a surprise is not a fix for it.
 | A button repeats a general command | "Undo" on the message about a restore undid whatever came last | Give the button the id of what it is about |
 | A database is trusted to answer about the past as it does about now | Fluree left out facts when nothing of their kind existed any more as it made its index: one answer in fifty on a small graph, only sometimes | Test each kind of question against a simple model, with little data and with much. Find the cause before you add a cure: the first cure worked by luck |
 | A random test prints a seed that does not repeat it | The ids came from another source of chance | Take all chance in a test from the one seed |
+| A guard sits inside the thing that can fail | Reading a broken body failed outside every error handler, and the web server logged the whole request with its token | Put the last handler around everything. Never log the data of an error that you do not know |
+| Access is checked for each field that is sent | A request without any field was checked for nothing, and answered with the account of an admin | Check who may use a route before you look at what is asked |
+| A rule is applied where it was reported, not where it holds | Undo kept what others wrote in a block with a link, and still overwrote it in all other cases | Ask which other cases have the same rule, and test each |
+| A place in a list is read from what is shown | Pages were shown without their uid, so a list with pages in it had a cursor that led nowhere | Let the code that makes a cursor refuse one that it could not read |
+| A list is tested empty only | Every route answered `[]`, and none was read to its end | Read each kind of list to its end with a limit of 1 |
+| One exception turns a rule off for all | One name that was used twice kept all other names old. The model in the test had the same rule, so it agreed | Leave out only the exception. Say the expected text in words, not with the code again |
+| A limit without a measurement | 10,000 operations were allowed, and 2,000 stopped everyone's writing for 48 seconds | Measure the most that a limit allows |
+| A client does what the server should | Our client made the page that a link leads to. Other clients got a dead link | What must hold for the graph belongs to the server |

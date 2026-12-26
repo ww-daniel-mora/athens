@@ -61,14 +61,20 @@
 
 (defn- names-now
   "What the pages that these names of things stand for are called now, by what they
-  were called then. Only those that have another name."
+  were called then. Only those that have another name.
+
+  A page that is gone can have the name that another one has now. Then that other one
+  keeps the name it had, so that two pages never become one."
   [log as-of names]
   (let [titles (fn [as-of] (into {} (map (juxt :s :o)) (facts log as-of names [:node/title])))
-        now    (titles " ")
-        called (for [[page then] (titles as-of)] [then (now page then)])]
-    ;; A page that is gone can have the name that another one has now.
-    (when (or (empty? called) (apply distinct? (map second called)))
-      (into {} (remove (fn [[then now]] (= then now))) called))))
+        now    (titles " ")]
+    (loop [called (into {} (for [[page then] (titles as-of)] [then (now page then)]))]
+      (let [taken (into #{} (comp (filter (fn [[_ n]] (< 1 n))) (map key)) (frequencies (vals called)))
+            kept  (into {} (map (fn [[then now]] [then (if (taken now) then now)])) called)]
+        ;; Keeping a name can take it from a third page.
+        (if (= kept called)
+          (into {} (remove (fn [[then now]] (= then now))) called)
+          (recur kept))))))
 
 
 (defn- with-names

@@ -104,6 +104,50 @@
         (is (= ["gone"] (common-db/get-children-uids back [:node/title "Page"])))))))
 
 
+(defn- undone
+  "The graph after `op` on `db`, then what others did, then undoing `op`. Second whether
+  undoing did anything."
+  [db op & since]
+  (let [event (common-events/build-atomic-event op)
+        now   (reduce edit (:db (resolver/apply-event db event)) since)
+        undo  (undo/build-undo-event now db event)]
+    [(if (undo/nothing? undo) now (:db (resolver/apply-event now undo)))
+     (not (undo/nothing? undo))]))
+
+
+(deftest what-others-wrote-in-it-is-not-taken-away
+  (let [db     (reduce edit common-db/empty-db
+                       [(atomic-ops/make-page-new-op "Page")
+                        (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :last})
+                        (atomic-ops/make-block-save-op "a" "one")
+                        (atomic-ops/make-block-new-op "bobs" {:page/title "Page" :relation :last})])
+        save   (atomic-ops/make-block-save-op "a" "two")
+        new    (atomic-ops/make-block-new-op "b" {:page/title "Page" :relation :last})
+        page   (atomic-ops/make-page-new-op "New")
+        string #(common-db/get-block-string (first %1) %2)]
+    (testing "a text"
+      (is (= "two and more" (string (undone db save (atomic-ops/make-block-save-op "a" "two and more")) "a")))
+      (is (false? (second (undone db save (atomic-ops/make-block-save-op "a" "two and more")))))
+      (is (= "one" (string (undone db save (atomic-ops/make-block-save-op "bobs" "x")) "a"))))
+    (testing "a new block"
+      (is (= "x" (string (undone db new (atomic-ops/make-block-save-op "b" "x")) "b")))
+      (is (= "" (string (undone db new (atomic-ops/make-block-new-op "in" {:block/uid "b" :relation :last})) "in")))
+      (is (= "" (string (undone db new (atomic-ops/make-block-move-op "bobs" {:block/uid "b" :relation :last})) "bobs")))
+      (is (nil? (string (undone db new) "b"))))
+    (testing "a new page"
+      (let [there? #(some? (common-db/get-page-uid (first %) "New"))]
+        (is (there? (undone db page (atomic-ops/make-block-new-op "in" {:page/title "New" :relation :last}))))
+        (is (there? (undone db page (atomic-ops/make-block-save-op "bobs" "[[New]]"))))
+        (is (not (there? (undone db page))))
+        (is (not (there? (undone db (graph-ops/build-block-save-op db "a" "[[New]]")))))))
+    (testing "of a paste, only the block where they wrote stays"
+      (let [paste  (bfs/build-paste-op db "a" "a" [#:block{:string "first"} #:block{:string "second"}])
+            [first-uid second-uid] (->> (graph-ops/extract-atomics paste) (filter #(= :block/new (:op/type %))) (map #(-> % :op/args :block/uid)))
+            after  (undone db paste (atomic-ops/make-block-save-op second-uid "theirs"))]
+        (is (nil? (string after first-uid)))
+        (is (= "theirs" (string after second-uid)))))))
+
+
 (deftest what-is-below-a-property-keeps-its-order
   (let [db    (reduce edit common-db/empty-db
                       [(atomic-ops/make-page-new-op "Page")

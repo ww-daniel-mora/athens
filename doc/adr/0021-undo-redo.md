@@ -158,3 +158,8 @@ We can address that issue by creating all blocks before adding their content.
 
 
 ## Further work
+
+
+## Edits of others stay (2026-12-26)
+
+An undo leaves alone what someone else changed since: a text that is not what the edit left, a new block or page that now holds something else, and a page that now has other links. When nothing is left to undo, the client says so. Before, undoing put the old text back over the newer one.

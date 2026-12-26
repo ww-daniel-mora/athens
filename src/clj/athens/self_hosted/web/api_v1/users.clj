@@ -7,11 +7,8 @@
   straight into SecureStore's existing transactional domain functions -
   update-profile!/update-role!/revoke-account! - each already re-checking
   authorization live against the actor-uid inside its own transaction.
-  The one check that's new here rather than inherited from those
-  functions: PATCH /:uid takes an arbitrary target uid (unlike the old
-  self-only POST /profile), so a non-admin naming someone else's uid for
-  a display-name change is rejected before any domain call - see
-  update-account-handler."
+  The one check that is made here: only an admin gets to the account of someone
+  else, whatever the request asks for, because the answer is the whole account."
   (:require
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.secure-store       :as secure-store]
@@ -40,23 +37,25 @@
   (fn [{:keys [actor parameters]}]
     (let [target-uid   (get-in parameters [:path :uid])
           {:keys [display-name role]} (:body parameters)
-          self?        (= target-uid (:user/uid actor))
           admin?       (= :admin (:user/role actor))]
       (cond
-        (and (some? display-name) (not (or self? admin?)))
-        (problem/forbidden "You can only update your own display name.")
+        (not (or admin? (= target-uid (:user/uid actor))))
+        (problem/forbidden "You can only change your own account.")
 
         (and (some? role) (not admin?))
         (problem/forbidden "Only an administrator can change roles.")
 
+        (nil? (secure-store/account-by-uid store target-uid))
+        (problem/not-found (str "No account with uid \"" target-uid "\"."))
+
         :else
         (try
+          ;; The role first: only that can be refused, and then nothing is changed.
+          (when role
+            (secure-store/update-role! store (:user/uid actor) target-uid role))
           (when display-name
             (secure-store/update-profile! store target-uid {:display-name display-name}))
-          (let [account (if role
-                          (secure-store/update-role! store (:user/uid actor) target-uid role)
-                          (secure-store/account-by-uid store target-uid))]
-            {:status 200 :body (actor/public-account account)})
+          {:status 200 :body (actor/public-account (secure-store/account-by-uid store target-uid))}
           (catch ExceptionInfo ex
             (or (problem/from-secure-store-exception ex) (throw ex))))))))
 

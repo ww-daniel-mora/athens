@@ -35,6 +35,23 @@
   (= (common-db/get-block-string db uid) (common-db/get-block-string @left uid)))
 
 
+(defn- only-ours?
+  "Whether a thing holds nothing but what the event left in it, so that it can go
+  without taking what someone else wrote."
+  [db left uid uid-then]
+  (let [ours (into #{uid} (common-db/uids-below @left uid-then))]
+    (every? #(and (ours %) (untouched? db left %))
+            (cons uid (common-db/uids-below db uid)))))
+
+
+(defn- linked-by
+  "The uids of what links to this page."
+  [db title]
+  (into #{}
+        (map #(common-db/v-by-ea db (:db/id %) :block/uid))
+        (:block/_refs (common-db/get-page db [:node/title title]))))
+
+
 (defn- restore-texts
   "The ops that write again the texts that these blocks had, where the event changed
   them to turn links into plain text. What someone wrote there since stays."
@@ -66,11 +83,11 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/save
-  [db evt-db _left {:op/keys [args]}]
+  [db evt-db left {:op/keys [args]}]
   (let [{:block/keys [uid]}    args
         {:block/keys [string]} (common-db/get-block evt-db [:block/uid uid])]
     ;; if block wasn't present in `event-db`
-    (if string
+    (if (and string (untouched? db left uid))
       [(graph-ops/build-block-save-op db uid string)]
       [])))
 
@@ -99,12 +116,18 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/new
-  [_db evt-db _left {:op/keys [args]}]
+  [db evt-db left {:op/keys [args]}]
   (let [{:block/keys [uid]} args]
-    ;; Making a block that is there moves it.
-    (if (common-db/e-by-av evt-db :block/uid uid)
+    (cond
+      ;; Making a block that is there moves it.
+      (common-db/e-by-av evt-db :block/uid uid)
       [(atomic-graph-ops/make-block-move-op uid (common-db/get-position evt-db uid))]
-      [(atomic-graph-ops/make-block-remove-op uid)])))
+
+      (only-ours? db left uid uid)
+      [(atomic-graph-ops/make-block-remove-op uid)]
+
+      :else
+      [])))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/remove
@@ -151,12 +174,16 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/new
-  [_db evt-db _left {:op/keys [args]}]
-  (let [{:page/keys [title]} args]
+  [db evt-db left {:op/keys [args]}]
+  (let [{:page/keys [title]} args
+        uid                  (common-db/get-page-uid db title)]
     ;; Making a page that is there does nothing.
-    (if (common-db/e-by-av evt-db :node/title title)
-      []
-      [(atomic-graph-ops/make-page-remove-op title)])))
+    (if (and uid
+             (not (common-db/e-by-av evt-db :node/title title))
+             (only-ours? db left uid (common-db/get-page-uid @left title))
+             (every? (linked-by @left title) (linked-by db title)))
+      [(atomic-graph-ops/make-page-remove-op title)]
+      [])))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :shortcut/new
@@ -236,6 +263,9 @@
 
 ;; TODO: should there be a distinction between undo and redo?
 (defn build-undo-event
+  "The event that undoes `event`, which changed the graph `evt-db`, in the graph `db`.
+  What others wrote since stays, so the new event can do less, or nothing at all: see
+  `nothing?`."
   [db evt-db {:event/keys [id type op] :as event}]
   (log/debug "build-undo-event\n"
              (with-out-str
@@ -251,3 +281,9 @@
                  (with-out-str
                    (pp/pprint undo-ops)))
       undo-ops)))
+
+
+(defn nothing?
+  "Whether an event does nothing."
+  [{:event/keys [op]}]
+  (empty? (graph-ops/extract-atomics op)))

@@ -252,9 +252,15 @@
                               :node/title new-name
                               :block/edits event-ref})
         txs                (concat [updated-page] new-linked-refs)]
-    (if page-exists?
-      txs
-      (throw (ex-info "Page you've tried to rename doesn't exist." args)))))
+    (cond
+      (not page-exists?)
+      (throw (ex-info "Page you've tried to rename doesn't exist." args))
+
+      (and (not= old-name new-name) (common-db/e-by-av db :node/title new-name))
+      (throw (ex-info "There already is a page with that title. Merge the two instead." args))
+
+      :else
+      txs)))
 
 
 (defn- in-order

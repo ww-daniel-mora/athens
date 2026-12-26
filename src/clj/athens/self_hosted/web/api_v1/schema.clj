@@ -102,7 +102,7 @@
   "A page or a block, with all that is under it."
   (named "Document"
          [:map
-          [:uid {:optional true} :string]
+          [:uid :string]
           [:title {:optional true :description "Of a page only."} :string]
           [:string {:optional true :description "The text of a block."} :string]
           [:open {:optional true :description "False for a block that is folded."} :boolean]
