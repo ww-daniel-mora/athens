@@ -76,10 +76,53 @@
         (is (= (pages db) back))))))
 
 
+(deftest what-others-wrote-since-stays
+  (let [db     (reduce edit common-db/empty-db
+                       [(atomic-ops/make-page-new-op "Page")
+                        (atomic-ops/make-page-new-op "Other")
+                        (atomic-ops/make-block-new-op "gone" {:page/title "Page" :relation :last})
+                        (atomic-ops/make-block-save-op "gone" "text")
+                        (atomic-ops/make-block-new-op "far" {:page/title "Other" :relation :last})
+                        (atomic-ops/make-block-save-op "far" "see ((gone)) on [[Page]]")
+                        (atomic-ops/make-block-new-op "child" {:page/title "Page" :relation :last})])
+        undone (fn [op & since]
+                 (let [event (common-events/build-atomic-event op)
+                       now   (reduce edit (:db (resolver/apply-event db event)) since)]
+                   (:db (resolver/apply-event now (undo/build-undo-event now db event)))))]
+    (doseq [op [(atomic-ops/make-block-remove-op "gone")
+                (atomic-ops/make-page-remove-op "Page")
+                (atomic-ops/make-page-merge-op "Page" "Other")]]
+      (testing (:op/type op)
+        (testing "in a block that had a link"
+          (is (= "mine" (common-db/get-block-string (undone op (atomic-ops/make-block-save-op "far" "mine")) "far"))))
+        (testing "also when they deleted that block"
+          (let [back (undone op (atomic-ops/make-block-remove-op "far"))]
+            (is (= "text" (common-db/get-block-string back "gone")))
+            (is (nil? (common-db/e-by-av back :block/uid "far")))))))
+    (testing "and what they deleted of a merged page"
+      (let [back (undone (atomic-ops/make-page-merge-op "Page" "Other") (atomic-ops/make-block-remove-op "child"))]
+        (is (= ["gone"] (common-db/get-children-uids back [:node/title "Page"])))))))
+
+
+(deftest what-is-below-a-property-keeps-its-order
+  (let [db    (reduce edit common-db/empty-db
+                      [(atomic-ops/make-page-new-op "Page")
+                       (atomic-ops/make-page-new-op "Steps")
+                       (atomic-ops/make-block-new-op "top" {:page/title "Page" :relation :last})
+                       (atomic-ops/make-block-new-op "steps" {:block/uid "top" :relation {:page/title "Steps"}})
+                       (atomic-ops/make-block-new-op "two" {:block/uid "steps" :relation :first})
+                       (atomic-ops/make-block-new-op "one" {:block/uid "steps" :relation :first})])
+        event (common-events/build-atomic-event (atomic-ops/make-block-remove-op "top"))
+        after (:db (resolver/apply-event db event))
+        back  (:db (resolver/apply-event after (undo/build-undo-event after db event)))]
+    (is (= ["one" "two"] (common-db/get-children-uids back [:block/uid "steps"])))))
+
+
 (deftest undoing-a-large-paste-works-out-no-graphs
   (let [db    (reduce edit common-db/empty-db [(atomic-ops/make-page-new-op "Page")
                                                (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :first})])
-        event (common-events/build-atomic-event (bfs/build-paste-op db "a" "a" (vec (for [i (range 50)] #:block{:string (str "row " i)}))))
+        event (common-events/build-atomic-event (bfs/build-paste-op db "a" "a" (conj (vec (for [i (range 50)] #:block{:string (str "row " i)}))
+                                                                                     #:block{:string "a [[New page]]"})))
         after (:db (resolver/apply-event db event))
         calls (atom 0)
         apply-event resolver/apply-event

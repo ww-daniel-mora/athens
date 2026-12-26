@@ -56,17 +56,47 @@
       row)))
 
 
+(def ^:private title (triples/iri :node/title))
+
+
+(defn- names-now
+  "What the pages that these names of things stand for are called now, by what they
+  were called then. Only those that have another name."
+  [log as-of names]
+  (let [titles (fn [as-of] (into {} (map (juxt :s :o)) (facts log as-of names [:node/title])))
+        now    (titles " ")
+        called (for [[page then] (titles as-of)] [then (now page then)])]
+    ;; A page that is gone can have the name that another one has now.
+    (when (or (empty? called) (apply distinct? (map second called)))
+      (into {} (remove (fn [[then now]] (= then now))) called))))
+
+
+(defn- with-names
+  "The rows with these names for pages, in texts and as names of properties."
+  [names rows]
+  (cond->> rows
+    (seq names) (map (fn [{:keys [p] :as row}]
+                       (cond
+                         (= title (str "<" p ">"))                      (update row :o #(names % %))
+                         (= (triples/iri :block/string) (str "<" p ">")) (update row :o common-db/rename-all-mentions names)
+                         :else                                          row)))))
+
+
 (defn document
   "The page with this uid as it was after entry `seq` of the log, like
-  `common-db/get-internal-representation`. Nil when it was not there."
+  `common-db/get-internal-representation`. Nil when it was not there. It has the name
+  that it had, and calls other pages what they are called now, so that links and
+  properties still lead to them."
   [log uid seq]
   (let [page  (triples/iri :block/uid uid)
         as-of (op-log/as-of log seq)
         named [:block/uid :node/title]]
-    (when-some [title (when as-of (not-empty (facts log as-of [page] named)))]
+    (when-some [own (when as-of (not-empty (facts log as-of [page] named)))]
       (let [blocks (into [] cat (iteration #(names-below log as-of %) :initk [page] :somef not-empty :kf identity))
             rows   (facts log as-of (cons page blocks) shown)
             ;; A property is shown by the title of the page that is its key.
             keys   (into #{} (comp (filter #(= (str (:p %)) "urn:athens:block/key")) (map #(str "<" (:o %) ">"))) rows)
-            db     (d/db-with common-db/empty-db (triples/as-entities (concat title rows (facts log as-of keys named))))]
+            linked (into keys (map #(str "<" (:o %) ">")) (facts log as-of blocks [:block/refs]))
+            rows   (with-names (names-now log as-of linked) (concat rows (facts log as-of keys named)))
+            db     (d/db-with common-db/empty-db (triples/as-entities (concat own rows)))]
         (common-db/get-internal-representation db [:block/uid uid])))))

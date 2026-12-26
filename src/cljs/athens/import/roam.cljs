@@ -71,7 +71,7 @@
 (defn get-roam-node-document
   [db eid]
   (->> (common-db/pull db roam-node-document-pull-vector eid)
-       db/sort-block-children))
+       common-db/sort-block-children))
 
 
 (defn get-roam-internal-representation

@@ -12,6 +12,7 @@
   Never holds accounts, credentials or roles, which live in the SecureStore."
   (:require
     [athens.self-hosted.fluree :as fluree]
+    [athens.self-hosted.triples :as triples]
     [clojure.edn               :as edn]
     [clojure.string            :as string])
   (:import
@@ -94,6 +95,7 @@
     (fluree/create-ledger! log)
     (fluree/update! log "INSERT { <urn:athens-log:log> <urn:athens-log:last> 0 }
                          WHERE { FILTER NOT EXISTS { <urn:athens-log:log> <urn:athens-log:last> ?last } }")
+    (fluree/update! log (str "INSERT DATA { " (string/join " .\n" (triples/lasting "<urn:athens-log:log>")) " }"))
     (fill! log)
     (fluree/update! log (str "INSERT DATA { <urn:athens-log:log> <urn:athens-log:id> " (fluree/literal (:id log)) " }"))
     log))
@@ -223,5 +225,7 @@
         (comp (map :p)
               (remove #(string/starts-with? (str %) "urn:athens-log:"))
               (mapcat (fn [p]
-                        (map #(assoc % :p p) (query log "SELECT ?s ?o { ?s <" p "> ?o }")))))
+                        (map #(assoc % :p p) (query log "SELECT ?s ?o { ?s <" p "> ?o }"))))
+              ;; `triples/lasting`
+              (remove #(string/starts-with? (str (:s %)) "urn:athens-log:")))
         (query log "SELECT DISTINCT ?p { ?s ?p ?o }")))

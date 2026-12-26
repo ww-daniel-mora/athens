@@ -323,11 +323,12 @@
 
 
 (defn sort-block-children
+  "The block with its children in their order, and those of all that is below it, also
+  below its properties."
   [block]
-  (if-let [children (seq (:block/children block))]
-    (assoc block :block/children
-           (vec (sort-by :block/order (map sort-block-children children))))
-    block))
+  (cond-> block
+    (seq (:block/children block))     (update :block/children #(vec (sort-by :block/order (map sort-block-children %))))
+    (seq (:block/_property-of block)) (update :block/_property-of #(mapv sort-block-children %))))
 
 
 (defn sort-block-properties
@@ -420,6 +421,12 @@
   "Given `:db/id` find it's parent."
   [db eid]
   (get-block db (get-parent-eid db eid)))
+
+
+(def conversation
+  "The properties of a block that hold what people said about it. They are not part of
+  the text of a page."
+  #{":comment/threads" ":reactions"})
 
 
 (defn get-parent-eids
@@ -595,6 +602,18 @@
   (-> text
       (string/replace (str "[[" old-title "]]") (str "[[" new-title "]]"))
       (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
+
+
+(defn rename-all-mentions
+  "The text with each page called by its new name. `names` has the new name of each, by
+  the old one. A name can be the old one of one page and the new one of another."
+  [text names]
+  ;; Longest first, as a title can have the mention of another page in it.
+  (let [renames (map-indexed (fn [i [from to]] [from (str "\u0000" i) to])
+                             (sort-by (comp - count key) names))]
+    (as-> text text
+          (reduce (fn [text [from between _]] (rename-mentions text from between)) text renames)
+          (reduce (fn [text [_ between to]] (rename-mentions text between to)) text renames))))
 
 
 (defn- unlink

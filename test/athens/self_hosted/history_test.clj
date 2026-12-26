@@ -9,6 +9,7 @@
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.web.datascript      :as web.datascript]
     [clojure.test                           :refer [deftest is testing]]
+    [clojure.walk                           :as walk]
     [datascript.core                        :as d]))
 
 
@@ -84,6 +85,78 @@
         (is (nil? (history/document log uid (inc seq))))))))
 
 
+(deftest what-does-not-change-the-text-is-no-version
+  (let [{:keys [log conn exec! p]} (new-graph)]
+    (exec! (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first}))
+    (let [before (seqs log p)]
+      (testing "closing a block"
+        (exec! (atomic-graph-ops/make-block-open-op "a" false)))
+      (testing "a comment"
+        (exec! (graph-ops/build-block-new-op @conn "thread" {:block/uid "a" :relation {:page/title ":comment/threads"}}))
+        (exec! (atomic-graph-ops/make-block-new-op "said" {:block/uid "thread" :relation :last}))
+        (exec! (atomic-graph-ops/make-block-save-op "said" "hm")))
+      (is (= before (seqs log p))))))
+
+
+(deftest other-pages-have-the-name-that-they-have-now
+  (let [{:keys [log conn exec! p]} (new-graph)
+        rename! #(exec! (atomic-graph-ops/make-page-rename-op %1 %2))]
+    (run! exec! [(atomic-graph-ops/make-page-new-op "Status")
+                 (atomic-graph-ops/make-page-new-op "Other")
+                 (atomic-graph-ops/make-block-new-op "s" {:page/title "P" :relation {:page/title "Status"}})
+                 (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first})])
+    (let [seq  (exec! (graph-ops/build-block-save-op @conn "a" "[[Status]] #Status #[[Other]] and Status"))
+          seen #(let [{:block/keys [properties children]} (history/document log p seq)]
+                  [(keys properties) (:block/string (first children))])]
+      (rename! "Status" "The state")
+      (is (= [["The state"] "[[The state]] #[[The state]] #[[Other]] and Status"] (seen)))
+      (testing "when they changed names"
+        (rename! "Other" "Status")
+        (is (= [["The state"] "[[The state]] #[[The state]] #[[Status]] and Status"] (seen)))))))
+
+
+(deftest what-is-gone-now-was-there
+  ;; The only link and the only property that the graph ever had.
+  (let [{:keys [log conn exec! p]} (new-graph)]
+    (run! exec! [(atomic-graph-ops/make-page-new-op "Q")
+                 (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first})
+                 (atomic-graph-ops/make-block-new-op "c" {:block/uid "a" :relation :first})
+                 (atomic-graph-ops/make-block-new-op "s" {:block/uid "c" :relation {:page/title "Q"}})])
+    (let [seq (exec! (graph-ops/build-block-save-op @conn "c" "[[Q]]"))]
+      (run! exec! [(atomic-graph-ops/make-block-remove-op "a")
+                   (atomic-graph-ops/make-page-rename-op "Q" "R")])
+      (is (= {:page/title "P"
+              :block/children [#:block{:uid "a" :string ""
+                                       :children [#:block{:uid "c" :string "[[R]]"
+                                                          :properties {"R" #:block{:uid "s" :string ""}}}]}]}
+             (history/document log p seq))))))
+
+
+(defn- linked-titles
+  "The titles of the pages that this one links to or has a property of, by their uids."
+  [db uid]
+  (into {}
+        (for [block (cons uid (common-db/uids-below db uid))
+              :let  [{:block/keys [refs key]} (d/entity db [:block/uid block])]
+              page  (cond-> refs key (conj key))
+              :when (:node/title page)]
+          [(:block/uid page) (:node/title page)])))
+
+
+(defn- as-shown
+  "What `history/document` is to give for the page of this graph, when the graph now is
+  `now`."
+  [db now uid]
+  (let [called (for [[page title] (linked-titles db uid)]
+                 [title (or (common-db/get-page-title now page) title)])
+        names  (if (or (empty? called) (apply distinct? (map second called))) (into {} called) {})]
+    (walk/postwalk (fn [x]
+                     (cond-> x
+                       (:block/string x)     (update :block/string common-db/rename-all-mentions names)
+                       (:block/properties x) (update :block/properties update-keys #(names % %))))
+                   (common-db/get-internal-representation db [:block/uid uid]))))
+
+
 (deftest every-version-is-what-the-edits-had-made
   (let [seed   (System/nanoTime)
         random (java.util.Random. seed)
@@ -92,12 +165,13 @@
       (exec! (op-log-helpers/random-op random @conn)))
     (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)
             seq (keys @dbs)
-            :let [expected (common-db/get-internal-representation (@dbs seq) [:block/uid uid])]]
+            :let [expected (when (common-db/e-by-av (@dbs seq) :block/uid uid) (as-shown (@dbs seq) @conn uid))]]
       (when-not (= expected (history/document log uid seq))
         (is (= expected (history/document log uid seq)) (str "seed " seed " entry " seq))))
     (testing "and each entry that changed a page is one of its versions"
       (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)]
-        (let [document #(common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid])
+        (let [document #(walk/postwalk (fn [x] (cond-> x (map? x) (dissoc :block/open?)))
+                                       (common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid]))
               changed  (into #{} (filter #(not= (document %) (document (dec %)))) (keys @dbs))]
           (is (empty? (remove (set (seqs log uid :limit 1000)) changed)) (str "seed " seed)))))
     (is (< 50 (op-log/last-seq log)))))

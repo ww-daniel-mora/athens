@@ -170,14 +170,6 @@
   (-> (d/datoms @dsdb :eavt e a) first :v))
 
 
-(defn sort-block-children
-  [block]
-  (if-let [children (seq (:block/children block))]
-    (assoc block :block/children
-           (vec (sort-by :block/order (map sort-block-children children))))
-    block))
-
-
 (defn shape-parent-query
   "Normalize path from deeply nested block to root node."
   [pull-results]
@@ -437,7 +429,7 @@
   (when uid
     (try
       (->> (common-db/pull db [{:block/children [:block/uid :block/order :block/open]}] [:block/uid uid])
-           sort-block-children
+           common-db/sort-block-children
            :block/children)
       (catch :default _))))
 

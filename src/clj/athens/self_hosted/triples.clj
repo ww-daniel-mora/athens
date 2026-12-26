@@ -37,6 +37,26 @@
         (URLEncoder/encode (str v) StandardCharsets/UTF_8) ">")))
 
 
+(defn lasting
+  "Triples about `thing` that mean nothing, one for each attribute that the history of a
+  page is read from. They are to be in a ledger from its start on.
+
+  Fluree 5.0.3 loses the past of an attribute that no thing has at the moment when it
+  makes its index: `FROM <...@t:n>` then leaves out what had been there. So there is
+  always one that has it."
+  [thing]
+  (for [[attribute value] {:block/uid         "\"\""
+                           :node/title        "\"\""
+                           :block/string      "\"\""
+                           :block/open        "true"
+                           :block/order       "0"
+                           :block/children    thing
+                           :block/key         thing
+                           :block/property-of thing
+                           :block/refs        thing}]
+    (str thing " " (iri attribute) " " value)))
+
+
 (defn- entity-iri
   "The name of the entity `e`, which is in one of `dbs`."
   [dbs e]
@@ -97,25 +117,31 @@
   (boolean (seq (d/datoms db :eavt e a v))))
 
 
+(def ^:private text
+  "The attributes that make the text of a page. Which blocks are open is not part of it."
+  #{:node/title :block/string :block/order :block/children :block/key :block/property-of})
+
+
 (defn- page-uid
-  "The uid of the page that the entity `e` is or is on, or nil."
+  "The uid of the page in whose text the entity `e` is, or nil."
   [db e]
-  (let [top (d/entity db (or (peek (common-db/get-parent-eids db e)) e))]
-    (when (:node/title top)
+  (let [path (cons e (common-db/get-parent-eids db e))
+        top  (d/entity db (last path))]
+    (when (and (:node/title top)
+               (not-any? #(common-db/conversation (:node/title (:block/key (d/entity db %)))) path))
       (:block/uid top))))
 
 
 (defn changes
   "The triples that are `:removed` and `:added` between two dbs, and the names of
-  the `:pages` that they are about, before or after. `tx-data` holds every datom
+  the `:pages` whose text they change. `tx-data` holds every datom
   that changed on the way, more than once if it did."
   [before after tx-data]
   (let [facts   (into [] (comp (remove (comp left-out :a)) (map (juxt :e :a :v)) (distinct)) tx-data)
         only    (fn [db other] (into [] (filter #(and (has? db %) (not (has? other %)))) facts))
         removed (only before after)
         added   (only after before)
-        ;; The list of shortcuts is not a part of the pages in it.
-        content (into #{} (comp (remove (comp #{:page/sidebar} second)) (map first)) (concat removed added))]
+        content (into #{} (comp (filter (comp text second)) (map first)) (concat removed added))]
     {:removed (mapv #(triple [before after] %) removed)
      :added   (mapv #(triple [after before] %) added)
      :pages   (into #{}

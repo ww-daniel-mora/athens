@@ -5,7 +5,6 @@
     [athens.common-events.graph.atomic :as atomic]
     [athens.common-events.graph.ops    :as graph-ops]
     [athens.common.utils               :as utils]
-    [athens.features.page-history.impl.film :as film]
     [datascript.core :as d]))
 
 
@@ -24,11 +23,11 @@
   (into {}
         (mapcat (fn [parent]
                   (->> (below parent)
-                       (remove (comp film/conversation :slot))
+                       (remove (comp common-db/conversation :slot))
                        (map-indexed (fn [i block]
                                       [(:block/uid block) {:parent (:block/uid parent) :slot (:slot block) :index i :block block}])))))
         (tree-seq map?
-                  #(remove (comp film/conversation :slot) (below %))
+                  #(remove (comp common-db/conversation :slot) (below %))
                   (assoc document :block/uid uid))))
 
 
@@ -77,18 +76,19 @@
        (into #{} (map :uid))))
 
 
-(defn- written-before?
-  "Whether a block was made before `time`."
+(defn- made-since?
+  "Whether it is certain that a block was made after `time`. Old changes have no time."
   [db time uid]
-  (when-some [made (get-in (d/entity db [:block/uid uid]) [:block/create :event/time :time/ts])]
-    (< made time)))
+  (let [made (get-in (d/entity db [:block/uid uid]) [:block/create :event/time :time/ts])]
+    (boolean (and made time (<= time made)))))
 
 
 (defn ops
   "The operations that make the page with this uid what `document` says it was at
   `time`. The page keeps its name, because other pages use it. A block that is still
   there keeps its comments and reactions, one that comes back has those it had. A block
-  that was somewhere else at that time stays on the page: nothing else has it."
+  that was somewhere else at that time stays on the page: nothing else has it. So does
+  one of which that is not known."
   [db uid document time]
   (let [title    (common-db/get-page-title db uid)
         now      (places (common-db/get-internal-representation db [:block/uid uid]) uid)
@@ -112,7 +112,7 @@
                          children   (map :block/uid (:block/children parent))
                          stay       (staying (apply dissoc now evicted) parent-uid children)
                          known?     (or (= uid parent-uid) (now parent-uid))
-                         blocks     (cond->> (below parent) known? (remove (comp film/conversation :slot)))]
+                         blocks     (cond->> (below parent) known? (remove (comp common-db/conversation :slot)))]
                      (concat
                        (for [{u :block/uid :keys [slot]} blocks
                              :when (and (string? slot)
@@ -122,14 +122,14 @@
                              :when (not (stay u))]
                          (put u (if before {:block/uid before :relation :after} (in parent-uid :first))))
                        (mapcat arrange blocks))))
-        guest?   (into #{} (filter #(and (not (then %)) (written-before? db time %))) (keys now))
+        guest?   (into #{} (filter #(and (not (then %)) (not (made-since? db time %)))) (keys now))
         kept?    (fn [u] (or (= uid u) (then u) (guest? u)))
         gone     (for [[u {:keys [parent]}] now
                        :when (and (not (kept? u)) (kept? parent) (not (guest? parent)))]
                    (atomic/make-block-remove-op u))
         blocks   (->> (tree-seq map?
                                 #(cond->> (below %)
-                                   (or (= uid (:block/uid %)) (now (:block/uid %))) (remove (comp film/conversation :slot)))
+                                   (or (= uid (:block/uid %)) (now (:block/uid %))) (remove (comp common-db/conversation :slot)))
                                 document)
                       rest)]
     (->> (concat (for [u (into evicted (filter #(not (kept? (:parent (now %))))) guest?)]

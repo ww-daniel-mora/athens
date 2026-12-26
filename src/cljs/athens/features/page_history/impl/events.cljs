@@ -6,6 +6,7 @@
     [athens.features.page-history.impl.restore :as restore]
     [athens.features.page-history.impl.state :as state]
     [athens.lib.dates.core :as dates]
+    [athens.lib.undo.core :as undo]
     [athens.lib.wire.core :as wire]
     [re-frame.core :as rf]))
 
@@ -140,6 +141,16 @@
     (reset! waiting-frame (js/window.requestAnimationFrame #(rf/dispatch [::frame before %])))))
 
 
+(defn- newest-restore
+  "The id of the newest restore that can be undone, or nil."
+  [db]
+  (some->> (undo/recent-undos db 20)
+           (map second)
+           (filter #(= :page-history/restore (get-in % [:event/op :op/trigger :op/type])))
+           last
+           :event/id))
+
+
 (rf/reg-event-fx
   ::restore
   (fn [{:keys [db]} _]
@@ -154,7 +165,7 @@
           {:db (dissoc db ::history)
            :fx [[:dispatch [:graph/transact :page-history/restore
                             #(restore/ops % uid document time)
-                            {:on-success [[::restored time]]}]]]})
+                            {:on-success [[::restored time (newest-restore db)]]}]]]})
 
         :else
         {:toast #js {:status "error" :title "This page was deleted, so it cannot be restored"}}))))
@@ -162,7 +173,20 @@
 
 (rf/reg-event-fx
   ::restored
-  (fn [_ [_ time]]
-    {:toast #js {:status "success"
-                 :title  (str "The page is as it was on " (dates/timestamp-string time))
-                 :action #js {:label "Undo" :onClick #(rf/dispatch [:undo])}}}))
+  (fn [{:keys [db]} [_ time before]]
+    ;; The same as before when there was nothing to change.
+    (let [id (when-not (= before (newest-restore db)) (newest-restore db))]
+      {:toast (cond-> {:status "success"
+                       :title  (if time
+                                 (str "The page is as it was on " (dates/timestamp-string time))
+                                 "The page is as it was")}
+                id   (assoc :action {:label "Undo" :onClick #(rf/dispatch [::take-back id])})
+                true clj->js)})))
+
+
+(rf/reg-event-fx
+  ::take-back
+  (fn [{:keys [db]} [_ id]]
+    (if (= id (some-> (undo/recent-undos db 1) first second :event/id))
+      {:fx [[:dispatch [:undo]]]}
+      {:toast #js {:status "info" :title "You changed something else since. Undo that first."}})))

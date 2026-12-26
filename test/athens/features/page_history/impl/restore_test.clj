@@ -134,6 +134,31 @@
       (is (= then (back (edit-at db 3000 (atomic-ops/make-block-new-op "new" {:page/title "Page" :relation :last}))))))))
 
 
+(deftest what-has-no-time-is-not-deleted
+  (let [timeless #(after %1 (dissoc (common-events/build-atomic-event %2) :event/create-time))
+        db       (new-page)
+        uid      (page-uid db)
+        note     (atomic-ops/make-block-new-op "note" {:page/title "Page" :relation :last})
+        noted?   #(common-db/e-by-av % :block/uid "note")]
+    (testing "a block of which it is not known when it was made"
+      (let [now (timeless db note)]
+        (is (noted? (after now (restore-event now uid (document db uid) 2000))))))
+    (testing "any block, when that of the version is not known"
+      (let [now (edit db note)]
+        (is (noted? (after now (restore-event now uid (document db uid) nil))))))))
+
+
+(deftest what-is-below-a-property-comes-back-in-its-order
+  (let [db    (reduce edit (new-page)
+                      [(atomic-ops/make-page-new-op "Steps")
+                       (atomic-ops/make-block-new-op "steps" {:block/uid "a" :relation {:page/title "Steps"}})
+                       (atomic-ops/make-block-new-op "two" {:block/uid "steps" :relation :first})
+                       (atomic-ops/make-block-new-op "one" {:block/uid "steps" :relation :first})])
+        uid   (page-uid db)
+        gone  (edit db (atomic-ops/make-block-remove-op "a"))]
+    (is (= ["one" "two"] (common-db/get-children-uids (after gone (restore-event gone uid (document db uid))) [:block/uid "steps"])))))
+
+
 (deftest only-what-is-out-of-order-moves
   (let [uids  (map str (range 40))
         db    (reduce edit (edit common-db/empty-db (atomic-ops/make-page-new-op "Page"))

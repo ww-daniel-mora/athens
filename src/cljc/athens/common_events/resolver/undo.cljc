@@ -28,29 +28,45 @@
       neighbor-position (conj move-op))))
 
 
+(defn- untouched?
+  "Whether a block still is what the event left, `left` being the graph after it. The
+  event can have deleted it too, and then undoing brings it back."
+  [db left uid]
+  (= (common-db/get-block-string db uid) (common-db/get-block-string @left uid)))
+
+
+(defn- restore-texts
+  "The ops that write again the texts that these blocks had, where the event changed
+  them to turn links into plain text. What someone wrote there since stays."
+  [db evt-db left uids]
+  (for [uid   uids
+        :let  [string (common-db/get-block-string evt-db uid)]
+        :when (and string (untouched? db left uid))]
+    (atomic-graph-ops/make-block-save-op uid string)))
+
+
 (defn- restore-links
-  "The ops that write again the texts that linked to any of these blocks or pages, or
-  to what is in them. Taking those away turned the links into plain text."
-  [evt-db uids]
+  "The ops that make links again of what linked to any of these blocks or pages, or to
+  what is in them."
+  [db evt-db left uids]
   (let [gone (into #{} (mapcat #(cons % (common-db/uids-below evt-db %))) uids)]
     (->> gone
          (mapcat #(:block/_refs (common-db/get-block evt-db [:block/uid %])))
-         (map :db/id)
+         (map #(common-db/v-by-ea evt-db (:db/id %) :block/uid))
          distinct
-         (map #(common-db/get-block evt-db %))
-         (remove (comp gone :block/uid))
-         (filter :block/string)
-         (map (fn [{:block/keys [uid string]}]
-                (atomic-graph-ops/make-block-save-op uid string))))))
+         (remove gone)
+         (restore-texts db evt-db left))))
 
 
 ;; Impl according to https://github.com/athensresearch/athens/blob/main/doc/adr/0021-undo-redo.md#approach
 (defmulti resolve-atomic-op-to-undo-ops
-  #(:op/type %3))
+  "The ops that undo `op`. `db` is the graph now, `evt-db` the one that the op changed,
+  and `left` a delay of the one that its whole event left."
+  (fn [_db _evt-db _left op] (:op/type op)))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/save
-  [db evt-db {:op/keys [args]}]
+  [db evt-db _left {:op/keys [args]}]
   (let [{:block/keys [uid]}    args
         {:block/keys [string]} (common-db/get-block evt-db [:block/uid uid])]
     ;; if block wasn't present in `event-db`
@@ -60,30 +76,30 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/remove
-  [_db evt-db {:op/keys [args]}]
+  [db evt-db left {:op/keys [args]}]
   (let [{:block/keys [uid]} args
         position            (common-db/get-position evt-db uid)
         repr                [(common-db/get-internal-representation evt-db [:block/uid uid])]
         repr-ops            (bfs/internal-representation->atomic-ops evt-db repr position)]
-    (vec (concat repr-ops (restore-links evt-db [uid])))))
+    (vec (concat repr-ops (restore-links db evt-db left [uid])))))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/move
-  [_ evt-db {:op/keys [args]}]
+  [_ evt-db _left {:op/keys [args]}]
   (let [{:block/keys [uid]}       args
         position                  (common-db/get-position evt-db uid)]
     [(atomic-graph-ops/make-block-move-op uid position)]))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/open
-  [_db evt-db {:op/keys [args]}]
+  [_db evt-db _left {:op/keys [args]}]
   (let [{:block/keys [uid]}    args
         {:block/keys [open]} (common-db/get-block evt-db [:block/uid uid])]
     [(atomic-graph-ops/make-block-open-op uid (not (false? open)))]))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :block/new
-  [_db evt-db {:op/keys [args]}]
+  [_db evt-db _left {:op/keys [args]}]
   (let [{:block/keys [uid]} args]
     ;; Making a block that is there moves it.
     (if (common-db/e-by-av evt-db :block/uid uid)
@@ -92,7 +108,7 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/remove
-  [_db evt-db {:op/keys [args]}]
+  [db evt-db left {:op/keys [args]}]
   (let [{:page/keys [title]} args
         {sidebar :page/sidebar
          uid     :block/uid}      (common-db/get-page-document evt-db [:node/title title])
@@ -100,11 +116,11 @@
         repr-ops                  (bfs/internal-representation->atomic-ops evt-db page-repr nil)
         shortcut-ops              (when sidebar
                                     (restore-shortcut evt-db title))]
-    (vec (concat repr-ops (restore-links evt-db [uid]) shortcut-ops))))
+    (vec (concat repr-ops (restore-links db evt-db left [uid]) shortcut-ops))))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/rename
-  [db _event-db {:op/keys [args]}]
+  [db _event-db _left {:op/keys [args]}]
   (let [from-title (:page/title args)
         to-title   (get-in args [:target :page/title])
         reverse-op (graph-ops/build-page-rename-op db to-title from-title)]
@@ -112,20 +128,21 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/merge
-  [_db evt-db {:op/keys [args]}]
+  [db evt-db left {:op/keys [args]}]
   (let [{from :page/title}      args
         {children :block/children
          sidebar  :page/sidebar
          backrefs :block/_refs} (common-db/get-page evt-db [:node/title from])
         page-new                (atomic-graph-ops/make-page-new-op from)
         save-ops                (->> backrefs
-                                     (map :db/id)
-                                     (map (partial common-db/get-block evt-db))
-                                     (map (fn [{:block/keys [uid string]}]
-                                            (atomic-graph-ops/make-block-save-op uid string))))
+                                     (map #(common-db/v-by-ea evt-db (:db/id %) :block/uid))
+                                     (restore-texts db evt-db left))
         move-ops                (->> children
                                      (sort-by :block/order)
                                      (map :block/uid)
+                                     ;; Not those that someone deleted since.
+                                     (filter #(or (common-db/e-by-av db :block/uid %)
+                                                  (not (common-db/e-by-av @left :block/uid %))))
                                      (map #(atomic-graph-ops/make-block-move-op % {:page/title from
                                                                                    :relation   :last})))
         shortcut-ops            (when sidebar
@@ -134,7 +151,7 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :page/new
-  [_db evt-db {:op/keys [args]}]
+  [_db evt-db _left {:op/keys [args]}]
   (let [{:page/keys [title]} args]
     ;; Making a page that is there does nothing.
     (if (common-db/e-by-av evt-db :node/title title)
@@ -143,18 +160,18 @@
 
 
 (defmethod resolve-atomic-op-to-undo-ops :shortcut/new
-  [_db _evt-db {:op/keys [args]}]
+  [_db _evt-db _left {:op/keys [args]}]
   (let [{:page/keys [title]} args]
     [(atomic-graph-ops/make-shortcut-remove-op title)]))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :shortcut/remove
-  [_db evt-db {:op/keys [args]}]
+  [_db evt-db _left {:op/keys [args]}]
   (restore-shortcut evt-db (:page/title args)))
 
 
 (defmethod resolve-atomic-op-to-undo-ops :shortcut/move
-  [_db evt-db {:op/keys [args]}]
+  [_db evt-db _left {:op/keys [args]}]
   (let [{moved-title :page/title} args
         neighbors                 (common-db/get-shortcut-neighbors evt-db moved-title)
         neighbor-position         (common-db/flip-neighbor-position neighbors)
@@ -187,15 +204,17 @@
 
 
 (defn- first-to-name
-  "Those of the ops that make a block that neither the graph nor an earlier op has."
+  "Those of the ops that make a block or page that neither the graph nor an earlier op
+  has."
   [db ops]
   (first (reduce (fn [[found named] {:op/keys [type args] :as op}]
-                   [(cond-> found
-                      (and (= :block/new type)
-                           (not (named (:block/uid args)))
-                           (not (common-db/e-by-av db :block/uid (:block/uid args))))
-                      (conj op))
-                    (into named (names op))])
+                   (let [[attribute made] (case type
+                                            :block/new [:block/uid (:block/uid args)]
+                                            :page/new  [:node/title (:page/title args)]
+                                            nil)]
+                     [(cond-> found
+                        (and made (not (named made)) (not (common-db/e-by-av db attribute made))) (conj op))
+                      (into named (names op))]))
                  [#{} #{}]
                  ops)))
 
@@ -203,7 +222,7 @@
 ;; The last op is undone first, each back to the graph that it found: a place such as
 ;; "after that block" is only right in the graph it was read from.
 (defmethod resolve-atomic-op-to-undo-ops :composite/consequence
-  [db evt-db op]
+  [db evt-db left op]
   (let [ops    (graph-ops/extract-atomics op)
         graphs (graphs-before evt-db ops)
         makes? (first-to-name evt-db ops)]
@@ -211,7 +230,7 @@
           (comp (remove (fn [[_ op]] (of-new-block? evt-db op)))
                 (mapcat (fn [[i op]]
                           ;; A paste makes thousands of blocks. Each is just taken away.
-                          (resolve-atomic-op-to-undo-ops db (if (makes? op) evt-db (nth graphs i)) op))))
+                          (resolve-atomic-op-to-undo-ops db (if (makes? op) evt-db (nth graphs i)) left op))))
           (reverse (map-indexed vector ops)))))
 
 
@@ -223,8 +242,9 @@
                (pp/pprint event)))
   (if-not (contains? #{:op/atomic} type)
     (throw (ex-info "Cannot undo non-atomic event" event))
-    (let [undo-ops (->> op
-                        (resolve-atomic-op-to-undo-ops db evt-db)
+    (let [left     (delay (:db (atomic-resolver/apply-event evt-db event)))
+          undo-ops (->> op
+                        (resolve-atomic-op-to-undo-ops db evt-db left)
                         (composite/make-consequence-op {:op/undo id})
                         common-events/build-atomic-event)]
       (log/debug "undo-ops:\n"

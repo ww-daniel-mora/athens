@@ -38,7 +38,7 @@
                   {:page/title (pick pages) :relation (pick [:first :last])}
                   {:block/uid (pick uids) :relation (pick [:first :last :before :after {:page/title "key"}])}))]
     (case (.nextInt random 11)
-      (0 1) (atomic-graph-ops/make-block-new-op (str (random-uuid)) (place))
+      (0 1) (atomic-graph-ops/make-block-new-op (str (java.util.UUID. (.nextLong random) (.nextLong random))) (place))
       (2 3) (graph-ops/build-block-save-op db (pick uids) (pick ["plain" "[[Page]] and [[Other]]" "#tag ((none))" (str "see ((" (pick uids) "))") "\"q\" \\ \n \ud83c\udfb2" "don\\u0027t \\u0022" ""]))
       4     (atomic-graph-ops/make-block-move-op (pick uids) (place))
       5     (atomic-graph-ops/make-block-remove-op (pick uids))

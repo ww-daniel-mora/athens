@@ -49,3 +49,7 @@ one and compares the result with what the events make.
 An edit waits for Fluree, 3 to 10 ms on one machine. Fluree 5 is new, and its next
 versions can change how it is called; `athens.self-hosted.fluree` is the only code
 that calls it.
+
+The history of a page is complete for a ledger that has the names of the changed pages
+and a few lasting facts (`triples/lasting`) from its start. A ledger without them gets
+both by `athens-cli save` and `athens-cli load` into a new one.

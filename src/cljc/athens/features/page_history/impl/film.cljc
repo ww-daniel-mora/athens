@@ -2,13 +2,9 @@
   "The change from one version of a page to the next, as somebody typing it.
 
   The log has the text before and after each change. The keys that were pressed are
-  not known, so this takes the shortest way: what differs is deleted, then typed.")
-
-
-(def conversation
-  "The properties of a block that hold what people said about it. They are not part of
-  the text of a page."
-  #{":comment/threads" ":reactions"})
+  not known, so this takes the shortest way: what differs is deleted, then typed."
+  (:require
+    [athens.common-db :as common-db]))
 
 
 (defn lines
@@ -18,7 +14,7 @@
   (letfn [(below
             [{:block/keys [children properties]} depth]
             (concat (mapcat (fn [[key block]] (line block depth key))
-                            (sort-by first (apply dissoc properties conversation)))
+                            (sort-by first (apply dissoc properties common-db/conversation)))
                     (mapcat #(line % depth nil) children)))
           (line
             [{:block/keys [uid string] :as block} depth key]
