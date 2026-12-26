@@ -267,7 +267,7 @@
 (deftest revoking-an-account-closes-its-connections
   (let [bob   (join! "bob")
         alice (join! "alice")]
-    (is (= 200 (.statusCode (request "DELETE" "/api/v1/users/bob" (login "alice") nil))))
+    (is (= 204 (.statusCode (request "DELETE" "/api/v1/users/bob" (login "alice") nil))))
     (is (eventually #(deref (:closed? bob))))
     (is (not @(:closed? alice)))))
 

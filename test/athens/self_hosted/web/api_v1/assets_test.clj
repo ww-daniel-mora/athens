@@ -142,10 +142,10 @@
       (let [session        {:user/uid "uploader-uid"}
             upload-result  (handler (upload-request {:session session} png-signature-bytes "photo.png" "image/png"))
             expected-hash  (sha256-hex png-signature-bytes)]
-        (is (= 200 (:status upload-result)))
-        (is (= expected-hash (:asset/hash (:body upload-result))))
-        (is (= "image/png" (:asset/content-type (:body upload-result))))
-        (is (= (alength ^bytes png-signature-bytes) (:asset/size (:body upload-result))))
+        (is (= 201 (:status upload-result)))
+        (is (= expected-hash (:hash (:body upload-result))))
+        (is (= "image/png" (:contentType (:body upload-result))))
+        (is (= (alength ^bytes png-signature-bytes) (:size (:body upload-result))))
 
         (testing ":asset/create was recorded with the uploader derived from the
                   authenticated actor, not any client-supplied value"
@@ -177,7 +177,7 @@
       (let [token         (:token/value (secure-store/create-api-token! *secure-store* "uploader-uid" {}))
             upload-result (handler (upload-request {:token token} png-signature-bytes "photo.png" "image/png"))
             expected-hash (sha256-hex png-signature-bytes)]
-        (is (= 200 (:status upload-result)))
+        (is (= 201 (:status upload-result)))
         (let [get-result (handler (get-request {:token token} expected-hash))]
           (is (= 200 (:status get-result)))
           (is (= (slurp (:body get-result) :encoding "ISO-8859-1")

@@ -1,5 +1,12 @@
 import { expect, Page } from '@playwright/test';
 
+declare global {
+    interface Window {
+        // athens.behavior-harness, in builds for tests.
+        __ATHENS_BEHAVIOR__?: any;
+    }
+}
+
 export const isMac = process.platform === "darwin";
 
 /** Is the window narrower than Chakra's `md`, where a phone's layout begins? */
@@ -33,8 +40,8 @@ export const exactBlock = (page: Page, text: string) =>
 
 export const focusBlockEditor = async (page: Page, text: string) => {
     const editors = page.locator('textarea.block-input-textarea');
-    const existingIndex = await editors.evaluateAll((elements, expected) =>
-        elements.findIndex((element: HTMLTextAreaElement) => element.value === expected), text);
+    const existingIndex = await editors.evaluateAll((elements: HTMLTextAreaElement[], expected) =>
+        elements.findIndex((element) => element.value === expected), text);
     if (existingIndex >= 0) {
         await editors.nth(existingIndex).click();
     } else {
@@ -117,13 +124,13 @@ export const unindentLastBlock = async (page: Page) => {
 const e2eCredentials = {
     email: 'e2e@athens.test',
     password: 'e2e-test-password-not-for-real-use',
-    'display-name': 'E2E Test',
+    displayName: 'E2E Test',
     // Matches the :bootstrap-token in scripts/test-server.sh
     // - without this, /api/v1/auth/bootstrap always 403s
     // (missing/invalid token, see web/api_v1/auth.clj's bootstrap-handler),
     // never reaching the "already bootstrapped" case this file's own
     // comment below describes.
-    'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
+    bootstrapToken: 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
 // components/web.clj's wrap-anti-forgery-except-bearer requires this
@@ -178,7 +185,7 @@ const ALL_FEATURES_OFF = {
     reactions: false,
     notifications: false,
     properties: false,
-    'cover-photo': false,
+    coverPhoto: false,
     comments: false,
 };
 

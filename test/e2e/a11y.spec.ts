@@ -68,7 +68,7 @@ for (const dark of [false, true]) {
         test.beforeEach(async ({ page }) => {
             await bootWithFeatures(page, {
                 queries: true, reactions: true, notifications: true,
-                properties: true, 'cover-photo': true, comments: true,
+                properties: true, coverPhoto: true, comments: true,
             });
             if (dark) {
                 await toggleDarkTheme(page);

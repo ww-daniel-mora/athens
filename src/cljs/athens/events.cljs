@@ -834,11 +834,11 @@
   (fn [_ [_ items head tail callback]]
     (if-let [file (some-> (first (filter #(re-find image-mime-type-regex (.-type %)) items))
                           .getAsFile)]
-      {:http {:url        "/api/v1/assets"
-              :method     :post
-              :opts       {:with-credentials? true :multipart-params [["file" file]]}
-              :on-success [:paste-image/success head tail callback]
-              :on-failure [:paste-image/failure]}}
+      {:api {:method     :post
+             :path       "/assets"
+             :file       file
+             :on-success [:paste-image/success head tail callback]
+             :on-failure [:paste-image/failure]}}
       {:toast (clj->js {:status "error"
                         :title "Couldn't paste"
                         :description "No image found in clipboard data."})})))
@@ -846,7 +846,7 @@
 
 (reg-event-fx
   :paste-image/success
-  (fn [_ [_ head tail callback {:asset/keys [hash]}]]
+  (fn [_ [_ head tail callback {:keys [hash]}]]
     (callback (str head "![](/api/v1/assets/" hash ")" tail))
     {}))
 
@@ -862,16 +862,16 @@
 (reg-event-fx
   :upload-attachment
   (fn [_ [_ file target idx]]
-    {:http {:url        "/api/v1/assets"
-            :method     :post
-            :opts       {:with-credentials? true :multipart-params [["file" file]]}
-            :on-success [:upload-attachment/success target idx]
-            :on-failure [:upload-attachment/failure]}}))
+    {:api {:method     :post
+           :path       "/assets"
+           :file       file
+           :on-success [:upload-attachment/success target idx]
+           :on-failure [:upload-attachment/failure]}}))
 
 
 (reg-event-fx
   :upload-attachment/success
-  (fn [_ [_ target idx {:asset/keys [hash filename content-type]}]]
+  (fn [_ [_ target idx {:keys [hash filename content-type]}]]
     ;; execCommand("insertText", ...) (textarea-keydown/replace-selection-with)
     ;; operates on whatever element currently has DOM focus/selection - the
     ;; file picker's own dialog took that away, so it has to be explicitly

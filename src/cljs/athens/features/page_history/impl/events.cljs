@@ -6,27 +6,19 @@
     [athens.features.page-history.impl.restore :as restore]
     [athens.features.page-history.impl.state :as state]
     [athens.lib.dates.core :as dates]
+    [athens.lib.wire.core :as wire]
     [re-frame.core :as rf]))
 
 
-(defn- url
+(defn- path
   "Asks by the name that the page has now: it can get another one meanwhile."
   [{:keys [uid title]} & more]
-  (apply str "/api/v1/pages/" (js/encodeURIComponent (or (common-db/get-page-title @db/dsdb uid) title)) "/history" more))
+  (apply str "/pages/" (js/encodeURIComponent (or (common-db/get-page-title @db/dsdb uid) title)) "/history" more))
 
 
-(defn- request
-  [url query on-success on-failure]
-  [:http {:url        url
-          :method     :get
-          :opts       {:with-credentials? true :query-params query}
-          :on-success on-success
-          :on-failure on-failure}])
-
-
-(defn- ask-versions
-  [{:keys [id] :as history}]
-  (request (url history) (state/versions-query history) [::versions-received id] [::failed id]))
+(defn- read-version
+  [json]
+  (update (wire/internal "version" json) :version/time #(some-> % js/Date.parse)))
 
 
 (defn- continue
@@ -35,7 +27,10 @@
   (let [[{:keys [id] :as history} asks] (state/ask history)]
     {:db (assoc db ::history history)
      :fx (for [[n seq] asks]
-           (request (url history "/" seq) nil [::page-received id n] [::page-failed id n]))}))
+           [:api {:path       (path history "/" seq)
+                  :read       film/read-document
+                  :on-success [::page-received id n]
+                  :on-failure [::page-failed id n]}])}))
 
 
 (defn- command
@@ -70,7 +65,11 @@
       {:db (assoc db ::history history)
        ;; Nothing is edited while the history covers the page.
        :fx [[:dispatch [:editing/uid nil]]
-            (ask-versions history)]})))
+            [:api {:path       (path history)
+                   :all?       true
+                   :read       read-version
+                   :on-success [::versions-received (:id history)]
+                   :on-failure [::failed (:id history)]}]]})))
 
 
 (rf/reg-event-db ::close (fn [db _] (dissoc db ::history)))
@@ -79,12 +78,8 @@
 (rf/reg-event-fx
   ::versions-received
   (answer
-    (fn [db history {:keys [versions]}]
-      (let [history (state/receive-versions history versions)]
-        (if (= :loading (:status history))
-          {:db (assoc db ::history history)
-           :fx [(ask-versions history)]}
-          (continue db history))))))
+    (fn [db history versions]
+      (continue db (state/receive-versions history versions)))))
 
 
 (rf/reg-event-fx
@@ -98,7 +93,7 @@
   ::page-received
   (answer
     (fn [db history n document]
-      (continue db (state/receive-page history n (film/read-document document))))))
+      (continue db (state/receive-page history n document)))))
 
 
 (rf/reg-event-fx

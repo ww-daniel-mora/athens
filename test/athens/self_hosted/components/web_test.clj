@@ -17,14 +17,12 @@
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.java.io                   :as io]
     [clojure.test                      :as t :refer [deftest is testing]]
-    [cognitect.transit                 :as transit]
     [com.stuartsierra.component        :as component]
     [iapetos.collector.jvm             :as jvm]
     [iapetos.collector.ring            :as iapetos.ring]
     [iapetos.core                      :as prometheus])
   (:import
     (java.io
-      ByteArrayInputStream
       ByteArrayOutputStream)
     (java.net
       ConnectException
@@ -118,68 +116,30 @@
     {:status (.statusCode response) :body (.body response)}))
 
 
-(defn- transit-encode
-  [data]
-  (let [out (ByteArrayOutputStream.)]
-    (transit/write (transit/writer out :json) data)
-    (.toString out "UTF-8")))
-
-
-(defn- transit-decode
-  [s]
-  (transit/read (transit/reader (ByteArrayInputStream. (.getBytes ^String s "UTF-8")) :json)))
-
-
-(deftest ops-round-trips-over-transit-and-json
-  (testing "the same /api/v1/ops write succeeds whether the request/response
-            format is Transit (the real client format, ADR-0001) or plain
-            JSON (the always-available generic-tooling fallback) - both
-            already work via muuntaja's own default format list, nothing
-            new configured for this, just verified end to end over a real
-            socket rather than the unit-level direct handler calls in
-            api_v1_test.clj (which bypass wrap-format's actual encode/
-            decode entirely)"
-    (helpers/insert-account! *secure-store*
-                             {:uid "admin-uid" :email "admin-uid@example.com"
-                              :display-name "Admin" :role :admin})
-    (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {}))
-          server (test-webserver {:enabled? false :port 0 :token nil} 18394)]
-      (try
-        (testing "Transit-json request and response"
-          (let [op     {:op/type :page/new :op/atomic? true :op/args {:page/title "Via Transit"}}
-                result (post-request 18394 "/api/v1/ops" (transit-encode op)
-                                     {"Content-Type"  "application/transit+json"
-                                      "Accept"        "application/transit+json"
-                                      "Authorization" (str "Bearer " token)})]
-            (is (= 200 (:status result)))
-            (is (= :accepted (:event/status (transit-decode (:body result)))))))
-
-        (testing "JSON writes: one op, and a group with a position in it"
-          (let [send! (fn [body]
-                        (:status (post-request 18394 "/api/v1/ops" body
-                                               {"Content-Type"  "application/json"
-                                                "Accept"        "application/json"
-                                                "Authorization" (str "Bearer " token)})))]
-            (is (= 200 (send! "{\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"Via JSON\"}}")))
-            (is (= 200 (send! "{\"op/type\": \"composite/consequence\", \"op/atomic?\": false,
-                                \"op/trigger\": {\"op/type\": \"page/new\"},
-                                \"op/consequences\": [
-                                  {\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"Grouped via JSON\"}},
-                                  {\"op/type\": \"block/new\", \"op/atomic?\": true,
-                                   \"op/args\": {\"block/uid\": \"json-block\",
-                                                 \"block/position\": {\"page/title\": \"Grouped via JSON\", \"relation\": \"first\"}}}]}")))
-            (is (= 400 (send! "{\"op/type\": \"no/such\", \"op/atomic?\": true, \"op/args\": {}}")))
-            (testing "503 when Fluree does not answer, as the change may be saved"
-              (with-redefs [fluree/select (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
-                (is (= 503 (send! "{\"op/type\": \"page/new\", \"op/atomic?\": true, \"op/args\": {\"page/title\": \"P\"}}")))))))
-
-        (testing "plain JSON still works for reads - the generic-tooling fallback"
-          (let [result (get-request 18394 "/api/v1/pages"
-                                    {"Accept" "application/json"
-                                     "Authorization" (str "Bearer " token)})]
-            (is (= 200 (:status result)))
-            (is (re-find #"Via Transit" (:body result)))))
-        (finally (component/stop server))))))
+(deftest the-api-over-a-connection
+  (helpers/insert-account! *secure-store*
+                           {:uid "admin-uid" :email "admin-uid@example.com" :display-name "Admin" :role :admin})
+  (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {}))
+        server (test-webserver {:enabled? false :port 0 :token nil} 18394)
+        auth   {"Authorization" (str "Bearer " token)}
+        send!  #(post-request 18394 "/api/v1/ops" % auth)]
+    (try
+      (testing "takes and gives JSON"
+        (is (= 200 (:status (send! "{\"ops\": [{\"type\": \"page/new\", \"title\": \"Über\"}, {\"type\": \"block/new\", \"uid\": \"b\", \"position\": {\"title\": \"Über\", \"relation\": \"first\"}}]}"))))
+        (let [{:keys [status body]} (get-request 18394 "/api/v1/pages?limit=1" auth)]
+          (is (= 200 status))
+          (is (re-find #"\"title\":\"Über\"" body))))
+      (testing "in no other format, whatever is asked for"
+        (is (re-find #"^\{\"data\"" (:body (get-request 18394 "/api/v1/pages" (assoc auth "Accept" "application/transit+json"))))))
+      (testing "refuses what is not an operation"
+        (is (= 400 (:status (send! "{\"ops\": [{\"type\": \"no/such\"}]}")))))
+      (testing "answers 503 when Fluree does not answer, as the change may be saved"
+        (with-redefs [fluree/select (fn [& _] (throw (ex-info "Fluree did not answer" {:type :fluree/unanswered})))]
+          (is (= 503 (:status (send! "{\"ops\": [{\"type\": \"page/new\", \"title\": \"P\"}]}"))))))
+      (testing "says that an address or a method does not exist"
+        (is (re-find #"not-found" (:body (get-request 18394 "/api/v1/nothing" auth))))
+        (is (= 405 (:status (post-request 18394 "/api/v1/pages" "{}" auth)))))
+      (finally (component/stop server)))))
 
 
 (deftest metrics-listener-off-by-default

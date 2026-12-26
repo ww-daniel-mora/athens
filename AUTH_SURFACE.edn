@@ -83,7 +83,6 @@
  {:method :get  :path "/api/v1/pages/:title/history"       :auth :dual-auth}
  {:method :get  :path "/api/v1/pages/:title/history/:seq"  :auth :dual-auth}
  {:method :get  :path "/api/v1/blocks/:uid"                :auth :dual-auth}
- {:method :get  :path "/api/v1/blocks/:uid/reactions"      :auth :dual-auth}
  {:method :get  :path "/api/v1/comments"                   :auth :dual-auth}
  {:method :get  :path "/api/v1/types/:title/blocks"        :auth :dual-auth}
 
@@ -114,7 +113,9 @@
   :signed-off? true}
 
  {:method :get  :path "/api/v1/admin/users"                 :auth :dual-auth
-  :justification "Every account and invitation - admin only, but that check lives in SecureStore's own require-admin! (called with the LIVE actor-uid inside list-accounts!/list-invites' own transaction), not a route-level gate here - see api-v1.admin's namespace docstring. A non-admin actor of either credential form gets the same :secure-store/error :admin-required 403 from the first domain call."}
+  :justification "Every account - admin only, but that check lives in SecureStore's own require-admin! (called with the LIVE actor-uid inside list-accounts' own transaction), not a route-level gate here - see api-v1.admin's namespace docstring. A non-admin actor of either credential form gets the same :secure-store/error :admin-required 403 from the first domain call."}
+ {:method :get  :path "/api/v1/admin/invites"                :auth :dual-auth
+  :justification "Every invite, without its token - admin only: list-invites calls require-admin! against the live actor-uid in its own transaction."}
  {:method :post :path "/api/v1/admin/invites"                :auth :dual-auth
   :justification "Dispatches on :kind to create-link-invite!/create-email-invite!, both of which call require-admin! themselves - matches web/admin.clj's own dispatch handler exactly. The one canonical invite-creation route (docs/adr/0005) - the old direct link/email bypass routes were removed, not just renamed."}
  {:method :delete :path "/api/v1/admin/invites/:uid"         :auth :dual-auth

@@ -116,6 +116,9 @@ jobs:
        - name: Static checks
          run: yarn lint
 
+       - name: The reference of the API is up to date
+         run: yarn api:reference && git diff --exit-code
+
        - name: Install the browser
          run: npx playwright install --with-deps chromium
 

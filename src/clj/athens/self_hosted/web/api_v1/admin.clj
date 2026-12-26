@@ -18,6 +18,7 @@
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.version                      :as version]
     [athens.self-hosted.web.api-v1.actor             :as actor]
+    [athens.self-hosted.web.api-v1.collection        :as collection]
     [athens.self-hosted.web.api-v1.problem           :as problem]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.assets                   :as web.assets])
@@ -39,13 +40,15 @@
 
 
 (defn- list-handler
-  [store]
-  (fn [{:keys [actor]}]
+  "`find-all` gives everything that the admin with this uid may see."
+  [list-name position compare-positions find-all]
+  (fn [{:keys [actor parameters]}]
     (try
-      (let [actor-uid (:user/uid actor)]
-        {:status 200
-         :body   {:users   (mapv actor/public-account (secure-store/list-accounts store actor-uid))
-                  :invites (secure-store/list-invites store actor-uid)}})
+      (collection/answer (:query parameters)
+                         {:list-name       list-name
+                          :position        position
+                          :position-schema [:tuple :string :string]
+                          :fetch           (collection/sorted position (find-all (:user/uid actor)) compare-positions)})
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
@@ -58,9 +61,8 @@
             {:keys [invite raw-token]}
             (secure-store/create-link-invite! store (:user/uid actor) role)]
         {:status 201
-         :body   {:invite invite
-                  ;; The sole response containing this one-time raw secret.
-                  :url    (mailer/invitation-url invitation-mailer raw-token)}})
+         ;; The sole response containing this one-time raw secret.
+         :body   (assoc invite :invite/url (mailer/invitation-url invitation-mailer raw-token))})
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
@@ -72,9 +74,9 @@
           (mailer/send-invitation-email! invitation-mailer invite raw-token)]
       (secure-store/mark-email-invite-sent! store (:invite/uid invite) attempts)
       {:status 201
-       :body   {:invite (assoc invite
-                               :invite/email-delivery-status :sent
-                               :invite/email-delivery-attempts attempts)}})
+       :body   (assoc invite
+                      :invite/email-delivery-status :sent
+                      :invite/email-delivery-attempts attempts)})
     (catch ExceptionInfo ex
       (if (= :delivery-failed (:invitation-mailer/error (ex-data ex)))
         (let [{:keys [attempts error-code]} (ex-data ex)]
@@ -103,18 +105,17 @@
   (let [link  (create-link-invite-handler store invitation-mailer)
         email (create-email-invite-handler store invitation-mailer)]
     (fn [{:keys [parameters] :as request}]
-      (case (some-> (get-in parameters [:body :kind]) keyword)
-        :link  (link request)
-        :email (email request)
-        (problem/validation-failed "Invitation kind must be link or email.")))))
+      (case (get-in parameters [:body :kind])
+        "link"  (link request)
+        "email" (email request)))))
 
 
 (defn- revoke-invite-handler
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      {:status 200
-       :body   {:invite (secure-store/revoke-invite! store (:user/uid actor) (get-in parameters [:path :uid]))}}
+      (secure-store/revoke-invite! store (:user/uid actor) (get-in parameters [:path :uid]))
+      {:status 204}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
@@ -153,39 +154,46 @@
   [store invitation-mailer datascript op-log config]
   ["/admin"
    ["/users"
-    {:get {:summary   "Every account and pending/past invitation - admin only."
-           :responses {200 {:body [:map [:users [:vector v1-schema/account]]
-                                   [:invites [:vector v1-schema/invite]]]}
-                       403 {:body v1-schema/problem-response}}
-           :handler   (list-handler store)}}]
+    {:get {:openapi    {:operationId "listAccounts"}
+           :tags       ["People"]
+           :summary    "Every account, by email address. For an admin"
+           :parameters {:query collection/query}
+           :responses  (merge {200 {:body (collection/of v1-schema/account)}} (v1-schema/problems 403))
+           :handler    (list-handler "accounts" (juxt :user/email :user/uid) compare
+                                     #(mapv actor/public-account (secure-store/list-accounts store %)))}}]
 
    ["/invites"
-    {:post {:summary    "Creates a link or email invitation, dispatching on :kind - the one canonical way to create an invite (docs/adr/0005)."
-            :parameters {:body v1-schema/invite-create-body}
-            :responses  {201 {:body v1-schema/invite-created}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (invite-handler store invitation-mailer)}}]
-
-   ["/invites/:uid"
-    {:delete {:summary    "Revokes a pending invitation."
-              :parameters {:path v1-schema/uid-path}
-              :responses  {200 {:body [:map [:invite v1-schema/invite]]}
-                           400 {:body v1-schema/problem-response}
-                           403 {:body v1-schema/problem-response}}
-              :handler    (revoke-invite-handler store)}}]
-
-   ["/invites/:uid/resend"
-    {:post {:summary    "Revokes and recreates a pending email invitation, resending it - kept as an action route (docs/adr/0005): it's a compound revoke+recreate, not a single-resource update."
-            :parameters {:path v1-schema/uid-path}
-            :responses  {201 {:body v1-schema/invite-created}
-                         400 {:body v1-schema/problem-response}
-                         403 {:body v1-schema/problem-response}
-                         503 {:body v1-schema/problem-response}}
-            :handler    (resend-invite-handler store invitation-mailer)}}]
+    {:tags ["People"]}
+    [""
+     {:get  {:openapi     {:operationId "listInvites"}
+             :summary     "Every invite, newest first. For an admin"
+             :description "Also those that are used or revoked."
+             :parameters  {:query collection/query}
+             :responses   (merge {200 {:body (collection/of v1-schema/invite)}} (v1-schema/problems 403))
+             :handler     (list-handler "invites" (juxt :invite/created-at :invite/uid) collection/newest-first
+                                        #(secure-store/list-invites store %))}
+      :post {:openapi    {:operationId "createInvite"}
+             :summary    "Invite someone. For an admin"
+             :parameters {:body v1-schema/invite-create-body}
+             :responses  (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 409))
+             :handler    (invite-handler store invitation-mailer)}}]
+    ["/:uid"
+     {:delete {:openapi    {:operationId "revokeInvite"}
+               :summary    "Revoke an invite. For an admin"
+               :parameters {:path v1-schema/uid-path}
+               :responses  (merge {204 {}} (v1-schema/problems 403 404 409))
+               :handler    (revoke-invite-handler store)}}]
+    ["/:uid/resend"
+     {:post {:openapi     {:operationId "resendInvite"}
+             :summary     "Send an invite by email again. For an admin"
+             :description "Revokes it and makes a new one, which is the answer."
+             :parameters  {:path v1-schema/uid-path}
+             :responses   (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 404 409))
+             :handler     (resend-invite-handler store invitation-mailer)}}]]
 
    ["/instance"
-    {:get {:summary   "Admin-only instance facts: OIDC/SMTP configuration, assets backend, metrics enablement, DB/ledger health."
-           :responses {200 {:body v1-schema/instance-status-response}
-                       403 {:body v1-schema/problem-response}}
+    {:get {:openapi   {:operationId "getInstance"}
+           :tags      ["Server"]
+           :summary   "How this Athens is set up, and whether it works. For an admin"
+           :responses (merge {200 {:body v1-schema/instance}} (v1-schema/problems 403))
            :handler   (instance-status-handler store invitation-mailer datascript op-log config)}}]])

@@ -32,40 +32,50 @@
 
 (defn- block
   [uid text & more]
-  (merge #:block{:uid uid :string text} (apply hash-map more)))
+  (merge {:uid uid :string text} (apply hash-map more)))
 
 
 (def ^:private versions
-  "The page before the first change, and after each. JSON gives keywords for names."
+  "The page before the first change, and after each. As in the API, where JSON
+  gives keywords for names."
   [nil
-   {:page/title "Plan"}
-   {:page/title "Plan" :block/children [(block "a" "Buy pain")]}
-   {:page/title "Plan" :block/children [(block "a" "Buy paint" :block/properties {(keyword "colour") (block "p" "blue")
-                                                                                  (keyword ":comment/threads") (block "t" "")})
-                                        (block "b" "Ask Sam")]}
-   {:page/title "The plan" :block/children [(block "a" "Buy paint")]}])
+   {:title "Plan"}
+   {:title "Plan" :children [(block "a" "Buy pain")]}
+   {:title "Plan" :children [(block "a" "Buy paint" :properties {(keyword "colour") (block "p" "blue")
+                                                                 (keyword ":comment/threads") (block "t" "")})
+                             (block "b" "Ask Sam")]}
+   {:title "The plan" :children [(block "a" "Buy paint")]}])
+
+
+(defn- change
+  [n time user]
+  {:seq n :time (.toISOString (js/Date. time)) :user user})
 
 
 (defn- answer
-  "Answers a request the way the server does. The entries of the log are 10 times the
-  number of the change."
-  [{:keys [url opts on-success on-failure]}]
-  (if (string/ends-with? url "/history")
-    (rf/dispatch (conj on-success
-                       {:versions (if (:before (:query-params opts))
-                                    []
-                                    (for [n [4 3 2 1]]
-                                      #:version{:seq (* 10 n) :time (* 1000 n) :user (if (odd? n) "ann" "gone")}))}))
-    (let [n (quot (js/parseInt (last (string/split url #"/"))) 10)]
-      (if-some [page (versions n)]
-        (rf/dispatch (conj on-success page))
-        (rf/dispatch (conj on-failure {:status 404}))))))
+  "What the server answers. The entries of the log are 10 times the number of the
+  change."
+  [{:keys [path]}]
+  (if (string/ends-with? path "/history")
+    (for [n [4 3 2 1]]
+      (change (* 10 n) (* 1000 n) (if (odd? n) "ann" "gone")))
+    (or (versions (quot (js/parseInt (last (string/split path #"/"))) 10))
+        ::missing)))
+
+
+(defn- reply!
+  "Lets the server give an answer: a list, one thing, or that it is `::missing`."
+  [{:keys [all? read on-success on-failure]} answer]
+  (rf/dispatch (cond
+                 (= ::missing answer) (conj on-failure {:status 404})
+                 all?                 (conj on-success (mapv read answer))
+                 :else                (conj on-success (read answer)))))
 
 
 (defn- with-history
   "Runs `check` on the page Plan, as it is after the last change. `on-request` gets each
   request to the server."
-  ([check] (with-history answer check))
+  ([check] (with-history #(reply! % (answer %)) check))
   ([on-request check]
    (run-test-sync
      (d/reset-conn! db/dsdb @(common-db/create-conn))
@@ -77,7 +87,7 @@
      (reset! frame nil)
      (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
      (rf/reg-fx :toast #(swap! toasts conj %))
-     (rf/reg-fx :http #(do (swap! requests conj (:url %)) (on-request %)))
+     (rf/reg-fx :api #(do (swap! requests conj (:path %)) (on-request %)))
      (rf/reg-fx :navigate! (fn [[_ params]] (rf/dispatch [::went-to (:title params)])))
      (rf/reg-event-db ::went-to (fn [db [_ title id]] (assoc-in db [:current-route :path-params] {:title title :id id})))
      (reset! rf-db/app-db
@@ -167,7 +177,7 @@
         (is (= :failed (page-history/status))))))
   (testing "says that no change is known"
     (with-history
-      (fn [{:keys [on-success]}] (rf/dispatch (conj on-success {:versions []})))
+      #(reply! % [])
       (fn []
         (page-history/open! "Plan")
         (is (= :empty (page-history/status))))))
@@ -178,7 +188,7 @@
         (fn []
           (page-history/open! "Plan")
           (page-history/open! "Plan")
-          (rf/dispatch (conj (:on-success (first @waiting)) {:versions []}))
+          (reply! (first @waiting) [])
           (is (= :loading (page-history/status))))))))
 
 
@@ -213,8 +223,8 @@
 (deftest waiting-for-a-version
   (let [late (atom nil)]
     (with-history
-      (fn [{:keys [url] :as request}]
-        (if (string/ends-with? url "/20") (reset! late request) (answer request)))
+      (fn [{:keys [path] :as request}]
+        (if (string/ends-with? path "/20") (reset! late request) (reply! request (answer request))))
       (fn []
         (page-history/open! "Plan")
         (page-history/go-to! 2)
@@ -225,7 +235,7 @@
           (page-history/restore!)
           (is (= "Plan" (page-history/title)))
           (is (= [] @sent)))
-        (answer @late)
+        (reply! @late (answer @late))
         (is (= 2 (:number (page-history/page))))))))
 
 
@@ -339,14 +349,10 @@
 
 (deftest long-histories
   (let [entry  #(js/parseInt (last (string/split % #"/")))
-        server (fn [{:keys [url opts on-success]}]
-                 (rf/dispatch
-                   (conj on-success
-                         (if (string/ends-with? url "/history")
-                           {:versions (if (:before (:query-params opts))
-                                        []
-                                        (for [n (range 100 0 -1)] #:version{:seq n :time n :user "ann"}))}
-                           {:page/title "Plan" :block/children [(block "a" (str (entry url)))]}))))]
+        server (fn [{:keys [path] :as ask}]
+                 (reply! ask (if (string/ends-with? path "/history")
+                               (for [n (range 100 0 -1)] (change n n "ann"))
+                               {:title "Plan" :children [(block "a" (str (entry path)))]})))]
     (testing "a page made by the first entry of the log has nothing before it"
       (with-history
         server
@@ -360,7 +366,7 @@
     (testing "the page that is shown stays until the next one is there, however far that is"
       (let [late (atom nil)]
         (with-history
-          #(if (string/ends-with? (:url %) "/history/10") (reset! late %) (server %))
+          #(if (string/ends-with? (:path %) "/history/10") (reset! late %) (server %))
           (fn []
             (page-history/open! "Plan")
             (page-history/go-to! 10)

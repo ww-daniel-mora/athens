@@ -9,6 +9,7 @@
     [athens.self-hosted.health             :as health]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
+    [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
@@ -18,6 +19,7 @@
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [iapetos.collector.ring                :as iapetos.ring]
+    [muuntaja.core                         :as muuntaja]
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
     [ring.middleware.anti-forgery          :as anti-forgery]
@@ -230,6 +232,11 @@
           (.startsWith "Bearer ")))
 
 
+(def ^:private json-only
+  "The API has one format, so that every client gets what the reference says."
+  (muuntaja/create (update muuntaja/default-options :formats select-keys ["application/json"])))
+
+
 (defn wrap-anti-forgery-except-bearer
   "CSRF protection for every session-cookie-authenticated route. Bearer
   -token requests (PATs, via /api/v1) are structurally exempt, not merely
@@ -248,12 +255,7 @@
                     handler
                     {:safe-header    csrf-safe-header
                      :strategy       session/header-only-csrf
-                     ;; Plain map, no manual Content-Type - matches every
-                     ;; other error response in this codebase (e.g.
-                     ;; api-v1's wrap-bearer-auth), letting the global
-                     ;; wrap-format encode/negotiate it like anything else.
-                     :error-response {:status 403
-                                      :body   {:error "Missing or invalid CSRF header."}}})]
+                     :error-response (problem/forbidden "Send the header X-Requested-With with a request that has a session cookie. (CSRF)")})]
     (fn [request]
       (if (bearer-request? request)
         (handler request)
@@ -359,7 +361,7 @@
   callback query string) and wrap-session (persists OAuth2/PKCE state
   across the redirect) to have already run - both are applied
   outside/after it here. Also wrapped with muuntaja's wrap-format
-  (JSON/Transit/EDN :body-params decoding), applied exactly once, here.
+  (it reads and writes the JSON of the API), applied exactly once, here.
   api-v1/make-handler (a reitit.ring/ring-handler - the only route
   surface left on this port now, every domain having moved there, see
   its own namespace docstring) composes into the fallthrough chain
@@ -386,7 +388,7 @@
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         tracing/wrap-server-span
-        muuntaja.mw/wrap-format
+        (muuntaja.mw/wrap-format json-only)
         ring.params/wrap-params
         (session/wrap-session secure-store)
         (wrap-security-headers (-> config :config :athens-debug boolean)))))

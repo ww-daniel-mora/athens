@@ -564,16 +564,22 @@
                          (require-active! tx user-uid)
                          (let [raw-token (generate-api-token)
                                token-uid (uid)
-                               prefix    (api-token-display-prefix raw-token)]
+                               prefix    (api-token-display-prefix raw-token)
+                               display-name (some-> display-name str/trim not-empty)
+                               created-at (now)]
                            (queries/insert-api-token!
                              tx {:token_uid token-uid
                                  :token_hash (hash-token raw-token)
                                  :user_uid user-uid
                                  :display_prefix prefix
-                                 :display_name (some-> display-name str/trim not-empty)
-                                 :now (now)})
+                                 :display_name display-name
+                                 :now created-at})
                            {:token/uid token-uid
                             :token/prefix prefix
+                            :token/display-name display-name
+                            :token/status :active
+                            :token/created-at created-at
+                            :token/revoked-at nil
                             :token/value raw-token})))
 
 

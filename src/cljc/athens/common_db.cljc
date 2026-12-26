@@ -917,6 +917,9 @@
                            (and uid (not (e-by-av db :block/uid uid)))
                            (str "Location uid does not exist:" uid)
 
+                           (and key (not (get-page-uid db key)))
+                           (str "Property has no page yet: " key)
+
                            ;; TODO: this could be idempotent and instead overwrite the name.
                            (and key (keys key))
                            (str "Location already contains key: " key)

@@ -45,13 +45,16 @@
   (let [entries (get-in parameters [:body :entries])]
     (doseq [{:keys [level] :as entry} entries]
       (log/log logger-name (keyword level) nil (format-entry actor entry)))
-    {:status 200 :body {:ok true :accepted (count entries)}}))
+    {:status 204}))
 
 
 (defn routes
   []
   ["/telemetry"
-   {:post {:summary    "Ingest a small batch of client-side warn/error log entries, forwarded to the server's own log stream. No third-party service involved - see docs/adr/0006."
-           :parameters {:body v1-schema/telemetry-body}
-           :responses  {200 {:body v1-schema/telemetry-accepted}}
-           :handler    telemetry-handler}}])
+   {:post {:openapi     {:operationId "sendLog"}
+           :tags        ["Server"]
+           :summary     "Put errors of a client in the log of the server"
+           :description "They go nowhere else."
+           :parameters  {:body v1-schema/telemetry-body}
+           :responses   {204 {}}
+           :handler     telemetry-handler}}])

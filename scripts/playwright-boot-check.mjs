@@ -34,13 +34,13 @@ if (!url) {
 const e2eCredentials = {
   email: 'e2e@athens.test',
   password: 'e2e-test-password-not-for-real-use',
-  'display-name': 'E2E Test',
+  displayName: 'E2E Test',
   // Matches scripts/isolated-backend.sh's pinned CONFIG_EDN :bootstrap-token -
   // without this, /api/v1/auth/bootstrap always 403s (missing/invalid
   // token, see web/api_v1/auth.clj's bootstrap-handler), never reaching
   // the any-users? check this comment used to (incorrectly) assume was
   // the only gate.
-  'bootstrap-token': 'e2e-test-bootstrap-token-not-for-real-use',
+  bootstrapToken: 'e2e-test-bootstrap-token-not-for-real-use',
 };
 
 // components/web.clj's wrap-anti-forgery-except-bearer requires this header

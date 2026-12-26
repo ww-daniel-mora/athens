@@ -132,12 +132,13 @@
 
 
 (defn read-document
-  "A page as the API sends it. JSON made keywords of the names of properties."
-  [json]
-  (letfn [(block
-            [{:block/keys [children properties] :as b}]
-            (cond-> b
-              children   (update :block/children #(mapv block %))
-              properties (assoc :block/properties
-                                (into {} (map (fn [[k v]] [(if (keyword? k) (subs (str k) 1) k) (block v)])) properties))))]
-    (block json)))
+  "A page as the API sends it, in the form that the graph has for it. The names of
+  properties are what people wrote, and JSON made keywords of them."
+  [{:keys [uid title string open children properties]}]
+  (cond-> {}
+    uid          (assoc :block/uid uid)
+    title        (assoc :page/title title)
+    string       (assoc :block/string string)
+    (some? open) (assoc :block/open? open)
+    children     (assoc :block/children (mapv read-document children))
+    properties   (assoc :block/properties (into {} (map (fn [[k v]] [(subs (str k) 1) (read-document v)])) properties))))

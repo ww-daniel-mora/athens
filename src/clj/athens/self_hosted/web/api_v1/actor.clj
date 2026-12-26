@@ -9,7 +9,8 @@
   not a locally hand-copied wrap-require-user."
   (:require
     [athens.self-hosted.auth               :as auth]
-    [athens.self-hosted.components.metrics :as metrics]))
+    [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.web.api-v1.problem :as problem]))
 
 
 (def public-account-keys
@@ -58,5 +59,4 @@
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
             (handler (assoc request :actor (public-account account))))
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "failure"})
-            {:status 401
-             :body   {:error "A valid session or Bearer token is required."}})))))
+            (problem/unauthorized "A valid session or Bearer token is required."))))))

@@ -4,7 +4,6 @@
     [athens.features.page-history.impl.film :as film]))
 
 
-(def ^:private page-size 200)
 (def ^:private ahead 4)
 (def ^:private kept 40)
 (def ^:private at-once 3)
@@ -25,12 +24,6 @@
 
 
 ;; What to ask the server for
-
-(defn versions-query
-  [{:keys [versions]}]
-  (cond-> {:limit page-size}
-    (seq versions) (assoc :before (:version/seq (first versions)))))
-
 
 (defn- seq-of
   "Which entry of the log to ask for to get the page after change `n`. Before the
@@ -93,13 +86,11 @@
 
 
 (defn receive-versions
-  "Adds older versions, newest first as the server sends them."
+  "`versions` are newest first, as the server sends them."
   [state versions]
-  (let [state (update state :versions #(into (vec (rseq (vec versions))) %))]
-    (cond
-      (= page-size (count versions)) state
-      (empty? (:versions state))     (assoc state :status :empty)
-      :else                          (assoc state :status :ready :at (last-change state)))))
+  (if (empty? versions)
+    (assoc state :status :empty)
+    (assoc state :status :ready :versions (vec (rseq versions)) :at (count versions))))
 
 
 (defn receive-page

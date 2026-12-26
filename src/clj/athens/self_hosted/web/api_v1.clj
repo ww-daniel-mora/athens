@@ -1,83 +1,61 @@
 (ns athens.self-hosted.web.api-v1
-  "The unified, versioned, OpenAPI-documented API - both the browser and
-  alternate clients, see docs/adr/0003-unified-api-v1-root-with-dual
-  -authentication.md. Every route (except documentation) authenticates
-  through api-v1.actor/wrap-actor - a live session cookie or a PAT Bearer
-  token resolve to an identical actor map, checked live against
-  SecureStore on every request, never cached.
-  wrap-anti-forgery-except-bearer (components/web.clj) is what actually
-  exempts Bearer requests from the CSRF header requirement - this
-  namespace doesn't duplicate that decision, just relies on it.
+  "Every route under `/api/v1`. Any program can use them, with a token or with the
+  session cookie: see `actor`. How they answer is in `collection` for lists, in
+  `problem` for errors, and in `edge` for names. What they are for is said with each
+  route, and `reference` makes the documentation from that.
 
-  One write vocabulary, two transports: POST /api/v1/ops accepts the
-  exact same atomic/composite operation JSON/Transit the WebSocket
-  protocol speaks (athens.common-events.graph.schema/atomic-op), not a
-  second, independently-designed REST resource model that could drift
-  from it - see docs/adr/0002. Every other error response uses RFC 9457
-  Problem Details (api-v1.problem, docs/adr/0004); /ops keeps its own
-  :event/status shape, shared with WS.
-
-  A reitit.ring/ring-handler, mounted alongside (not replacing) the
-  existing compojure route groups in components/web.clj's make-handler -
-  returns nil for anything outside /api/v1, so it composes with
-  compojure/routes' `some`-based fallthrough with no special wrapping.
-  Coercion reads from :body-params/:query-params/:path-params, already
-  populated by the SAME global muuntaja.mw/wrap-format every other route
-  already goes through - no second body-decoding step, no double-decode
-  risk (see make-handler's own docstring on why that matters). That same
-  global wrap-format already negotiates Transit (application/transit+json,
-  application/transit+msgpack) and plain JSON out of the box - both are in
-  muuntaja's own default format list, nothing extra to configure here;
-  see docs/adr/0001 for why both are supported (Transit for real clients,
-  JSON always available for generic tooling).
-
-  Two /api/v1 subtrees: /openapi.json and /docs/* are unauthenticated
-  (documentation, not data - see their route data for why), everything
-  else requires a resolved actor. athens.self-hosted.auth-surface's reitit
-  route walk discovers both, and AUTH_SURFACE.edn classifies every one -
-  the same registry+sign-off discipline the compojure routes already go
-  through, extended to cover this surface too."
+  The routes need the body and the query to be read already, which `components.web`
+  does for all of the server."
   (:require
+    [athens.common.utils :as utils]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
     [athens.self-hosted.web.api-v1.assets   :as v1-assets]
     [athens.self-hosted.web.api-v1.auth     :as v1-auth]
+    [athens.self-hosted.web.api-v1.collection :as collection]
+    [athens.self-hosted.web.api-v1.edge     :as edge]
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
+    [athens.self-hosted.web.api-v1.ops      :as ops]
     [athens.self-hosted.web.api-v1.problem  :as problem]
+    [athens.self-hosted.web.api-v1.reference :as reference]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
     [athens.self-hosted.web.api-v1.users    :as v1-users]
     [athens.self-hosted.web.assets          :as web.assets]
+    [clojure.string                         :as string]
     [reitit.coercion.malli                  :as rcm]
-    [reitit.openapi                         :as openapi]
     [reitit.ring                            :as ring]
     [reitit.ring.coercion                   :as rrc]
     [reitit.swagger-ui                      :as swagger-ui]))
 
 
 (defn- whoami-handler
-  "The actor-resolution proof-of-concept and a genuinely useful, permanent
-  endpoint besides - lets any client (session or Bearer) confirm who it's
-  authenticated as, the same way GitHub's GET /user does."
   [{:keys [actor]}]
   {:status 200 :body actor})
 
 
 (defn- ops-handler
   [api]
-  (fn [{:keys [actor parameters]}]
-    (let [result (graph-api/submit-op! api actor (:body parameters))]
-      {:status (if (= :accepted (:event/status result)) 200 400)
-       :body   result})))
+  (fn [{:keys [actor] {:keys [body]} :parameters}]
+    (let [{:event/keys [id status seq] :reject/keys [reason data]}
+          (graph-api/submit-op! api actor (ops/as-one body) (or (:id body) (utils/gen-event-id)))]
+      (cond
+        (= :accepted status) {:status 200 :body {:id id :seq seq}}
+        (:auth-error data)   (problem/forbidden reason)
+        :else                (problem/problem 409 :conflict (str reason))))))
 
 
 (defn- pages-list-handler
   [api]
-  (fn [_request]
-    {:status 200 :body {:pages (graph-api/list-pages api)}}))
+  (fn [{:keys [parameters]}]
+    (collection/answer (:query parameters)
+                       {:list-name       "pages"
+                        :position        :page/title
+                        :position-schema :string
+                        :fetch           #(graph-api/list-pages api %1 %2)})))
 
 
 (defn- no-page
@@ -97,15 +75,20 @@
 (defn- page-versions-handler
   [api]
   (fn [{{{:keys [title]} :path query :query} :parameters}]
-    (if-some [versions (graph-api/page-versions api title (merge {:limit 50} query))]
-      {:status 200 :body {:versions versions}}
+    (if-some [uid (graph-api/page-uid api title)]
+      (collection/answer query
+                         {:list-name       ["history" uid]
+                          :position        :version/seq
+                          :position-schema pos-int?
+                          :fetch           #(graph-api/page-versions api uid (cond-> {:limit %2} %1 (assoc :before %1)))})
       (no-page title))))
 
 
 (defn- page-version-handler
   [api]
   (fn [{{{:keys [title seq]} :path} :parameters}]
-    (if-some [page (graph-api/read-page-version api title seq)]
+    (if-some [page (when-some [uid (graph-api/page-uid api title)]
+                     (graph-api/read-page-version api uid seq))]
       {:status 200 :body page}
       (problem/not-found (str "The page \"" title "\" has no version " seq ".")))))
 
@@ -119,69 +102,37 @@
         (problem/not-found (str "No block with uid \"" uid "\"."))))))
 
 
-(defn- block-reactions-handler
-  "Reuses read-block wholesale rather than a bespoke query - the
-  internal-representation shape read-block already returns includes
-  every property a block has, :reactions among them, so this is just a
-  narrower view of data already fully covered."
-  [api]
+(defn- blocks-of-type
+  "`title-of` gives the title of the type, from the request."
+  [api title-of]
   (fn [{:keys [parameters]}]
-    (let [uid (get-in parameters [:path :uid])]
-      (if-let [block (graph-api/read-block api uid)]
-        {:status 200 :body {:reactions (get-in block [:block/properties ":reactions"] {})}}
-        (problem/not-found (str "No block with uid \"" uid "\"."))))))
-
-
-(defn- comments-list-handler
-  [api]
-  (fn [_request]
-    {:status 200 :body {:comments (graph-api/list-blocks-by-property api ":entity/type" "[[athens/comment]]")}}))
-
-
-(defn- type-blocks-handler
-  "Every block of user-defined type `title` (ADR-0008) - :entity/type
-  \"[[title]]\". Replaces the Task-only /tasks endpoint: Task is now an
-  ordinary type, so /types/Task/blocks lists tasks."
-  [api]
-  (fn [{:keys [parameters]}]
-    (let [title (get-in parameters [:path :title])]
-      {:status 200 :body {:blocks (graph-api/list-blocks-by-property api ":entity/type" (str "[[" title "]]"))}})))
+    (let [title (title-of parameters)]
+      (collection/answer (:query parameters)
+                         {:list-name       ["type" title]
+                          :position        :block/uid
+                          :position-schema :string
+                          :fetch           #(graph-api/list-blocks-by-property api ":entity/type" (str "[[" title "]]") %1 %2)}))))
 
 
 (defn make-router
   [datascript op-log config asset-store secure-store invitation-mailer]
   (let [api (graph-api/new-graph-api datascript op-log config asset-store)]
     (ring/router
-      [;; Unauthenticated by design - the generated spec/docs describe the
-       ;; shape of the API, they don't serve any account's data, and
-       ;; requiring a token just to read documentation would defeat the
-       ;; point of publishing an OpenAPI spec for the self-hosted-API
-       ;; tooling ecosystem to consume. See AUTH_SURFACE.edn's :auth :none
-       ;; sign-off for these two paths.
+      [;; Without an account: how to use the API is no secret.
        ["/api/v1"
-        {:coercion rcm/coercion}
-        ["/openapi.json"
-         {:get {:no-doc  true
-                :handler (openapi/create-openapi-handler)}}]
-        ["/docs/*"
-         {:get {:no-doc  true
-                :handler (swagger-ui/create-swagger-ui-handler
-                           {:url "/api/v1/openapi.json"})}}]]
+        {:no-doc true}
+        ["/openapi.json" {:get {:handler reference/handler}}]
+        ["/docs/*" {:get {:handler (swagger-ui/create-swagger-ui-handler {:url "/api/v1/openapi.json"})}}]]
 
-       ;; Unauthenticated by design, same as openapi.json/docs above but for
-       ;; a different reason: there's no credential yet to resolve an actor
-       ;; from (login/bootstrap/complete-invite establish one; session is
-       ;; the one read of it that must work with none) - see
-       ;; api-v1.auth's namespace docstring and docs/adr/0003's dual-auth
-       ;; carve-out. Still coerced (bodies/responses are real, typed
-       ;; shapes) and still CSRF-gated on the unsafe methods, just not
-       ;; behind wrap-actor.
+       ;; Without an account: these are how to get to one.
        ["/api/v1"
         {:middleware [tracing/wrap-route
-                      rrc/coerce-exceptions-middleware
+                      edge/wrap-invalid
                       rrc/coerce-request-middleware
-                      rrc/coerce-response-middleware]
-         :coercion   rcm/coercion}
+                      rrc/coerce-response-middleware
+                      edge/wrap-names]
+         :coercion   rcm/coercion
+         :responses  (v1-schema/problems 400)}
         (v1-auth/routes secure-store config invitation-mailer)]
 
        ["/api/v1"
@@ -197,74 +148,80 @@
         {:middleware [tracing/wrap-route
                       [actor/wrap-actor secure-store]
                       problem/wrap-unavailable
-                      rrc/coerce-exceptions-middleware
+                      edge/wrap-invalid
                       rrc/coerce-request-middleware
-                      rrc/coerce-response-middleware]
-         :coercion   rcm/coercion}
+                      rrc/coerce-response-middleware
+                      edge/wrap-names]
+         :coercion   rcm/coercion
+         :responses  (v1-schema/problems 400 401 503)}
 
         ["/whoami"
-         {:get {:summary   "Who the current session or Bearer token authenticates as."
+         {:get {:openapi   {:operationId "getMyAccount"}
+                :tags      ["Signing in"]
+                :summary   "Your account"
                 :responses {200 {:body v1-schema/account}}
                 :handler   whoami-handler}}]
 
-        ["/ops"
-         {:post {:summary    "Submit an atomic or composite graph operation - the same op vocabulary the WS protocol speaks."
-                 :parameters {:body v1-schema/ops-body}
-                 :responses  {200 {:body v1-schema/ops-response}
-                              400 {:body v1-schema/ops-response}
-                              503 {:description "Fluree did not answer. The change may be saved: look before you send it again."}}
-                 :handler    (ops-handler api)}}]
+        [""
+         {:tags ["Graph"]}
+         ["/ops"
+          {:post {:openapi     {:operationId "change"}
+                  :summary     "Change pages and blocks"
+                  :description "Everyone who has the graph open sees the change at once."
+                  :parameters  {:body ops/request}
+                  :responses   (merge {200 {:body ops/saved}} (v1-schema/problems 403 409))
+                  :handler     (ops-handler api)}}]
 
-        ["/pages"
-         {:get {:summary   "List every page in the graph."
-                :responses {200 {:body [:map [:pages [:vector v1-schema/page-summary]]]}}
-                :handler   (pages-list-handler api)}}]
+         ["/pages"
+          {:get {:openapi    {:operationId "listPages"}
+                 :summary    "Every page, by title"
+                 :parameters {:query collection/query}
+                 :responses  {200 {:body (collection/of v1-schema/page-summary)}}
+                 :handler    (pages-list-handler api)}}]
 
-        ["/pages/:title"
-         {:get {:summary    "Read a page's full internal-representation document."
-                :parameters {:path v1-schema/title-path}
-                :responses  {200 {:body v1-schema/document}
-                             404 {:body v1-schema/problem-response}}
-                :handler    (page-read-handler api)}}]
+         ["/pages/:title"
+          {:get {:openapi    {:operationId "getPage"}
+                 :summary    "A page with all its blocks"
+                 :parameters {:path v1-schema/title-path}
+                 :responses  (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :handler    (page-read-handler api)}}]
 
-        ["/pages/:title/history"
-         {:get {:summary    "The changes to a page, newest first. `before` asks for those before a change."
-                :parameters {:path v1-schema/title-path :query v1-schema/versions-query}
-                :responses  {200 {:body [:map [:versions [:vector v1-schema/version]]]}
-                             404 {:body v1-schema/problem-response}}
-                :handler    (page-versions-handler api)}}]
+         ["/pages/:title/history"
+          {:get {:openapi    {:operationId "listPageChanges"}
+                 :summary    "The changes to a page, newest first"
+                 :parameters {:path v1-schema/title-path :query collection/query}
+                 :responses  (merge {200 {:body (collection/of v1-schema/version)}} (v1-schema/problems 404))
+                 :handler    (page-versions-handler api)}}]
 
-        ["/pages/:title/history/:seq"
-         {:get {:summary    "A page as it was right after a change: any one, not only one to that page."
-                :parameters {:path v1-schema/version-path}
-                :responses  {200 {:body v1-schema/document}
-                             404 {:body v1-schema/problem-response}}
-                :handler    (page-version-handler api)}}]
+         ["/pages/:title/history/:seq"
+          {:get {:openapi     {:operationId "getPageAfterChange"}
+                 :summary     "A page as it was after a change"
+                 :description "The change can be any one, also one to another page."
+                 :parameters  {:path v1-schema/version-path}
+                 :responses   (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :handler     (page-version-handler api)}}]
 
-        ["/blocks/:uid"
-         {:get {:summary    "Read a block's full internal-representation document."
-                :parameters {:path v1-schema/uid-path}
-                :responses  {200 {:body v1-schema/document}
-                             404 {:body v1-schema/problem-response}}
-                :handler    (block-read-handler api)}}]
+         ["/blocks/:uid"
+          {:get {:openapi    {:operationId "getBlock"}
+                 :summary    "A block with all that is under it"
+                 :parameters {:path v1-schema/uid-path}
+                 :responses  (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :handler    (block-read-handler api)}}]
 
-        ["/blocks/:uid/reactions"
-         {:get {:summary    "The reaction tree for a single block."
-                :parameters {:path v1-schema/uid-path}
-                :responses  {200 {:body [:map [:reactions v1-schema/document]]}
-                             404 {:body v1-schema/problem-response}}
-                :handler    (block-reactions-handler api)}}]
+         ["/comments"
+          {:get {:openapi    {:operationId "listComments"}
+                 :summary    "Every comment"
+                 :parameters {:query collection/query}
+                 :responses  {200 {:body (collection/of v1-schema/document)}}
+                 :handler    (blocks-of-type api (constantly "athens/comment"))}}]
 
-        ["/comments"
-         {:get {:summary   "Every block tagged as a comment (:entity/type \"[[athens/comment]]\")."
-                :responses {200 {:body [:map [:comments [:vector v1-schema/document]]]}}
-                :handler   (comments-list-handler api)}}]
-
-        ["/types/:title/blocks"
-         {:get {:summary    "Every block of a user-defined type (:entity/type \"[[title]]\")."
-                :parameters {:path v1-schema/title-path}
-                :responses  {200 {:body [:map [:blocks [:vector v1-schema/document]]]}}
-                :handler    (type-blocks-handler api)}}]
+         ["/types/:title/blocks"
+          {:get {:openapi     {:operationId "listBlocksOfType"}
+                 :summary     "Every block of a type"
+                 :description "Types are made by the users, like Task."
+                 :parameters  {:path v1-schema/title-path :query collection/query}
+                 :responses   {200 {:body (collection/of v1-schema/document)}}
+                 :handler     (blocks-of-type api #(get-in % [:path :title]))}}]]
 
         (v1-tokens/routes secure-store)
         (v1-admin/routes secure-store invitation-mailer datascript op-log config)
@@ -278,4 +235,12 @@
 
 (defn make-handler
   [datascript op-log config asset-store secure-store invitation-mailer]
-  (ring/ring-handler (make-router datascript op-log config asset-store secure-store invitation-mailer)))
+  (ring/ring-handler
+    (make-router datascript op-log config asset-store secure-store invitation-mailer)
+    (ring/create-default-handler
+      {:not-found          (fn [{:keys [uri]}]
+                             ;; Other addresses are not ours to answer.
+                             (when (string/starts-with? uri "/api/v1/")
+                               (problem/not-found (str "The API has no " uri "."))))
+       :method-not-allowed (fn [{:keys [uri request-method]}]
+                             (problem/problem 405 :method-not-allowed (str uri " has no " (string/upper-case (name request-method)) ".")))})))

@@ -10,6 +10,7 @@
   invitation delivery metadata."
   (:require
     [athens.common.logging :as log]
+    [athens.lib.wire.core   :as wire]
     [re-frame.core          :as rf]))
 
 
@@ -27,16 +28,16 @@
 (rf/reg-event-fx
   :users/fetch-directory!
   (fn [_ _]
-    {:http {:url        "/api/v1/users"
-            :method     :get
-            :opts       {:with-credentials? true}
-            :on-success [:users/directory-fetched]
-            :on-failure [:users/fetch-directory-failed]}}))
+    {:api {:path       "/users"
+           :all?       true
+           :read       #(wire/internal "user" %)
+           :on-success [:users/directory-fetched]
+           :on-failure [:users/fetch-directory-failed]}}))
 
 
 (rf/reg-event-db
   :users/directory-fetched
-  (fn [db [_ {:keys [users]}]]
+  (fn [db [_ users]]
     (assoc db :users/directory users)))
 
 

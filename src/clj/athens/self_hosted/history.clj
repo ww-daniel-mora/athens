@@ -5,6 +5,7 @@
     [athens.common-db           :as common-db]
     [athens.self-hosted.fluree  :as fluree]
     [athens.self-hosted.op-log  :as op-log]
+    [athens.self-hosted.time    :as time]
     [athens.self-hosted.triples :as triples]
     [clojure.string             :as string]
     [datascript.core            :as d]))
@@ -17,7 +18,7 @@
   [log uid opts]
   (mapv (fn [{:keys [seq event]}]
           {:version/seq  seq
-           :version/time (:event/create-time event)
+           :version/time (some-> (:event/create-time event) time/text)
            :version/user (:event/user-uid event)})
         (op-log/entries-about log (triples/iri :block/uid uid) opts)))
 

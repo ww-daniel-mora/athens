@@ -29,8 +29,10 @@
 (defn routes
   [store]
   ["/admin/features"
-   {:patch {:summary    "Updates any subset of the 6 instance-wide feature flags. Admin only."
-            :parameters {:body v1-schema/instance-features-update-body}
-            :responses  {200 {:body v1-schema/instance-features}
-                         403 {:body v1-schema/problem-response}}
-            :handler    (update-handler store)}}])
+   {:patch {:openapi     {:operationId "updateFeatures"}
+            :tags        ["Server"]
+            :summary     "Turn parts of Athens on or off, for everyone. For an admin"
+            :description "Which are on is part of the session."
+            :parameters  {:body v1-schema/instance-features-update-body}
+            :responses   (merge {200 {:body v1-schema/instance-features}} (v1-schema/problems 403))
+            :handler     (update-handler store)}}])

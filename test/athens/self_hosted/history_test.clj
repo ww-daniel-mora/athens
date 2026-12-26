@@ -49,7 +49,7 @@
     (testing "who and when"
       (let [[{:version/keys [user time]}] (history/versions log p {:limit 1})]
         (is (= "ann" user))
-        (is (pos-int? time))))
+        (is (inst? (java.util.Date/from (java.time.Instant/parse time))))))
     (testing "a move is an edit of both pages"
       (is (= 5 (exec! (atomic-graph-ops/make-block-move-op "b" {:page/title "Q" :relation :first}))))
       (is (= 5 (first (seqs log p)) (first (seqs log (common-db/get-page-uid @conn "Q"))))))

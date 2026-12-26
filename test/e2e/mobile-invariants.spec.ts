@@ -383,7 +383,7 @@ test.describe('mobile invariants', () => {
 
         await bootWithFeatures(page, {
             queries: true, reactions: true, notifications: true,
-            properties: true, 'cover-photo': true, comments: true,
+            properties: true, coverPhoto: true, comments: true,
         });
         await createFixtures(page);
 

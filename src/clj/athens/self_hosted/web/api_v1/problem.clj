@@ -1,16 +1,6 @@
 (ns athens.self-hosted.web.api-v1.problem
-  "RFC 9457 Problem Details for /api/v1 error responses - see
-  docs/adr/0004-rfc9457-problem-details-for-api-errors.md. The verdict
-  on an op keeps its own :event/status/:reject/reason shape (docs/adr/0002), shared
-  with the WebSocket protocol. Without a verdict, /ops answers a problem too.
-
-  `type` is a stable, URI-shaped identifier, not a dereferenced link - no
-  GET /api/v1/errors/{type} page exists or is planned (RFC 9457 makes this
-  optional: 'SHOULD, when dereferenced', undefined defaults to
-  about:blank). A URN (urn:athens:problem:<category>), not an https://
-  URL, is used deliberately: a URN never implies dereferenceability the
-  way an https:// URL would, so this stays honest about not hosting
-  anything at that address."
+  "The errors of the API, in the form of RFC 9457 (docs/adr/0004). `type` names the
+  kind of problem and is not an address to open."
   (:require
     [clojure.string :as str])
   (:import
@@ -23,39 +13,15 @@
   (str "urn:athens:problem:" (name category)))
 
 
-(def titles
-  "Human summary per category - shared so every call site with the same
-  category gets the same title, not independently-worded variants."
-  {:not-found            "Not Found"
-   :validation-failed    "Validation Failed"
-   :unauthorized         "Unauthorized"
-   :forbidden            "Forbidden"
-   :conflict             "Conflict"
-   :too-many-requests    "Too Many Requests"
-   :unavailable          "Service Unavailable"
-   :internal-error       "Internal Error"})
-
-
 (defn problem
-  "Builds an RFC 9457 response: {:status s :body {:type :title :status
-  :detail [:instance]}}. `category` is a keyword (:not-found,
-  :validation-failed, :unauthorized, :forbidden, :conflict, :unavailable,
-  :internal-error, or a route-specific one - any keyword works, the
-  registry above just supplies a shared title for the common ones).
-  `detail` is the human explanation of this specific occurrence - required,
-  since a bare category/title pair repeats the status code with no added
-  information. `instance` is optional - most /api/v1 errors don't need a
-  per-occurrence reference."
-  ([status category detail]
-   (problem status category detail nil))
-  ([status category detail instance]
-   {:status status
-    :body   (cond-> {:type   (urn category)
-                     :title  (or (get titles category)
-                                 (-> category name (str/replace #"-" " ") str/capitalize))
-                     :status status
-                     :detail detail}
-              instance (assoc :instance instance))}))
+  "The response for an error. `category` is a keyword for the kind of problem, and
+  `detail` says what went wrong this time, for people."
+  [status category detail]
+  {:status status
+   :body   {:type   (urn category)
+            :title  (-> category name (str/replace #"-" " ") str/capitalize)
+            :status status
+            :detail detail}})
 
 
 (defn not-found
