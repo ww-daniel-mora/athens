@@ -173,3 +173,4 @@ A comment that explains a surprise is not a fix for it.
 | A safe message is dropped by a rule for unsafe ones | Fluree refused every write, and the log did not say why | Keep the rule for what libraries say. Log what we wrote ourselves |
 | A value about one thing is reported by one of the places that change it | The size of the graph read 0 from every start to the first edit | Report it where the thing lives, whenever it changes |
 | A query is quick for now and slow for the past | A page as it was took 21 seconds from the middle of the history, and half a second at the end | Time a query on history at an old point and on a large page. Name the property that you ask Fluree for |
+| Data that is finished goes through the code for changes | The browser took half a minute to open a graph of 100,000 blocks, most of it checking facts that the server had checked | Load what is complete as a whole. Use the code for edits for edits |

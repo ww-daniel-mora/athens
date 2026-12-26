@@ -84,6 +84,30 @@
   (count (event-sync/stage-log (:remote/event-sync @rf-db/app-db) :memory)))
 
 
+(deftest the-graph-that-arrives-is-that-of-the-server
+  (let [server (common-db/create-conn)
+        exec!  (fn [conn op] (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
+        ops    [(atomic-ops/make-page-new-op "Page")
+                (atomic-ops/make-page-new-op "key")
+                (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :first})
+                (atomic-ops/make-block-save-op "a" "to [[key]]")
+                (atomic-ops/make-block-new-op "p" {:block/uid "a" :relation {:page/title "key"}})]
+        sent   (fn []
+                 (-> (common-events/build-db-dump-event (mapv (comp vec seq) (d/datoms @server :eavt)) "log" 5)
+                     common-events/serialize common-events/deserialize :event/args))]
+    (run! #(exec! server %) ops)
+    (rf/dispatch-sync [:remote/graph-received (sent)])
+    (is (= @server @db/dsdb))
+    (testing "and takes the same edits"
+      (doseq [op [(atomic-ops/make-block-remove-op "p")
+                  (atomic-ops/make-block-new-op "q" {:block/uid "a" :relation {:page/title "key"}})
+                  (atomic-ops/make-page-rename-op "key" "new")]]
+        (let [event (common-events/build-atomic-event op)]
+          (run! #(atomic-resolver/resolve-transact! % event) [server db/dsdb])))
+      (is (= "to [[new]]" (common-db/get-block-string @db/dsdb "a")))
+      (is (= @server @db/dsdb)))))
+
+
 (deftest rejected-edit-is-removed
   (testing "the server's rejection carries only the event id"
     (let [event (edit! (atomic-ops/make-block-save-op "b1" "rejected"))]

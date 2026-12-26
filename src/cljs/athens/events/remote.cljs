@@ -292,20 +292,15 @@
 
 ;; Remote graph related events
 
-(defn- datom->tx-entry
-  [[e a v :as datom]]
-  (if (and (string/includes? (name a) "+")
-           (nil? (second v)))
-    (log/warn "Offending attribute entity (it has `nil` for `:block/key` value):" (pr-str datom))
-    [:db/add e a v]))
-
-
 (defn- replace-graph!
+  "Makes the graph that of the server. Its datoms are the graph already, so they are
+  indexed at once: transacting them takes several times as long."
   [datoms]
-  ;; Unwatched, because the watchers would process it all as one change.
-  (reactive/unwatch!)
-  (common-db/reset-conn! db/dsdb (d/db-with common-db/empty-db (into [] (keep datom->tx-entry) datoms)))
-  (reactive/watch!))
+  (let [datoms (mapv (fn [[e a v tx]] (d/datom e a v tx)) datoms)]
+    ;; Unwatched, because the watchers would process it all as one change.
+    (reactive/unwatch!)
+    (common-db/reset-conn! db/dsdb (d/init-db datoms (d/schema common-db/empty-db)))
+    (reactive/watch!)))
 
 
 ;; The whole graph, when connecting for the first time or after missing too much.
