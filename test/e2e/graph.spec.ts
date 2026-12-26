@@ -50,13 +50,17 @@ const transform = (canvas: Locator): Promise<{ k: number, x: number, y: number }
     canvas.evaluate((el: any) => ({ k: el.__zoom.k, x: el.__zoom.x, y: el.__zoom.y }));
 
 // The layout stops after a while, and the canvas is then drawn only on demand.
-// A tap is read from the hit map, so wait for that to show the same view.
-const waitForGraphAtRest = (page: Page) => page.waitForFunction(() => {
-    const w = window as any;
-    const rest = w.__rest?.count === w.__frame.count ? w.__rest.frames + 1 : 0;
-    w.__rest = { count: w.__frame.count, frames: rest };
-    return w.__frame.nodes.length > 0 && rest >= 30 && w.__hitView === w.__frame.view;
-}, undefined, { polling: 'raf', timeout: 30_000 });
+// A tap is read from the hit map, so wait for that to show the same view. The quiet
+// frames count from here: a zoom just before this may not be drawn yet.
+const waitForGraphAtRest = async (page: Page) => {
+    await page.evaluate(() => { delete (window as any).__rest; });
+    await page.waitForFunction(() => {
+        const w = window as any;
+        const rest = w.__rest?.count === w.__frame.count ? w.__rest.frames + 1 : 0;
+        w.__rest = { count: w.__frame.count, frames: rest };
+        return w.__frame.nodes.length > 0 && rest >= 30 && w.__hitView === w.__frame.view;
+    }, undefined, { polling: 'raf', timeout: 30_000 });
+};
 
 const openGraph = async (page: Page) => {
     await recordDrawing(page);

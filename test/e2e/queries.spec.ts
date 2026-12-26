@@ -209,6 +209,9 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
   // in any order.
   if (hasTouch) {
     await waitForRemoteIdle(page);
+    // The sentence slides in. A tap on a moving field makes the test scroll it under
+    // the toolbar and tap there before the toolbar is drawn.
+    await (await layoutInput(page).elementHandle())!.waitForElementState('stable');
     for (const input of [layoutInput, entityTypeInput, sortByInput, sortDirectionInput, groupByInput, layoutInput]) {
       await input(page).tap();
       await expect(input(page)).toHaveAttribute('aria-expanded', 'true');
