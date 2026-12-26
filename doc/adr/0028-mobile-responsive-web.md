@@ -120,7 +120,7 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | In the graph a tap shows a page's name and links, and a second tap opens it | coarse pointer | a finger cannot hover |
 | Holding a control, or tapping what is not one, shows its tooltip | coarse pointer | a finger cannot hover |
 | "Close search" button | below `md` | search fills the screen, so there is no outside to tap |
-| A tap on a bullet opens the block's menu; a long press and a drag move the block | coarse pointer | there is no right button |
+| A long press on a bullet and a drag move the block | coarse pointer | a drag without the press scrolls |
 
 These hold on a desktop as well:
 

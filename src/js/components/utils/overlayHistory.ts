@@ -8,14 +8,13 @@
 // An entry has to be added by the tap that opens something. Chrome's back button
 // skips the entries of a page that adds them by itself.
 //
-// Going to a page closes what covers it, except what `staysOpen`, so whoever
-// navigates need not know what is open. All of this holds below `md`: `useBackCloses`
-// puts nothing on the list on a wider screen, where whoever opens something also
-// closes it.
+// Going to a page closes what covers it, so whoever navigates need not know what
+// is open. All of this holds below `md`: `useBackCloses` puts nothing on the list on a
+// wider screen, where whoever opens something also closes it.
 
 const MARK = "athensOverlay";
 
-type Layer = { close: () => void, staysOpen: boolean, hasEntry: boolean };
+type Layer = { close: () => void, hasEntry: boolean };
 
 const layers: Layer[] = [];
 let markedUrl = "";
@@ -29,8 +28,6 @@ let waiting: Array<(onOverlay: boolean) => void> = [];
 const marked = (): number => window.history.state?.[MARK] || 0;
 
 const withEntry = () => layers.filter(layer => layer.hasEntry);
-
-const closing = () => layers.filter(layer => !layer.staysOpen);
 
 const stepBack = (entries: number) => {
   stepping = true;
@@ -50,15 +47,12 @@ export const leavePage = (go: (onOverlay: boolean) => void) => {
     return;
   }
   go(marked() > 0);
-  const open = closing();
   // Off the list first: their entry has gone, and closing must not take one out.
-  layers.splice(0, layers.length, ...layers.filter(layer => layer.staysOpen));
-  layers.forEach(layer => { layer.hasEntry = false; });
-  open.forEach(layer => layer.close());
+  layers.splice(0).forEach(layer => layer.close());
 };
 
 /** Closes what covers the page, for a link to the page that is there already. */
-export const uncoverPage = () => closing().forEach(layer => layer.close());
+export const uncoverPage = () => [...layers].forEach(layer => layer.close());
 
 /** Goes to the page before this one, past the entry of anything open. */
 export const goBack = () => leavePage(onOverlay => window.history.go(onOverlay ? -2 : -1));
@@ -119,11 +113,11 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * Puts something open on top. Back calls `close`, and so does going to a page
- * unless it `staysOpen`. Returns a function that takes it off again.
+ * Puts something open on top. Back calls `close`, and so does going to a page.
+ * Returns a function that takes it off again.
  */
-export const coverPage = (close: () => void, staysOpen = false) => {
-  const layer = { close, staysOpen, hasEntry: false };
+export const coverPage = (close: () => void) => {
+  const layer = { close, hasEntry: false };
   layers.push(layer);
   // Else the end of the step adds it.
   if (!stepping) addEntry(layer);

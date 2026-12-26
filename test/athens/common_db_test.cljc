@@ -392,4 +392,5 @@
     (t/is (= "one" (common-db/in-embed "one" nil))))
   (t/testing "both parts are read back"
     (t/is (= ["one" "e"] (common-db/uid-and-embed-id (common-db/in-embed "one" "e"))))
-    (t/is (= ["one" nil] (common-db/uid-and-embed-id "one")))))
+    (t/is (= ["one" nil] (common-db/uid-and-embed-id "one")))
+    (t/is (= ["one" "one" nil] (map common-db/own-uid [(common-db/in-embed "one" "e") "one" nil])))))

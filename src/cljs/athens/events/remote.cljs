@@ -339,7 +339,7 @@
 (defn- editing-block
   "Uid and saved text of the block being edited, or nil if it is not in the graph."
   [app-db db]
-  (let [[uid] (common-db/uid-and-embed-id (:editing/uid app-db))
+  (let [uid   (common-db/own-uid (:editing/uid app-db))
         block (when uid (d/entity db [:block/uid uid]))]
     (when block
       {:uid uid :string (:block/string block)})))

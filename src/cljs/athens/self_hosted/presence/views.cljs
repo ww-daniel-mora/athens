@@ -5,6 +5,7 @@
     ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [AvatarGroup]]
     [athens.boot :as boot]
+    [athens.common-db :as common-db]
     [athens.router :as router]
     [athens.self-hosted.presence.events]
     [athens.self-hosted.presence.fx]
@@ -98,7 +99,7 @@
 
 (defn inline-presence-el
   [uid]
-  (let [users (rf/subscribe [:presence/has-presence (util/embed-uid->original-uid uid)])]
+  (let [users (rf/subscribe [:presence/has-presence (common-db/own-uid uid)])]
     (when (seq @users)
       (into
         [:> SimpleTooltip {:label (->> @users (map user->person)

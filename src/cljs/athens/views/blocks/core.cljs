@@ -171,8 +171,8 @@
     - source-uids       : Uids of the blocks which are being dropped
     - target-uid        : Uid of the block on which source is being dropped"
   [source-uids target-uid drag-target]
-  (let [source-uids          (mapv (comp first common-db/uid-and-embed-id) source-uids)
-        target-uid           (first (common-db/uid-and-embed-id target-uid))
+  (let [source-uids          (mapv common-db/own-uid source-uids)
+        target-uid           (common-db/own-uid target-uid)
         event                (if (= drag-target :first)
                                [:drop-multi/child {:source-uids source-uids
                                                    :target-uid  target-uid}]
@@ -192,7 +192,7 @@
   ;; Plain deref, not rf/subscribe - see block-drag-over above.
   (let [app-db                  @rf-db/app-db
         {target-uid :block/uid} block
-        [target-uid _]          (common-db/uid-and-embed-id target-uid)
+        target-uid              (common-db/own-uid target-uid)
         drag-target             (drag.subs/drag-target-value app-db target-uid)
         source-uid              (.. e -dataTransfer (getData "text/plain"))
         effect-allowed          (.. e -dataTransfer -effectAllowed)
@@ -424,7 +424,7 @@
   ([block linked-ref-data]
    [:f> block-el block linked-ref-data {}])
   ([block linked-ref-data _opts]
-   (let [[block-uid _embed-id]    (-> block :block/uid common-db/uid-and-embed-id)
+   (let [block-uid                (common-db/own-uid (:block/uid block))
          {:keys [initial-open
                  parent-uids
                  linked-ref]} linked-ref-data

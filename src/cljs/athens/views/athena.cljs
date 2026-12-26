@@ -68,6 +68,9 @@
                                           (:block/uid item))]
     (cond
       (= KeyCodes.ENTER key) (cond
+                               (and (nil? item) (str/blank? query))
+                               nil
+
                                ;; if page doesn't exist, create and open
                                (and (zero? index) (nil? item))
                                (let [block-uid (utils/gen-block-uid)]

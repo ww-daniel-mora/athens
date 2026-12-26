@@ -26,7 +26,7 @@
 (defn- moves
   "Which of indent and outdent would move the block in `textarea`."
   [textarea editing-uid context-root-uid]
-  (let [[uid] (common-db/uid-and-embed-id editing-uid)
+  (let [uid   (common-db/own-uid editing-uid)
         eid   (common-db/e-by-av @db/dsdb :block/uid uid)]
     (if (or (nil? eid)
             (not (editor-elements/moves-with-tab? textarea)))

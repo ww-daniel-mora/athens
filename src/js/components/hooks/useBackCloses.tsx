@@ -4,10 +4,9 @@ import { coverPage } from "../utils/overlayHistory";
 
 /**
  * On a narrow screen, while `isOpen`, back calls `onClose` instead of leaving the page, and
- * going to a page calls it too. Give `routeKey` when what is open stays open
- * across navigation. From `md` up history is left alone.
+ * going to a page calls it too. From `md` up history is left alone.
  */
-export const useBackCloses = (isOpen: boolean, onClose: () => void, routeKey?: string) => {
+export const useBackCloses = (isOpen: boolean, onClose: () => void) => {
   // What opens can also be mounted outside a layout, as in stories.
   const covers = !!React.useContext(LayoutContext)?.isNarrowViewport && isOpen;
   const close = React.useRef(onClose);
@@ -15,6 +14,6 @@ export const useBackCloses = (isOpen: boolean, onClose: () => void, routeKey?: s
 
   React.useEffect(() => {
     if (!covers) return;
-    return coverPage(() => close.current(), routeKey !== undefined);
-  }, [covers, routeKey]);
+    return coverPage(() => close.current());
+  }, [covers]);
 };

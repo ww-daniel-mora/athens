@@ -93,7 +93,7 @@ const STATUS = {
   },
 }
 
-// Statuses are user-creatable (see athens.types.tasks.shared/create-enum-value!) -
+// People can add statuses of their own -
 // any label outside the built-in set above needs a safe default so an
 // unrecognized status renders instead of throwing on STATUS[status].icon etc.
 const DEFAULT_STATUS = {

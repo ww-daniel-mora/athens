@@ -10,23 +10,12 @@ export interface EnumPickerProps {
   onCommit?: () => void;
   placeholder?: string;
   id?: string;
-  // Status/priority (the original use of this component) let you type a
-  // new value that doesn't exist yet and creates it - a real, useful
-  // Gmail-labels-style affordance for those. Assignee reuses the same
-  // combobox for its filtering/keyboard handling but must NOT do this:
-  // there's no such thing as "create a new user" from a task's assignee
-  // field. Default true keeps status/priority's existing behavior
-  // unchanged; assignee passes false.
+  // Whether typing a value that is not in the list makes it. The default is true.
   creatable?: boolean;
 }
 
-// Shared by status and priority (see athens.types.tasks.shared - both go
-// through the identical :property/enum mechanism, just a different
-// property key) - a Gmail-labels-style "pick an existing value or type a
-// new one to create it" combobox. Also reused (creatable=false) by the
-// assignee field, which needs the same search-as-you-type filtering over
-// a fixed list but must never let a typed value that isn't a real user
-// become the selection.
+// A combobox that picks an existing value or, when `creatable`, makes a new one
+// from what is typed.
 export const EnumPicker = (props: EnumPickerProps) => {
   const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true } = props;
   const [inputValue, setInputValue] = React.useState(value ?? '');

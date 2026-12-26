@@ -48,7 +48,7 @@
   ::delete
   (fn [{:keys [db]} _]
     (let [selected-uids  (get-in db [:selection :items])
-          sanitized-uids (map (comp first common-db/uid-and-embed-id) selected-uids)]
+          sanitized-uids (map common-db/own-uid selected-uids)]
       (log/debug ::delete "args" selected-uids)
       (let [ops          (map #(graph-ops/build-block-remove-op @db/dsdb %) sanitized-uids)
             composite-op (composite-ops/make-consequence-op {:op/type :selection/delete} ops)

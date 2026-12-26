@@ -164,3 +164,24 @@ test('deleting the open page from the phone\'s drawer leaves that page', async (
     await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
     await expect.poll(() => page.url()).not.toContain(encodeURIComponent(titles[1]));
 });
+
+test('"Open in main view" in the phone\'s drawer shows the page', async ({ page }) => {
+    test.skip(!isNarrow(page), 'only a phone has the drawer');
+    await bootWithFeatures(page, {});
+    const stamp = Date.now().toString(36);
+    const titles = [`main view one ${stamp}`, `main view two ${stamp}`];
+    const sidebar = page.locator('#right-sidebar');
+    await createPage(page, titles[0]);
+    await openCurrentPageInSidebar(page, titles[0]);
+    // The page is there already, and then it is not.
+    await sidebar.getByRole('button', { name: 'Open in main view' }).first().tap();
+    await expect(sidebar).toHaveCount(0);
+    await createPage(page, titles[1]);
+    await openCurrentPageInSidebar(page, titles[1]);
+    await sidebar.getByRole('button', { name: titles[0], exact: true }).locator('..')
+        .getByRole('button', { name: 'Open in main view' }).tap();
+    await expect(sidebar).toHaveCount(0);
+    await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
+    await page.goBack();
+    await expect(page.locator('main h1.page-title').first()).toContainText(titles[1]);
+});

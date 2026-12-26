@@ -93,7 +93,7 @@
 (defn- unsaved?
   "Is `string`, the draft in the editor of `uid`, not in the graph yet?"
   [uid string]
-  (let [[uid] (common-db/uid-and-embed-id uid)
+  (let [uid   (common-db/own-uid uid)
         ;; A page has none, and neither has a composer.
         saved (common-db/get-block-string @db/dsdb uid)]
     (boolean (and string saved (not= string saved)))))
@@ -105,7 +105,7 @@
   draft left behind would later overwrite the edit. Returns whether the draft was
   `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
-  (let [[uid] (common-db/uid-and-embed-id uid)]
+  (let [uid   (common-db/own-uid uid)]
     (when (unsaved? uid string)
       (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
         (do (r/flush) :saved)
@@ -134,7 +134,7 @@
     (doseq [[block-uid string] (or (when done? mentions)
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
-                                            (map (comp first common-db/uid-and-embed-id))
+                                            (map common-db/own-uid)
                                             (filter #(db/e-by-av :block/uid %))
                                             first)
                                        draft]]))]
@@ -148,7 +148,7 @@
   nil when it cannot be indented."
   [uid]
   (let [db       @db/dsdb
-        [uid]    (common-db/uid-and-embed-id uid)
+        uid      (common-db/own-uid uid)
         siblings (db/sibling-uids uid)
         prev-uid (:block/uid (db/nth-sibling uid :before))]
     (when (and prev-uid (not= uid (first siblings)))
@@ -193,7 +193,7 @@
   unindented: it is on the first level of the page, of the zoomed block, or of the
   embed around `element`."
   [{:keys [uid element context-root-uid]}]
-  (let [[uid]               (common-db/uid-and-embed-id uid)
+  (let [uid                 (common-db/own-uid uid)
         {parent-uid :block/uid
          :as        parent} (common-db/get-parent @db/dsdb [:block/uid uid])]
     (when-not (or (nil? parent)
@@ -231,7 +231,7 @@
 (defn- split-block-edit
   "Moves what follows `index` in `value` to a new block."
   [{:keys [uid value index relation]}]
-  (let [[uid]   (common-db/uid-and-embed-id uid)
+  (let [uid     (common-db/own-uid uid)
         new-uid (common.utils/gen-block-uid)]
     ;; At the end of the text the block keeps all of `value`, so its editor
     ;; and the graph agree without a save of their own.
@@ -248,7 +248,7 @@
                       [new-uid (subs value index)]]}))
 
 
-(defn- changed-text
+(defn- mentions-to-check
   "The mentions to check once `string` is saved in the block `uid`: none when the
   block holds it already."
   [uid string]
@@ -261,12 +261,12 @@
   (when-let [{prev-uid :block/uid
               :keys    [relation]} (indent-target editor-uid)]
     (let [db     @db/dsdb
-          [uid]  (common-db/uid-and-embed-id editor-uid)
+          uid    (common-db/own-uid editor-uid)
           prev   (common-db/get-block db [:block/uid prev-uid])
           closed (and (not (:block/open prev))
                       (seq (common-db/sorted-prop+children-uids db [:block/uid prev-uid])))]
       {:carries-draft? true
-       :mentions       (changed-text uid string)
+       :mentions       (mentions-to-check uid string)
        :op             (composite-ops/make-consequence-op
                          {:op/type :indent}
                          (cond-> [(graph-ops/build-block-save-move-op db uid prev-uid relation string)]
@@ -279,12 +279,12 @@
   (when-let [{parent-uid :block/uid
               parent-key :block/key} (unindent-parent block)]
     (let [db           @db/dsdb
-          [uid]        (common-db/uid-and-embed-id editor-uid)
+          uid          (common-db/own-uid editor-uid)
           property-key (common-db/property-key db [:block/uid uid])
           grandparent  (:block/uid (common-db/get-parent db [:block/uid parent-uid]))
           move         #(graph-ops/build-block-save-move-op db uid %1 %2 string)]
       {:carries-draft? true
-       :mentions       (changed-text uid string)
+       :mentions       (mentions-to-check uid string)
        :op             (cond
                          property-key (move grandparent {:page/title property-key})
                          parent-key   (move grandparent :first)
@@ -297,7 +297,7 @@
   under it, above it, or holding the text after the caret. An empty block that is
   not on the first level moves out instead."
   [editor-uid {:keys [value start target]}]
-  (let [[uid]                               (common-db/uid-and-embed-id editor-uid)
+  (let [uid                                 (common-db/own-uid editor-uid)
         root-embed?                         (embed-root? target uid)
         block                               (db/get-block [:block/uid uid])
         block-properties                    (common-db/get-block-property-document @db/dsdb [:block/uid uid])
@@ -403,7 +403,7 @@
 (defn add-child!
   "Gives the block or page at `uid` an empty first child."
   [uid]
-  (apply-edit! nil #(new-block-edit (first (common-db/uid-and-embed-id uid)) :first)))
+  (apply-edit! nil #(new-block-edit (common-db/own-uid uid) :first)))
 
 
 (defn backspace!

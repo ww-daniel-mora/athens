@@ -168,8 +168,7 @@
 
 
 (def ^:private CONFIG-STEPS
-  "Order Tab/Shift+Tab traverses the sentence below - matches reading
-  order left to right, not the get* call's own argument order."
+  "The fields in the order that the sentence reads."
   [:entity-type :layout :sort-by :sort-direction :group-by])
 
 
@@ -208,10 +207,8 @@
   follows the focus. The stepper's keyboard driver adds only Backspace, Enter
   and Escape.
 
-  On a coarse pointer (doc/adr/0028-mobile-responsive-web.md's Rule 2:
-  the query block needs no tap-driver at all), the keyboard driver is never
-  wired up - every field here is already always-mounted and independently
-  tappable, so there's nothing a mobile driver would need to add."
+  On a coarse pointer the keyboard driver is not wired up: every field is on the
+  page and can be tapped."
   [{:keys [uid parsed-properties entity-types group-options]}]
   (let [[select layout s-by s-direction g-by]
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
@@ -249,8 +246,8 @@
                                   ;; entity-type is already the first/outermost
                                   ;; field - once it's also empty, there's nothing
                                   ;; left to hand off to, so the next Backspace
-                                  ;; deletes the board block itself (real-children
-                                  ;; guarded, same as Task's own title-backspace).
+                                  ;; deletes the query block itself (real-children
+                                  ;; guarded).
                                   :on-backspace-exhausted #(handlers/delete-query-via-backspace! uid)})]
                      (fn [e]
                        (when-not (= "Tab" (.-key e))

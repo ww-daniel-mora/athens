@@ -236,13 +236,13 @@
   "Don't navigate if already on the page."
   ([uid]
    ;; Plain deref, not rf/subscribe - see nav-daily-notes above.
-   (let [[uid _embed-id]   (common-db/uid-and-embed-id uid)
+   (let [uid               (common-db/own-uid uid)
          current-route-uid (current-route-uid-value @rf-db/app-db)]
      (if (= current-route-uid uid)
        (uncoverPage)
        (rf/dispatch [:navigate :page {:id uid}]))))
   ([uid e]
-   (let [[uid _embed-id] (common-db/uid-and-embed-id uid)
+   (let [uid             (common-db/own-uid uid)
          shift           (.. e -shiftKey)]
      (if shift
        (do

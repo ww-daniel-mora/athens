@@ -70,23 +70,9 @@
                                ;; :path is already the real, distinct URL
                                ;; path string this route resolves to.
                                :currentRouteKey (:path @current-route)
-                               ;; right-sidebar/open-item! (called from
-                               ;; many places - block-ref context menus, the
-                               ;; kanban card shell's open-in-sidebar button,
-                               ;; notifications, router.cljs's own
-                               ;; navigation) only ever sets this persisted
-                               ;; graph property; none of those call sites
-                               ;; know about (or can reach) the ephemeral
-                               ;; mobile-drawer boolean useLayoutState.tsx
-                               ;; owns. On a narrow viewport the drawer
-                               ;; stayed invisibly closed no matter what was
-                               ;; opened underneath it (confirmed live: the
-                               ;; kanban card's own open-in-sidebar icon
-                               ;; appeared to do nothing) - useLayoutState.tsx
-                               ;; watches this prop and opens the ephemeral
-                               ;; drawer whenever it flips true while narrow,
-                               ;; instead of every caller needing its own
-                               ;; narrow-viewport awareness.
+                               ;; Below md the sidebar is a drawer, and the layout
+                               ;; opens it when this turns true: whoever opens an
+                               ;; item need not know the width of the screen.
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
                                :rightSidebarItemCount (count (right-sidebar/items))
                                :isGraphLoading (boolean @loading)}

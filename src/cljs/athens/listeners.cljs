@@ -257,7 +257,7 @@
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (not-empty uids)
-      (let [uids           (mapv (comp first common-db/uid-and-embed-id) uids)
+      (let [uids           (mapv common-db/own-uid uids)
             copy-data      (->> uids
                                 (map #(common-db/get-block-document @db/dsdb [:block/uid %]))
                                 (map #(blocks-to-clipboard-data 0 %))

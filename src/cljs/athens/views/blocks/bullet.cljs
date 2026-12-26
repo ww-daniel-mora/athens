@@ -12,7 +12,7 @@
   [e uid]
   (let [effect-allowed (if (.. e -shiftKey) "link" "move")]
     (set! (.. e -dataTransfer -effectAllowed) effect-allowed))
-  (.. e -dataTransfer (setData "text/plain" (-> uid common-db/uid-and-embed-id first)))
+  (.. e -dataTransfer (setData "text/plain" (common-db/own-uid uid)))
   (rf/dispatch [::drag.events/set-dragging! uid true]))
 
 

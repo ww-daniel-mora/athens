@@ -78,12 +78,9 @@ export const useLayoutState = (props) => {
   const [mobileLeftDrawerOpen, setMobileLeftDrawerOpen] = React.useState(false);
   const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = React.useState(false);
 
-  // The left drawer closes when the route changes. Going to a page from the app
-  // has closed it by then (utils/overlayHistory.ts); this is for an address typed
-  // in the browser. The first route is no change.
-  //
-  // Not the right drawer: it holds what is kept beside the page, and nothing
-  // would open it again. The effect below only sees the saved setting change.
+  // The drawers close when the route changes. Going to a page from the app has
+  // closed them by then (utils/overlayHistory.ts); this is for an address typed in
+  // the browser. The first route is no change.
   const isFirstRouteRender = React.useRef(true);
   React.useEffect(() => {
     if (isFirstRouteRender.current) {
@@ -91,6 +88,7 @@ export const useLayoutState = (props) => {
       return;
     }
     setMobileLeftDrawerOpen(false);
+    setMobileRightDrawerOpen(false);
   }, [currentRouteKey]);
 
   // What opens an item in the right sidebar only sets saved graph properties. So
@@ -128,7 +126,6 @@ export const useLayoutState = (props) => {
     mainContentRef,
     toolbarRef,
     isNarrowViewport,
-    currentRouteKey,
     mobileLeftDrawerOpen,
     setMobileLeftDrawerOpen,
     mobileRightDrawerOpen,
