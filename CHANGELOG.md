@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.9 (2026-12-27)
+
+### BREAKING CHANGE
+
+- `GET /pages/{title}/history/{seq}` comes without the blocks.
+- a page and a block come without what is under them, and so do the lists
+of comments and of what has a type. `GET /blocks` with `near` or `nearBlock` gives that.
+
+### Feat
+
+- an older version of a page is read like the page
+- the API reads what is around a page or a block as one flat list
+
+### Fix
+
+- a place that nearly nothing is left of is not trusted
+- what stays where it is is not missed when others move blocks
+- what is read in parts stays whole while others write
+
+### Refactor
+
+- one let is enough around the blocks near a centre
+
 ## v3.0.0-beta.8 (2026-12-27)
 
 ### Feat
