@@ -250,3 +250,6 @@ A comment that explains a surprise is not a fix for it.
 | "It worked" is what is said until something fails | A browser without storage promised to keep the changes | Say it only after it has worked |
 | What is on the screen is compared with the graph | A tab in the background is not drawn, so its old text looked like a draft, and closing it wrote that over newer text | Draw first, or ask the editor whether anything was typed |
 | Two places know the same grammar | A link was written into code, because one of them took two dollars before a space for the start of a formula | Compare the two on random texts, as the test that found it does |
+| To ask again means to change a value | After a second lost connection nothing asked for what was missing, as the value was the same as before | Count each time that views have to look again |
+| "The server says nothing new" is read as "it did the same" | An own edit that the server had already kept its text here, also when someone had changed it since | Compare what the edit did with what the server says, both ways |
+| What is not here looks like what is not there | A mention for someone whose page was not here made a second list for their notifications, and the server refused the edit | Let the edit say what it reads, and wait for that |

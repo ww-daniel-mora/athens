@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The server answers. The app does not ask yet, and gets the whole graph.
+Accepted.
 
 ## Context
 
@@ -28,7 +28,24 @@ which someone reads a few pages. A client can follow a part of the graph
   client leaves out what is about other parts (`records/for-part`).
 - With `:uids` a client asks for blocks that it had before, as they are now.
 
+In the app:
+
+- `athens.features.graph` asks for what an answer misses, in the one function that all its
+  reads go through (`impl/parts.cljc`). A view asks nothing itself. It can see whether an
+  answer is complete (`loading?`), and shows grey lines until then.
+- What is missing is counted in the graph of the server, without the own edits. One of
+  those can take away what the server still counts.
+- An edit that reads more than what is on the screen says so, and is made once that is here
+  (`athens.events.when-here`). Without a connection it is not made, and a message says why.
+- To delete, rename or merge something changes all that names it. Undo puts that back, so
+  all of it has to be here first.
+- The pages one link away from an open page are asked for in idle time. That is a guess, so
+  the first 500 blocks are enough.
+
 ## Consequences
+
+Code that reads the graph without `athens.features.graph` gets what is here, and nobody
+tells it that something is missing.
 
 A change to what is under a block is also a change to the count of that block, so its
 record is sent as well.
