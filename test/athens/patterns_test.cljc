@@ -34,7 +34,8 @@
   (testing "leaves alone what a link cannot be in"
     (doseq [text ["[[Dragon Lair]]" "#[[Red Dragon]]" "[[The [[Red Dragon]] and more]]" "#dragonfly"
                   "http://x/dragon.png" "((dragon))" "[dragon](http://x)" "![a dragon](/dragon.png)"
-                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "{{[[query]]: {and: [[a]] {or: dragon}} dragon }}" "$$dragon$$" "#dragon-dragon" "`a\ndragon`"
+                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "{{[[query]]: {and: [[a]] {or: dragon}} dragon }}"
+                  "{{[[query]]: {and: {not: [[a]]} {not: [[b]]} {not: [[c]]} dragon}}}" "{{a {b {c {d {e dragon}}}}}}" "{{{dragon}}}" "$$dragon$$" "#dragon-dragon" "`a\ndragon`"
                   "$$a $ dragon$$" "[dragon](http://x/a_(b) \"dragon\")" "[a [dragon](x)" "[dragon]((abc))"
                   "bob@dragon.com" "www.dragon.com" "<dragon>"]]
       (is (not (patterns/contains-unlinked? "Dragon" text)))
@@ -61,10 +62,16 @@
             :let              [text (str start (string/join (repeat 5000 again)) end)]]
       (is (patterns/contains-unlinked? "Dragon" (str "dragon " text)) (str start again end))
       (is (string/ends-with? (patterns/link-mentions "Dragon" (str text " a dragon")) " a [[Dragon]]") (str start again end))))
-  (testing "many braces in each other"
-    (let [group (fn [text] (string/join (repeat 20 (str "{" text "}"))))
-          text  (str "{{" (group (group (group "a"))) "}} dragon")]
-      (is (patterns/contains-unlinked? "Dragon" text))))
+  (testing "many braces, in each other and side by side"
+    (let [group (fn [text] (string/join (repeat 20 (str "{" text "}"))))]
+      (doseq [text [(group (group (group "dragon"))) (str (string/join (repeat 5000 "{")) "dragon" (string/join (repeat 5000 "}")))]
+              :let [text (str "{{" text "}}")]]
+        (is (= (str text " [[Dragon]]") (patterns/link-mentions "Dragon" (str text " dragon")))))))
+  (testing "the characters that stand in for braces"
+    (is (= "\ufdd0 [[Dragon]] {{a}}" (patterns/link-mentions "Dragon" "\ufdd0 dragon {{a}}"))))
+  (testing "braces that are not a component"
+    (doseq [[before after] [["{" "}"] ["{ {" "} }"] ["{{" ""] ["" "}}"] ["{{a\n" "}}"] ["{{a} " "}"] ["{{a}} {" "} {{b {c}}}"]]]
+      (is (= (str before "[[Dragon]]" after) (patterns/link-mentions "Dragon" (str before "dragon" after))))))
   (testing "a long text"
     (let [text (apply str "[[" (repeat 20000 "word [x] "))]
       (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon"))))))

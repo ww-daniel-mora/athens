@@ -288,28 +288,40 @@
       (atomic/make-page-rename-op is was))))
 
 
+(defn- pages-named
+  "The uids of what the title of page `uid` names. Not its links: it has none to a page
+  that was made after it."
+  [{:keys [before]} uid]
+  (keep #(:block/uid (d/entity before %)) (common-db/string->lookup-refs (:node/title (thing before uid)))))
+
+
 (defn- put-pages-back
   "Has to be first: it changes the graph, because a new name also changes texts. A title
-  can link to pages, and a link is made only to what is there, so those pages go first.
-  A page can wait for its name, or never get it: what links to that waits as long as
+  can name pages, and a link is made only to what is there, so those pages go first.
+  A page can wait for its name, or never get it: what names that waits as long as
   others can go."
   [{:keys [before left changed] :as edit}]
-  (loop [edit edit
-         todo (into (sorted-set) (filter #(let [was (:node/title (thing before %))]
+  (let [todo  (into (sorted-set) (filter #(let [was (:node/title (thing before %))]
                                             (and was (not= was (:node/title (thing left %))))))
-                    changed)]
-    (let [ready      (into (sorted-map) (keep (fn [uid] (when-some [op (page-op edit uid)] [uid op]))) todo)
-          links-to?  (fn [uids [uid]] (some #(contains? uids (:block/uid %)) (:block/refs (thing before uid))))
-          [uid op]   (or (first (remove #(links-to? todo %) ready))
-                         (first (remove #(links-to? ready %) ready))
-                         (first ready))]
-      (if (nil? op)
-        edit
-        (recur (-> edit
-                   (update :ops conj op)
-                   (update :now #(:db (atomic-resolver/apply-event % (common-events/build-atomic-event op))))
-                   (cond-> (= :page/new (:op/type op)) (update :made conj uid)))
-               (disj todo uid))))))
+                    changed)
+        named (into {} (map (juxt identity #(pages-named edit %))) todo)]
+    (loop [edit edit, todo todo]
+      (let [;; The first that can go and does not have to `wait?`. Looks no further.
+            pick     (fn [wait?]
+                       (some (fn [uid]
+                               (when-not (wait? uid)
+                                 (when-some [op (page-op edit uid)] [uid op])))
+                             todo))
+            [uid op] (or (pick (fn [uid] (some todo (named uid))))
+                         (pick (fn [uid] (some #(and (todo %) (page-op edit %)) (named uid))))
+                         (pick (constantly false)))]
+        (if (nil? op)
+          edit
+          (recur (-> edit
+                     (update :ops conj op)
+                     (update :now #(:db (atomic-resolver/apply-event % (common-events/build-atomic-event op))))
+                     (cond-> (= :page/new (:op/type op)) (update :made conj uid)))
+                 (disj todo uid)))))))
 
 
 (defn- put-blocks-back

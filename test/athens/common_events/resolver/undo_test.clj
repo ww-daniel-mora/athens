@@ -274,6 +274,21 @@
     (is (= "text" (common-db/get-block-string back "b")))))
 
 
+(deftest a-shortcut-can-name-a-page-that-was-made-later
+  ;; Its title has no link to that page, so a new name for that page leaves it as it is.
+  (let [db    (reduce edit common-db/empty-db (concat (map atomic-ops/make-page-new-op ["on [[A]]" "A" "B" "C"])
+                                                      (map atomic-ops/make-shortcut-new-op ["on [[A]]" "A" "B"])))
+        event (common-events/build-atomic-event
+                (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-page-rename-op "A" "Z")
+                                                                 (atomic-ops/make-shortcut-move-op "on [[A]]" {:page/title "B" :relation :after})]))
+        after (:db (resolver/apply-event db event))
+        undo  (undo/build-undo-event after db event)]
+    (is (nil? (resolver/check-new-event db event)))
+    (is (nil? (resolver/check-new-event after undo)))
+    (is (= ["on [[A]]" "A" "B"] (common-db/get-sidebar-titles (:db (resolver/apply-event after undo)))))
+    (is (thrown? Exception (resolver/check-new-event db (common-events/build-atomic-event (atomic-ops/make-shortcut-move-op "C" {:page/title "B" :relation :after})))))))
+
+
 (deftest shortcuts-keep-their-order-after-a-page-with-one-is-deleted
   (let [db (reduce edit common-db/empty-db
                    (concat (for [title ["A" "B" "C" "D"]] (atomic-ops/make-page-new-op title))

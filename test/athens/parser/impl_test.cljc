@@ -690,6 +690,11 @@
                       [:text-run " and "]
                       [:component "d" "d"]]
 
+                     "{{a {b {c {d {e {f}}}}}}} text"
+                     [:paragraph
+                      [:component "a {b {c {d {e {f}}}}}" "a {b {c {d {e {f}}}}}"]
+                      [:text-run " text"]]
+
                      ;; a brace without the other one
                      "{{a { b}}"
                      [:paragraph

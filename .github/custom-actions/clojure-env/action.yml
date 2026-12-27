@@ -45,3 +45,7 @@ runs:
         clojure -P -M:shadow-cljs
         clojure -P -M:test
         clojure -P -M:athens
+        clojure -P -M:cljstyle
+        clojure -P -M:carve
+        clojure -P -M:uberdeps
+        clojure -P -X:docs

@@ -544,7 +544,7 @@
     (str "#[[" title "]]")))
 
 
-(defn rename-mentions
+(defn- rename-mentions
   "The text with links and tags to a page changed to its new title."
   [text old-title new-title]
   (-> text
