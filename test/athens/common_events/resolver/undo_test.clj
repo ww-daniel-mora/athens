@@ -510,7 +510,7 @@
         client (records/graph (remove #(= "far" (:block/uid %)) (records/all server)))
         told   (fn [client before event]
                  (let [{:keys [db tx-data]} (resolver/apply-event before event)
-                       change               (records/for-part client (records/changed before db tx-data))]
+                       change               (records/for-part client (records/changed before db tx-data) (constantly false))]
                    [(:db-after (d/with client (records/tx client change))) db]))
         away   (common-events/build-atomic-event (atomic-ops/make-block-move-op "named" {:block/uid "far" :relation :last}))]
     (doseq [[what op] {"a text"  (atomic-ops/make-block-save-op "b" "other")
@@ -523,6 +523,6 @@
         (is (= "see ((named))" (common-db/get-block-string undone "b")))))
     (testing "needs what it changed, what the text names, and all beside what it took away"
       (let [work (common-db/get-page-uid client "Work")
-            of   #(set (undo/reads client (common-events/build-atomic-event %)))]
+            of   #(set (undo/reads-to-undo client (common-events/build-atomic-event %)))]
         (is (= #{[:heading "b"] [:heading "named"]} (of (atomic-ops/make-block-save-op "b" "other"))))
         (is (= #{[:heading "b"] [:heading "named"] [:block work]} (of (atomic-ops/make-block-remove-op "b"))))))))

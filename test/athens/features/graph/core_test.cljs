@@ -620,6 +620,14 @@
       (is (= [:not-here] @said)))))
 
 
+(deftest a-page-of-which-all-is-here
+  (let [server (pages-only!)
+        trip   (graph/page-uid "Trip")]
+    (is (not (graph/whole-page? trip)))
+    (apply receive! server (map :block/uid (records/all server)))
+    (is (graph/whole-page? trip))))
+
+
 (deftest how-many-there-are
   (testing "with the whole graph"
     (is (= [2 1 0 0] (map graph/link-count ["maps00001" "plan00001" "sock00001" "gone00001"])))

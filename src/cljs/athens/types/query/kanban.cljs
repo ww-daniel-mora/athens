@@ -265,8 +265,10 @@
                        ;; within column-sort-ids, and every sibling's
                        ;; live reorder-preview transform silently stayed
                        ;; null for the whole drag.
-                       [:> Sortable {:id sort-id :transition column-transition
-                                     :handle (r/as-element (column-header value (when-not loading? (count cards-here)) true))}
+                       ;; Dropping one saves the order of all columns, so not before
+                       ;; all are here.
+                       [:> Sortable {:id sort-id :disabled (boolean loading?) :transition column-transition
+                                     :handle (r/as-element (column-header value (when-not loading? (count cards-here)) (not loading?)))}
                         (fn [handle-el dragging?]
                           (r/as-element
                             [:> SortableContext {:id id

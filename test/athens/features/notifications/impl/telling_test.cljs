@@ -27,7 +27,9 @@
           [(atomic-ops/make-page-new-op "Page")
            (atomic-ops/make-page-new-op "athens/inbox")
            (atomic-ops/make-page-new-op "@bob")
+           (atomic-ops/make-page-new-op "@carol")
            (atomic-ops/make-block-new-op "b1" {:page/title "Page" :relation :first})
+           (atomic-ops/make-block-new-op "b2" {:page/title "Page" :relation :last})
            (atomic-ops/make-block-new-op "inbox" {:page/title "@bob" :relation {:page/title "athens/inbox"}})
            (atomic-ops/make-block-new-op "old" {:block/uid "inbox" :relation :first})]))
 
@@ -53,7 +55,7 @@
              (d/reset-conn! db/dsdb (records/graph (records/pages server)))
              (graph/forget!)
              (graph/told! @db/dsdb {:put (records/pages server)} {:put (records/pages server)})
-             (comes! nil ["b1"]))
+             (comes! nil ["b1" "b2"]))
    :after  (fn []
              (set! util/toast (:toast @saved))
              (set! util/local-storage-set! (:store @saved))
@@ -91,7 +93,7 @@
   [& fs]
   (when-some [[f & more] (seq fs)]
     (f)
-    (js/setTimeout #(apply in-turn more) 50)))
+    (js/setTimeout #(apply in-turn more) 250)))
 
 
 (deftest someone-who-is-mentioned-without-a-connection
@@ -133,6 +135,21 @@
              (connect!))
            #(is (= [["[[athens/notification/type/comment]]" "see this [[@bob]]"]] (in-inbox)))
            done)))
+
+
+(deftest someone-without-an-inbox-who-is-mentioned-twice
+  (async done
+         (let [inbox #(common-db/get-children-uids @db/dsdb [:block/uid (get-in (common-db/get-page-document @db/dsdb [:node/title "@carol"])
+                                                                                [:block/properties "athens/inbox" :block/uid])])]
+           (in-turn
+             (fn []
+               (swap! rf-db/app-db update :users/directory conj {:user/display-name "carol"})
+               (rf/dispatch-sync [:block/save {:uid "b1" :string "ask [[@carol]]"}])
+               (rf/dispatch-sync [:block/save {:uid "b2" :string "tell [[@carol]]"}]))
+             (fn []
+               (is (= 2 (count (inbox))) "is told both, also when both can be told at once")
+               (is (zero? (remembered))))
+             done))))
 
 
 (deftest who-logs-out

@@ -7,8 +7,10 @@
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common-events.resolver.atomic   :as resolver]
     [athens.common-events.resolver.undo     :as undo]
+    [athens.features.graph.impl.parts       :as parts]
     [athens.features.page-history.impl.film :as film]
     [athens.features.page-history.impl.restore :as restore]
+    [athens.features.records.core           :as records]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [clojure.string                       :as string]
     [clojure.test                           :refer [deftest is testing]]
@@ -117,6 +119,18 @@
     (testing "keeps the name of the page"
       (let [renamed (edit db (graph-ops/build-page-rename-op db "Page" "New"))]
         (is (= [] (restore/ops renamed uid then 0)))))))
+
+
+(deftest a-block-that-is-on-a-page-that-is-not-here
+  (let [db      (new-page)
+        uid     (page-uid db)
+        then    (document db uid)
+        moved   (edit db (atomic-ops/make-block-move-op "b" {:page/title "Elsewhere" :relation :first}))
+        change  {:put (into (vec (records/pages moved)) (map #(records/of moved %)) ["a"]) :remove []}
+        here    (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db change)))
+        parts   (parts/answered (parts/told parts/none here change change) {:near uid})
+        missing (mapcat #(parts/all-missing parts here %) (restore/reads uid then))]
+    (is (some #{{:near "b"}} missing) "is asked for before the restore, which would take it from there")))
 
 
 (defn- edit-at

@@ -72,7 +72,8 @@
   :editing/page-opened
   (fn [{:keys [db]} [_ page-uid]]
     (let [{:keys [::new-block] uid :editing/uid} db
-          first-uid (when page-uid
+          ;; With some of its blocks here, the first of those need not be the first.
+          first-uid (when (and page-uid (not (graph/loading? :block page-uid)))
                       (db/get-first-child-uid page-uid @db/dsdb))
           made?     (and new-block (= new-block uid first-uid))]
       (if (and (opens-to-be-read?) (not made?))

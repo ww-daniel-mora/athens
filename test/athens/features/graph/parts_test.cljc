@@ -156,12 +156,15 @@
       (is (= #{} (around (with-blocks start "a" "b" "s" "e" "x") (uid "Work"))))
       (is (= #{} (around start (uid "Empty"))))
       (is (= #{} (set (parts/all-missing parts/none server [:around "a"])))))
-    (testing "and what a page with its name in the title has around it"
+    (testing "or only what names it, when it gets another name"
+      (is (= #{{:links-to "Work"}} (set (parts/all-missing (first start) (second start) [:renamed (uid "Work")])))))
+    (testing "and what names a page with its name in the title"
       (let [server (reduce #(first (change %1 %2 60000)) server
                            [(atomic-ops/make-page-new-op "On [[Empty]]")
-                            (atomic-ops/make-block-new-op "o" {:page/title "On [[Empty]]" :relation :last})])
+                            (atomic-ops/make-block-new-op "o" {:page/title "Home" :relation :last})
+                            (atomic-ops/make-block-save-op "o" "[[On [[Empty]]]]")])
             client (receive [parts/none common-db/empty-db] {:put (records/pages server) :remove []})]
-        (is (= #{{:near (common-db/get-page-uid server "On [[Empty]]")}} (around client (uid "Empty"))))))))
+        (is (= #{{:links-to "On [[Empty]]"}} (disj (around client (uid "Empty")) {:links-to "Empty"})))))))
 
 
 (deftest all-that-a-read-needs
@@ -280,3 +283,15 @@
     (is (nil? (missing client :heading "x")) "is not asked for")
     (is (= {:near "x"} (missing [(parts/none-answered (first client)) (second client)] :heading "x"))
         "unless something was missed")))
+
+
+(deftest a-page-that-has-nothing-on-it
+  (let [empty   (uid "Empty")
+        whole?  (fn [[parts _]] (map #(parts/whole? parts %) [empty (uid "Work")]))
+        [_ new] (change server (atomic-ops/make-block-new-op "new" {:page/title "Empty" :relation :last}) 50000)
+        taken   #(map :block/uid (filter :block/uid (:put (records/for-part (second start) new %))))]
+    (is (= [true false] (whole? start)) "is here as a whole")
+    (is (= [true true] (whole? (with-blocks start "a" "e"))))
+    (testing "so a new block on it belongs here"
+      (is (= ["new"] (taken (partial parts/whole? (first start)))))
+      (is (= [] (taken (constantly false)))))))

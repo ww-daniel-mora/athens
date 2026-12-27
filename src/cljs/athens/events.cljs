@@ -401,28 +401,9 @@
         (event-correlation/untrack! (:event/id event))))))
 
 
-;; A client can have a part of the graph. To undo an edit it needs all that the edit
-;; changes: what goes with a block or page, the texts that name it, and the blocks beside
-;; one that goes elsewhere.
-(defn- needed-to-undo
-  "What has to be here before an event is applied, see `graph/when-here!`."
-  [event]
-  (into []
-        (comp (keep (fn [{:op/keys [type args]}]
-                      (case type
-                        :block/remove                            [:around (:block/uid args)]
-                        (:page/remove :page/rename :page/merge) [:around (common-db/get-page-uid @db/dsdb (:page/title args))]
-                        ;; Many can move from one place.
-                        :block/move                              [:block (:block/uid (common-db/get-parent @db/dsdb [:block/uid (:block/uid args)]))]
-                        nil)))
-              (filter second)
-              (distinct))
-        (graph-ops/extract-atomics (:event/op event))))
-
-
 (reg-event-fx
   :resolve-transact-forward
-  [(when-here/needs (fn [_ [_ event]] (needed-to-undo event))
+  [(when-here/needs (fn [_ [_ event]] (undo-resolver/reads-to-make @db/dsdb event))
                     (fn [[_ event]] [[:fail-resolve-forward-transact event]]))]
   (fn [{:keys [db]} [_ event {:keys [undo?] :or {undo? true}}]]
     (transact db event undo?)))
@@ -451,7 +432,7 @@
                     :toast (clj->js {:status status :title title :description description})})
           wait   (fn [reads]
                    {::when-here/dispatch {:reads reads :event [action (:event/id event)]}})
-          reads  (delay (undo-resolver/reads before event))
+          reads  (delay (undo-resolver/reads-to-undo before event))
           undo   (delay (undo-resolver/build-undo-event now before event))]
       (try
         (cond
@@ -467,8 +448,8 @@
           ;; Without this edit, so that those before it can still be undone.
           (failed db' "info" "Someone changed this since, and that stays.")
 
-          (not (graph/all-here? (needed-to-undo @undo)))
-          (wait (needed-to-undo @undo))
+          (not (graph/all-here? (undo-resolver/reads-to-make now @undo)))
+          (wait (undo-resolver/reads-to-make now @undo))
 
           :else
           (let [done (transact db' @undo false)]
@@ -664,7 +645,7 @@
 
 (reg-event-fx
   :page/rename
-  [(when-here/needs (fn [_ [_ {:keys [old-name]}]] [[:around (common-db/get-page-uid @db/dsdb old-name)]]))]
+  [(when-here/needs (fn [_ [_ {:keys [old-name]}]] [[:renamed (common-db/get-page-uid @db/dsdb old-name)]]))]
   (fn [_ [_ {:keys [old-name new-name callback] :as args}]]
     (log/debug ":page/rename args:" (pr-str (select-keys args [:old-name :new-name])))
     (let [event (common-events/build-atomic-event (graph-ops/build-page-rename-op @db/dsdb old-name new-name))]
@@ -674,7 +655,9 @@
 
 (reg-event-fx
   :page/merge
-  [(when-here/needs (fn [_ [_ {:keys [from-name]}]] [[:around (common-db/get-page-uid @db/dsdb from-name)]]))]
+  [(when-here/needs (fn [_ [_ {:keys [from-name to-name]}]]
+                      (undo-resolver/reads-to-make
+                        @db/dsdb (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name)))))]
   (fn [_ [_ {:keys [from-name to-name callback] :as args}]]
     (log/debug ":page/merge args:" (pr-str (select-keys args [:from-name :to-name])))
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name))]

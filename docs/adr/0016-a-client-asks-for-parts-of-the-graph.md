@@ -50,6 +50,14 @@ In the app:
   That can wait for a connection, and the edit does not wait for it.
 - To delete, rename or merge something changes all that names it. Undo puts that back, and
   puts a block between those that were beside it. All of that has to be here first.
+- What an edit and its undo read is worked out beside them (`resolver/undo.cljc`,
+  `page_history/impl/restore.cljc`), and not where the app makes the edit. A test makes
+  random edits and undoes them, once with a part of the graph and once with all of it. The
+  two results have to be the same.
+- A page on which all is here can take new blocks of others, also when it is empty.
+- All views on the screen are drawn again when a part of an answer goes into the graph. So
+  the parts wait until there is as much as went in before. They go in at once when the
+  server says that something changed, as they are from before that.
 - A number, such as how many blocks link to a page, comes from the counts and loads nothing.
   Long lists start closed, and load when they are opened.
 - The pages one link away from an open page are asked for in idle time. That is a guess, so

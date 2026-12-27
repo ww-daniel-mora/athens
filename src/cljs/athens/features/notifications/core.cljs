@@ -72,7 +72,7 @@
 
 (def notify-remembered
   "The event that notifies those whom `notify` remembered. Dispatch it after connecting."
-  [::telling/tell-untold true])
+  [::telling/connected])
 
 
 (defn forget-remembered

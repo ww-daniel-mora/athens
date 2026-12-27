@@ -541,3 +541,55 @@
                               (restore)
                               (done))
                             50)))))
+
+
+(defn- server-with
+  [& ops]
+  (reduce (fn [db op] (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op)))) common-db/empty-db ops))
+
+
+(deftest two-people-on-one-empty-page
+  (let [server (server-with (atomic-ops/make-page-new-op "Empty"))]
+    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+    (let [mine (edit! (atomic-ops/make-block-new-op "mine" {:page/title "Empty" :relation :first}))]
+      (from-server! (common-events/build-atomic-event (atomic-ops/make-block-new-op "theirs" {:page/title "Empty" :relation :first})))
+      (from-server! mine)
+      (is (= #{"mine" "theirs"} (set (common-db/get-children-uids @db/dsdb [:node/title "Empty"])))
+          "have both blocks"))))
+
+
+(deftest a-long-answer
+  (let [uids     (map #(str "n" %) (range 8))
+        server   (apply server-with (atomic-ops/make-page-new-op "Long")
+                        (map #(atomic-ops/make-block-new-op % {:page/title "Long" :relation :last}) uids))
+        question {:near (common-db/get-page-uid server "Long")}
+        here     #(count (filter (fn [uid] (records/of @db/dsdb uid)) uids))
+        start!   #(rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id (str "log " (random-uuid)) :seq 1}])
+        restore  (rf/make-restore-fn)]
+    (rf/reg-event-db :remote/read-part (fn [db _] db))
+    (testing "goes into the graph in fewer and larger pieces than it comes in"
+      (start!)
+      (is (= [1 2 2 4 4 4 4 8]
+             (vec (for [uid uids]
+                    (do (answer! question server [uid] (when (not= "n7" uid) uid))
+                        (here))))))
+      (is (empty? (:remote/waiting @rf-db/app-db))))
+    (testing "is in the graph before what comes after it"
+      (start!)
+      (doseq [uid (take 3 uids)]
+        (answer! question server [uid] uid))
+      (is (= 2 (here)))
+      (rf/dispatch-sync [:remote/apply-change (assoc (records/changed server
+                                                                      (:db (atomic-resolver/apply-event server (common-events/build-atomic-event (atomic-ops/make-block-save-op "n2" "theirs"))))
+                                                                      [])
+                                                     :put [(assoc (records/of server "n2") :block/string "theirs")] :id (random-uuid) :seq 2)])
+      (is (= [3 "theirs"] [(here) (block-string "n2")])))
+    (testing "of which the rest is refused is in the graph as far as it came"
+      (start!)
+      (doseq [uid (take 3 uids)]
+        (answer! question server [uid] uid))
+      (let [id (random-uuid)]
+        (rf/dispatch-sync [:remote/reading id question])
+        (rf/dispatch-sync [:remote/edit-refused (common-events/build-event-rejected id "Not now" {})]))
+      (is (= [3 nil] [(here) (get-in @rf-db/app-db [:remote/waiting question])])))
+    (restore)))

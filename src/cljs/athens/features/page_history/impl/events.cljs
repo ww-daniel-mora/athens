@@ -172,7 +172,9 @@
 
 (rf/reg-event-fx
   ::restore
-  [(when-here/needs (fn [db _] (when-some [uid (:uid (::history db))] [[:tree uid]])))]
+  [(when-here/needs (fn [db _]
+                      (when-some [{:keys [uid pages at]} (::history db)]
+                        (restore/reads uid (get-in pages [at :document])))))]
   (fn [{:keys [db]} _]
     (let [{:keys [uid pages versions at] :as history} (some-> (::history db) state/pause)
           document (when history (get-in pages [at :document]))]

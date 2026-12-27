@@ -163,14 +163,14 @@
 (defn- with-a-place
   "The uids of those of the block records whose blocks have a place in the part that `db`
   has, see `for-part`."
-  [db records]
+  [db records whole-page?]
   (let [by-uid (into {} (map (juxt :block/uid identity)) records)
         here?  (fn [uid] (some? (:block/string (d/entity db [:block/uid uid]))))
         ;; Of a block and all that it is under, the highest that changed says it for all.
         place? (fn [{:block/keys [uid page parent]}]
                  (if (= page parent)
                    ;; All pages are here, also those without any of their blocks.
-                   (or (here? uid) (holds-some? db page))
+                   (or (here? uid) (holds-some? db page) (whole-page? page))
                    (here? parent)))]
     (into #{}
           (keep (fn [[uid found]] (when found uid)))
@@ -187,18 +187,23 @@
 (defn for-part
   "What of a change is about the part of the graph that `db` has: all pages, the blocks that
   are here, and those that go beside or under them. The uid of a block that goes where
-  nothing is here is in `:drop`: it is still in the graph, but no longer in this part."
-  [db {:keys [put remove] :as change}]
-  (let [blocks (filterv :block/uid put)
-        kept   (with-a-place db blocks)
-        gone   (for [{:block/keys [uid]} blocks
-                     :when (not (kept uid))
-                     uid   (cons uid (common-db/uids-below db uid))
-                     :when (and (not (kept uid)) (of db uid))]
-                 uid)]
-    (assoc change
-           :put    (filterv #(or (:page/uid %) (kept (:block/uid %))) put)
-           :drop   (into [] (comp (distinct) (clojure.core/remove (set remove))) gone))))
+  nothing is here is in `:drop`: it is still in the graph, but no longer in this part.
+
+  `whole-page?` tells of the uid of a page without a block here whether that is all of it.
+  Someone looks at such a page too, and can be writing on it."
+  ([db change]
+   (for-part db change (constantly false)))
+  ([db {:keys [put remove] :as change} whole-page?]
+   (let [blocks (filterv :block/uid put)
+         kept   (with-a-place db blocks whole-page?)
+         gone   (for [{:block/keys [uid]} blocks
+                      :when (not (kept uid))
+                      uid   (cons uid (common-db/uids-below db uid))
+                      :when (and (not (kept uid)) (of db uid))]
+                  uid)]
+     (assoc change
+            :put    (filterv #(or (:page/uid %) (kept (:block/uid %))) put)
+            :drop   (into [] (comp (distinct) (clojure.core/remove (set remove))) gone)))))
 
 
 (defn- event-uid

@@ -116,9 +116,10 @@
   `[:page \"Trip\"]`, or one of these:
 
   - `[:tree uid]` is a block or page with all under it.
-  - `[:around uid]` is all that changes when a block or page is deleted or gets another
-    name: what is under it, and each text and property that names one of those. An edit
-    that is made without that cannot be undone as a whole."
+  - `[:around uid]` is all that changes when a block or page is deleted: what is under it,
+    the properties with its name, and each text that names one of those. An edit
+    that is made without that cannot be undone as a whole.
+  - `[:renamed uid]` is all that changes when a page gets another name."
   [reads]
   (empty? (all-missing reads)))
 
@@ -211,6 +212,13 @@
   is asked again after `connected!`."
   [f]
   (reset! send-question! f))
+
+
+(defn whole-page?
+  "Checks whether all blocks right under the page with this uid are here, also when it has
+  none. Then a new one on it belongs here too."
+  [uid]
+  (boolean (parts/whole? @known uid)))
 
 
 (defn told!

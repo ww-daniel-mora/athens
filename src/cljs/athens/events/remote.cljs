@@ -132,7 +132,7 @@
   (fn [{:keys [db]} _]
     (let [outage (or (:remote/outage db) (random-uuid))]
       (cond-> {:db         (-> (assoc db :remote/outage outage)
-                               (dissoc :remote/reading))
+                               (dissoc :remote/reading :remote/waiting))
                :remote/no-answers nil
                :dispatch-n [[:presence/clear]
                             [:conn-status :reconnecting]]}
@@ -326,6 +326,40 @@
     (assoc-in db [:remote/reading id] question)))
 
 
+(defn- for-part
+  "What of a change goes into the graph here."
+  [graph change]
+  (records/for-part graph change graph/whole-page?))
+
+
+;; A long answer comes in many parts, and all that is on the screen is drawn again for each
+;; that goes into the graph. So most of them wait until there is as much as went in before.
+;; `:remote/waiting` has by question the records that wait, and how many went in.
+
+(defn- let-in
+  "The app's db after the records that wait went into the graph. They are of the graph
+  before the next change, so this comes before each of those."
+  [db]
+  (reduce-kv (fn [db question {:keys [records]}]
+               (cond-> (assoc-in db [:remote/waiting question :records] [])
+                 (seq records) (-> (receive {:put records :remove []} (fn [_ change] change))
+                                   (update-in [:remote/waiting question :went-in] + (count records)))))
+             db
+             (:remote/waiting db)))
+
+
+(defn- part-of-many
+  "The app's db after a part of an answer, which goes into the graph now or later."
+  [db question records next]
+  (let [db (update-in db [:remote/waiting question]
+                      (fn [{waiting :records :keys [went-in]}]
+                        {:records (into (or waiting []) records) :went-in (or went-in 0)}))
+        {waiting :records :keys [went-in]} (get-in db [:remote/waiting question])]
+    (cond-> db
+      (or (nil? next) (<= went-in (count waiting))) let-in
+      (nil? next)                                   (update :remote/waiting dissoc question))))
+
+
 (rf/reg-event-fx
   :remote/part-received
   (fn [{:keys [db]} [_ {:keys [id records next]}]]
@@ -335,13 +369,16 @@
             change {:put    records
                     :remove (into [] (remove (into #{} (map :block/uid) records)) uids)}
             was    (editing-block db @db/dsdb)
-            db'    (-> (receive db change (if uids records/for-part (fn [_ change] change)))
+            ;; Of what is near, the first part is enough.
+            next   (when-not (:distance question) next)
+            db'    (-> (if uids
+                         (receive (let-in db) change for-part)
+                         (part-of-many db question records next))
                        (note-gone-while-editing was @db/dsdb change)
                        (update :remote/reading dissoc id)
                        (update :remote/stale #(not-empty (reduce disj % uids))))]
         (cond
-          ;; Of what is near, the first part is enough.
-          (and next (not (:distance question)))
+          next
           {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
           uids       {:db db'}
           :else      {:db db' :remote/part-answered question})))))
@@ -391,7 +428,7 @@
 (rf/reg-event-db
   :remote/forget-graph
   (fn [db _]
-    (dissoc db :remote/own-edits :remote/position :remote/graphs-before :remote/stale :remote/reading)))
+    (dissoc db :remote/own-edits :remote/position :remote/graphs-before :remote/stale :remote/reading :remote/waiting)))
 
 
 (defn- all-answered-fx
@@ -497,7 +534,10 @@
   (fn [{db :db} [_ event]]
     (log/debug ":remote/edit-refused event:" (pr-str event))
     (if-some [question (get-in db [:remote/reading (:event/id event)])]
-      {:db (update db :remote/reading dissoc (:event/id event)) :remote/part-refused question}
+      {:db                  (-> (let-in db)
+                                (update :remote/waiting dissoc question)
+                                (update :remote/reading dissoc (:event/id event)))
+       :remote/part-refused question}
       (edit-refused db event))))
 
 
@@ -538,8 +578,8 @@
   (let [on-screen   (current-page db @db/dsdb)
         own?        (own-edits/find (:remote/own-edits db) (:id change))
         was-editing (editing-block db @db/dsdb)
-        db'         (-> db
-                        (receive change records/for-part)
+        db'         (-> (let-in db)
+                        (receive change for-part)
                         (note-gone-while-editing was-editing @db/dsdb change)
                         (assoc-in [:remote/position :seq] seq))]
     {:db db'

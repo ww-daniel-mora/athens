@@ -194,13 +194,32 @@
         nil))))
 
 
+(defn- goes-along
+  "The uids of a block or page and of all that goes with it: what is under it, and the
+  values of the properties that have the name of a page that goes, with all under those."
+  [db uid]
+  (loop [found #{}, [uid & more] [uid]]
+    (cond
+      (nil? uid)  found
+      (found uid) (recur found more)
+      :else       (recur (conj found uid)
+                         (into (into more (under db uid true)) (map :block/uid) (:block/_key (entity db uid)))))))
+
+
+(defn- renamed
+  "What names one of these blocks and pages, as text or as property."
+  [parts db uids]
+  (->> (into #{} (mapcat #(pages-named-after db %)) uids)
+       (mapcat (fn [uid] [(links-to parts uid) (uses parts uid nil)]))))
+
+
 (defn- around
   [parts db uid]
-  (->> (pages-named-after db uid)
-       (mapcat #(all-under db %))
-       (mapcat (fn [uid] [(whole parts uid) (links-to parts uid) (uses parts uid nil)]))
-       ;; Its place is between those beside it.
-       (cons (whole parts (above db uid)))))
+  (let [uids (goes-along db uid)
+        ;; The place of each is between those beside it.
+        from (into #{} (map #(above db %)) (cons uid (mapcat #(map :block/uid (:block/_key (entity db %))) uids)))]
+    (concat (map #(whole parts %) (into uids from))
+            (renamed parts db uids))))
 
 
 (defn all-missing
@@ -208,17 +227,20 @@
   as for `missing`, or one of these:
 
   - `[:tree uid]` is a block or page with all under it.
-  - `[:around uid]` is what changes when a block or page goes or gets another name: all
-    under it, what is beside it, and each text and property that names one of those."
+  - `[:around uid]` is what changes when a block or page goes: all under it, the values of
+    the properties with its name, what is beside those, and each text that names one of them.
+  - `[:renamed uid]` is what changes when a page gets another name: each text and property
+    that names it."
   [{:keys [told] :as parts} db [read uid :as question]]
   (into []
         (comp (filter some?) (distinct))
         (cond
-          (or (empty? told) (nil? uid))      nil
-          (not (#{:tree :around} read))      [(missing parts db read (rest question))]
-          (not (somewhere? parts db uid))    [(unless-answered parts {:near uid})]
-          (= :tree read)                     (map #(whole parts %) (all-under db uid))
-          :else                              (around parts db uid))))
+          (or (empty? told) (nil? uid))            nil
+          (not (#{:tree :around :renamed} read))   [(missing parts db read (rest question))]
+          (not (somewhere? parts db uid))          [(unless-answered parts {:near uid})]
+          (= :tree read)                           (map #(whole parts %) (all-under db uid))
+          (= :renamed read)                        (renamed parts db [uid])
+          :else                                    (around parts db uid))))
 
 
 (defn neighbours
@@ -283,6 +305,13 @@
   "The questions of a map without those that name a page by one of these titles."
   [questions titles]
   (into {} (remove (fn [[{:keys [links-to property]} _]] (or (titles links-to) (titles property)))) questions))
+
+
+(defn whole?
+  "Whether all that is right under a page is here, also when that is nothing."
+  [{:keys [graph told]} uid]
+  (when-some [{:keys [holds]} (told uid)]
+    (<= holds (held graph uid))))
 
 
 (defn told
