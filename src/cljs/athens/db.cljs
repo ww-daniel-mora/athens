@@ -2,8 +2,8 @@
   (:require
     [athens.common-db                    :as common-db]
     [athens.common-events.resolver.order :as order]
-    [athens.common.logging               :as log]
     [athens.editor-elements              :as editor-elements]
+    [athens.lib.logging.core             :as log]
     [athens.subs                         :as subs]
     [athens.web-utils                    :as web-utils]
     [clojure.edn                         :as edn]

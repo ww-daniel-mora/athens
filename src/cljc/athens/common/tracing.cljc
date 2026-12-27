@@ -6,7 +6,7 @@
 
   On :cljs, wraps body in a Telemere trace! span (taoensso.telemere,
   already this codebase's :cljs logging backend, see
-  athens.common.logging) - Telemere's own :default/console handler
+  athens.lib.logging.core) - Telemere's own :default/console handler
   (auto-registered at namespace load) prints it with automatic run-time
   duration, and it also flows into athens.telemetry's breadcrumb buffer
   for free, since that handler has no :min-level filter. Each span is

@@ -1,7 +1,7 @@
 (ns athens.self-hosted.components.metrics
   "Prometheus metrics registry. Prometheus scrapes it."
   (:require
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [athens.self-hosted.version :as version]
     [com.stuartsierra.component :as component]
     [iapetos.collector.jvm      :as jvm]

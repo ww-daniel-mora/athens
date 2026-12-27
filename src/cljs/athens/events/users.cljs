@@ -9,7 +9,7 @@
   /api/v1/admin/users, which also exposes account email/status and
   invitation delivery metadata."
   (:require
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [athens.lib.wire.core   :as wire]
     [re-frame.core          :as rf]))
 

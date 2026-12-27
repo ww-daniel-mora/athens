@@ -9,7 +9,7 @@
   (:require
     ["idb" :as idb]
     [athens.common-events  :as common-events]
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [clojure.set           :as set]))
 
 

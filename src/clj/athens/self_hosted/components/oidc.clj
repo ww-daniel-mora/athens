@@ -2,7 +2,7 @@
   "The OIDC provider that people can sign in with. `:provider` finds it when someone
   needs it, and is nil when :oidc isn't in the configuration. See docs/OIDC_DESIGN.md."
   (:require
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [clojure.data.json          :as json]
     [com.stuartsierra.component :as component]
     [org.httpkit.client         :as http]))
