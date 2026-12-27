@@ -28,12 +28,25 @@
 
 
 ;; `:ids` are the edits of this tab that are kept, or will be when `:writing` is 0.
-;; `:failed?` says that one could not be.
-(defonce ^:private state (atom {:ids #{} :writing 0 :failed? false}))
+;; `:usable?` says that there is a place to keep them. It is false until `read` found one,
+;; when an edit could not be written, and after `forget-all!`, here or in another tab.
+(defonce ^:private state (atom {:owner nil :ids #{} :writing 0 :usable? false}))
 
 
-;; Several can be made in the same millisecond.
-(defonce ^:private counter (atom 0))
+;; When the newest edit was made. The clock can be set back, and several edits can be made in
+;; the same millisecond.
+(defonce ^:private newest (atom 0))
+
+
+(defn- next-time!
+  []
+  (swap! newest #(max (js/Date.now) (inc %))))
+
+
+;; Tells the other tabs that the edits of an owner were removed.
+(defonce ^:private other-tabs
+  (when (exists? js/BroadcastChannel)
+    (js/BroadcastChannel. "athens-kept-edits")))
 
 
 (defn- write!
@@ -43,16 +56,21 @@
   (-> @database
       (.then (fn [db] (if db (f db) (throw (js/Error. "no database")))))
       (.catch (fn [error]
-                (swap! state assoc :failed? true)
+                (swap! state assoc :usable? false)
                 (log/warn "Could not change the edits that are kept:" (ex-message error))))
       (.finally #(swap! state update :writing dec))))
+
+
+(defn can-keep?
+  "Whether this device keeps the edits of this tab."
+  []
+  (:usable? @state))
 
 
 (defn all-kept?
   "Whether every edit that `keep-only!` was given is on this device now."
   []
-  (let [{:keys [writing failed?]} @state]
-    (and (zero? writing) (not failed?))))
+  (and (can-keep?) (zero? (:writing @state))))
 
 
 (defn keep-only!
@@ -66,12 +84,12 @@
                             (map (fn [event]
                                    #js {:id    (str (:event/id event))
                                         :owner owner
-                                        :time  (js/Date.now)
-                                        :n     (swap! counter inc)
+                                        :time  (next-time!)
                                         :event (common-events/serialize event)})))
                       events)
         gone    (set/difference before now)]
-    (when (or (seq records) (seq gone))
+    (when (and (:usable? @state)
+               (or (seq records) (seq gone)))
       (swap! state assoc :ids now)
       (write! (fn [^js db]
                 (let [tx (.transaction db store "readwrite")]
@@ -97,35 +115,78 @@
       nil)))
 
 
+(defn- records-of
+  "A promise of all that is kept for the owner."
+  [^js db owner]
+  (.then (.getAll db store)
+         (fn [records] (filterv #(= owner (.-owner ^js %)) records))))
+
+
+(defn- in-time
+  "The promise, or one of nil when that takes too long. A browser can leave us without an
+  answer."
+  [promise]
+  (js/Promise.race #js [promise (js/Promise. (fn [resolve] (js/setTimeout #(resolve nil) 5000)))]))
+
+
 (defn read
   "A promise of the events that are kept for the owner, oldest first. From now on they are
-  those of this tab, for `keep-only!`. None when the device does not answer in time."
+  those of this tab, for `keep-only!`, which keeps edits from here on. Nil when the device
+  does not say in time what it has. Then it keeps nothing."
   [owner]
-  (let [late    (js/Promise. (fn [resolve] (js/setTimeout #(resolve #js []) 3000)))
-        records (-> @database
-                    (.then (fn [^js db] (if db (.getAll db store) #js [])))
-                    (.catch (fn [error]
-                              (log/warn "The edits that are kept cannot be read:" (ex-message error))
-                              #js [])))]
-    (.then (js/Promise.race #js [records late])
-           (fn [records]
-             (let [events (->> records
-                               (filter #(= owner (.-owner ^js %)))
-                               (sort-by (fn [^js record] [(.-time record) (.-n record)]))
-                               (keep read-event)
-                               vec)]
-               (swap! state assoc :ids (into #{} (map (comp str :event/id)) events))
+  (let [kept (-> @database
+                 (.then (fn [db]
+                          (if db
+                            (.then (records-of db owner) (fn [records] {:records records :usable? true}))
+                            {:records [] :usable? false})))
+                 (.catch (fn [error]
+                           (log/warn "The edits that are kept cannot be read:" (ex-message error))
+                           nil)))]
+    (.then (in-time kept)
+           (fn [{:keys [records usable?]}]
+             (let [events (some->> records
+                                   (sort-by #(.-time ^js %))
+                                   (keep read-event)
+                                   vec)]
+               (reset! newest (reduce max @newest (map #(.-time ^js %) records)))
+               (swap! state assoc
+                      :owner   owner
+                      :ids     (into #{} (map (comp str :event/id)) events)
+                      :usable? (boolean usable?))
                events)))))
 
 
-(defn forget-all!
-  "Removes all that is kept for the owner. Returns a promise."
+(defn kept-ids
+  "A promise of the ids of the events that are kept for the owner, by this tab or another."
   [owner]
-  (let-go!)
+  (-> @database
+      (.then (fn [db] (when db (records-of db owner))))
+      in-time
+      (.then (fn [records] (into #{} (map #(.-id ^js %)) records)))
+      (.catch (constantly #{}))))
+
+
+(defn- stop!
+  "Keeps nothing until `read` is called again."
+  []
+  (swap! state assoc :ids #{} :usable? false))
+
+
+(defn forget-all!
+  "Removes all that is kept for the owner, by any tab. None of them keeps edits for that
+  owner until it calls `read` again. Returns a promise."
+  [owner]
+  (stop!)
+  (some-> other-tabs (.postMessage owner))
   (write! (fn [^js db]
-            (-> (.getAll db store)
-                (.then (fn [records]
-                         (js/Promise.all
-                           (into-array (for [^js record records
-                                             :when (= owner (.-owner record))]
-                                         (.delete db store (.-id record)))))))))))
+            (.then (records-of db owner)
+                   (fn [records]
+                     (js/Promise.all
+                       (into-array (map #(.delete db store (.-id ^js %)) records))))))))
+
+
+(when other-tabs
+  (set! (.-onmessage ^js other-tabs)
+        (fn [^js message]
+          (when (= (.-data message) (:owner @state))
+            (stop!)))))

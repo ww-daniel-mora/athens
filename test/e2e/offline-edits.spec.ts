@@ -94,3 +94,19 @@ test('edits made without a connection are still there in a page that is opened l
   await waitForBoot(later);
   await expect.poll(blocks).toEqual(['before', 'first', 'second']);
 });
+
+// Text becomes an edit some time after the last key. Leaving does not wait for that.
+test('text that is being typed is there after a reload', async ({ page }) => {
+  await bootWithFeatures(page);
+  const title = `typing ${Date.now().toString(36)}`;
+  await createPage(page, title);
+  await saveLastBlock(page, 'before');
+  await waitForRemoteIdle(page);
+  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and after');
+  await page.reload();
+  await waitForBoot(page);
+  await expect.poll(() => page.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
+    .flatMap((p: any) => p.children.map((block: any) => block.string)), title)).toEqual(['before and after']);
+});

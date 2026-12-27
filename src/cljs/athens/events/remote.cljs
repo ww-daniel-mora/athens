@@ -61,7 +61,15 @@
 (rf/reg-fx
   :remote/read-kept-edits!
   (fn [{:keys [owner then]}]
-    (.then (kept-edits/read owner) #(rf/dispatch (conj then %)))))
+    (.then (kept-edits/read owner)
+           (fn [events]
+             (when (nil? events)
+               (util/toast #js {:id          "kept-edits"
+                                :status      "warning"
+                                :title       "Your last changes may be missing"
+                                :description "This device did not say which changes it still has. Reload this page to try again."
+                                :duration    js/Infinity}))
+             (rf/dispatch (conj then events))))))
 
 
 (rf/reg-event-fx
@@ -69,7 +77,8 @@
   (fn [{:keys [db]} [_ remote-db events]]
     (when (seq events)
       (log/info "Edits from before this page was loaded:" (count events)))
-    {:db (assoc db :remote/own-edits (own-edits/unmade events))
+    ;; The server refuses an edit with another name than the account has now.
+    {:db (assoc db :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events)))
      :fx [(when (seq events) [:dispatch [:db/not-synced]])
           [:dispatch [:remote/connect! remote-db]]]}))
 
@@ -80,6 +89,28 @@
   (fn [{:keys [db]} [_ user-uid]]
     (when user-uid
       {:remote/forget-kept-edits! (owner db user-uid)})))
+
+
+(rf/reg-event-fx
+  :remote/ask-to-lose-edits
+  (fn [{:keys [db]} [_ then]]
+    {:remote/ask-to-lose-edits! {:owner (owner db)
+                                 :ids   (map (comp str :event/id) (own-edits/events (:remote/own-edits db)))
+                                 :then  then}}))
+
+
+;; Dispatches `then` when there are no edits without an answer, or when they may go. `ids`
+;; are those of this tab. Another one can have left some on the device.
+(rf/reg-fx
+  :remote/ask-to-lose-edits!
+  (fn [{:keys [owner ids then]}]
+    (.then (kept-edits/kept-ids owner)
+           (fn [kept]
+             (let [unsaved (count (into kept ids))]
+               (when (or (zero? unsaved)
+                         (js/window.confirm (str "The server does not have your last changes yet (" unsaved "). "
+                                                 "Press Cancel to keep them, or OK to log out and lose them.")))
+                 (rf/dispatch then)))))))
 
 
 (rf/reg-fx
@@ -129,8 +160,8 @@
       (util/toast #js {:id          "offline"
                        :status      "warning"
                        :title       "Changes are not on the server yet"
-                       :description (if (kept-edits/all-kept?)
-                                      "You can keep editing. Your changes are kept on this device, and are sent as soon as that works again."
+                       :description (if (kept-edits/can-keep?)
+                                      "You can keep editing. Your changes are kept on this device, and are sent when Athens is open and has a connection."
                                       "You can keep editing. Keep this page open: your changes are sent as soon as that works again.")
                        :duration    js/Infinity})
       (util/dismiss-toast "offline"))))
@@ -153,7 +184,7 @@
     (util/toast #js {:id          "new-version"
                      :status      "warning"
                      :title       "Athens has a new version"
-                     :description (if (kept-edits/all-kept?)
+                     :description (if (kept-edits/can-keep?)
                                     "Reload this page to go on. What you wrote is kept on this device."
                                     "Reload this page to go on. Copy what you wrote just now first: it may not be saved.")
                      :duration    js/Infinity

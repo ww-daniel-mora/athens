@@ -396,14 +396,8 @@
 
 (rf/reg-event-fx
   :auth/logout!
-  (fn [{:keys [db]} _]
-    (let [unsaved (count (:remote/own-edits db))]
-      (if (zero? unsaved)
-        {:dispatch [:auth/logout-now!]}
-        {:confirm/js! [(str "The server does not have your last changes yet (" unsaved "). "
-                            "Press Cancel to keep them, or OK to log out and lose them.")
-                       #(rf/dispatch [:auth/logout-now!])
-                       #()]}))))
+  (fn [_ _]
+    {:dispatch [:remote/ask-to-lose-edits [:auth/logout-now!]]}))
 
 
 (rf/reg-event-fx

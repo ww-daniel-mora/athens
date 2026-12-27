@@ -458,10 +458,16 @@
       (unsaved? uid string)))
 
 
+(defn save-typed!
+  "Saves the text that is typed and not saved yet."
+  []
+  (when-let [[uid string] (editor-elements/focused)]
+    (save-draft! uid string)))
+
+
 (defn undo!
   "Undoes the last edit. Text that is typed and not saved yet is the last edit.
   The save has happened when this returns, the undo is in the event queue."
   []
-  (when-let [[uid string] (editor-elements/focused)]
-    (save-draft! uid string))
+  (save-typed!)
   (rf/dispatch [:undo]))

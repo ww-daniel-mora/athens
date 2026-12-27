@@ -18,7 +18,7 @@ loaded again, or closed by a phone, during an outage or an upgrade of the server
   same events. When the page is loaded, they are read before the client connects, and go on
   top of the graph that comes. Then they are sent, like after any lost connection.
 - They are kept for an account on a server. Another account never gets them. Who logs out
-  takes them off the device, and is asked first when there are any.
+  takes them off the device, also those of other tabs, and is asked first when there are any.
 - Tabs do not agree on who sends what. Two can send the same edit: the server knows the id
   of each event, and takes it once.
 
@@ -32,5 +32,7 @@ decides what the text of a block is.
 
 The text of the edits is on the device without encryption until the server has it.
 
-Where the browser cannot keep them, the page says to keep it open, and asks before it is
-left.
+Text that is being typed becomes an edit when the page is hidden or left.
+
+Where the browser cannot keep them, the page says to keep it open. A page that is left
+before everything is on the device or on the server asks first, where the browser lets it.

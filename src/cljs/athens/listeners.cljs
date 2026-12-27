@@ -17,7 +17,8 @@
     [clojure.string :as string]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
-    [re-frame.db :as rf-db])
+    [re-frame.db :as rf-db]
+    [re-frame.router :as rf-router])
   (:import
     (goog.events
       EventType
@@ -298,15 +299,17 @@
   (js/window.addEventListener
     EventType.BEFOREUNLOAD
     (fn [e]
+      (editing/save-typed!)
       ;; Plain deref, not rf/subscribe - see multi-block-selection above.
       (let [db                @rf-db/app-db
-            synced?           (subs/synced-value db)
+            ;; Text that was saved just now does not count for `synced` yet.
+            synced?           (and (subs/synced-value db) (empty? (:remote/own-edits db)))
             ;; See test/e2e/web-test.ts for details about this flag.
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")]
         (cond
           (and (not synced?)
                ;; What is on this device is sent when the page is loaded again.
-               (not (kept-edits/all-kept?))
+               (not (and (kept-edits/all-kept?) (empty? (.-queue ^js rf-router/event-queue))))
                (not @force-leave)
                (not e2e-ignore-save?))
           (do
@@ -329,6 +332,13 @@
           (dispatch-sync [:remote/disconnect!]))))))
 
 
+(defn- save-when-hidden
+  "A phone closes a page that is not on screen without a word."
+  []
+  (when (= "hidden" (.-visibilityState js/document))
+    (editing/save-typed!)))
+
+
 (defn init
   []
   (events/listen js/document EventType.MOUSEDOWN unfocus)
@@ -336,4 +346,5 @@
   (events/listen js/window EventType.KEYDOWN key-down!)
   (events/listen js/window EventType.COPY copy)
   (events/listen js/window EventType.CUT cut)
+  (.addEventListener js/document "visibilitychange" save-when-hidden)
   (prevent-save))
