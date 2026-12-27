@@ -8,7 +8,7 @@
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.patterns :as patterns]
+    [athens.lib.text.core :as text]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
@@ -230,7 +230,7 @@
         (if (empty? replacements)
           s
           (recur (rest replacements)
-                 (patterns/replace-text s orig-str replace-str)))))))
+                 (text/replace-text s orig-str replace-str)))))))
 
 
 (defn blocks-to-clipboard-data

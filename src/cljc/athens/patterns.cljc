@@ -1,13 +1,7 @@
 (ns athens.patterns
   (:require
+    [athens.lib.text.core :as text]
     [clojure.string :as string]))
-
-
-(defn replace-text
-  "The text with `to` wherever it has `from`. In a browser, `string/replace` gives $$ and
-  $& in `to` another meaning."
-  [text from to]
-  (string/replace text from #?(:clj to :cljs (constantly to))))
 
 
 (defn date-block-string
@@ -52,20 +46,6 @@
 (defn replace-roam-date
   [string]
   (string/replace string #"\d?\d(?:st|nd|rd|th)" #(or (ordinal->number %) %)))
-
-
-;; https://stackoverflow.com/a/11672480
-(def regex-esc-char-map
-  (let [esc-chars "()*&^%$#![]{}+?.|\\"]
-    (zipmap esc-chars
-            (map #(str "\\" %) esc-chars))))
-
-
-;; TODO: consider https://clojuredocs.org/clojure.string/re-quote-replacement if this causes problems.
-(defn escape-str
-  "Take a string and escape all regex special characters in it"
-  [str]
-  (string/escape str regex-esc-char-map))
 
 
 (def ^:private left-alone
@@ -146,7 +126,7 @@
   ;; A lookbehind could say this too, but older Safaris do not have it. This is
   ;; https://www.rexegg.com/regex-best-trick.html: what is to be left alone is found
   ;; first, outside the group.
-  (let [t         (escape-str title)
+  (let [t         (text/escape-regex title)
         ;; A page can be called after an address. Then all of the address is the mention.
         addresses (map #(str "(?!" t "(?![\\w@/-]|[.?#:]\\w))" %) bare-addresses)]
     (re-pattern (str "(?i)" (string/join "|" (concat left-alone addresses)) "|#" t "|(" t ")"))))
@@ -167,25 +147,3 @@
     (if (= text string)
       linked
       (reduce-kv #(string/replace %1 %3 %2) linked hidden))))
-
-
-(defn re-case-insensitive
-  "More options here https://clojuredocs.org/clojure.core/re-pattern"
-  [query]
-  (re-pattern (str "(?i)" (escape-str query))))
-
-
-(defn split-on
-  "Splits string whenever value is encountered. Returns all substrings including value."
-  [s value]
-  (loop [last-idx       0
-         word-start-idx (string/index-of s value)
-         ret            []]
-    (if word-start-idx
-      (let [word-end-idx' (+ word-start-idx (count value))]
-        (recur word-end-idx'
-               (string/index-of s value word-end-idx')
-               (-> ret
-                   (conj (subs s last-idx word-start-idx))
-                   (conj (subs s word-start-idx word-end-idx')))))
-      (conj ret (subs s last-idx)))))

@@ -107,11 +107,6 @@
                   (= (not-text text) (not-text (patterns/link-mentions "Dragon" text))))))
 
 
-(deftest replace-text
-  (testing "writes the text as it is"
-    (is (= "a $$x$$ $& $1 b" (patterns/replace-text "a ((u)) b" "((u))" "$$x$$ $& $1")))))
-
-
 (deftest replace-roam-date
   ;; matches
   (are [x y] (= (patterns/replace-roam-date x) y)
@@ -160,8 +155,3 @@
     "February 11st, 2021"
     "February 12nd, 2021"
     "February 13rd, 2021"))
-
-
-(deftest highlight
-  (is (= ["foo " "bar" " baz"] (patterns/split-on "foo bar baz" "bar")))
-  (is (= ["foo " "(bar)" " baz"] (patterns/split-on "foo (bar) baz" "(bar)"))))
