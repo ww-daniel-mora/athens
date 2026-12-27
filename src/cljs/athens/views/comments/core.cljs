@@ -252,10 +252,8 @@
   "Same discovery logic/shape as get-comment-threads, but operating on an
   already-fetched :block/properties map instead of doing its own
   DataScript read - for render call sites that already have this
-  reactively in scope (reactive/get-reactive-block-document's
-  recursive-properties-document-pull-vector, reactive.cljs:136-142,
-  pulls a property's :block/children, and their own :block/properties,
-  recursively and live). Both render call sites in
+  reactively in scope (athens.features.graph.core/block has a property's
+  :block/children, and their own :block/properties, recursively and live). Both render call sites in
   athens.views.blocks.core already destructure this exact properties
   map for other reasons, so thread discovery becomes reactive as a side
   effect of reading it here instead of a snapshot - a newly created

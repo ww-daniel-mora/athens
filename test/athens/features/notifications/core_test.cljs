@@ -8,8 +8,8 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
+    [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
-    [athens.reactive                      :as reactive]
     [athens.subs]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -36,7 +36,7 @@
   {:before (fn []
              (reset! saved-graph @db/dsdb)
              (d/reset-conn! db/dsdb @(common-db/create-conn))
-             (reactive/watch!)
+             (graph/follow!)
              (edit-graph! (atomic-ops/make-page-new-op "Notes"))
              (doseq [[uid text] [[mention "ask bob about this"]
                                  [parent "Standup notes"]
@@ -44,7 +44,7 @@
                (edit-graph! (atomic-ops/make-block-new-op uid {:page/title "Notes" :relation :last}))
                (edit-graph! (graph-ops/build-block-save-op @db/dsdb uid text))))
    :after  (fn []
-             (reactive/unwatch!)
+             (graph/pause!)
              (d/reset-conn! db/dsdb @saved-graph))})
 
 

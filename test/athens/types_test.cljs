@@ -2,7 +2,7 @@
   (:require
     [athens.common-events.fixture :as fixture]
     [athens.db                    :as db]
-    [athens.reactive              :as reactive]
+    [athens.features.graph.core   :as graph]
     [athens.types.core            :as types]
     [athens.types.default.view    :as default]
     [clojure.test                 :as t]
@@ -50,6 +50,6 @@
     (fixture/transact-with-middleware setup-txs)
     (with-redefs [db/dsdb           @fixture/connection
                   rf-subs/subscribe subscription-stub]
-      (reactive/init!)
+      (graph/follow!)
       (t/is (= "((abc123))"
                (types/text-view (default/DefaultBlockRenderer. nil) block-2 {}))))))

@@ -15,11 +15,11 @@
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
     [athens.features.find.core :as find]
+    [athens.features.graph.core :as graph]
     [athens.features.page-history.core :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
-    [athens.reactive :as reactive]
     [athens.router :as router]
     [athens.types.properties.schema-view :as property-schema]
     [athens.types.user-types.db :as types-db]
@@ -287,7 +287,7 @@
                          :parent-uids    (set (map :block/uid (:block/parents block)))}]
     (fn [_]
       (let [{:keys [block parents embed-id]} @state
-            block (reactive/get-reactive-block-document [:block/uid (:block/uid block)])]
+            block (graph/block (:block/uid block))]
         [:> VStack {:gap 0
                     :align "stretch"}
          [:> BreadcrumbRoot {:fontSize "sm"
@@ -347,14 +347,14 @@
 
 
 (defn linked-ref-el
-  [title]
-  (let [linked-refs (reactive/get-reactive-linked-references [:node/title title])]
+  [uid]
+  (let [linked-refs (graph/links-to uid)]
     (linked-blocks "Linked References" linked-refs false)))
 
 
 (defn linked-prop-el
-  [title]
-  (let [linked-props (reactive/get-reactive-linked-properties [:node/title title])]
+  [uid]
+  (let [linked-props (graph/uses-of-property uid)]
     (linked-blocks "Linked Properties" linked-props false)))
 
 
@@ -371,7 +371,7 @@
                _      (find/blocks! asker
                                     {:edited-from (time from) :edited-before (time before)}
                                     {:on-found #(reset! also (mapv :block/uid %))})]
-              (linked-blocks "Edited on this day" (reactive/get-reactive-edited-between from before @also) true)
+              (linked-blocks "Edited on this day" (graph/edited-between from before @also) true)
               (finally
                 (find/forget! asker))))
 
@@ -536,8 +536,8 @@
          ;; References
          [:> PageFooter
           [:> VStack {:gap 2 :py 4 :align "stretch"}
-           [linked-ref-el title]
-           [linked-prop-el title]
+           [linked-ref-el uid]
+           [linked-prop-el uid]
            (when (and daily-note?
                       (not on-daily-notes?))
              ^{:key uid} [edited-on-el uid])
@@ -546,8 +546,8 @@
 
 
 (defn page
-  [ident opts]
-  (let [node (reactive/get-reactive-node-document ident)]
+  [title opts]
+  (let [node (graph/page title)]
     ;; The key gives every page its own component. Without it a page took over
     ;; the open panels, half-typed fields and menu state of the one before it.
     ^{:key (:block/uid node)}

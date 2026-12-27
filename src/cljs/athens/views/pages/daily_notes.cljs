@@ -4,21 +4,10 @@
     ["@chakra-ui/react"            :refer [Box VStack]]
     ["react"                       :as react]
     ["react-intersection-observer" :refer [useInView]]
+    [athens.features.graph.core    :as graph]
     [athens.lib.dates.core         :as dates]
-    [athens.reactive               :as reactive]
     [athens.views.pages.node-page  :as node-page]
     [re-frame.core                 :refer [dispatch subscribe]]))
-
-
-(defn reactive-pull-many
-  "Need a reactive pull because block/uid doesn't exist yet in datascript, but is found in :daily-notes/items.
-  This happens because (dispatch [:daily-note/next (dates/get-day)]) updates re-frame faster than the datascript tx can happen
-
-  Bug: It's still possible for a day to not get created. The UI for this just shows an empty page without a title. Acceptable bug :)"
-  [ids]
-  (->> ids
-       (keep #(reactive/get-reactive-block-document [:block/uid %]))
-       (filter :block/uid)))
 
 
 ;; Components
@@ -31,7 +20,8 @@
     (fn []
       (when (empty? @note-refs)
         (dispatch [:daily-note/next (dates/get-day)]))
-      (let [notes (reactive-pull-many @note-refs)
+      (let [;; A day is asked for before its page is made.
+            notes (keep graph/heading @note-refs)
             [ref in-view?] (useInView {:delay 250})
             _ (react/useLayoutEffect
                 (fn []
@@ -44,10 +34,10 @@
                     :pt "4rem"
                     :px 4}
          (doall
-           (for [{:keys [block/uid]} notes]
+           (for [{:keys [block/uid node/title]} notes]
              ^{:key uid}
              [node-page/page
-              [:block/uid uid]
+              title
               {:variant "elevated"
                :alignSelf "stretch"
                :minHeight "calc(var(--app-height) - 6rem)"}]))

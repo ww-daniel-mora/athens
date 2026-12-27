@@ -206,18 +206,24 @@
                        (db/get-parents-recursively [:block/uid uid]))))))
 
 
+(defn can-leave?
+  "Can a block move out of `parent`, which is a map with `:block/uid` and, for a page,
+  `:node/title`? Not out of a page, the zoomed block, or the block that the embed
+  around `element` shows."
+  [parent element context-root-uid]
+  (not (or (nil? parent)
+           (:node/title parent)
+           (= context-root-uid (:block/uid parent))
+           (embed-root? element (:block/uid parent)))))
+
+
 (defn unindent-parent
   "The parent that the block `uid` would move out of, or nil when it cannot be
   unindented: it is on the first level of the page, of the zoomed block, or of the
   embed around `element`."
   [{:keys [uid element context-root-uid]}]
-  (let [uid                 (common-db/own-uid uid)
-        {parent-uid :block/uid
-         :as        parent} (common-db/get-parent @db/dsdb [:block/uid uid])]
-    (when-not (or (nil? parent)
-                  (:node/title parent)
-                  (= context-root-uid parent-uid)
-                  (embed-root? element parent-uid))
+  (let [parent (common-db/get-parent @db/dsdb [:block/uid (common-db/own-uid uid)])]
+    (when (can-leave? parent element context-root-uid)
       parent)))
 
 

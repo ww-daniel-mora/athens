@@ -4,7 +4,7 @@
     ["/components/Icons/Icons" :refer [BookmarkIcon]]
     ["/components/SidebarShortcuts/List" :refer [List]]
     ["/components/Widget/Widget" :refer [Widget WidgetHeader WidgetBody WidgetToggle]]
-    [athens.reactive :as reactive]
+    [athens.features.graph.core :as graph]
     [athens.router :as router]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
     [re-frame.core :as rf]))
@@ -12,7 +12,7 @@
 
 (defn global-shortcuts
   []
-  (let [shortcuts (reactive/get-reactive-shortcuts)
+  (let [shortcuts (graph/shortcuts)
         current-route (rf/subscribe [:current-route])
         current-route-page-name (get-in @current-route [:path-params :title])
         is-open? (left-sidebar-subs/get-widget-open? "shortcuts")]

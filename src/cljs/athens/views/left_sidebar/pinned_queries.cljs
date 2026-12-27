@@ -10,9 +10,8 @@
     ["/components/Empty/Empty"   :refer [Empty EmptyMessage EmptyTitle]]
     ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
-    [athens.db                   :as db]
+    [athens.features.graph.core  :as graph]
     [athens.parse-renderer       :as parse-renderer]
-    [athens.reactive             :as reactive]
     [athens.router               :as router]
     [athens.types.query.run      :as run]
     [athens.types.user-types.view :as typed-view]
@@ -28,7 +27,7 @@
   "The query block's own text, or the title of the page it lives on."
   [query-uid string]
   (if (str/blank? string)
-    (or (:node/title (db/get-root-parent-page query-uid)) "Pinned query")
+    (or (:node/title (first (graph/path query-uid))) "Pinned query")
     string))
 
 
@@ -48,7 +47,7 @@
 
 (defn- pinned-query-section
   [query-uid]
-  (let [query-doc  (reactive/get-reactive-block-document [:block/uid query-uid])
+  (let [query-doc  (graph/block query-uid)
         spec       (run/spec query-doc)
         rows       (run/rows spec)
         title      (section-title query-uid (:block/string query-doc))
@@ -73,7 +72,7 @@
 
 (defn pinned-queries
   []
-  (let [pinned (reactive/get-reactive-instances-of-key-value run/pinned-key "true")]
+  (let [pinned (graph/blocks-with run/pinned-key "true")]
     (when (seq pinned)
       [:> VStack {:align "stretch" :gap 4}
        (doall
