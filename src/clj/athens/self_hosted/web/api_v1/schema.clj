@@ -53,6 +53,7 @@
    413 "What you sent is too large."
    415 "Files of this kind are not taken."
    429 "Too many tries. The `Retry-After` header says how many seconds to wait."
+   502 "A service that Athens uses did not take what Athens sent."
    503 "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."})
 
 
@@ -267,6 +268,12 @@
    token-access])
 
 
+;; Dictation
+
+(def transcription
+  (named "Transcription" [:map [:text {:description "What was said, on one line. Empty when nobody spoke."} :string]]))
+
+
 ;; Signing in
 
 (def ^:private features
@@ -289,7 +296,8 @@
           [:user account]
           [:instanceFeatures instance-features]
           [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
-          [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]]))
+          [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
+          [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]]))
 
 
 (def session-missing

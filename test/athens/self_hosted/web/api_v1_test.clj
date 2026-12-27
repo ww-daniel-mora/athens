@@ -605,6 +605,20 @@
     (is (true? (get-in result [:body :bootstrapAvailable])))))
 
 
+(deftest the-session-says-whether-there-is-dictation
+  (let [admin   (helpers/bootstrap-admin! *secure-store*)
+        enabled (fn [transcription]
+                  (let [handler (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
+                                                     (assoc-in in-memory-config [:config :transcription] transcription)
+                                                     (test-asset-store) *secure-store* (disabled-mailer))
+                        session (:session (request! handler :post "/api/v1/auth/login"
+                                                    {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))]
+                    (get-in (request! handler :get "/api/v1/auth/session" {:session session}) [:body :transcriptionEnabled])))]
+    (is (true? (enabled {:url "http://whisper/v1" :model "small"})))
+    (is (false? (enabled nil)))
+    (is (false? (enabled {:url "" :model ""})))))
+
+
 (deftest v1-auth-session-discovery-advertises-smtp-capability
   (testing "SMTP capability is derived from the injected InvitationMailer,
             not re-parsed from env - covers both the 401 (no session) and
