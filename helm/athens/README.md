@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.12](https://img.shields.io/badge/Version-3.0.0--beta.12-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.12](https://img.shields.io/badge/AppVersion-3.0.0--beta.12-informational?style=flat-square)
+![Version: 3.0.0-beta.13](https://img.shields.io/badge/Version-3.0.0--beta.13-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.13](https://img.shields.io/badge/AppVersion-3.0.0--beta.13-informational?style=flat-square)
 
 ## Install
 

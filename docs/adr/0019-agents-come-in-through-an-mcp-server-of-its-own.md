@@ -1,4 +1,4 @@
-# 18. Agents come in through an MCP server of its own
+# 19. Agents come in through an MCP server of its own
 
 ## Status
 
