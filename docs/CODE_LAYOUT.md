@@ -37,7 +37,8 @@ exists. For the others, the last column says where that code is.
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
 | `features/editor/` | what each key does, autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `editor_elements.cljs`, `autosize.cljs`, `types/default/` (saving, taking a change), the focus effect in `effects.cljs` |
-| `features/search/`, `features/help/` | finding or making a page; the help | `views/athena.cljs`, `views/help.cljs` |
+| `features/help/` | the help: syntax and keyboard shortcuts | in place |
+| `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |

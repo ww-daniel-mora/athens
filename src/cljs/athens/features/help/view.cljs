@@ -1,18 +1,19 @@
-(ns athens.views.help
+(ns ^:no-doc athens.features.help.view
+  "The help on screen. Only the page frame uses this."
   (:require
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
+    [athens.features.help.core :as help]
     [athens.screen :as screen]
     [athens.util :as util]
     [clojure.string :as str]
-    [re-frame.core :refer [dispatch subscribe]]
     [reagent.core :as r]))
 
 
 ;; Helpers to create the help content
 ;; ==========================
-(defn faded-text
+(defn- faded-text
   [text]
   [:> Text {:as "span"
             :color "foreground.secondary"
@@ -20,7 +21,7 @@
    text])
 
 
-(defn space
+(defn- space
   []
   [:> Box  {:as "i"
             :width "0.5em"
@@ -39,7 +40,7 @@
       el)))
 
 
-(defn example
+(defn- example
   [template & args]
   (let [faded-texts    (map #(r/as-element [faded-text %]) args)
         space-component (r/as-element [space])
@@ -70,7 +71,7 @@
 ;;          passed after the template will replace the $text placeholders in order
 ;; $space -> small utility to render a space symbol.
 ;; ==========================
-(def syntax-groups
+(def ^:private syntax-groups
   [{:name  "Bidirectional Link, Block References, and Tags"
     :items [{:description "Bidirectional Links"
              :example     [example "[[$text]]" "Athens"]}
@@ -128,7 +129,7 @@
              :example     [example "######$space$text" "Athens"]}]}])
 
 
-(def shortcut-groups
+(def ^:private shortcut-groups
   [{:name  "App"
     :items [{:description "Toggle Search"
              :shortcut    "mod+k"}
@@ -210,7 +211,7 @@
              :shortcut    "scroll up/down"}]}])
 
 
-(def content
+(def ^:private content
   [{:name   "Syntax",
     :groups syntax-groups}
    {:name   "Keyboard Shortcuts"
@@ -219,15 +220,15 @@
 
 ;; Components to render content
 ;; =============================
-(def mod-key
+(def ^:private mod-key
   (if (util/is-mac?) "⌘" "CTRL"))
 
 
-(def alt-key
+(def ^:private alt-key
   (if (util/is-mac?) "⌥" "Alt"))
 
 
-(defn shortcut
+(defn- shortcut
   [shortcut-str]
   (let [key-to-display (fn [key]
                          (-> key
@@ -258,7 +259,7 @@
           key]))]))
 
 
-(defn help-section
+(defn- help-section
   [title & children]
   [:> Box {:as "section"}
    [:> Heading {:as "h2"
@@ -276,9 +277,9 @@
        child))])
 
 
-(defn help-section-group
+(defn- help-section-group
   [title & children]
-  ;; The dialog itself is already viewport-capped (help-popup's :maxWidth),
+  ;; The dialog itself is already viewport-capped (popup's :maxWidth),
   ;; but a fixed 12rem label column plus 1fr content doesn't shrink below
   ;; the content's min-content width - CSS Grid's `1fr` track has an
   ;; implicit `minmax(auto, 1fr)`, not `minmax(0, 1fr)`, so it overflows
@@ -305,7 +306,7 @@
           child))]]))
 
 
-(defn help-item
+(defn- help-item
   [item]
   (let [narrow? (screen/narrow?)]
     [:> Box {:borderRadius "md"
@@ -329,44 +330,41 @@
        [shortcut (:shortcut item)])]))
 
 
-(defn help-popup
+(defn popup
+  "The help over the page, while it is open."
   []
-  (r/with-let [open? (subscribe [:help/open?])
-               close #(dispatch [:help/toggle])]
-              ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange (fires on both
-              ;; open and close transitions, unlike v2's close-only onClose - guard on :open false
-              ;; to match the old semantics), and the flat Modal* subcomponents are now a
-              ;; Dialog.* compound namespace (Root/Backdrop/Positioner/Content/Header/Body/
-              ;; CloseTrigger).
-              [:<>
-               [:> BackCloses {:open (boolean @open?) :onClose close}]
-               [:> (.-Root Dialog) {:open           @open?
-                                    :onOpenChange   (fn [details]
-                                                      (when-not (.-open details)
-                                                        (close)))
-                                    :scrollBehavior "outside"
-                                    :size           "full"}
-                [:> (.-Backdrop Dialog)]
-                [:> (.-Positioner Dialog)
-                 [:> (.-Content Dialog) (merge (js->clj fullScreenBelowMd :keywordize-keys true)
-                                               {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
-                                                :width {:base "100%" :md "max-content"}
-                                                :my {:mdDown 0 :md "4rem"}
-                                                ;; Its positioner scrolls.
-                                                :maxHeight "none"})
-                  [:> (.-Header Dialog) "Help"
-                   [:> (.-CloseTrigger Dialog) {:asChild true}
-                    [:> CloseButton]]]
-                  [:> (.-Body Dialog) {:flexDirection "column"}
+  (let [open? (help/open?)]
+    ;; `Dialog` calls `onOpenChange` when Escape, a click outside or the close
+    ;; button asks it to close, and not when `:open` changes.
+    [:<>
+     [:> BackCloses {:open open? :onClose help/toggle!}]
+     [:> (.-Root Dialog) {:open           open?
+                          :onOpenChange   (fn [details]
+                                            (when-not (.-open details)
+                                              (help/toggle!)))
+                          :scrollBehavior "outside"
+                          :size           "full"}
+      [:> (.-Backdrop Dialog)]
+      [:> (.-Positioner Dialog)
+       [:> (.-Content Dialog) (merge (js->clj fullScreenBelowMd :keywordize-keys true)
+                                     {:maxWidth {:base "100%" :md "calc(100% - 8rem)"}
+                                      :width {:base "100%" :md "max-content"}
+                                      :my {:mdDown 0 :md "4rem"}
+                                      ;; Its positioner scrolls.
+                                      :maxHeight "none"})
+        [:> (.-Header Dialog) "Help"
+         [:> (.-CloseTrigger Dialog) {:asChild true}
+          [:> CloseButton]]]
+        [:> (.-Body Dialog) {:flexDirection "column"}
+         (doall
+           (for [section content]
+             ^{:key section}
+             [help-section (:name section)
+              (doall
+                (for [group (:groups section)]
+                  ^{:key group}
+                  [help-section-group (:name group)
                    (doall
-                     (for [section content]
-                       ^{:key section}
-                       [help-section (:name section)
-                        (doall
-                          (for [group (:groups section)]
-                            ^{:key group}
-                            [help-section-group (:name group)
-                             (doall
-                               (for [item (:items group)]
-                                 ^{:key item}
-                                 [help-item item]))]))]))]]]]]))
+                     (for [item (:items group)]
+                       ^{:key item}
+                       [help-item item]))]))]))]]]]]))
