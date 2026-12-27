@@ -2,11 +2,12 @@
   (:require
     [athens.common-events       :as common-events]
     [athens.common.logging      :as log]
+    [athens.features.records.core :as records]
     [athens.self-hosted.auth     :as auth]
+    [athens.self-hosted.changes  :as changes]
     [athens.self-hosted.clients  :as clients]
     [athens.self-hosted.op-log   :as op-log]
-    [athens.self-hosted.web.datascript :as web.datascript]
-    [datascript.core             :as d]))
+    [athens.self-hosted.web.datascript :as web.datascript]))
 
 
 (def supported-event-types
@@ -37,41 +38,25 @@
   (select-keys session [:session-id :username :color :block-uid]))
 
 
-(def ^:private max-missed-events
-  "Past this, the whole graph is quicker for a client than what it missed."
-  1000)
-
-
-(defn- missed-events
-  "What the graph got after position, or nil if the client has to start over: it
-  knows another log, or has too much to catch up on."
-  [log {:keys [log-id seq]}]
-  (let [here (op-log/position log)]
-    (cond
-      (not (and (= log-id (op-log/id log))
-                (<= 0 (- here seq) max-missed-events)))
-      nil
-
-      (= seq here)
-      []
-
-      :else
-      (into []
-            (comp (take-while #(<= (:seq %) here))
-                  (map (fn [{:keys [seq event]}] (assoc event :event/seq seq))))
-            (op-log/entries log seq)))))
-
-
-(defn- send-graph!
-  "Brings the client up to date, from position if it has one."
-  [conn log channel position]
-  (if-some [events (when position (missed-events log position))]
-    (do
-      (log/debug "Sending" (count events) "missed events to authenticated client")
-      (run! #(clients/send! channel %) events))
-    (let [datoms (mapv (comp vec seq) (d/datoms @conn :eavt))]
-      (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
-      (clients/send! channel (common-events/build-db-dump-event datoms (op-log/id log) (op-log/position log))))))
+(defn- join!
+  "Brings the client up to date, from position if it has one, and adds it to those who
+  are sent every change. The graph is sent without the lock, as it can take seconds, and
+  after it what changed meanwhile."
+  [conn log channel session position]
+  (let [snapshot (locking web.datascript/single-writer-guard
+                   (if-some [missed (when position (changes/since log position))]
+                     (do
+                       (log/debug "Sending" (count missed) "missed changes to authenticated client")
+                       (run! #(clients/send! channel %) missed)
+                       (clients/add-client! channel session)
+                       nil)
+                     {:db @conn :seq (op-log/position log)}))]
+    (when-some [{:keys [db seq]} snapshot]
+      (let [records (records/all db)
+            log-id  (op-log/id log)]
+        (log/debug "Sending" (count records) "records to authenticated client")
+        (clients/send! channel (common-events/build-graph-loaded-event records log-id seq))
+        (recur conn log channel session {:log-id log-id :seq seq})))))
 
 
 (defn- valid-session
@@ -85,12 +70,8 @@
     ;; Presence sessions carry durable account UIDs. Keep them out of logs;
     ;; operational visibility is the connection counter, not identity data.
     (log/info "Authenticated client joined")
-    ;; An edit made between joining the broadcasts and reading the graph would
-    ;; reach this client twice, or not at all.
-    (locking web.datascript/single-writer-guard
-      (clients/add-client! channel session)
-      (clients/send! channel (common-events/build-presence-session-id-event session-id))
-      (send-graph! conn log channel position))
+    (clients/send! channel (common-events/build-presence-session-id-event session-id))
+    (join! conn log channel session position)
     (clients/send! channel
                    (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
     (clients/broadcast! (common-events/build-presence-online-event (public-session session)))

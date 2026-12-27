@@ -22,7 +22,6 @@
   (:require
     [athens.common-db :as common-db]
     [athens.db :as db]
-    [athens.lib.dates.core :as dates]
     [datascript.core :as d]
     [reagent.core :as r]))
 
@@ -124,26 +123,29 @@
        db/eids->groups))
 
 
-(defn get-reactive-edited-on-day-blocks
-  "For node page edited on references UI."
-  [title]
-  (let [date     (dates/title-to-date title)
-        day      (dates/get-day date 0)
-        next-day (dates/get-day date -1)
-        start    (-> day :inst inst-ms)
-        end      (-> next-day :inst inst-ms)]
-    (->> @(q '[:find ?b
-               :in $ ?start ?end
-               :where
-               [?t :time/ts ?ts]
-               [(>= ?ts ?start)]
-               [(< ?ts ?end)]
-               [?e :event/time ?t]
-               [?b :block/edits ?e]
-               [?b :block/string _]]
-             db/dsdb start end)
-         (mapv first)
-         db/eids->groups)))
+(defn get-reactive-edited-between
+  "The blocks whose last edit is between two times, in ms, by page. `also` are the uids of
+  those that had an edit in between and one after it, which the graph here does not know."
+  [from before also]
+  (->> (concat @(q '[:find [?b ...]
+                     :in $ ?from ?before
+                     :where
+                     [?t :time/ts ?ts]
+                     [(>= ?ts ?from)]
+                     [(< ?ts ?before)]
+                     [?e :event/time ?t]
+                     [?b :block/edits ?e]
+                     [?b :block/string _]]
+                   db/dsdb from before)
+               @(q '[:find [?b ...]
+                     :in $ [?uid ...]
+                     :where
+                     [?b :block/uid ?uid]
+                     [?b :block/string _]]
+                   db/dsdb also))
+       distinct
+       vec
+       db/eids->groups))
 
 
 (def recursive-properties-document-pull-vector

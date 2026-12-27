@@ -5,11 +5,12 @@
     [athens.common-events                         :as common-events]
     [athens.common-events.graph.atomic            :as atomic-graph-ops]
     [athens.common-events.graph.composite         :as composite-ops]
+    [athens.features.records.core                 :as records]
+    [athens.self-hosted.changes                   :as changes]
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
     [athens.self-hosted.fluree                    :as fluree]
-    [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -140,14 +141,19 @@
     client))
 
 
-(defn- edits
+(defn- received-changes
   [{:keys [received]}]
-  (filterv (comp #{:op/atomic} :event/type) @received))
+  (filterv (comp #{:graph/changed} :event/type) @received))
 
 
-(defn- dumps
+(defn- seqs
+  [client]
+  (map (comp :seq :event/args) (received-changes client)))
+
+
+(defn- graphs
   [{:keys [received]}]
-  (into [] (comp (filter (comp #{:datascript/db-dump} :event/type)) (map :event/args)) @received))
+  (into [] (comp (filter (comp #{:graph/loaded} :event/type)) (map :event/args)) @received))
 
 
 (defn- new-page!
@@ -161,40 +167,49 @@
 
 (deftest a-client-that-was-away-gets-only-what-it-missed
   (let [bob                  (join! "bob")
-        {:keys [log-id seq]} (first (dumps bob))
+        {:keys [log-id seq]} (first (graphs bob))
         events               (mapv #(new-page! bob (str "Page " %)) (range 3))
         ids                  (map :event/id events)]
-    (is (= [(+ seq 1) (+ seq 2) (+ seq 3)] (map :event/seq (edits bob))) "events are numbered without gaps")
+    (is (= [(+ seq 1) (+ seq 2) (+ seq 3)] (seqs bob)) "events are numbered without gaps")
     (testing "nothing, one and all of them"
       (doseq [missed [0 1 3]]
         (let [alice (join! "alice" {:log-id log-id :seq (- (+ seq 3) missed)})]
-          (is (= (drop (- 3 missed) ids) (map :event/id (edits alice))))
-          (is (empty? (dumps alice))))))
+          (is (= (drop (- 3 missed) ids) (map :event/id (received-changes alice))))
+          (is (empty? (graphs alice))))))
     (testing "and the whole graph if its position means nothing here"
       (doseq [position [{:log-id "another log" :seq seq} {:log-id log-id :seq (+ seq 4)}]]
         (let [alice (join! "alice" position)]
-          (is (= [(+ seq 3)] (map :seq (dumps alice))))
-          (is (empty? (edits alice))))))
+          (is (= [(+ seq 3)] (map :seq (graphs alice))))
+          (is (empty? (received-changes alice))))))
     (testing "an edit sent again gets its number and is not repeated to others"
       (say! bob (first events))
       (is (eventually (fn [] (= 2 (count (filter #(and (= (first ids) (:event/id %)) (:event/status %)) @(:received bob)))))))
       (is (= #{(+ seq 1)} (set (keep #(when (= (first ids) (:event/id %)) (:event/seq %)) @(:received bob)))))
-      (is (= 3 (count (edits bob)))))))
+      (is (= 3 (count (received-changes bob)))))))
 
 
-(deftest a-hello-that-cannot-be-answered-closes-the-connection
-  (let [bob                  (join! "bob")
-        {:keys [log-id seq]} (first (dumps bob))
-        _                    (new-page! bob "Missed")
-        hello                #(common-events/build-presence-hello-event {:username "alice" :color "#fff"} {:log-id log-id :seq %})]
-    (with-redefs [op-log/entries (fn [& _] (throw (java.net.ConnectException. "Fluree is gone")))]
-      (testing "so that the client tries again"
-        (let [alice (connect (login "alice") nil)]
-          (say! alice (hello seq))
-          (is (eventually #(deref (:closed? alice))))
-          (is (eventually #(= 1 (count @clients/clients))) "and gets nothing until then")))
-      (testing "but one that has missed nothing needs no answer from the log"
-        (is (empty? (edits (join! "alice" {:log-id log-id :seq (inc seq)}))))))))
+(deftest what-was-missed-before-the-server-started-is-not-known
+  (let [bob      (join! "bob")
+        position (select-keys (first (graphs bob)) [:log-id :seq])]
+    (new-page! bob "Missed")
+    (with-redefs [changes/since (fn [_ {:keys [seq]}] (when (= seq (inc (:seq position))) []))]
+      (let [alice (join! "alice" position)]
+        (is (= [(inc (:seq position))] (map :seq (graphs alice))) "so the whole graph is sent")
+        (is (= ["Missed"] (keep :page/title (:records (first (graphs alice))))))))))
+
+
+(deftest what-changes-while-the-graph-is-sent-comes-after-it
+  (let [bob  (join! "bob")
+        all  records/all
+        once (atom false)]
+    (new-page! bob "Before")
+    (with-redefs [records/all (fn [db]
+                                (when (compare-and-set! once false true)
+                                  (new-page! bob "Meanwhile"))
+                                (all db))]
+      (let [alice (join! "alice")]
+        (is (= ["Before"] (keep :page/title (:records (first (graphs alice))))))
+        (is (= ["Meanwhile"] (map :page/title (mapcat (comp :put :event/args) (received-changes alice)))))))))
 
 
 (deftest something-that-is-not-a-message-closes-the-connection
@@ -206,7 +221,7 @@
 
 (deftest an-edit-that-may-be-saved-is-sent-again
   (let [bob     (join! "bob")
-        position (select-keys (first (dumps bob)) [:log-id :seq])
+        position (select-keys (first (graphs bob)) [:log-id :seq])
         event   (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Once"))
         answer  (fn [client] (some #(when (= (:event/id event) (:event/id %)) (:event/status %)) @(:received client)))
         update! fluree/update!
@@ -272,13 +287,13 @@
     (is (not @(:closed? alice)))))
 
 
-(deftest others-receive-the-event-as-the-server-recorded-it
+(deftest others-are-told-who-the-server-knows-it-was
   (let [alice (join! "alice")
         bob   (join! "bob")]
     (say! bob (assoc (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "Forged"))
                      :event/user-uid "alice"))
-    (is (eventually #(seq (edits alice))))
-    (is (= ["bob"] (map :event/user-uid (edits alice))))))
+    (is (eventually #(seq (received-changes alice))))
+    (is (= ["bob"] (map (comp :user :page/created) (mapcat (comp :put :event/args) (received-changes alice)))))))
 
 
 (deftest everyone-receives-edits-in-the-order-of-the-log
@@ -290,8 +305,8 @@
                                           (say! person (common-events/build-atomic-event
                                                          (atomic-graph-ops/make-page-new-op (str "page " i " " k)))))))
                                     people)))
-    (is (eventually (fn [] (every? #(= (* n (count people)) (count (edits %))) people))))
-    (let [titles (fn [person] (mapv (comp :page/title :op/args :event/op) (edits person)))
+    (is (eventually (fn [] (every? #(= (* n (count people)) (count (received-changes %))) people))))
+    (let [titles (fn [person] (mapv :page/title (mapcat (comp :put :event/args) (received-changes person))))
           logged (->> (d/datoms @*conn* :aevt :node/title) (sort-by :e) (map :v) (filter (set (titles (first people)))) vec)]
       (is (= (* n (count people)) (count logged)))
       (doseq [person people]

@@ -203,3 +203,49 @@
       (for [entity (deepest-first (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
       (for [uid (disj uids nil) :when (not (here? uid))] {:block/uid uid})
       (mapcat additions put))))
+
+
+(defn- identity-of
+  "What a map of transaction data, or a lookup ref, is about: an attribute and its value."
+  [x]
+  (if (map? x)
+    (some #(find x %) [:block/uid :event/uid :time/ts :presence/id])
+    x))
+
+
+(defn graph
+  "The db that has these records only. The same as transacting them into an empty db, in
+  a fraction of the time: all datoms are made first, and sorted once."
+  [records]
+  (let [ids     (volatile! {})
+        datoms  (volatile! (transient []))
+        add!    (fn [e a v] (vswap! datoms conj! (d/datom e a v)))
+        id-of   (fn [x]
+                  (let [[a v :as k] (vec (identity-of x))]
+                    (or (get @ids k)
+                        (let [e (inc (count @ids))]
+                          (vswap! ids assoc k e)
+                          (add! e a v)
+                          e))))
+        write!  (fn write!
+                  [m]
+                  (let [new? (not (contains? @ids (vec (identity-of m))))
+                        e    (id-of m)]
+                    ;; Events are shared, and all that is known of one is in each map of it.
+                    (when (or new? (:block/uid m))
+                      (doseq [[a v] (dissoc m (first (identity-of m)))]
+                        (cond
+                          (map? v)         (add! e a (write! v))
+                          (= :block/refs a) (doseq [ref v] (add! e a (id-of ref)))
+                          (vector? v)      (add! e a (id-of v))
+                          :else            (add! e a v)))
+                      (when-some [parent (:block/property-of m)]
+                        (add! e :block/property-of+key [(id-of parent) (id-of (:block/key m))])))
+                    e))]
+    (doseq [record records
+            fact   (additions record)]
+      (if (map? fact)
+        (write! fact)
+        (let [[_ e a v] fact]
+          (add! (id-of e) a (id-of v)))))
+    (d/init-db (persistent! @datoms) (d/schema common-db/empty-db))))

@@ -13,7 +13,7 @@
 (defonce ^:private ws-connection (atom nil))
 
 
-;; Edits are not queued here. They stay in the memory stage (events.remote)
+;; Edits are not queued here. They are kept (features.own-edits)
 ;; until the server has answered for them, and every connection starts with
 ;; sending those again: an edit that got through before is only answered.
 (defonce ^:private accepting-edits? (atom false))
@@ -252,15 +252,20 @@
              "WSClient: response status:" (pr-str status))
   (cond
     (= @await-open-event-id id) (finished-open-handler packet)
-    (= :rejected status)        (rf/dispatch [:remote/reject-forwarded-event packet])
+    (= :rejected status)        (rf/dispatch [:remote/edit-refused packet])
     ;; Only logged events have a number, presence updates do not.
     (:event/seq packet)         (rf/dispatch [:remote/event-accepted packet])))
 
 
-(defn- db-dump-handler
+(defn- graph-loaded-handler
   [args]
-  (log/debug "Received DB Dump")
+  (log/debug "Received the graph")
   (rf/dispatch [:remote/graph-received args]))
+
+
+(defn- graph-changed-handler
+  [{:event/keys [id args]}]
+  (rf/dispatch [:remote/apply-change (assoc args :id id)]))
 
 
 (defn- presence-session-id-handler
@@ -301,16 +306,6 @@
   (rf/dispatch [:users/directory-fetched users]))
 
 
-(defn- forwarded-event-handler
-  [args]
-  (log/debug "Forwarded event-id:" (pr-str (:event/id args)))
-  (rf/dispatch [:remote/apply-forwarded-event args]))
-
-
-(def forwarded-events
-  #{:op/atomic})
-
-
 (defn- server-event-handler
   [{:event/keys [id type args] :as packet}]
   (log/debug "WSClient received from server."
@@ -318,14 +313,14 @@
   (if (schema/valid-server-event? packet)
 
     (condp contains? type
-      #{:datascript/db-dump}  (db-dump-handler args)
+      #{:graph/loaded}        (graph-loaded-handler args)
+      #{:graph/changed}       (graph-changed-handler packet)
       #{:presence/session-id} (presence-session-id-handler args)
       #{:presence/online}     (presence-online-handler args)
       #{:presence/all-online} (presence-all-online-handler args)
       #{:presence/offline}    (presence-offline-handler args)
       #{:presence/update}     (presence-update args)
-      #{:users/directory-updated} (users-directory-updated-handler args)
-      forwarded-events        (forwarded-event-handler packet))
+      #{:users/directory-updated} (users-directory-updated-handler args))
 
     (log/warn "event-id:" (pr-str id)
               ", type:" (pr-str type)

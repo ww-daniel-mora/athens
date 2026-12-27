@@ -70,17 +70,6 @@
       (log/error "Not sending event-id:" (:event/id data) ", type:" type ", invalid schema"))))
 
 
-(defn check-sendable
-  "Throws when event cannot be sent to clients. A change that is saved has to reach
-  everyone, so this comes first."
-  [event]
-  (when-not (try
-              (common-events/valid-serialized-event? (common-events/serialize event))
-              ;; Transit goes 1000 levels deep.
-              (catch RuntimeException _ false))
-    (throw (ex-info "This change is too large" {:type :too-large}))))
-
-
 (defn- send-serialized!
   [channel data serialized-event]
   (let [type (common-events/find-event-or-atomic-op-type data)]
