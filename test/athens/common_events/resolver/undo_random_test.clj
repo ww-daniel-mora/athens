@@ -104,6 +104,14 @@
   (:db (resolver/apply-event db event)))
 
 
+(defn- makes-what-a-title-names?
+  "Whether there is a new page that the title of an older one names already. It then has a
+  link to it, so the undo rightly keeps the new page, and is no way back."
+  [before after]
+  (let [[old all] (map #(set (d/q '[:find [?t ...] :where [_ :node/title ?t]] %)) [before after])]
+    (some (fn [title] (some #(string/includes? % (str "[[" title "]]")) old)) (remove old all))))
+
+
 (defn- edits
   "`n` edits that apply, as [graph before, event] pairs, and the graph after them."
   [random db n kinds word]
@@ -112,14 +120,21 @@
       [done db]
       (let [event (some->> (random-edit random db kinds word) (event random))
             next  (when event (try (after db event) (catch Exception _ nil)))]
-        (if (and next (not= (state db) (state next)))
+        (if (and next (not= (state db) (state next)) (not (makes-what-a-title-names? db next)))
           (recur next (conj done [db event]) (dec tries))
           (recur db done (dec tries)))))))
 
 
+(defn- shuffled
+  [random coll]
+  (let [items (java.util.ArrayList. ^java.util.Collection coll)]
+    (java.util.Collections/shuffle items random)
+    (vec items)))
+
+
 (defn- small-graph
   [random blocks]
-  (let [start (reduce (fn [db title] (after db (event random (atomic/make-page-new-op title)))) common-db/empty-db (butlast titles))]
+  (let [start (reduce (fn [db title] (after db (event random (atomic/make-page-new-op title)))) common-db/empty-db (shuffled random (butlast titles)))]
     (second (edits random start blocks [:new :new :save :paste :move :shortcut-new] "first"))))
 
 

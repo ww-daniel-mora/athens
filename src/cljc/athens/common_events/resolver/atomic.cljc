@@ -1,6 +1,7 @@
 (ns athens.common-events.resolver.atomic
   (:require
     [athens.common-db                       :as common-db]
+    [athens.common-events.graph.composite   :as composite]
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common-events.resolver.order    :as order]
     [athens.common-events.resolver.position :as position]
@@ -525,27 +526,25 @@
 
 
 (defn- check-shortcuts
-  "Throws when a shortcut is moved that is not there, or next to one that is not there."
-  [db ops]
-  (reduce (fn [titles {:op/keys [type args]}]
-            (let [{:page/keys [title] :keys [target] :shortcut/keys [position]} args]
-              (case type
-                :shortcut/new                   (conj titles title)
-                :shortcut/remove                (disj titles title)
-                ;; These also change the titles that name the page.
-                :page/remove                    (into #{} (map #(common-db/unlink-page % title)) (disj titles title))
-                (:page/rename :page/merge)      (cond-> (into #{}
-                                                              (map #(common-db/rename-mentions % title (:page/title target)))
-                                                              (disj titles title))
-                                                  (and (= :page/rename type) (titles title)) (conj (:page/title target)))
-                :shortcut/move                  (if (and (titles title) (titles (:page/title position)) (not= title (:page/title position)))
-                                                  titles
-                                                  (throw (ex-info "There is no such shortcut." {:page/title title
-                                                                                                :op/type    type
-                                                                                                :reason     :shortcut-missing})))
-                titles)))
-          (set (common-db/get-sidebar-titles db))
-          ops))
+  "Throws when a shortcut is moved that is not there, or next to one that is not there.
+  Each move is checked in the graph that the ops before it make."
+  [db event ops]
+  (let [ops   (vec ops)
+        moves (keep-indexed (fn [i {:op/keys [type]}] (when (= :shortcut/move type) i)) ops)]
+    (reduce (fn [[db done] move]
+              (let [before (subvec ops done move)
+                    db     (cond-> db
+                             (seq before) (-> (apply-event (assoc event :event/op (composite/make-consequence-op {:op/type :before-move} before)))
+                                              :db))
+                    titles (set (common-db/get-sidebar-titles db))
+                    {:page/keys [title] {to :page/title} :shortcut/position} (:op/args (ops move))]
+                (when-not (and (titles title) (titles to) (not= title to))
+                  (throw (ex-info "There is no such shortcut." {:page/title title
+                                                                :op/type    :shortcut/move
+                                                                :reason     :shortcut-missing})))
+                [db move]))
+            [db 0]
+            moves)))
 
 
 (defn check-new-event
@@ -556,7 +555,7 @@
   [db event]
   (let [ops (graph-ops/extract-atomics event)]
     (check-uids db ops)
-    (check-shortcuts db ops)
+    (check-shortcuts db event ops)
     nil))
 
 
