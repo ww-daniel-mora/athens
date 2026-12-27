@@ -108,16 +108,12 @@
           [:distance {:optional true :description "With `near`: how many links it is away."} :int]]))
 
 
-(def document
-  "A page or a block, with all that is under it."
-  (named "Document"
+(def page-then
+  (named "PageThen"
          [:map
           [:uid :string]
-          [:title {:optional true :description "Of a page only."} :string]
-          [:string {:optional true :description "The text of a block."} :string]
-          [:open {:optional true :description "False for a block that is folded."} :boolean]
-          [:children {:optional true} [:vector [:ref "Document"]]]
-          [:properties {:optional true :description "By the name of the property."} [:map-of :string [:ref "Document"]]]]))
+          [:title {:description "The title that it had."} :string]
+          child-count]))
 
 
 (def ^:private page-named

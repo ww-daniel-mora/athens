@@ -24,7 +24,7 @@
 
 
 (def ^:private shown
-  "The properties of a block that a document is made of."
+  "The properties of a block that are needed to show it."
   [:block/string :block/open :block/order :block/children :block/key :block/property-of])
 
 
@@ -88,11 +88,11 @@
                          :else                                          row)))))
 
 
-(defn document
-  "The page with this uid as it was after entry `seq` of the log, like
-  `common-db/get-internal-representation`. Nil when it was not there. It has the name
-  that it had, and calls other pages what they are called now, so that links and
-  properties still lead to them."
+(defn page
+  "A graph with the page with this uid as it was after entry `seq` of the log, and with
+  little else. Nil when it was not there. The page has the name that it had, and calls
+  other pages what they are called now, so that links and properties still lead to them.
+  Who made and edited a block, and when, is not in it."
   [log uid seq]
   (let [page  (triples/iri :block/uid uid)
         as-of (op-log/as-of log seq)
@@ -103,6 +103,5 @@
             ;; A property is shown by the title of the page that is its key.
             keys   (into #{} (comp (filter #(= (str (:p %)) "urn:athens:block/key")) (map #(str "<" (:o %) ">"))) rows)
             linked (into keys (map #(str "<" (:o %) ">")) (facts log as-of blocks [:block/refs]))
-            rows   (with-names (names-now log as-of linked) (concat rows (facts log as-of keys named)))
-            db     (d/db-with common-db/empty-db (triples/as-entities (concat own rows)))]
-        (common-db/get-internal-representation db [:block/uid uid])))))
+            rows   (with-names (names-now log as-of linked) (concat rows (facts log as-of keys named)))]
+        (d/db-with common-db/empty-db (triples/as-entities (concat own rows)))))))

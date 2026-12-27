@@ -137,7 +137,12 @@
       (is (= #{"ann"} (into #{} (map :user) (get-in (get! "/api/v1/pages/Plan/history") [:body :data]))))
       (is (= 400 (:status (get! "/api/v1/pages/Plan/history" {"limit" "0"})))))
     (testing "the page after a change"
-      (is (= "one" (get-in (get! "/api/v1/pages/Plan/history/3") [:body :children 0 :string]))))
+      (is (= ["Plan" 1] ((juxt :title :childCount) (:body (get! "/api/v1/pages/Plan/history/3")))))
+      (is (= [["one" nil nil]] (map (juxt :string :property :created) (get-in (get! "/api/v1/blocks" {"near" "Plan" "at" "3"}) [:body :data]))))
+      (is (= [] (get-in (get! "/api/v1/blocks" {"near" "Plan" "at" "1"}) [:body :data])))
+      (is (= [404 404 400 400 400]
+             (map #(:status (get! "/api/v1/blocks" %)) [{"near" "Plan" "at" "99"} {"near" "None" "at" "1"} {"at" "1"}
+                                                        {"near" "Plan" "at" "3" "text" "one"} {"near" "Plan" "at" "3" "distance" "1"}]))))
     (testing "what is not there"
       (is (= [404 404 400] (map (comp :status get!) ["/api/v1/pages/None/history" "/api/v1/pages/Plan/history/99" "/api/v1/pages/Plan/history/x"]))))
     (testing "not without an account"
@@ -889,7 +894,7 @@
       (let [lists (for [[route operation] operations
                         schema (bodies operation 200)
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
-                        :when (and (seq arrays) (not (contains? (:properties schema) :children)))]
+                        :when (seq arrays)]
                     [route operation schema arrays])]
         (is (= 10 (count lists)))
         (doseq [[route operation schema arrays] lists]

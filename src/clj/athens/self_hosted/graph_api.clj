@@ -46,7 +46,10 @@
 
   (read-page-version
     [this uid seq]
-    "That page as it was after change `seq`, or nil. See `history/document`.")
+    "That page as it was after change `seq`, or nil when it was not there. `:page` has its
+    uid, its title and `:page/child-count`. `(:blocks question after n)` gives its blocks,
+    like `blocks-near`, for a `:depth` and an `:order`. See `history/page` for what they
+    do not have.")
 
   (read-block
     [this uid]
@@ -97,6 +100,18 @@
                 (and (web.assets/valid-hash? (:asset/hash args))
                      (web.assets/exists? asset-store (:asset/hash args)))))
           (graph-ops/extract-atomics op)))
+
+
+(defn- around
+  "See `blocks-near`, for a centre with this entity id."
+  [db centre question filters after n]
+  (let [question (cond-> question
+                   (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))]
+    (mapv (fn [{:keys [e top depth distance place]}]
+            ;; The top of the first tree can be a block.
+            (let [page (if (common-db/v-by-ea db top :node/title) top (peek (common-db/get-parent-eids db top)))]
+              (assoc (items/block db e page) :block/depth depth :block/distance distance :place place)))
+          (near/blocks db centre question after n))))
 
 
 (defrecord DatascriptGraphApi
@@ -152,8 +167,10 @@
 
   (read-page-version
     [_ uid seq]
-    (some-> (history/document (:connection op-log) uid seq)
-            (assoc :block/uid uid)))
+    (when-some [db (history/page (:connection op-log) uid seq)]
+      (let [e (:db/id (d/entity db [:block/uid uid]))]
+        {:page   (select-keys (items/page db e) [:page/uid :page/title :page/child-count])
+         :blocks #(around db e %1 {} %2 %3)})))
 
 
   (read-block
@@ -171,13 +188,7 @@
     [_ centre question filters after n]
     (let [db @(:conn datascript)]
       (when-some [e (:db/id (d/entity db centre))]
-        (let [question (cond-> question
-                         (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))]
-          (mapv (fn [{:keys [e top depth distance place]}]
-                  ;; The top of the first tree can be a block.
-                  (let [page (if (common-db/v-by-ea db top :node/title) top (peek (common-db/get-parent-eids db top)))]
-                    (assoc (items/block db e page) :block/depth depth :block/distance distance :place place)))
-                (near/blocks db e question after n))))))
+        (around db e question filters after n))))
 
 
   (list-links

@@ -127,14 +127,18 @@
                 :caret (:caret (typed last-step (if now at (:length last-step))))})}))
 
 
-(defn read-document
-  "A page as the API sends it, in the form that the graph has for it. The names of
-  properties are what people wrote, and JSON made keywords of them."
-  [{:keys [uid title string open children properties]}]
-  (cond-> {}
-    uid          (assoc :block/uid uid)
-    title        (assoc :page/title title)
-    string       (assoc :block/string string)
-    (some? open) (assoc :block/open? open)
-    children     (assoc :block/children (mapv read-document children))
-    properties   (assoc :block/properties (into {} (map (fn [[k v]] [(subs (str k) 1) (read-document v)])) properties))))
+(defn document
+  "The page with this uid and title in the form that the graph has for it, from its blocks
+  as the API lists them, in the order that they are read."
+  [{:keys [uid title]} blocks]
+  (let [under (group-by :parent blocks)]
+    (letfn [(held-by
+              [uid]
+              (let [{properties true children false} (group-by (comp some? :property) (under uid))]
+                (cond-> {:block/uid uid}
+                  children   (assoc :block/children (mapv block children))
+                  properties (assoc :block/properties (into {} (map (juxt :property block)) properties)))))
+            (block
+              [{:keys [uid string open]}]
+              (assoc (held-by uid) :block/string string :block/open? open))]
+      (assoc (held-by uid) :page/title title))))

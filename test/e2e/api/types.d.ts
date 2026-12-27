@@ -434,8 +434,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A page as it was after a change
-         * @description The change can be any one, also one to another page.
+         * A page as it was after a change, without its blocks
+         * @description The change can be any one, also one to another page. `GET /blocks` with `near` and `at` has the blocks.
          */
         get: operations["getPageAfterChange"];
         put?: never;
@@ -638,20 +638,6 @@ export interface components {
             time: string | null;
             /** @description The uid of who made it. Null when it is not known. */
             user: string | null;
-        };
-        Document: {
-            children?: components["schemas"]["Document"][];
-            /** @description False for a block that is folded. */
-            open?: boolean;
-            /** @description By the name of the property. */
-            properties?: {
-                [key: string]: components["schemas"]["Document"];
-            };
-            /** @description The text of a block. */
-            string?: string;
-            /** @description Of a page only. */
-            title?: string;
-            uid: string;
         };
         /** @description Which parts of Athens are on, for everyone. */
         Features: {
@@ -938,6 +924,13 @@ export interface components {
             editedAt: string | null;
             /** @description How many blocks link to it. */
             linkCount: number;
+            title: string;
+            uid: string;
+        };
+        PageThen: {
+            /** @description How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them. */
+            childCount: number;
+            /** @description The title that it had. */
             title: string;
             uid: string;
         };
@@ -1940,6 +1933,8 @@ export interface operations {
                 depth?: number;
                 /** @description With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first. */
                 order?: "reading" | "nearest";
+                /** @description With `near`: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times. */
+                at?: number;
             };
             header?: never;
             path?: never;
@@ -2492,7 +2487,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Document"];
+                    "application/json": components["schemas"]["PageThen"];
                 };
             };
             /** @description The request does not have the right form. */

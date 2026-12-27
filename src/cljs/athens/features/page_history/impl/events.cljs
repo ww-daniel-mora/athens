@@ -11,10 +11,15 @@
     [re-frame.core :as rf]))
 
 
+(defn- title-now
+  "What to ask for the page by: it can get another name meanwhile."
+  [{:keys [uid title]}]
+  (or (common-db/get-page-title @db/dsdb uid) title))
+
+
 (defn- path
-  "Asks by the name that the page has now: it can get another one meanwhile."
-  [{:keys [uid title]} & more]
-  (apply str "/pages/" (js/encodeURIComponent (or (common-db/get-page-title @db/dsdb uid) title)) "/history" more))
+  [history & more]
+  (apply str "/pages/" (js/encodeURIComponent (title-now history)) "/history" more))
 
 
 (defn- read-version
@@ -28,9 +33,10 @@
   (let [[{:keys [id] :as history} asks] (state/ask history)]
     {:db (assoc db ::history history)
      :fx (for [[n seq] asks]
-           [:api {:path       (path history "/" seq)
-                  :read       film/read-document
-                  :on-success [::page-received id n]
+           [:api {:path       "/blocks"
+                  :query      {:near (title-now history) :at seq}
+                  :all?       true
+                  :on-success [::blocks-received id n seq]
                   :on-failure [::page-failed id n]}])}))
 
 
@@ -91,10 +97,22 @@
 
 
 (rf/reg-event-fx
-  ::page-received
+  ::blocks-received
   (answer
-    (fn [db history n document]
-      (continue db (state/receive-page history n document)))))
+    (fn [db history n seq [{:keys [page]} :as blocks]]
+      (if page
+        (continue db (state/receive-page history n (film/document page blocks)))
+        ;; Without a block nothing says which name the page had.
+        {:fx [[:api {:path       (path history "/" seq)
+                     :on-success [::empty-page-received (:id history) n]
+                     :on-failure [::page-failed (:id history) n]}]]}))))
+
+
+(rf/reg-event-fx
+  ::empty-page-received
+  (answer
+    (fn [db history n page]
+      (continue db (state/receive-page history n (film/document page []))))))
 
 
 (rf/reg-event-fx

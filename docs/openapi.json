@@ -152,40 +152,6 @@
         "required" : [ "seq", "time", "user" ],
         "type" : "object"
       },
-      "Document" : {
-        "properties" : {
-          "children" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Document"
-            },
-            "type" : "array"
-          },
-          "open" : {
-            "description" : "False for a block that is folded.",
-            "type" : "boolean"
-          },
-          "properties" : {
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/Document"
-            },
-            "description" : "By the name of the property.",
-            "type" : "object"
-          },
-          "string" : {
-            "description" : "The text of a block.",
-            "type" : "string"
-          },
-          "title" : {
-            "description" : "Of a page only.",
-            "type" : "string"
-          },
-          "uid" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "uid" ],
-        "type" : "object"
-      },
       "Features" : {
         "description" : "Which parts of Athens are on, for everyone.",
         "properties" : {
@@ -1012,6 +978,23 @@
           }
         },
         "required" : [ "uid", "title", "createdAt", "editedAt", "linkCount", "childCount" ],
+        "type" : "object"
+      },
+      "PageThen" : {
+        "properties" : {
+          "childCount" : {
+            "description" : "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them.",
+            "type" : "integer"
+          },
+          "title" : {
+            "description" : "The title that it had.",
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "title", "childCount" ],
         "type" : "object"
       },
       "Problem" : {
@@ -2431,6 +2414,15 @@
             "enum" : [ "reading", "nearest" ],
             "type" : "string"
           }
+        }, {
+          "description" : "With `near`: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times.",
+          "in" : "query",
+          "name" : "at",
+          "required" : false,
+          "schema" : {
+            "minimum" : 1,
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -3222,7 +3214,7 @@
     },
     "/api/v1/pages/{title}/history/{seq}" : {
       "get" : {
-        "description" : "The change can be any one, also one to another page.",
+        "description" : "The change can be any one, also one to another page. `GET /blocks` with `near` and `at` has the blocks.",
         "operationId" : "getPageAfterChange",
         "parameters" : [ {
           "description" : "The title, encoded for an address.",
@@ -3247,7 +3239,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Document"
+                  "$ref" : "#/components/schemas/PageThen"
                 }
               }
             },
@@ -3294,7 +3286,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "A page as it was after a change",
+        "summary" : "A page as it was after a change, without its blocks",
         "tags" : [ "Graph" ]
       }
     },

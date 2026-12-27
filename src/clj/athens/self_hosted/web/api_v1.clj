@@ -128,13 +128,21 @@
       (no-page title))))
 
 
+(defn- page-then
+  "What `read` makes of the page with this title as it was after a change, or the problem
+  that it was not there."
+  [api title seq read]
+  (if-some [uid (graph-api/page-uid api title)]
+    (if-some [version (graph-api/read-page-version api uid seq)]
+      (read version)
+      (problem/not-found (str "The page \"" title "\" has no version " seq ".")))
+    (no-page title)))
+
+
 (defn- page-version-handler
   [api]
   (fn [{{{:keys [title seq]} :path} :parameters}]
-    (if-some [page (when-some [uid (graph-api/page-uid api title)]
-                     (graph-api/read-page-version api uid seq))]
-      {:status 200 :body page}
-      (problem/not-found (str "The page \"" title "\" has no version " seq ".")))))
+    (page-then api title seq (fn [{:keys [page]}] {:status 200 :body page}))))
 
 
 (defn- block-read-handler
@@ -165,32 +173,42 @@
          [:depth {:optional true :description "With a centre: how many levels to go down. All of them when you leave it out."} nat-int?]
          [:order {:optional    true
                   :description "With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first."}
-          [:enum "reading" "nearest"]]]))
+          [:enum "reading" "nearest"]]
+         [:at {:optional    true
+               :description "With `near`: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times."}
+          pos-int?]]))
 
 
 (defn- blocks-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [{:keys [near near-block order] :as query} query
+    (let [{:keys [near near-block order at] :as query} query
           ms       #(some-> % Instant/parse .toEpochMilli)
           around   (select-keys query [:near :near-block :distance :depth :order])
-          filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order)
+          filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order :at)
                        (update :edited-from ms)
                        (update :edited-before ms))
           question (cond-> (select-keys around [:distance :depth]) order (assoc :order (keyword order)))
           centre   (if near [:node/title near] [:block/uid near-block])
-          list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around))]
-                    :position  :place}]
-      (or (wrong-centre api around)
-          (update-in (collection/answer query
-                                        (if (or near near-block)
-                                          (assoc list
-                                                 :position-schema near/place-schema
-                                                 :fetch           #(graph-api/blocks-near api centre question filters %1 %2))
-                                          (assoc list
-                                                 :position-schema [:tuple nat-int? :string]
-                                                 :fetch           #(graph-api/find-blocks api filters %1 %2))))
-                     [:body :data] (partial mapv #(dissoc % :place)))))))
+          list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at}))]
+                    :position  :place}
+          answer   (fn [position-schema fetch]
+                     (update-in (collection/answer query (assoc list :position-schema position-schema :fetch fetch))
+                                [:body :data] (partial mapv #(dissoc % :place))))]
+      (cond
+        (and at (or (nil? near) (:distance query) (some some? (vals filters))))
+        (problem/validation-failed "`at` goes with `near`, `depth` and `order` only.")
+
+        at
+        (page-then api near at (fn [{:keys [blocks]}] (answer near/place-schema #(blocks question %1 %2))))
+
+        (or near near-block)
+        (or (wrong-centre api around)
+            (answer near/place-schema #(graph-api/blocks-near api centre question filters %1 %2)))
+
+        :else
+        (or (wrong-centre api around)
+            (answer [:tuple nat-int? :string] #(graph-api/find-blocks api filters %1 %2)))))))
 
 
 (def ^:private links-query
@@ -307,10 +325,10 @@
 
          ["/pages/:title/history/:seq"
           {:get {:openapi     {:operationId "getPageAfterChange"}
-                 :summary     "A page as it was after a change"
-                 :description "The change can be any one, also one to another page."
+                 :summary     "A page as it was after a change, without its blocks"
+                 :description "The change can be any one, also one to another page. `GET /blocks` with `near` and `at` has the blocks."
                  :parameters  {:path v1-schema/version-path}
-                 :responses   (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :responses   (merge {200 {:body v1-schema/page-then}} (v1-schema/problems 404))
                  :handler     (page-version-handler api)}}]
 
          ["/blocks"
