@@ -182,3 +182,9 @@
   "When no answers will come any more."
   [parts]
   (assoc parts :asked {}))
+
+
+(defn none-answered
+  "When things changed that nobody told of."
+  [parts]
+  (assoc parts :asked {} :answered {}))

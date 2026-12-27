@@ -129,7 +129,8 @@
   :remote/connection-lost
   (fn [{:keys [db]} _]
     (let [outage (or (:remote/outage db) (random-uuid))]
-      (cond-> {:db         (assoc db :remote/outage outage)
+      (cond-> {:db         (-> (assoc db :remote/outage outage)
+                               (dissoc :remote/reading))
                :dispatch-n [[:presence/clear]
                             [:conn-status :reconnecting]]}
         (not (:remote/outage db))
@@ -199,6 +200,9 @@
     (let [unanswered (own-edits/events (:remote/own-edits db))]
       (log/info ":remote/connected")
       {:fx [[:remote/accept-edits! unanswered]
+            [:remote/ask-for-parts! {:missed? (some? (:remote/stale db))}]
+            [:dispatch-n (for [uids (partition-all 1000 (:remote/stale db))]
+                           [:remote/read-part {:uids (vec uids)}])]
             [:dispatch [:conn-status :connected]]
             (when (empty? unanswered)
               [:dispatch [:remote/all-answered]])]})))
@@ -247,6 +251,8 @@
     ;; Paused, because the views would process it all as one change.
     (graph/pause!)
     (common-db/reset-conn! db/dsdb graph)
+    (graph/forget!)
+    (graph/told! {:put records} {:put records})
     (graph/follow!)))
 
 
@@ -267,22 +273,87 @@
     (dissoc db :remote/graphs-before)))
 
 
-;; The whole graph, when connecting for the first time or after missing too much.
+(defn- receive
+  "The app's db after something that the server said, of which `narrow` tells what is about
+  the part of the graph that is here."
+  [db change narrow]
+  (let [taken (volatile! nil)
+        edits (own-edits/receive! (:remote/own-edits db own-edits/none) db/dsdb change
+                                  (fn [graph change] (vreset! taken (narrow graph change))))]
+    (graph/told! change @taken)
+    (with-own-edits db edits)))
+
+
+;; Parts of the graph
+;;
+;; The server sends all pages at the start, and blocks when they are asked for.
+
+(rf/reg-event-fx
+  :remote/read-part
+  (fn [_ [_ question after]]
+    {:remote/read-part! {:question question :after after}}))
+
+
+(rf/reg-event-db
+  :remote/reading
+  (fn [db [_ id question]]
+    (assoc-in db [:remote/reading id] question)))
+
+
+(rf/reg-event-fx
+  :remote/part-received
+  (fn [{:keys [db]} [_ {:keys [id records next]}]]
+    ;; One that was asked for on another connection is asked for again.
+    (when-some [question (get-in db [:remote/reading id])]
+      (let [uids   (:uids question)
+            change {:put    records
+                    :remove (into [] (remove (into #{} (map :block/uid) records)) uids)}
+            db'    (-> (receive db change (if uids records/for-part (fn [_ change] change)))
+                       (update :remote/reading dissoc id)
+                       (update :remote/stale #(not-empty (reduce disj % uids))))]
+        (cond
+          next       {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
+          uids       {:db db'}
+          :else      {:db db' :remote/part-answered question})))))
+
+
+(rf/reg-fx
+  :remote/part-answered
+  (fn [question]
+    (graph/answered! question)))
+
+
+(defn- catch-up
+  "The app's db after missing too much. `records` has all pages as they are now. The
+  blocks that are here can be old, and are asked for again: `:remote/stale`."
+  [db records]
+  (let [pages  (into #{} (map :page/uid) records)
+        here   (map :v (d/datoms @db/dsdb :aevt :block/uid))
+        {blocks false gone true} (group-by #(some? (:node/title (d/entity @db/dsdb [:block/uid %]))) (remove pages here))]
+    (-> (receive db {:put records :remove (vec gone)} (fn [_ change] change))
+        (assoc :remote/stale (set blocks)))))
+
+
+;; All pages, when connecting for the first time or after missing too much.
 ;; Edits the server has not answered for go on top of it.
 (rf/reg-event-fx
   :remote/graph-received
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
-    (replace-graph! records)
-    {:db (-> (assoc db :remote/position {:log-id log-id :seq seq})
-             (keep-graphs-before (:remote/position db))
-             (with-own-edits (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb)))
-     :fx [[:dispatch [:stage/success-db-load]]]}))
+    (let [old (:remote/position db)
+          db  (-> (assoc db :remote/position {:log-id log-id :seq seq})
+                  (keep-graphs-before old))]
+      {:db (if (= log-id (:log-id old))
+             (catch-up db records)
+             (do (replace-graph! records)
+                 (with-own-edits (dissoc db :remote/stale)
+                   (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb))))
+       :fx [[:dispatch [:stage/success-db-load]]]})))
 
 
 (rf/reg-event-db
   :remote/forget-graph
   (fn [db _]
-    (dissoc db :remote/own-edits :remote/position :remote/graphs-before)))
+    (dissoc db :remote/own-edits :remote/position :remote/graphs-before :remote/stale :remote/reading)))
 
 
 (defn- all-answered-fx
@@ -418,7 +489,7 @@
         own?        (own-edits/find (:remote/own-edits db) (:id change))
         was-editing (editing-block db @db/dsdb)
         db'         (-> db
-                        (with-own-edits (own-edits/receive! (:remote/own-edits db own-edits/none) db/dsdb change))
+                        (receive change records/for-part)
                         (note-deleted-while-editing was-editing @db/dsdb)
                         (assoc-in [:remote/position :seq] seq))]
     {:db db'

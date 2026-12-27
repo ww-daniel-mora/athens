@@ -172,12 +172,27 @@
         {:result :sent}))))
 
 
+(defn ready?
+  "Whether the server has all that was edited before, and takes edits and questions."
+  []
+  (and @accepting-edits? (open?)))
+
+
 (defn send-edit!
   "Like send!, but only once the server has every edit that was made before."
   [event]
   (if @accepting-edits?
     (send! event)
     {:result :not-connected}))
+
+
+(defn read-part!
+  "Asks for up to `limit` blocks that answer a question, from the start or `after` the
+  part before. Returns the id that the answer has, or nil when there is no connection."
+  [question limit after]
+  (let [event (common-events/build-graph-read-event question limit after)]
+    (when (= :sent (:result (send-edit! event)))
+      (:event/id event))))
 
 
 (defn accept-edits!
@@ -216,7 +231,7 @@
         session-intro          {:username (subs/username-value app-db)
                                 :color    (subs/color-value app-db)}
         {event-id :event/id
-         :as      hello-event} (common-events/build-presence-hello-event session-intro (:remote/position app-db))]
+         :as      hello-event} (common-events/build-presence-hello-event session-intro (:remote/position app-db) :pages-only? true)]
     (reset! await-open-event-id event-id)
     (send! hello-event)))
 
@@ -317,6 +332,7 @@
     (condp contains? type
       #{:graph/loaded}        (graph-loaded-handler args)
       #{:graph/changed}       (graph-changed-handler packet)
+      #{:graph/part}          (rf/dispatch [:remote/part-received (assoc args :id id)])
       #{:presence/session-id} (presence-session-id-handler args)
       #{:presence/online}     (presence-online-handler args)
       #{:presence/all-online} (presence-all-online-handler args)

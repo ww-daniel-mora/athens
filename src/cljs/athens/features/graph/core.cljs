@@ -27,11 +27,16 @@
   `:block/key`. The answer is nil when there are no blocks.
 
   A view that shows a grouped answer updates when a block joins or leaves it.
-  Other changes, such as a new page title, show the next time the view draws."
+  Other changes, such as a new page title, show the next time the view draws.
+
+  The browser can have a part of the graph: all pages, and some of the blocks. Then an
+  answer has what is here, and what is missing is asked of the server. The view updates
+  when that comes. `loading?` tells such an answer from one that is complete."
   (:require
     [athens.common-db                  :as common-db]
     [athens.db                         :as db]
     [athens.features.graph.impl.groups :as groups]
+    [athens.features.graph.impl.parts  :as parts]
     [datascript.core                   :as d]
     [reagent.core                      :as r]))
 
@@ -39,11 +44,36 @@
 (defonce ^:private changes (r/atom 0))
 
 
+(defonce ^:private known (r/atom parts/none))
+
+
+;; What the server is asked for: a function that gets a question and says whether it can
+;; be sent now, and the questions that wait for it.
+(defonce ^:private send-question! (atom (constantly false)))
+(defonce ^:private wanted (atom #{}))
+
+
+(defn- ask-for-wanted!
+  []
+  (let [[questions] (reset-vals! wanted #{})]
+    (doseq [question questions
+            :when    (and (not (parts/asked? @known question)) (@send-question! question))]
+      (swap! known parts/ask @db/dsdb question))))
+
+
+(defn- want!
+  "Asks the server, but not while a view is drawn."
+  [question]
+  (when (empty? (first (swap-vals! wanted conj question)))
+    (js/setTimeout ask-for-wanted! 0)))
+
+
 (defn- read-graph
   "Returns `(f database arg...)`. Every read of the graph by this library goes through
   this function. `question` and `args` say what is asked, such as `:links-to` and a
-  uid."
-  [_question f args]
+  uid. What is missing is asked of the server."
+  [question f args]
+  (some-> (parts/missing @known @db/dsdb question args) want!)
   (apply f @db/dsdb args))
 
 
@@ -79,6 +109,58 @@
 
 
 (follow!)
+
+
+;; A part of the graph
+
+(defn- loading*
+  [question args]
+  @changes
+  (some? (parts/missing @known @db/dsdb question args)))
+
+
+(defn loading?
+  "Checks whether something is still missing in an answer. `question` is the name of a
+  function of this library as a keyword, such as `:page`, and `args` are its arguments. A
+  view that calls this updates when that changes."
+  [question & args]
+  @(r/track loading* question args))
+
+
+(defn on-missing!
+  "Calls `f` with each question for the server, see `question` in
+  `athens.common-events.schema`. `f` returns whether it could be sent. One that could not
+  is asked again after `connected!`."
+  [f]
+  (reset! send-question! f))
+
+
+(defn told!
+  "Call this after what the server said went into the graph. `change` is what it said, and
+  `taken` is what went in. Both have `:put` and `:remove`, as in
+  `athens.features.records.core`."
+  [change taken]
+  (swap! known parts/told @db/dsdb change taken))
+
+
+(defn answered!
+  "Call this after the whole answer to a question went into the graph."
+  [question]
+  (swap! known parts/answered question))
+
+
+(defn connected!
+  "Asks again for what is missing. Call this when there is a new connection: what was
+  asked on another gets no answer. With `missed?`, changes were made that the server did not
+  tell of, so earlier answers do not count either."
+  [missed?]
+  (swap! known (if missed? parts/none-answered parts/none-asked)))
+
+
+(defn forget!
+  "Forgets what is known of the graph of a server. Call this when that is another one."
+  []
+  (reset! known parts/none))
 
 
 ;; One block or page

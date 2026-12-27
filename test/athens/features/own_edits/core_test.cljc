@@ -10,6 +10,12 @@
     [datascript.core                      :as d]))
 
 
+(defn- all
+  "Takes all of a change."
+  [_ change]
+  change)
+
+
 (defn- event
   [op]
   (common-events/build-atomic-event op))
@@ -72,12 +78,12 @@
   (let [mine          (save "a" "mine")
         [conn edits]  (made mine)
         [now change]  (accepted start (save "a" "theirs"))
-        edits         (own-edits/receive! edits conn change)
+        edits         (own-edits/receive! edits conn change all)
         [then answer] (accepted now mine)]
     (is (= "mine" (text conn "a")))
     (is (= "theirs" (common-db/get-block-string (ffirst (own-edits/with-graph-before edits)) "a")) "it was there before my edit")
     (testing "and with the answer both have the same"
-      (is (= [] (own-edits/receive! edits conn answer)))
+      (is (= [] (own-edits/receive! edits conn answer all)))
       (is (= (records/all then) (records/all @conn))))))
 
 
@@ -86,12 +92,12 @@
         [conn edits] (made one two)
         shown        @conn
         [now answer] (accepted start one)
-        edits        (own-edits/receive! edits conn answer)]
+        edits        (own-edits/receive! edits conn answer all)]
     (is (identical? shown @conn))
     (is (= [two] (own-edits/events edits)))
     (testing "unless the server made something else of it"
       (let [[_ answer] (accepted now two)]
-        (own-edits/receive! edits conn (assoc-in answer [:put 0 :block/string] "other"))
+        (own-edits/receive! edits conn (assoc-in answer [:put 0 :block/string] "other") all)
         (is (= "other" (text conn "a")))))))
 
 

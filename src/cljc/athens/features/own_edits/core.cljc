@@ -100,13 +100,17 @@
 (defn receive!
   "Gives the graph a change of the server: `:put` and `:remove`, see `records`, and the
   `:id` of the event that made it. When that is the oldest edit here and it did the same,
-  the graph is right already and nothing in it is touched."
-  [edits conn {:keys [id] :as change}]
+  the graph is right already and nothing in it is touched.
+
+  `narrow` gets the graph of the server, without the edits, and the change. It returns
+  what of that goes into the graph."
+  [edits conn {:keys [id] :as change} narrow]
   (let [[oldest next] edits]
     (if (and oldest
              (= id (:event/id (:event oldest)))
              (says-the-same? (if next (:before next) @conn) change))
-      (into [] (rest edits))
+      (do (narrow @conn change)
+          (into [] (rest edits)))
       (do (take-back! edits conn)
-          (d/transact! conn (records/tx @conn change))
+          (d/transact! conn (records/tx @conn (narrow @conn change)))
           (make-again! (without edits id) conn)))))

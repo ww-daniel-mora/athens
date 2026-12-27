@@ -9,7 +9,7 @@
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
-    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [reagent.core                         :as r]))
 
@@ -91,6 +91,8 @@
              (fill!))
    :after  (fn []
              (graph/pause!)
+             (graph/forget!)
+             (graph/on-missing! (constantly false))
              (d/reset-conn! db/dsdb @saved))})
 
 
@@ -515,3 +517,65 @@
   (testing "leaves a view still when the value changes"
     (is (still? #(graph/has-property? "Trip" "status")
                 #(property! 4100 "trip00001" "status" "done")))))
+
+
+(defn- receive!
+  "Puts the records of these uids of the graph `server` in the graph here."
+  [server & uids]
+  (let [change {:put (mapv #(records/of server %) uids)}]
+    (d/transact! db/dsdb (records/tx @db/dsdb change))
+    (graph/told! change change)))
+
+
+(defn- pages-only!
+  "Leaves the pages, and returns the graph as it was."
+  []
+  (let [server @db/dsdb
+        change {:put (records/pages server)}]
+    (d/reset-conn! db/dsdb (records/graph (:put change)))
+    (graph/told! change change)
+    server))
+
+
+(deftest what-is-missing-in-a-part-of-the-graph
+  (testing "is nothing with the whole graph"
+    (is (false? (graph/loading? :page "Trip"))))
+  (let [server (pages-only!)]
+    (testing "is loading, until it is here"
+      (is (= [true false]
+             (following #(graph/loading? :page "Trip")
+                        #(receive! server "plan00001")))))
+    (testing "is not loading any more when the server has answered, whatever that was"
+      (async done
+             (graph/on-missing! (constantly true))
+             (graph/links-to "maps00001")
+             (js/setTimeout (fn []
+                              (is (graph/loading? :links-to "maps00001"))
+                              (graph/answered! {:links-to "Maps"})
+                              (is (not (graph/loading? :links-to "maps00001")))
+                              (testing "but is when changes were missed"
+                                (graph/connected! true)
+                                (is (graph/loading? :links-to "maps00001")))
+                              (done))
+                            20)))))
+
+
+(deftest a-question-that-could-not-be-sent
+  (async done
+         (let [asked (atom [])
+               view  (do (pages-only!)
+                         (r/track! #(graph/page "Trip")))
+               later (fn [f] (js/setTimeout (fn [] (r/flush) (f)) 20))]
+           (later (fn []
+                    (graph/on-missing! (fn [question] (swap! asked conj question) true))
+                    (is (= [] @asked))
+                    (graph/connected! false)
+                    (r/flush)
+                    (later (fn []
+                             (testing "is asked at the next connection, once"
+                               (is (= [{:near "trip00001"}] @asked)))
+                             (graph/page "Trip")
+                             (later (fn []
+                                      (is (= 1 (count @asked)))
+                                      (r/dispose! view)
+                                      (done))))))))))
