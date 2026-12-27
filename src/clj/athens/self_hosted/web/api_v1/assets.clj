@@ -126,7 +126,8 @@
     ["/assets"
      {:tags ["Files"]}
      [""
-      {:post {:openapi     {:operationId "uploadFile"
+      {:post {:access :write
+              :openapi     {:operationId "uploadFile"
                             :requestBody {:required true
                                           :content  {"multipart/form-data"
                                                      {:schema {:type       "object"
@@ -135,11 +136,12 @@
               :summary     "Upload a file"
               :description "Show it in a block with `![](/api/v1/assets/{hash})`, or link to it."
               :middleware  [[wrap-max-upload-size max-bytes] multipart-params/wrap-multipart-params]
-              :responses   (merge {201 {:body v1-schema/asset-created}} (v1-schema/problems 413 415))
+              :responses   (merge {201 {:body v1-schema/asset-created}} (v1-schema/problems 403 413 415))
               :handler     (upload-handler asset-store api max-bytes)}}]
 
      ["/:hash"
-      {:get {:openapi    {:operationId "getFile"
+      {:get {:access :read
+             :openapi    {:operationId "getFile"
                           :responses   {200 {:description "The file."
                                              :content     {"*/*" {:schema {:type "string" :format "binary"}}}}}}
              :summary    "A file"

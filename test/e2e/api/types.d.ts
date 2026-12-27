@@ -379,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every page, or those around one, by title */
+        /** Every page, those with a text in the title, or those around one, by title */
         get: operations["listPages"];
         put?: never;
         post?: never;
@@ -770,6 +770,11 @@ export interface components {
             url?: string;
         };
         NewToken: {
+            /**
+             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+             * @enum {string}
+             */
+            access: "read" | "write";
             /** @description Like `2026-01-31T12:00:00Z`. */
             createdAt: string;
             displayName: string | null;
@@ -869,6 +874,8 @@ export interface components {
             type: "block/save";
             /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
+            /** @description The text that you read. When the block has another text by now, nothing is changed and the answer is 409, so you never write over what someone else wrote. */
+            was?: string;
         } | {
             /** @description The page. */
             title: string;
@@ -954,6 +961,11 @@ export interface components {
             user: components["schemas"]["Account"];
         };
         Token: {
+            /**
+             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+             * @enum {string}
+             */
+            access: "read" | "write";
             /** @description Like `2026-01-31T12:00:00Z`. */
             createdAt: string;
             displayName: string | null;
@@ -1024,13 +1036,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
@@ -1080,13 +1102,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
@@ -1147,13 +1179,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
@@ -1214,13 +1256,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description This does not go together with how things are now. */
@@ -1279,13 +1331,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description There is no such thing. */
@@ -1355,13 +1417,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description There is no such thing. */
@@ -1440,13 +1512,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
@@ -1496,6 +1578,15 @@ export interface operations {
             };
             /** @description Not signed in, or the token is not valid. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1627,7 +1718,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1675,7 +1766,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1736,7 +1827,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1808,7 +1899,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1853,7 +1944,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2238,7 +2329,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2274,6 +2365,8 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the answer before this one. */
                 cursor?: string;
+                /** @description Text that is in the title, in upper or lower case. */
+                text?: string;
                 /** @description The title of a page: only what is around it. */
                 near?: string;
                 /** @description With `near`: how many links away, in any direction. 1 when you leave it out. */
@@ -2638,6 +2731,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
             503: {
                 headers: {
@@ -2659,6 +2761,11 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    /**
+                     * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+                     * @enum {string}
+                     */
+                    access: "read" | "write";
                     displayName?: string | null;
                 };
             };
@@ -2684,6 +2791,15 @@ export interface operations {
             };
             /** @description Not signed in, or the token is not valid. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2731,6 +2847,15 @@ export interface operations {
             };
             /** @description Not signed in, or the token is not valid. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2913,13 +3038,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description There is no such thing. */
@@ -3000,13 +3135,23 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description This account may not do that. */
+            /** @description This account may not do that, or not with this token. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description There is no such thing. */

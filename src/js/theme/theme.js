@@ -250,6 +250,9 @@ const recipes = {
 // Style only the parts that differ. A `slots` list here would replace Chakra's
 // own by position, and the parts pushed out would lose all their styles.
 const slotRecipes = {
+  nativeSelect: defineSlotRecipe({
+    base: { field: touchTarget },
+  }),
   combobox: defineSlotRecipe({
     base: { input: touchTarget, item: touchTarget },
   }),

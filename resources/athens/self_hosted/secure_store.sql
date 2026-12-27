@@ -166,15 +166,15 @@ WHERE invite_uid = :invite_uid
 
 -- :name insert-api-token! :! :n
 INSERT INTO api_tokens (
-  token_uid, token_hash, user_uid, display_prefix, display_name,
+  token_uid, token_hash, user_uid, display_prefix, display_name, access,
   created_at, revoked_at
 ) VALUES (
-  :token_uid, :token_hash, :user_uid, :display_prefix, :display_name,
+  :token_uid, :token_hash, :user_uid, :display_prefix, :display_name, :access,
   :now, NULL
 );
 
 -- :name active-api-token-account :? :1
-SELECT a.*
+SELECT a.*, t.access
 FROM api_tokens t
 JOIN accounts a ON a.user_uid = t.user_uid
 WHERE t.token_hash = :token_hash
@@ -182,7 +182,7 @@ WHERE t.token_hash = :token_hash
   AND a.status = 'active';
 
 -- :name own-api-tokens :? :*
-SELECT token_uid, display_prefix, display_name, created_at, revoked_at
+SELECT token_uid, display_prefix, display_name, access, created_at, revoked_at
 FROM api_tokens
 WHERE user_uid = :user_uid
 ORDER BY created_at DESC;

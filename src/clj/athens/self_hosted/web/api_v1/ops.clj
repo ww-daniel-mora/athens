@@ -39,7 +39,9 @@
 (def ^:private fields
   "What each type of operation has, besides its `type`."
   {"block/new"       [uid [:position place]]
-   "block/save"      [uid [:string {:description "The whole new text. A page that it links to is made when it is not there."} :string]]
+   "block/save"      [uid [:string {:description "The whole new text. A page that it links to is made when it is not there."} :string]
+                      [:was {:optional    true
+                             :description "The text that you read. When the block has another text by now, nothing is changed and the answer is 409, so you never write over what someone else wrote."} :string]]
    "block/open"      [uid [:open :boolean]]
    "block/move"      [uid [:position place]]
    "block/remove"    [uid]
@@ -91,16 +93,17 @@
 
 (defn- save
   "A link is one only when its page is there. Making a page that is there does nothing."
-  [uid string]
+  [uid string was]
   (conj (mapv atomic/make-page-new-op (sort (common-db/find-page-links string)))
-        (atomic/make-block-save-op uid string)))
+        (cond-> (atomic/make-block-save-op uid string)
+          was (assoc-in [:op/args :block/was] was))))
 
 
 (defn- internal
   "The operations, inside, for one of the API."
   [{:keys [type uid title to position] :as op}]
   (case type
-    "block/save"      (save uid (:string op))
+    "block/save"      (save uid (:string op) (:was op))
     "block/new"       [(atomic/make-block-new-op uid (internal-place position))]
     "block/open"      [(atomic/make-block-open-op uid (:open op))]
     "block/move"      [(atomic/make-block-move-op uid (internal-place position))]

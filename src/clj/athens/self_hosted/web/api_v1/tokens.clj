@@ -1,13 +1,14 @@
 (ns athens.self-hosted.web.api-v1.tokens
   "Personal Access Token self-service under /api/v1 - list/create/revoke
-  the caller's OWN tokens, session cookie or PAT Bearer, identical either
-  way (docs/adr/0003). Calls straight into SecureStore's existing
+  the caller's OWN tokens, with the session cookie only: a token cannot make
+  another (docs/adr/0017). Calls straight into SecureStore's existing
   transactional domain functions (create-api-token!/own-api-tokens/
   revoke-api-token!) - no authorization logic is duplicated here, those
   functions already scope every mutation to the caller's own account in
   the SQL predicate itself, not a check-then-act pattern."
   (:require
     [athens.self-hosted.secure-store        :as secure-store]
+    [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
     [athens.self-hosted.web.errors          :as errors])
@@ -21,7 +22,7 @@
   (fn [{:keys [actor parameters]}]
     (try
       {:status 201
-       :body   (secure-store/create-api-token! store (:user/uid actor) (:body parameters))}
+       :body   (secure-store/create-api-token! store (:user/uid actor) (update (:body parameters) :access keyword))}
       (catch ExceptionInfo ex
         (or (errors/from-secure-store-exception ex) (throw ex))))))
 
@@ -52,7 +53,7 @@
 (defn routes
   [store]
   ["/tokens"
-   {:tags ["Signing in"]}
+   (merge actor/session-only {:tags ["Signing in"]})
    [""
     {:get  {:openapi    {:operationId "listTokens"}
             :summary    "Your tokens, newest first"

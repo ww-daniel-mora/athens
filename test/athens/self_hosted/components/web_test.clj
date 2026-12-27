@@ -120,7 +120,7 @@
 (deftest the-api-over-a-connection
   (helpers/insert-account! *secure-store*
                            {:uid "admin-uid" :email "admin-uid@example.com" :display-name "Admin" :role :admin})
-  (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {}))
+  (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {:access :write}))
         server (test-webserver {:enabled? false :port 0 :token nil} 18394)
         auth   {"Authorization" (str "Bearer " token)}
         send!  #(post-request 18394 "/api/v1/ops" % auth)]

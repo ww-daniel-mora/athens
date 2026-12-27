@@ -18,6 +18,7 @@
     [athens.self-hosted.op-log           :as op-log]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
+    [clojure.string                      :as string]
     [datascript.core                     :as d]))
 
 
@@ -79,7 +80,8 @@
   (list-pages
     [this question after n]
     "Up to `n` pages in order of title, from the start or `after` a title. See
-    `items/page`. With the title of a page as `:near`, only that page and those at most
+    `items/page`. With a `:text`, only those that have it in the title, in upper or lower
+    case. With the title of a page as `:near`, only that page and those at most
     `:distance` links away from it, 1 when left out, each with its `:page/distance`.")
 
   (list-blocks-by-property
@@ -235,8 +237,9 @@
 
 
   (list-pages
-    [_ {:keys [near distance]} after n]
+    [_ {:keys [text near distance]} after n]
     (let [db     @(:conn datascript)
+          text   (some-> text string/lower-case)
           centre (when near (:db/id (d/entity db [:node/title near])))
           away   (when centre
                    (into {} (for [[distance pages] (map-indexed vector (links/near db centre (or distance 1))), page pages]
@@ -244,6 +247,7 @@
       (when (or centre (nil? near))
         (into []
               (comp (remove #(= after (:v %)))
+                    (filter #(or (nil? text) (string/includes? (string/lower-case (:v %)) text)))
                     (filter #(or (nil? near) (contains? away (:e %))))
                     (take n)
                     (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))

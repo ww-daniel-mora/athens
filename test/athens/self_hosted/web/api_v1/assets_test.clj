@@ -174,7 +174,7 @@
     (let [conn    (common-db/create-conn)
           handler (test-handler conn)]
       (active-user! "uploader-uid")
-      (let [token         (:token/value (secure-store/create-api-token! *secure-store* "uploader-uid" {}))
+      (let [token         (:token/value (secure-store/create-api-token! *secure-store* "uploader-uid" {:access :write}))
             upload-result (handler (upload-request {:token token} png-signature-bytes "photo.png" "image/png"))
             expected-hash (sha256-hex png-signature-bytes)]
         (is (= 201 (:status upload-result)))

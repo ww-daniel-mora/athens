@@ -13,16 +13,21 @@ const fromBrowser = { 'X-Requested-With': 'XMLHttpRequest' };
 
 const unique = (name: string) => `${name} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-// An admin with a token, by way of the session of the browser.
+// An admin, with the session of the browser.
 const admin = async (page: import('@playwright/test').Page, baseURL: string) => {
     await waitForBoot(page);
     const cookie = (await page.context().cookies()).map(c => `${c.name}=${c.value}`).join('; ');
-    const { data: token } = await connect(baseURL, { ...fromBrowser, cookie }).POST('/api/v1/tokens', { body: { displayName: 'api.spec' } });
+    return connect(baseURL, { ...fromBrowser, cookie });
+};
+
+// A program with a token of that admin.
+const program = async (page: import('@playwright/test').Page, baseURL: string) => {
+    const { data: token } = await (await admin(page, baseURL)).POST('/api/v1/tokens', { body: { displayName: 'api.spec', access: 'write' } });
     return connect(baseURL, { Authorization: `Bearer ${token!.value}` });
 };
 
 test('a program can write and read a graph', async ({ page, baseURL }) => {
-    const api = await admin(page, baseURL!);
+    const api = await program(page, baseURL!);
     const title = unique('From a program');
     const uid = unique('block').replace(' ', '-');
 
@@ -52,7 +57,7 @@ test('a program can write and read a graph', async ({ page, baseURL }) => {
 });
 
 test('a list is read to its end, whatever it is a list of', async ({ page, baseURL }) => {
-    const api = await admin(page, baseURL!);
+    const api = await program(page, baseURL!);
     const prefix = unique('Listed');
     const titles = [1, 2, 3, 4, 5].map(n => `${prefix} ${n}`);
     await api.POST('/api/v1/ops', { body: { ops: titles.map(title => ({ type: 'page/new' as const, title })) } });
@@ -93,13 +98,17 @@ test('someone is invited, works with a token, and is sent away', async ({ page, 
     expect(reused.error!.status).toBe(409);
 
     const cookie = joined.response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
-    const { data: token } = await connect(baseURL!, { ...fromBrowser, cookie }).POST('/api/v1/tokens', { body: {} });
+    const { data: token } = await connect(baseURL!, { ...fromBrowser, cookie }).POST('/api/v1/tokens', { body: { access: 'read' } });
     const ann = connect(baseURL!, { Authorization: `Bearer ${token!.value}` });
     expect((await ann.GET('/api/v1/whoami', {})).data).toMatchObject({ uid, role: 'member' });
-    expect((await ann.GET('/api/v1/admin/users', {})).error).toMatchObject({ status: 403, type: 'urn:athens:problem:admin-required' });
+    expect((await ann.POST('/api/v1/ops', { body: { ops: [{ type: 'page/new', title: unique('Not allowed') }] } })).error).toMatchObject({ status: 403 });
 
+    const annHerself = connect(baseURL!, { ...fromBrowser, cookie });
+    expect((await annHerself.GET('/api/v1/admin/users', {})).error).toMatchObject({ status: 403, type: 'urn:athens:problem:admin-required' });
     await api.PATCH('/api/v1/users/{uid}', { params: { path: { uid } }, body: { role: 'admin' } });
-    expect((await ann.GET('/api/v1/admin/users', {})).response.status).toBe(200);
+    expect((await annHerself.GET('/api/v1/admin/users', {})).response.status).toBe(200);
+    // Whatever the account may do, a token has nothing to do with accounts.
+    expect((await ann.GET('/api/v1/admin/users', {})).response.status).toBe(403);
 
     expect((await api.DELETE('/api/v1/users/{uid}', { params: { path: { uid } } })).response.status).toBe(204);
     expect((await ann.GET('/api/v1/whoami', {})).response.status).toBe(401);

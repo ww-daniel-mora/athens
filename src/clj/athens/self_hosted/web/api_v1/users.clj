@@ -53,22 +53,24 @@
   ["/users"
    {:tags ["People"]}
    [""
-    {:get {:openapi    {:operationId "listUsers"}
+    {:get {:access :read
+           :openapi    {:operationId "listUsers"}
            :summary    "Everyone with an account, by name"
            :parameters {:query collection/query}
            :responses  {200 {:body (collection/of v1-schema/directory-entry)}}
            :handler    (list-directory-handler store)}}]
    ["/:uid"
-    {:patch  {:openapi     {:operationId "updateUser"}
-              :summary     "Change an account"
-              :description "Everyone can change their own name. The rest is for an admin."
-              :parameters  {:path v1-schema/uid-path
-                            :body v1-schema/account-update-body}
-              :responses   (merge {200 {:body v1-schema/account}} (v1-schema/problems 403 404 409))
-              :handler     (update-account-handler store)}
-     :delete {:openapi     {:operationId "revokeUser"}
-              :summary     "Take away an account"
-              :description "Their tokens and sessions stop working at once. What they wrote stays. For an admin."
-              :parameters  {:path v1-schema/uid-path}
-              :responses   (merge {204 {}} (v1-schema/problems 403 404 409))
-              :handler     (revoke-handler store)}}]])
+    (merge actor/session-only
+           {:patch  {:openapi     {:operationId "updateUser"}
+                     :summary     "Change an account"
+                     :description "Everyone can change their own name. The rest is for an admin."
+                     :parameters  {:path v1-schema/uid-path
+                                   :body v1-schema/account-update-body}
+                     :responses   (merge {200 {:body v1-schema/account}} (v1-schema/problems 403 404 409))
+                     :handler     (update-account-handler store)}
+            :delete {:openapi     {:operationId "revokeUser"}
+                     :summary     "Take away an account"
+                     :description "Their tokens and sessions stop working at once. What they wrote stays. For an admin."
+                     :parameters  {:path v1-schema/uid-path}
+                     :responses   (merge {204 {}} (v1-schema/problems 403 404 409))
+                     :handler     (revoke-handler store)}})]])

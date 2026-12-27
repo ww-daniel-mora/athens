@@ -92,20 +92,21 @@
 
 (def ^:private pages-query
   (into collection/query
-        [near-page
+        [[:text {:optional true :description "Text that is in the title, in upper or lower case."} [:string {:min 1 :max 1000}]]
+         near-page
          (distance "With `near`: how many links away, in any direction. 1 when you leave it out.")]))
 
 
 (defn- pages-list-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [around (select-keys query [:near :distance])]
-      (or (wrong-centre api around)
+    (let [question (select-keys query [:text :near :distance])]
+      (or (wrong-centre api question)
           (collection/answer query
-                             {:list-name       ["pages" (into (sorted-map) around)]
+                             {:list-name       ["pages" (into (sorted-map) question)]
                               :position        :page/title
                               :position-schema :string
-                              :fetch           #(graph-api/list-pages api around %1 %2)})))))
+                              :fetch           #(graph-api/list-pages api question %1 %2)})))))
 
 
 (defn- page-read-handler
@@ -280,6 +281,7 @@
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
                       [actor/wrap-actor secure-store]
+                      actor/wrap-access
                       errors/wrap-unavailable
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
@@ -290,16 +292,18 @@
          :responses  (v1-schema/problems 400 401 503)}
 
         ["/whoami"
-         {:get {:openapi   {:operationId "getMyAccount"}
+         {:get {:access    :read
+                :openapi   {:operationId "getMyAccount"}
                 :tags      ["Signing in"]
                 :summary   "Your account"
                 :responses {200 {:body v1-schema/account}}
                 :handler   whoami-handler}}]
 
         [""
-         {:tags ["Graph"]}
+         {:tags ["Graph"] :access :read}
          ["/ops"
-          {:post {:openapi     {:operationId "change"}
+          {:post {:access      :write
+                  :openapi     {:operationId "change"}
                   :summary     "Change pages and blocks"
                   :description "Everyone who has the graph open sees the change at once."
                   :parameters  {:body ops/request}
@@ -308,7 +312,7 @@
 
          ["/pages"
           {:get {:openapi    {:operationId "listPages"}
-                 :summary    "Every page, or those around one, by title"
+                 :summary    "Every page, those with a text in the title, or those around one, by title"
                  :parameters {:query pages-query}
                  :responses  (merge {200 {:body (collection/of v1-schema/page-summary)}} (v1-schema/problems 404))
                  :handler    (pages-list-handler api)}}]
