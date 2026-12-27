@@ -8,9 +8,9 @@ edit writes one key, also in a list of thousands.
   made by `logseq/clj-fractional-indexing`. Jira orders its issues in a similar way, with
   [LexoRank](https://confluence.atlassian.com/adminjiraserver/managing-lexorank-938847803.html).
 - **An operation says "after this block", and never a key.** Whoever applies the
-  operation makes the key from the graph. The server applies operations one at a time and
-  every client applies them in the order of the server, so all have the same keys, and no two
-  blocks under one parent have the same one.
+  operation makes the key from the graph. The server applies operations one at a time
+  and sends the keys that it made ([13](0013-the-server-tells-clients-what-changed.md)), so
+  all have the same keys, and no two blocks under one parent have the same one.
 - Keys get longer when much is put into one gap. When one would have more than 40
   letters, all children of that parent get new ones.
 - The ledger says which format it has. Athens does not start with a ledger of another

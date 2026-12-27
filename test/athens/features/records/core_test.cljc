@@ -19,16 +19,25 @@
   (into {} (map (juxt #(or (:page/uid %) (:block/uid %)) identity)) (records/all db)))
 
 
-(defn- change
-  "The graph after an op, and what changed. The same db and nothing when it cannot be done."
-  [db op user time]
+(defn- event
+  [op user time]
+  (assoc (common-events/build-atomic-event op)
+         :event/create-time time :event/user-uid user :event/presence-id (str "name of " user)))
+
+
+(defn- change-by
+  "The graph after an event, and what changed. The same db and nothing when it cannot be done."
+  [db event]
   (try
-    (let [event                    (assoc (common-events/build-atomic-event op)
-                                          :event/create-time time :event/user-uid user :event/presence-id (str "name of " user))
-          {after :db :keys [tx-data]} (resolver/apply-event db event)]
+    (let [{after :db :keys [tx-data]} (resolver/apply-event db event)]
       [after (records/changed db after tx-data)])
     (catch #?(:clj Exception :cljs :default) _
       [db {:put [] :remove []}])))
+
+
+(defn- change
+  [db op user time]
+  (change-by db (event op user time)))
 
 
 (defn- graph
@@ -160,3 +169,26 @@
                         (and (= (by-uid server') (by-uid client'))
                              (= (:pages (generators/content server')) (:pages (generators/content client')))
                              (recur server' client' (inc time) more)))))))
+
+
+(deftest the-graph-of-records-needs-no-migration
+  (let [conn (d/conn-from-db common-db/empty-db)
+        made (records/graph (records/all db))]
+    (common-db/reset-conn! conn made)
+    (is (identical? made @conn))))
+
+
+(defspec the-graph-of-all-records-is-the-graph 100
+  (prop/for-all [steps (gen/vector generators/step 1 40)
+                 more  (gen/vector generators/step 1 10)]
+                (let [make   (fn [db steps]
+                               (reduce (fn [db [time step]] (first (change db (generators/op db step) "u1" time)))
+                                       db
+                                       (map-indexed vector steps)))
+                      server (make common-db/empty-db steps)
+                      client (records/graph (records/all server))
+                      ;; Both take the same edits, which need what is unique to be known.
+                      edits  (map-indexed (fn [time step] (event (generators/op server step) "u1" time)) more)
+                      after  (fn [db] (by-uid (reduce (comp first change-by) db edits)))]
+                  (and (= (by-uid server) (by-uid client))
+                       (= (after server) (after client))))))

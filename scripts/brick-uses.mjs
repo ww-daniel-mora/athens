@@ -21,7 +21,7 @@ list('Used from outside only by tests', [...users].filter(([, s]) => [...s].ever
 const used = new Set(varUsages.filter(u => inside(u.to)).map(u => `${u.to}/${u.name}`));
 list('Public, never used by name', [...new Set(varDefinitions.filter(d => inside(d.ns) && !d.private && !used.has(`${d.ns}/${d.name}`)).map(d => `${d.ns}/${d.name}`))]);
 list('Required from outside', [...new Set(namespaceUsages.filter(u => inside(u.to) && !inside(u.from)).map(u => `${u.from} (${u.filename}) -> ${u.to}`))].sort());
-list('Athens code these namespaces need', [...new Set(namespaceUsages.filter(u => inside(u.from) && !inside(u.to) && /^(athens|event-sync)\./.test(u.to)).map(u => `${u.from} -> ${u.to}`))].sort());
+list('Athens code these namespaces need', [...new Set(namespaceUsages.filter(u => inside(u.from) && !inside(u.to) && /^(athens)\./.test(u.to)).map(u => `${u.from} -> ${u.to}`))].sort());
 
 // re-frame names are data, so clj-kondo does not see who uses them.
 const files = new Set(namespaces.filter(n => inside(n.name)).map(n => n.filename));

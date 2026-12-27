@@ -50,9 +50,12 @@
 
 
 (defn apply-entry!
-  "Brings the graph in conn up to date with an entry of the log."
+  "Brings the graph in conn up to date with an entry of the log. Returns every datom
+  that changed on the way."
   [conn {:keys [id event]}]
-  (d/reset-conn! conn (:db (replay @conn id event))))
+  (let [{:keys [db tx-data]} (replay @conn id event)]
+    (d/reset-conn! conn db)
+    tx-data))
 
 
 (defn- steps

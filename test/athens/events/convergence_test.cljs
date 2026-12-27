@@ -10,6 +10,8 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
+    [athens.features.own-edits.core       :as own-edits]
+    [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is use-fixtures]]
@@ -17,7 +19,6 @@
     [clojure.test.check.generators        :as gen]
     [clojure.test.check.properties        :as prop]
     [datascript.core                      :as d]
-    [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
 
@@ -32,6 +33,20 @@
              (reset! rf-db/app-db (:app-db @saved)))})
 
 
+(defn- told?
+  "Whether a client is told of facts with this attribute. It gets who edited last with the
+  record of a block or a page, and nothing of the edits before that."
+  [attribute]
+  (not (or (= :block/edits attribute) (#{"event" "time"} (namespace attribute)))))
+
+
+(defn- content
+  [db]
+  (-> (generators/content db)
+      (update :facts #(into {} (filter (comp told? key)) %))
+      (assoc :records (set (records/all db)))))
+
+
 (defn- step->event
   [db step]
   (common-events/build-atomic-event (generators/op db step)))
@@ -43,24 +58,30 @@
   (if-let [logged (first (filter #(= id (:event/id %)) log))]
     {:server server :messages [[:remote/event-accepted logged]]}
     (try
-      (let [logged (assoc event :event/seq (inc (count log)))]
-        {:server   {:db (:db (atomic-resolver/apply-event db event)) :log (conj log logged)}
-         :messages [[:remote/apply-forwarded-event logged] [:remote/event-accepted logged]]})
+      (let [{after :db :keys [tx-data]} (atomic-resolver/apply-event db event)
+            seq    (inc (count log))
+            logged (assoc event :event/seq seq)
+            change (assoc (records/changed db after tx-data) :id id :seq seq)]
+        {:server   (-> server
+                       (assoc :db after)
+                       (update :log conj logged)
+                       (update :changes conj change))
+         :messages [[:remote/apply-change change] [:remote/event-accepted logged]]})
       (catch :default e
         {:server   server
-         :messages [[:remote/reject-forwarded-event
+         :messages [[:remote/edit-refused
                      (common-events/build-event-rejected id (ex-message e) {})]]}))))
 
 
 (defn- welcome
   "What the server sends to a browser that connects again."
-  [{:keys [db log]} whole-graph?]
+  [{:keys [db log changes]} whole-graph?]
   (conj (if whole-graph?
-          [[:remote/graph-received {:datoms (mapv (comp vec seq) (d/datoms db :eavt))
+          [[:remote/graph-received {:records (records/all db)
                                     :log-id "log"
                                     :seq    (count log)}]]
-          (mapv #(vector :remote/apply-forwarded-event %)
-                (drop (get-in @rf-db/app-db [:remote/position :seq]) log)))
+          (mapv #(vector :remote/apply-change %)
+                (drop (get-in @rf-db/app-db [:remote/position :seq]) changes)))
         [:remote/connected]))
 
 
@@ -70,8 +91,7 @@
   (let [event  (step->event @db/dsdb step)
         before @db/dsdb]
     (try
-      (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
-                               first
+      (swap! rf-db/app-db #(-> (remote/make-edit! % event)
                                (undo/push-undo (:event/id event) [before event])))
       event
       (catch :default _
@@ -94,7 +114,7 @@
     (-> state
         (assoc :server server)
         (update :to-browser into (cond->> messages
-                                   other-person? (filter (comp #{:remote/apply-forwarded-event} first)))))))
+                                   other-person? (filter (comp #{:remote/apply-change} first)))))))
 
 
 (defmethod act :other-person
@@ -117,7 +137,7 @@
       (cond-> (update state :to-browser pop)
         (= :remote/connected message-type)
         (assoc :connected? true
-               :to-server  (into #queue [] (vals (get-in @rf-db/app-db [:remote/event-sync :stages :memory]))))))
+               :to-server  (into #queue [] (own-edits/events (:remote/own-edits @rf-db/app-db))))))
     state))
 
 
@@ -136,12 +156,10 @@
   (let [start @(common-db/create-conn)]
     (d/reset-conn! db/dsdb start)
     (reset! rf-db/app-db
-            (undo/reset {:current-route           {:template "/home"}
-                         :remote/event-sync       (event-sync/create-state :athens [:memory :server])
-                         :remote/rollback-tx-data {}
-                         :remote/position         {:log-id "log" :seq 0}}))
+            (undo/reset {:current-route   {:template "/home"}
+                         :remote/position {:log-id "log" :seq 0}}))
     (loop [state (reduce act
-                         {:server     {:db start :log []}
+                         {:server     {:db start :log [] :changes []}
                           :connected? true
                           :to-server  #queue []
                           :to-browser #queue []}
@@ -164,7 +182,7 @@
   "By edit in the undo list, the graph that undo takes for the one before it."
   []
   (into {} (for [[before {:event/keys [id]}] (undo/recent-undos @rf-db/app-db 20)]
-             [id (generators/content before)])))
+             [id (content before)])))
 
 
 (defn- before
@@ -172,15 +190,15 @@
   [{:keys [log]}]
   (loop [db @(common-db/create-conn), found {}, [{:event/keys [id] :as event} & more] log]
     (if event
-      (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (generators/content db)) more)
+      (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (content db)) more)
       found)))
 
 
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
                 (let [server (run actions)]
-                  (and (= (generators/content (:db server))
-                          (generators/content @db/dsdb))
+                  (and (= (content (:db server))
+                          (content @db/dsdb))
                        ;; Someone who gets the whole graph can have an edit in it already,
                        ;; and then does not know where it was.
                        (or (some #{[:connection-lost true]} actions)

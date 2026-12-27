@@ -159,7 +159,7 @@
 (defn- refuse!
   "For an edit that can never be sent."
   [event]
-  (rf/dispatch [:remote/reject-forwarded-event event]))
+  (rf/dispatch [:remote/edit-refused event]))
 
 
 ;; events: those the server has not answered for, oldest first.

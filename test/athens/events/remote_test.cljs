@@ -7,13 +7,14 @@
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
+    [athens.features.own-edits.core       :as own-edits]
+    [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
     [athens.self-hosted.client            :as client]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
-    [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
 
@@ -34,10 +35,8 @@
                  (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
                (d/reset-conn! db/dsdb @conn))
              (reset! rf-db/app-db
-                     (undo/reset {:current-route           {:template "/home"}
-                                  :remote/event-sync       (event-sync/create-state :athens [:memory :server])
-                                  :remote/rollback-tx-data {}
-                                  :remote/position         {:log-id "log" :seq 0}})))
+                     (undo/reset {:current-route   {:template "/home"}
+                                  :remote/position {:log-id "log" :seq 0}})))
    :after  (fn []
              (d/reset-conn! db/dsdb (:dsdb @saved))
              (reset! rf-db/app-db (:app-db @saved)))})
@@ -48,8 +47,7 @@
   [op]
   (let [event  (common-events/build-atomic-event op)
         before @db/dsdb]
-    (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
-                             first
+    (swap! rf-db/app-db #(-> (remote/make-edit! % event)
                              (undo/push-undo (:event/id event) [before event])))
     event))
 
@@ -58,14 +56,23 @@
   [event]
   (reset! toasts [])
   (with-redefs [util/toast #(swap! toasts conj (.-description %))]
-    (rf/dispatch-sync [:remote/reject-forwarded-event
+    (rf/dispatch-sync [:remote/edit-refused
                        (common-events/build-event-rejected (:event/id event) "Not allowed" {})])))
+
+
+(defn- change-of
+  "What the server, which has the graph without our edits, says when it accepts an event."
+  [event]
+  (let [next   (inc (get-in @rf-db/app-db [:remote/position :seq]))
+        ours   (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))
+        before (if (seq ours) (ffirst ours) @db/dsdb)
+        {:keys [db tx-data]} (atomic-resolver/apply-event before event)]
+    [:remote/apply-change (assoc (records/changed before db tx-data) :id (:event/id event) :seq next)]))
 
 
 (defn- from-server!
   [event]
-  (let [seq (inc (get-in @rf-db/app-db [:remote/position :seq]))]
-    (rf/dispatch-sync [:remote/apply-forwarded-event (assoc event :event/seq seq)])))
+  (rf/dispatch-sync (change-of event)))
 
 
 (defn- late-save!
@@ -83,31 +90,40 @@
 
 (defn- pending-count
   []
-  (count (event-sync/stage-log (:remote/event-sync @rf-db/app-db) :memory)))
+  (count (own-edits/events (:remote/own-edits @rf-db/app-db))))
 
 
 (deftest the-graph-that-arrives-is-that-of-the-server
-  (let [server (common-db/create-conn)
-        exec!  (fn [conn op] (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
-        ops    [(atomic-ops/make-page-new-op "Page")
-                (atomic-ops/make-page-new-op "key")
-                (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :first})
-                (atomic-ops/make-block-save-op "a" "to [[key]]")
-                (atomic-ops/make-block-new-op "p" {:block/uid "a" :relation {:page/title "key"}})]
-        sent   (fn []
-                 (-> (common-events/build-db-dump-event (mapv (comp vec seq) (d/datoms @server :eavt)) "log" 5)
-                     common-events/serialize common-events/deserialize :event/args))]
-    (run! #(exec! server %) ops)
-    (rf/dispatch-sync [:remote/graph-received (sent)])
-    (is (= @server @db/dsdb))
-    (testing "and takes the same edits"
-      (doseq [op [(atomic-ops/make-block-remove-op "p")
-                  (atomic-ops/make-block-new-op "q" {:block/uid "a" :relation {:page/title "key"}})
-                  (atomic-ops/make-page-rename-op "key" "new")]]
-        (let [event (common-events/build-atomic-event op)]
-          (run! #(atomic-resolver/resolve-transact! % event) [server db/dsdb])))
-      (is (= "to [[new]]" (common-db/get-block-string @db/dsdb "a")))
-      (is (= @server @db/dsdb)))))
+  (let [server (reduce (fn [db op] (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
+                       common-db/empty-db
+                       [(atomic-ops/make-page-new-op "Other")
+                        (atomic-ops/make-block-new-op "a" {:page/title "Other" :relation :first})
+                        (atomic-ops/make-block-save-op "a" "to [[Other]]")])
+        sent   (-> (common-events/build-graph-loaded-event (records/all server) "log" 5)
+                   common-events/serialize common-events/deserialize :event/args)]
+    (rf/dispatch-sync [:remote/graph-received sent])
+    (is (= (records/all server) (records/all @db/dsdb)))
+    (is (= {:log-id "log" :seq 5} (:remote/position @rf-db/app-db)))))
+
+
+(deftest a-page-that-goes-away-is-left
+  (let [opened (atom [])
+        page!  (fn [title]
+                 (swap! rf-db/app-db assoc :current-route {:template "/page-t/:title" :path-params {:title title}})
+                 (reset! opened [])
+                 (run-test-sync
+                   (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! opened conj to) nil))
+                   (rf/reg-event-fx :alert/js (fn [_ _] nil))
+                   (rf/dispatch (change-of (common-events/build-atomic-event (atomic-ops/make-page-remove-op "Page")))))
+                 @opened)
+        start  @db/dsdb
+        app-db @rf-db/app-db]
+    (testing "when someone else deletes it"
+      (is (= [:home] (page! "Page"))))
+    (d/reset-conn! db/dsdb start)
+    (reset! rf-db/app-db app-db)
+    (testing "not when another one is on screen"
+      (is (= [] (page! "Elsewhere"))))))
 
 
 (deftest rejected-edit-is-removed
@@ -117,7 +133,6 @@
       (reject! event)
       (is (= "original" (block-string "b1")))
       (is (zero? (pending-count)))
-      (is (empty? (:remote/rollback-tx-data @rf-db/app-db)))
       (is (zero? (undo/count-undo @rf-db/app-db))))))
 
 
@@ -201,7 +216,7 @@
             (is (= [true] @notices)))
           (testing "the answer does"
             (rf/dispatch [:remote/connected])
-            (rf/dispatch [:remote/apply-forwarded-event (assoc event :event/seq 1)])
+            (rf/dispatch (change-of event))
             (is (nil? (outage)))
             (is (= [true false] @notices)))
           (testing "and a short one says nothing"
@@ -217,6 +232,18 @@
                 (atomic-ops/make-block-save-op "b1" (apply str (repeat 2000000 "x"))))
         small (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))]
     (is (= [large] (client/accept-edits! [small large])))))
+
+
+(deftest undo-of-an-edit-that-was-saved-before-its-answer-came
+  ;; The connection was lost in between, and the server sent the whole graph.
+  (let [{:event/keys [id] :as ours} (edit! (atomic-ops/make-block-save-op "b1" "ours"))
+        server  (:db (atomic-resolver/apply-event (ffirst (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))) ours))]
+    (rf/dispatch-sync [:remote/graph-received {:records (records/all server) :log-id "log" :seq 1}])
+    (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted id 1)])
+    (is (= "ours" (:block/string (d/entity @db/dsdb [:block/uid "b1"]))))
+    (let [[[before event]] (undo/pop-undo @rf-db/app-db)
+          undo             (undo-resolver/build-undo-event @db/dsdb before event)]
+      (is (= "original" (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))))
 
 
 (deftest undo-keeps-what-someone-else-wrote-before-our-edit-arrived

@@ -6,6 +6,7 @@
     [athens.common-events.resolver.atomic  :as atomic-resolver]
     [athens.common.logging                 :as log]
     [athens.self-hosted.auth               :as auth]
+    [athens.self-hosted.changes            :as changes]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.op-log             :as op-log]
@@ -36,7 +37,7 @@
 
 
 ;; Held while an event is logged, applied and broadcast, and while a new client
-;; is given the graph, so that all of them see one order of events.
+;; joins, so that all of them see one order of events.
 (def single-writer-guard (Object.))
 
 
@@ -254,9 +255,9 @@
 (defn- after-commit!
   "What follows once an event is in the log and in the graph. A failure here
   must not reach the sender as a rejection: the event did happen."
-  [conn config log pre-tx-db {:event/keys [id op] :as event}]
+  [conn config log pre-tx-db tx-data seq {:event/keys [id op] :as event}]
   (try
-    (clients/broadcast! event)
+    (changes/publish! log {:id id :seq seq :before pre-tx-db :after @conn :tx-data tx-data})
     (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
       (when (persistence/throttled-save! persist-base-path (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
@@ -276,15 +277,25 @@
   append got no answer."
   [conn config log]
   (op-log/follow! log (fn [{:keys [seq event] :as entry}]
-                        (let [before @conn]
-                          (replay/apply-entry! conn entry)
-                          (after-commit! conn config log before (assoc event :event/seq seq))))))
+                        (let [before  @conn
+                              tx-data (replay/apply-entry! conn entry)]
+                          (after-commit! conn config log before tx-data seq event)))))
+
+
+(defn- check-size
+  "Throws when an event is larger than one that a client may send, wherever it is from."
+  [event]
+  (when-not (try
+              (common-events/valid-serialized-event? (common-events/serialize event))
+              ;; Transit goes 1000 levels deep.
+              (catch RuntimeException _ false))
+    (throw (ex-info "This change is too large" {:type :too-large}))))
 
 
 (defn- commit!
   "Logs, applies and broadcasts an event. Returns its sequence number."
   [conn config log {:event/keys [id op] :as event}]
-  (clients/check-sendable (assoc event :event/seq Long/MAX_VALUE))
+  (check-size event)
   (let [before               @conn
         ;; Resolved before it is logged, so an op that fails reaches neither the
         ;; log nor the shared graph.
@@ -298,7 +309,7 @@
     ;; Nothing in between: the log is one ahead of the graph here.
     (d/reset-conn! conn db)
     (metrics/observe! :athens/op-log-append-duration-seconds (/ (- end-ns start-ns) 1e9))
-    (after-commit! conn config log before (assoc event :event/seq seq))
+    (after-commit! conn config log before tx-data seq event)
     seq))
 
 
@@ -324,8 +335,8 @@
 
 (defn exec!
   "Checks, logs, applies and broadcasts one event as a single step. The lock
-  covers all of it, so every client receives events in the order of the log,
-  and receives the event as the server recorded it. An event that is already in
+  covers all of it, so every client receives what the events changed in the order of
+  the log. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing.
 
   Throws `:fluree/unanswered` when Fluree does not answer for this log. The event may be saved,

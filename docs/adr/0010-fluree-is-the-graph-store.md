@@ -33,8 +33,8 @@ one server that needs neither a coordinator nor much memory.
   Only one that is too large for Fluree is rejected.
 - A log that was not filled to the end, by an import or a first start that stopped,
   cannot be opened.
-- DataScript is the graph in memory, which edits are checked against and clients
-  are sent. A snapshot of it on disk makes a start quicker. Both can be rebuilt.
+- DataScript is the graph in memory, which edits are checked against and what
+  clients are sent is made from. A snapshot of it on disk makes a start quicker. Both can be rebuilt.
 - Athens has no second store to fall back on. Without Fluree it takes no edits. It
   reports that it is not ready when Fluree does not answer questions.
 - The token that Athens uses names no user. Athens decides who may do what
