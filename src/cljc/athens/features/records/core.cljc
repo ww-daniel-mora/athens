@@ -90,14 +90,24 @@
                      :edited   (newest edits)}))))
 
 
+(defn- of-each
+  [db uids]
+  (let [some-of (fn [uids] (into [] (keep #(of db %)) uids))]
+    ;; People wait for this when they open Athens.
+    #?(:clj  (into [] cat (pmap some-of (partition-all 5000 uids)))
+       :cljs (some-of uids))))
+
+
 (defn all
   "Every record of `db`."
   [db]
-  (let [some-of (fn [datoms] (into [] (keep #(of db (:v %))) datoms))
-        datoms  (d/datoms db :aevt :block/uid)]
-    ;; People wait for this when they open Athens.
-    #?(:clj  (into [] cat (pmap some-of (partition-all 5000 datoms)))
-       :cljs (some-of datoms))))
+  (of-each db (map :v (d/datoms db :aevt :block/uid))))
+
+
+(defn pages
+  "The records of all pages of `db`."
+  [db]
+  (of-each db (map #(common-db/v-by-ea db (:e %) :block/uid) (d/datoms db :aevt :node/title))))
 
 
 (defn changed

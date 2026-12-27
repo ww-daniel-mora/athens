@@ -35,7 +35,7 @@
   [event]
   ;; These are as large as what they tell of: the whole graph, or all the blocks that a
   ;; new name of a page is in.
-  (-> event :event/type #{:graph/loaded :graph/changed}))
+  (-> event :event/type #{:graph/loaded :graph/part :graph/changed}))
 
 
 ;; serialization and limits
@@ -111,6 +111,25 @@
    :event/args {:seq seq :put put :remove remove}})
 
 
+(defn build-graph-read-event
+  "Asks for up to `limit` of the blocks that answer `question`, from the start or `after`
+  what the last answer had as `:next`. See `schema/question`."
+  [question limit after]
+  {:event/id   (utils/gen-event-id)
+   :event/type :graph/read
+   :event/args (cond-> {:question question :limit limit}
+                 after (assoc :after after))})
+
+
+(defn build-graph-part-event
+  "The answer to the `:graph/read` event `id`, as of entry `seq` of the op log."
+  [id seq records next]
+  {:event/id   id
+   :event/type :graph/part
+   :event/args (cond-> {:seq seq :records records}
+                 next (assoc :next next))})
+
+
 ;; - presence events
 
 (def protocol
@@ -126,14 +145,16 @@
   (athens.self-hosted.auth/active-session-user), never this field.
 
   `position` is the {:log-id :seq} up to which the client has the graph, or nil.
-  The server then sends what came after, or the whole graph if it cannot."
-  [session-intro position]
+  The server then sends what came after, or the whole graph if it cannot. With
+  `pages-only?` that is the pages without their blocks, see `build-graph-read-event`."
+  [session-intro position & {:keys [pages-only?]}]
   (let [event-id (utils/gen-event-id)]
     {:event/id   event-id
      :event/type :presence/hello
      :event/args (cond-> {:session-intro session-intro
                           :protocol      protocol}
-                   position (assoc :position position))}))
+                   position    (assoc :position position)
+                   pages-only? (assoc :pages-only? true))}))
 
 
 (defn build-presence-session-id-event

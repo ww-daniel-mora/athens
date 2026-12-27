@@ -6,12 +6,14 @@
     [athens.common-events.graph.atomic            :as atomic-graph-ops]
     [athens.common-events.graph.composite         :as composite-ops]
     [athens.features.records.core                 :as records]
+    [athens.self-hosted.auth                      :as auth]
     [athens.self-hosted.changes                   :as changes]
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
     [athens.self-hosted.fluree                    :as fluree]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
+    [athens.self-hosted.parts                     :as parts]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript            :as web.datascript]
@@ -134,9 +136,9 @@
 
 (defn- join!
   "Connects as `uid` and says hello, knowing the graph up to position if given."
-  [uid & [position]]
+  [uid & [position & options]]
   (let [client (connect (login uid) (str "http://localhost:" port))]
-    (say! client (common-events/build-presence-hello-event {:username uid :color "#fff"} position))
+    (say! client (apply common-events/build-presence-hello-event {:username uid :color "#fff"} position options))
     (assert (eventually #(some (comp #{:accepted} :event/status) @(:received client))))
     client))
 
@@ -210,6 +212,73 @@
       (let [alice (join! "alice")]
         (is (= ["Before"] (keep :page/title (:records (first (graphs alice))))))
         (is (= ["Meanwhile"] (map :page/title (mapcat (comp :put :event/args) (received-changes alice)))))))))
+
+
+(defn- new-block!
+  [client uid title string]
+  (let [{:event/keys [id] :as event} (common-events/build-atomic-event
+                                       (composite-ops/make-consequence-op
+                                         {:op/type :test}
+                                         [(atomic-graph-ops/make-block-new-op uid {:page/title title :relation :last})
+                                          (atomic-graph-ops/make-block-save-op uid string)]))]
+    (say! client event)
+    (assert (eventually (fn [] (some #(and (= id (:event/id %)) (:event/status %)) @(:received client)))))))
+
+
+(defn- read!
+  "Asks for a part of the graph and waits for the answer: its args, or the rejection."
+  [client question limit & [after]]
+  (let [{:event/keys [id] :as event} (common-events/build-graph-read-event question limit after)
+        answers                      (fn [] (filter #(= id (:event/id %)) @(:received client)))]
+    (say! client event)
+    (assert (eventually #(some :event/status (answers))))
+    (or (some :event/args (answers)) (first (answers)))))
+
+
+(deftest a-client-asks-for-the-parts-it-needs
+  (let [bob (join! "bob")]
+    (new-page! bob "Work")
+    (new-page! bob "Home")
+    (new-block! bob "w1" "Work" "one")
+    (new-block! bob "w2" "Work" "two")
+    (new-block! bob "h1" "Home" "home")
+    (let [alice (join! "alice" nil :pages-only? true)
+          start (first (graphs alice))]
+      (is (= ["Home" "Work"] (sort (keep :page/title (:records start)))))
+      (is (empty? (keep :block/uid (:records start))))
+      (let [work {:near (some #(when (= "Work" (:page/title %)) (:page/uid %)) (:records start))}]
+        (testing "a page, with as much at once as asked for"
+          (let [{:keys [records next seq]} (read! alice work 1)]
+            (is (= ["w1"] (map :block/uid records)))
+            (is (= (:seq start) seq))
+            (let [{:keys [records next]} (read! alice work 1 next)]
+              (is (= ["w2"] (map :block/uid records)))
+              (is (nil? next)))))
+        (testing "a place that is none"
+          (is (= :rejected (:event/status (read! alice work 1 "somewhere")))))
+        (testing "a question that is none"
+          (is (= :rejected (:event/status (read! alice {:nearby "w1"} 1)))))
+        (testing "someone without an account any more"
+          (with-redefs [auth/active-session-user (constantly nil)]
+            (is (= :rejected (:event/status (read! alice work 1))))))))
+    (testing "is not for who did not say hello"
+      (let [stranger (connect (login "alice") nil)]
+        (is (= :rejected (:event/status (read! stranger {} 1))))))))
+
+
+(deftest a-change-comes-after-the-part-that-does-not-have-it
+  (let [bob   (join! "bob")
+        _     (new-page! bob "Work")
+        _     (new-block! bob "w1" "Work" "one")
+        alice (join! "alice" nil :pages-only? true)
+        uids  parts/uids]
+    (with-redefs [parts/uids (fn [& args]
+                               (let [found (apply uids args)]
+                                 (new-block! bob "w2" "Work" "two")
+                                 found))]
+      (let [{:keys [seq records]} (read! alice {:text "o"} 10)]
+        (is (= ["w1"] (map :block/uid records)))
+        (is (= [seq] (seqs alice)) "what came while it was looked up is told before, as of the part")))))
 
 
 (deftest something-that-is-not-a-message-closes-the-connection
