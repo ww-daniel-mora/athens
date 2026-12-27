@@ -17,7 +17,10 @@
        :block/created  {:time 1700000000000 :user \"u1\" :name \"Ann\"}
        :block/edited   {..}}           ; the last time
 
-      {:page/uid \"p1\" :page/title \"Work\" :page/link-count 3 :page/shortcut \"a0\"
+      {:page/uid \"p1\" :page/title \"Work\" :page/shortcut \"a0\"
+       :page/links [\"p3\"]             ; the uids of what its title links to
+       :page/link-count 3              ; how many link to it in the whole graph; one that
+                                       ; has a part of the graph cannot count them
        :page/created {..} :page/edited {..}}
 
   What a record does not have is left out."
@@ -54,6 +57,11 @@
     block))
 
 
+(defn- links-of
+  [refs]
+  (vec (sort (map :block/uid refs))))
+
+
 (defn of
   "The record of the block or page with this uid, or nil when `db` does not have it."
   [db uid]
@@ -62,6 +70,7 @@
       title
       (known #:page{:uid        uid
                     :title      title
+                    :links      (not-empty (links-of refs))
                     :link-count (count (d/datoms db :avet :block/refs (:db/id entity)))
                     :shortcut   (:page/sidebar entity)
                     :created    (signed create)
@@ -76,7 +85,7 @@
                      :property (:block/uid key)
                      :string   string
                      :open     open
-                     :links    (vec (sort (map :block/uid refs)))
+                     :links    (links-of refs)
                      :created  (signed create)
                      :edited   (newest edits)}))))
 
@@ -85,14 +94,6 @@
   "Every record of `db`."
   [db]
   (into [] (keep #(of db (:v %))) (d/datoms db :aevt :block/uid)))
-
-
-(defn- below
-  "The entity ids of all that is under `e`."
-  [db e]
-  (let [under (concat (map :v (d/datoms db :eavt e :block/children))
-                      (map :e (d/datoms db :avet :block/property-of e)))]
-    (concat under (mapcat #(below db %) under))))
 
 
 (defn changed
@@ -106,7 +107,7 @@
                   (let [page #(some-> (d/entity % e) page-of :db/id)]
                     (and (uid before e) (uid after e) (not= (page before) (page after)))))
         ;; What is under a block that went to another page went with it.
-        touched (into touched (mapcat #(below after %)) (filter moved? touched))
+        touched (into touched (mapcat #(common-db/eids-below after %)) (filter moved? touched))
         uids    (into (sorted-set) (mapcat #(keep (fn [db] (uid db %)) [before after])) touched)]
     {:put    (into [] (keep (fn [uid] (let [record (of after uid)] (when (not= record (of before uid)) record)))) uids)
      :remove (into [] (filter #(and (of before %) (not (of after %)))) uids)}))
@@ -115,8 +116,8 @@
 (defn- event
   "Transaction data of a new event that says who and when. Records that say the same get
   one event between them."
-  [{:keys [time user name] :as signature}]
-  (known {:event/uid  (str "of " (hash signature))
+  [{:keys [time user name]}]
+  (known {:event/uid  (pr-str [time user name])
           :event/time (when time {:time/ts time})
           :event/user user
           :event/auth (when name {:presence/id name})}))
@@ -148,7 +149,7 @@
 
         (not (same? :block/created :page/created)) (conj [:db/retract e :block/create])
         (not (same? :block/edited :page/edited))   (conj [:db/retract e :block/edits])
-        (not (same? :block/links))                 (conj [:db/retract e :block/refs])))))
+        (not (same? :block/links :page/links))     (conj [:db/retract e :block/refs])))))
 
 
 (defn- additions
@@ -162,7 +163,7 @@
                      :block/string string
                      :block/open   open
                      :block/order  order
-                     :block/refs   (not-empty (mapv ref links))
+                     :block/refs   (not-empty (mapv ref (or links (:page/links put))))
                      :block/create (some-> created event)
                      :block/edits  (some-> edited event)})]
       (and parent (nil? property)) (conj [:db/add (ref parent) :block/children (ref (:block/uid put))])
@@ -177,12 +178,15 @@
   with a uid only."
   [db {:keys [put remove]}]
   (let [here?   #(d/entity db [:block/uid %])
+        ;; What a page or block has goes before it does. Two values of one property
+        ;; cannot be without a parent at the same time.
+        depth   (fn [entity] (count (take-while some? (iterate common-db/child-of-or-property-of entity))))
         uids    (into #{} (mapcat (fn [{:block/keys [parent property links] :as record}]
-                                    (concat [(uid-of record) parent property] links)))
+                                    (concat [(uid-of record) parent property] links (:page/links record))))
                       put)]
     (concat
       ;; First, so that a title or a place is free for who gets it.
       (mapcat #(retractions db %) put)
-      (for [uid remove :when (here? uid)] [:db.fn/retractEntity (:db/id (here? uid))])
+      (for [entity (sort-by (comp - depth) (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
       (for [uid (disj uids nil) :when (not (here? uid))] {:block/uid uid})
       (mapcat additions put))))

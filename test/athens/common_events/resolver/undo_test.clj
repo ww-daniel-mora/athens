@@ -321,3 +321,49 @@
         undo   (undo/build-undo-event after db event)]
     (is (= deep (count (filter #(= :block/new (:op/type %)) (graph-ops/extract-atomics (:event/op undo))))))
     (is (> 1000 (/ (- (System/nanoTime) start) 1e6)))))
+
+
+(deftest a-link-to-something-that-is-gone-is-its-text
+  (let [remove-z   (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-block-remove-op "z")])
+        start      (reduce edit shared [(atomic-ops/make-block-save-op "z" "the $$x$$")
+                                        (atomic-ops/make-block-move-op "z" {:page/title "Q" :relation :last})
+                                        (atomic-ops/make-block-save-op "x" "see ((z))")])]
+    (testing "when what was linked to cannot come back"
+      (let [[db] (undone start remove-z (atomic-ops/make-page-remove-op "Q"))]
+        (is (= "see the $$x$$" (text-of db "x")))))
+    (testing "when someone deleted it since"
+      (let [[db] (undone start (atomic-ops/make-block-save-op "x" "hi") remove-z)]
+        (is (= "see the $$x$$" (text-of db "x")))))
+    (testing "and a link again when it came back"
+      (is (= "see ((z))" (text-of (first (undone start remove-z)) "x"))))))
+
+
+(deftest a-page-that-is-the-name-of-a-property-stays
+  (let [mine (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-page-new-op "New")
+                                                              (atomic-ops/make-block-save-op "x" "about [[New]]")])
+        db   (undone-after mine (atomic-ops/make-block-move-op "x" {:block/uid "y" :relation {:page/title "New"}}))]
+    (is (some? (common-db/get-page-uid db "New")))
+    (is (= "ask [[Bob]]" (text-of db "x")) "and the text is undone")))
+
+
+(deftest a-page-of-someone-else-is-not-mine-because-of-its-title
+  (testing "is not taken away"
+    (is (some? (common-db/get-page-uid (undone-after (atomic-ops/make-page-new-op "New")
+                                                     (atomic-ops/make-page-remove-op "New")
+                                                     (atomic-ops/make-page-new-op "New"))
+                                       "New"))))
+  (testing "is not renamed"
+    (is (= (common-db/get-page-uid shared "P")
+           (common-db/get-page-uid (undone-after (atomic-ops/make-page-rename-op "Q" "R")
+                                                 (atomic-ops/make-page-remove-op "R")
+                                                 (atomic-ops/make-page-rename-op "P" "R"))
+                                   "R")))))
+
+
+(deftest a-page-that-comes-back-is-the-same-page
+  (let [remove (common-events/build-atomic-event (atomic-ops/make-page-remove-op "P"))
+        after  (:db (resolver/apply-event shared remove))
+        undo   (undo/build-undo-event after shared remove)]
+    (is (= (common-db/get-page-uid shared "P")
+           (common-db/get-page-uid (:db (resolver/apply-event after undo)) "P")))
+    (is (nil? (resolver/check-new-event after undo)))))

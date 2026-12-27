@@ -66,6 +66,11 @@
         (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core/ExceptionInfo)
                                 #"uid belongs to another page or block"
                 (check op)))))
+    (t/testing "with a uid that something has"
+      (doseq [uid ["linking-block" (common-db/get-page-uid @@fixture/connection renamed)]]
+        (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core/ExceptionInfo)
+                                #"uid belongs to another page or block"
+                (check (atomic-graph-ops/make-page-new-op "With a uid" uid))))))
     (t/testing "any other page may be made"
       (t/is (nil? (check (atomic-graph-ops/make-page-new-op "Another page")))))))
 

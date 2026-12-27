@@ -115,7 +115,8 @@
   [:map
    [:op/args
     [:map
-     page-id]]])
+     page-id
+     [:page/uid {:optional true} string?]]]])
 
 
 (def op-page-rename

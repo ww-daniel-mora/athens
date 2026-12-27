@@ -14,6 +14,7 @@
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
    [athens.lib.wire.core :as wire]
+   [athens.reactive :as reactive]
    [athens.router :as router]
     [athens.screen :as screen]
    [clojure.set :as set]
@@ -78,14 +79,14 @@
 
 (rf/reg-event-fx
   ::load
-  (fn [_ [_ {:keys [title distance] :as around}]]
+  (fn [_ [_ {:keys [uid distance] :as around}]]
     (let [ask (fn [part request]
                 [:api (assoc request
                              :all? true
                              :on-success [::loaded around part]
                              :on-failure [::failed])])]
       {:fx [(ask :links {:path  "/links"
-                         :query (when around {:near title :distance distance})
+                         :query (when around {:near (common-db/get-page-title @db/dsdb uid) :distance distance})
                          :read  #(wire/internal "link" %)})
             (when-not around
               (ask :pages {:path "/pages" :read #(wire/internal %)}))]})))
@@ -451,21 +452,21 @@
 
 
 (defn- loaded-graph
-  "The graph `around` a page, {:uid :title :distance}, or the whole one when that is nil.
-  It is asked for when this is shown, and dropped when it goes."
-  [around]
+  "The graph `around` a page, {:uid :distance}, or the whole one when that is nil. It is
+  asked for when this is shown, and dropped when it goes. A new `title` of the page only
+  changes what its node is called."
+  [around title]
   (r/with-let [_ (rf/dispatch [::load around])]
               (when-some [shown @(subscribe [::shown around])]
-                [graph-root shown around])
+                [graph-root shown (some-> around (assoc :title title))])
               (finally
                 (rf/dispatch [::forget around]))))
 
 
 (defn- local-graph
-  [page]
-  (let [around (assoc page :distance (:local-depth @(subscribe [:graph/conf])))]
-    ;; Another distance is another graph.
-    ^{:key (:distance around)} [loaded-graph around]))
+  [uid title]
+  (let [around {:uid uid :distance (:local-depth @(subscribe [:graph/conf]))}]
+    ^{:key (pr-str around)} [loaded-graph around title]))
 
 
 (defn page
@@ -483,7 +484,7 @@
      [loaded-graph nil]]
     [graph-controls nil]])
   ([page-uid]
-   (when-let [title (common-db/get-page-title @db/dsdb page-uid)]
+   (when-let [title (:node/title (reactive/get-reactive-block-or-page-by-uid page-uid))]
      [:<>
       [:> Box {:class        "graph-page"
                :alignSelf    "stretch"
@@ -493,5 +494,5 @@
                :borderRadius "lg"
                :bg           "background.basement"
                :position     "relative"}
-       [local-graph {:uid page-uid :title title}]]
+       [local-graph page-uid title]]
       [graph-controls page-uid]])))

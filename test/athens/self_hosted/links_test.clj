@@ -5,7 +5,8 @@
     [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.resolver.atomic :as resolver]
     [athens.self-hosted.links             :as links]
-    [clojure.test                         :refer [deftest is testing]]))
+    [clojure.test                         :refer [deftest is testing]]
+    [datascript.core                      :as d]))
 
 
 (defn- block
@@ -53,3 +54,11 @@
                    (take-while seq)
                    (apply concat))]
     (is (= all parts (sort-by place all)))))
+
+
+(deftest a-very-deep-page
+  (let [deep 5000
+        db   (d/db-with db (cons {:node/title "Deep" :block/uid "d0" :block/children [{:block/uid "d1"}]}
+                                 (concat (for [i (range 1 deep)] {:block/uid (str "d" i) :block/children [{:block/uid (str "d" (inc i))}]})
+                                         [{:block/uid (str "d" deep) :block/refs [[:node/title "A"]]}])))]
+    (is (contains? (shown (links/links db {} nil 10)) ["Deep" "A" 1]))))
