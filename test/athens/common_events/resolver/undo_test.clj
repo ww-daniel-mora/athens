@@ -338,6 +338,62 @@
       (is (= "see ((z))" (text-of (first (undone start remove-z)) "x"))))))
 
 
+(defn- linked-blocks
+  "Page P has a block for each of `texts`, by uid. Page Q has x, which says \"old\"."
+  [texts]
+  (reduce edit common-db/empty-db
+          (concat (map atomic-ops/make-page-new-op ["P" "Q"])
+                  (for [uid (keys texts)] (atomic-ops/make-block-new-op uid {:page/title "P" :relation :last}))
+                  (for [[uid text] texts] (atomic-ops/make-block-save-op uid text))
+                  [(atomic-ops/make-block-new-op "x" {:page/title "Q" :relation :last})
+                   (atomic-ops/make-block-save-op "x" "old")])))
+
+
+(defn- saved-and-undone
+  "The text of x when I save `text` in it, after what others did, and after undoing mine."
+  [db text & since]
+  (let [mine (atomic-ops/make-block-save-op "x" text)]
+    [(text-of (reduce edit db (cons mine since)) "x")
+     (text-of (first (apply undone db mine since)) "x")]))
+
+
+(deftest a-text-with-links-to-blocks-that-are-gone-is-undone
+  (let [remove-p (atomic-ops/make-page-remove-op "P")
+        db       (linked-blocks {"b1" "one ((b2))" "b2" "two"})]
+    (testing "when the blocks link to each other"
+      (is (= ["see one two" "old"] (saved-and-undone db "see ((b1))" remove-p))))
+    (testing "whether they went at once or one by one"
+      (is (= ["see one two" "old"]
+             (saved-and-undone db "see ((b1))" (atomic-ops/make-block-remove-op "b2") (atomic-ops/make-block-remove-op "b1"))
+             (saved-and-undone db "see ((b1))" (atomic-ops/make-block-remove-op "b1") (atomic-ops/make-block-remove-op "b2")))))
+    (testing "when it has more than one link"
+      (is (= ["one two, two and two" "old"] (saved-and-undone db "((b1)), ((b2)) and ((b2))" remove-p))))
+    (testing "when it links to the page too"
+      (is (= ["one two on P" "old"] (saved-and-undone db "((b1)) on [[P]]" remove-p))))
+    (testing "when a page in the text of the block has another name since"
+      (let [db (linked-blocks {"b1" "ask [[Q]]"})]
+        (is (= ["see ask [[R]]" "old"]
+               (saved-and-undone db "see ((b1))" (atomic-ops/make-page-rename-op "Q" "R") remove-p)))))
+    (testing "in a circle"
+      (is (= ["one two " "old"]
+             (saved-and-undone (linked-blocks {"b1" "one ((b2))" "b2" "two ((b1))"}) "((b1))" remove-p))))))
+
+
+(deftest blocks-that-all-link-to-each-other-can-go
+  (let [uids  (map #(str "k" %) (range 30))
+        all   (into {} (for [uid uids] [uid (apply str uid (for [other uids :when (not= uid other)] (str " ((" other "))")))]))
+        chain (into {"b500" "end"} (for [i (range 500)] [(str "b" i) (str "((b" (inc i) ")) ((b" (inc i) "))")]))]
+    (doseq [[db start] [[(linked-blocks all) "((k0))"] [(linked-blocks chain) "((b0))"]]
+            :let       [remove-p (atomic-ops/make-page-remove-op "P")
+                        begin    (System/nanoTime)
+                        old      (edit db (atomic-ops/make-block-save-op "x" start))
+                        gone     (edit old remove-p)
+                        [back]   (undone old (atomic-ops/make-block-save-op "x" "hi") remove-p)]]
+      (is (> 100000 (count (text-of gone "x"))))
+      (is (= (text-of gone "x") (text-of back "x")) "undo writes what the delete would have")
+      (is (> 5e9 (- (System/nanoTime) begin))))))
+
+
 (deftest a-page-that-is-the-name-of-a-property-stays
   (let [mine (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-page-new-op "New")
                                                               (atomic-ops/make-block-save-op "x" "about [[New]]")])

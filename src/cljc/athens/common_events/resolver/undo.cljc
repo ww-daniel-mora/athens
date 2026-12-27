@@ -119,23 +119,22 @@
 (defn- text-now
   "The text that a block had in `db`, with the names that its pages have now. A link to
   something that is gone is plain text, as in the texts that linked to it when it went."
-  ([edit db uid]
-   (text-now edit db uid #{uid}))
-  ([{:keys [now made] :as edit} db uid seen]
-   (when-some [text (:block/string (thing db uid))]
-     (let [linked (filter (some-fn :node/title :block/string) (:block/refs (thing db uid)))
-           found  (group-by #(some? (or (made (:block/uid %)) (stand-in edit (:block/uid %)))) linked)
-           plain  (fn [{:block/keys [uid] :node/keys [title] :as gone}]
-                    (cond
-                      title      gone
-                      ;; Blocks can link to each other in a circle.
-                      (seen uid) {:block/uid uid :block/string ""}
-                      :else      {:block/uid uid :block/string (text-now edit db uid (conj seen uid))}))
-           names  (into {} (keep (fn [{:keys [block/uid node/title]}]
-                                   (when-some [name (and title (:node/title (thing now uid)))]
-                                     (when (not= title name) [title name]))))
-                        (found true))]
-       (common-db/rename-all-mentions (reduce common-db/unlink text (map plain (found false))) names)))))
+  [{:keys [now made] :as edit} db uid]
+  (let [gone?   (fn [uid] (not (or (made uid) (stand-in edit uid))))
+        text-of (fn [{:block/keys [string refs]}]
+                  (let [pages     (filter :node/title refs)
+                        ;; Longest first, as a title can have the mention of another page in it.
+                        unlinked  (->> (filter #(gone? (:block/uid %)) pages)
+                                       (map :node/title)
+                                       (sort-by (juxt (comp - count) identity)))
+                        new-names (into {}
+                                        (for [{:keys [block/uid node/title]} pages
+                                              :let  [name (:node/title (thing now uid))]
+                                              :when (and name (not= title name))]
+                                          [title name]))]
+                    (common-db/rename-all-mentions (reduce common-db/unlink-page string unlinked) new-names)))]
+    (when (:block/string (thing db uid))
+      (common-db/text-without db gone? text-of uid))))
 
 
 (defn- still-says?

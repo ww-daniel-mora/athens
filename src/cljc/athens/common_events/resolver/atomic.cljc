@@ -349,7 +349,7 @@
       ;; blocks, and writing to a block that is already gone brings it back.
       (apply in-order db
              (fn [db]
-               (common-db/replace-linked-refs-tx db [(common-db/get-block db [:block/uid page-uid])]))
+               (common-db/unlink-page-tx db page-uid))
              (map #(remove-block-step % event-ref)
                   (concat (property-uids-named db title) [page-uid])))
       [])))

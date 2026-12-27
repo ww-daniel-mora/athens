@@ -569,16 +569,45 @@
           (reduce (fn [text [_ between to]] (rename-mentions text between to)) text renames))))
 
 
-(defn unlink
-  "The text with the links to a page or block replaced by its plain title or string. What
-  happens to the texts that link to something when it is deleted."
-  [text {:block/keys [uid string] :node/keys [title]}]
-  (if title
-    (-> text
-        (patterns/replace-text (str "#[[" title "]]") title)
-        (patterns/replace-text (str "[[" title "]]") title)
-        (replace-tags #(if (= title %) title (str "#" %))))
-    (patterns/replace-text text (str "((" uid "))") string)))
+(defn unlink-page
+  "Returns the text with the links to a page replaced by its title."
+  [text title]
+  (-> text
+      (patterns/replace-text (str "#[[" title "]]") title)
+      (patterns/replace-text (str "[[" title "]]") title)
+      (replace-tags #(if (= title %) title (str "#" %)))))
+
+
+(def ^:private MOST-NESTED
+  "How many texts `text-without` puts inside other texts that it puts in."
+  100)
+
+
+(defn text-without
+  "Returns the text of the block or page `uid` as it is when other blocks are gone: each
+  link to one of them is replaced by its text, and so are the links in that text.
+
+  - `gone?` gets the uid of a block, and tells whether it is gone.
+  - `text-of` gets the entity of a block or page, and returns its text.
+
+  A link back to a block that the text is already inside of becomes an empty text. After
+  100 texts inside other texts the rest stay links: 10 blocks that all link to each other
+  would give millions."
+  [db gone? text-of uid]
+  (let [left  (volatile! MOST-NESTED)
+        write (fn write
+                [text inside]
+                (string/replace text #"\(\(([^()]+)\)\)"
+                                (fn [[link uid]]
+                                  (let [block (when (gone? uid) (d/entity db [:block/uid uid]))]
+                                    (cond
+                                      (nil? (:block/string block)) link
+                                      (inside uid)                 ""
+                                      ;; What the text itself links to is always put in.
+                                      (or (empty? inside)
+                                          (<= 0 (vswap! left dec))) (write (text-of block) (conj inside uid))
+                                      :else                        link)))))]
+    (write (text-of (d/entity db [:block/uid uid])) #{})))
 
 
 (defn map-new-refs
@@ -593,24 +622,14 @@
        linked-refs))
 
 
-(defn replace-linked-refs-tx
-  "Tx-data that turns every [[link]], #[[tag]], #tag or ((ref)) to the given
-  pages and blocks into plain text."
-  [db refered-blocks]
-  (let [refering-blocks-ids (sequence (comp (mapcat #(:block/_refs %))
-                                            (map :db/id)
-                                            (distinct))
-                                      refered-blocks)
-        unlink-all          (fn [text]
-                              (when text
-                                (reduce unlink text refered-blocks)))]
-    (mapv (fn [refering-block]
-            (let [string (unlink-all (:block/string refering-block))
-                  title  (unlink-all (:node/title refering-block))]
-              (cond-> refering-block
-                (seq string) (assoc :block/string string)
-                (seq title)  (assoc :node/title title))))
-          (pull-many db [:db/id :block/string :node/title] refering-blocks-ids))))
+(defn unlink-page-tx
+  "Tx-data that turns every [[link]], #[[tag]] or #tag to a page into plain text."
+  [db uid]
+  (let [{:keys [node/title block/_refs]} (d/entity db [:block/uid uid])]
+    (for [{:keys [db/id block/string] in-title :node/title} _refs]
+      (cond-> {:db/id id}
+        string   (assoc :block/string (unlink-page string title))
+        in-title (assoc :node/title (unlink-page in-title title))))))
 
 
 (defn get-page-document
@@ -705,61 +724,38 @@
     (mapv #(v-by-ea db % :block/uid) (eids-below db e))))
 
 
-;; TODO: support removing two string refs from the same block.
 (defn retract-uid-recursively-tx
   "Retract all blocks of a page, including the page.
   Replaces block string refs to removed entities by their ref text."
   [db event-ref uid]
-  (let [parent                (->> [:block/uid uid] (get-parent db))
-        descendants-uids      (uids-below db uid)
-        all-uids-to-remove    (conj (set descendants-uids) uid)
-        uid->refs             (->> all-uids-to-remove
-                                   (keep (fn [uid]
-                                           (when-some [refs (:block/_refs (pull db '[:block/_refs] [:block/uid uid]))]
-                                             [uid (set refs)])))
-                                   (into {}))
-        ref-eids              (mapcat second uid->refs)
-        eids->uids            (->> ref-eids
-                                   (map (fn [{id :db/id}]
-                                          [id (v-by-ea db id :block/uid)]))
-                                   (into {}))
-        removed-uid->uid-refs (->> uid->refs
-                                   (map (fn [[k refs]]
-                                          [k (set
-                                               (for [{eid :db/id} refs
-                                                     :let         [uid (eids->uids eid)]
-                                                     :when        (not (contains? all-uids-to-remove uid))]
-                                                 uid))]))
-                                   (remove #(empty? (second %)))
-                                   (into {}))
-        asserts               (->> removed-uid->uid-refs
-                                   (mapcat (fn [[removed-uid referenced-uids]]
-                                             (let [removed (d/entity db [:block/uid removed-uid])]
-                                               (map (fn [uid]
-                                                      (if-not (:block/string removed)
-                                                        {:block/uid uid}
-                                                        (let [string (get-block-string db uid)
-                                                              title  (get-page-title db uid)]
-                                                          (cond-> {:block/uid uid}
-                                                            string (merge {:block/string (unlink string removed)})
-                                                            title  (merge {:node/title (unlink title removed)})))))
-                                                    referenced-uids)))))
-        has-asserts?          (seq asserts)
-        retract-kids          (mapv (fn [uid]
-                                      [:db/retractEntity [:block/uid uid]])
-                                    (reverse descendants-uids))
-        edit-parent           (when parent
-                                (merge {:block/edits event-ref}
-                                       (if-let [title (:node/title parent)]
-                                         {:node/title title}
-                                         {:block/uid (:block/uid parent)})))
-        retract-entity        [:db/retractEntity [:block/uid uid]]
-        txs                   (cond-> []
-                                true         (into retract-kids)
-                                has-asserts? (into asserts)
-                                edit-parent  (conj edit-parent)
-                                true         (conj retract-entity))]
-    txs))
+  (let [parent           (->> [:block/uid uid] (get-parent db))
+        descendants-uids (uids-below db uid)
+        gone             (conj (set descendants-uids) uid)
+        text-of          (some-fn :block/string :node/title)
+        asserts          (for [linking (into #{}
+                                             (comp (map #(d/entity db [:block/uid %]))
+                                                   (filter :block/string)
+                                                   (mapcat :block/_refs))
+                                             gone)
+                               :let    [linking-uid (:block/uid linking)]
+                               :when   (and (text-of linking) (not (gone linking-uid)))]
+                           {:block/uid linking-uid
+                            (if (:block/string linking) :block/string :node/title)
+                            (text-without db gone text-of linking-uid)})
+        retract-kids     (mapv (fn [uid]
+                                 [:db/retractEntity [:block/uid uid]])
+                               (reverse descendants-uids))
+        edit-parent      (when parent
+                           (merge {:block/edits event-ref}
+                                  (if-let [title (:node/title parent)]
+                                    {:node/title title}
+                                    {:block/uid (:block/uid parent)})))
+        retract-entity   [:db/retractEntity [:block/uid uid]]]
+    (cond-> []
+      true        (into retract-kids)
+      true        (into asserts)
+      edit-parent (conj edit-parent)
+      true        (conj retract-entity))))
 
 
 (defn dissoc-on-match

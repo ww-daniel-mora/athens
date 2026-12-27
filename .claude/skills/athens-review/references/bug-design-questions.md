@@ -223,3 +223,8 @@ A comment that explains a surprise is not a fix for it.
 | A recursion looks like a loop | One very deep page took the graph view down for everyone | One loop for "all that is under this" (`common-db/eids-below`) |
 | A hash is used as an identity | Two edits could get one author and time | Build the identity from the values |
 | A name that does not follow the state | A button said "Show navigation" when it hides it, so a test could close the sidebar and wait for it | Name a control after what it does now |
+| A guard promises an end, not a size | Undo wrote 9 MB in 79 s when 10 blocks of a deleted page all linked to each other | Give a limit to whatever can multiply, and test it with things that all link to each other |
+| Two functions work out one text | Undo expected another text than the delete had written, so it did nothing | One function for the text (`common-db/text-without`), used by both |
+| Each change is worked out from the text before all of them | A text with links to two blocks of one deleted page kept one link to nothing | Work out the new text of each block once, with all that goes |
+| A rule is a comment on one case of a list | One of the patterns had a repeat without a limit, and a block of 6 KB made the search for mentions fail | A test that goes through the whole list with long texts |
+| A choice hides in a list of facts | Bare addresses stood among what the parser reads as links, so a page called after one had no mentions | Keep apart what follows the grammar and what is our choice, and test the choice from both sides |
