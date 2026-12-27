@@ -174,3 +174,12 @@ test('the menu for "/" has the types of the person when they come after it was o
   questions.answer();
   await expect(page.getByText('Your types', { exact: true })).toBeVisible();
 });
+
+// A new graph has a query in the left sidebar, which reads the kinds of its properties.
+test('nothing loads for ever', async ({ page }) => {
+  await bootWithFeatures(page, { queries: true, properties: true });
+  await page.goto('/#/pages');
+  await waitForRemoteIdle(page);
+  await expect(page.locator('.loading-lines')).toHaveCount(0);
+  await expect(page.locator('.pinned-query').first()).toBeAttached();
+});

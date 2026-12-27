@@ -8,7 +8,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
     [athens.types.query.run               :as run]
-    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]))
 
 
@@ -53,6 +53,18 @@
 
 (def ^:private spec
   {:select "[[box]]" :conditions [{:prop "Size" :op ">" :value "9"}]})
+
+
+(deftest what-a-query-waits-for
+  (async done
+         (let [asked (atom #{})]
+           (graph/on-missing! #(do (swap! asked conj %) true))
+           (comes! (map #(records/of server %) ["box" "type" "size"]))
+           (run/rows spec)
+           (js/setTimeout (fn []
+                            (is (contains? @asked {:near (common-db/get-page-uid server "Size")}) "is asked for")
+                            (done))
+                          50))))
 
 
 (deftest a-query-in-a-part-of-the-graph
