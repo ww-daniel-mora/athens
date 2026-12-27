@@ -63,18 +63,19 @@
   - `:position-schema`: what such a place looks like. A cursor can be forged, and one
     with anything else in it is refused.
   - `:fetch`: gives up to `n` items that come after a position, or from the start when
-    that is nil."
+    that is nil. Nil when what the list is about is not there."
   [{:keys [limit cursor]} {:keys [list-name position position-schema fetch]}]
   (let [after (some->> cursor (read-cursor list-name position-schema))
         limit (or limit 50)]
     (if (and cursor (nil? after))
       (problem/validation-failed "This cursor is not one of this list. Ask without a cursor to start over.")
-      (let [items (vec (fetch after (inc limit)))
-            more? (< limit (count items))
-            items (if more? (pop items) items)]
-        {:status 200
-         :body   {:data items
-                  :meta {:next-cursor (when more? (write-cursor list-name position-schema (position (peek items))))}}}))))
+      (if-some [items (some-> (fetch after (inc limit)) vec)]
+        (let [more? (< limit (count items))
+              items (if more? (pop items) items)]
+          {:status 200
+           :body   {:data items
+                    :meta {:next-cursor (when more? (write-cursor list-name position-schema (position (peek items))))}}})
+        (problem/not-found "What this list is about has just been removed.")))))
 
 
 (defn sorted

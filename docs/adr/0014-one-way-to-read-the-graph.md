@@ -19,18 +19,21 @@ as much of it as fits.
   go (`distance`), and how many levels down (`depth`). What is under a block is what is
   no link away from it. So reading a tree and exploring the graph is one question, and one
   function answers it (`athens.self-hosted.near`).
-- A tree is a list, depth first or breadth first. A place in it is the block that was read
-  last, and what follows is what comes after that block now. So it does not matter when
-  the blocks beside it get other keys (ADR 12). A cursor has some of the blocks above it
-  too, each with its key. When the block itself is gone, that finds the gap.
+- A tree is a list, depth first or breadth first. A cursor is a place in it, and what
+  follows is what comes after that place now. The place is known by the key of the block
+  that was read last ([12](0012-a-key-for-the-order-of-blocks.md)), so reading goes on
+  there when that block is moved or removed. All blocks beside it can get new keys as well.
+  Then the place is where that block is now. A cursor has the keys of some blocks that come
+  later, which tell one from the other. It has the same for the blocks above.
 
 ## Consequences
 
 Clients put the tree together themselves, with `parent`.
 
-A block that is moved while someone reads can be missed or come twice. So can others when
-the block that was read last is removed and those beside it get other keys before the next
-part. When everything that a cursor knows is gone, its tree starts over.
+A block that is moved while someone reads can be missed or come twice, with all that is
+under it. Others are not missed. They can come twice, when so much is changed at once that
+the place is not found. A cursor has the 20 lowest levels only: when a block above those is
+moved, reading goes on where it is now, and what it passed is missed.
 
 A list of what has a type, such as tasks, comes without the properties of each.
 `GET /blocks` with `property` has all values of one, each with its `parent`.

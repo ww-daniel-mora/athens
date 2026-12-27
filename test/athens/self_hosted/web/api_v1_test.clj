@@ -4,6 +4,7 @@
     [athens.common-events.graph.schema :as graph-schema]
     [athens.common.utils               :as common.utils]
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.history        :as history]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -156,7 +157,17 @@
         (is (= ["a" "c"] (uids {"near" "Later" "at" "7" "depth" "1"})))
         (is (= ["a" "c" "b"] (uids {"near" "Later" "at" "7" "order" "nearest"})))
         (is (= ["b" "c"] (uids (assoc next "at" "7"))))
-        (is (= [400 400 400] (map #(:status (get! "/api/v1/blocks" %)) [next (assoc next "at" "6") {"nearBlock" "a" "at" "7"}])))))
+        (is (= [400 400 400] (map #(:status (get! "/api/v1/blocks" %)) [next (assoc next "at" "6") {"nearBlock" "a" "at" "7"}])))
+        (testing "is made once for all its parts, also when others write meanwhile"
+          (let [made (atom 0)
+                page history/page]
+            (with-redefs [history/page (fn [& args] (swap! made inc) (apply page args))]
+              (post! {:type "page/new" :title "Else"})
+              (let [first-part (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1"})]
+                (post! {:type "page/new" :title "More"})
+                (is (= ["b"] (map :uid (get-in (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1" "cursor" (get-in first-part [:body :meta :nextCursor])})
+                                               [:body :data]))))
+                (is (= 1 @made))))))))
     (testing "what is not there"
       (is (= [404 404 400] (map (comp :status get!) ["/api/v1/pages/None/history" "/api/v1/pages/Plan/history/99" "/api/v1/pages/Plan/history/x"]))))
     (testing "not without an account"

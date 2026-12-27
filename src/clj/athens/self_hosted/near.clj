@@ -8,27 +8,42 @@
   (:require
     [athens.common-db         :as common-db]
     [athens.self-hosted.links :as links]
-    [datascript.core          :as d]))
+    [clojure.string           :as str]
+    [datascript.core          :as d])
+  (:import
+    (java.security
+      MessageDigest)
+    (java.util
+      HexFormat)))
 
 
 ;; Places
 ;;
-;; A place is a block, and what comes after it in the list as it is now. So it does not
-;; matter when the blocks beside it get other keys, or a property another name. For when
-;; that block is gone, a place has the blocks above it too, each with what it was sorted
-;; by, and what comes after the gap is found.
+;; A place is where someone stopped reading, and what comes after it is what they have yet
+;; to read. Others write meanwhile, and nothing that stays where it is may be missed:
+;;
+;; - When the block that was read last is moved, reading goes on where it was, and not
+;;   where it is now.
+;; - When all blocks beside it get new keys (ADR 12), where it was is where it is now.
+;;
+;; What tells one from the other are blocks that come later beside it: they keep their keys
+;; when only that block is moved. A place has the same for each block above it.
 
 ;; A cursor goes into an address, so a place cannot be long. Uids are chosen by those who
 ;; make a block, and the key of a property is its name.
 (def ^:private most-steps 20)
-(def ^:private most-letters 4000)
+(def ^:private most-letters 8000)
 (def ^:private longest-key 100)
+(def ^:private longest-uid 200)
 
 
 (def place-schema
   "`[distance depth top steps]`: the uid of the page or block at the top of its tree, and
-  `[uid key]` for the block and those above it, the lowest first."
-  [:tuple nat-int? nat-int? :string [:vector {:min 1 :max most-steps} [:tuple :string :string]]])
+  `[uid key later]` for the block and those above it, the lowest first. `later` has the
+  `[uid key]` of some that come after it under the same block."
+  (let [sorted-by-key [:tuple :string :string]]
+    [:tuple nat-int? nat-int? :string
+     [:vector {:max most-steps} [:tuple :string :string [:vector {:max 4} sorted-by-key]]]]))
 
 
 (defn- parent-of
@@ -46,6 +61,11 @@
       (str "1" order))))
 
 
+(defn- property-step?
+  [key]
+  (str/starts-with? key "0"))
+
+
 (defn- path-to
   "The steps from `top` down to `e`, or nil when it is not in there."
   [db top e]
@@ -56,42 +76,126 @@
       :else     (recur (parent-of db e) (cons (step db e) path)))))
 
 
+(defn- short-uid
+  "The uid, or what stands for it when it is too long. That is longer than `longest-uid`."
+  [uid]
+  (if (<= (count uid) longest-uid)
+    uid
+    (str (subs uid 0 longest-uid) "-" (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") (String/.getBytes uid "UTF-8"))))))
+
+
+(defn- short-key
+  [key]
+  (subs key 0 (min longest-key (count key))))
+
+
+(defn- uid-of
+  [db e]
+  (short-uid (common-db/v-by-ea db e :block/uid)))
+
+
+(defn- held
+  "The entity ids of what is right under a page or a block."
+  [db e]
+  (concat (map :e (d/datoms db :avet :block/property-of e))
+          (map :v (d/datoms db :eavt e :block/children))))
+
+
+(defn- later
+  "The next three children after the one with this key, and the last one."
+  [db parent key]
+  (let [children (when-not (property-step? key)
+                   (->> (d/datoms db :eavt parent :block/children)
+                        (map (fn [{:keys [v]}] [(step db v) v]))
+                        (filter #(pos? (compare (first %) key)))
+                        sort))]
+    (into [] (comp (distinct) (map (fn [[key e]] [(uid-of db e) (short-key key)])))
+          (concat (take 3 children) (take-last 1 children)))))
+
+
 (defn- short-enough
   "The first of the steps, and those after it that fit."
   [steps]
-  (let [letters (reductions + (map (fn [[uid key]] (+ (count uid) (count key))) steps))]
-    (into [(first steps)] (map second) (take-while (fn [[letters _]] (<= letters most-letters)) (map vector (rest letters) (rest steps))))))
+  (let [letters (reductions + (map (comp count pr-str) steps))]
+    (into [] (comp (take-while (fn [[n letters]] (or (zero? n) (<= letters most-letters)))) (map peek))
+          (map vector (range) letters steps))))
 
 
 (defn place
   "The place of one of the `blocks`."
   [db {:keys [e top distance depth]}]
-  (let [uid  #(common-db/v-by-ea db % :block/uid)
-        step (fn [e]
-               (let [key (step db e)]
-                 [(uid e) (subs key 0 (min longest-key (count key)))]))]
-    [distance depth (uid top)
-     (if (= e top)
-       [[(uid top) ""]]
-       (short-enough (into [] (comp (take-while #(not= % top)) (take most-steps) (map step)) (iterate #(parent-of db %) e))))]))
+  [distance depth (uid-of db top)
+   (short-enough (into []
+                       (comp (take-while #(not= % top))
+                             (take most-steps)
+                             (map (fn [e]
+                                    (let [key (step db e)]
+                                      [(uid-of db e) (short-key key) (later db (parent-of db e) key)]))))
+                       (iterate #(parent-of db %) e)))])
+
+
+(defn- under-with-uid
+  "The block right under `parent` that has this uid, or nil."
+  [db parent uid]
+  (if (< longest-uid (count uid))
+    (first (filter #(= uid (uid-of db %)) (held db parent)))
+    (when-some [e (:db/id (d/entity db [:block/uid uid]))]
+      (when (= parent (parent-of db e)) e))))
+
+
+(defn- step-now
+  "Where one step of a place is now, under `parent`: `:key`, and `:e` when that is the block
+  itself. Without it, reading goes on with what has that key or a later one."
+  [db parent [uid key later]]
+  (let [e        (under-with-uid db parent uid)
+        now      (some->> e (step db))
+        later    (keep (fn [[uid key]]
+                         (when-some [now (some->> (under-with-uid db parent uid) (step db))]
+                           {:key now :same? (= key (short-key now))}))
+                       later)
+        next-one (first (sort (map :key later)))]
+    (cond
+      (and e (= key (short-key now)))
+      {:key now :e e}
+
+      ;; It was moved, removed or renamed. The others are where they were.
+      (or (property-step? key) (some :same? later))
+      {:key key}
+
+      ;; All have new keys.
+      (and e next-one (neg? (compare now next-one)))
+      {:key now :e e}
+
+      next-one
+      {:key next-one}
+
+      ;; It was the last one, or those after it are gone as well.
+      :else
+      {:key key})))
 
 
 (defn- place-now
-  "`:depth` and `:path` of what was read last in the tree of `top`. When it is gone, those
-  of the `:gap?` that it left, where another block can be now. When all that the place knows
-  is gone, the start of the tree: to read something twice is better than to miss it."
+  "`:depth` and `:path` of what was read last in the tree of `top`. When it is not there
+  any more, those of the `:gap?` that it left, where another block can be now. To read
+  something twice is better than to miss it, so without anything to go by that is the
+  start of the tree."
   [db top [_ depth _ steps]]
-  (or (first (for [[[uid _] gone] (map vector steps (cons nil (map second steps)))
-                   :let  [e    (:db/id (d/entity db [:block/uid uid]))
-                          path (when e (path-to db top e))]
-                   :when path]
-               (if gone
-                 {:depth depth :path (conj path gone) :gap? true}
-                 {:depth (count path) :path path})))
-      (when-some [[_ key] (peek steps)]
-        (when (= depth (count steps))
-          {:depth depth :path [key] :gap? true}))
-      {:depth 0 :path []}))
+  (let [highest (peek steps)
+        ;; Of a block that is far down, a place does not have all the steps.
+        parent  (if (= depth (count steps))
+                  top
+                  (some->> (when highest (d/entity db [:block/uid (first highest)])) :db/id (parent-of db)))
+        path    (when parent (path-to db top parent))]
+    (if-not path
+      {:depth 0 :path []}
+      (loop [parent parent, path path, steps (rseq steps)]
+        (if-some [[step & steps] (seq steps)]
+          (let [{:keys [key e]} (step-now db parent step)
+                path            (conj path key)]
+            (if e
+              (recur e path steps)
+              {:depth (+ (count path) (count steps)) :path path :gap? true}))
+          {:depth (count path) :path path})))))
 
 
 (defn- compare-paths
@@ -105,8 +209,7 @@
   "What is right under a thing, which has `:e`, `:depth` and `:path`."
   [db {:keys [e depth path] :as thing}]
   (sort-by (comp peek :path)
-           (for [held (concat (map :e (d/datoms db :avet :block/property-of e))
-                              (map :v (d/datoms db :eavt e :block/children)))]
+           (for [held (held db e)]
              (assoc thing :e held :depth (inc depth) :path (conj path (step db held))))))
 
 
@@ -168,11 +271,11 @@
   [db centre {:keys [distance depth order fits?] :or {distance 0 order :reading fits? any?}} after n]
   (let [[after-distance _ after-uid] after
         top       (fn [distance e]
-                    {:e e :top e :uid (common-db/v-by-ea db e :block/uid) :distance distance :depth 0 :path []})
-        place-now (fn []
+                    {:e e :top e :uid (uid-of db e) :distance distance :depth 0 :path []})
+        place-now (fn [tops]
                     ;; Its tree can be gone. Then what comes after that is next.
-                    (if-some [top (:db/id (d/entity db [:block/uid after-uid]))]
-                      (assoc (place-now db top after) :uid after-uid)
+                    (if-some [{:keys [e]} (first (filter #(= after-uid (:uid %)) tops))]
+                      (assoc (place-now db e after) :uid after-uid)
                       {:depth (second after) :uid after-uid :path []}))
         ;; A page near a block can be the one that the block is on.
         may-hold? (fn [{:keys [e distance] thing-depth :depth}]
@@ -180,7 +283,7 @@
                          (or (zero? distance) (not= e centre))))
         read      (fn [[distance pages]]
                     (let [tops  (sort-by :uid (map #(top distance %) pages))
-                          after (when (= distance after-distance) (place-now))]
+                          after (when (= distance after-distance) (place-now tops))]
                       (if (= order :nearest)
                         (breadth-first db tops may-hold? after)
                         ;; Not a transducer, which would read all of a tree for one block.

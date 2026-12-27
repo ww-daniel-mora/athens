@@ -7,7 +7,8 @@
     [athens.self-hosted.graph-api      :as graph-api]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.web.assets     :as web.assets]
-    [clojure.test                      :as t :refer [deftest is testing]])
+    [clojure.test                      :as t :refer [deftest is testing]]
+    [datascript.core                   :as d])
   (:import
     (java.nio.file
       Files)
@@ -42,6 +43,18 @@
                                        (atomic-graph-ops/make-page-new-op "A New Page"))]
       (is (= :accepted (:event/status result)))
       (is (some? (common-db/e-by-av @conn :node/title "A New Page"))))))
+
+
+(deftest what-is-not-there-is-no-centre
+  (let [conn (common-db/create-conn)
+        api  (new-api conn)]
+    (d/transact! conn [{:block/uid "p" :node/title "Page"} {:block/uid "lost" :block/string "on no page"}])
+    (is (= [:page nil nil] (map #(graph-api/kind-of api %) ["p" "lost" "none"])))
+    (testing "so a page that goes between two looks is no empty list"
+      (is (= [nil nil nil]
+             [(graph-api/blocks-near api [:node/title "Gone"] {} {} nil 10)
+              (graph-api/list-pages api {:near "Gone"} nil 10)
+              (graph-api/list-links api {:near "Gone"} nil 10)])))))
 
 
 (deftest pages-and-blocks-are-read-flat

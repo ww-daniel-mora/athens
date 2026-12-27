@@ -43,18 +43,19 @@
 
   (kind-of
     [this uid]
-    "What has this uid: `:page`, `:block` or nil.")
+    "What has this uid: `:page`, `:block` or nil. A block that is on no page is not there.")
 
   (page-versions
     [this uid opts]
     "The changes to the page with this uid. See `history/versions`.")
 
   (read-page-version
-    [this uid seq]
+    [this uid seq going-on?]
     "That page as it was after change `seq`, or nil when it was not there. `:page` has its
     uid, its title and `:page/child-count`. `(:blocks question after n)` gives its blocks,
     like `blocks-near`, for a `:depth` and an `:order`. See `history/page` for what they
-    do not have.")
+    do not have. With `going-on?` the names of other pages in it can be those of when the
+    reading of its parts began.")
 
   (read-block
     [this uid]
@@ -124,18 +125,19 @@
           (near/blocks db centre question after n))))
 
 
-(def ^:private versions-kept 4)
+(def ^:private versions-kept 8)
 
 
 (defn- page-then
-  "`history/page`, which takes long for a large page. Someone who reads it in parts asks
-  for the same one again."
-  [kept log uid seq]
-  (let [;; A version calls other pages what they are called now.
-        asked [(op-log/id log) (op-log/position log) uid seq]]
-    (or (some (fn [[is db]] (when (= asked is) db)) @kept)
+  "`history/page`, which takes long for a large page. A version calls other pages what they
+  are called now, so it is made again after every edit. But someone who is `going-on?` in
+  the parts of one gets the same one again."
+  [kept log uid seq going-on?]
+  (let [id       [(op-log/id log) uid seq]
+        position (op-log/position log)]
+    (or (some (fn [kept] (when (and (= id (:id kept)) (or going-on? (= position (:position kept)))) (:db kept))) @kept)
         (when-some [db (history/page log uid seq)]
-          (swap! kept #(take versions-kept (cons [asked db] %)))
+          (swap! kept #(take versions-kept (cons {:id id :position position :db db} %)))
           db))))
 
 
@@ -187,8 +189,11 @@
 
   (kind-of
     [_ uid]
-    (when-some [{:node/keys [title]} (d/entity @(:conn datascript) [:block/uid uid])]
-      (if title :page :block)))
+    (let [db @(:conn datascript)]
+      (when-some [{:keys [db/id node/title]} (d/entity db [:block/uid uid])]
+        (cond
+          title                 :page
+          (items/block db id) :block))))
 
 
   (page-versions
@@ -197,8 +202,8 @@
 
 
   (read-page-version
-    [_ uid seq]
-    (when-some [db (page-then versions (:connection op-log) uid seq)]
+    [_ uid seq going-on?]
+    (when-some [db (page-then versions (:connection op-log) uid seq going-on?)]
       (let [e (:db/id (d/entity db [:block/uid uid]))]
         {:page   (select-keys (items/page db e) [:page/uid :page/title :page/child-count])
          :blocks #(around db e %1 {} %2 %3)})))
@@ -223,23 +228,26 @@
 
 
   (list-links
-    [_ filters after n]
-    (links/links @(:conn datascript) filters after n))
+    [_ {:keys [near] :as filters} after n]
+    (let [db @(:conn datascript)]
+      (when (or (nil? near) (d/entity db [:node/title near]))
+        (links/links db filters after n))))
 
 
   (list-pages
     [_ {:keys [near distance]} after n]
     (let [db     @(:conn datascript)
           centre (when near (:db/id (d/entity db [:node/title near])))
-          away   (when near
+          away   (when centre
                    (into {} (for [[distance pages] (map-indexed vector (links/near db centre (or distance 1))), page pages]
                               [page distance])))]
-      (into []
-            (comp (remove #(= after (:v %)))
-                  (filter #(or (nil? near) (contains? away (:e %))))
-                  (take n)
-                  (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))
-            (d/index-range db :node/title (or after "") nil))))
+      (when (or centre (nil? near))
+        (into []
+              (comp (remove #(= after (:v %)))
+                    (filter #(or (nil? near) (contains? away (:e %))))
+                    (take n)
+                    (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))
+              (d/index-range db :node/title (or after "") nil)))))
 
 
   (list-blocks-by-property

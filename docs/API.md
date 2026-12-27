@@ -19,8 +19,8 @@ curl http://localhost:3010/api/v1/pages?limit=2 -H "Authorization: Bearer $ATHEN
 ```json
 {
   "data": [
-    {"uid": "a1", "title": "Ideas", "createdAt": "2026-01-31T12:00:00Z", "editedAt": "2026-02-01T09:30:00Z", "linkCount": 3},
-    {"uid": "b2", "title": "Plan", "createdAt": "2026-01-31T12:05:00Z", "editedAt": null, "linkCount": 0}
+    {"uid": "a1", "title": "Ideas", "createdAt": "2026-01-31T12:00:00Z", "editedAt": "2026-02-01T09:30:00Z", "linkCount": 3, "childCount": 12},
+    {"uid": "b2", "title": "Plan", "createdAt": "2026-01-31T12:05:00Z", "editedAt": null, "linkCount": 0, "childCount": 1}
   ],
   "meta": {"nextCursor": "WyJwYWdlcyIgIlBsYW4iXQ"}
 }
@@ -34,9 +34,9 @@ These hold for every route, so after two or three you can guess the rest.
   it out and 1000 at most. For what follows, ask again with `cursor` set to
   `nextCursor`. It is null at the end. A cursor marks a place, not a number of items:
   you miss nothing and see nothing twice when others are added or removed meanwhile.
-  One that gets another name while you read a list by name can be missed or come twice,
-  and so can a block that is moved while you read what is around a centre, or a page that
-  gets a link or loses one.
+  One that gets another name while you read a list by name can be missed or come twice.
+  Around a centre that is so for a block that is moved, with all that is under it, and for
+  a page that gets a link or loses one.
   A cursor is good for the list that it came from only. What is in it can change at any
   time.
 - **Single things** are the answer itself, with the same fields wherever they appear.

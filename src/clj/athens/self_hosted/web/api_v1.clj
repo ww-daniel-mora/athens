@@ -131,8 +131,8 @@
 (defn- page-then
   "What `read` makes of a page as it was after a change, or the problem that it was not
   there."
-  [api uid seq read]
-  (if-some [version (graph-api/read-page-version api uid seq)]
+  [api uid seq going-on? read]
+  (if-some [version (graph-api/read-page-version api uid seq going-on?)]
     (read version)
     (problem/not-found (str "This page has no version " seq "."))))
 
@@ -141,7 +141,7 @@
   [api]
   (fn [{{{:keys [title seq]} :path} :parameters}]
     (if-some [uid (graph-api/page-uid api title)]
-      (page-then api uid seq (fn [{:keys [page]}] {:status 200 :body page}))
+      (page-then api uid seq false (fn [{:keys [page]}] {:status 200 :body page}))
       (no-page title))))
 
 
@@ -183,6 +183,7 @@
   [api]
   (fn [{{:keys [query]} :parameters}]
     (let [{:keys [near near-block order at] :as query} query
+          going-on? (some? (:cursor query))
           ms       #(some-> % Instant/parse .toEpochMilli)
           around   (select-keys query [:near :near-block :distance :depth :order])
           filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order :at)
@@ -193,8 +194,9 @@
           list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at}))]
                     :position  (comp force :place)}
           answer   (fn [position-schema fetch]
-                     (update-in (collection/answer query (assoc list :position-schema position-schema :fetch fetch))
-                                [:body :data] (partial mapv #(dissoc % :place))))]
+                     (let [{:keys [status] :as response} (collection/answer query (assoc list :position-schema position-schema :fetch fetch))]
+                       (cond-> response
+                         (= 200 status) (update-in [:body :data] (partial mapv #(dissoc % :place))))))]
       (or (wrong-centre api around)
           (cond
             (and at (or (not (or near (= :page (some->> near-block (graph-api/kind-of api)))))
@@ -203,7 +205,7 @@
             (problem/validation-failed "`at` needs a page as the centre, and goes with `depth` and `order` only.")
 
             at
-            (page-then api (or near-block (graph-api/page-uid api near)) at
+            (page-then api (or near-block (graph-api/page-uid api near)) at going-on?
                        (fn [{:keys [blocks]}] (answer near/place-schema #(blocks question %1 %2))))
 
             (or near near-block)

@@ -6,6 +6,8 @@
     [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.resolver.atomic :as resolver]
     [athens.self-hosted.near              :as near]
+    [clojure.set                          :as set]
+    [clojure.string                       :as str]
     [clojure.test                         :refer [deftest is testing]]
     [clojure.test.check.clojure-test      :refer [defspec]]
     [clojure.test.check.generators        :as gen]
@@ -202,8 +204,10 @@
                             (concat (map atomic-ops/make-page-new-op ["P" "X" "Y" "Z"])
                                     (block "a" {:page/title "P" :relation :last} "a")
                                     (mapcat #(block % {:block/uid "a" :relation {:page/title %}} "value") ["X" "Y" "Z"])))]
-          (is (= #{"a" "X" "Y" "Z"}
-                 (set (read db (:db/id (d/entity db [:node/title "P"])) 1 (once [(atomic-ops/make-page-rename-op from to)]))))))))
+          (doseq [n [1 2 3]]
+            ;; The value of the one that gets the name can be missed.
+            (is (set/subset? (disj #{"a" "X" "Y" "Z"} from)
+                             (set (read db (:db/id (d/entity db [:node/title "P"])) n (once [(atomic-ops/make-page-rename-op from to)])))))))))
     (testing "the block read last goes, and another one gets its key"
       (let [db (numbered 3)]
         (is (= ["b0" "b1" "b2" "new"]
@@ -219,6 +223,107 @@
             all  (read db (:db/id (d/entity db [:node/title "P"])) 10 identity)
             gone (subs (second all) 2)]
         (is (= all (read db (:db/id (d/entity db [:node/title "P"])) 2 (once [(atomic-ops/make-page-remove-op gone)]))))))))
+
+
+(defn- read-while
+  "The uids in the order in which they come, when others do `ops` after the first part."
+  [db title question n ops]
+  (let [centre (:db/id (d/entity db [:node/title title]))
+        change (once ops)]
+    (loop [db db, after nil, found [], parts 0]
+      (let [part (when (< parts 200) (near/blocks db centre question after n))]
+        (if (seq part)
+          (recur (change db) (near/place db (peek part)) (into found (map #(:block/uid (d/entity db (:e %)))) part) (inc parts))
+          found)))))
+
+
+(def ^:private orders [:reading :nearest])
+
+
+(deftest a-block-is-moved-while-it-is-read
+  (let [move  atomic-ops/make-block-move-op
+        long  (numbered 10)
+        all   (mapv #(str "b" %) (range 10))
+        end   {:page/title "Long" :relation :last}
+        start {:page/title "Long" :relation :first}]
+    (doseq [order orders]
+      (testing "the one that was read last, to the end or the start"
+        (is (= (conj all "b2") (read-while long "Long" {:order order} 3 [(move "b2" end)])))
+        (is (= all (read-while long "Long" {:order order} 3 [(move "b2" start)]))))
+      (testing "with some of those that come next"
+        (is (= (set all) (set (read-while long "Long" {:order order} 3 (map #(move % end) ["b1" "b2" "b3" "b4" "b5" "b6"]))))))
+      (testing "to another page"
+        (is (= all (read-while long "Long" {:order order} 3 [(atomic-ops/make-page-new-op "Else") (move "b2" {:page/title "Else" :relation :first})]))))
+      (testing "the one that it is under"
+        (let [db (after-ops long (mapcat #(block % {:block/uid "b1" :relation :last} "in b1") ["c" "d"]))]
+          (doseq [n [2 3 4 8 11]]
+            (is (= (into #{"c" "d"} all) (set (read-while db "Long" {:order order} n [(move "b1" end)]))))))))))
+
+
+(deftest the-block-read-last-goes-and-the-others-get-new-keys
+  (let [db    (numbered 20)
+        paste (mapcat (fn [i] (block (str "n" i) {:block/uid (if (zero? i) "b9" (str "n" (dec i))) :relation :after} "new")) (range 200))]
+    (doseq [order orders
+            n     [9 10 11 12 18]
+            :let  [gone (str "b" (dec n))]
+            :when (not= gone "b9")]
+      (is (= (map #(str "b" %) (range 20))
+             (filter #(str/starts-with? % "b")
+                     (read-while db "Long" {:order order} n (concat paste [(atomic-ops/make-block-remove-op gone)]))))))))
+
+
+(deftest blocks-with-very-long-uids
+  (let [uid #(str (str/join (repeat 50000 "x")) %)
+        db  (after-ops common-db/empty-db
+                       (cons (atomic-ops/make-page-new-op "Long")
+                             (mapcat #(block (uid %) {:page/title "Long" :relation :last} "text") (range 5))))
+        e   (:db/id (d/entity db [:node/title "Long"]))]
+    (doseq [order orders]
+      (is (= (map uid (range 5)) (read-while db "Long" {:order order} 1 [])))
+      (is (every? #(> 9000 (count (pr-str (near/place db %)))) (near/blocks db e {:order order} nil 10))))))
+
+
+;; What is not touched comes, whatever happens to the others. Moved are those of the first
+;; levels, with what is under them.
+(defspec nothing-that-stays-is-missed
+  300
+  (prop/for-all [parents (gen/vector (gen/choose 0 30) 1 25)
+                 changes (gen/vector (gen/tuple (gen/elements [:move :move-first :remove :new]) (gen/choose 0 30) (gen/choose 0 30)) 1 6)
+                 order   (gen/elements orders)
+                 n       (gen/choose 1 8)]
+                (let [uid     #(str "u" %)
+                      position (fn [i parent relation]
+                                 (if (or (zero? i) (zero? (mod parent (inc i))))
+                                   {:page/title "Tree" :relation relation}
+                                   {:block/uid (uid (dec (mod parent (inc i)))) :relation relation}))
+                      db      (after-ops common-db/empty-db
+                                         (cons (atomic-ops/make-page-new-op "Tree")
+                                               (mapcat (fn [i parent] (block (uid i) (position i parent :last) "text")) (range) parents)))
+                      size    (count parents)
+                      touched (atom #{})
+                      below   (fn [db uid] (into #{uid} (map #(:block/uid (d/entity db %))) (common-db/eids-below db (:db/id (d/entity db [:block/uid uid])))))
+                      changed (reduce (fn [db [i [change a b]]]
+                                        (let [a (uid (mod a size)) moved (when (d/entity db [:block/uid a]) (below db a))]
+                                          (if (and moved (not= change :new))
+                                            (do (swap! touched into moved)
+                                                (after-ops db [(case change
+                                                                 :move       (atomic-ops/make-block-move-op a {:page/title "Tree" :relation :last})
+                                                                 :move-first (atomic-ops/make-block-move-op a {:page/title "Tree" :relation :first})
+                                                                 :remove     (atomic-ops/make-block-remove-op a))]))
+                                            (after-ops db (block (str "new" i) {:page/title "Tree" :relation (if (even? b) :first :last)} "new")))))
+                                      db
+                                      (map-indexed vector changes))
+                      e       (:db/id (d/entity db [:node/title "Tree"]))
+                      part    (near/blocks db e {:order order} nil n)
+                      uids    (fn [db found] (map #(:block/uid (d/entity db (:e %))) found))
+                      rest    (loop [after (near/place db (peek part)) found [] turns 0]
+                                (let [part (when (< turns 100) (near/blocks changed e {:order order} after n))]
+                                  (if (seq part)
+                                    (recur (near/place changed (peek part)) (into found (uids changed part)) (inc turns))
+                                    found)))
+                      stay    (remove @touched (map uid (range size)))
+                      found   (frequencies (concat (uids db part) rest))]
+                  (every? #(pos? (get found % 0)) stay))))
 
 
 (deftest pages-that-are-as-far-away
