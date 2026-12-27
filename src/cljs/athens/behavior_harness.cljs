@@ -68,15 +68,12 @@
 
 (defn synced?
   "True when the server has acknowledged every edit. An edit that is still waiting
-  to be handled is not in the event-sync state yet, so the queue counts too."
+  to be handled is not one of the own edits yet, so the queue counts too."
   []
-  (let [app-db     @rf-db/app-db
-        memory-log (get-in app-db [:remote/event-sync :stages :memory])
-        server-log (get-in app-db [:remote/event-sync :stages :server])]
+  (let [app-db @rf-db/app-db]
     (and (empty? (.-queue ^js rf-router/event-queue))
          (not= false (:db/synced app-db))
-         (or (nil? memory-log) (empty? memory-log))
-         (or (nil? server-log) (empty? server-log)))))
+         (empty? (:remote/own-edits app-db)))))
 
 
 (defn diagnostics

@@ -13,7 +13,6 @@
     [clojure.string                       :as string]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
-    [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
 
@@ -94,7 +93,6 @@
              (undo/reset {:current-route           {:path-params {:title "Elsewhere"}}
                           :users/directory         [#:user{:uid "ann" :display-name "Ann"}]
                           :presence                {:session-id "s" :users {"s" {:session-id "s" :username "Ann"}}}
-                          :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                           :remote/rollback-tx-data {}}))
      (let [request-frame js/window.requestAnimationFrame]
        (set! js/window.requestAnimationFrame #(reset! frame %))

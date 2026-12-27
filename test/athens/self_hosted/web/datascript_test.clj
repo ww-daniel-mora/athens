@@ -504,7 +504,7 @@
                     (type-of #(exec! event))))
         there?  #(some? (common-db/e-by-av @conn :node/title %))
         sent    (atom [])]
-    (with-redefs [clients/broadcast! #(swap! sent conj (:event/seq %))]
+    (with-redefs [clients/broadcast! #(swap! sent conj (:seq (:event/args %)))]
       (testing "sent again it is found"
         (let [a (page "A")]
           (is (= :fluree/unanswered (lost a)))
