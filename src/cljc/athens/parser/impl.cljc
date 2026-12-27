@@ -133,7 +133,11 @@ component = <#'\\{\\{(?!\\s)'>
             (page-link / block-ref / with-braces / #'.+?(?=\\}\\}(?!\\}))')
             <#'\\}\\}(?!\\w)'>
 
-<with-braces> = (#'[^\\{\\}\\r\\n]+' | '{' with-braces? '}')+
+(* Not to any depth: that takes seconds for a text of a few KB. *)
+<with-braces> = (no-brace | '{' with-braces-2? '}')+
+<with-braces-2> = (no-brace | '{' with-braces-3? '}')+
+<with-braces-3> = (no-brace | '{' no-brace? '}')+
+<no-brace> = #'[^\\{\\}\\r\\n]+'
 
 title = <#'\\[(?!\\s)'>
         #'([^\\]]|\\\\\\])+(?=\\])'
