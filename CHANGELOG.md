@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.8 (2026-12-27)
+
+### Feat
+
+- clients get the graph, and what changes in it, as records
+
+### Fix
+
+- a refused page, an account that is taken away and undo tell no more than is true
+- an old tab, an account that was taken away and undo after a restart
+- "Edited on this day" lists a block that was edited again later
+
+### Perf
+
+- a client that gets the graph does not migrate it, and it is made faster
+
 ## v3.0.0-beta.7 (2026-12-27)
 
 ### Feat
