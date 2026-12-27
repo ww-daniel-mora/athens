@@ -3,8 +3,9 @@
   back when it still is as the edit left it. What someone changed since stays.
 
   `before` is the graph that the edit changed, `left` the one that it made, and `now`
-  the one in which it is undone. A page can have another uid now, when it was deleted
-  and came back, so it is found by its title then."
+  the one in which it is undone. A block or page is the same one when it has the same
+  uid. A page that is there under the title of one that is gone is another page: links go
+  to it and blocks can be put into it, but it is not taken away or renamed."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -39,11 +40,13 @@
     (map :block/uid (concat children _property-of))))
 
 
-(defn- used-by
-  "The uids of what links to a block or page, and of the properties that it names."
+(defn- uses
+  "What uses a block or page, each as `[:link uid]` for a text that links to it, or
+  `[:name uid]` for the value of the property that it is. One can do both."
   [db uid]
   (let [{:block/keys [_refs _key]} (thing db uid)]
-    (into #{} (map :block/uid) (concat _refs _key))))
+    (into #{} cat [(map #(vector :link (:block/uid %)) _refs)
+                   (map #(vector :name (:block/uid %)) _key)])))
 
 
 (defn- changed-uids
@@ -86,7 +89,8 @@
 ;; What the edit did and is still so
 
 (defn- find-page
-  "The entity that a page of the edit is now."
+  "The page that has the place of a page of the edit now: that itself, or the one with its
+  title."
   [{:keys [now before left]} uid]
   (or (let [page (thing now uid)] (when (:node/title page) page))
       (some #(d/entity now [:node/title %])
@@ -98,8 +102,8 @@
   (some? (some #(:node/title (thing % uid)) [before left now])))
 
 
-(defn- uid-now
-  "The uid that a thing of the edit has now, or nil when it is not there."
+(defn- stand-in
+  "The uid of what has the place of a block or page of the edit now, or nil."
   [{:keys [now] :as edit} uid]
   (:block/uid (if (page? edit uid) (find-page edit uid) (thing now uid))))
 
@@ -109,21 +113,29 @@
   [{:keys [now left] :as edit} uid]
   (when-some [[parent slot] (place left uid)]
     (= (place now uid)
-       [(uid-now edit parent) (if (= :child slot) slot (uid-now edit slot))])))
+       [(stand-in edit parent) (if (= :child slot) slot (stand-in edit slot))])))
 
 
 (defn- text-now
-  "The text that a block had in `db`, with the names that its pages have now. The name of
-  a page that someone took away is plain text, as it is in the other blocks."
-  [{:keys [now made] :as edit} db uid]
-  (when-some [text (:block/string (thing db uid))]
-    (let [pages (filter :node/title (:block/refs (thing db uid)))
-          found (group-by #(some? (or (made (:block/uid %)) (find-page edit (:block/uid %)))) pages)
-          names (into {} (keep (fn [{:keys [block/uid node/title]}]
-                                 (when-some [name (:node/title (thing now uid))]
-                                   (when (not= title name) [title name]))))
-                      (found true))]
-      (common-db/rename-all-mentions (reduce common-db/unlink text (found false)) names))))
+  "The text that a block had in `db`, with the names that its pages have now. A link to
+  something that is gone is plain text, as in the texts that linked to it when it went."
+  ([edit db uid]
+   (text-now edit db uid #{uid}))
+  ([{:keys [now made] :as edit} db uid seen]
+   (when-some [text (:block/string (thing db uid))]
+     (let [linked (filter (some-fn :node/title :block/string) (:block/refs (thing db uid)))
+           found  (group-by #(some? (or (made (:block/uid %)) (stand-in edit (:block/uid %)))) linked)
+           plain  (fn [{:block/keys [uid] :node/keys [title] :as gone}]
+                    (cond
+                      title      gone
+                      ;; Blocks can link to each other in a circle.
+                      (seen uid) {:block/uid uid :block/string ""}
+                      :else      {:block/uid uid :block/string (text-now edit db uid (conj seen uid))}))
+           names  (into {} (keep (fn [{:keys [block/uid node/title]}]
+                                   (when-some [name (and title (:node/title (thing now uid)))]
+                                     (when (not= title name) [title name]))))
+                        (found true))]
+       (common-db/rename-all-mentions (reduce common-db/unlink text (map plain (found false))) names)))))
 
 
 (defn- still-says?
@@ -135,10 +147,10 @@
 (defn- still-made?
   "Whether a block or page that the edit made is as it made it. To fold a block is not to
   change it."
-  [{:keys [left] :as edit} uid]
+  [{:keys [now left] :as edit} uid]
   (if (page? edit uid)
     (let [was (thing left uid)
-          is  (find-page edit uid)]
+          is  (thing now uid)]
       (and (= (:node/title was) (:node/title is))
            (= (some? (:page/sidebar was)) (some? (:page/sidebar is)))))
     (and (still-says? edit uid) (still-there? edit uid))))
@@ -155,7 +167,7 @@
 (defn- there?
   "Whether a block or page is there by now, with what the steps so far made."
   [{:keys [made] :as edit} uid]
-  (or (contains? made uid) (some? (uid-now edit uid))))
+  (or (contains? made uid) (some? (stand-in edit uid))))
 
 
 (defn- same-spot?
@@ -163,7 +175,7 @@
   [edit is [parent slot]]
   (or (= is [parent slot])
       (and (some? is)
-           (= is [(uid-now edit parent) (if (= :child slot) slot (uid-now edit slot))]))))
+           (= is [(stand-in edit parent) (if (= :child slot) slot (stand-in edit slot))]))))
 
 
 (defn- title
@@ -198,7 +210,7 @@
   [{:keys [now moved] :as edit} parent slot]
   (some (fn [uid] (when (same-spot? edit (where edit uid) [parent slot]) uid))
         (concat (keys (filter #(= [parent slot] (val %)) moved))
-                (some->> (uid-now edit parent) (under now)))))
+                (some->> (stand-in edit parent) (under now)))))
 
 
 (defn- free-property
@@ -265,7 +277,7 @@
   (reduce (fn [{:keys [now] :as edit} uid]
             (let [was  (:node/title (thing before uid))
                   is   (:node/title (thing left uid))
-                  page (when (and was is (not= was is)) (find-page edit uid))]
+                  page (when (and was is (not= was is)) (thing now uid))]
               (if (and page (= is (:node/title page)) (not (d/entity now [:node/title was])))
                 (let [op (atomic/make-page-rename-op is was)]
                   (-> edit
@@ -282,7 +294,7 @@
             (let [name (:node/title (thing before uid))]
               (if (and name (not (thing left uid)) (not (find-page edit uid)))
                 (-> edit
-                    (update :ops conj (atomic/make-page-new-op name))
+                    (update :ops conj (atomic/make-page-new-op name uid))
                     (update :made conj uid))
                 edit)))
           edit
@@ -354,21 +366,20 @@
                 (take-while #(and (created %) (not (page? edit %)))
                             (rest (take-while some? (iterate #(first (place left %)) uid)))))
         facts (for [uid   created
-                    :let  [is (uid-now edit uid)]
-                    :when is]
+                    :when (thing now uid)]
                 {:uid  uid
-                 :is   is
                  :same (and (unchanged-now uid) (every? #(or (moved %) (still-there? edit %)) (above uid)))
-                 :in   (remove moved (under now is))
-                 :used (remove #(or (rewritten %) (moved %)) (used-by now is))
+                 :in   (remove moved (under now uid))
+                 ;; Another text takes a link away, but not the name of a property.
+                 :used (remove (fn [[kind uid]] (or (moved uid) (and (= :link kind) (rewritten uid)))) (uses now uid))
                  ;; They did so whatever the edit wrote.
-                 :then (into #{} (filter #(and (thing before %) (still-says? edit %))) (used-by left uid))})]
-    (loop [going (set (map :is (filter :same facts)))]
-      (let [stays (for [{:keys [is in used then]} facts
-                        :when (and (going is)
+                 :then (into #{} (filter (fn [[_ uid]] (and (thing before uid) (still-says? edit uid)))) (uses left uid))})]
+    (loop [going (set (map :uid (filter :same facts)))]
+      (let [stays (for [{:keys [uid in used then]} facts
+                        :when (and (going uid)
                                    (not (and (every? going in)
-                                             (every? #(or (going %) (then %)) used))))]
-                    is)]
+                                             (every? #(or (going (second %)) (then %)) used))))]
+                    uid)]
         (if (seq stays)
           (recur (reduce disj going stays))
           going)))))
@@ -395,7 +406,7 @@
   (let [was   (shortcut-uids before)
         is    (shortcut-uids left)
         away  (out-of-order is was)
-        added (into [] (comp (remove (set was)) (keep #(uid-now edit %)) (map #(:node/title (thing now %)))) is)
+        added (into [] (comp (remove (set was)) (keep #(:node/title (thing now %)))) is)
         bar   (vec (common-db/get-sidebar-titles now))]
     (loop [ops (mapv atomic/make-shortcut-remove-op (filter (set bar) added))
            bar (vec (remove (set added) bar))

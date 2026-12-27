@@ -155,6 +155,7 @@
                  :let    [{:block/keys [string open key] :node/keys [title] :as thing} (d/entity db e)]]
              [uid {:title  title
                    :text   (without-links string)
+                   :full   string
                    :open   open
                    :parent (:block/uid (common-db/child-of-or-property-of thing))
                    :slot   (:block/uid key)}])))
@@ -165,6 +166,7 @@
   [before left now back]
   (let [[before left now back :as graphs] (map things [before left now back])
         titles  (fn [things] (into #{} (keep :title) (vals things)))
+        links   (fn [things] (for [{:keys [full]} (vals things), [_ uid] (re-seq #"\(\((\w+)\)\)" (or full ""))] [uid full]))
         on-page (fn [things uid] (last (take-while things (take 100 (iterate #(:parent (things %)) uid)))))
         rest?   (fn [uid] (let [page (on-page before uid)] (some #(= page (on-page before %)) (filter now (keys before)))))]
     (concat
@@ -186,6 +188,8 @@
             :when (and (nil? title) (nil? (left uid)) (rest? uid)
                        (not= text (:text (or (now uid) (back uid)))))]
         [:not-back uid text])
+      (for [[uid text] (links back) :when (not (or (back uid) (some #{[uid text]} (links now))))]
+        [:link-to-nothing uid text])
       (for [title (titles back) :when (not (or ((titles before) title) ((titles now) title)))]
         [:page-from-nowhere title])
       (for [uid (keys back) :when (nil? (:title (back (on-page back uid))))]

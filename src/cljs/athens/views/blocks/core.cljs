@@ -25,6 +25,7 @@
     ["/components/References/References"       :refer [PageReferences
                                                        ReferenceBlock
                                                        ReferenceGroup]]
+    ["/components/Row/Row"                     :refer [RowSlot]]
     ["@chakra-ui/react"                        :refer [Box
                                                        BreadcrumbRoot
                                                        BreadcrumbItem
@@ -222,19 +223,18 @@
 
 (defn block-refs-count-el
   [count click-fn active?]
-  [:> Button {:gridArea "refs"
-              :size "xs"
-              :height "var(--control-height)"
-              :variant "ghost"
-              :colorPalette "subtle"
-              :alignSelf "flex-start"
-              :zIndex 10
-              :visibility (if (pos? count) "visible" "hidden")
-              :data-active (when active? true)
-              :onClick (fn [e]
-                         (.. e stopPropagation)
-                         (click-fn e))}
-   count])
+  [:> RowSlot {:gridArea "refs"}
+   [:> Button {:size "xs"
+               :height "full"
+               :variant "ghost"
+               :colorPalette "subtle"
+               :zIndex 10
+               :visibility (if (pos? count) "visible" "hidden")
+               :data-active (when active? true)
+               :onClick (fn [e]
+                          (.. e stopPropagation)
+                          (click-fn e))}
+    count]])
 
 
 (defn ref-comp

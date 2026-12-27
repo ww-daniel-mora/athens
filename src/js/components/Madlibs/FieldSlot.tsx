@@ -48,7 +48,6 @@ export const FieldSlot = (props: FieldSlotProps) => {
     >
       <div
         style={{
-          width: '100%',
           boxSizing: 'border-box',
           // Only a wide (title-shaped) field renders its own bare textarea
           // with no padding of its own - give it real breathing room so
@@ -59,7 +58,9 @@ export const FieldSlot = (props: FieldSlotProps) => {
           padding: wide ? '3px 8px' : '0',
           lineHeight: wide ? lineHeightModerate : 'normal',
           cursor: wide ? 'text' : 'default',
-          // Same width either way so toggling `active` never shifts layout.
+          // The border takes no room, active or not, so the control lines up
+          // with its neighbours.
+          margin: '-1.5px',
           border: active ? `1.5px dashed ${brand}` : '1.5px solid transparent',
           borderRadius: active ? radiusSm : '0',
           backgroundColor: active ? surfaceBg : 'transparent',

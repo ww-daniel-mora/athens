@@ -8,7 +8,8 @@
   (:require
     ["/components/Block/EnumPicker"         :refer [EnumPicker]]
     ["/components/Block/PropertyDatePicker" :refer [PropertyDatePicker]]
-    ["@chakra-ui/react"                     :refer [Badge Input]]
+    ["/components/Chip/Chip"                :refer [Chip]]
+    ["@chakra-ui/react"                     :refer [Input]]
     [athens.common-db                       :as common-db]
     [athens.common-events.bfs               :as bfs]
     [athens.common-events.graph.ops         :as graph-ops]
@@ -185,13 +186,8 @@
   "Compact display of a value. Dashed and muted when empty."
   [{:keys [label empty-label on-click]}]
   (let [empty? (str/blank? label)]
-    [:> Badge {:size        "sm"
-               :variant     (if empty? "outline" "subtle")
-               :borderStyle (when empty? "dashed")
-               :color       (when empty? "foreground.secondary")
-               :whiteSpace  "nowrap"
-               :cursor      (when on-click "pointer")
-               :onClick     on-click}
+    [:> Chip {:look    (if empty? "empty" "filled")
+              :onClick on-click}
      (if empty? empty-label label)]))
 
 

@@ -3,6 +3,13 @@
     [clojure.string :as string]))
 
 
+(defn replace-text
+  "The text with `to` wherever it has `from`. In a browser, `string/replace` gives $$ and
+  $& in `to` another meaning."
+  [text from to]
+  (string/replace text from #?(:clj to :cljs (constantly to))))
+
+
 (defn date-block-string
   [str]
   (re-find #"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:st|nd|rd|th),\s\d{4}\b" str))
@@ -63,20 +70,26 @@
 
 (def ^:private left-alone
   "What a link cannot be put into: links, whatever they are to, addresses and code. As
-  regular expressions."
+  regular expressions. They follow the grammar in `athens.parser.impl`, and the tests
+  compare the two."
   (let [text    "[^\\[\\]\\n]*"
         within  (fn [inner] (str "\\[\\[" text "(?:(?:" inner "\\[(?!\\[)|\\](?!\\]))" text "){0,20}\\]\\]"))
         ;; The title of a page can have links in it, and they can too. Not without limit:
         ;; Java's matcher goes one call deeper for each.
         link    (-> "" within (str "|") within (str "|") within)]
-    ["```[\\s\\S]*?```"
-     "`[^`\\n]+`"
+    ["```[\\s\\S]*?(?:```|$)"
+     "`[^`]+(?:\\B`(?=\\s)[^`]*){0,20}`(?!\\w)"
      link
      "\\(\\([^\\s()]+\\)\\)"
-     (str "\\[" text "\\]\\([^()\\s]*\\)")
-     "[a-z][a-z0-9+.-]*://[^\\s\\[\\]]+"
+     ;; To an address, which can have brackets in it, and with a title or not.
+     (str "\\[[^\\]\\n]{0,1000}\\]\\([^()\\s]*(?:\\([^()\\s]*\\)[^()\\s]*){0,20}(?: (?:\"[^\"\\n]*\"|'[^'\\n]*'|\\([^()\\n]*\\)))?\\)")
+     ;; Not a scheme of any length: it would be tried from each letter of a long word.
+     "[a-z][a-z0-9+.-]{0,20}://[^\\s\\[\\]]+"
+     "<[^<>\\s]+>"
+     "www\\.[^\\s\\[\\]]+"
+     "[\\w.+-]{1,64}@[\\w-]+(?:\\.[\\w-]+)+"
      "\\{\\{[^{}\\n]*\\}\\}"
-     "\\$\\$[^$\\n]*\\$\\$"
+     "\\$\\$[\\s\\S]+?\\$\\$"
      ;; What the parser takes for a tag.
      "#[^\\s+!@#$%^&*()?\";:\\[\\]]+"]))
 
@@ -88,7 +101,7 @@
   ;; https://www.rexegg.com/regex-best-trick.html: what is to be left alone is found
   ;; first, outside the group.
   (let [t (escape-str title)]
-    (re-pattern (str "(?i)" "#" t "|" (string/join "|" left-alone) "|(" t ")"))))
+    (re-pattern (str "(?i)" (string/join "|" left-alone) "|#" t "|(" t ")"))))
 
 
 (defn contains-unlinked?

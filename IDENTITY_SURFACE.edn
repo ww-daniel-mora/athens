@@ -11,4 +11,6 @@
  {:op :block/remove :field :block/uid  :classification :target
   :justification "The content block being removed."}
  {:op :block/save   :field :block/uid  :classification :target
-  :justification "The content block whose string is being saved."}]
+  :justification "The content block whose string is being saved."}
+ {:op :page/new     :field :page/uid   :classification :target
+  :justification "The page that comes back with the uid it had, not an account identity."}]

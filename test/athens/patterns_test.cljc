@@ -1,7 +1,13 @@
 (ns athens.patterns-test
   (:require
+    [athens.common.utils :as utils]
+    [athens.parser :as parser]
     [athens.patterns :as patterns]
-    [clojure.test :refer [deftest is are testing]]))
+    [clojure.string :as string]
+    [clojure.test :refer [deftest is are testing]]
+    [clojure.test.check.clojure-test :refer [defspec]]
+    [clojure.test.check.generators :as gen]
+    [clojure.test.check.properties :as prop]))
 
 
 (deftest contains-unlinked?
@@ -28,14 +34,51 @@
   (testing "leaves alone what a link cannot be in"
     (doseq [text ["[[Dragon Lair]]" "#[[Red Dragon]]" "[[The [[Red Dragon]] and more]]" "#dragonfly"
                   "http://x/dragon.png" "((dragon))" "[dragon](http://x)" "![a dragon](/dragon.png)"
-                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "$$dragon$$"]]
+                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "$$dragon$$" "#dragon-dragon" "`a\ndragon`"
+                  "$$a $ dragon$$" "[dragon](http://x/a_(b) \"dragon\")" "[a [dragon](x)" "[dragon]((abc))"
+                  "bob@dragon.com" "www.dragon.com" "<dragon>"]]
       (is (not (patterns/contains-unlinked? "Dragon" text)))
       (is (= (str text " [[Dragon]] " text) (patterns/link-mentions "Dragon" (str text " dragon " text))))))
+  (testing "also in a tag that has the title twice, and in code without an end"
+    (is (= "#test-test2" (patterns/link-mentions "test" "#test-test2")))
+    (is (= "[[Dragon]] ```\na dragon" (patterns/link-mentions "Dragon" "dragon ```\na dragon"))))
   (testing "takes brackets that are not a link for text"
     (is (= "[[ [[Dragon]] [x] (y)" (patterns/link-mentions "Dragon" "[[ dragon [x] (y)"))))
   (testing "a long text"
     (let [text (apply str "[[" (repeat 20000 "word [x] "))]
-      (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon")))))))
+      (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon"))))))
+  (testing "a long word"
+    (let [text  (apply str (repeat 100000 "ab"))
+          start (utils/now-ms)]
+      (is (= (str text " [[Dragon]]") (patterns/link-mentions "Dragon" (str text " dragon"))))
+      (is (> 2000 (- (utils/now-ms) start))))))
+
+
+(defn- not-text
+  "What the parser takes for something else than text, without the links to Dragon."
+  [text]
+  (->> (parser/parse-to-ast text)
+       (tree-seq coll? seq)
+       (filter #(and (vector? %)
+                     (#{:page-link :hashtag :block-ref :link :url-image :autolink :inline-pre-formatted
+                        :fenced-code-block :component :latex} (first %))
+                     (not= [:page-link {:from "[[Dragon]]"} "Dragon"] %)))))
+
+
+(defspec links-are-put-into-what-the-parser-takes-for-text 300
+  (prop/for-all [pieces (gen/vector (gen/elements ["dragon" "a dragon" "#dragon" "#a-dragon" "#dragon-dragon" "[[dragon b]]" "[a dragon](x)"
+                                                   "[dragon](http://x \"dragon\")" "((dragon))" "`dragon`" "`a" "b`" "$$" "$" "{{dragon}}"
+                                                   "**dragon**" "http://x/dragon" "\n" "(" ")" "\"" "<dragon>"])
+                                    1 12)]
+                ;; With a space between them: next to a word, a mark means something else
+                ;; than next to a link.
+                (let [text (string/join " " pieces)]
+                  (= (not-text text) (not-text (patterns/link-mentions "Dragon" text))))))
+
+
+(deftest replace-text
+  (testing "writes the text as it is"
+    (is (= "a $$x$$ $& $1 b" (patterns/replace-text "a ((u)) b" "((u))" "$$x$$ $& $1")))))
 
 
 (deftest replace-roam-date

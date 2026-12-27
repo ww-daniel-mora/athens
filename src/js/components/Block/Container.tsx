@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
 import { chakra, VStack, Alert, useToken } from "@chakra-ui/react";
 import { ErrorBoundary } from "react-error-boundary";
+import { rowText } from '@/Row/Row';
 
 const ErrorMessage = ({ error }) => {
   return (<Alert.Root ml="4rem" alignItems="flex-start" mr="var(--page-right-gutter-width)" status='error' w="auto" px={2} py={1} my={1}>
@@ -14,13 +15,7 @@ const ErrorMessage = ({ error }) => {
 
 export const Container = forwardRef((props, ref) => {
   const { children, isActive, isEditing, isHoveredNotChild, isDragging, isSelected, isOpen, hasChildren, uid, childrenUids, css: cssOverrides, ...rest } = props;
-  // v3 has no useTheme() hook exposing resolved token values the way v2 did - useToken(scale, token)
-  // resolves specific tokens instead. lineHeights.moderate (1.5) is v3's default-theme equivalent of
-  // v2's lineHeights.base (also 1.5) - v2's name doesn't exist in v3's default token set.
-  const [fontSizeMd] = useToken("fontSizes", ["md"]);
-  const [lineHeightModerate] = useToken("lineHeights", ["moderate"]);
   const [size1] = useToken("sizes", ["1"]);
-  const controlHeight = `calc(${fontSizeMd} * ${lineHeightModerate})`;
 
   return <ErrorBoundary FallbackComponent={ErrorMessage}>
     <chakra.div
@@ -39,7 +34,6 @@ export const Container = forwardRef((props, ref) => {
       data-uid={uid}
       data-childrenuids={childrenUids}
       css={{
-        "--control-height": controlHeight,
         position: 'relative',
         mt: 2,
         borderRadius: 'xs',
@@ -177,16 +171,13 @@ export const Container = forwardRef((props, ref) => {
         "& .block-content": {
           gridArea: "content",
         },
-        // Touch targets: a 24px line in a 44px row, and a 44px column for
-        // the bullet. The textarea and the rendered text are padded alike so
-        // that editing does not move the text.
+        // The textarea and the rendered text are padded alike so that editing
+        // does not move the text.
+        "& .block-content textarea, & .block-content > span": rowText,
+        // Under a finger, a 44px column for the bullet.
         "@media (pointer: coarse)": {
-          "--control-height": "var(--touch-target)",
           "& .block-body": {
             gridTemplateColumns: "1em auto var(--touch-target) 1fr auto calc(var(--page-right-gutter-width) / 2) calc(var(--page-right-gutter-width) / 2)",
-          },
-          "& .block-content textarea, & .block-content > span": {
-            paddingBlock: "10px",
           },
           // Under the middle of the bullet.
           "&.show-tree-indicator:before": {

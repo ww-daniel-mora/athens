@@ -1,11 +1,13 @@
 import React from 'react';
+import { chipInset } from '@/Chip/Chip';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { Button, Flex, FlexProps, IconButton, Menu, MenuItemGroup, MenuRadioItem, MenuRadioItemGroup, Portal } from '@chakra-ui/react';
 import { ArrowRightVariableIcon, CheckmarkVariableIcon, ChevronDownVariableIcon, PauseVariableIcon, SquareIcon, XmarkVariableIcon } from '@/Icons/Icons';
 import { AnimatePresence, HTMLMotionProps, motion } from 'framer-motion';
 
-interface TaskboxProps extends FlexProps {
+interface TaskboxProps {
   status: string;
+  onClick?: React.MouseEventHandler;
   onChange: (status: string) => void;
   options: string[];
   // Independent from isEditable below: isEditable governs whether the
@@ -106,7 +108,7 @@ const DEFAULT_STATUS = {
 const statusInfo = (status: string) => STATUS[status] ?? { ...DEFAULT_STATUS, text: status };
 
 export const Taskbox = (props: TaskboxProps) => {
-  const { status: initialStatus, options, onChange, showStatusMenu = true, completeValue, incompleteValue, ...flexProps } = props;
+  const { status: initialStatus, options, onChange, showStatusMenu = true, completeValue, incompleteValue, onClick } = props;
   const { addToContextMenu, getIsMenuOpen } = React.useContext(ContextMenuContext);
 
   const doneLabel = completeValue ?? 'Done';
@@ -183,7 +185,7 @@ export const Taskbox = (props: TaskboxProps) => {
         addToContextMenu({ event, ref, component: StatusMenu, anchorEl: ref, isExclusive: true });
       }
     }}
-    {...flexProps}
+    onClick={onClick}
   >
     <Button
       size="sm"
@@ -191,9 +193,10 @@ export const Taskbox = (props: TaskboxProps) => {
       opacity={1}
       borderRadius="sm"
       variant="ghost"
-      p={0}
-      minWidth={6}
-      boxSize={6}
+      paddingBlock={0}
+      {...chipInset}
+      minWidth={0}
+      height={6}
       flex="0 0 auto"
       justifyContent="center"
       _disabled={{
@@ -261,8 +264,6 @@ export const Taskbox = (props: TaskboxProps) => {
             <ChevronDownVariableIcon
               boxSize={3}
               color="foreground.secondary"
-              position="relative"
-              top="-1px"
               css={{
                 "& path": {
                   strokeWidth: 1.5

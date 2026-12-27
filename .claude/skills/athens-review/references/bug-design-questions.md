@@ -214,3 +214,11 @@ A comment that explains a surprise is not a fix for it.
 | A pattern lists the cases that its writer thought of | "Link all" put links into other links, into addresses and into block refs | Match first everything that is to be left alone, and test each kind |
 | A random test asks one question of the result | "Nobody lost text" passed while folds, values and names were overwritten | Compare all that there is to know of each thing, and break the code on purpose to see the test fail |
 | An operation trusts that its target is of the right kind | A block operation with the id of a page gave the page a text, or deleted it | Check new operations in one place, apart from applying logged ones |
+| Each control works out where the line is by itself | A checkbox sat 8 px above its text under a finger and 2 px below it with a mouse, and chips began at other edges | One part owns the measure and the place (`components/Row`, `components/Chip`). What it holds cannot set its own height, offset or inset |
+| One grammar is written twice | "Link all" wrote into tags, addresses and code that the parser reads as such | Compare the two on random text, or take one from the other |
+| Another thing stands in for an identity | Undo took away or renamed someone else's page that had the same title | Keep the uid through delete and undo, and find by title only what may be another thing |
+| Two kinds of use are one set | Undo removed a page that was the name of a property, since the text that linked to it changed | Tag each use with its kind |
+| The order of steps matters and nothing says so | Records of a deleted page with several tasks could not be applied | Order them where they are applied, and test many of one kind at once |
+| A standard function does not do the same on both platforms | In a browser, `$$` in a deleted block became `$` where it was linked to, and the server kept `$$` | One function for it (`patterns/replace-text`), tested on both |
+| A recursion looks like a loop | One very deep page took the graph view down for everyone | One loop for "all that is under this" (`common-db/eids-below`) |
+| A hash is used as an identity | Two edits could get one author and time | Build the identity from the values |

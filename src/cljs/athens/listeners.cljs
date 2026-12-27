@@ -7,6 +7,7 @@
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.patterns :as patterns]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
@@ -227,7 +228,7 @@
         (if (empty? replacements)
           s
           (recur (rest replacements)
-                 (clojure.string/replace s orig-str replace-str)))))))
+                 (patterns/replace-text s orig-str replace-str)))))))
 
 
 (defn blocks-to-clipboard-data

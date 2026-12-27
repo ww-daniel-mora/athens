@@ -100,6 +100,27 @@
                                only-b put))))))))
 
 
+(deftest what-is-removed-with-its-properties
+  (testing "when many blocks have the same property"
+    (dotimes [n 8]
+      (let [uids   (for [i (range 10)] [(str (mod (* 7 (+ i n)) 11) "task" i) (str (mod (* 3 (+ i n)) 13) "value" i)])
+            before (reduce (fn [db op] (first (change db op "u1" 1)))
+                           db
+                           (for [[task value] uids
+                                 op           [(atomic-ops/make-block-new-op task {:page/title "Work" :relation :last})
+                                               (atomic-ops/make-block-new-op value {:block/uid task :relation {:page/title "Status"}})]]
+                             op))
+            [after change] (change before (atomic-ops/make-page-remove-op "Work") "u2" 2)]
+        (is (= (by-uid after) (by-uid (:db-after (d/with before (records/tx before change))))))))))
+
+
+(deftest a-title-with-a-link
+  (let [db (graph (atomic-ops/make-page-new-op "Bob") (atomic-ops/make-page-new-op "about [[Bob]]"))]
+    (is (= [(common-db/get-page-uid db "Bob")] (:page/links (records/of db (common-db/get-page-uid db "about [[Bob]]")))))
+    (is (= (by-uid db)
+           (by-uid (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put (records/all db)}))))))))
+
+
 (deftest several-changes-at-once
   (let [title  (fn [uid title] (assoc (records/of db uid) :page/title title))
         change {:put [(title work "Status") (title status "Work")]}

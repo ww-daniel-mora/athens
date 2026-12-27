@@ -7,6 +7,7 @@
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
     [athens.parser            :as parser]
+    [athens.patterns          :as patterns]
     [clojure.data             :as data]
     [clojure.set              :as set]
     [clojure.string           :as string]
@@ -552,7 +553,7 @@
 (defn- rename-mentions
   [text old-title new-title]
   (-> text
-      (string/replace (str "[[" old-title "]]") (str "[[" new-title "]]"))
+      (patterns/replace-text (str "[[" old-title "]]") (str "[[" new-title "]]"))
       (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
 
 
@@ -569,14 +570,15 @@
 
 
 (defn unlink
-  "The text with the mentions of a page or block replaced by its plain title or string."
-  [text {:keys [block/string node/title]}]
+  "The text with the links to a page or block replaced by its plain title or string. What
+  happens to the texts that link to something when it is deleted."
+  [text {:block/keys [uid string] :node/keys [title]}]
   (if title
     (-> text
-        (string/replace (str "#[[" title "]]") title)
-        (string/replace (str "[[" title "]]") title)
+        (patterns/replace-text (str "#[[" title "]]") title)
+        (patterns/replace-text (str "[[" title "]]") title)
         (replace-tags #(if (= title %) title (str "#" %))))
-    (string/replace text (str "((" string "))") string)))
+    (patterns/replace-text text (str "((" uid "))") string)))
 
 
 (defn map-new-refs
@@ -680,18 +682,27 @@
     (= (count parents) 1)))
 
 
+(defn eids-below
+  "Entity ids of all blocks and properties under the entity `e`, a parent before what it
+  holds."
+  [db e]
+  (let [held (fn [found e]
+               (-> found
+                   (into (map :v) (d/datoms db :eavt e :block/children))
+                   (into (map :e) (d/datoms db :avet :block/property-of e))))]
+    ;; A loop, since a page can be deeper than the stack.
+    (loop [found (held [] e)
+           next  0]
+      (if (< next (count found))
+        (recur (held found (nth found next)) (inc next))
+        found))))
+
+
 (defn uids-below
   "Uids of all blocks and properties under uid, a parent before what it holds."
   [db uid]
-  (let [held (fn [uid]
-               (->> (pull db '[{:block/children [:block/uid]} {:block/_property-of [:block/uid]}] [:block/uid uid])
-                    ((juxt :block/children :block/_property-of))
-                    (sequence (comp cat (map :block/uid)))))]
-    (loop [found (vec (held uid))
-           next  0]
-      (if (< next (count found))
-        (recur (into found (held (nth found next))) (inc next))
-        found))))
+  (when-some [e (e-by-av db :block/uid uid)]
+    (mapv #(v-by-ea db % :block/uid) (eids-below db e))))
 
 
 ;; TODO: support removing two string refs from the same block.
@@ -723,16 +734,15 @@
                                    (into {}))
         asserts               (->> removed-uid->uid-refs
                                    (mapcat (fn [[removed-uid referenced-uids]]
-                                             (let [removed-string (v-by-ea db [:block/uid removed-uid] :block/string)
-                                                   from-string    (str "((" removed-uid "))")]
+                                             (let [removed (d/entity db [:block/uid removed-uid])]
                                                (map (fn [uid]
-                                                      (if-not removed-string
+                                                      (if-not (:block/string removed)
                                                         {:block/uid uid}
                                                         (let [string (get-block-string db uid)
                                                               title  (get-page-title db uid)]
                                                           (cond-> {:block/uid uid}
-                                                            string (merge {:block/string (string/replace string from-string removed-string)})
-                                                            title  (merge {:node/title (string/replace title from-string removed-string)})))))
+                                                            string (merge {:block/string (unlink string removed)})
+                                                            title  (merge {:node/title (unlink title removed)})))))
                                                     referenced-uids)))))
         has-asserts?          (seq asserts)
         retract-kids          (mapv (fn [uid]

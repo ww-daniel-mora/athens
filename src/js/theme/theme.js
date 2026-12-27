@@ -669,6 +669,13 @@ const config = defineConfig({
       // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
       '--touch-target': '44px',
+      // A line of a block's text, and the row that it and its controls are in
+      // (components/Row).
+      '--row-line': '1.5rem',
+      '--row-height': 'var(--row-line)',
+      '@media (pointer: coarse)': {
+        '--row-height': 'var(--touch-target)',
+      },
       // What the keyboard leaves, for overlays that cover the bottom bar.
       '--screen-height': 'calc(100vh - var(--keyboard-inset))',
       '--app-height': 'calc(var(--screen-height) - var(--bottom-bar-height))',

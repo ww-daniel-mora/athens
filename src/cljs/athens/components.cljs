@@ -4,20 +4,18 @@
     ["@chakra-ui/react"       :refer [Button]]
     [athens.db                :as db]
     [athens.parse-renderer    :refer [component]]
+    [athens.patterns          :as patterns]
     [athens.reactive          :as reactive]
     [athens.types.core        :as types]
     [athens.types.dispatcher  :as block-type-dispatcher]
     [athens.views.blocks.core :as blocks]
-    [clojure.string           :as str]
     [re-frame.core            :as rf]))
 
 
 (defn todo-on-click
   [uid from-str to-str]
   (let [current-block-content (:block/string (db/get-block [:block/uid uid]))
-        new-block-content     (str/replace current-block-content
-                                           from-str
-                                           to-str)]
+        new-block-content     (patterns/replace-text current-block-content from-str to-str)]
     (rf/dispatch [:block/save {:uid       uid
                                :string    new-block-content
                                :add-time? true

@@ -222,18 +222,18 @@
 
 (defmethod resolve-atomic-op-to-tx :page/new
   [db {:op/keys [args]} event-ref]
-  (let [{:page/keys [title]} args
+  (let [{:page/keys [title uid]} args
         page-exists?         (common-db/e-by-av db :node/title title)
-        page-uid             (or (day-uid title)
+        page-uid             (or uid
+                                 (day-uid title)
                                  (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid
                               :block/children []
                               :block/create   event-ref
                               :block/edits    event-ref}]
-    ;; A day's uid comes from its title, and a map with a uid that is taken
-    ;; updates that entity: this renames the page that has it. `check-new-event`
-    ;; refuses that.
+    ;; A map with a uid that is taken updates that entity: this renames the page that
+    ;; has it. `check-new-event` refuses that.
     (if page-exists? [] [page])))
 
 
@@ -468,13 +468,13 @@
                 (throw (ex-info "This change is nested too deep" {:type :too-large} ex)))))))
 
 
-(defn- check-days
-  "Throws when an op would rename the page that has the uid of the day it creates."
+(defn- check-pages
+  "Throws when an op creates a page with a uid that another page or block has."
   [db ops]
   (doseq [{:op/keys [type args]} ops
           :when                  (= :page/new type)
           :let                   [title (:page/title args)
-                                  uid   (day-uid title)]]
+                                  uid   (or (:page/uid args) (day-uid title))]]
     (when (and uid
                (not (common-db/e-by-av db :node/title title))
                (common-db/e-by-av db :block/uid uid))
@@ -523,7 +523,7 @@
   accepted, and the events after it count on what it did."
   [db event]
   (let [ops (graph-ops/extract-atomics event)]
-    (check-days db ops)
+    (check-pages db ops)
     (check-blocks db ops)
     (check-shortcuts db ops)
     nil))

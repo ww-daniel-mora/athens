@@ -7,14 +7,6 @@
     [datascript.core  :as d]))
 
 
-(defn- blocks-below
-  "The entity ids of all that is under this one."
-  [db e]
-  (let [under (concat (map :v (d/datoms db :eavt e :block/children))
-                      (map :e (d/datoms db :avet :block/property-of e)))]
-    (concat under (mapcat #(blocks-below db %) under))))
-
-
 (defn- page?
   [db e]
   (some? (common-db/v-by-ea db e :node/title)))
@@ -23,7 +15,7 @@
 (defn- links-from
   "The pages that this page links to, each with the number of blocks that do."
   [db page]
-  (frequencies (for [block (blocks-below db page)
+  (frequencies (for [block (common-db/eids-below db page)
                      ref   (d/datoms db :eavt block :block/refs)
                      :when (page? db (:v ref))]
                  (:v ref))))
