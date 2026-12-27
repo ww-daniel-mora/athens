@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # More at once and Clojars refuses the downloads (HTTP 429).
+      max-parallel: 6
       matrix:
         project: [mobile-chrome, android-tablet, firefox-touch]
         shard: [1, 2, 3, 4]

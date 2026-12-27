@@ -484,13 +484,15 @@ const strays = (page: Page) => page.locator('main .typed-block').last().evaluate
   const chips = [...block.querySelectorAll('.typed-rail .chakra-badge, .typed-rail button')];
   const start = words(chips[0]).left;
   const edge = box(block).left;
+  // On a narrow screen no other chip fits beside the name.
+  const beside = chips.slice(1).find(c => box(c).top < box(chips[0]).bottom);
   return {
     checkbox: middle(block.querySelector('[data-task-status-indicator]')!) - line,
     menuArrow: middle(block.querySelector('[aria-label="Edit status"] svg')!) - line,
     bullet: middle(block.closest('.block-container')!.querySelector('.anchor svg')!) - line,
     checkboxStart: box(block.querySelector('[data-task-status-indicator]')!).left - start,
     firstOfEachRow: Math.max(...chips.filter(c => box(c).left - edge < 5).map(c => Math.abs(words(c).left - start))),
-    nextToTheName: words(chips[0]).top - words(chips[1]).top,
+    besideTheName: beside ? words(chips[0]).top - words(beside).top : 0,
   };
 });
 
