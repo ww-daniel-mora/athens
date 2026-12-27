@@ -3,8 +3,8 @@
     ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
     ["@chakra-ui/react"       :refer [Button]]
     [athens.features.graph.core :as graph]
+    [athens.lib.text.core     :as text]
     [athens.parse-renderer    :refer [component]]
-    [athens.patterns          :as patterns]
     [athens.types.core        :as types]
     [athens.types.dispatcher  :as block-type-dispatcher]
     [athens.views.blocks.core :as blocks]
@@ -14,7 +14,7 @@
 (defn todo-on-click
   [uid from-str to-str]
   (let [current-block-content (:block/string (graph/heading uid))
-        new-block-content     (patterns/replace-text current-block-content from-str to-str)]
+        new-block-content     (text/replace-text current-block-content from-str to-str)]
     (rf/dispatch [:block/save {:uid       uid
                                :string    new-block-content
                                :add-time? true

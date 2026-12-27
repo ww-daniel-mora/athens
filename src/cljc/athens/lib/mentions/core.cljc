@@ -1,71 +1,8 @@
-(ns athens.patterns
+(ns athens.lib.mentions.core
+  "Finds where a text names a page without a link to it, and links those places."
   (:require
+    [athens.lib.text.core :as text]
     [clojure.string :as string]))
-
-
-(defn replace-text
-  "The text with `to` wherever it has `from`. In a browser, `string/replace` gives $$ and
-  $& in `to` another meaning."
-  [text from to]
-  (string/replace text from #?(:clj to :cljs (constantly to))))
-
-
-(defn date-block-string
-  [str]
-  (re-find #"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:st|nd|rd|th),\s\d{4}\b" str))
-
-
-(def ordinal->number
-  {"1st"  "1"
-   "2nd"  "2"
-   "3rd"  "3"
-   "4th"  "4"
-   "5th"  "5"
-   "6th"  "6"
-   "7th"  "7"
-   "8th"  "8"
-   "9th"  "9"
-   "10th" "10"
-   "11th" "11"
-   "12th" "12"
-   "13th" "13"
-   "14th" "14"
-   "15th" "15"
-   "16th" "16"
-   "17th" "17"
-   "18th" "18"
-   "19th" "19"
-   "20th" "20"
-   "21st" "21"
-   "22nd" "22"
-   "23rd" "23"
-   "24th" "24"
-   "25th" "25"
-   "26th" "26"
-   "27th" "27"
-   "28th" "28"
-   "29th" "29"
-   "30th" "30"
-   "31st" "31"})
-
-
-(defn replace-roam-date
-  [string]
-  (string/replace string #"\d?\d(?:st|nd|rd|th)" #(or (ordinal->number %) %)))
-
-
-;; https://stackoverflow.com/a/11672480
-(def regex-esc-char-map
-  (let [esc-chars "()*&^%$#![]{}+?.|\\"]
-    (zipmap esc-chars
-            (map #(str "\\" %) esc-chars))))
-
-
-;; TODO: consider https://clojuredocs.org/clojure.string/re-quote-replacement if this causes problems.
-(defn escape-str
-  "Take a string and escape all regex special characters in it"
-  [str]
-  (string/escape str regex-esc-char-map))
 
 
 (def ^:private left-alone
@@ -146,46 +83,37 @@
   ;; A lookbehind could say this too, but older Safaris do not have it. This is
   ;; https://www.rexegg.com/regex-best-trick.html: what is to be left alone is found
   ;; first, outside the group.
-  (let [t         (escape-str title)
+  (let [t         (text/escape-regex title)
         ;; A page can be called after an address. Then all of the address is the mention.
         addresses (map #(str "(?!" t "(?![\\w@/-]|[.?#:]\\w))" %) bare-addresses)]
     (re-pattern (str "(?i)" (string/join "|" (concat left-alone addresses)) "|#" t "|(" t ")"))))
 
 
-(defn contains-unlinked?
-  "Returns true if string contains title unlinked (e.g. not as #title or [[title]])."
-  [title string]
-  (and (string/includes? (string/lower-case string) (string/lower-case title))
-       (boolean (some second (re-seq (link-or-mention title) (hide-braces string))))))
+(defn mentions?
+  "Checks whether the text names the page outside a link.
+
+  - Upper and lower case are the same. On the server this holds for A to Z only.
+  - The title is taken literally. It also counts inside a longer word.
+  - These places do not count: links, tags, block references, addresses, code,
+    components, and LaTeX.
+  - A few rare forms of them do count: a link with a line break or an escaped
+    bracket in its text, or a space in its address, and a component with a brace
+    that has no partner.
+  - A page can be named after an email address or one that starts with `www.`.
+    Then that whole address is a mention."
+  [title text]
+  (and (string/includes? (string/lower-case text) (string/lower-case title))
+       (boolean (some second (re-seq (link-or-mention title) (hide-braces text))))))
 
 
 (defn link-mentions
-  "Returns string with a link in each place where it has title without one."
-  [title string]
-  (let [text   (hide-braces string)
-        linked (string/replace text (link-or-mention title) (fn [[found mention]] (if mention (str "[[" title "]]") found)))]
-    (if (= text string)
+  "Returns the text with a link at each place where `mentions?` finds the page.
+
+  The link has the title as you give it, also when the text writes it in another
+  case. The rest of the text stays as it was."
+  [title text]
+  (let [hidden-text (hide-braces text)
+        linked      (string/replace hidden-text (link-or-mention title) (fn [[found mention]] (if mention (str "[[" title "]]") found)))]
+    (if (= hidden-text text)
       linked
       (reduce-kv #(string/replace %1 %3 %2) linked hidden))))
-
-
-(defn re-case-insensitive
-  "More options here https://clojuredocs.org/clojure.core/re-pattern"
-  [query]
-  (re-pattern (str "(?i)" (escape-str query))))
-
-
-(defn split-on
-  "Splits string whenever value is encountered. Returns all substrings including value."
-  [s value]
-  (loop [last-idx       0
-         word-start-idx (string/index-of s value)
-         ret            []]
-    (if word-start-idx
-      (let [word-end-idx' (+ word-start-idx (count value))]
-        (recur word-end-idx'
-               (string/index-of s value word-end-idx')
-               (-> ret
-                   (conj (subs s last-idx word-start-idx))
-                   (conj (subs s word-start-idx word-end-idx')))))
-      (conj ret (subs s last-idx)))))

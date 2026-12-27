@@ -202,3 +202,5 @@ Read these. Each one was a real miss.
 | A caller that needs only a title asked for the title and the text, so the toolbar drew again at each saved text | For each caller, compare what it reads with what the question holds. What it does not read can make it draw again. |
 | An order was promised by a number that is not in the answer | Promise an order only by what the caller can see, or say that there is none |
 | A lookup by name was tested with the right name and a very different one | Also test the start of the name, and another case |
+| "These places do not count" was true for the usual forms and not for four rare ones, which only a private comment knew | Try each exclusion on input that nearly fits. What stays wrong is said in the docstring and has a test |
+| Three conditions inside moved code could be broken unseen, though each promise had a break | When the code has regular expressions or nested conditions, also make one break per branch |
