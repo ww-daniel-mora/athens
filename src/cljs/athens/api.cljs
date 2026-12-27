@@ -22,7 +22,7 @@
     [re-frame.core :as rf]))
 
 
-(def ^:private most-items 200)
+(def ^:private most-items 1000)
 
 
 (defn- request

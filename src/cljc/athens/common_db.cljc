@@ -792,20 +792,6 @@
          (mapv #(pull db '[:db/id :node/title :block/uid :block/string] %)))))
 
 
-(def all-pages-pull-vector
-  [:block/uid :node/title
-   {:block/edits [{:event/time [:time/ts]}]}
-   {:block/create [{:event/time [:time/ts]}]}
-   :block/_refs])
-
-
-(defn get-all-pages
-  [db]
-  (->> (d/datoms db :aevt :node/title)
-       (map first)
-       (pull-many db all-pages-pull-vector)))
-
-
 (defn compat-position
   "Build a position by coercing incompatible arguments into compatible ones.
   uid to a page will instead use that page's title.

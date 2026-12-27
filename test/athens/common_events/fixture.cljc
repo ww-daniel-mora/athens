@@ -46,9 +46,8 @@
 
 (defn get-repr
   ([]
-   (->> @@connection
-        common-db/get-all-pages
-        (mapv (fn [p] (get-repr [:node/title (:node/title p)])))
+   (->> (d/datoms @@connection :aevt :node/title)
+        (mapv #(get-repr [:node/title (:v %)]))
         set))
   ([lookup]
    (common-db/get-internal-representation @@connection lookup)))

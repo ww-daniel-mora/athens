@@ -19,7 +19,7 @@
 (def query
   "What a request for any list can ask."
   [:map
-   [:limit {:optional true :description "How many items to answer with, at most."} [:int {:min 1 :max 200 :default 50}]]
+   [:limit {:optional true :description "How many items to answer with, at most."} [:int {:min 1 :max 1000 :default 50}]]
    [:cursor {:optional true :description "The `nextCursor` of the answer before this one."} [:string {:max 60000}]]])
 
 

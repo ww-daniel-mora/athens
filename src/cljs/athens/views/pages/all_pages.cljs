@@ -1,12 +1,12 @@
 (ns athens.views.pages.all-pages
   (:require
     ["/components/AllPagesTable/AllPagesTable" :refer [AllPagesTable]]
-    [athens.common-db                          :as common-db]
-    [athens.db                                 :as db]
     [athens.lib.dates.core                     :as dates]
+    [athens.lib.wire.core                      :as wire]
     [athens.router                             :as router]
     [clojure.string                            :refer [lower-case]]
-    [re-frame.core                             :as rf]))
+    [re-frame.core                             :as rf]
+    [reagent.core                              :as r]))
 
 
 ;; Sort state and logic
@@ -28,31 +28,55 @@
     (get db :all-pages/sort-order-ascending? false)))
 
 
-(def sort-fn
-  {:title       (fn [x] (-> x :node/title lower-case))
-   :links-count (fn [x] (count (:block/_refs x)))
-   :modified    :time/modified
-   :created     :time/created})
-
-
-(defn add-modified
-  [{:block/keys [create edits] :as page}]
-  (assoc page
-         :time/modified (->> edits
-                             (map (comp :time/ts :event/time))
-                             last)
-         :time/created (-> create :event/time :time/ts)))
+(def ^:private sort-fn
+  {:title       (comp lower-case :page/title)
+   :links-count :page/link-count
+   :modified    :page/edited-at
+   :created     :page/created-at})
 
 
 (rf/reg-sub
-  :all-pages/sorted
+  ::pages
+  (fn [db _]
+    (::pages db)))
+
+
+(rf/reg-sub
+  ::sorted
+  :<- [::pages]
   :<- [:all-pages/sorted-by]
   :<- [:all-pages/sort-order-ascending?]
-  (fn [[sorted-by growing?] [_ pages]]
-    (->> pages
-         (map add-modified)
-         (sort-by (get sort-fn sorted-by)
-                  (if growing? compare (comp - compare))))))
+  (fn [[pages sorted-by growing?] _]
+    (sort-by (get sort-fn sorted-by)
+             (if growing? compare (comp - compare))
+             pages)))
+
+
+(defn- read-page
+  [json]
+  (-> (wire/internal "page" json)
+      (update :page/created-at #(some-> % js/Date.parse))
+      (update :page/edited-at #(some-> % js/Date.parse))))
+
+
+;; The list from the last time stays until the new one is there.
+(rf/reg-event-fx
+  ::load
+  (fn [_ _]
+    {:api {:path       "/pages"
+           :all?       true
+           :read       read-page
+           :on-success [::loaded]
+           :on-failure [::failed]}}))
+
+
+(rf/reg-event-db ::loaded (fn [db [_ pages]] (assoc db ::pages pages)))
+
+
+(rf/reg-event-fx
+  ::failed
+  (fn [_ _]
+    {:toast (clj->js {:status "error" :title "Couldn't load the pages" :description "Athens does not answer."})}))
 
 
 (rf/reg-event-fx
@@ -67,19 +91,25 @@
       {:db db'})))
 
 
+(defn- row
+  [{:page/keys [title link-count created-at edited-at]}]
+  {:title    title
+   :links    link-count
+   :created  (dates/timestamp-string created-at)
+   :modified (dates/timestamp-string edited-at)})
+
+
+(defn- table
+  []
+  [:> AllPagesTable {:sortedPages   (clj->js (map row @(rf/subscribe [::sorted])))
+                     :sortedBy      @(rf/subscribe [:all-pages/sorted-by])
+                     :sortDirection (if @(rf/subscribe [:all-pages/sort-order-ascending?]) "asc" "desc")
+                     :onClickSort   #(rf/dispatch [:all-pages/sort-by (keyword %)])
+                     :onClickItem   (fn [e title]
+                                      (router/navigate-page title e))}])
+
+
 (defn page
   []
-  (let [all-pages (common-db/get-all-pages @db/dsdb)]
-    (fn []
-      (let [sorted-pages @(rf/subscribe [:all-pages/sorted all-pages])]
-        [:> AllPagesTable {:sortedPages (clj->js sorted-pages :keyword-fn str)
-                           :sortedBy @(rf/subscribe [:all-pages/sorted-by])
-                           :dateFormatFn dates/timestamp-string
-                           :sortDirection (if @(rf/subscribe [:all-pages/sort-order-ascending?]) "asc" "desc")
-                           :onClickSort #(rf/dispatch [:all-pages/sort-by (cond
-                                                                            (= % "title") :title
-                                                                            (= % "links-count") :links-count
-                                                                            (= % "modified") :modified
-                                                                            (= % "created") :created)])
-                           :onClickItem (fn [e title]
-                                          (router/navigate-page title e))}]))))
+  (r/with-let [_ (rf/dispatch [::load])]
+              [table]))

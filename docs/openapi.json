@@ -349,6 +349,43 @@
         "required" : [ "uid", "kind", "role", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
         "type" : "object"
       },
+      "Link" : {
+        "properties" : {
+          "blocks" : {
+            "description" : "How many blocks of the one page have the link.",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "The page that links.",
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          },
+          "to" : {
+            "description" : "The page that it links to.",
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          }
+        },
+        "required" : [ "from", "to", "blocks" ],
+        "type" : "object"
+      },
       "NewInvite" : {
         "properties" : {
           "consumedAt" : {
@@ -1154,7 +1191,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -1523,7 +1560,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -2087,7 +2124,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -2317,7 +2354,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -2399,6 +2436,131 @@
           }
         },
         "summary" : "Every comment",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/links" : {
+      "get" : {
+        "description" : "The map of the graph, without the blocks.",
+        "operationId" : "listLinks",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The title of a page. Gives the links between the pages that are near it.",
+          "in" : "query",
+          "name" : "near",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With `near`: how many links away, in any direction.",
+          "in" : "query",
+          "name" : "distance",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "maximum" : 5,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Link"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Which pages link to which",
         "tags" : [ "Graph" ]
       }
     },
@@ -2523,7 +2685,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -2694,7 +2856,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -3010,7 +3172,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -3240,7 +3402,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }
@@ -3335,7 +3497,7 @@
           "required" : false,
           "schema" : {
             "default" : 50,
-            "maximum" : 200,
+            "maximum" : 1000,
             "minimum" : 1,
             "type" : "integer"
           }

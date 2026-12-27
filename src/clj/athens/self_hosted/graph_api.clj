@@ -12,6 +12,7 @@
     [athens.common.utils                 :as utils]
     [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
+    [athens.self-hosted.links            :as links]
     [athens.self-hosted.time             :as time]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
@@ -53,6 +54,10 @@
   (find-blocks
     [this filters after n]
     "Blocks from the whole graph. See `find/blocks`.")
+
+  (list-links
+    [this filters after n]
+    "Which pages link to which. See `links/links`.")
 
   (list-pages
     [this after n]
@@ -173,6 +178,11 @@
   (find-blocks
     [_ filters after n]
     (find/blocks @(:conn datascript) filters after n))
+
+
+  (list-links
+    [_ filters after n]
+    (links/links @(:conn datascript) filters after n))
 
 
   (list-pages

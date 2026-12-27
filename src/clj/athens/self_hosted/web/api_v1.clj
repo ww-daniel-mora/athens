@@ -132,6 +132,25 @@
                  [:body :data] (partial mapv #(dissoc % :place))))))
 
 
+(def ^:private links-query
+  (into collection/query
+        [[:near {:optional true :description "The title of a page. Gives the links between the pages that are near it."} :string]
+         [:distance {:optional true :description "With `near`: how many links away, in any direction."} [:int {:min 1 :max 5 :default 1}]]]))
+
+
+(defn- links-handler
+  [api]
+  (fn [{{:keys [query]} :parameters}]
+    (let [{:keys [near] :as filters} (select-keys query [:near :distance])]
+      (if (and near (nil? (graph-api/page-uid api near)))
+        (no-page near)
+        (collection/answer query
+                           {:list-name       ["links" (into (sorted-map) filters)]
+                            :position        (fn [{:link/keys [from to]}] [(:page/uid from) (:page/uid to)])
+                            :position-schema [:tuple :string :string]
+                            :fetch           #(graph-api/list-links api filters %1 %2)})))))
+
+
 (defn- blocks-of-type
   "`title-of` gives the title of the type, from the request."
   [api title-of]
@@ -247,6 +266,14 @@
                  :parameters {:path v1-schema/uid-path}
                  :responses  (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
                  :handler    (block-read-handler api)}}]
+
+         ["/links"
+          {:get {:openapi     {:operationId "listLinks"}
+                 :summary     "Which pages link to which"
+                 :description "The map of the graph, without the blocks."
+                 :parameters  {:query links-query}
+                 :responses   (merge {200 {:body (collection/of v1-schema/link)}} (v1-schema/problems 404))
+                 :handler     (links-handler api)}}]
 
          ["/comments"
           {:get {:openapi    {:operationId "listComments"}

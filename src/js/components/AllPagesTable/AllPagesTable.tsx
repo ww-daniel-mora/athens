@@ -44,14 +44,6 @@ const filterStyle = (style) => Object.keys(style).reduce((acc, key) => {
 }, {});
 
 
-const renderDate = (date) => {
-  if (typeof date === 'string') {
-    return date
-  } else {
-    return "—"
-  }
-}
-
 const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: string]: any }) => {
   return (
     <Td as="div" role="cell" {...props}
@@ -65,7 +57,10 @@ const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: strin
   )
 }
 
-type VirtualRowProps = { rows: any[] };
+// The dates as text, as they are shown.
+type PageRow = { title: string, links: number, modified?: string, created?: string };
+
+type VirtualRowProps = { rows: (PageRow & { onClick: (e: React.MouseEvent) => void })[] };
 
 const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
 
@@ -108,12 +103,12 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
           textAlign="left"
           padding="0"
         >
-          {DISPLAY_TITLES[item[":node/title"]] || item[":node/title"]}
+          {item.title}
         </Button>
       </RowTd>
-      <RowTd>{item[":block/_refs"]?.length || 0}</RowTd>
-      <RowTd>{renderDate(item[":time/modified"])}</RowTd>
-      <RowTd>{renderDate(item[":time/created"])}</RowTd>
+      <RowTd>{item.links}</RowTd>
+      <RowTd>{item.modified || "—"}</RowTd>
+      <RowTd>{item.created || "—"}</RowTd>
     </Tr>
   )
 };
@@ -126,17 +121,12 @@ const getHeight = (el) => {
   }
 }
 
-export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirection, onClickSort, dateFormatFn }) => {
+export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirection, onClickSort }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerHeight, setContainerHeight] = React.useState(500);
-  const rows = React.useMemo(() => sortedPages.map((row) => {
-    return {
-      ...row,
-      onClick: (e) => onClickItem(e, row[":node/title"]),
-      ":time/modified": dateFormatFn(row[":time/modified"]),
-      ":time/created": dateFormatFn(row[":time/created"]),
-    }
-  }), [sortedPages]);
+  const rows = React.useMemo(() => sortedPages.map((row) => (
+    { ...row, onClick: (e) => onClickItem(e, row.title) }
+  )), [sortedPages]);
   const rowProps = React.useMemo(() => ({ rows }), [rows]);
 
   // Watch the window for resizing

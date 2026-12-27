@@ -238,6 +238,17 @@
         (is (= 400 (:status (get! "" {"editedFrom" "yesterday"}))))
         (is (= 400 (:status (get! "" {"editedFrom" "+1000000000-12-31T23:59:59Z"}))))))
 
+    (testing "GET /api/v1/links says which page links to which"
+      (let [get!  #(request! handler :get "/api/v1/links" {:token admin-tok :query-params %})
+            pairs (fn [result] (set (map (juxt (comp :title :from) (comp :title :to) :blocks) (get-in result [:body :data]))))]
+        (is (= #{["B1" "Book" 1] ["B2" "Book" 1] ["B3" "Book" 1]} (pairs (get! {}))))
+        (is (= #{["B1" "Book" 1]} (pairs (get! {"near" "B1"}))))
+        (is (= 3 (count (pairs (get! {"near" "B1" "distance" "2"})))))
+        (is (= 3 (count (take 5 (iteration #(get! (cond-> {"limit" "1"} % (assoc "cursor" %)))
+                                           :vf (comp seq :data :body) :kf (comp :nextCursor :meta :body))))))
+        (is (= 404 (:status (get! {"near" "No such page"}))))
+        (is (= 400 (:status (get! {"distance" "6"}))))))
+
     (testing "a name that a route does not know is refused, not left out"
       (doseq [[method uri sent] [[:get "/api/v1/blocks" {:query-params {"linkTo" "Read Me"}}]
                                  [:post "/api/v1/ops" {:body-params (assoc (ops {:type "page/new" :title "Not made"}) :ID "x")}]
@@ -808,7 +819,7 @@
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (and (seq arrays) (not (contains? (:properties schema) :children)))]
                     [route operation schema arrays])]
-        (is (= 9 (count lists)))
+        (is (= 10 (count lists)))
         (doseq [[route operation schema arrays] lists]
           (is (= [:data] arrays) route)
           (is (= #{:data :meta} (set (keys (:properties schema)))) route)

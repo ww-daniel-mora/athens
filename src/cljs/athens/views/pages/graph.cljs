@@ -13,10 +13,10 @@
    [athens.common-db :as common-db]
    [athens.db :as db]
    [athens.lib.dates.core :as dates]
+   [athens.lib.wire.core :as wire]
    [athens.router :as router]
     [athens.screen :as screen]
    [clojure.set :as set]
-   [datascript.core :as d]
    [re-frame.core :as rf :refer [subscribe]]
    [re-frame.db :as rf-db]
    [reagent.core :as r]))
@@ -66,44 +66,55 @@
 ;; --- graph data ---
 
 
-(defn build-nodes
-  "Every page, sized by how many blocks link to it."
-  []
-  (let [ref-counts (into {} (d/q '[:find ?e (count ?r)
-                                   :where
-                                   [?r :block/refs ?e]]
-                                 @db/dsdb))]
-    (map (fn [[e u t]]
-           {"id"    e
-            "uid"   u
-            "label" t
-            "val"   (get ref-counts e 1)})
-         (d/q '[:find ?e ?u ?t
-                :where
-                [?e :node/title ?t]
-                [?e :block/uid ?u]]
-              @db/dsdb))))
+;; By the page and distance that were asked for, nil for the whole graph:
+;; {:links [..]} and, for the whole graph, {:pages [..]} with those that have no links.
+(rf/reg-sub
+  ::shown
+  (fn [db [_ around]]
+    (let [{:keys [links pages] :as shown} (get-in db [::shown around])]
+      (when (and links (or around pages))
+        shown))))
 
 
-(defn build-links
-  []
-  (->> (d/q '[:find ?e ?u ?r
-              :where
-              [?e :node/title ?t]
-              [?e :block/uid ?u]
-              [?r :block/refs ?e]]
-            @db/dsdb)
-       (map (fn [[node-eid node-uid ref]]
-              (let [first-parent (-> ref
-                                     db/get-parents-recursively
-                                     first)]
-                {"source"     (:db/id first-parent)
-                 "source-uid" node-uid
-                 "target"     node-eid
-                 "target-uid" (:block/uid first-parent)})))
-       (remove (fn [x]
-                 (or (= (get x "source") nil)
-                     (= (get x "target") nil))))))
+(rf/reg-event-fx
+  ::load
+  (fn [_ [_ {:keys [title distance] :as around}]]
+    (let [ask (fn [part request]
+                [:api (assoc request
+                             :all? true
+                             :on-success [::loaded around part]
+                             :on-failure [::failed])])]
+      {:fx [(ask :links {:path  "/links"
+                         :query (when around {:near title :distance distance})
+                         :read  #(wire/internal "link" %)})
+            (when-not around
+              (ask :pages {:path "/pages" :read #(wire/internal %)}))]})))
+
+
+(rf/reg-event-db ::loaded (fn [db [_ around part items]] (assoc-in db [::shown around part] items)))
+(rf/reg-event-db ::forget (fn [db [_ around]] (update db ::shown dissoc around)))
+
+
+(rf/reg-event-fx
+  ::failed
+  (fn [_ _]
+    {:toast (clj->js {:status "error" :title "Couldn't load the graph" :description "Athens does not answer."})}))
+
+
+(defn- build-nodes
+  "The pages. Those of the whole graph are sized by how many blocks link to them."
+  [{:keys [links pages]} {:keys [uid title]}]
+  (if uid
+    (for [page (into #{{:uid uid :title title}} (mapcat (juxt :link/from :link/to)) links)]
+      {"id" (:uid page) "label" (:title page) "val" (if (= uid (:uid page)) 8 1)})
+    (for [{:keys [uid title link-count]} pages]
+      {"id" uid "label" title "val" (max 1 link-count)})))
+
+
+(defn- build-links
+  [{:keys [links]}]
+  (for [{:link/keys [from to]} links]
+    {"source" (:uid from) "target" (:uid to)}))
 
 
 (defn linked-nodes
@@ -186,7 +197,7 @@
 
 
 (defn graph-controls
-  [local-node-eid]
+  [local-uid]
   (fn []
     (let [graph-conf @(subscribe [:graph/conf])]
       ;; Below md the panel would cover much of the canvas, so it follows the
@@ -202,10 +213,10 @@
                   :gap 0
                   ;; The page-wide graph's panel sits at the screen's bottom
                   ;; edge; a local graph's sits inside its card.
-                  :bottom (if local-node-eid 2 "calc(0.5rem + var(--safe-area-inset-bottom))")
+                  :bottom (if local-uid 2 "calc(0.5rem + var(--safe-area-inset-bottom))")
                   :right 2
                   :data-testid "graph-controls"}
-       (when-not local-node-eid
+       (when-not local-uid
          [graph-control-section "Nodes"
           [number-setting
            {:label "Highlighted link levels" :setting :hlt-link-levels :min 1 :max 5}
@@ -225,7 +236,7 @@
          ;; may have no minus key.
          {:label "Attraction force" :setting :charge-strength :min -30 :max 0}
          {:step 5}]]
-       (when local-node-eid
+       (when local-uid
          [graph-control-section "Local options"
           [number-setting
            {:label "Local depth" :setting :local-depth :min 1 :max 5}
@@ -259,14 +270,14 @@
 
 (defn- draw-node
   "Draws a node, with its title when zoomed in or selected."
-  [theme local-node-eid {:keys [selected linked]} ^js node ^js ctx global-scale]
+  [theme local-uid {:keys [selected linked]} ^js node ^js ctx global-scale]
   (let [node-id      (.-id node)
         selected?    (= selected node-id)
-        highlighted? (and (not local-node-eid) (contains? linked node-id))
+        highlighted? (and (not local-uid) (contains? linked node-id))
         radius       (node-radius node global-scale)
         font-size    (/ 10 global-scale)]
     (set! (.-fillStyle ctx)
-          (if (or selected? highlighted? (= local-node-eid node-id))
+          (if (or selected? highlighted? (= local-uid node-id))
             (:graph-node-hlt theme)
             (:graph-node-normal theme)))
     (when (or selected? (> global-scale 1.75))
@@ -305,7 +316,7 @@
    Flow:
     build-links -> find nodes based on conf or build all nodes(local, daily and orphan node filter)
     further filter down links based on nodes(cleaning up)"
-  [_local-node-eid]
+  [_shown _root]
   (let [focus           (r/atom no-focus)
         size            (r/atom {})
         wrapper-node    (atom nil)
@@ -349,32 +360,27 @@
          (.disconnect ^js @resize-observer))
 
        :reagent-render
-       (fn [local-node-eid]
+       (fn [shown {local-uid :uid :as root}]
          (let [dark?                            @(subscribe [:theme/dark])
                coarse?                          (screen/coarse-pointer?)
                graph-conf                       @(subscribe [:graph/conf])
-               all-links                        (build-links)
+               all-links                        (build-links shown)
                all-nodes-with-links             (->> all-links (mapcat #(vals %)) set)
                linked-nodes-without-daily-notes (->> all-links
                                                      (remove (fn [link]
-                                                               (or (dates/is-daily-note (get link "source-uid"))
-                                                                   (dates/is-daily-note (get link "target-uid")))))
+                                                               (or (dates/is-daily-note (get link "source"))
+                                                                   (dates/is-daily-note (get link "target")))))
                                                      (mapcat #(vals %))
                                                      set)
                ;; A local graph is about its page, whatever else is hidden.
                root?                            (fn [node]
-                                                  (and local-node-eid (= local-node-eid (get node "id"))))
-               nodes                            (cond->> (if local-node-eid
-                                                           (let [near? (n-level-linked all-links local-node-eid (:local-depth graph-conf))]
-                                                             (->> (build-nodes)
-                                                                  (filter #(near? (get % "id")))
-                                                                  (map #(assoc % "val" (if (root? %) 8 1)))))
-                                                           (build-nodes))
+                                                  (and local-uid (= local-uid (get node "id"))))
+               nodes                            (cond->> (build-nodes shown root)
 
                                                   (not (:daily-notes? graph-conf))
                                                   (filter (fn [node]
                                                             (or (root? node)
-                                                                (not (dates/is-daily-note (get node "uid"))))))
+                                                                (not (dates/is-daily-note (get node "id"))))))
 
                                                   (not (:orphans? graph-conf))
                                                   (filter (fn [node]
@@ -391,19 +397,19 @@
 
                links                            (cond->> all-links
 
-                                                  (or local-node-eid
+                                                  (or local-uid
                                                       (not (:daily-notes? graph-conf))
                                                       (not (:orphans? graph-conf)))
                                                   (filter (fn [link-obj]
                                                             (and (contains? filtered-nodes-set (get link-obj "source"))
                                                                  (contains? filtered-nodes-set (get link-obj "target")))))
 
-                                                  (and local-node-eid
+                                                  (and local-uid
                                                        (:root-links-only? graph-conf)
                                                        (= (:local-depth graph-conf) 1))
                                                   (filter (fn [link-obj]
-                                                            (or (= (get link-obj "source") local-node-eid)
-                                                                (= (get link-obj "target") local-node-eid))))
+                                                            (or (= (get link-obj "source") local-uid)
+                                                                (= (get link-obj "target") local-uid))))
 
                                                   true
                                                   (filter (fn [link-obj]
@@ -441,7 +447,25 @@
            [:div {:ref   #(reset! wrapper-node %)
                   :style {:position "absolute" :inset 0 :overflow "hidden"}}
             [force-graph size focus (merge props input)
-             (partial draw-node theme local-node-eid)]]))})))
+             (partial draw-node theme local-uid)]]))})))
+
+
+(defn- loaded-graph
+  "The graph `around` a page, {:uid :title :distance}, or the whole one when that is nil.
+  It is asked for when this is shown, and dropped when it goes."
+  [around]
+  (r/with-let [_ (rf/dispatch [::load around])]
+              (when-some [shown @(subscribe [::shown around])]
+                [graph-root shown around])
+              (finally
+                (rf/dispatch [::forget around]))))
+
+
+(defn- local-graph
+  [page]
+  (let [around (assoc page :distance (:local-depth @(subscribe [:graph/conf])))]
+    ;; Another distance is another graph.
+    ^{:key (:distance around)} [loaded-graph around]))
 
 
 (defn page
@@ -456,11 +480,10 @@
     [:> Box {:position "relative"
              :flex     1
              :minHeight 0}
-     [graph-root nil]]
+     [loaded-graph nil]]
     [graph-controls nil]])
-  ([block-uid]
-   (when-let [local-node-eid (->> [:block/uid block-uid] (common-db/pull @db/dsdb '[:db/id])
-                                  :db/id)]
+  ([page-uid]
+   (when-let [title (common-db/get-page-title @db/dsdb page-uid)]
      [:<>
       [:> Box {:class        "graph-page"
                :alignSelf    "stretch"
@@ -470,5 +493,5 @@
                :borderRadius "lg"
                :bg           "background.basement"
                :position     "relative"}
-       [graph-root local-node-eid]]
-      [graph-controls local-node-eid]])))
+       [local-graph {:uid page-uid :title title}]]
+      [graph-controls page-uid]])))

@@ -114,13 +114,25 @@
           [:properties {:optional true :description "By the name of the property."} [:map-of :string [:ref "Document"]]]]))
 
 
+(def ^:private page-named
+  [:map [:uid :string] [:title :string]])
+
+
+(def link
+  (named "Link"
+         [:map
+          [:from {:description "The page that links."} page-named]
+          [:to {:description "The page that it links to."} page-named]
+          [:blocks {:description "How many blocks of the one page have the link."} pos-int?]]))
+
+
 (def found-block
   (named "FoundBlock"
          [:map
           [:uid :string]
           [:string :string]
           [:created {:description "Null when it is not known."} [:maybe time-text]]
-          [:page [:map [:uid :string] [:title :string]]]
+          [:page page-named]
           [:path {:description "The blocks that it is under, from the top of the page."}
            [:vector [:map
                      [:uid :string]
