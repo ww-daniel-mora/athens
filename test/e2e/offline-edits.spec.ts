@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { test } from './web-test';
+import { enableSave, test } from './web-test';
 import { bootWithFeatures, createPage, saveLastBlock, waitForBoot, waitForRemoteIdle } from './utils';
 import { visitPage } from './state-utils';
 
@@ -109,4 +109,50 @@ test('text that is being typed is there after a reload', async ({ page }) => {
   await waitForBoot(page);
   await expect.poll(() => page.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
     .flatMap((p: any) => p.children.map((block: any) => block.string)), title)).toEqual(['before and after']);
+});
+
+// A phone closes a page that is not on screen without a word.
+test('text that is being typed is saved when the page is hidden', async ({ page }) => {
+  await bootWithFeatures(page);
+  const title = `hidden ${Date.now().toString(36)}`;
+  await createPage(page, title);
+  await saveLastBlock(page, 'before');
+  await waitForRemoteIdle(page);
+  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and after');
+  // At once, so not by the save that follows a pause.
+  expect(await page.evaluate(title => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    return (window as any).__ATHENS_BEHAVIOR__.snapshot(title)[0].children[0].string;
+  }, title)).toBe('before and after');
+});
+
+test('a page is left without a question once the changes are on the device', async ({ page, context }) => {
+  await bootWithFeatures(page);
+  await createPage(page, `leave ${Date.now().toString(36)}`);
+  await saveLastBlock(page, 'before');
+  await waitForRemoteIdle(page);
+  await page.evaluate(enableSave);
+  const questions: string[] = [];
+  page.on('dialog', async dialog => {
+    questions.push(dialog.type());
+    await dialog.dismiss();
+  });
+
+  await context.setOffline(true);
+  await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
+    .__ATHENS_BEHAVIOR__.dropConnection());
+  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and after');
+  // Not on the device yet, so the browser asks.
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => questions).toEqual(['beforeunload']);
+  // Now it is.
+  await page.waitForTimeout(1000);
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(questions).toEqual(['beforeunload']);
 });

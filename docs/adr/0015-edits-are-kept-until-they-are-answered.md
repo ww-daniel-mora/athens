@@ -28,11 +28,13 @@ The page still needs the server to show the graph. Until pieces of the graph are
 the device too, what was written offline can be seen again only when there is a connection.
 
 An edit can be sent long after it was made. As after any outage, the last one to arrive
-decides what the text of a block is.
+decides what the text of a block is. A tab reads what is on the device only when it is
+loaded. So the edits of a tab that was closed wait for that, also when another one is open.
 
 The text of the edits is on the device without encryption until the server has it.
 
-Text that is being typed becomes an edit when the page is hidden or left.
+Text that is being typed in a block becomes an edit when the page is hidden or left. That of
+a new comment or of the title of a page does not.
 
 Where the browser cannot keep them, the page says to keep it open. A page that is left
 before everything is on the device or on the server asks first, where the browser lets it.

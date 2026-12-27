@@ -248,3 +248,4 @@ A comment that explains a surprise is not a fix for it.
 | A thing stands for the place where it was | Someone moved the block that was read last to the end of the page. The rest of the page was missed, and the answer looked like the end | Test each way in which others can write between two parts: add, move, remove, rename, and also what is above |
 | One tab decides for all from what it knows itself | Logging out in one tab dropped the edits of another without asking, and that one still said that they were kept | Ask the place that all tabs share, and tell the others |
 | "It worked" is what is said until something fails | A browser without storage promised to keep the changes | Say it only after it has worked |
+| What is on the screen is compared with the graph | A tab in the background is not drawn, so its old text looked like a draft, and closing it wrote that over newer text | Draw first, or ask the editor whether anything was typed |

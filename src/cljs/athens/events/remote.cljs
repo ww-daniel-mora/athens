@@ -161,7 +161,7 @@
                        :status      "warning"
                        :title       "Changes are not on the server yet"
                        :description (if (kept-edits/can-keep?)
-                                      "You can keep editing. Your changes are kept on this device, and are sent when Athens is open and has a connection."
+                                      "You can keep editing. Your changes are kept on this device, and are sent when there is a connection. If you close this page first, they are sent the next time you open Athens here."
                                       "You can keep editing. Keep this page open: your changes are sent as soon as that works again.")
                        :duration    js/Infinity})
       (util/dismiss-toast "offline"))))

@@ -16,15 +16,23 @@
 (def ^:private store "edits")
 
 
-(defonce ^:private database
-  ;; A promise, made when it is first needed. Nil where the browser does not have one.
-  (delay
-    (-> (js/Promise.resolve)
-        (.then #(idb/openDB "athens-kept-edits" 1
-                            #js {:upgrade (fn [^js db] (.createObjectStore db store #js {:keyPath "id"}))}))
-        (.catch (fn [error]
-                  (log/warn "Edits cannot be kept on this device:" (ex-message error))
-                  nil)))))
+(defn- open-database
+  "A promise of the database, or of nil where the browser does not have one."
+  []
+  (-> (js/Promise.resolve)
+      (.then #(idb/openDB "athens-kept-edits" 1
+                          #js {:upgrade (fn [^js db] (.createObjectStore db store #js {:keyPath "id"}))}))
+      (.catch (fn [error]
+                (log/warn "Edits cannot be kept on this device:" (ex-message error))
+                nil))))
+
+
+(defonce ^:private database (atom nil))
+
+
+(defn- opened
+  []
+  (or @database (reset! database (open-database))))
 
 
 ;; `:ids` are the edits of this tab that are kept, or will be when `:writing` is 0.
@@ -53,12 +61,14 @@
   "Calls `f` with the database, in the order of the calls."
   [f]
   (swap! state update :writing inc)
-  (-> @database
-      (.then (fn [db] (if db (f db) (throw (js/Error. "no database")))))
-      (.catch (fn [error]
-                (swap! state assoc :usable? false)
-                (log/warn "Could not change the edits that are kept:" (ex-message error))))
-      (.finally #(swap! state update :writing dec))))
+  (let [run (fn [] (.then (opened) (fn [db] (if db (f db) (throw (js/Error. "no database"))))))]
+    (-> (run)
+        ;; A browser can close the database of a page that was in the background.
+        (.catch (fn [_] (reset! database nil) (run)))
+        (.catch (fn [error]
+                  (swap! state assoc :usable? false)
+                  (log/warn "Could not change the edits that are kept:" (ex-message error))))
+        (.finally #(swap! state update :writing dec)))))
 
 
 (defn can-keep?
@@ -134,7 +144,7 @@
   those of this tab, for `keep-only!`, which keeps edits from here on. Nil when the device
   does not say in time what it has. Then it keeps nothing."
   [owner]
-  (let [kept (-> @database
+  (let [kept (-> (opened)
                  (.then (fn [db]
                           (if db
                             (.then (records-of db owner) (fn [records] {:records records :usable? true}))
@@ -159,7 +169,7 @@
 (defn kept-ids
   "A promise of the ids of the events that are kept for the owner, by this tab or another."
   [owner]
-  (-> @database
+  (-> (opened)
       (.then (fn [db] (when db (records-of db owner))))
       in-time
       (.then (fn [records] (into #{} (map #(.-id ^js %)) records)))
