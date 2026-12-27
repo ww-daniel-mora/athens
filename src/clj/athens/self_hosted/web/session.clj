@@ -42,11 +42,12 @@
 
 
 (defn https?
-  "Whether the browser used HTTPS. Behind a proxy only this header tells. A
-  forged one can do no more than keep the forger's own cookie off plain HTTP."
+  "Whether the browser used HTTPS. Behind a proxy only this header tells, and each proxy
+  can add to it: the first one is what the browser used. A forged one can do no more
+  than keep the forger's own cookie off plain HTTP."
   [{:keys [scheme headers]}]
   (or (= :https scheme)
-      (= "https" (get headers "x-forwarded-proto"))))
+      (some? (some->> (get headers "x-forwarded-proto") (re-find #"(?i)^\s*https\s*(?:,|$)")))))
 
 
 (defn wrap-session

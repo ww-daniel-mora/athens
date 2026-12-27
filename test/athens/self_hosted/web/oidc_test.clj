@@ -68,5 +68,7 @@
                              .getRawQuery
                              codec/form-decode
                              (get "redirect_uri")))]
-    (is (= "https://athens.example.com/oidc/callback" (return-address {"x-forwarded-proto" "https"})))
+    (doseq [forwarded ["https" "https,http" "https, https" "HTTPS"]]
+      (is (= "https://athens.example.com/oidc/callback" (return-address {"x-forwarded-proto" forwarded})) forwarded))
+    (is (= "http://athens.example.com/oidc/callback" (return-address {"x-forwarded-proto" "http, https"})))
     (is (= "http://athens.example.com/oidc/callback" (return-address {})))))
