@@ -41,6 +41,18 @@ Athens keeps no recordings.
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
 
+## Clean up and Summarize
+
+Two commands write the text of a block again: Clean up corrects it and keeps its words,
+and Summarize says it in a sentence or two. They need a language model behind an address
+that speaks OpenAI's API, such as [llama.cpp](https://github.com/ggml-org/llama.cpp),
+[Ollama](https://ollama.com) or an outside service. This chart does not start one.
+
+Set `textCleanup.url`, `textCleanup.model` and, for the key, `textCleanup.existingSecret`.
+The service gets the text of each block that somebody uses a command on, and no other.
+Small models lose details: with 3 to 4 billion parameters, some texts came back without
+something that they said. Undo brings the old text back.
+
 ## Back up
 
 The graph is in Fluree; accounts and uploads are on the volume. This copies the
@@ -196,6 +208,11 @@ Kubernetes: `>=1.29.0-0`
 | smtp.timeoutMs | int | `5000` | timeout per attempt |
 | smtp.username | string | `""` | user name |
 | startupProbe | object | `{"failureThreshold":120,"httpGet":{"path":"/","port":"http"},"periodSeconds":5}` | allows time to replay the graph before the other probes start |
+| textCleanup.apiKeyKey | string | `"api-key"` | key of the key in the secret |
+| textCleanup.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
+| textCleanup.model | string | `""` | name of the model; required with `url` |
+| textCleanup.timeoutMs | int | `120000` | time that one text may take |
+| textCleanup.url | string | `""` | address, for example `https://api.openai.com/v1`; an outside service gets the texts that people use it on. The two commands are off when this is empty |
 | tolerations | list | `[]` | tolerations for scheduling |
 | transcription.apiKeyKey | string | `"api-key"` | key of the key in the secret |
 | transcription.existingSecret | string | `""` | secret that holds the key; none is sent when empty |

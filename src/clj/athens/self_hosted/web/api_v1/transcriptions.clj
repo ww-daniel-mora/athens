@@ -4,22 +4,11 @@
   (:require
     [athens.lib.ai-service.core            :as ai-service]
     [athens.lib.problem.core               :as problem]
+    [athens.self-hosted.web.api-v1.ai-job  :as ai-job]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema]
     [clojure.java.io                       :as io]
     [clojure.string                        :as string]
-    [clojure.tools.logging                 :as log]
-    [ring.middleware.multipart-params      :as multipart-params])
-  (:import
-    (clojure.lang
-      ExceptionInfo)
-    (java.util.concurrent
-      Semaphore)))
-
-
-(def ^:private at-once
-  "How many recordings are with the service at a time. Each holds one of the few threads
-  that answer requests, for minutes when the service is slow."
-  2)
+    [ring.middleware.multipart-params      :as multipart-params]))
 
 
 (def ^:private endings
@@ -40,28 +29,14 @@
 
 (defn- transcribe
   [service file ending]
-  (try
-    (let [{:keys [text]} (ai-service/ask-about-file! service "/audio/transcriptions" file (str "recording." ending) {:response_format "json"})]
-      (if (string? text)
-        {:status 200 :body {:text (on-one-line text)}}
-        (problem/problem 503 :unavailable "The answer of the speech service cannot be read.")))
-    (catch ExceptionInfo ex
-      (let [{:keys [type status]} (ex-data ex)]
-        (case type
-          :ai-service/unanswered
-          (do (log/warn "The speech service did not answer. Status:" status)
-              (problem/problem 503 :unavailable "The speech service did not answer. Send the recording again later."))
-
-          :ai-service/refused
-          (do (log/warn "The speech service refused a recording. Status:" status)
-              (problem/problem 502 :refused "The speech service did not take the recording. The settings of the server may be wrong."))
-
-          (throw ex))))))
+  (let [{:keys [text]} (ai-service/ask-about-file! service "/audio/transcriptions" file (str "recording." ending) {:response_format "json"})]
+    (when (string? text)
+      (on-one-line text))))
 
 
 (defn- handler
   [service]
-  (let [places (Semaphore. at-once)]
+  (let [places (ai-job/places 2)]
     (fn [{:keys [params]}]
       (let [{:keys [tempfile content-type]} (get params "file")
             ending (some-> content-type (string/split #";") first string/trim string/lower-case endings)]
@@ -76,13 +51,8 @@
             (nil? ending)
             (problem/problem 415 :unsupported-media-type (str "A recording has one of these types: " (string/join ", " (sort (keys endings))) "."))
 
-            (.tryAcquire places)
-            (try
-              (transcribe service tempfile ending)
-              (finally (.release places)))
-
             :else
-            (problem/problem 503 :unavailable "The speech service is busy with other recordings. Send this one again in a moment."))
+            (ai-job/answer places "speech service" #(transcribe service tempfile ending)))
           (finally
             (some-> tempfile (io/delete-file true))))))))
 

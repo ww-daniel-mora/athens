@@ -73,6 +73,13 @@ spec:
                   name: {{ .Values.transcription.existingSecret }}
                   key: {{ .Values.transcription.apiKeyKey }}
             {{- end }}
+            {{- if .Values.textCleanup.existingSecret }}
+            - name: TEXT_CLEANUP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.textCleanup.existingSecret }}
+                  key: {{ .Values.textCleanup.apiKeyKey }}
+            {{- end }}
             {{- if and .Values.metrics.enabled .Values.metrics.existingSecret }}
             - name: METRICS_TOKEN
               valueFrom:

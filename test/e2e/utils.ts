@@ -199,6 +199,14 @@ export const setFeatures = async (page: Page, overrides: Record<string, boolean>
     }
 };
 
+/** Makes the page believe that this server has these AI services. Call it before booting. */
+export const pretendServices = (page: Page, services: { transcriptionEnabled?: true, textCleanupEnabled?: true }) =>
+    page.route('**/api/v1/auth/session', async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        await route.fulfill({ response, json: response.ok() ? { ...json, ...services } : json });
+    });
+
 /**
  * Boot with an explicitly declared set of instance features.
  *

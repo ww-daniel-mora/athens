@@ -31,6 +31,7 @@
    :tags       [{:name "Graph" :description "Pages, blocks and their history."}
                 {:name "Files" :description "Pictures and other files."}
                 {:name "Dictation" :description "Speech as text."}
+                {:name "Writing" :description "Texts, made better or shorter."}
                 {:name "People" :description "Who uses this Athens."}
                 {:name "Signing in" :description "Sessions and tokens."}
                 {:name "Server" :description "This Athens itself. Mostly for an admin."}]})
