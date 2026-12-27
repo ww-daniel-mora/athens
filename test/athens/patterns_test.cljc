@@ -44,6 +44,23 @@
     (is (= "[[Dragon]] ```\na dragon" (patterns/link-mentions "Dragon" "dragon ```\na dragon"))))
   (testing "takes brackets that are not a link for text"
     (is (= "[[ [[Dragon]] [x] (y)" (patterns/link-mentions "Dragon" "[[ dragon [x] (y)"))))
+  (testing "a page that is called after an address"
+    (doseq [title ["bob@dragon.com" "www.dragon.com" "a@b.c"]
+            [before after] [["" ""] ["ask " " now"] ["(" ")"] ["is it " "?"] ["ask " "."] ["" ": hi"]]]
+      (is (patterns/contains-unlinked? title (str before title after)))
+      (is (= (str before "[[" title "]]" after) (patterns/link-mentions title (str before title after))))))
+  (testing "a part of an address is not a mention"
+    (doseq [[title text] [["bob" "bob@dragon.com"] ["www" "www.dragon.com"] ["www.dragon.com" "www.dragon.com/lair"]
+                          ["bob@dragon.com" "bob@dragon.com.au"] ["bob@dragon.com" "jim.bob@dragon.com"]]]
+      (is (not (patterns/contains-unlinked? title text)))
+      (is (= text (patterns/link-mentions title text)))))
+  (testing "a long text of each kind"
+    (doseq [[start again end] [["a@" "a." ""] ["www." "a." ""] ["http://" "a." ""] ["#" "a." ""] ["<" "a." ">"] ["((" "a." "))"]
+                               ["[[" "a " "]]"] ["[[" "[a] " "]]"] ["[[" "[[a]] " "]]"] ["`" "a " "`"] ["`" "a` " "`"] ["```" "a\n" "```"]
+                               ["$$" "a$ " "$$"] ["{{" "a " "}}"] ["[a](" "a." ")"] ["[a](" "(a)" ")"] ["[a](x \"" "a " "\")"] ["[" "a " "](x)"]]
+            :let              [text (str start (string/join (repeat 5000 again)) end)]]
+      (is (patterns/contains-unlinked? "Dragon" (str "dragon " text)) (str start again end))
+      (is (string/ends-with? (patterns/link-mentions "Dragon" (str text " a dragon")) " a [[Dragon]]") (str start again end))))
   (testing "a long text"
     (let [text (apply str "[[" (repeat 20000 "word [x] "))]
       (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon"))))))

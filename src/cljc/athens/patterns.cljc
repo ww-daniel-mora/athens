@@ -69,9 +69,9 @@
 
 
 (def ^:private left-alone
-  "What a link cannot be put into: links, whatever they are to, addresses and code. As
-  regular expressions. They follow the grammar in `athens.parser.impl`, and the tests
-  compare the two."
+  "What a link cannot be put into: links, whatever they are to, and code. As regular
+  expressions. They follow the grammar in `athens.parser.impl`, and the tests compare the
+  two."
   (let [text    "[^\\[\\]\\n]*"
         within  (fn [inner] (str "\\[\\[" text "(?:(?:" inner "\\[(?!\\[)|\\](?!\\]))" text "){0,20}\\]\\]"))
         ;; The title of a page can have links in it, and they can too. Not without limit:
@@ -86,12 +86,16 @@
      ;; Not a scheme of any length: it would be tried from each letter of a long word.
      "[a-z][a-z0-9+.-]{0,20}://[^\\s\\[\\]]+"
      "<[^<>\\s]+>"
-     "www\\.[^\\s\\[\\]]+"
-     "[\\w.+-]{1,64}@[\\w-]+(?:\\.[\\w-]+)+"
      "\\{\\{[^{}\\n]*\\}\\}"
      "\\$\\$[\\s\\S]+?\\$\\$"
      ;; What the parser takes for a tag.
      "#[^\\s+!@#$%^&*()?\";:\\[\\]]+"]))
+
+
+(def ^:private bare-addresses
+  "Addresses that are plain text for the parser. A link in the middle would break them."
+  ["www\\.[^\\s\\[\\]]+"
+   "[\\w.+-]{1,64}@[\\w-]+\\.[\\w.-]+"])
 
 
 (defn- link-or-mention
@@ -100,8 +104,10 @@
   ;; A lookbehind could say this too, but older Safaris do not have it. This is
   ;; https://www.rexegg.com/regex-best-trick.html: what is to be left alone is found
   ;; first, outside the group.
-  (let [t (escape-str title)]
-    (re-pattern (str "(?i)" (string/join "|" left-alone) "|#" t "|(" t ")"))))
+  (let [t         (escape-str title)
+        ;; A page can be called after an address. Then all of the address is the mention.
+        addresses (map #(str "(?!" t "(?![\\w@/-]|[.?#:]\\w))" %) bare-addresses)]
+    (re-pattern (str "(?i)" (string/join "|" (concat left-alone addresses)) "|#" t "|(" t ")"))))
 
 
 (defn contains-unlinked?
