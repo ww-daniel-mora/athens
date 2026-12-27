@@ -197,3 +197,5 @@ Read these. Each one was a real miss.
 | "The block itself is one of them" was false for a property | Test each promise on something that is almost the case |
 | An order was tested by comparing sets | Compare the vector, with at least two items of each kind |
 | A strange piece of moved code got a comment that explained its bug | Take out what does nothing, and report the bug. Do not write it down in the code. |
+| A brick in `src/clj` got no page in the docs, and `lint:docs` never read its text | The docs are made from `src/cljc` and `src/cljs`. Code that needs nothing of the JVM goes in a `.cljc` file. See that `target/docs` has the page. |
+| A schema and a function were tested with one status and one short text | At least two values for each argument: a large one, a long one, a nested one |

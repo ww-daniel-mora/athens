@@ -8,9 +8,9 @@
   matching the oidc-enabled?/smtp-enabled? precedent. Only the admin-only
   write needs its own route."
   (:require
-    [athens.self-hosted.secure-store       :as secure-store]
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [athens.self-hosted.web.api-v1.schema  :as v1-schema])
+    [athens.self-hosted.secure-store      :as secure-store]
+    [athens.self-hosted.web.api-v1.schema :as v1-schema]
+    [athens.self-hosted.web.errors        :as errors])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -23,7 +23,7 @@
       {:status 200
        :body   (secure-store/update-instance-features! store (:user/uid actor) (:body parameters))}
       (catch ExceptionInfo ex
-        (or (problem/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-secure-store-exception ex) (throw ex))))))
 
 
 (defn routes

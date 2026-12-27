@@ -8,9 +8,9 @@
   item to go on, not how many came before, so nothing is missed or repeated when
   others come or go meanwhile."
   (:require
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [clojure.edn                           :as edn]
-    [malli.core                            :as m])
+    [athens.lib.problem.core :as problem]
+    [clojure.edn             :as edn]
+    [malli.core              :as m])
   (:import
     (java.util
       Base64)))

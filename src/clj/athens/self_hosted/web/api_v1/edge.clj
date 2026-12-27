@@ -1,11 +1,11 @@
 (ns athens.self-hosted.web.api-v1.edge
   "Where the API meets the code: the names of its data, and its errors."
   (:require
-    [athens.lib.wire.core                  :as wire]
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [clojure.tools.logging                 :as log]
-    [reitit.coercion                       :as reitit-coercion]
-    [reitit.coercion.malli                 :as malli])
+    [athens.lib.problem.core :as problem]
+    [athens.lib.wire.core    :as wire]
+    [clojure.tools.logging   :as log]
+    [reitit.coercion         :as reitit-coercion]
+    [reitit.coercion.malli   :as malli])
   (:import
     (clojure.lang
       ExceptionInfo)))

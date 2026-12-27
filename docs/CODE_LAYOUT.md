@@ -47,7 +47,7 @@ exists. For the others, the last column says where that code is.
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`) (all in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`) (all in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `events/remote.cljs`, `util` |
 
 ## Shared and server
 

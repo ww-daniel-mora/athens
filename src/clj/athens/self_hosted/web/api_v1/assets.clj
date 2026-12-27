@@ -18,16 +18,16 @@
   api-v1.clj's own note on this), rejecting an over-declared upload
   without ever writing a tempfile for it."
   (:require
-    [athens.common-db                      :as common-db]
-    [athens.common-events.graph.atomic     :as atomic-graph-ops]
-    [athens.self-hosted.graph-api          :as graph-api]
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [athens.self-hosted.web.api-v1.schema  :as v1-schema]
-    [athens.self-hosted.web.assets         :as web.assets]
-    [clojure.java.io                       :as io]
-    [clojure.string                        :as str]
-    [datascript.core                       :as d]
-    [ring.middleware.multipart-params      :as multipart-params])
+    [athens.common-db                     :as common-db]
+    [athens.common-events.graph.atomic    :as atomic-graph-ops]
+    [athens.lib.problem.core              :as problem]
+    [athens.self-hosted.graph-api         :as graph-api]
+    [athens.self-hosted.web.api-v1.schema :as v1-schema]
+    [athens.self-hosted.web.assets        :as web.assets]
+    [clojure.java.io                      :as io]
+    [clojure.string                       :as str]
+    [datascript.core                      :as d]
+    [ring.middleware.multipart-params     :as multipart-params])
   (:import
     (java.io
       BufferedInputStream
