@@ -481,12 +481,6 @@
                          common-events/build-atomic-event)]))))
 
 
-(defn- plain-name
-  "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
-  [s]
-  (or (common-db/strip-markup s "[[@" "]]") s))
-
-
 (defn block-comment-summary
   "What a block's comment chip needs, derived from the same reactive
   :block/properties map the block already has in scope - no extra query,
@@ -509,7 +503,7 @@
          ;; whoever is currently active.
          :participants (->> (reverse records)
                             (mapcat :members)
-                            (map plain-name)
+                            (map links/plain-name)
                             (remove clojure.string/blank?)
                             distinct
                             vec)

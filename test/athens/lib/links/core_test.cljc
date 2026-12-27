@@ -81,6 +81,40 @@
       "((a1f3c9e20)")))
 
 
+(deftest reading-a-title-or-the-text
+  (testing "gives the title of a text that is one link"
+    (is (= "Old Books" (links/title-or-text "[[Old Books]]")))
+    (is (= "A [[B]] c" (links/title-or-text "[[A [[B]] c]]")))
+    (is (= "" (links/title-or-text "[[]]"))))
+  (testing "gives any other text as it is"
+    (are [x] (= x (links/title-or-text x))
+      nil
+      ""
+      "Old Books"
+      " [[Old Books]] "
+      "[[Old Books]]\n"
+      "see [[A]]"
+      "[[A]] and [[B]]"
+      "#[[A]]"
+      "((a1))")))
+
+
+(deftest reading-the-name-of-a-person
+  (testing "gives the name of a text that is one link to the page of a person"
+    (is (= "Ada" (links/plain-name "[[@Ada]]")))
+    (is (= "Ada [[B]]" (links/plain-name "[[@Ada [[B]]]]")))
+    (is (= "" (links/plain-name "[[@]]"))))
+  (testing "gives any other text as it is"
+    (are [x] (= x (links/plain-name x))
+      nil
+      ""
+      "Ada"
+      "@Ada"
+      "[[Ada]]"
+      " [[@Ada]] "
+      "[[@Ada]] and [[@Grace]]")))
+
+
 (deftest renaming-pages
   (testing "changes each link and tag to a page"
     (is (= "[[Tome]], #Tome and #[[Tome]], [[Tome]]"
@@ -105,12 +139,8 @@
                                {"Book" "Tome" "Shelf of [[Book]]" "Shelf of Books" "Quill" "Pen"}))))
   (testing "lets two pages swap names"
     (is (= "[[B]] #[[A]] #B" (links/rename-pages "[[A]] #[[B]] #A" {"A" "B" "B" "A"}))))
-  (testing "renames one page without a map"
-    (is (= "[[Old Tome]] #[[Old Tome]] #[[Old Tome]] Book"
-           (links/rename-pages "[[Book]] #[[Book]] #Book Book" "Book" "Old Tome"))))
-  (testing "breaks a link without a map when the new title has a tag with the old one"
-    (is (= "[[about #[[about #a]]]]" (links/rename-pages "[[a]]" "a" "about #a")))
-    (is (= "[[about #a]]" (links/rename-pages "[[a]]" {"a" "about #a"})))))
+  (testing "renames to a title that has a tag with the old one"
+    (is (= "[[about #a]] #[[about #a]]" (links/rename-pages "[[a]] #a" {"a" "about #a"})))))
 
 
 (deftest unlinking-a-page

@@ -82,12 +82,7 @@
   callers must handle that explicitly rather than letting it render as
   blank text."
   [stored-string]
-  (when stored-string
-    (let [trimmed (cond-> stored-string
-                    (and (>= (count stored-string) 4)
-                         (= "[[" (subs stored-string 0 2)))
-                    (subs 2 (- (count stored-string) 2)))]
-      (get graph-id->type-key trimmed))))
+  (get graph-id->type-key (links/title-or-text stored-string)))
 
 
 (defn dedupe-key

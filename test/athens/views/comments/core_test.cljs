@@ -180,3 +180,12 @@
   (t/is (= ["[[@alice]]"]
            (:members (comments/thread->record
                        (first (comments/get-comment-threads @@fixture/connection "commented-uid")))))))
+
+
+(t/deftest a-member-with-two-links-is-shown-as-written
+  (let [thread {:block/uid        "a1f3c9e20"
+                :block/properties {":entity/type"                    {:block/string comments/TYPE-THREAD}
+                                   comments/PROP-MEMBERS {:block/children [{:block/string "[[@Ada]]"}
+                                                                           {:block/string "[[@Grace]] and [[@Alan]]"}]}}}]
+    (t/is (= ["Ada" "[[@Grace]] and [[@Alan]]"]
+             (:participants (comments/block-comment-summary {":comment/threads" thread}))))))

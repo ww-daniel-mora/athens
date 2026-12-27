@@ -63,6 +63,27 @@
   (enclosed text "((" "))"))
 
 
+(defn title-or-text
+  "Returns the title of the page, when the text is one link to a page with nothing around
+  it, not even white space. Returns any other text as it is, and nil for nil."
+  [text]
+  (let [title (linked-title text)]
+    (if (and title (= text (page-link title)))
+      title
+      text)))
+
+
+(defn plain-name
+  "Returns the name of the person, when the text is one link to the page of a person,
+  such as `[[@Ada]]` for `Ada`, with nothing around it. Returns any other text as it is,
+  and nil for nil."
+  [text]
+  (let [title (title-or-text text)]
+    (if (and (not= title text) (string/starts-with? title "@"))
+      (subs title 1)
+      text)))
+
+
 (defn- replace-tags
   "Replaces each #tag in text with what f gives for its name. A name ends where
   the parser says it does (hashtag-naked in athens.parser.impl), so #a is not
@@ -90,20 +111,14 @@
   "Returns the text with each page called by its new name in its links and tags.
 
   `names` is a map from the old title of each page to its new one. A title can be the old
-  one of one page and the new one of another, so two pages can swap names.
-
-  With `old-title` and `new-title`, renames that one page. A new title that has a tag with
-  the old one in it, such as `about #a` for `a`, then gives a broken link. Pass a map
-  when that can happen."
-  ([text names]
-   ;; Longest first, as a title can have the mention of another page in it.
-   (let [renames (map-indexed (fn [i [from to]] [from (str "\u0000" i) to])
-                              (sort-by (comp - count key) names))]
-     (as-> text text
-           (reduce (fn [text [from between _]] (rename-one text from between)) text renames)
-           (reduce (fn [text [_ between to]] (rename-one text between to)) text renames))))
-  ([text old-title new-title]
-   (rename-one text old-title new-title)))
+  one of one page and the new one of another, so two pages can swap names."
+  [text names]
+  ;; Longest first, as a title can have the mention of another page in it.
+  (let [renames (map-indexed (fn [i [from to]] [from (str "\u0000" i) to])
+                             (sort-by (comp - count key) names))]
+    (as-> text text
+          (reduce (fn [text [from between _]] (rename-one text from between)) text renames)
+          (reduce (fn [text [_ between to]] (rename-one text between to)) text renames))))
 
 
 (defn unlink

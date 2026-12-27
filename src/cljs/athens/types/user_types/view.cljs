@@ -89,7 +89,7 @@
   "Flips a checkbox property between its complete value and the first
   other value."
   [block-uid {:keys [key choices]}]
-  (let [current  (kinds/choice-uid (editors/raw-value block-uid key))
+  (let [current  (links/linked-uid (editors/raw-value block-uid key))
         done-uid (kinds/complete-uid choices)
         not-done (or (some #(when-not (:complete? %) (:uid %)) choices) done-uid)]
     (editors/save-property! block-uid key (links/block-ref (if (= current done-uid) not-done done-uid)))))

@@ -5,6 +5,7 @@
   (:require
     [athens.common-events.graph.ops :as graph-ops]
     [athens.features.graph.core     :as graph]
+    [athens.lib.links.core          :as links]
     [clojure.string                 :as string]
     [re-frame.core                  :as rf]))
 
@@ -14,28 +15,6 @@
   either already shown elsewhere (the title) or plumbing, not content."
   #{":block/uid" ":block/string" ":create/auth" ":create/time"
     ":last-edit/auth" ":last-edit/time" ":entity/type"})
-
-
-(defn parse-for-title
-  "Bare title from a [[page-ref]], or the string itself if it isn't one."
-  [s]
-  (when (seq s)
-    (let [re #"\[\[(.*)\]\]"]
-      (cond
-        (re-find re s) (second (re-find re s))
-        (string/blank? s) (throw (ex-info "parse-for-title got an empty string" {:value s}))
-        :else s))))
-
-
-(defn parse-for-uid
-  "Bare uid from a ((block-ref)), or the string itself if it isn't one."
-  [s]
-  (when (seq s)
-    (let [re #"\(\((.*)\)\)"]
-      (cond
-        (re-find re s) (second (re-find re s))
-        (string/blank? s) (throw (ex-info "parse-for-uid got an empty string" {:value s}))
-        :else s))))
 
 
 (defn get-create-auth-and-time
@@ -91,15 +70,16 @@
   cases but wrong for a plain label."
   [value]
   (when-not (string/blank? value)
-    (cond
-      (re-find #"^\(\((.+)\)\)$" value)
-      (let [uid (parse-for-uid value)]
-        (or (:block/string (graph/heading uid)) value))
+    (let [uid (links/linked-uid value)]
+      (cond
+        ;; Only a link with nothing around it, on one line.
+        (re-find #"[\r\n]" value) value
 
-      (re-find #"^\[\[(.+)\]\]$" value)
-      (parse-for-title value)
+        (and (seq uid) (= value (links/block-ref uid)))
+        (or (:block/string (graph/heading uid)) value)
 
-      :else value)))
+        ;; An empty link stays as it is.
+        :else (or (not-empty (links/title-or-text value)) value)))))
 
 
 (defn block-to-flat-map

@@ -50,7 +50,7 @@
 
 (defn- property-entry
   [child]
-  (when-let [key (some-> (:block/string child) str/trim (common-db/strip-markup "[[" "]]") not-empty)]
+  (when-let [key (some-> (:block/string child) str/trim links/linked-title not-empty)]
     {:key              key
      :uid              (:block/uid child)
      :skip-creation?   (= "true" (some-> child :block/properties (get skip-creation-key) :block/string str/trim))}))

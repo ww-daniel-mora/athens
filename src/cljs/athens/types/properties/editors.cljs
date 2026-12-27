@@ -116,7 +116,7 @@
   [{:keys [block-uid key id placeholder on-commit!]}]
   (let [raw (raw-value block-uid key)]
     [:> EnumPicker {:id               id
-                    :value            (or (kinds/page-title raw) "")
+                    :value            (or (links/linked-title raw) "")
                     :options          (graph/titles)
                     :placeholder      (or placeholder "Pick a page…")
                     :onCommit         on-commit!

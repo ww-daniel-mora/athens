@@ -430,7 +430,7 @@
   ":type/properties")
 
 
-(declare get-entity-type strip-markup)
+(declare get-entity-type)
 
 
 (defn typed-slot-keys
@@ -592,7 +592,7 @@
                            [title :node/title]
                            [string :block/string])]
            {:db/id [:block/uid uid]
-            kw     (links/rename-pages text old-title new-title)}))
+            kw     (links/rename-pages text {old-title new-title})}))
        linked-refs))
 
 
@@ -911,16 +911,6 @@
        (keep #(when (tag-selector (first %))
                 (extractor-fn %)))
        set))
-
-
-(defn strip-markup
-  "Remove `start` and `end` from s if present.
-   Returns nil if markup was not present."
-  [s start end]
-  (when (and (string? s)
-             (string/starts-with? s start)
-             (string/ends-with? s end))
-    (subs s (count start) (- (count s) (count end)))))
 
 
 (defn string->lookup-refs

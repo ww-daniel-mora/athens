@@ -18,6 +18,7 @@
   (:require
     [athens.features.graph.core :as graph]
     [athens.lib.dates.core :as dates]
+    [athens.lib.links.core :as links]
     [clojure.string        :as str]
     [tick.core             :as t]))
 
@@ -91,26 +92,11 @@
 ;; Value encoding and display
 
 
-(defn strip
-  [s open close]
-  (when (and s (str/starts-with? s open) (str/ends-with? s close)
-             (>= (count s) (+ (count open) (count close))))
-    (subs s (count open) (- (count s) (count close)))))
-
-
-(defn choice-uid
-  [raw]
-  (strip (some-> raw str/trim) "((" "))"))
-
-
 (defn person-name
   [raw]
-  (strip (some-> raw str/trim) "[[@" "]]"))
-
-
-(defn page-title
-  [raw]
-  (strip (some-> raw str/trim) "[[" "]]"))
+  (let [title (links/linked-title raw)]
+    (when (and title (str/starts-with? title "@"))
+      (subs title 1))))
 
 
 (defn parse-date
@@ -141,10 +127,10 @@
   [kind raw choices]
   (when-not (str/blank? raw)
     (case kind
-      "choice" (let [uid (choice-uid raw)]
+      "choice" (let [uid (links/linked-uid raw)]
                  (or (some #(when (= uid (:uid %)) (:label %)) choices) raw))
-      "person" (or (person-name raw) raw)
-      "page"   (or (page-title raw) raw)
+      "person" (links/plain-name (str/trim raw))
+      "page"   (links/title-or-text (str/trim raw))
       "date"   (format-date raw)
       raw)))
 
@@ -216,7 +202,7 @@
         "text"   (case op
                    "contains" (and (not blank?) (str/includes? (str/lower-case raw) (str/lower-case (or operand ""))))
                    false)
-        "choice" (let [uid      (choice-uid raw)
+        "choice" (let [uid      (links/linked-uid raw)
                        label    (some #(when (= uid (:uid %)) (:label %)) choices)
                        done-uid (complete-uid choices)]
                    (case op
@@ -238,8 +224,8 @@
                    "is not" (not (same-person? raw operand me))
                    false)
         "page"   (case op
-                   "is"     (= (page-title raw) operand)
-                   "is not" (not= (page-title raw) operand)
+                   "is"     (= (links/linked-title raw) operand)
+                   "is not" (not= (links/linked-title raw) operand)
                    false)
         "number" (let [n (parse-number raw) m (parse-number operand)]
                    (boolean
