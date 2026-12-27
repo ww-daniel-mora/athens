@@ -683,18 +683,21 @@
     (is (true? (get-in result [:body :bootstrapAvailable])))))
 
 
-(deftest the-session-says-whether-there-is-dictation
+(deftest the-session-says-which-services-there-are
   (let [admin   (helpers/bootstrap-admin! *secure-store*)
-        enabled (fn [transcription]
+        enabled (fn [config-key answer-key service]
                   (let [handler (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
-                                                     (assoc-in in-memory-config [:config :transcription] transcription)
+                                                     (assoc-in in-memory-config [:config config-key] service)
                                                      (test-asset-store) *secure-store* (disabled-mailer))
                         session (:session (request! handler :post "/api/v1/auth/login"
                                                     {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))]
-                    (get-in (request! handler :get "/api/v1/auth/session" {:session session}) [:body :transcriptionEnabled])))]
-    (is (true? (enabled {:url "http://whisper/v1" :model "small"})))
-    (is (false? (enabled nil)))
-    (is (false? (enabled {:url "" :model ""})))))
+                    (get-in (request! handler :get "/api/v1/auth/session" {:session session}) [:body answer-key])))]
+    (doseq [[config-key answer-key other] [[:transcription :transcriptionEnabled :searchByMeaningEnabled]
+                                           [:embeddings :searchByMeaningEnabled :transcriptionEnabled]]]
+      (is (true? (enabled config-key answer-key {:url "http://service/v1" :model "small"})))
+      (is (false? (enabled config-key other {:url "http://service/v1" :model "small"})))
+      (is (false? (enabled config-key answer-key nil)))
+      (is (false? (enabled config-key answer-key {:url "" :model ""}))))))
 
 
 (deftest v1-auth-session-discovery-advertises-smtp-capability

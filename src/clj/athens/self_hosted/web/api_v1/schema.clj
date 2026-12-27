@@ -309,7 +309,8 @@
           [:instanceFeatures instance-features]
           [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
           [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
-          [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]]))
+          [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]
+          [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]]))
 
 
 (def session-missing

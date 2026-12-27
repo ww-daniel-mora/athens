@@ -44,6 +44,7 @@ address Athens does not offer dictation.
 ## Find notes by meaning
 
 Athens can find blocks that mean what you ask for, also when they share no word with it.
+The search box shows them under *Related*.
 It is off until you name a service that turns texts into vectors:
 
 - **One that this chart runs.** `embeddings.server.enabled=true` starts
@@ -53,7 +54,8 @@ It is off until you name a service that turns texts into vectors:
 - **Another one.** `embeddings.url` is the address of any service with OpenAI's
   `/v1/embeddings`, up to and with `/v1`. Set `embeddings.model` and
   `embeddings.dimensions` to one of its models, and `embeddings.existingSecret` to the
-  secret with its key. The text of every block goes to that service.
+  secret with its key. The text of every block goes to that service, and so does what
+  people type in the search box.
 
 The vectors are in Fluree, in a ledger with `-meaning` after the name of the graph's. It
 needs no backup: Athens makes it again when it is gone.

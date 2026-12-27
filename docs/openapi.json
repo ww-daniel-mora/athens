@@ -1092,6 +1092,10 @@
             "description" : "Whether people can sign in with another service.",
             "type" : "boolean"
           },
+          "searchByMeaningEnabled" : {
+            "description" : "Whether Athens can find blocks by what they mean, with `like`.",
+            "type" : "boolean"
+          },
           "smtpEnabled" : {
             "description" : "Whether Athens can send invites by email.",
             "type" : "boolean"
@@ -1104,7 +1108,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled" ],
         "type" : "object"
       },
       "Token" : {

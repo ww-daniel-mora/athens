@@ -6,9 +6,10 @@
               :token  nil}
  ;; The service that the search by meaning asks for vectors, in the form of OpenAI's
  ;; /v1/embeddings. Off without a :url, like "http://embeddings:8080/v1". The text of
- ;; every block goes to it. The key comes from EMBEDDINGS_API_KEY when it is not here.
- ;; The vectors are in a ledger with -meaning after its name, which can be deleted. They
- ;; are made again when the model, the dimensions or the text prefix change.
+ ;; every block and every search goes to it. The key comes from EMBEDDINGS_API_KEY when
+ ;; it is not here. The vectors are in a ledger with -meaning after its name, which can
+ ;; be deleted. They are made again when the model, the dimensions or the text prefix
+ ;; change.
  :embeddings {:url          nil
               :model        "hotchpotch/bekko-embedding-v1-a25m"
               ;; nil for as many as the model gives.

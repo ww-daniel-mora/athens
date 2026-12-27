@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.16](https://img.shields.io/badge/Version-3.0.0--beta.16-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.16](https://img.shields.io/badge/AppVersion-3.0.0--beta.16-informational?style=flat-square)
+![Version: 3.0.0-beta.17](https://img.shields.io/badge/Version-3.0.0--beta.17-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.17](https://img.shields.io/badge/AppVersion-3.0.0--beta.17-informational?style=flat-square)
 
 ## Install
 
@@ -44,6 +44,7 @@ address Athens does not offer dictation.
 ## Find notes by meaning
 
 Athens can find blocks that mean what you ask for, also when they share no word with it.
+The search box shows them under *Related*.
 It is off until you name a service that turns texts into vectors:
 
 - **One that this chart runs.** `embeddings.server.enabled=true` starts
@@ -53,7 +54,8 @@ It is off until you name a service that turns texts into vectors:
 - **Another one.** `embeddings.url` is the address of any service with OpenAI's
   `/v1/embeddings`, up to and with `/v1`. Set `embeddings.model` and
   `embeddings.dimensions` to one of its models, and `embeddings.existingSecret` to the
-  secret with its key. The text of every block goes to that service.
+  secret with its key. The text of every block goes to that service, and so does what
+  people type in the search box.
 
 The vectors are in Fluree, in a ledger with `-meaning` after the name of the graph's. It
 needs no backup: Athens makes it again when it is gone.
@@ -165,7 +167,7 @@ Kubernetes: `>=1.29.0-0`
 | embeddings.server.nodeSelector | object | `{}` | node labels for scheduling |
 | embeddings.server.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | requests and limits |
 | embeddings.textPrefix | string | `""` | what the model wants before a text of the graph |
-| embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block |
+| embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
 | fluree.existingSecret | string | `""` | secret that holds the token; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |

@@ -43,11 +43,31 @@
                  (text/split-on txt query))))
 
 
+(def ^:private word-limit 20)
+(def ^:private related-limit 10)
+
+
+(defn related
+  "The blocks that mean something close to the question and are not in the results. None
+  until the search for words has answered, as its rows go above them."
+  [{:keys [results words-found? like]}]
+  (when words-found?
+    (let [shown (into #{} (map :block/uid) results)]
+      (into [] (comp (remove (comp shown :block/uid)) (take related-limit)) like))))
+
+
+(defn- rows
+  "All that can be chosen, from top to bottom."
+  [state]
+  (into (:results state) (related state)))
+
+
 (defn create-search-handler
   [state]
   (fn [query]
     (if (str/blank? query)
       (do (find/forget! ::search)
+          (find/forget! ::related)
           (reset! state {:index   0
                          :query   nil
                          :results []}))
@@ -59,15 +79,20 @@
                                            {:block/uid uid :node/title query})]
                                         (graph/pages-matching query query))})
           (find/blocks! ::search {:text query}
-                        {:limit    20
-                         :on-found #(swap! state update :results into %)})))))
+                        {:limit    word-limit
+                         :on-found #(swap! state (fn [now] (-> now (update :results into %) (assoc :words-found? true))))})
+          ;; As many more as the search for words can have found as well.
+          (find/blocks-like! ::related query
+                             {:limit    (+ related-limit word-limit)
+                              :on-found #(swap! state assoc :like %)})))))
 
 
 (defn key-down-handler
   [e state]
   (let [key                           (.. e -keyCode)
         shift?                        (.. e -shiftKey)
-        {:keys [index query results]} @state
+        {:keys [index query]}         @state
+        results                       (rows @state)
         item                          (get results index)
         navigate-uid                  (or (:block/open item) (:block/uid item))]
     (cond
@@ -113,7 +138,7 @@
               ;; of the whole athena component.
               result-el (.. input-el (closest ".athena-modal") -lastElementChild)
               ;; Get next element in the result list
-              next-el   (nth (array-seq (.. result-el -children)) cur-index)]
+              next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
           ;; Check if next el is beyond the bounds of the result list and scroll if so
           (scroll-into-view next-el result-el (not= cur-index (dec (count results))))))
 
@@ -124,7 +149,7 @@
         (let [cur-index (:index @state)
               input-el  (.. e -target)
               result-el (.. input-el (closest ".athena-modal") -lastElementChild)
-              next-el   (nth (array-seq (.. result-el -children)) cur-index)]
+              next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
           (scroll-into-view next-el result-el (zero? cur-index))))
 
       :else nil)))
@@ -166,7 +191,7 @@
    [:> VStack {:align "stretch"
                :gap 1
                :overflow "hidden"}
-    [:> Heading {:as "h4"
+    [:> Heading {:as "h3"
                  :size "sm"}
      (when prefix
        [:> Text {:as "span"
@@ -192,7 +217,8 @@
   [state]
   (let [no-query? (str/blank? (:query @state))
         recent-items @(subscribe [:athena/get-recent])]
-    [:<> [:> HStack {:fontSize "sm"
+    [:<> [:> HStack {:flexShrink 0
+                     :fontSize "sm"
                      :px 6
                      :py 2
                      :color "foreground.secondary"
@@ -229,8 +255,55 @@
                                         (router/navigate-page title e))}]))))])]))
 
 
+(defn- result-rows
+  "The rows of `results`, of which the first is number `from` in the whole list."
+  [{:keys [query index on-hover]} from results]
+  (doall
+    (for [[i x] (map-indexed (fn [n x] [(+ from n) x]) results)
+          :let  [page   (:block/page x)
+                 type   (if page :block :node)
+                 title  (:node/title (or page x))
+                 uid    (:block/uid (or page x))
+                 string (:block/string x)]]
+      (if (nil? x)
+        ^{:key i}
+        [result-el {:key      i
+                    :title    query
+                    :prefix   "Create page"
+                    :preview  nil
+                    :type     :page
+                    :query    nil
+                    :icon     (r/as-element [:> PageAddIcon])
+                    :active?  (= i index)
+                    :on-hover #(on-hover i)
+                    :on-click (fn [_e]
+                                (let [block-uid (utils/gen-block-uid)]
+                                  (dispatch [:athena/close])
+                                  (dispatch [:page/new {:title     query
+                                                        :block-uid block-uid
+                                                        :source    :athena}])))}]
+        [result-el {:key i
+                    :title title
+                    :query query
+                    :type type
+                    :icon (when (= i index) (r/as-element [:> ArrowRightIcon]))
+                    :preview string
+                    :active? (= i index)
+                    :on-hover #(on-hover i)
+                    :on-click (fn [e]
+                                (let [selected-page {:node/title   title
+                                                     :block/uid    uid
+                                                     :block/string string
+                                                     :query        query}]
+                                  (dispatch [:athena/close])
+                                  (dispatch [:athena/update-recent-items selected-page])
+                                  (if page
+                                    (router/navigate-uid (:block/open x))
+                                    (router/navigate-page title e))))}]))))
+
+
 (defn search-results-el
-  [{:keys [results query index on-hover]}]
+  [{:keys [results] :as state}]
   [:> VStack {:align "stretch"
               :borderTopWidth "1px"
               :borderTopStyle "solid"
@@ -240,48 +313,20 @@
               :overflowY "auto"
               :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
               :_empty {:display "none"}}
-   (doall
-     (for [[i x] (map-indexed list results)
-           :let  [page   (:block/page x)
-                  type   (if page :block :node)
-                  title  (:node/title (or page x))
-                  uid    (:block/uid (or page x))
-                  string (:block/string x)]]
-       (if (nil? x)
-         ^{:key i}
-         [result-el {:key      i
-                     :title    query
-                     :prefix   "Create page"
-                     :preview  nil
-                     :type     :page
-                     :query    nil
-                     :icon     (r/as-element [:> PageAddIcon])
-                     :active?  (= i index)
-                     :on-hover #(on-hover i)
-                     :on-click (fn [_e]
-                                 (let [block-uid (utils/gen-block-uid)]
-                                   (dispatch [:athena/close])
-                                   (dispatch [:page/new {:title     query
-                                                         :block-uid block-uid
-                                                         :source    :athena}])))}]
-         [result-el {:key i
-                     :title title
-                     :query query
-                     :type type
-                     :icon (when (= i index) (r/as-element [:> ArrowRightIcon]))
-                     :preview string
-                     :active? (= i index)
-                     :on-hover #(on-hover i)
-                     :on-click (fn [e]
-                                 (let [selected-page {:node/title   title
-                                                      :block/uid    uid
-                                                      :block/string string
-                                                      :query        query}]
-                                   (dispatch [:athena/close])
-                                   (dispatch [:athena/update-recent-items selected-page])
-                                   (if page
-                                     (router/navigate-uid (:block/open x))
-                                     (router/navigate-page title e))))}])))])
+   (result-rows state 0 results)
+   (when-let [found (seq (related state))]
+     [:> VStack {:align           "stretch"
+                 :gap             1
+                 :role            "group"
+                 :aria-labelledby "athena-related"}
+      [:> Heading {:id    "athena-related"
+                   :size  "xs"
+                   :color "foreground.secondary"
+                   :px    3
+                   :pt    3
+                   :pb    1}
+       "Related"]
+      (result-rows state (count results) found)])])
 
 
 (defn athena-component
@@ -337,6 +382,8 @@
             :autoCapitalize "off"
             :autoComplete "off"
             :width "100%"
+            ;; A long list below takes nothing from this, so its rows stay where they are.
+            :flexShrink 0
             :border 0
             :fontSize "4xl"
             :fontWeight "300"
