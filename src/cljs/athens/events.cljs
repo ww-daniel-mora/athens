@@ -27,7 +27,6 @@
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
     [athens.util                          :as util]
-    [athens.utils.in-flight                :as in-flight]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
     [clojure.string                       :as string]
@@ -976,8 +975,8 @@
 ;; references to them. A logical transition whose operations can be built
 ;; from one snapshot belongs in :graph/transact instead.
 ;;
-;; Both terminal chains are explicit so a guarded caller cannot leak an
-;; in-flight reservation when any intermediate transaction fails.
+;; Both terminal chains are explicit, so a caller that waits for the end also
+;; hears of a failed transaction.
 (reg-event-fx
   :graph/update-in-seq
   (fn [_ [_ updates final-on-success final-on-failure]]
@@ -986,27 +985,6 @@
                         {:on-success [[:graph/update-in-seq more final-on-success final-on-failure]]
                          :on-failure final-on-failure}]]]}
       {:fx [[:dispatch-n (or final-on-success [])]]})))
-
-
-;; Releases an athens.utils.in-flight reservation from inside a
-;; an operation's terminal chain once the guarded writes have either landed
-;; or failed - see in-flight/release! for why the boundary matters. A plain
-;; event keeps completion chains declarative.
-(reg-event-fx
-  :in-flight/release
-  (fn [_ [_ id]]
-    (in-flight/release! id)
-    {}))
-
-
-;; Terminal boundary for repeatable latest-wins work. Unlike release!, this
-;; immediately hands the still-held reservation to the newest queued intent
-;; when one arrived during the active transaction.
-(reg-event-fx
-  :in-flight/complete
-  (fn [_ [_ id]]
-    (in-flight/complete! id)
-    {}))
 
 
 ;; Add internal representation to graph, using default-position for blocks without pages.

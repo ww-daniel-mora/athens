@@ -15,8 +15,8 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editing                       :as editing]
+    [athens.lib.in-flight.core            :as in-flight]
     [athens.types.property-ops            :as property-ops]
-    [athens.utils.in-flight               :as in-flight]
     [re-frame.core                        :as rf]))
 
 
@@ -54,8 +54,7 @@
   is already a query."
   [{:block/keys [uid]}]
   (let [snapshot @db/dsdb]
-    (when (and (not (already-a-query? snapshot uid))
-               (in-flight/reserve! [:query-convert uid]))
+    (when-not (already-a-query? snapshot uid)
       (let [ops   (into (property-ops/set-property-ops snapshot uid ":entity/type" entity-type)
                         (mapcat (fn [[prop-name value]]
                                   (property-ops/set-property-ops snapshot uid prop-name value)))
@@ -63,8 +62,7 @@
             event (->> ops
                        (composite-ops/make-consequence-op {:op/type :query/convert})
                        common-events/build-atomic-event)]
-        (rf/dispatch-sync [:resolve-transact-forward event])
-        (in-flight/release! [:query-convert uid])))))
+        (rf/dispatch-sync [:resolve-transact-forward event])))))
 
 
 (defn update-query-column-order!
@@ -75,15 +73,14 @@
   compute. Each child's :block/string is the raw column value verbatim
   (a ((block-ref)), a [[page-ref]], or plain text).
 
-  Repeatable writes use in-flight/run-or-queue-latest! - a drag gesture
-  that fires several updates in quick succession coalesces to the newest
-  complete order instead of racing."
+  A drag that writes several orders in quick succession ends with the newest
+  one."
   [query-uid new-order]
   (let [operation-id [:query-column-order query-uid]]
-    (in-flight/run-or-queue-latest!
+    (in-flight/run-latest!
       operation-id
       (fn []
-        (let [complete [[:in-flight/complete operation-id]]]
+        (let [complete [(in-flight/done operation-id)]]
           (rf/dispatch
             [:graph/update-in [:block/uid query-uid] [(str prefix "column-order")]
              (fn [db order-uid]

@@ -25,13 +25,13 @@
                                  horizontalListSortingStrategy
                                  verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
+    [athens.lib.in-flight.core :as in-flight]
     [athens.reactive :as reactive]
     [athens.types.card-shell :as card-shell]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
     [athens.types.query.handlers :as handlers]
     [athens.types.query.shared :as shared]
-    [athens.utils.in-flight :as in-flight]
     [clojure.string :as str]
     [re-frame.core :as rf]
     [reagent.core :as r]))
@@ -58,10 +58,10 @@
   [id group-by-key new-value]
   (when group-by-key
     (let [operation-id [:query-move id]]
-      (in-flight/run-or-queue-latest!
+      (in-flight/run-latest!
         operation-id
         (fn []
-          (let [complete [[:in-flight/complete operation-id]]]
+          (let [complete [(in-flight/done operation-id)]]
             (rf/dispatch
               [:graph/update-in [:block/uid id] [group-by-key]
                (fn [db prop-uid]
