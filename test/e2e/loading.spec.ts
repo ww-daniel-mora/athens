@@ -24,6 +24,18 @@ const holdQuestions = async (page: Page) => {
   };
 };
 
+// Each message of the server takes this much longer.
+const slowConnection = (page: Page, delay: number) =>
+  page.routeWebSocket(/.*/, ws => {
+    const server = ws.connectToServer();
+    let last = Promise.resolve();
+    ws.onMessage(message => server.send(message));
+    server.onMessage(message => {
+      const due = new Promise(resolve => setTimeout(resolve, delay));
+      last = last.then(() => due).then(() => ws.send(message));
+    });
+  });
+
 const main = (page: Page) => page.locator('main');
 const lines = (page: Page) => main(page).locator('.loading-lines').first();
 
@@ -134,6 +146,8 @@ test('a block in the list of links is moved between those beside it, and back', 
   await saveLastBlock(page, 'third');
   await waitForRemoteIdle(page);
   const later = await context.newPage();
+  // So that the key comes before the blocks beside this one.
+  await slowConnection(later, 400);
   await waitForBoot(later);
   await visitPage(later, name);
   const outline = () => page.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)

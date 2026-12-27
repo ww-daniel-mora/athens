@@ -32,8 +32,13 @@
    (do! reads f (constantly nil)))
   ([reads f gave-up]
    (let [waiting? (volatile! true)
-         ends     (fn [f] (fn [] (vreset! waiting? false) (f)))]
-     (graph/when-here! reads (ends f) (ends #(do (say-not-here!) (gave-up))))
+         at-once? (volatile! true)
+         ends     (fn [f] (fn [] (vreset! waiting? false) (f)))
+         ;; An answer comes in an event, and in one no other can be handled at once, as edits
+         ;; from the keyboard are. So after it, when something can have changed again.
+         after    #(js/setTimeout (fn [] (if (graph/all-here? reads) (f) (do! reads f gave-up))) 0)]
+     (graph/when-here! reads (ends #(if @at-once? (f) (after))) (ends #(do (say-not-here!) (gave-up))))
+     (vreset! at-once? false)
      (when @waiting?
        (js/setTimeout #(when @waiting? (say-loading!)) 1000)))))
 

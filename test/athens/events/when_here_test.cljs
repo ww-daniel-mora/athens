@@ -80,3 +80,22 @@
                             (is (= ["Page"] @told) "tells them when it is given up")
                             (done))
                           50))))
+
+
+(deftest an-edit-that-is-handled-at-once
+  (async done
+         (let [handled (atom [])]
+           (graph/on-missing! (constantly true))
+           (rf/reg-event-fx ::edit (fn [_ _] (swap! handled conj :edit) {}))
+           (rf/reg-event-fx ::answer (fn [_ _] {::answered true}))
+           (rf/reg-fx ::answered (fn [_]
+                                   (let [change {:put [(records/of server "b1")]}]
+                                     (d/transact! db/dsdb (records/tx @db/dsdb change))
+                                     (graph/told! @db/dsdb change change)
+                                     (graph/answered! {:near (common-db/get-page-uid server "Page")}))))
+           (when-here/do! [[:page "Page"]] #(rf/dispatch-sync [::edit]))
+           (rf/dispatch [::answer])
+           (js/setTimeout (fn []
+                            (is (= [:edit] @handled) "is made also when the answer that it waits for comes in an event")
+                            (done))
+                          100))))

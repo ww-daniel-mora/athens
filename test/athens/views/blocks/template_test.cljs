@@ -9,7 +9,7 @@
     [athens.features.graph.core            :as graph]
     [athens.features.records.core          :as records]
     [athens.views.blocks.textarea-keydown  :as textarea-keydown]
-    [cljs.test                             :refer-macros [deftest is testing use-fixtures]]
+    [cljs.test                             :refer-macros [async deftest is use-fixtures]]
     [datascript.core                       :as d]
     [re-frame.core                         :as rf]))
 
@@ -51,42 +51,46 @@
 
 
 (defn- after-picking
-  "The text of the editor and its caret when the template comes after `meanwhile!`."
-  [meanwhile!]
-  (let [target (.createElement js/document "textarea")
-        text   (atom "a ;;my b")
-        type!  (fn [string caret]
-                 (set! (.-value target) string)
-                 (reset! text string)
-                 (.setSelectionRange target caret caret))]
-    (.append (.-body js/document) target)
-    (.focus target)
-    (type! "a ;;my b" 6)
-    (#'textarea-keydown/complete-template! "b1" {:read-value text :update-fn #(reset! text %)}
-                                           target {:from 2 :end 6 :value "a ;;my b"} {:block/uid "t1"})
-    (meanwhile! type! target)
-    (comes! (map #(records/of server %) ["t1" "t2"]))
-    (graph/answered! {:near "t1"})
-    (let [after [(.-value target) @text (.-selectionStart target)]]
-      (.remove target)
-      after)))
+  "Calls `check` with the text of the editor and its caret when the template came after
+  `meanwhile!`."
+  [meanwhile! check]
+  (async done
+         (let [target (.createElement js/document "textarea")
+               text   (atom "a ;;my b")
+               type!  (fn [string caret]
+                        (set! (.-value target) string)
+                        (reset! text string)
+                        (.setSelectionRange target caret caret))]
+           (.append (.-body js/document) target)
+           (.focus target)
+           (type! "a ;;my b" 6)
+           (#'textarea-keydown/complete-template! "b1" {:read-value text :update-fn #(reset! text %)}
+                                                  target {:from 2 :end 6 :value "a ;;my b"} {:block/uid "t1"})
+           (meanwhile! type! target)
+           (comes! (map #(records/of server %) ["t1" "t2"]))
+           (graph/answered! {:near "t1"})
+           (js/setTimeout (fn []
+                            (check [(.-value target) @text (.-selectionStart target)])
+                            (.remove target)
+                            (done))
+                          50))))
 
 
 (deftest a-template-that-comes-later
-  (testing "goes in the place of what found it"
-    (is (= ["a  b" "a  b" 2] (after-picking (constantly nil))))))
+  (after-picking (constantly nil)
+                 #(is (= ["a  b" "a  b" 2] %) "goes in the place of what found it")))
 
 
 (deftest what-is-typed-until-a-template-comes
-  (testing "stays"
-    (is (= ["a  b and more" "a  b and more" 13]
-           (after-picking (fn [type! _] (type! "a ;;my b and more" 17))))))
-  (testing "keeps the template away when it changed what found it, or left the block"
-    (graph/forget!)
-    (d/reset-conn! db/dsdb common-db/empty-db)
-    (comes! (records/pages server))
-    (is (= ["other" "other" 5] (after-picking (fn [type! _] (type! "other" 5)))))
-    (graph/forget!)
-    (d/reset-conn! db/dsdb common-db/empty-db)
-    (comes! (records/pages server))
-    (is (= "a ;;my b" (first (after-picking (fn [_ target] (.blur target))))))))
+  (after-picking (fn [type! _] (type! "a ;;my b and more" 17))
+                 #(is (= ["a  b and more" "a  b and more" 13] %) "stays")))
+
+
+(deftest a-template-that-comes-when-what-found-it-is-gone
+  (after-picking (fn [type! _] (type! "other" 5))
+                 #(is (= ["other" "other" 5] %) "stays away")))
+
+
+(deftest a-template-that-comes-when-the-editor-is-left
+  (after-picking (fn [_ target] (.blur target))
+                 #(is (= "a ;;my b" (first %)) "stays away")))
