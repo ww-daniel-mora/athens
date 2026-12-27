@@ -13,6 +13,11 @@ const writeNextBlock = async (page: Page, text: string) => {
   await page.keyboard.press('Escape');
 };
 
+// The block and not its text: the text field lies over the text of a block that
+// has the pointer.
+const openBlock = (page: Page, text: string) =>
+  page.locator('main .block-container').filter({ hasText: text }).first().click();
+
 // The connection drops while two people have a page open. What each does in
 // the meantime has to be there for both once it is back.
 test('edits made without a connection are sent when it is back', async ({ page, context, browser }) => {
@@ -38,7 +43,7 @@ test('edits made without a connection are sent when it is back', async ({ page, 
 
   await writeNextBlock(page, 'written offline');
   await expect(page.locator('main').getByText('written offline', { exact: true }).first()).toBeVisible();
-  await other.locator('main .block-container').filter({ hasText: 'before' }).first().click();
+  await openBlock(other, 'before');
   await writeNextBlock(other, 'written meanwhile');
   await expect(other.locator('main').getByText('written meanwhile', { exact: true }).first()).toBeVisible();
   await waitForRemoteIdle(other);
@@ -75,7 +80,7 @@ test('edits made without a connection are still there in a page that is opened l
   await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
     .__ATHENS_BEHAVIOR__.dropConnection());
   await writeNextBlock(page, 'first');
-  await page.locator('main').getByText('first', { exact: true }).first().click();
+  await openBlock(page, 'first');
   await writeNextBlock(page, 'second');
   await expect(page.locator('main').getByText('second', { exact: true }).first()).toBeVisible();
   await page.close();
@@ -102,7 +107,7 @@ test('text that is being typed is there after a reload', async ({ page }) => {
   await createPage(page, title);
   await saveLastBlock(page, 'before');
   await waitForRemoteIdle(page);
-  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await openBlock(page, 'before');
   await page.keyboard.press('End');
   await page.keyboard.type(' and after');
   await page.reload();
@@ -118,7 +123,7 @@ test('text that is being typed is saved when the page is hidden', async ({ page 
   await createPage(page, title);
   await saveLastBlock(page, 'before');
   await waitForRemoteIdle(page);
-  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await openBlock(page, 'before');
   await page.keyboard.press('End');
   await page.keyboard.type(' and after');
   // At once, so not by the save that follows a pause.
@@ -144,7 +149,7 @@ test('a page is left without a question once the changes are on the device', asy
   await context.setOffline(true);
   await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
     .__ATHENS_BEHAVIOR__.dropConnection());
-  await page.locator('main').getByText('before', { exact: true }).first().click();
+  await openBlock(page, 'before');
   await page.keyboard.press('End');
   await page.keyboard.type(' and after');
   // Not on the device yet, so the browser asks.
