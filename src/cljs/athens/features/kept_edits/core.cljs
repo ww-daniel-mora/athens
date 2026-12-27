@@ -84,8 +84,8 @@
 
 
 (defn keep-only!
-  "Keeps these events for the owner, and no longer those that this tab gave before and that
-  are not among them."
+  "Keeps these events for the owner. Those that this tab gave before and that are not among
+  them go away."
   [owner events]
   (let [before  (:ids @state)
         now     (into #{} (map (comp str :event/id)) events)
@@ -167,7 +167,7 @@
 
 
 (defn kept-ids
-  "A promise of the ids of the events that are kept for the owner, by this tab or another."
+  "A promise of the ids of the events that are kept for the owner, whichever tab made them."
   [owner]
   (-> (opened)
       (.then (fn [db] (when db (records-of db owner))))

@@ -249,3 +249,4 @@ A comment that explains a surprise is not a fix for it.
 | One tab decides for all from what it knows itself | Logging out in one tab dropped the edits of another without asking, and that one still said that they were kept | Ask the place that all tabs share, and tell the others |
 | "It worked" is what is said until something fails | A browser without storage promised to keep the changes | Say it only after it has worked |
 | What is on the screen is compared with the graph | A tab in the background is not drawn, so its old text looked like a draft, and closing it wrote that over newer text | Draw first, or ask the editor whether anything was typed |
+| Two places know the same grammar | A link was written into code, because one of them took two dollars before a space for the start of a formula | Compare the two on random texts, as the test that found it does |
