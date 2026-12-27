@@ -9,11 +9,13 @@
     [athens.self-hosted.health             :as health]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
+    [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [athens.self-hosted.web.session        :as session]
+    [clojure.data.json                     :as json]
     [clojure.string                        :as str]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
@@ -342,6 +344,15 @@
         (ring.x-headers/wrap-frame-options :sameorigin))))
 
 
+(defn- unreadable-body
+  "The answer to a body that cannot be decoded. Without one, http-kit logs the error,
+  whose data is the whole request with its token and cookie."
+  [_exception _format _request]
+  (-> (problem/validation-failed "The body cannot be read as its Content-Type says.")
+      (assoc :headers {"Content-Type" "application/json; charset=utf-8"})
+      (update :body json/write-str)))
+
+
 (defn make-handler
   "Wrapped with iapetos' wrap-instrumentation, which records
   http_requests_total/http_request_latency_seconds RED metrics for every
@@ -387,6 +398,7 @@
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         tracing/wrap-server-span
         muuntaja.mw/wrap-format
+        (muuntaja.mw/wrap-exception unreadable-body)
         ring.params/wrap-params
         (session/wrap-session secure-store)
         (wrap-security-headers (-> config :config :athens-debug boolean)))))
