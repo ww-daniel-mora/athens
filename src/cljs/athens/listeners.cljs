@@ -11,6 +11,7 @@
     [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.shortcuts.core :as shortcuts]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
@@ -120,18 +121,15 @@
   [e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [db                    @rf-db/app-db
-        {:keys [key-code
-                ctrl
-                meta
-                shift
-                alt]
+        {:keys [key-code]
          :as   destruct-keys} (util/destruct-key-down e)
         editing-uid           (subs/editing-uid-value db)
         window-uid            (or (router/current-route-uid-compat-value db)
                                   (when (= (router/current-route-name-value db) :home)
                                     ;; On daily notes, assume you're on the first note.
                                     (-> (subs/daily-notes-items-value db)
-                                        first)))]
+                                        first)))
+        shortcut              (shortcuts/pressed destruct-keys)]
     (cond
       (and (nil? editing-uid)
            window-uid
@@ -141,65 +139,50 @@
            window-uid
            (= key-code KeyCodes.DOWN))   (dispatch [:editing/first-child window-uid])
 
-      (util/navigate-key? destruct-keys) (condp = key-code
-                                           KeyCodes.LEFT  (when (nil? editing-uid)
-                                                            (.back js/window.history))
-                                           KeyCodes.RIGHT (when (nil? editing-uid)
-                                                            (.forward js/window.history))
-                                           nil)
-      (util/shortcut-key? meta ctrl)     (condp = key-code
-                                           ;; cmd/ctrl+alt+M - comment on the
-                                           ;; block being edited. Commenting had
-                                           ;; no keyboard path at all: it was
-                                           ;; reachable only by right-clicking a
-                                           ;; bullet, where it sits last in the
-                                           ;; menu, in an otherwise keyboard-first
-                                           ;; product. Matches Linear's own
-                                           ;; shortcut for the same action; the
-                                           ;; unmodified cmd+M is deliberately left
-                                           ;; alone (it minimises the window on
-                                           ;; macOS).
-                                           KeyCodes.M         (when (and alt editing-uid (comments/enabled?))
-                                                                (.. e preventDefault)
-                                                                (dispatch [:comment/show-editor
-                                                                           editing-uid
-                                                                           (common.utils/gen-block-uid)]))
-                                           KeyCodes.K         (do
-                                                                (dispatch [:athena/toggle])
-                                                                (.. e preventDefault))
-                                           KeyCodes.Z         (do
-                                                                ;; Disable the default undo behaviour.
-                                                                ;; Chrome has a textarea undo that does not behave like
-                                                                ;; we want undo to behave.
-                                                                (.. e preventDefault)
-                                                                ;; Dispatch our custom undo/redo.
-                                                                (if shift
-                                                                  (dispatch [:redo])
-                                                                  (editing/undo!)))
-                                           KeyCodes.O         (do
-                                                                ;; Disable the default "Open file..." behaviour.
-                                                                ;; We use this for navigation instead.
-                                                                (.. e preventDefault)
-                                                                (when alt
-                                                                  ;; When alt is also pressed, zoom out of current block page
-                                                                  (when-let [parent-uid (->> [:block/uid (router/current-route-uid-value db)]
-                                                                                             (common-db/get-parent-eid @db/dsdb)
-                                                                                             second)]
-                                                                    (router/navigate-uid parent-uid e))))
-                                           KeyCodes.BACKSLASH (if shift
-                                                                (right-sidebar/toggle!)
-                                                                (dispatch [:left-sidebar/toggle]))
-                                           KeyCodes.COMMA     (router/navigate :settings)
-                                           KeyCodes.T         (util/toggle-10x)
-                                           nil)
-      alt                                (condp = key-code
-                                           KeyCodes.D (do
-                                                        (router/nav-daily-notes)
-                                                        (.. e preventDefault))
-                                           KeyCodes.G (router/navigate :graph)
-                                           KeyCodes.A (router/navigate :pages)
-                                           KeyCodes.T (dispatch [:theme/toggle])
-                                           nil))))
+      :else
+      (case shortcut
+        :back                  (when (nil? editing-uid)
+                                 (.back js/window.history))
+        :forward               (when (nil? editing-uid)
+                                 (.forward js/window.history))
+        ;; Comments on the block that is edited.
+        :comment               (when (and editing-uid (comments/enabled?))
+                                 (.. e preventDefault)
+                                 (dispatch [:comment/show-editor
+                                            editing-uid
+                                            (common.utils/gen-block-uid)]))
+        :search                (do
+                                 (dispatch [:athena/toggle])
+                                 (.. e preventDefault))
+        (:undo :redo)          (do
+                                 ;; Disable the default undo behaviour.
+                                 ;; Chrome has a textarea undo that does not behave like
+                                 ;; we want undo to behave.
+                                 (.. e preventDefault)
+                                 ;; Dispatch our custom undo/redo.
+                                 (if (= :redo shortcut)
+                                   (dispatch [:redo])
+                                   (editing/undo!)))
+        (:open-link :zoom-out) (do
+                                 ;; Disable the default "Open file..." behaviour.
+                                 ;; We use this for navigation instead.
+                                 (.. e preventDefault)
+                                 (when (= :zoom-out shortcut)
+                                   (when-let [parent-uid (->> [:block/uid (router/current-route-uid-value db)]
+                                                              (common-db/get-parent-eid @db/dsdb)
+                                                              second)]
+                                     (router/navigate-uid parent-uid e))))
+        :right-sidebar         (right-sidebar/toggle!)
+        :left-sidebar          (dispatch [:left-sidebar/toggle])
+        :settings              (router/navigate :settings)
+        :developer-tools       (util/toggle-10x)
+        :daily-notes           (do
+                                 (router/nav-daily-notes)
+                                 (.. e preventDefault))
+        :graph                 (router/navigate :graph)
+        :all-pages             (router/navigate :pages)
+        :theme                 (dispatch [:theme/toggle])
+        nil))))
 
 
 ;; -- Clipboard ----------------------------------------------------------

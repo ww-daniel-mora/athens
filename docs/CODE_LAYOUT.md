@@ -31,7 +31,7 @@ exists. For the others, the last column says where that code is.
 
 | Folder | Holds | Where it is now |
 |---|---|---|
-| `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs`, `listeners.cljs` (shortcuts that work everywhere); what back does while something covers the page is in `src/js/components/utils/overlayHistory.ts`, and that it does so only below `md` in `hooks/useBackCloses.tsx` |
+| `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs`, `listeners.cljs` (what the shortcuts that work everywhere do); what back does while something covers the page is in `src/js/components/utils/overlayHistory.ts`, and that it does so only below `md` in `hooks/useBackCloses.tsx` |
 | `features/page_history/` | a page as it was after each change, playing the changes, bringing one back | in place |
 | `features/kept_edits/` | edits on the device until the server has answered | in place |
 | `features/right_sidebar/` | the items kept beside the page | in place |
@@ -41,6 +41,7 @@ exists. For the others, the last column says where that code is.
 | `features/editor/` | what each key does, autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `editor_elements.cljs`, `autosize.cljs`, `types/default/` (saving, taking a change), the focus effect in `effects.cljs` |
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
 | `features/install/` | Athens as an app: installing it, and the page that shows when its server cannot be reached (`resources/public/service-worker.js`) | in place |
+| `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |

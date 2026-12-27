@@ -213,3 +213,8 @@ Read these. Each one was a real miss.
 | "In order at every level" had one block at the deepest level | At least two at each level, stored in another order |
 | Strange results of moved regular expressions became tests, so they looked like promises | A test holds only what a docstring promises. Report the rest |
 | One caller changed the uids before it called, the other did not, and it threw inside an embed | Compare how each caller makes its arguments |
+| A longer condition in a `cond` made `cljstyle` move a whole block, in a file that another branch changes | Keep the new condition no longer than the old one, or bind it in the `let`, then check the diff |
+| A docstring said when the answer is nil, and the table in the contract test said otherwise | Look up each "is nil" and "does not count" of a docstring in the test |
+| A value that depends on the computer was worked out once, when the page loads, so a test saw only Linux | Work it out when it is asked for, and test each kind of computer |
+| The new list knew the keys, but some callers still read them on their own | After changing the callers, look for each answer of the brick that nobody reads |
+| "Every" left out keys that the same handlers treat | Say in the docstring what counts and what does not |

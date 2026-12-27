@@ -14,6 +14,7 @@
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.rewriting.core :as rewriting]
+    [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
     [athens.subs :as app-subs]
@@ -572,6 +573,7 @@
         down?                (= key-code KeyCodes.DOWN)
         left?                (= key-code KeyCodes.LEFT)
         right?               (= key-code KeyCodes.RIGHT)
+        shortcut             (shortcuts/pressed (destruct-key-down e))
         [char-offset _]      (get-end-points target)]
 
     (cond
@@ -579,26 +581,22 @@
       shift (cond
               left?                        nil
               right?                       nil
-              (or (and up? first-row?)
-                  (and down? last-row?)) (do
-                                           (.. target blur)
-                                           (rf/dispatch [::select-events/add-item uid (cond
-                                                                                        up?   :first
-                                                                                        down? :last)])))
+              (or (and (= :select-previous shortcut) first-row?)
+                  (and (= :select-next shortcut) last-row?))
+              (do
+                (.. target blur)
+                (rf/dispatch [::select-events/add-item uid (if (= :select-previous shortcut) :first :last)])))
 
       ;; Control (Command on mac): fold or unfold blocks
       (shortcut-key? meta ctrl)
       (cond
         left?          nil
         right?         nil
-        (or up? down?) (let [uid            (common-db/own-uid uid)
-                             new-open-state (cond
-                                              up?   false
-                                              down? true)
-                             event          [:block/open {:block-uid uid
-                                                          :open?     new-open-state}]]
-                         (.. e preventDefault)
-                         (rf/dispatch event)))
+        (#{:fold :unfold} shortcut)
+        (do
+          (.. e preventDefault)
+          (rf/dispatch [:block/open {:block-uid (common-db/own-uid uid)
+                                     :open?     (= :unfold shortcut)}])))
 
       ;; Type, one of #{:slash :block :page}: If slash commands or inline search is open, cycle through options
       type (cond
@@ -655,13 +653,13 @@
   `tab-handler` takes the key instead."
   [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
-  (let [{:keys [shift] :as d-key-down} (destruct-key-down e)
-        selected-items                 (select-subs/items-value db)
-        current-root-uid               (router/current-route-uid-value db)]
+  (let [d-key-down       (destruct-key-down e)
+        selected-items   (select-subs/items-value db)
+        current-root-uid (router/current-route-uid-value db)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
         (tab-handler d-key-down)
-        ((if shift editing/unindent! editing/indent!)
+        ((if (= :unindent (shortcuts/pressed d-key-down)) editing/unindent! editing/indent!)
          {:uid              uid
           :element          (:target d-key-down)
           :context-root-uid current-root-uid
@@ -682,12 +680,11 @@
 (defn handle-enter
   [db e uid {:keys [enter-handler cmd-enter-handler] :as state-hooks}]
   (let [{:keys [shift
-                ctrl
-                meta
                 value
                 start
                 target]
          :as   d-key-down} (destruct-key-down e)
+        checkbox?          (= :checkbox (shortcuts/pressed d-key-down))
         type               (inline-search.subs/type-value db uid)]
     (.. e preventDefault)
     (cond
@@ -703,13 +700,13 @@
       ;; gets first say, before the generic prefix-cycling below - which
       ;; would otherwise insert a literal "{{[[TODO]]}} " prefix into a
       ;; typed block's title, layering two checkboxes.
-      (and (shortcut-key? meta ctrl) (fn? cmd-enter-handler))
+      (and checkbox? (fn? cmd-enter-handler))
       (cmd-enter-handler uid d-key-down)
 
       ;; cmd-enter: cycle todo states, then move cursor to the end of the line.
       ;; 13 is the length of the {{[[TODO]]}} and {{[[DONE]]}} string
       ;; this trick depends on the fact that they are of the same length.
-      (shortcut-key? meta ctrl) (let [todo-prefix         "{{[[TODO]]}} "
+      checkbox?                 (let [todo-prefix         "{{[[TODO]]}} "
                                       done-prefix         "{{[[DONE]]}} "
                                       no-prefix           ""
                                       first               (subs value 0 13)
@@ -767,27 +764,34 @@
          (set-cursor-position target (+ start n)))))))
 
 
+(def ^:private OPENS
+  "The shortcuts that open what is at the caret, or zoom."
+  #{:open-link :zoom-out})
+
+
 ;; TODO: put text caret in correct position
 (defn handle-shortcuts
   [db e uid {:keys [save-fn] :as _state-hooks}]
-  (let [{:keys [key-code head tail selection target value shift alt]} (destruct-key-down e)]
+  (let [{:keys [head tail selection target value shift]
+         :as   d-key-down} (destruct-key-down e)
+        pressed            (shortcuts/pressed d-key-down)]
     (cond
-      (and (= key-code KeyCodes.A) (= selection value)) (let [closest-node-page  (.. target (closest ".node-page"))
+      (and (= :select-all pressed) (= selection value)) (let [closest-node-page  (.. target (closest ".node-page"))
                                                               closest-block-page (.. target (closest ".block-page"))
                                                               closest            (or closest-node-page closest-block-page)
                                                               block              (graph/block (.getAttribute closest "data-uid"))
                                                               children           (mapv :block/uid (:block/children block))]
                                                           (rf/dispatch [::select-events/set-items children]))
 
-      (= key-code KeyCodes.B) (surround-and-set e "**")
+      (= :bold pressed) (surround-and-set e "**")
 
-      (= key-code KeyCodes.I) (surround-and-set e "*" 1)
+      (= :italic pressed) (surround-and-set e "*" 1)
 
-      (= key-code KeyCodes.Y) (surround-and-set e "~~")
+      (= :strikethrough pressed) (surround-and-set e "~~")
 
-      (= key-code KeyCodes.U) (surround-and-set e "--")
+      (= :underline pressed) (surround-and-set e "--")
 
-      (= key-code KeyCodes.H) (surround-and-set e "^^")
+      (= :highlight pressed) (surround-and-set e "^^")
 
       ;; if alt is pressed, zoom out of current block page
       ;; if caret within [[brackets]] or #[[brackets]], navigate to that page
@@ -795,7 +799,7 @@
       ;; if caret within ((uid)), navigate to that uid
       ;; otherwise zoom into current block
 
-      (= key-code KeyCodes.O) (let [uid       (common-db/own-uid uid)
+      (OPENS pressed)         (let [uid       (common-db/own-uid uid)
                                     link      (str (replace-first head #"(?s)(.*)\[\[" "")
                                                    (replace-first tail #"(?s)\]\](.*)" ""))
                                     hashtag   (str (replace-first head #"(?s).*#" "")
@@ -809,7 +813,7 @@
                                 (save-fn)
 
                                 (cond
-                                  alt
+                                  (= :zoom-out pressed)
                                   (when-let [parent-uid (:block/uid (peek (graph/path (router/current-route-uid-value db))))]
                                     (router/navigate-uid parent-uid e))
 
