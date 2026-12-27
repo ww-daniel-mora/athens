@@ -219,7 +219,7 @@ A comment that explains a surprise is not a fix for it.
 | Another thing stands in for an identity | Undo took away or renamed someone else's page that had the same title | Keep the uid through delete and undo, and find by title only what may be another thing |
 | Two kinds of use are one set | Undo removed a page that was the name of a property, since the text that linked to it changed | Tag each use with its kind |
 | The order of steps matters and nothing says so | Records of a deleted page with several tasks could not be applied | Order them where they are applied, and test many of one kind at once |
-| A standard function does not do the same on both platforms | In a browser, `$$` in a deleted block became `$` where it was linked to, and the server kept `$$` | One function for it (`patterns/replace-text`), tested on both |
+| A standard function does not do the same on both platforms | In a browser, `$$` in a deleted block became `$` where it was linked to, and the server kept `$$` | One function for it (`athens.lib.text.core/replace-text`), tested on both |
 | A recursion looks like a loop | One very deep page took the graph view down for everyone | One loop for "all that is under this" (`common-db/eids-below`) |
 | A hash is used as an identity | Two edits could get one author and time | Build the identity from the values |
 | A name that does not follow the state | A button said "Show navigation" when it hides it, so a test could close the sidebar and wait for it | Name a control after what it does now |
@@ -235,7 +235,7 @@ A comment that explains a surprise is not a fix for it.
 | A pattern stands in for a nested form | A query with braces in it ended at the first two that close | A rule of the grammar that calls itself |
 | A limit on each level is no limit on the whole | Twelve braces side by side on each of three levels made the search for mentions fail for everyone | Multiply the limits, and test a text that is at all of them at once |
 | A check has its own idea of what a step does | Undoing the delete of a page was refused, as the check did not know that a rename also changes the titles that name the page | Let the check look at the graph that the steps before it make (`resolver/check-shortcuts`), and not work out a second one |
-| A limit for safety is below what people write | A query with three conditions side by side counted as plain text, so "Link all" wrote links into it | Count braces in code (`patterns/hide-braces`), which needs no limit, and test what people really write |
+| A limit for safety is below what people write | A query with three conditions side by side counted as plain text, so "Link all" wrote links into it | Count braces in code (`athens.lib.mentions.core/hide-braces`), which needs no limit, and test what people really write |
 | All is worked out for a choice of one | Undoing a rename that 1,500 titles follow took 10 s | Look for the first that fits, and stop there |
 | Two versions meet, and neither says which it is | A tab from before an upgrade went on writing without seeing what others wrote | Say the version in the first message, and refuse one that is not understood (`common-events/protocol`) |
 | A check comes long before what it allows | An account that was taken away while its graph was sent went on receiving every edit | Ask again after it is on the list of those who can be closed, and before anything new is sent |

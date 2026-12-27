@@ -23,8 +23,8 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
+    [athens.lib.mentions.core             :as mentions]
     [athens.lib.undo.core                 :as undo]
-    [athens.patterns                      :as patterns]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
@@ -32,7 +32,6 @@
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
     [clojure.string                       :as string]
-    [datascript.core                      :as d]
     [day8.re-frame.async-flow-fx]
     [day8.re-frame.tracing                :refer-macros [fn-traced]]
     [goog.dom                             :refer [getElement]]
@@ -929,7 +928,7 @@
                       ;; The text as it is now: it can have changed since it was found.
                       :let [string (common-db/get-block-string db uid)]
                       :when string]
-                  (graph-ops/build-block-save-op db uid (patterns/link-mentions title string)))]
+                  (graph-ops/build-block-save-op db uid (mentions/link-mentions title string)))]
       (when (seq saves)
         {:fx [[:dispatch [:resolve-transact-forward
                           (common-events/build-atomic-event

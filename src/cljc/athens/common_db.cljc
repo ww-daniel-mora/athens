@@ -6,8 +6,8 @@
     [athens.common.logging    :as log]
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
+    [athens.lib.text.core     :as text]
     [athens.parser            :as parser]
-    [athens.patterns          :as patterns]
     [clojure.data             :as data]
     [clojure.set              :as set]
     [clojure.string           :as string]
@@ -569,7 +569,7 @@
   "The text with links and tags to a page changed to its new title."
   [text old-title new-title]
   (-> text
-      (patterns/replace-text (str "[[" old-title "]]") (str "[[" new-title "]]"))
+      (text/replace-text (str "[[" old-title "]]") (str "[[" new-title "]]"))
       (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
 
 
@@ -589,8 +589,8 @@
   "Returns the text with the links to a page replaced by its title."
   [text title]
   (-> text
-      (patterns/replace-text (str "#[[" title "]]") title)
-      (patterns/replace-text (str "[[" title "]]") title)
+      (text/replace-text (str "#[[" title "]]") title)
+      (text/replace-text (str "[[" title "]]") title)
       (replace-tags #(if (= title %) title (str "#" %)))))
 
 

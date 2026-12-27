@@ -9,7 +9,7 @@
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.patterns     :as patterns]
+    [athens.lib.text.core :as text]
     [athens.router       :as router]
     [athens.subs]
     [athens.util         :refer [scroll-into-view]]
@@ -40,7 +40,7 @@
                                :px           0.25
                                :key i} part]
                      part))
-                 (patterns/split-on txt query))))
+                 (text/split-on txt query))))
 
 
 (defn create-search-handler

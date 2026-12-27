@@ -3,8 +3,8 @@
   (:require
     [athens.common-db :as common-db]
     [athens.common.utils :as utils]
+    [athens.lib.text.core :as text]
     [athens.parser  :as parser]
-    [athens.patterns :as patterns]
     [clojure.set  :as set]
     [clojure.string :as str]
     [clojure.walk :as walk]
@@ -85,7 +85,7 @@
                                                        (and (not embed?) new-uid) (wrap-uid-in-pattern :uid new-uid)
                                                        :else                      current-ref)]
                                     (if new-uid
-                                      (patterns/replace-text block-string current-ref replace-with)
+                                      (text/replace-text block-string current-ref replace-with)
                                       block-string)))
                                 block-string
                                 parsed-uids)]

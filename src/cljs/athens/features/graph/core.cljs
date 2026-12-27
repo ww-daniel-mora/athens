@@ -37,7 +37,7 @@
     [athens.db                         :as db]
     [athens.features.graph.impl.groups :as groups]
     [athens.features.graph.impl.parts  :as parts]
-    [athens.patterns                   :as patterns]
+    [athens.lib.text.core              :as text]
     [clojure.string                    :as string]
     [datascript.core                   :as d]
     [reagent.core                      :as r]))
@@ -462,7 +462,7 @@
 
 (defn- pages-matching*
   [database text except]
-  (let [pattern (patterns/re-case-insensitive text)]
+  (let [pattern (re-pattern (str "(?i)" (text/escape-regex text)))]
     (into []
           (comp (filter (fn [{title :v}]
                           (and (not= except title)
