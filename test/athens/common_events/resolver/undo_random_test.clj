@@ -50,7 +50,7 @@
   (assoc (common-events/build-atomic-event op) :event/id (java.util.UUID. (.nextLong random) (.nextLong random))))
 
 
-(def ^:private titles ["A" "on [[A]]" "B" "C" "K1" "K2" "New"])
+(def ^:private titles ["A" "on [[A]]" "over [[on [[A]]]]" "B" "C" "K1" "K2" "New"])
 
 
 (defn- random-edit
@@ -137,7 +137,7 @@
           walk         (fn [db stack]
                          (reduce (fn [[db others] [before _ :as edit]]
                                    (let [undo (undone random db edit)
-                                         back (after db undo)]
+                                         back (do (resolver/check-new-event db undo) (after db undo))]
                                      (when-not (same? before back)
                                        (is (= [nil nil] (take 2 (data/diff (state before) (state back))))
                                            (str "seed " seed " " (pr-str (:event/op (second edit)) (graph-ops/extract-atomics (:event/op undo))))))
@@ -167,7 +167,8 @@
   [db]
   (into {} (for [[e uid] (d/q '[:find ?e ?uid :where [?e :block/uid ?uid]] db)
                  :let    [{:block/keys [string open key] :node/keys [title] :as thing} (d/entity db e)]]
-             [uid {:title  title
+             ;; What a title names can get another name, or go.
+             [uid {:title  (some->> title (re-find #"^(?:on|over)\b|^.*"))
                    :text   (without-links string)
                    :full   string
                    :open   open

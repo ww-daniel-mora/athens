@@ -61,6 +61,10 @@
             :let              [text (str start (string/join (repeat 5000 again)) end)]]
       (is (patterns/contains-unlinked? "Dragon" (str "dragon " text)) (str start again end))
       (is (string/ends-with? (patterns/link-mentions "Dragon" (str text " a dragon")) " a [[Dragon]]") (str start again end))))
+  (testing "many braces in each other"
+    (let [group (fn [text] (string/join (repeat 20 (str "{" text "}"))))
+          text  (str "{{" (group (group (group "a"))) "}} dragon")]
+      (is (patterns/contains-unlinked? "Dragon" text))))
   (testing "a long text"
     (let [text (apply str "[[" (repeat 20000 "word [x] "))]
       (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon"))))))

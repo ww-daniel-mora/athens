@@ -80,16 +80,23 @@
   (let [links #(d/q '[:find ?from ?to :where [?a :block/refs ?b] [?a :node/title ?from] [?b :node/title ?to]] %)]
     ;; Pages get a random uid, and the order of those must not matter.
     (dotimes [_ 10]
-      (let [db (reduce edit common-db/empty-db (map atomic-ops/make-page-new-op ["A" "B" "on [[A]]" "over [[on [[A]]]]"]))]
+      (let [db (reduce edit common-db/empty-db (concat (map atomic-ops/make-page-new-op ["A" "B" "on [[A]]" "over [[on [[A]]]]"])
+                                                       (for [title ["A" "on [[A]]"]]
+                                                         (atomic-ops/make-block-new-op title {:page/title title :relation :last}))
+                                                       (map atomic-ops/make-shortcut-new-op ["A" "over [[on [[A]]]]"])))]
         (doseq [op [(atomic-ops/make-page-rename-op "A" "Z")
                     (atomic-ops/make-page-remove-op "A")
                     (atomic-ops/make-page-merge-op "A" "B")
+                    (atomic-ops/make-page-merge-op "on [[A]]" "A")
                     (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-page-remove-op "A")
                                                                      (atomic-ops/make-page-rename-op "B" "A")])]
                 :let [event (common-events/build-atomic-event op)
                       after (:db (resolver/apply-event db event))
-                      back  (:db (resolver/apply-event after (undo/build-undo-event after db event)))]]
+                      undo  (undo/build-undo-event after db event)
+                      back  (:db (resolver/apply-event after undo))]]
           (testing (pr-str op)
+            (is (nil? (resolver/check-new-event after undo)))
+            (is (= (common-db/get-sidebar-titles db) (common-db/get-sidebar-titles back)))
             (is (not= (pages db) (pages after)))
             (is (= (pages db) (pages back)))
             (is (= (links db) (links back)))))))))

@@ -291,14 +291,18 @@
 (defn- put-pages-back
   "Has to be first: it changes the graph, because a new name also changes texts. A title
   can link to pages, and a link is made only to what is there, so those pages go first.
-  Else the one goes first whose name is free: another may wait for the name it has."
-  [{:keys [before changed] :as edit}]
+  A page can wait for its name, or never get it: what links to that waits as long as
+  others can go."
+  [{:keys [before left changed] :as edit}]
   (loop [edit edit
-         todo (into (sorted-set) (filter #(:node/title (thing before %))) changed)]
-    (let [links (fn [uid] (map :block/uid (:block/refs (thing before uid))))
-          ready (keep (fn [uid] (when-some [op (page-op edit uid)] [uid op])) todo)
-          [uid op] (or (first (remove (fn [[uid]] (some todo (links uid))) ready))
-                       (first ready))]
+         todo (into (sorted-set) (filter #(let [was (:node/title (thing before %))]
+                                            (and was (not= was (:node/title (thing left %))))))
+                    changed)]
+    (let [ready      (into (sorted-map) (keep (fn [uid] (when-some [op (page-op edit uid)] [uid op]))) todo)
+          links-to?  (fn [uids [uid]] (some #(contains? uids (:block/uid %)) (:block/refs (thing before uid))))
+          [uid op]   (or (first (remove #(links-to? todo %) ready))
+                         (first (remove #(links-to? ready %) ready))
+                         (first ready))]
       (if (nil? op)
         edit
         (recur (-> edit

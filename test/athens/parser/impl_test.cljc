@@ -876,3 +876,13 @@ specie Achivi suus publica Marte extimuit. Ferro domos suras."
                        ". Et et quandoquidem pavens, fiat"
                        [:newline "\n"]
                        "specie Achivi suus publica Marte extimuit. Ferro domos suras."]])))
+
+
+(t/deftest many-braces-are-parsed-soon
+  (let [many (fn [n text] (apply str (repeat n text)))]
+    (doseq [text [(str (many 3000 "{{a ") (many 3000 "}}"))
+                  (str "{{" (many 3000 "{a}{") (many 3000 "}") "}}")
+                  (str "{{" (many 1500 "{a}") "}}")]
+            :let [start (utils/now-ms)]]
+      (sut/inline-parser->ast text)
+      (t/is (> 2000 (- (utils/now-ms) start)) (subs text 0 20)))))

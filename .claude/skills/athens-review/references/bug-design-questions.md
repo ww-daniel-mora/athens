@@ -233,3 +233,5 @@ A comment that explains a surprise is not a fix for it.
 | The order of steps matters and nothing says so | Undoing the rename of a page lost the links that titles have to it, since a link is made only to a page that is there | Put back first what others name (`undo/put-pages-back`), and have a title with a link in the random test |
 | A name stands in for an account | After someone changed their name they could not edit their own comments | Compare the uid of the account, on both sides (`comments/mine?`), and keep the name for showing |
 | A pattern stands in for a nested form | A query with braces in it ended at the first two that close | A rule of the grammar that calls itself |
+| A limit on each level is no limit on the whole | Twelve braces side by side on each of three levels made the search for mentions fail for everyone | Multiply the limits, and test a text that is at all of them at once |
+| A check has its own idea of what a step does | Undoing the delete of a page was refused, as the check did not know that a rename also changes the titles that name the page | Let the check use the function that makes the change (`common-db/rename-mentions`) |

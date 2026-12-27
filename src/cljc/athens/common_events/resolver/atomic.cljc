@@ -531,8 +531,12 @@
             (let [{:page/keys [title] :keys [target] :shortcut/keys [position]} args]
               (case type
                 :shortcut/new                   (conj titles title)
-                (:shortcut/remove :page/remove) (disj titles title)
-                (:page/rename :page/merge)      (cond-> (disj titles title)
+                :shortcut/remove                (disj titles title)
+                ;; These also change the titles that name the page.
+                :page/remove                    (into #{} (map #(common-db/unlink-page % title)) (disj titles title))
+                (:page/rename :page/merge)      (cond-> (into #{}
+                                                              (map #(common-db/rename-mentions % title (:page/title target)))
+                                                              (disj titles title))
                                                   (and (= :page/rename type) (titles title)) (conj (:page/title target)))
                 :shortcut/move                  (if (and (titles title) (titles (:page/title position)) (not= title (:page/title position)))
                                                   titles
