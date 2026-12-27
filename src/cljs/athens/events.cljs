@@ -372,8 +372,11 @@
   (let [dsdb        @db/dsdb
         undo?       (undo-resolver/undo? event)
         presence-id (:username (presence.subs/current-user-value db))
+        user-uid    (:user/uid (:auth/current-user db))
         event       (cond-> event
-                      presence-id (common-events/add-presence presence-id))
+                      presence-id (common-events/add-presence presence-id)
+                      ;; The server writes who it is itself. This is for the graph here.
+                      user-uid    (common-events/add-user-uid user-uid))
         failed      {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}]
     (event-correlation/track! (:event/id event))
     (log/debug "transact event:" (pr-str event) "undo?" undo?)

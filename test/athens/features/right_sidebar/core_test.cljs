@@ -60,7 +60,7 @@
     (reset! sent [])
     (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
     (reset! rf-db/app-db
-            (undo/reset {:auth/current-user       {:user/display-name "Ada"}
+            (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
                          :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                          :remote/rollback-tx-data {}}))
     (check)))
@@ -197,7 +197,10 @@
         (is (= [[:page "Red"]] (shown)))
         (sidebar/open-item! [:page "Blue"])
         (is (= [[:page "Blue"] [:page "Red"]] (shown)))
-        (is (nil? (d/entity @db/dsdb [:node/title "@"])))))))
+        (is (nil? (d/entity @db/dsdb [:node/title "@"]))))
+      (testing "does not change who made an edit"
+        (is (= #{"ada"} (into #{} (map :event/user-uid) @sent)))
+        (is (= #{["ada"]} (d/q '[:find ?user :where [_ :event/user ?user]] @db/dsdb)))))))
 
 
 (deftest removing-an-item

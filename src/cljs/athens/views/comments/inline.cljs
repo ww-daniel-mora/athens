@@ -79,8 +79,7 @@
 
 (defn comment-el
   [{:keys [string block/uid]}]
-  (let [current-username  (rf/subscribe [:auth/current-user-display-name])
-        is-editing        (rf/subscribe [:editing/is-editing uid])
+  (let [is-editing        (rf/subscribe [:editing/is-editing uid])
         ;; Plain atom, not r/atom: the native textarea owns the live
         ;; draft (see outline-view-el's identical fix in
         ;; types/default/view.cljs) - a reactive ratom here schedules a
@@ -89,9 +88,6 @@
         ;; typing fast.
         value-atom        (atom string)
         feature-flags     (rf/subscribe [:feature-flags])
-        ;; Reactions' own identity, not comments'/presence's - see
-        ;; reactions.cljs's permission-model comment. Accounts are
-        ;; mandatory, so :auth/current-user is always populated here.
         current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
@@ -101,7 +97,7 @@
         (reset! value-atom string))
       (let [linked-refs-count       (count (reactive/get-reactive-linked-references [:block/uid uid]))
             human-timestamp         (timeAgo time)
-            current-user-is-author? (= author @current-username)
+            current-user-is-author? (comments.core/mine? @current-user item)
             reactions-enabled?      (:reactions @feature-flags)
             user-id                 (:user/uid @current-user)
             properties              (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))

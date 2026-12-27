@@ -465,7 +465,8 @@
   '[:db/id :block/uid :block/string :block/open :block/order
     {:block/children ...} :block/refs :block/_refs
     {:block/key [:node/title]} {:block/_property-of ...}
-    {:block/create [{:event/time [:time/ts]}
+    {:block/create [:event/user
+                    {:event/time [:time/ts]}
                     {:event/auth [:presence/id]}]}
     {:block/edits [{:event/time [:time/ts]}
                    {:event/auth [:presence/id]}]}])
