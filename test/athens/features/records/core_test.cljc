@@ -1,0 +1,111 @@
+(ns athens.features.records.core-test
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.generators      :as generators]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.resolver.atomic :as resolver]
+    [athens.features.records.core         :as records]
+    [clojure.test                         :refer [deftest is testing]]
+    [clojure.test.check.clojure-test      :refer [defspec]]
+    [clojure.test.check.generators        :as gen]
+    [clojure.test.check.properties        :as prop]
+    [datascript.core                      :as d]))
+
+
+(defn- by-uid
+  [db]
+  (into {} (map (juxt #(or (:page/uid %) (:block/uid %)) identity)) (records/all db)))
+
+
+(defn- change
+  "The graph after an op, and what changed. The same db and nothing when it cannot be done."
+  [db op user time]
+  (try
+    (let [event                    (assoc (common-events/build-atomic-event op)
+                                          :event/create-time time :event/user-uid user :event/presence-id (str "name of " user))
+          {after :db :keys [tx-data]} (resolver/apply-event db event)]
+      [after (records/changed db after tx-data)])
+    (catch #?(:clj Exception :cljs :default) _
+      [db {:put [] :remove []}])))
+
+
+(defn- graph
+  [& ops]
+  (reduce (fn [db [i op]] (first (change db op "u1" (* 1000 (inc i))))) common-db/empty-db (map-indexed vector ops)))
+
+
+(def ^:private db
+  (graph (atomic-ops/make-page-new-op "Work")
+         (atomic-ops/make-page-new-op "Status")
+         (atomic-ops/make-block-new-op "a" {:page/title "Work" :relation :last})
+         (atomic-ops/make-block-save-op "a" "about [[Status]]")
+         (atomic-ops/make-block-new-op "b" {:block/uid "a" :relation {:page/title "Status"}})
+         (atomic-ops/make-block-save-op "b" "done, see ((a))")))
+
+
+(def ^:private work (common-db/get-page-uid db "Work"))
+(def ^:private status (common-db/get-page-uid db "Status"))
+
+
+(defn- by
+  [time]
+  {:time time :user "u1" :name "name of u1"})
+
+
+(deftest a-record
+  (testing "of a block says where it is, what it says, and who made and edited it"
+    (is (= #:block{:uid "a" :page work :parent work :order "a0" :string "about [[Status]]" :open true
+                   :links [status] :created (by 3000) :edited (by 5000)}
+           (records/of db "a"))))
+  (testing "of the value of a property says which one, in place of an order"
+    (is (= [work "a" status nil] ((juxt :block/page :block/parent :block/property :block/order) (records/of db "b")))))
+  (testing "of a page says how many blocks link to it"
+    (is (= ["Status" 1] ((juxt :page/title :page/link-count) (records/of db status)))))
+  (testing "is there for what is in the graph only"
+    (is (nil? (records/of db "no such block")))
+    (is (= #{work status "a" "b"} (set (keys (by-uid db)))))))
+
+
+(deftest what-changed
+  (testing "is what has another record now, also a page that gets a link"
+    (let [[after {:keys [put remove]}] (change db (atomic-ops/make-block-save-op "a" "no link") "u2" 9000)]
+      (is (= [] remove))
+      (is (= #{(records/of after "a") (records/of after status)} (set put)))))
+  (testing "is all that goes along to another page"
+    (let [[_ {:keys [put]}] (change db (atomic-ops/make-block-move-op "a" {:page/title "Status" :relation :last}) "u2" 9000)]
+      (is (= [status status] (keep :block/page put)))))
+  (testing "is the uids of what is gone"
+    (is (= ["a" "b"] (:remove (second (change db (atomic-ops/make-block-remove-op "a") "u2" 9000)))))))
+
+
+(deftest a-part-of-the-graph
+  (let [only-b (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put [(records/of db "b")]})))]
+    (testing "has what was put, and no record of what that names"
+      (is (= "done, see ((a))" (:block/string (records/of only-b "b"))))
+      (is (nil? (records/of only-b "a"))))
+    (testing "is completed in any order"
+      (let [put (reverse (sort-by :block/uid (records/all db)))]
+        (is (= (by-uid db)
+               (by-uid (reduce (fn [db record] (:db-after (d/with db (records/tx db {:put [record]}))))
+                               only-b put))))))))
+
+
+(deftest several-changes-at-once
+  (let [title  (fn [uid title] (assoc (records/of db uid) :page/title title))
+        change {:put [(title work "Status") (title status "Work")]}
+        after  (:db-after (d/with db (records/tx db change)))]
+    (is (= ["Status" "Work"] (map #(:page/title (records/of after %)) [work status]))
+        "two pages can have each other's title")))
+
+
+;; A client that never sees an operation.
+(defspec a-client-that-gets-the-records-has-the-graph 200
+  (prop/for-all [steps (gen/vector (gen/tuple generators/step (gen/elements ["u1" "u2"])) 1 40)]
+                (loop [server common-db/empty-db, client common-db/empty-db, time 1, [[step user] & more] steps]
+                  (or (nil? step)
+                      (let [[server' change] (change server (generators/op server step) user time)
+                            client'          (:db-after (d/with client (records/tx client change)))]
+                        (and (= (by-uid server') (by-uid client'))
+                             (= (:pages (generators/content server')) (:pages (generators/content client')))
+                             (recur server' client' (inc time) more)))))))
