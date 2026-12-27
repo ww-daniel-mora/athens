@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.12 (2026-12-27)
+
+### Feat
+
+- tokens that can only read, saves that refuse to overwrite, and finding pages by title
+
+### Fix
+
+- a guarded save says what its sender read, and a token leaves the log alone
+
 ## v3.0.0-beta.11 (2026-12-27)
 
 ### Feat
