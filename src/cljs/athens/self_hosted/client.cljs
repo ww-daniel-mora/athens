@@ -3,7 +3,7 @@
   (:require
     [athens.common-events              :as common-events]
     [athens.common-events.schema       :as schema]
-    [athens.common.logging             :as log]
+    [athens.lib.logging.core           :as log]
     [athens.subs                       :as subs]
     [com.stuartsierra.component        :as component]
     [re-frame.core                     :as rf]

@@ -6,7 +6,7 @@
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
-    [athens.common.logging                :as log]
+    [athens.lib.logging.core              :as log]
     [clojure.test                         :as t]))
 
 

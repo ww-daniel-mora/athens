@@ -3,8 +3,8 @@
   caller gets when Fluree is silent, when the account store says no, and when a
   handler fails in a way that nothing expected."
   (:require
-    [athens.lib.problem.core :as problem]
-    [clojure.tools.logging   :as log])
+    [athens.lib.logging.core :as log]
+    [athens.lib.problem.core :as problem])
   (:import
     (clojure.lang
       ExceptionInfo)))

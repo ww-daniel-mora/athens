@@ -6,7 +6,7 @@
   already requires web/api_v1, so that direction can't run the other
   way)."
   (:require
-    [athens.common.logging           :as log]
+    [athens.lib.logging.core         :as log]
     [athens.self-hosted.op-log       :as op-log]
     [athens.self-hosted.secure-store :as secure-store-domain]
     [datascript.core                 :as d]))

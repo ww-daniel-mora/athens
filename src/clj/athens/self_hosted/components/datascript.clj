@@ -1,7 +1,7 @@
 (ns athens.self-hosted.components.datascript
   (:require
     [athens.common-db                      :as common-db]
-    [athens.common.logging                 :as log]
+    [athens.lib.logging.core               :as log]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.op-log             :as op-log]
     [athens.self-hosted.replay             :as replay]

@@ -5,10 +5,10 @@
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common-events.resolver.order    :as order]
     [athens.common-events.resolver.position :as position]
-    [athens.common.logging                  :as log]
     [athens.common.tracing                  :as tracing]
     [athens.common.utils                    :as utils]
     [athens.lib.dates.core :as dates]
+    [athens.lib.logging.core                :as log]
     [clojure.pprint                         :as pp]
     [clojure.string                         :as string]
     [datascript.core                        :as d]))

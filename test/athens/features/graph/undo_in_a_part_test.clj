@@ -1,4 +1,4 @@
-(ns athens.common-events.resolver.undo-in-a-part-test
+(ns athens.features.graph.undo-in-a-part-test
   "Someone who has a part of the graph makes an edit, others make theirs, and the first is
   undone. The graph of the server has to be the same as with the whole graph here."
   (:require

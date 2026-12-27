@@ -1,6 +1,6 @@
 (ns athens.self-hosted.components.nrepl
   (:require
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [com.stuartsierra.component :as component]
     [nrepl.server               :as nrepl]))
 

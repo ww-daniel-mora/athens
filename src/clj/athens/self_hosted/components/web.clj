@@ -2,7 +2,7 @@
   (:require
     [athens.common-events                  :as common-events]
     [athens.common-events.schema           :as schema]
-    [athens.common.logging                 :as log]
+    [athens.lib.logging.core               :as log]
     [athens.lib.problem.core               :as problem]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]

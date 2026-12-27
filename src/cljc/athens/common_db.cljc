@@ -3,9 +3,9 @@
   So we execute same code in CLJ & CLJS."
   (:refer-clojure :exclude [descendants])
   (:require
-    [athens.common.logging    :as log]
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
+    [athens.lib.logging.core  :as log]
     [athens.lib.text.core     :as text]
     [athens.parser            :as parser]
     [clojure.data             :as data]
