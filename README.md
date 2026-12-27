@@ -21,8 +21,8 @@ The [chart's README](helm/athens/README.md) lists the settings.
 
 - [Library reference](https://ww-daniel-mora.github.io/athens/): the public
   functions of each internal library.
-- [Components](https://ww-daniel-mora.github.io/athens/storybook/): every part of the
-  screen in each of its states.
+- [Components](https://ww-daniel-mora.github.io/athens/storybook/): some parts of the screen, each in
+  its states.
 - [HTTP API](docs/API.md): reading and writing the graph from other programs.
 - [Code layout](docs/CODE_LAYOUT.md): where each part of the code lives.
 - [Principles](docs/PRINCIPLES.md) and [security](SECURITY.md).

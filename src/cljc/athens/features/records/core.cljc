@@ -172,6 +172,20 @@
                                           :block/key         (ref property)}))))
 
 
+(defn- deepest-first
+  "These entities, each before what it is in."
+  [entities]
+  (let [above  common-db/child-of-or-property-of
+        ;; Counted once for each: a page can be thousands of blocks deep.
+        depths (reduce (fn [known entity]
+                         (let [path (take-while #(and % (not (known (:db/id %)))) (iterate above entity))
+                               top  (some-> (last path) above :db/id known)]
+                           (into known (map vector (map :db/id (reverse path)) (iterate inc (inc (or top -1)))))))
+                       {}
+                       entities)]
+    (sort-by (comp - depths :db/id) entities)))
+
+
 (defn tx
   "Transaction data that makes `db` have what is in `:put`, and not have what is in
   `:remove`. A block or page that a record names and that `db` does not have is made
@@ -180,13 +194,12 @@
   (let [here?   #(d/entity db [:block/uid %])
         ;; What a page or block has goes before it does. Two values of one property
         ;; cannot be without a parent at the same time.
-        depth   (fn [entity] (count (take-while some? (iterate common-db/child-of-or-property-of entity))))
         uids    (into #{} (mapcat (fn [{:block/keys [parent property links] :as record}]
                                     (concat [(uid-of record) parent property] links (:page/links record))))
                       put)]
     (concat
       ;; First, so that a title or a place is free for who gets it.
       (mapcat #(retractions db %) put)
-      (for [entity (sort-by (comp - depth) (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
+      (for [entity (deepest-first (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
       (for [uid (disj uids nil) :when (not (here? uid))] {:block/uid uid})
       (mapcat additions put))))

@@ -6,8 +6,8 @@ import { Box, Flex, IconButton, IconButtonProps } from '@chakra-ui/react';
 // of a line of text, and --row-height, the height of the row, which is larger
 // under a finger. Everything here takes its height from them, so a control and
 // a first line of plain text have the same middle. A first line with a height of
-// its own, such as a heading, a quote or code, is up to 6px off. A control
-// inside a row has no say in where it goes.
+// its own, such as a heading, a quote or code, is up to 6px off. The row
+// puts a control in its place, so a control must not set its own height or offset.
 
 const inRow = {
   display: 'flex',

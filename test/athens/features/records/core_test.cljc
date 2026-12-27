@@ -5,6 +5,7 @@
     [athens.common-events.generators      :as generators]
     [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.resolver.atomic :as resolver]
+    [athens.common.utils                  :as common-utils]
     [athens.features.records.core         :as records]
     [clojure.test                         :refer [deftest is testing]]
     [clojure.test.check.clojure-test      :refer [defspec]]
@@ -110,6 +111,35 @@
     (is (= [(common-db/get-page-uid db "Bob")] (:page/links (records/of db (common-db/get-page-uid db "about [[Bob]]")))))
     (is (= (by-uid db)
            (by-uid (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put (records/all db)}))))))))
+
+
+(deftest a-title-that-changes
+  (let [before (graph (atomic-ops/make-page-new-op "Bob") (atomic-ops/make-page-new-op "about [[Bob]]"))
+        uid    (common-db/get-page-uid before "about [[Bob]]")
+        [after change] (change before (atomic-ops/make-page-rename-op "about [[Bob]]" "nobody") "u2" 9000)
+        client (:db-after (d/with before (records/tx before change)))]
+    (is (nil? (:page/links (records/of client uid))) "links to nothing any more")
+    (is (= (by-uid after) (by-uid client)))))
+
+
+(deftest who-made-an-edit
+  (let [signs   (for [time [1 2] user ["u1" "u2"] name ["Ann" "Bob"]] {:time time :user user :name name})
+        ;; These two have the same hash.
+        signs   (concat signs (for [name ["Aa" "BB"]] {:time 3 :user "u1" :name name}))
+        put     (map-indexed (fn [i by] #:page{:uid (str "p" i) :title (str "P" i) :link-count 0 :created by}) signs)
+        client  (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put put})))]
+    (is (= (map :page/created put) (map #(:page/created (records/of client (:page/uid %))) put))
+        "is what its record says, also when another edit differs in one thing")))
+
+
+(deftest what-is-very-deep-goes-soon
+  (let [uids   (map #(str "b" %) (range 3000))
+        before (:db-after (d/with db (for [[parent uid] (map vector (cons status uids) uids)]
+                                       {:block/uid parent :block/children [{:block/uid uid :block/string "" :block/order "a0"}]})))
+        start  (common-utils/now-ms)
+        after  (:db-after (d/with before (records/tx before {:remove (vec uids)})))]
+    (is (nil? (records/of after "b2999")))
+    (is (> 3000 (- (common-utils/now-ms) start)))))
 
 
 (deftest several-changes-at-once
