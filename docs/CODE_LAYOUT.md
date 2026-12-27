@@ -45,7 +45,7 @@ exists. For the others, the last column says where that code is.
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
-| `lib/` | what several features use, each a library of its own: dates, undo (both in place), going from field to field in a sentence (`madlibs/stepper.cljs`), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`) (all three in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `reactive`, `self_hosted`, `events/remote.cljs`, `util` |
 
 ## Shared and server
 

@@ -186,3 +186,7 @@ Read these. Each one was a real miss.
 | "Stays still when something else changes" was tested only while the answer was no | Test it for both answers |
 | A moved comment said something about a library that was not true | Check it in the library's source, or delete it |
 | `client:test` ended early on a busy machine, with "SUCCESS" and exit code 0 | The result counts only when it reads "Executed N of N" |
+| Closing one sentence could close all of them, and every test passed: an old test about two at once was not carried over whole | When you replace an old test, list its assertions and say where each one is now |
+| "From any field" and "does nothing" were tested on one field | Go through every state with `doseq`: nothing open, first, middle, last |
+| Every caller turned the number that a callback could read into a name | Give a callback what every caller works out in it |
+| A command closed at once but sent its events later, and the docstring did not say so | Say what has not happened yet when the function returns |
