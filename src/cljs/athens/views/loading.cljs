@@ -14,7 +14,7 @@
 
 (defn lines
   "Grey lines while an answer of `graph` is not complete, and nothing when it is. The
-  arguments are those of `graph/loading?`."
-  [question & args]
-  (when (apply graph/loading? question args)
+  arguments are those of `graph/loading?`, or none."
+  [& question]
+  (when (and question (apply graph/loading? question))
     [:> LoadingLines {:isOffline @(rf/subscribe [::offline?])}]))

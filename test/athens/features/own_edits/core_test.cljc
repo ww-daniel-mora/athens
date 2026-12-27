@@ -134,3 +134,12 @@
       (testing "and it can be forgotten"
         (own-edits/forget! edits conn (:event/id b))
         (is (= "mine" (text conn "a")))))))
+
+
+(deftest what-is-taken-of-the-answer-to-my-own-edit
+  (let [mine         (save "a" "mine")
+        [conn edits] (made mine (event (atomic-ops/make-block-remove-op "b")))
+        asked        (atom nil)]
+    (own-edits/receive! edits conn (second (accepted start mine)) (fn [db change] (reset! asked db) change))
+    (is (some? (common-db/get-block @asked [:block/uid "b"]))
+        "is worked out from the graph of the server, without my later edits")))

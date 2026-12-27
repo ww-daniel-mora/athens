@@ -593,3 +593,29 @@
         (rf/dispatch-sync [:remote/edit-refused (common-events/build-event-rejected id "Not now" {})]))
       (is (= [3 nil] [(here) (get-in @rf-db/app-db [:remote/waiting question])])))
     (restore)))
+
+
+(deftest text-that-is-typed-while-another-log-comes
+  (async done
+         (let [server  @db/dsdb
+               offered (atom [])
+               restore (rf/make-restore-fn)
+               comes!  (fn [server text]
+                         (swap! rf-db/app-db assoc :editing/uid "b1")
+                         (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id (str (random-uuid)) :seq 1}])
+                         (rf/dispatch-sync [:remote/block-gone {:uid "b1" :string text}])
+                         (answer! {:near "b1"} server ["b1"]))]
+           (rf/reg-fx :remote/offer-unsaved-text! #(swap! offered conj (:text %)))
+           (graph/on-missing! (constantly true))
+           (comes! server "typed meanwhile")
+           (js/setTimeout
+             (fn []
+               (is (= ["typed meanwhile" []] [(block-string "b1") @offered]) "is saved when the block is in the new graph")
+               (comes! (server-with (atomic-ops/make-page-new-op "Other")) "and more")
+               (js/setTimeout (fn []
+                                (is (= ["and more"] @offered) "and offered when it is not")
+                                (graph/on-missing! (constantly false))
+                                (restore)
+                                (done))
+                              100))
+             100))))

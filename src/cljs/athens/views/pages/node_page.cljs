@@ -134,7 +134,8 @@
           (dispatch [:page/rename {:page-uid page-uid
                                    :old-name initial
                                    :new-name local
-                                   :callback #(swap! state assoc :title/initial local)}])
+                                   :callback #(swap! state assoc :title/initial local)
+                                   :gave-up  #(swap! state assoc :title/local initial)}])
 
           (let [cancel-fn  #(swap! state merge init-state)
                 confirm-fn (fn []

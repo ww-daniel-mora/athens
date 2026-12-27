@@ -415,13 +415,16 @@
   :remote/graph-received
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
     (let [old (:remote/position db)
+          was (editing-block db @db/dsdb)
           db  (-> (assoc db :remote/position {:log-id log-id :seq seq})
                   (keep-graphs-before old))]
       {:db (if (= log-id (:log-id old))
              (catch-up db records)
              (do (replace-graph! records)
-                 (with-own-edits (dissoc db :remote/stale)
-                   (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb))))
+                 (-> (with-own-edits (dissoc db :remote/stale)
+                       (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb))
+                     ;; Only pages came. The block can be in the new graph too.
+                     (note-gone-while-editing was @db/dsdb {:remove []}))))
        :fx [[:dispatch [:stage/success-db-load]]]})))
 
 

@@ -119,11 +119,12 @@
   `narrow` gets the graph of the server, without the edits, and the change. It returns
   what of that goes into the graph."
   [edits conn {:keys [id] :as change} narrow]
-  (let [[oldest next] edits]
+  (let [[oldest next] edits
+        after-oldest  (if next (:before next) @conn)]
     (if (and oldest
              (= id (:event/id (:event oldest)))
-             (did-the-same? oldest (if next (:before next) @conn) change))
-      (do (narrow @conn change)
+             (did-the-same? oldest after-oldest change))
+      (do (narrow after-oldest change)
           (into [] (rest edits)))
       (do (take-back! edits conn)
           (d/transact! conn (records/tx @conn (narrow @conn change)))

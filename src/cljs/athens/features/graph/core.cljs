@@ -138,7 +138,7 @@
   (let [questions (all-missing reads)]
     (if (empty? questions)
       (then)
-      (do (swap! waiting conj {:reads reads :then then :else else})
+      (do (swap! waiting conj {:reads reads :questions (set questions) :then then :else else})
           (doseq [question questions
                   :when    (not (parts/asked? @known question))]
             (if (@send-question! question)
@@ -147,10 +147,13 @@
 
 
 (defn- look-again!
-  "For when something came: some that wait may have it all now, or can ask for more."
-  []
-  (let [[those] (reset-vals! waiting [])]
-    (run! (fn [{:keys [reads then else]}] (when-here! reads then else)) those)))
+  "For when the answer to a question came: one that waits for no other may have it all now,
+  or can ask for more. To look is slow when it reads much, so not after each answer."
+  [question]
+  (let [came            (fn [those] (mapv #(update % :questions disj question) those))
+        [before]        (swap-vals! waiting #(filterv (comp seq :questions) (came %)))
+        ready           (remove (comp seq :questions) (came before))]
+    (run! (fn [{:keys [reads then else]}] (when-here! reads then else)) ready)))
 
 
 ;; Following the graph
@@ -233,7 +236,7 @@
   "Call this after the whole answer to a question went into the graph."
   [question]
   (swap! known parts/answered question)
-  (look-again!))
+  (look-again! question))
 
 
 (defn refused!

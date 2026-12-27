@@ -361,17 +361,28 @@
 
 
 (defn- complete-template!
+  "Puts the blocks of a template in the place of what was typed to find it. They can come
+  later. What was typed since then stays, and an editor that left the block, or in which
+  that text is another now, gets none."
   [block-uid {:keys [read-value] :as state-hooks} target {:keys [from end value]} {:keys [block/uid]}]
   (when uid
-    (when-here/do! [[:tree uid]]
-                   (fn []
-                     (when-let [source-ir (:block/children (common-db/get-internal-representation @db/dsdb [:block/uid uid]))]
-                       (let [target-ir (->> source-ir
-                                            internal-representation/new-uids-map
-                                            (internal-representation/update-uids source-ir)
-                                            (into []))]
-                         (replace-range! state-hooks target value from end "" from)
-                         (rf/dispatch [:paste-internal block-uid @read-value target-ir])))))))
+    (let [at-once? (volatile! true)]
+      (when-here/do! [[:tree uid]]
+                     (fn []
+                       (let [now       (.-value target)
+                             in-place? (or @at-once?
+                                           (and (identical? target (.-activeElement js/document))
+                                                (= (subs value 0 end) (subs now 0 end))))
+                             source-ir (:block/children (common-db/get-internal-representation @db/dsdb [:block/uid uid]))]
+                         (when (and source-ir in-place?)
+                           (let [target-ir (->> source-ir
+                                                internal-representation/new-uids-map
+                                                (internal-representation/update-uids source-ir)
+                                                (into []))
+                                 caret     (if @at-once? from (max from (- (.-selectionStart target) (- end from))))]
+                             (replace-range! state-hooks target (if @at-once? value now) from end "" caret)
+                             (rf/dispatch [:paste-internal block-uid @read-value target-ir]))))))
+      (vreset! at-once? false))))
 
 
 (defn- complete-property!

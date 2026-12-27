@@ -51,7 +51,7 @@
   (let [query-doc  (graph/block query-uid)
         spec       (run/spec query-doc)
         rows       (run/rows spec)
-        loading?   (run/loading? spec)
+        on-its-way (run/on-its-way spec)
         title      (section-title query-uid (:block/string query-doc))
         widget-key (str "pinned-query-" query-uid)
         open?      (left-sidebar-subs/get-widget-open? widget-key)]
@@ -59,7 +59,7 @@
      [:> WidgetHeader {:pl 6 :pr 4 :pb 2}
       [:> WidgetTitle
        [:> Link {:layerStyle "touchTarget" :onClick #(router/navigate-uid query-uid %)} title]]
-      (when-not loading?
+      (when-not on-its-way
         [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)])
       [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget widget-key])}]]
      [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}
@@ -71,10 +71,10 @@
              ^{:key (get row ":block/uid")}
              [result-row row]))
          (when (< (count rows) max-rows)
-           [loading/lines :blocks-with ":entity/type" (:select spec)])]
+           (into [loading/lines] on-its-way))]
 
-        loading?
-        [loading/lines :blocks-with ":entity/type" (:select spec)]
+        on-its-way
+        (into [loading/lines] on-its-way)
 
         :else
         [:> Empty {:size "sm" :pl 0}

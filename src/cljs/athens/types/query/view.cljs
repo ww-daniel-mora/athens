@@ -498,7 +498,8 @@
                             (->> (graph/blocks-with ":entity/type" select)
                                  (map shared/block-to-flat-map)))
         query-data        (run/rows spec)
-        loading?          (run/loading? spec)]
+        on-its-way        (run/on-its-way spec)
+        loading?          (some? on-its-way)]
     [:<>
      [options-el {:uid               block-uid
                   :parsed-properties parsed-properties
@@ -512,14 +513,14 @@
        [:> Box {:color "foreground.secondary" :py 2} "Pick an entity type above to get started."]
 
        :else
-       [:<>
+       [:<> {}
         ;; Without rows, a view would say that there is nothing.
         (when-not (and (empty? query-data) loading?)
           [board-el {:query-data        query-data
                      :uid               block-uid
                      :loading?          loading?
                      :parsed-properties parsed-properties}])
-        [loading/lines :blocks-with ":entity/type" select]])]))
+        (into [loading/lines] on-its-way)])]))
 
 
 (defrecord QueryView

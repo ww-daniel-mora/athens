@@ -1,0 +1,65 @@
+(ns athens.types.query.run-test
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.resolver.atomic :as resolver]
+    [athens.db                            :as db]
+    [athens.features.graph.core           :as graph]
+    [athens.features.records.core         :as records]
+    [athens.types.query.run               :as run]
+    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [datascript.core                      :as d]))
+
+
+(def ^:private saved (atom nil))
+
+
+(def ^:private server
+  (reduce (fn [db op] (:db (resolver/apply-event db (common-events/build-atomic-event op))))
+          common-db/empty-db
+          [(atomic-ops/make-page-new-op "Home")
+           (atomic-ops/make-page-new-op ":entity/type")
+           (atomic-ops/make-page-new-op ":property/kind")
+           (atomic-ops/make-page-new-op "Size")
+           (atomic-ops/make-block-new-op "kind" {:page/title "Size" :relation {:page/title ":property/kind"}})
+           (atomic-ops/make-block-save-op "kind" "number")
+           (atomic-ops/make-block-new-op "box" {:page/title "Home" :relation :last})
+           (atomic-ops/make-block-new-op "type" {:block/uid "box" :relation {:page/title ":entity/type"}})
+           (atomic-ops/make-block-save-op "type" "[[box]]")
+           (atomic-ops/make-block-new-op "size" {:block/uid "box" :relation {:page/title "Size"}})
+           (atomic-ops/make-block-save-op "size" "10")]))
+
+
+(defn- comes!
+  [records]
+  (let [change {:put records}]
+    (d/transact! db/dsdb (records/tx @db/dsdb change))
+    (graph/told! @db/dsdb change change)))
+
+
+(use-fixtures :each
+  {:before (fn []
+             (reset! saved @db/dsdb)
+             (d/reset-conn! db/dsdb common-db/empty-db)
+             (graph/forget!)
+             (graph/on-missing! (constantly true))
+             (comes! (records/pages server)))
+   :after  (fn []
+             (graph/forget!)
+             (graph/on-missing! (constantly false))
+             (d/reset-conn! db/dsdb @saved))})
+
+
+(def ^:private spec
+  {:select "[[box]]" :conditions [{:prop "Size" :op ">" :value "9"}]})
+
+
+(deftest a-query-in-a-part-of-the-graph
+  (let [state (fn [] [(map #(get % ":block/uid") (run/rows spec)) (run/on-its-way spec)])]
+    (comes! (map #(records/of server %) ["box" "type" "size"]))
+    (testing "waits for the kind of a property that it compares"
+      (is (= [[] [:page "Size"]] (state))))
+    (testing "has its rows when that is here"
+      (comes! [(records/of server "kind")])
+      (is (= [["box"] nil] (state))))))
