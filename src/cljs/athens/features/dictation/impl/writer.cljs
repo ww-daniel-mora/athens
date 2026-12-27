@@ -9,8 +9,8 @@
 
 (defn- fit
   "Where `text` goes in `value`, and the text with the spaces it needs there:
-  `[place text]`. The place is after `before`, or the end when `value` no longer
-  starts with that."
+  `[place text]`. The place is after `before`, or the end when `value` starts
+  with something else."
   [value before text]
   (let [place (count (if (str/starts-with? value before) before value))
         left  (subs value 0 place)

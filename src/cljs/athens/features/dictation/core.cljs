@@ -183,7 +183,7 @@
 
 (defn start!
   "Starts to listen for the block `uid`. The text goes after `before`, the text that
-  the block has up to the cursor. If the block no longer starts with that text, it
+  the block has up to the cursor. If the block starts with something else, it
   goes at the end. Changes nothing while there is a dictation."
   [uid before]
   (rf/dispatch [::start uid before]))
