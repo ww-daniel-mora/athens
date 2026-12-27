@@ -33,3 +33,11 @@ smtp:
 opentelemetry:
   enabled: true
   endpoint: http://collector.example.com:4318
+transcription:
+  url: https://speech.example.com/v1
+  model: whisper-1
+  existingSecret: athens-speech
+  server:
+    enabled: true
+    nodeSelector: {fast: "yes"}
+    tolerations: [{key: fast, operator: Exists}]

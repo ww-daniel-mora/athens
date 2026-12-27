@@ -1,0 +1,51 @@
+suite: dictation
+set:
+  fluree.url: http://fluree:8090
+tests:
+  - it: is off, and starts no server
+    template: templates/transcription.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: sends recordings to the server of the chart
+    template: templates/deployment.yaml
+    set: {transcription.server.enabled: true}
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :transcription {:url "http://RELEASE-NAME-athens-transcription:8080/v1" :model "whisper" :timeout-ms 300000}}'
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: TRANSCRIPTION_API_KEY}, any: true}
+  - it: sends recordings to another service, with its key from a secret
+    template: templates/deployment.yaml
+    set: {transcription.url: 'https://speech/v1', transcription.model: m, transcription.timeoutMs: 5000000, transcription.existingSecret: mine}
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :transcription {:url "https://speech/v1" :model "m" :timeout-ms 5000000}}'
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: TRANSCRIPTION_API_KEY, valueFrom: {secretKeyRef: {name: mine, key: api-key}}}}
+  - it: fails for another service without a model
+    template: templates/deployment.yaml
+    set: {transcription.url: 'https://speech/v1'}
+    asserts:
+      - failedTemplate: {errorMessage: transcription.model is required when transcription.url is set}
+  - it: starts a server at that address, without root and with a read-only root filesystem
+    template: templates/transcription.yaml
+    set: {transcription.server.enabled: true, transcription.server.threads: 2}
+    asserts:
+      - hasDocuments: {count: 2}
+      - equal: {path: metadata.name, value: RELEASE-NAME-athens-transcription}
+      - documentIndex: 0
+        equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - documentIndex: 0
+        equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
+      - documentIndex: 0
+        equal: {path: 'spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem', value: true}
+      - documentIndex: 0
+        contains: {path: 'spec.template.spec.containers[0].args', content: "2"}
+      - documentIndex: 1
+        equal: {path: 'spec.ports[0].port', value: 8080}
+  - it: keeps the service of Athens away from the speech server
+    template: templates/transcription.yaml
+    documentIndex: 0
+    set: {transcription.server.enabled: true}
+    asserts:
+      - equal: {path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: athens-transcription}

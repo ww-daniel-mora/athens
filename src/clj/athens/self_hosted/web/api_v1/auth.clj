@@ -143,7 +143,8 @@
        :body   {:user              (actor/public-account user)
                 :instance-features (secure-store/instance-features store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
-                :smtp-enabled?     (mailer/enabled? invitation-mailer)}}
+                :smtp-enabled?     (mailer/enabled? invitation-mailer)
+                :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))

@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.3](https://img.shields.io/badge/Version-3.0.0--beta.3-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.3](https://img.shields.io/badge/AppVersion-3.0.0--beta.3-informational?style=flat-square)
+![Version: 3.0.0-beta.11](https://img.shields.io/badge/Version-3.0.0--beta.11-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.11](https://img.shields.io/badge/AppVersion-3.0.0--beta.11-informational?style=flat-square)
 
 ## Install
 
@@ -22,6 +22,21 @@ On a new installation, open Athens and create the first administrator with the
 token from the `athens-bootstrap` secret; the install notes show the command.
 
 Athens runs as one replica: the graph lives in its memory. The volume claim is kept when the release is uninstalled.
+
+## Dictation
+
+People can speak instead of type. For this, Athens needs a service that turns speech
+into text:
+
+- **Your own.** `transcription.server.enabled=true` starts [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+  beside Athens. No recording leaves the cluster. It downloads about 270 MB from
+  huggingface.co each time its pod starts. With the default model it used 600 MB of
+  memory, and 4 processor cores took 5 seconds for a recording of 8 seconds.
+- **Any other** that speaks OpenAI's API: set `transcription.url`, `transcription.model`
+  and, for the key, `transcription.existingSecret`. An outside service hears all that
+  people dictate.
+
+Athens keeps no recordings.
 
 ## Back up
 
@@ -171,5 +186,22 @@ Kubernetes: `>=1.29.0-0`
 | smtp.username | string | `""` | user name |
 | startupProbe | object | `{"failureThreshold":120,"httpGet":{"path":"/","port":"http"},"periodSeconds":5}` | allows time to replay the graph before the other probes start |
 | tolerations | list | `[]` | tolerations for scheduling |
+| transcription.apiKeyKey | string | `"api-key"` | key of the key in the secret |
+| transcription.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
+| transcription.model | string | `""` | name of the model; required with `url` |
+| transcription.server.affinity | object | `{}` | affinity for scheduling |
+| transcription.server.enabled | bool | `false` | run it, beside Athens; it downloads its model at each start of the pod |
+| transcription.server.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
+| transcription.server.image.repository | string | `"ghcr.io/ggml-org/whisper.cpp"` | image repository |
+| transcription.server.image.tag | string | `"main-1fe009caeda75f69bc864d6370b10674e45a92bd"` | image tag |
+| transcription.server.modelUrl | string | `"https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q8_0.bin"` | address of a Whisper model in the ggml format; larger ones hear better and take longer |
+| transcription.server.nodeSelector | object | `{}` | node labels for scheduling |
+| transcription.server.podSecurityContext | object | `{"fsGroup":1000,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
+| transcription.server.resources | object | `{"limits":{"memory":"1536Mi"},"requests":{"cpu":"100m","memory":"768Mi"}}` | requests and limits; a limit for the processor below `threads` makes it much slower |
+| transcription.server.speechDetectorUrl | string | `"https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin"` | address of the model that finds where somebody speaks |
+| transcription.server.threads | int | `4` | threads for the work; with fewer processor cores than this it gets much slower |
+| transcription.server.tolerations | list | `[]` | tolerations for scheduling |
+| transcription.timeoutMs | int | `300000` | time that the text of one recording may take |
+| transcription.url | string | `""` | address, for example `https://api.openai.com/v1`; an outside service hears what people dictate. Dictation is off when this is empty and `server.enabled` is false |
 | volumeMounts | list | `[]` | extra volume mounts for the Athens container |
 | volumes | list | `[]` | extra volumes for the Athens pod |

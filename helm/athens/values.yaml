@@ -174,6 +174,57 @@ assets:
     # -- key of the secret access key in the secret
     secretAccessKeyKey: secret-access-key
 
+# transcription: the service that turns speech into text, for dictation; any that speaks OpenAI's API
+transcription:
+  # -- address, for example `https://api.openai.com/v1`; an outside service hears what people dictate. Dictation is off when this is empty and `server.enabled` is false
+  url: ""
+  # -- name of the model; required with `url`
+  model: ""
+  # -- secret that holds the key; none is sent when empty
+  existingSecret: ""
+  # -- key of the key in the secret
+  apiKeyKey: api-key
+  # -- time that the text of one recording may take
+  timeoutMs: 300000
+  # server: a speech server of your own, whisper.cpp; used when `url` is empty
+  server:
+    # -- run it, beside Athens; it downloads its model at each start of the pod
+    enabled: false
+    image:
+      # -- image repository
+      repository: ghcr.io/ggml-org/whisper.cpp
+      # -- image tag
+      tag: main-1fe009caeda75f69bc864d6370b10674e45a92bd
+      # -- image pull policy
+      pullPolicy: IfNotPresent
+    # -- address of a Whisper model in the ggml format; larger ones hear better and take longer
+    modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q8_0.bin
+    # -- address of the model that finds where somebody speaks
+    speechDetectorUrl: https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin
+    # -- threads for the work; with fewer processor cores than this it gets much slower
+    threads: 4
+    # -- requests and limits; a limit for the processor below `threads` makes it much slower
+    resources:
+      requests:
+        cpu: 100m
+        memory: 768Mi
+      limits:
+        memory: 1536Mi
+    # -- security context for the pod
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    # -- node labels for scheduling
+    nodeSelector: {}
+    # -- tolerations for scheduling
+    tolerations: []
+    # -- affinity for scheduling
+    affinity: {}
+
 # smtp: mail server for invitations
 smtp:
   # -- send invitations by mail
