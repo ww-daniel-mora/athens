@@ -550,6 +550,11 @@
       },
       "NewToken" : {
         "properties" : {
+          "access" : {
+            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
+            "enum" : [ "read", "write" ],
+            "type" : "string"
+          },
           "createdAt" : {
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
@@ -585,7 +590,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "prefix", "displayName", "status", "createdAt", "revokedAt", "value" ],
+        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt", "value" ],
         "type" : "object"
       },
       "NoSession" : {
@@ -811,6 +816,10 @@
             "uid" : {
               "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
               "minLength" : 1,
+              "type" : "string"
+            },
+            "was" : {
+              "description" : "The text that you read. When the block had another text just before this request, nothing is changed and the answer is 409, so you never write over what someone else wrote.",
               "type" : "string"
             }
           },
@@ -1043,6 +1052,11 @@
       },
       "Token" : {
         "properties" : {
+          "access" : {
+            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
+            "enum" : [ "read", "write" ],
+            "type" : "string"
+          },
           "createdAt" : {
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
@@ -1074,7 +1088,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "prefix", "displayName", "status", "createdAt", "revokedAt" ],
+        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt" ],
         "type" : "object"
       },
       "User" : {
@@ -1184,11 +1198,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "503" : {
             "content" : {
@@ -1201,6 +1236,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Turn parts of Athens on or off, for everyone. For an admin",
         "tags" : [ "Server" ]
       }
@@ -1243,11 +1281,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "503" : {
             "content" : {
@@ -1260,6 +1319,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "How this Athens is set up, and whether it works. For an admin",
         "tags" : [ "Server" ]
       }
@@ -1349,11 +1411,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "503" : {
             "content" : {
@@ -1366,6 +1449,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Every invite, newest first. For an admin",
         "tags" : [ "People" ]
       },
@@ -1435,11 +1521,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "409" : {
             "content" : {
@@ -1462,6 +1569,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Invite someone. For an admin",
         "tags" : [ "People" ]
       }
@@ -1505,11 +1615,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "404" : {
             "content" : {
@@ -1542,6 +1673,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Revoke an invite. For an admin",
         "tags" : [ "People" ]
       }
@@ -1593,11 +1727,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "404" : {
             "content" : {
@@ -1630,6 +1785,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Send an invite by email again. For an admin",
         "tags" : [ "People" ]
       }
@@ -1718,11 +1876,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "503" : {
             "content" : {
@@ -1735,6 +1914,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Every account, by email address. For an admin",
         "tags" : [ "People" ]
       }
@@ -1791,6 +1973,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "413" : {
             "content" : {
               "application/json" : {
@@ -1799,7 +1991,7 @@
                 }
               }
             },
-            "description" : "The file is too large."
+            "description" : "What you sent is too large."
           },
           "415" : {
             "content" : {
@@ -1957,7 +2149,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           }
         },
         "security" : [ ],
@@ -2024,7 +2216,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "409" : {
             "content" : {
@@ -2095,7 +2287,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "404" : {
             "content" : {
@@ -2185,7 +2377,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "429" : {
             "content" : {
@@ -2229,7 +2421,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           }
         },
         "security" : [ ],
@@ -2880,7 +3072,7 @@
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "409" : {
             "content" : {
@@ -2891,6 +3083,16 @@
               }
             },
             "description" : "This does not go together with how things are now."
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "What you sent is too large."
           },
           "503" : {
             "content" : {
@@ -2928,6 +3130,16 @@
           "required" : false,
           "schema" : {
             "maxLength" : 60000,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Text that is in the title, in upper or lower case.",
+          "in" : "query",
+          "name" : "text",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
             "type" : "string"
           }
         }, {
@@ -3026,7 +3238,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Every page, or those around one, by title",
+        "summary" : "Every page, those with a text in the title, or those around one, by title",
         "tags" : [ "Graph" ]
       }
     },
@@ -3408,6 +3620,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -3419,6 +3641,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Put errors of a client in the log of the server",
         "tags" : [ "Server" ]
       }
@@ -3503,6 +3728,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -3514,6 +3749,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Your tokens, newest first",
         "tags" : [ "Signing in" ]
       },
@@ -3525,6 +3763,11 @@
               "schema" : {
                 "additionalProperties" : false,
                 "properties" : {
+                  "access" : {
+                    "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
+                    "enum" : [ "read", "write" ],
+                    "type" : "string"
+                  },
                   "displayName" : {
                     "oneOf" : [ {
                       "type" : "string"
@@ -3533,6 +3776,7 @@
                     } ]
                   }
                 },
+                "required" : [ "access" ],
                 "type" : "object"
               }
             }
@@ -3569,6 +3813,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -3580,6 +3834,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Make a token",
         "tags" : [ "Signing in" ]
       }
@@ -3619,6 +3876,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "404" : {
             "content" : {
               "application/json" : {
@@ -3640,6 +3907,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Revoke one of your tokens",
         "tags" : [ "Signing in" ]
       }
@@ -3887,11 +4157,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "404" : {
             "content" : {
@@ -3924,6 +4215,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Take away an account",
         "tags" : [ "People" ]
       },
@@ -3993,11 +4287,32 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Problem"
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
                 }
               }
             },
-            "description" : "This account may not do that."
+            "description" : "This account may not do that, or not with this token."
           },
           "404" : {
             "content" : {
@@ -4030,6 +4345,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Change an account",
         "tags" : [ "People" ]
       }

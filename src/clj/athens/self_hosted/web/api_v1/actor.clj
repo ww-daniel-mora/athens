@@ -10,7 +10,8 @@
   (:require
     [athens.lib.problem.core               :as problem]
     [athens.self-hosted.auth               :as auth]
-    [athens.self-hosted.components.metrics :as metrics]))
+    [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.web.api-v1.schema  :as v1-schema]))
 
 
 (def public-account-keys
@@ -51,12 +52,38 @@
 (defn wrap-actor
   "401s outright if no credential resolves - no anonymous fallthrough.
   Attaches the narrowed, safe account map under :actor, never the raw
-  SecureStore row (see public-account)."
+  SecureStore row (see public-account). What a token may do is `:access`, for
+  `wrap-access`. A session has none, as it may do all that the account may."
   [handler secure-store]
   (fn [request]
     (let [path (if (bearer-token request) "pat" "session")]
       (if-let [account (resolve-actor secure-store request)]
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
-            (handler (assoc request :actor (public-account account))))
+            (handler (assoc request :actor (public-account account) :access (:token/access account))))
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "failure"})
             (problem/unauthorized "A valid session or Bearer token is required."))))))
+
+
+(def session-only
+  "Route data for what no token may do."
+  {:access    :session
+   :openapi   {:security [{:session []}]}
+   :responses (v1-schema/problems 403)})
+
+
+(def wrap-access
+  "Refuses a token that may not use a route. The `:access` of a route is `:read`,
+  `:write`, or `:session` for no token at all, which is also what a route without
+  `:access` has."
+  {:name    ::wrap-access
+   :compile (fn [{needed :access} _]
+              (let [enough (case needed
+                             :read  #{:read :write}
+                             :write #{:write}
+                             (nil :session) #{})]
+                (fn [handler]
+                  (fn [{:keys [access] :as request}]
+                    (cond
+                      (or (nil? access) (enough access)) (handler request)
+                      (= :write needed) (problem/forbidden "This token can only read.")
+                      :else             (problem/forbidden "A token cannot do this. Sign in to Athens instead."))))))})

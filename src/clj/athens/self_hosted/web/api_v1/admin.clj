@@ -1,6 +1,6 @@
 (ns athens.self-hosted.web.api-v1.admin
-  "Admin account listing/invitation management under /api/v1 - session or
-  PAT Bearer, either way (docs/adr/0003). Account mutation (role/revoke)
+  "Admin account listing/invitation management under /api/v1 - with the
+  session cookie only, never a token (docs/adr/0017). Account mutation (role/revoke)
   lives in api-v1.users instead - the account resource has one canonical
   location, PATCH/DELETE /users/:uid (docs/adr/0005), used by both
   self-service and admin actions. No route-level admin check is
@@ -154,6 +154,7 @@
 (defn routes
   [store invitation-mailer datascript op-log config]
   ["/admin"
+   actor/session-only
    ["/users"
     {:get {:openapi    {:operationId "listAccounts"}
            :tags       ["People"]

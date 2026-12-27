@@ -39,7 +39,9 @@
 (def ^:private fields
   "What each type of operation has, besides its `type`."
   {"block/new"       [uid [:position place]]
-   "block/save"      [uid [:string {:description "The whole new text. A page that it links to is made when it is not there."} :string]]
+   "block/save"      [uid [:string {:description "The whole new text. A page that it links to is made when it is not there."} :string]
+                      [:was {:optional    true
+                             :description "The text that you read. When the block had another text just before this request, nothing is changed and the answer is 409, so you never write over what someone else wrote."} :string]]
    "block/open"      [uid [:open :boolean]]
    "block/move"      [uid [:position place]]
    "block/remove"    [uid]
@@ -112,6 +114,12 @@
     "shortcut/new"    [(atomic/make-shortcut-new-op title)]
     "shortcut/remove" [(atomic/make-shortcut-remove-op title)]
     "shortcut/move"   [(atomic/make-shortcut-move-op title (internal-place position))]))
+
+
+(defn texts-read
+  "Pairs of a block's uid and the text that the sender of a request read there."
+  [{:keys [ops]}]
+  (for [{:keys [uid was]} ops :when was] [uid was]))
 
 
 (defn as-one

@@ -158,7 +158,7 @@
     (fn [store]
       (let [admin (helpers/bootstrap-admin! store)
             uid   (:user/uid admin)
-            token (secure-store/create-api-token! store uid {:display-name "Automation"})]
+            token (secure-store/create-api-token! store uid {:display-name "Automation" :access :read})]
         (is (= uid (:user/uid
                      (secure-store/active-api-token-account store (:token/value token)))))
         (is (= 1 (count (secure-store/own-api-tokens store uid))))

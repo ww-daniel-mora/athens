@@ -9,6 +9,7 @@
   write needs its own route."
   (:require
     [athens.self-hosted.secure-store      :as secure-store]
+    [athens.self-hosted.web.api-v1.actor  :as actor]
     [athens.self-hosted.web.api-v1.schema :as v1-schema]
     [athens.self-hosted.web.errors        :as errors])
   (:import
@@ -29,10 +30,11 @@
 (defn routes
   [store]
   ["/admin/features"
-   {:patch {:openapi     {:operationId "updateFeatures"}
-            :tags        ["Server"]
-            :summary     "Turn parts of Athens on or off, for everyone. For an admin"
-            :description "Which are on is part of the session."
-            :parameters  {:body v1-schema/instance-features-update-body}
-            :responses   (merge {200 {:body v1-schema/instance-features}} (v1-schema/problems 403))
-            :handler     (update-handler store)}}])
+   (merge actor/session-only
+          {:patch {:openapi     {:operationId "updateFeatures"}
+                   :tags        ["Server"]
+                   :summary     "Turn parts of Athens on or off, for everyone. For an admin"
+                   :description "Which are on is part of the session."
+                   :parameters  {:body v1-schema/instance-features-update-body}
+                   :responses   (merge {200 {:body v1-schema/instance-features}} (v1-schema/problems 403))
+                   :handler     (update-handler store)}})])
