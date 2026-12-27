@@ -2,6 +2,88 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.6 (2026-12-27)
+
+### BREAKING CHANGE
+
+- every answer of /api/v1 has other names, and most have another form.
+GET /admin/users is split into /admin/users and /admin/invites. GET
+/blocks/{uid}/reactions is gone, as the block has its reactions. EDN and Transit are
+not accepted any more.
+- a ledger of v3.0.0-beta.4 has no pages in its log, so its older
+changes are not in any history. `athens-cli save`, and `load` into a new ledger,
+adds them.
+
+### Feat
+
+- the components are in Storybook, on the site of the docs
+- a library that gives the graph as records
+- the graph view and the table of pages ask the server
+- a block that is added or moved gets a key, and the others keep theirs
+- search asks the server, and undo has one rule
+- the API finds blocks in the whole graph
+- the API has one form for lists, errors and names, for any client
+- the history of a page, played like a film
+- the history of a page, and the page as it was
+
+### Fix
+
+- undoing a rename and the check of shortcuts take no second look at everything
+- a query with many conditions is one component, and gets no links written into it
+- undo is not stopped by a shortcut, keeps links in more orders, and is fast with many titles
+- undoing a merge keeps the links of titles, and a shortcut does not stop an undo
+- many nested braces neither freeze a page nor break the search for mentions
+- single sign-on works behind more than one proxy
+- a component can have braces in it
+- a comment is yours by your account, not by your name
+- titles keep their links when a rename, delete or merge is undone
+- single sign-on works behind a proxy that ends TLS
+- the sidebars are yours while there is no connection
+- one event cannot give a uid to two pages, or make a page of a block
+- undo after a delete by someone else is quick and brings the text back
+- a page called after an address has mentions, and a long block does not stop the search
+- a property is level with its value, and a field on a phone keeps its edge
+- "Link all" follows the parser, and undo keeps a page the same page
+- a checkbox is level with its text, and chips start at one edge
+- undo keeps every deleted text, and "Link all" leaves other links alone
+- undo keeps what others wrote just before, and unknown names are refused
+- dragging a shortcut moves that shortcut, also after a page with one was deleted.
+fix: pasting into the value of a property works.
+Design cause: code everywhere counted with the number of a block, as if it were its place
+and always there.
+- undo puts back each thing that an edit changed when it still is as the edit left it.
+It replaces one reversal for each kind of operation, which lost properties and texts that
+others wrote. Random edits of all kinds are undone and redone in the tests.
+Design cause: the rule was written thirteen times, by input and not by result.
+- two quick undos both work. The second was worked out for the graph from before the
+first. Design cause: deciding and applying were two steps.
+- an undo that cannot be made says so, and does not block those before it.
+- shortcuts keep their order after a page that has one is deleted.
+Design cause: a number was read as a position, but it can have gaps.
+- the API changes an account completely or not at all, counts the links in texts for
+what one request may do, refuses names that it does not know and dates that are too far
+away, and answers 409 for an account that was taken away.
+Design cause: one request was several writes, a limit counted what was sent and not what
+it causes, and what was not understood was left out.
+- mentions of pages with special signs in their name are found, "Link" takes only the
+chosen mention off the list, and it leaves links that are there alone.
+Design cause: a title was escaped by the caller and by the function that it called.
+- the API keeps secrets, and undo keeps what others wrote
+- undo, restore and page history keep what people wrote
+- restoring an old version of a page loses nothing written elsewhere
+- undo gives links to deleted blocks back, and is quick for a large paste
+- undoing an edit of several steps gives back what was there
+- the size metric is right from the start
+
+### Refactor
+
+- remove pull-many, which nothing uses
+
+### Perf
+
+- an edit on a long page is applied once, not three times
+- a large graph opens faster
+
 ## v3.0.0-beta.5 (2026-12-27)
 
 ### Fix
