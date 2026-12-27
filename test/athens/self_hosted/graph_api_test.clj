@@ -7,7 +7,8 @@
     [athens.self-hosted.graph-api      :as graph-api]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.web.assets     :as web.assets]
-    [clojure.test                      :as t :refer [deftest is testing]])
+    [clojure.test                      :as t :refer [deftest is testing]]
+    [datascript.core                   :as d])
   (:import
     (java.nio.file
       Files)
@@ -44,9 +45,20 @@
       (is (some? (common-db/e-by-av @conn :node/title "A New Page"))))))
 
 
-(deftest read-and-list-reuse-common-db-directly
-  (testing "read-page/read-block/list-pages are thin wrappers over already-existing,
-            already-proven common-db functions - no new query logic"
+(deftest what-is-not-there-is-no-centre
+  (let [conn (common-db/create-conn)
+        api  (new-api conn)]
+    (d/transact! conn [{:block/uid "p" :node/title "Page"} {:block/uid "lost" :block/string "on no page"}])
+    (is (= [:page nil nil] (map #(graph-api/kind-of api %) ["p" "lost" "none"])))
+    (testing "so a page that goes between two looks is no empty list"
+      (is (= [nil nil nil]
+             [(graph-api/blocks-near api [:node/title "Gone"] {} {} nil 10)
+              (graph-api/list-pages api {:near "Gone"} nil 10)
+              (graph-api/list-links api {:near "Gone"} nil 10)])))))
+
+
+(deftest pages-and-blocks-are-read-flat
+  (testing "read-page, read-block and list-pages give what is there without what is under it"
     (let [conn   (common-db/create-conn)
           api    (new-api conn)
           admin  {:user/uid "admin-uid" :user/role :admin}
@@ -56,16 +68,18 @@
                                                                     {:relation :last :page/title "Readable Page"}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn block-uid "hello"))
 
-      (testing "read-page returns the page's internal representation"
+      (testing "read-page returns the page and how much is on it"
         (let [page (graph-api/read-page api "Readable Page")]
           (is (= "Readable Page" (:page/title page)))
-          (is (= "hello" (-> page :block/children first :block/string)))))
+          (is (= 1 (:page/child-count page)))
+          (is (nil? (:block/children page)))))
 
-      (testing "read-block returns the block's internal representation"
-        (is (= "hello" (:block/string (graph-api/read-block api block-uid)))))
+      (testing "read-block returns the block and where it is"
+        (is (= ["hello" "Readable Page"]
+               ((juxt :block/string (comp :page/title :block/page)) (graph-api/read-block api block-uid)))))
 
       (testing "list-pages includes the new page"
-        (is (some #(= "Readable Page" (:page/title %)) (graph-api/list-pages api nil 10))))
+        (is (some #(= "Readable Page" (:page/title %)) (graph-api/list-pages api {} nil 10))))
 
       (testing "reading a nonexistent page/block returns nil, not an error"
         (is (nil? (graph-api/read-page api "Does Not Exist")))

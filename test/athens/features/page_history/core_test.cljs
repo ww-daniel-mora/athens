@@ -9,6 +9,7 @@
     [athens.events]
     [athens.features.page-history.core    :as page-history]
     [athens.lib.undo.core                 :as undo]
+    [athens.lib.wire.core                 :as wire]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
@@ -31,19 +32,19 @@
 
 (defn- block
   [uid text & more]
-  (merge {:uid uid :string text} (apply hash-map more)))
+  (merge {:uid uid :string text :open true :parent "plan"} (apply hash-map more)))
 
 
 (def ^:private versions
-  "The page before the first change, and after each. As in the API, where JSON
-  gives keywords for names."
+  "The page before the first change, and after each."
   [nil
    {:title "Plan"}
-   {:title "Plan" :children [(block "a" "Buy pain")]}
-   {:title "Plan" :children [(block "a" "Buy paint" :properties {(keyword "colour") (block "p" "blue")
-                                                                 (keyword ":comment/threads") (block "t" "")})
-                             (block "b" "Ask Sam")]}
-   {:title "The plan" :children [(block "a" "Buy paint")]}])
+   {:title "Plan" :blocks [(block "a" "Buy pain")]}
+   {:title "Plan" :blocks [(block "a" "Buy paint")
+                           (block "t" "" :parent "a" :property ":comment/threads")
+                           (block "p" "blue" :parent "a" :property "colour")
+                           (block "b" "Ask Sam")]}
+   {:title "The plan" :blocks [(block "a" "Buy paint")]}])
 
 
 (defn- change
@@ -54,17 +55,21 @@
 (defn- answer
   "What the server answers. The entries of the log are 10 times the number of the
   change."
-  [{:keys [path]}]
+  [{:keys [path query]}]
   (if (string/ends-with? path "/history")
     (for [n [4 3 2 1]]
       (change (* 10 n) (* 1000 n) (if (odd? n) "ann" "gone")))
-    (or (versions (quot (js/parseInt (last (string/split path #"/"))) 10))
-        ::missing)))
+    (if-some [{:keys [title blocks]} (versions (quot (or (:at query) (js/parseInt (last (string/split path #"/")))) 10))]
+      (let [page {:uid "plan" :title title}]
+        (if (= "/blocks" path)
+          (map #(assoc % :page page) blocks)
+          page))
+      ::missing)))
 
 
 (defn- reply!
   "Lets the server give an answer: a list, one thing, or that it is `::missing`."
-  [{:keys [all? read on-success on-failure]} answer]
+  [{:keys [all? read on-success on-failure] :or {read wire/internal}} answer]
   (rf/dispatch (cond
                  (= ::missing answer) (conj on-failure {:status 404})
                  all?                 (conj on-success (mapv read answer))
@@ -86,7 +91,7 @@
      (reset! frame nil)
      (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
      (rf/reg-fx :toast #(swap! toasts conj %))
-     (rf/reg-fx :api #(do (swap! requests conj (:path %)) (on-request %)))
+     (rf/reg-fx :api #(do (swap! requests conj (select-keys % [:path :query])) (on-request %)))
      (rf/reg-fx :navigate! (fn [[_ params]] (rf/dispatch [::went-to (:title params)])))
      (rf/reg-event-db ::went-to (fn [db [_ title id]] (assoc-in db [:current-route :path-params] {:title title :id id})))
      (reset! rf-db/app-db
@@ -221,8 +226,8 @@
 (deftest waiting-for-a-version
   (let [late (atom nil)]
     (with-history
-      (fn [{:keys [path] :as request}]
-        (if (string/ends-with? path "/20") (reset! late request) (reply! request (answer request))))
+      (fn [{:keys [query] :as request}]
+        (if (= 20 (:at query)) (reset! late request) (reply! request (answer request))))
       (fn []
         (page-history/open! "Plan")
         (page-history/go-to! 2)
@@ -329,7 +334,7 @@
         (apply-op! (atomic-ops/make-page-new-op "Plan"))
         (apply-op! (atomic-ops/make-block-new-op "other" {:page/title "Plan" :relation :first}))
         (page-history/go-to! 3)
-        (is (string/includes? (last @requests) "/pages/Archive/"))
+        (is (= (common-db/get-page-uid @db/dsdb "Archive") (:near-block (:query (last @requests)))))
         (page-history/restore!)
         (is (= [""] (page-now)))
         (is (= ["Buy paint" "Ask Sam"]
@@ -346,11 +351,10 @@
 
 
 (deftest long-histories
-  (let [entry  #(js/parseInt (last (string/split % #"/")))
-        server (fn [{:keys [path] :as ask}]
+  (let [server (fn [{:keys [path query] :as ask}]
                  (reply! ask (if (string/ends-with? path "/history")
                                (for [n (range 100 0 -1)] (change n n "ann"))
-                               {:title "Plan" :children [(block "a" (str (entry path)))]})))]
+                               [(block "a" (str (:at query)) :page {:uid "plan" :title "Plan"})])))]
     (testing "a page made by the first entry of the log has nothing before it"
       (with-history
         server
@@ -360,11 +364,11 @@
           (is (= ["1"] (texts)))
           (page-history/go-to! 0)
           (is (= [] (texts)))
-          (is (not-any? #(string/ends-with? % "/0") @requests)))))
+          (is (not-any? #(= 0 (:at (:query %))) @requests)))))
     (testing "the page that is shown stays until the next one is there, however far that is"
       (let [late (atom nil)]
         (with-history
-          #(if (string/ends-with? (:path %) "/history/10") (reset! late %) (server %))
+          #(if (= {:path "/blocks" :at 10} (assoc (select-keys (:query %) [:at]) :path (:path %))) (reset! late %) (server %))
           (fn []
             (page-history/open! "Plan")
             (page-history/go-to! 10)

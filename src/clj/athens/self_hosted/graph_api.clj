@@ -12,8 +12,10 @@
     [athens.common.utils                 :as utils]
     [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
+    [athens.self-hosted.items            :as items]
     [athens.self-hosted.links            :as links]
-    [athens.self-hosted.time             :as time]
+    [athens.self-hosted.near             :as near]
+    [athens.self-hosted.op-log           :as op-log]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
@@ -33,37 +35,52 @@
 
   (read-page
     [this title]
-    "Internal-representation map for the page titled `title`, or nil.")
+    "The page titled `title`, see `items/page`, or nil.")
 
   (page-uid
     [this title]
     "The uid of the page that now has this title, or nil. It never changes.")
+
+  (kind-of
+    [this uid]
+    "What has this uid: `:page`, `:block` or nil. A block that is on no page is not there.")
 
   (page-versions
     [this uid opts]
     "The changes to the page with this uid. See `history/versions`.")
 
   (read-page-version
-    [this uid seq]
-    "That page as it was after change `seq`, or nil. See `history/document`.")
+    [this uid seq going-on?]
+    "That page as it was after change `seq`, or nil when it was not there. `:page` has its
+    uid, its title and `:page/child-count`. `(:blocks question after n)` gives its blocks,
+    like `blocks-near`, for a `:depth` and an `:order`. See `history/page` for what they
+    do not have. With `going-on?` the names of other pages in it can be those of when the
+    reading of its parts began.")
 
   (read-block
     [this uid]
-    "Internal-representation map for the block `uid`, or nil.")
+    "The block `uid`, see `items/block`, or nil.")
 
   (find-blocks
     [this filters after n]
     "Blocks from the whole graph. See `find/blocks`.")
+
+  (blocks-near
+    [this centre question filters after n]
+    "Blocks around `centre`, which is `[:node/title ..]` or `[:block/uid ..]`, that fit the
+    filters of `find/blocks`. See `near/blocks` for the question. Each has its
+    `:block/depth` and `:block/distance`, and its `:place` as a delay. Nil when there is no
+    such centre.")
 
   (list-links
     [this filters after n]
     "Which pages link to which. See `links/links`.")
 
   (list-pages
-    [this after n]
-    "Up to `n` pages in order of title, from the start or `after` a title. Each has
-    its `:page/uid`, `:page/title`, `:page/created-at`, `:page/edited-at` and
-    `:page/link-count`.")
+    [this question after n]
+    "Up to `n` pages in order of title, from the start or `after` a title. See
+    `items/page`. With the title of a page as `:near`, only that page and those at most
+    `:distance` links away from it, 1 when left out, each with its `:page/distance`.")
 
   (list-blocks-by-property
     [this prop-key prop-value after n]
@@ -92,30 +109,40 @@
           (graph-ops/extract-atomics op)))
 
 
-(defn- page-summary
-  [db title]
-  (let [{:block/keys [uid create edits _refs]}
-        (common-db/pull db [:block/uid :block/_refs
-                            {:block/edits [{:event/time [:time/ts]}]}
-                            {:block/create [{:event/time [:time/ts]}]}]
-                        [:node/title title])
-        ts (comp :time/ts :event/time)]
-    #:page{:uid        uid
-           :title      title
-           :created-at (some-> (ts create) time/text)
-           :edited-at  (some->> (seq (keep ts edits)) (apply max) time/text)
-           :link-count (count _refs)}))
+(defn- around
+  "See `blocks-near`, for a centre with this entity id."
+  [db centre question filters after n]
+  (let [question (cond-> question
+                   (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))
+        ;; The top of the first tree can be a block, deep in its page.
+        page-of  (memoize (fn [top] (or (peek (common-db/get-parent-eids db top)) top)))]
+    (mapv (fn [{:keys [e top depth distance] :as found}]
+            (assoc (items/block db e (page-of top))
+                   :block/depth    depth
+                   :block/distance distance
+                   ;; Only that of the last one is needed.
+                   :place          (delay (near/place db found))))
+          (near/blocks db centre question after n))))
 
 
-(defn- document
-  "The page or block with all that is under it, a page with its uid too."
-  [db eid]
-  (some-> (common-db/get-internal-representation db eid)
-          (assoc :block/uid (common-db/get-block-uid db eid))))
+(def ^:private versions-kept 8)
+
+
+(defn- page-then
+  "`history/page`, which takes long for a large page. A version calls other pages what they
+  are called now, so it is made again after every edit. But someone who is `going-on?` in
+  the parts of one gets the same one again."
+  [kept log uid seq going-on?]
+  (let [id       [(op-log/id log) uid seq]
+        position (op-log/position log)]
+    (or (some (fn [kept] (when (and (= id (:id kept)) (or going-on? (= position (:position kept)))) (:db kept))) @kept)
+        (when-some [db (history/page log uid seq)]
+          (swap! kept #(take versions-kept (cons {:id id :position position :db db} %)))
+          db))))
 
 
 (defrecord DatascriptGraphApi
-  [datascript op-log config asset-store]
+  [datascript op-log config asset-store versions]
 
   GraphApi
 
@@ -151,12 +178,22 @@
 
   (read-page
     [_ title]
-    (document @(:conn datascript) [:node/title title]))
+    (let [db @(:conn datascript)]
+      (some->> (d/entity db [:node/title title]) :db/id (items/page db))))
 
 
   (page-uid
     [_ title]
     (common-db/get-page-uid @(:conn datascript) title))
+
+
+  (kind-of
+    [_ uid]
+    (let [db @(:conn datascript)]
+      (when-some [{:keys [db/id node/title]} (d/entity db [:block/uid uid])]
+        (cond
+          title                 :page
+          (items/block db id) :block))))
 
 
   (page-versions
@@ -165,14 +202,17 @@
 
 
   (read-page-version
-    [_ uid seq]
-    (some-> (history/document (:connection op-log) uid seq)
-            (assoc :block/uid uid)))
+    [_ uid seq going-on?]
+    (when-some [db (page-then versions (:connection op-log) uid seq going-on?)]
+      (let [e (:db/id (d/entity db [:block/uid uid]))]
+        {:page   (select-keys (items/page db e) [:page/uid :page/title :page/child-count])
+         :blocks #(around db e %1 {} %2 %3)})))
 
 
   (read-block
     [_ uid]
-    (document @(:conn datascript) [:block/uid uid]))
+    (let [db @(:conn datascript)]
+      (some->> (d/entity db [:block/uid uid]) :db/id (items/block db))))
 
 
   (find-blocks
@@ -180,17 +220,34 @@
     (find/blocks @(:conn datascript) filters after n))
 
 
+  (blocks-near
+    [_ centre question filters after n]
+    (let [db @(:conn datascript)]
+      (when-some [e (:db/id (d/entity db centre))]
+        (around db e question filters after n))))
+
+
   (list-links
-    [_ filters after n]
-    (links/links @(:conn datascript) filters after n))
+    [_ {:keys [near] :as filters} after n]
+    (let [db @(:conn datascript)]
+      (when (or (nil? near) (d/entity db [:node/title near]))
+        (links/links db filters after n))))
 
 
   (list-pages
-    [_ after n]
-    (let [db @(:conn datascript)]
-      (into []
-            (comp (map :v) (remove #{after}) (take n) (map #(page-summary db %)))
-            (d/index-range db :node/title (or after "") nil))))
+    [_ {:keys [near distance]} after n]
+    (let [db     @(:conn datascript)
+          centre (when near (:db/id (d/entity db [:node/title near])))
+          away   (when centre
+                   (into {} (for [[distance pages] (map-indexed vector (links/near db centre (or distance 1))), page pages]
+                              [page distance])))]
+      (when (or centre (nil? near))
+        (into []
+              (comp (remove #(= after (:v %)))
+                    (filter #(or (nil? near) (contains? away (:e %))))
+                    (take n)
+                    (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))
+              (d/index-range db :node/title (or after "") nil)))))
 
 
   (list-blocks-by-property
@@ -208,9 +265,11 @@
            sort
            (drop-while #(and after (not (pos? (compare % after)))))
            (take n)
-           (mapv #(document db [:block/uid %]))))))
+           (mapv (fn [uid]
+                   (let [{e :db/id title :node/title} (d/entity db [:block/uid uid])]
+                     (if title (items/page db e) (items/block db e)))))))))
 
 
 (defn new-graph-api
   [datascript op-log config asset-store]
-  (->DatascriptGraphApi datascript op-log config asset-store))
+  (->DatascriptGraphApi datascript op-log config asset-store (atom ())))

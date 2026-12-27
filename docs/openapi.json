@@ -65,6 +65,65 @@
         "required" : [ "hash", "filename", "contentType", "size" ],
         "type" : "object"
       },
+      "Block" : {
+        "properties" : {
+          "childCount" : {
+            "description" : "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them.",
+            "type" : "integer"
+          },
+          "created" : {
+            "description" : "Null when it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "edited" : {
+            "description" : "The last time. Null when it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "open" : {
+            "description" : "False for a block that is folded.",
+            "type" : "boolean"
+          },
+          "page" : {
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          },
+          "parent" : {
+            "description" : "The uid of the block or page that it is right under.",
+            "type" : "string"
+          },
+          "property" : {
+            "description" : "The property of the one above that it is the value of.",
+            "type" : "string"
+          },
+          "string" : {
+            "description" : "Its text.",
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "string", "open", "created", "edited", "page", "parent", "childCount" ],
+        "type" : "object"
+      },
       "Change" : {
         "properties" : {
           "seq" : {
@@ -91,40 +150,6 @@
           }
         },
         "required" : [ "seq", "time", "user" ],
-        "type" : "object"
-      },
-      "Document" : {
-        "properties" : {
-          "children" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Document"
-            },
-            "type" : "array"
-          },
-          "open" : {
-            "description" : "False for a block that is folded.",
-            "type" : "boolean"
-          },
-          "properties" : {
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/Document"
-            },
-            "description" : "By the name of the property.",
-            "type" : "object"
-          },
-          "string" : {
-            "description" : "The text of a block.",
-            "type" : "string"
-          },
-          "title" : {
-            "description" : "Of a page only.",
-            "type" : "string"
-          },
-          "uid" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "uid" ],
         "type" : "object"
       },
       "Features" : {
@@ -154,6 +179,10 @@
       },
       "FoundBlock" : {
         "properties" : {
+          "childCount" : {
+            "description" : "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them.",
+            "type" : "integer"
+          },
           "created" : {
             "description" : "Null when it is not known.",
             "oneOf" : [ {
@@ -162,6 +191,27 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "depth" : {
+            "description" : "With a centre: how many levels it is under its page, or under the block that is the centre.",
+            "type" : "integer"
+          },
+          "distance" : {
+            "description" : "With a centre: how many links it is away.",
+            "type" : "integer"
+          },
+          "edited" : {
+            "description" : "The last time. Null when it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "open" : {
+            "description" : "False for a block that is folded.",
+            "type" : "boolean"
           },
           "page" : {
             "properties" : {
@@ -175,8 +225,12 @@
             "required" : [ "uid", "title" ],
             "type" : "object"
           },
+          "parent" : {
+            "description" : "The uid of the block or page that it is right under.",
+            "type" : "string"
+          },
           "path" : {
-            "description" : "The blocks that it is under, from the top of the page.",
+            "description" : "Without a centre: the blocks that it is under, from the top of the page.",
             "items" : {
               "properties" : {
                 "property" : {
@@ -195,14 +249,19 @@
             },
             "type" : "array"
           },
+          "property" : {
+            "description" : "The property of the one above that it is the value of.",
+            "type" : "string"
+          },
           "string" : {
+            "description" : "Its text.",
             "type" : "string"
           },
           "uid" : {
             "type" : "string"
           }
         },
-        "required" : [ "uid", "string", "created", "page", "path" ],
+        "required" : [ "uid", "string", "open", "created", "edited", "page", "parent", "childCount" ],
         "type" : "object"
       },
       "Instance" : {
@@ -883,6 +942,10 @@
       },
       "Page" : {
         "properties" : {
+          "childCount" : {
+            "description" : "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them.",
+            "type" : "integer"
+          },
           "createdAt" : {
             "oneOf" : [ {
               "description" : "Like `2026-01-31T12:00:00Z`.",
@@ -890,6 +953,10 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "distance" : {
+            "description" : "With `near`: how many links it is away.",
+            "type" : "integer"
           },
           "editedAt" : {
             "oneOf" : [ {
@@ -910,7 +977,24 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "title", "createdAt", "editedAt", "linkCount" ],
+        "required" : [ "uid", "title", "createdAt", "editedAt", "linkCount", "childCount" ],
+        "type" : "object"
+      },
+      "PageThen" : {
+        "properties" : {
+          "childCount" : {
+            "description" : "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them.",
+            "type" : "integer"
+          },
+          "title" : {
+            "description" : "The title that it had.",
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "title", "childCount" ],
         "type" : "object"
       },
       "Problem" : {
@@ -2196,7 +2280,7 @@
     },
     "/api/v1/blocks" : {
       "get" : {
-        "description" : "Without a filter this is every block. With several, those that fit all of them.",
+        "description" : "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.",
         "operationId" : "listBlocks",
         "parameters" : [ {
           "description" : "How many items to answer with, at most.",
@@ -2286,6 +2370,59 @@
             "format" : "date-time",
             "type" : "string"
           }
+        }, {
+          "description" : "The title of a page: only what is around it.",
+          "in" : "query",
+          "name" : "near",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title.",
+          "in" : "query",
+          "name" : "nearBlock",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.",
+          "in" : "query",
+          "name" : "distance",
+          "required" : false,
+          "schema" : {
+            "maximum" : 5,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "With a centre: how many levels to go down. All of them when you leave it out.",
+          "in" : "query",
+          "name" : "depth",
+          "required" : false,
+          "schema" : {
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first.",
+          "in" : "query",
+          "name" : "order",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "reading", "nearest" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times.",
+          "in" : "query",
+          "name" : "at",
+          "required" : false,
+          "schema" : {
+            "minimum" : 1,
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2343,6 +2480,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -2354,12 +2501,13 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Find blocks, the newest first",
+        "summary" : "Find blocks, or read those around a page or a block",
         "tags" : [ "Graph" ]
       }
     },
     "/api/v1/blocks/{uid}" : {
       "get" : {
+        "description" : "`GET /blocks` with the uid as `nearBlock` has that too.",
         "operationId" : "getBlock",
         "parameters" : [ {
           "in" : "path",
@@ -2374,7 +2522,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Document"
+                  "$ref" : "#/components/schemas/Block"
                 }
               }
             },
@@ -2421,7 +2569,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "A block with all that is under it",
+        "summary" : "A block, without what is under it",
         "tags" : [ "Graph" ]
       }
     },
@@ -2458,7 +2606,11 @@
                   "properties" : {
                     "data" : {
                       "items" : {
-                        "$ref" : "#/components/schemas/Document"
+                        "anyOf" : [ {
+                          "$ref" : "#/components/schemas/Page"
+                        }, {
+                          "$ref" : "#/components/schemas/Block"
+                        } ]
                       },
                       "type" : "array"
                     },
@@ -2545,7 +2697,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "The title of a page. Gives the links between the pages that are near it.",
+          "description" : "The title of a page: only what is around it.",
           "in" : "query",
           "name" : "near",
           "required" : false,
@@ -2553,14 +2705,13 @@
             "type" : "string"
           }
         }, {
-          "description" : "With `near`: how many links away, in any direction.",
+          "description" : "With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out.",
           "in" : "query",
           "name" : "distance",
           "required" : false,
           "schema" : {
-            "default" : 1,
             "maximum" : 5,
-            "minimum" : 1,
+            "minimum" : 0,
             "type" : "integer"
           }
         } ],
@@ -2779,6 +2930,24 @@
             "maxLength" : 60000,
             "type" : "string"
           }
+        }, {
+          "description" : "The title of a page: only what is around it.",
+          "in" : "query",
+          "name" : "near",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With `near`: how many links away, in any direction. 1 when you leave it out.",
+          "in" : "query",
+          "name" : "distance",
+          "required" : false,
+          "schema" : {
+            "maximum" : 5,
+            "minimum" : 0,
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2836,6 +3005,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -2847,12 +3026,13 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Every page, by title",
+        "summary" : "Every page, or those around one, by title",
         "tags" : [ "Graph" ]
       }
     },
     "/api/v1/pages/{title}" : {
       "get" : {
+        "description" : "`GET /blocks` with the title as `near` has its blocks.",
         "operationId" : "getPage",
         "parameters" : [ {
           "description" : "The title, encoded for an address.",
@@ -2868,7 +3048,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Document"
+                  "$ref" : "#/components/schemas/Page"
                 }
               }
             },
@@ -2915,7 +3095,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "A page with all its blocks",
+        "summary" : "A page, without its blocks",
         "tags" : [ "Graph" ]
       }
     },
@@ -3034,7 +3214,7 @@
     },
     "/api/v1/pages/{title}/history/{seq}" : {
       "get" : {
-        "description" : "The change can be any one, also one to another page.",
+        "description" : "The change can be any one, also one to another page. `GET /blocks` with `near` and `at` has the blocks.",
         "operationId" : "getPageAfterChange",
         "parameters" : [ {
           "description" : "The title, encoded for an address.",
@@ -3059,7 +3239,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Document"
+                  "$ref" : "#/components/schemas/PageThen"
                 }
               }
             },
@@ -3106,7 +3286,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "A page as it was after a change",
+        "summary" : "A page as it was after a change, without its blocks",
         "tags" : [ "Graph" ]
       }
     },
@@ -3506,7 +3686,11 @@
                   "properties" : {
                     "data" : {
                       "items" : {
-                        "$ref" : "#/components/schemas/Document"
+                        "anyOf" : [ {
+                          "$ref" : "#/components/schemas/Page"
+                        }, {
+                          "$ref" : "#/components/schemas/Block"
+                        } ]
                       },
                       "type" : "array"
                     },
@@ -3564,7 +3748,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Every block of a type",
+        "summary" : "Every page and block of a type",
         "tags" : [ "Graph" ]
       }
     },

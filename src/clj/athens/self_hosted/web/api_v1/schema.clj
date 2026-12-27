@@ -92,6 +92,10 @@
 
 ;; Pages and blocks
 
+(def ^:private child-count
+  [:childCount {:description "How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them."} :int])
+
+
 (def page-summary
   (named "Page"
          [:map
@@ -99,19 +103,17 @@
           [:title :string]
           [:createdAt [:maybe time-text]]
           [:editedAt [:maybe time-text]]
-          [:linkCount {:description "How many blocks link to it."} :int]]))
+          [:linkCount {:description "How many blocks link to it."} :int]
+          child-count
+          [:distance {:optional true :description "With `near`: how many links it is away."} :int]]))
 
 
-(def document
-  "A page or a block, with all that is under it."
-  (named "Document"
+(def page-then
+  (named "PageThen"
          [:map
           [:uid :string]
-          [:title {:optional true :description "Of a page only."} :string]
-          [:string {:optional true :description "The text of a block."} :string]
-          [:open {:optional true :description "False for a block that is folded."} :boolean]
-          [:children {:optional true} [:vector [:ref "Document"]]]
-          [:properties {:optional true :description "By the name of the property."} [:map-of :string [:ref "Document"]]]]))
+          [:title {:description "The title that it had."} :string]
+          child-count]))
 
 
 (def ^:private page-named
@@ -126,18 +128,42 @@
           [:blocks {:description "How many blocks of the one page have the link."} pos-int?]]))
 
 
+(def ^:private property-name
+  [:property {:optional true :description "The property of the one above that it is the value of."} :string])
+
+
+(def ^:private block-fields
+  [:map
+   [:uid :string]
+   [:string {:description "Its text."} :string]
+   [:open {:description "False for a block that is folded."} :boolean]
+   [:created {:description "Null when it is not known."} [:maybe time-text]]
+   [:edited {:description "The last time. Null when it is not known."} [:maybe time-text]]
+   [:page page-named]
+   [:parent {:description "The uid of the block or page that it is right under."} :string]
+   property-name
+   child-count])
+
+
+(def block
+  (named "Block" block-fields))
+
+
 (def found-block
   (named "FoundBlock"
-         [:map
-          [:uid :string]
-          [:string :string]
-          [:created {:description "Null when it is not known."} [:maybe time-text]]
-          [:page page-named]
-          [:path {:description "The blocks that it is under, from the top of the page."}
-           [:vector [:map
-                     [:uid :string]
-                     [:string :string]
-                     [:property {:optional true :description "The property of the one above that it is the value of."} :string]]]]]))
+         (conj block-fields
+               [:path {:optional    true
+                       :description "Without a centre: the blocks that it is under, from the top of the page."}
+                [:vector [:map [:uid :string] [:string :string] property-name]]]
+               [:distance {:optional true :description "With a centre: how many links it is away."} :int]
+               [:depth {:optional    true
+                        :description "With a centre: how many levels it is under its page, or under the block that is the centre."}
+                :int])))
+
+
+(def page-or-block
+  "The one with a `title` is a page."
+  [:or page-summary block])
 
 
 (def version

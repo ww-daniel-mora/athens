@@ -4,6 +4,7 @@
     [athens.common-events.graph.schema :as graph-schema]
     [athens.common.utils               :as common.utils]
     [athens.self-hosted.components.invitation-mailer :as mailer]
+    [athens.self-hosted.history        :as history]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -137,7 +138,36 @@
       (is (= #{"ann"} (into #{} (map :user) (get-in (get! "/api/v1/pages/Plan/history") [:body :data]))))
       (is (= 400 (:status (get! "/api/v1/pages/Plan/history" {"limit" "0"})))))
     (testing "the page after a change"
-      (is (= "one" (get-in (get! "/api/v1/pages/Plan/history/3") [:body :children 0 :string]))))
+      (is (= ["Plan" 1] ((juxt :title :childCount) (:body (get! "/api/v1/pages/Plan/history/3")))))
+      (is (= [["one" nil nil]] (map (juxt :string :property :created) (get-in (get! "/api/v1/blocks" {"near" "Plan" "at" "3"}) [:body :data]))))
+      (is (= [] (get-in (get! "/api/v1/blocks" {"near" "Plan" "at" "1"}) [:body :data])))
+      (is (= [404 404 400 400 400]
+             (map #(:status (get! "/api/v1/blocks" %)) [{"near" "Plan" "at" "99"} {"near" "None" "at" "1"} {"at" "1"}
+                                                        {"near" "Plan" "at" "3" "text" "one"} {"near" "Plan" "at" "3" "distance" "1"}])))
+      (post! {:type "block/new" :uid "b" :position {:uid "a" :relation "first"}})
+      (post! {:type "block/save" :uid "b" :string "under it"})
+      (post! {:type "block/new" :uid "c" :position {:title "Plan" :relation "last"}})
+      (post! {:type "page/rename" :title "Plan" :to "Later"})
+      (let [uid   (get-in (get! "/api/v1/pages/Later") [:body :uid])
+            uids  #(map :uid (get-in (get! "/api/v1/blocks" %) [:body :data]))
+            start (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1"})
+            next  {"near" "Later" "cursor" (get-in start [:body :meta :nextCursor])}]
+        (is (= "Plan" (get-in (get! "/api/v1/pages/Later/history/3") [:body :title])) "with the title that it had")
+        (is (= ["a" "b" "c"] (uids {"nearBlock" uid "at" "7"}) (uids {"near" "Later" "at" "7"})))
+        (is (= ["a" "c"] (uids {"near" "Later" "at" "7" "depth" "1"})))
+        (is (= ["a" "c" "b"] (uids {"near" "Later" "at" "7" "order" "nearest"})))
+        (is (= ["b" "c"] (uids (assoc next "at" "7"))))
+        (is (= [400 400 400] (map #(:status (get! "/api/v1/blocks" %)) [next (assoc next "at" "6") {"nearBlock" "a" "at" "7"}])))
+        (testing "is made once for all its parts, also when others write meanwhile"
+          (let [made (atom 0)
+                page history/page]
+            (with-redefs [history/page (fn [& args] (swap! made inc) (apply page args))]
+              (post! {:type "page/new" :title "Else"})
+              (let [first-part (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1"})]
+                (post! {:type "page/new" :title "More"})
+                (is (= ["b"] (map :uid (get-in (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1" "cursor" (get-in first-part [:body :meta :nextCursor])})
+                                               [:body :data]))))
+                (is (= 1 @made))))))))
     (testing "what is not there"
       (is (= [404 404 400] (map (comp :status get!) ["/api/v1/pages/None/history" "/api/v1/pages/Plan/history/99" "/api/v1/pages/Plan/history/x"]))))
     (testing "not without an account"
@@ -238,13 +268,64 @@
         (is (= 400 (:status (get! "" {"editedFrom" "yesterday"}))))
         (is (= 400 (:status (get! "" {"editedFrom" "+1000000000-12-31T23:59:59Z"}))))))
 
+    (testing "GET /api/v1/blocks reads what is around a centre"
+      (request! handler :post "/api/v1/ops"
+                {:token admin-tok
+                 :body-params (ops {:type "page/new" :title "Trip"}
+                                   {:type "block/new" :uid "t1" :position {:title "Trip" :relation "last"}}
+                                   {:type "block/save" :uid "t1" :string "to [[Read Me]]"}
+                                   {:type "block/new" :uid "t2" :position {:uid "t1" :relation "last"}}
+                                   {:type "block/save" :uid "t2" :string "by bus"}
+                                   {:type "block/new" :uid "t3" :position {:uid "t1" :property "Book"}}
+                                   {:type "block/save" :uid "t3" :string "soon"}
+                                   {:type "block/new" :uid "t4" :position {:title "Trip" :relation "last"}}
+                                   {:type "block/save" :uid "t4" :string "home"})})
+      (let [get!  #(request! handler :get "/api/v1/blocks" {:token admin-tok :query-params %})
+            uids  #(map :uid (get-in (get! %) [:body :data]))
+            trip  (get-in (request! handler :get "/api/v1/pages/Trip" {:token admin-tok}) [:body :uid])
+            parts (fn [query]
+                    (mapcat identity (iteration #(get! (cond-> (assoc query "limit" "1") % (assoc "cursor" %)))
+                                                :vf (comp :data :body) :kf (comp :nextCursor :meta :body))))]
+        (is (= [["t1" trip nil 1 2] ["t3" "t1" "Book" 2 0] ["t2" "t1" nil 2 0] ["t4" trip nil 1 0]]
+               (map (juxt :uid :parent :property :depth :childCount) (get-in (get! {"near" "Trip"}) [:body :data]))))
+        (is (= ["t1" "t4" "t3" "t2"] (uids {"near" "Trip" "order" "nearest"})))
+        (is (= ["t1" "t4"] (uids {"near" "Trip" "depth" "1"})))
+        (is (= ["t1" "t3" "t2"] (uids {"nearBlock" "t1"})))
+        (is (= ["t1" "t3" "t2" "t4" block-uid] (uids {"near" "Trip" "distance" "1"})))
+        (is (= ["t2"] (uids {"near" "Trip" "text" "BUS"})))
+        (is (= ["t3"] (uids {"near" "Trip" "property" "Book"})))
+        (is (= ["t1"] (uids {"near" "Trip" "linksTo" "Read Me"})))
+        (is (= [] (uids {"near" "Trip" "editedBefore" "2020-01-01T00:00:00Z" "editedFrom" "2019-01-01T00:00:00Z"})))
+        (is (= ["t1" "t3" "t2" "t4"] (uids {"nearBlock" trip})))
+        (is (= [["Trip" "t1"]] (map (juxt (comp :title :page) :parent) (get-in (get! {"nearBlock" "t2"}) [:body :data])))
+            "a block that is under another one is on the page of that")
+        (is (= ["t1" "t3" "t2" "t4" block-uid] (map :uid (parts {"near" "Trip" "distance" "1"}))))
+        (testing "and refuses what makes no sense, also a place in another list"
+          (is (= [400 400 400 400 404 404]
+                 (map (comp :status get!) [{"depth" "1"} {"order" "nearest"} {"near" "Trip" "order" "random"}
+                                           {"near" "Trip" "nearBlock" "t1"} {"near" "None"} {"nearBlock" "none"}])))
+          (let [cursor (get-in (get! {"near" "Trip" "limit" "1"}) [:body :meta :nextCursor])]
+            (is (= [200 400 400] (map (comp :status get!) [{"near" "Trip" "cursor" cursor}
+                                                           {"near" "Trip" "cursor" cursor "depth" "1"}
+                                                           {"cursor" cursor}])))
+            (is (= 400 (:status (get! {"near" "Trip" "cursor" cursor "text" "bus"}))))))))
+
+    (testing "GET /api/v1/pages has only those around a page when asked"
+      (let [get! #(request! handler :get "/api/v1/pages" {:token admin-tok :query-params %})]
+        (is (= [["Read Me" 1] ["Trip" 0]] (map (juxt :title :distance) (get-in (get! {"near" "Trip"}) [:body :data]))))
+        (is (= ["B1" "Book"] (map :title (get-in (get! {"near" "B1"}) [:body :data]))))
+        (is (= ["B1" "B2" "B3" "Book"] (map :title (get-in (get! {"near" "B1" "distance" "2"}) [:body :data]))))
+        (is (every? :editedAt (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data])))
+        (is (= [["Trip" 0]] (map (juxt :title :distance) (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data]))))
+        (is (= [400 404] (map (comp :status get!) [{"distance" "1"} {"near" "None"}])))))
+
     (testing "GET /api/v1/links says which page links to which"
       (let [get!  #(request! handler :get "/api/v1/links" {:token admin-tok :query-params %})
             pairs (fn [result] (set (map (juxt (comp :title :from) (comp :title :to) :blocks) (get-in result [:body :data]))))]
-        (is (= #{["B1" "Book" 1] ["B2" "Book" 1] ["B3" "Book" 1]} (pairs (get! {}))))
+        (is (= #{["B1" "Book" 1] ["B2" "Book" 1] ["B3" "Book" 1] ["Trip" "Read Me" 1]} (pairs (get! {}))))
         (is (= #{["B1" "Book" 1]} (pairs (get! {"near" "B1"}))))
         (is (= 3 (count (pairs (get! {"near" "B1" "distance" "2"})))))
-        (is (= 3 (count (take 5 (iteration #(get! (cond-> {"limit" "1"} % (assoc "cursor" %)))
+        (is (= 4 (count (take 5 (iteration #(get! (cond-> {"limit" "1"} % (assoc "cursor" %)))
                                            :vf (comp seq :data :body) :kf (comp :nextCursor :meta :body))))))
         (is (= 401 (:status (request! handler :get "/api/v1/links" {}))))
         (is (= 404 (:status (get! {"near" "No such page"}))))
@@ -783,11 +864,12 @@
              (conj (set (map :type every-op)) "asset/create"))))
     (testing "makes many changes as one"
       (is (= 200 (:status (send! {:ops every-op}))))
-      (let [page (read "/api/v1/pages/A")
-            one  (first (:children page))]
-        (is (= ["[[Renamed]]" false ["two"]] [(:string one) (:open one) (map :uid (:children one))]))
-        (is (= ["Due"] (keys (:properties one))))
-        (is (= {} (:properties page {})))
+      (let [page   (read "/api/v1/pages/A")
+            blocks (:data (:body (request! handler :get "/api/v1/blocks" {:token token :query-params {"near" "A"}})))
+            one    (first blocks)]
+        (is (= ["[[Renamed]]" false (:uid page)] ((juxt :string :open :parent) one)))
+        (is (= #{["two" nil] ["Due"]} (into #{} (map (fn [{:keys [uid property]}] (if property [property] [uid property])))
+                                            (filter #(= (:uid one) (:parent %)) blocks))))
         (is (= ["A" "Renamed"] (sort (filter #{"A" "B" "C" "D" "Renamed"} (map :title (:data (read "/api/v1/pages")))))))))
     (testing "makes all of them or none"
       (let [result (send! (ops {:type "page/new" :title "Not made"} {:type "block/save" :uid "no such block" :string "x"}))]
@@ -847,7 +929,7 @@
       (let [lists (for [[route operation] operations
                         schema (bodies operation 200)
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
-                        :when (and (seq arrays) (not (contains? (:properties schema) :children)))]
+                        :when (seq arrays)]
                     [route operation schema arrays])]
         (is (= 10 (count lists)))
         (doseq [[route operation schema arrays] lists]
