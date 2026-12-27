@@ -93,7 +93,11 @@
 (defn all
   "Every record of `db`."
   [db]
-  (into [] (keep #(of db (:v %))) (d/datoms db :aevt :block/uid)))
+  (let [some-of (fn [datoms] (into [] (keep #(of db (:v %))) datoms))
+        datoms  (d/datoms db :aevt :block/uid)]
+    ;; People wait for this when they open Athens.
+    #?(:clj  (into [] cat (pmap some-of (partition-all 5000 datoms)))
+       :cljs (some-of datoms))))
 
 
 (defn changed
@@ -113,11 +117,16 @@
      :remove (into [] (filter #(and (of before %) (not (of after %)))) uids)}))
 
 
+(defn- event-uid
+  [{:keys [time user name]}]
+  (str time " " user " " name))
+
+
 (defn- event
   "Transaction data of a new event that says who and when. Records that say the same get
   one event between them."
-  [{:keys [time user name]}]
-  (known {:event/uid  (pr-str [time user name])
+  [{:keys [time user name] :as signed}]
+  (known {:event/uid  (event-uid signed)
           :event/time (when time {:time/ts time})
           :event/user user
           :event/auth (when name {:presence/id name})}))
@@ -205,47 +214,58 @@
       (mapcat additions put))))
 
 
-(defn- identity-of
-  "What a map of transaction data, or a lookup ref, is about: an attribute and its value."
-  [x]
-  (if (map? x)
-    (some #(find x %) [:block/uid :event/uid :time/ts :presence/id])
-    x))
+(defn- first-time
+  "The number of what has this name, from `numbers`, or a new one that `make!` gives."
+  [numbers k make!]
+  (or (get @numbers k)
+      (let [e (make!)]
+        (vswap! numbers assoc! k e)
+        e)))
 
 
 (defn graph
   "The db that has these records only. The same as transacting them into an empty db, in
-  a fraction of the time: all datoms are made first, and sorted once."
+  a fraction of the time: all datoms are made first, and sorted once. Has the version of
+  its form from the empty db, or everyone who gets it would migrate it from the start."
   [records]
-  (let [ids     (volatile! {})
-        datoms  (volatile! (transient []))
-        add!    (fn [e a v] (vswap! datoms conj! (d/datom e a v)))
-        id-of   (fn [x]
-                  (let [[a v :as k] (vec (identity-of x))]
-                    (or (get @ids k)
-                        (let [e (inc (count @ids))]
-                          (vswap! ids assoc k e)
-                          (add! e a v)
-                          e))))
-        write!  (fn write!
-                  [m]
-                  (let [new? (not (contains? @ids (vec (identity-of m))))
-                        e    (id-of m)]
-                    ;; Events are shared, and all that is known of one is in each map of it.
-                    (when (or new? (:block/uid m))
-                      (doseq [[a v] (dissoc m (first (identity-of m)))]
-                        (cond
-                          (map? v)         (add! e a (write! v))
-                          (= :block/refs a) (doseq [ref v] (add! e a (id-of ref)))
-                          (vector? v)      (add! e a (id-of v))
-                          :else            (add! e a v)))
-                      (when-some [parent (:block/property-of m)]
-                        (add! e :block/property-of+key [(id-of parent) (id-of (:block/key m))])))
-                    e))]
-    (doseq [record records
-            fact   (additions record)]
-      (if (map? fact)
-        (write! fact)
-        (let [[_ e a v] fact]
-          (add! (id-of e) a (id-of v)))))
+  (let [start   (vec (d/datoms common-db/empty-db :eavt))
+        last-e  (volatile! (reduce max 0 (map :e start)))
+        datoms  (volatile! (transient start))
+        add!    (fn [e a v] (when (some? v) (vswap! datoms conj! (d/datom e a v))))
+        named   (fn [a]
+                  (let [numbers (volatile! (transient {}))]
+                    (fn [v]
+                      (first-time numbers v (fn [] (let [e (vswap! last-e inc)] (add! e a v) e))))))
+        thing   (named :block/uid)
+        at      (named :time/ts)
+        by      (named :presence/id)
+        events  (volatile! (transient {}))
+        event   (fn [{:keys [time user name] :as signed}]
+                  (when signed
+                    (let [uid (event-uid signed)]
+                      (first-time events uid
+                                  (fn []
+                                    (let [e (vswap! last-e inc)]
+                                      (add! e :event/uid uid)
+                                      (add! e :event/time (some-> time at))
+                                      (add! e :event/user user)
+                                      (add! e :event/auth (some-> name by))
+                                      e))))))]
+    (doseq [{:block/keys [parent property string open order links] :page/keys [title shortcut] :as record} records]
+      (let [e (thing (uid-of record))]
+        (add! e :node/title title)
+        (add! e :page/sidebar shortcut)
+        (add! e :block/string string)
+        (add! e :block/open open)
+        (add! e :block/order order)
+        (add! e :block/create (event (or (:block/created record) (:page/created record))))
+        (add! e :block/edits (event (or (:block/edited record) (:page/edited record))))
+        (doseq [uid (or links (:page/links record))]
+          (add! e :block/refs (thing uid)))
+        (cond
+          property (let [[parent property] [(thing parent) (thing property)]]
+                     (add! e :block/property-of parent)
+                     (add! e :block/key property)
+                     (add! e :block/property-of+key [parent property]))
+          parent   (add! (thing parent) :block/children e))))
     (d/init-db (persistent! @datoms) (d/schema common-db/empty-db))))

@@ -171,6 +171,13 @@
                              (recur server' client' (inc time) more)))))))
 
 
+(deftest the-graph-of-records-needs-no-migration
+  (let [conn (d/conn-from-db common-db/empty-db)
+        made (records/graph (records/all db))]
+    (common-db/reset-conn! conn made)
+    (is (identical? made @conn))))
+
+
 (defspec the-graph-of-all-records-is-the-graph 100
   (prop/for-all [steps (gen/vector generators/step 1 40)
                  more  (gen/vector generators/step 1 10)]
