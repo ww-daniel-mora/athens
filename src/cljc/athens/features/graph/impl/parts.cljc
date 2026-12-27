@@ -189,6 +189,17 @@
       (filterv some? [(unless-answered parts {:near uid})]))))
 
 
+(defn neighbours
+  "What to ask the server for the pages one link away from page `uid`, nearest first. Nil when that
+  was asked before: they are a guess at what is opened next, and views ask for the rest."
+  [{:keys [told asked answered]} uid]
+  (let [question {:near uid :distance 1 :order :nearest}]
+    (when (and (seq told)
+               (not (contains? asked question))
+               (not (contains? answered question)))
+      question)))
+
+
 (defn- could-be-in?
   "Whether a question that was answered can have this record in its answer now."
   [db {:block/keys [uid property edited]} question]

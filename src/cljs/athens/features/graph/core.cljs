@@ -65,6 +65,13 @@
       (swap! known parts/ask question))))
 
 
+(defn- when-idle!
+  [f]
+  (if (exists? js/requestIdleCallback)
+    (js/requestIdleCallback f #js {:timeout 2000})
+    (js/setTimeout f 500)))
+
+
 (defn- want!
   "Asks the server, but not while a view is drawn."
   [question]
@@ -173,6 +180,22 @@
   view that calls this updates when that changes."
   [question & args]
   @(r/track loading* question args))
+
+
+(defn- neighbours*
+  [uid]
+  (parts/neighbours @known uid))
+
+
+(defn load-neighbours!
+  "Asks the server, once and when the browser has nothing else to do, for what is one link
+  away from the page with this uid, so that it is here when a person goes there. Does
+  nothing while something of the page itself is missing."
+  [uid]
+  (when (and uid
+             (not (loading? :block uid))
+             @(r/track neighbours* uid))
+    (when-idle! #(some-> (neighbours* uid) want!))))
 
 
 (defn on-missing!

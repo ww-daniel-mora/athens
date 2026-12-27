@@ -313,7 +313,9 @@
                        (update :remote/reading dissoc id)
                        (update :remote/stale #(not-empty (reduce disj % uids))))]
         (cond
-          next       {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
+          ;; Of what is near, the first part is enough.
+          (and next (not (:distance question)))
+          {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
           uids       {:db db'}
           :else      {:db db' :remote/part-answered question})))))
 

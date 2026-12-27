@@ -612,3 +612,26 @@
       (is (= [] @said))
       (graph/connection-lost!)
       (is (= [:not-here] @said)))))
+
+
+(deftest what-is-near-a-page
+  (async done
+         (let [server (pages-only!)
+               asked  (atom [])]
+           (graph/on-missing! (fn [question] (swap! asked conj question) true))
+           (graph/load-neighbours! "trip00001")
+           (js/setTimeout (fn []
+                            (testing "waits for the page itself"
+                              (is (= [] @asked)))
+                            (receive! server "plan00001" "sock00001" "coat00001")
+                            (graph/answered! {:near "trip00001"})
+                            (is (not (graph/loading? :block "trip00001")))
+                            (graph/load-neighbours! "trip00001")
+                            (graph/load-neighbours! "trip00001")
+                            (js/setTimeout (fn []
+                                             (testing "is asked for once"
+                                               (graph/load-neighbours! "trip00001")
+                                               (is (= [{:near "trip00001" :distance 1 :order :nearest}] @asked)))
+                                             (done))
+                                           300))
+                          300))))

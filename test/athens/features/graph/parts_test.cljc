@@ -154,6 +154,15 @@
         (is (= #{{:near (common-db/get-page-uid server "On [[Empty]]")}} (around client (uid "Empty"))))))))
 
 
+(deftest what-is-near-is-asked-once
+  (let [near     (fn [[parts _]] (parts/neighbours parts (uid "Work")))
+        question {:near (uid "Work") :distance 1 :order :nearest}]
+    (is (= question (near start)))
+    (is (nil? (near (answered start question))))
+    (is (nil? (near (update start 0 parts/ask question))))
+    (is (nil? (parts/neighbours parts/none (uid "Work"))) "with the whole graph")))
+
+
 (deftest is-not-asked-again
   (testing "for what is not there at all"
     (is (nil? (missing (answered start {:near "gone"}) :block "gone"))))

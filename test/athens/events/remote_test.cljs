@@ -437,3 +437,20 @@
                  (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))
         (d/reset-conn! db/dsdb start)
         (reset! rf-db/app-db app-db)))))
+
+
+(deftest an-answer-in-parts
+  (async done
+         (let [restore (rf/make-restore-fn)
+               server  @db/dsdb
+               asked   (atom [])
+               near    {:near "b1" :distance 1 :order :nearest}]
+           (rf/reg-fx :remote/read-part! #(swap! asked conj %))
+           (answer! {:near "b1"} server ["b1"] "more")
+           (answer! near server ["b1"] "more")
+           (js/setTimeout (fn []
+                            (testing "is read to its end, but not when it is a guess at what is needed next"
+                              (is (= [{:question {:near "b1"} :after "more"}] @asked)))
+                            (restore)
+                            (done))
+                          50))))

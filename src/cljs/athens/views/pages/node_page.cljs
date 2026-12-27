@@ -552,6 +552,7 @@
 (defn page
   [title opts]
   (let [node (graph/page title)]
+    (graph/load-neighbours! (:block/uid node))
     ;; The key gives every page its own component. Without it a page took over
     ;; the open panels, half-typed fields and menu state of the one before it.
     ^{:key (:block/uid node)}
