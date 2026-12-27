@@ -6,12 +6,12 @@
     [athens.db :as db]
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
+    [athens.events.auth :as events.auth]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.features.find.core :as find]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
-    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.subs :as app-subs]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
@@ -161,7 +161,7 @@
            ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
            ["Template"      TemplateIcon ";;" nil nil]
            ["Property"      TemplateIcon "::" nil nil]
-           (let [username (:username (presence.subs/current-user-value db))]
+           (let [username (events.auth/current-user-display-name db)]
              [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in

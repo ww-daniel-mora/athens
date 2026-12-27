@@ -11,6 +11,7 @@
     [athens.features.right-sidebar.core   :as sidebar]
     [athens.lib.undo.core                 :as undo]
     [athens.reactive                      :as reactive]
+    [athens.self-hosted.presence.events]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
@@ -59,7 +60,7 @@
     (reset! sent [])
     (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
     (reset! rf-db/app-db
-            (undo/reset {:presence                {:session-id "s" :users {"s" {:session-id "s" :username "Ada"}}}
+            (undo/reset {:auth/current-user       {:user/display-name "Ada"}
                          :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                          :remote/rollback-tx-data {}}))
     (check)))
@@ -179,10 +180,24 @@
     (fn []
       (sidebar/open-item! [:page "Red"])
       (testing "has a sidebar of their own"
-        (swap! rf-db/app-db assoc-in [:presence :users "s" :username] "Bob")
+        (swap! rf-db/app-db assoc-in [:auth/current-user :user/display-name] "Bob")
         (rf/clear-subscription-cache!)
         (is (false? (sidebar/open?)))
         (is (= [] (shown)))))))
+
+
+(deftest the-connection
+  (with-sidebar
+    (fn []
+      (sidebar/open-item! [:page "Red"])
+      (testing "does not change whose sidebar it is"
+        (swap! rf-db/app-db assoc :presence {:session-id "s" :users {"s" {:session-id "s" :username "Ada"}}})
+        (is (= [[:page "Red"]] (shown)))
+        (rf/dispatch [:presence/clear])
+        (is (= [[:page "Red"]] (shown)))
+        (sidebar/open-item! [:page "Blue"])
+        (is (= [[:page "Blue"] [:page "Red"]] (shown)))
+        (is (nil? (d/entity @db/dsdb [:node/title "@"])))))))
 
 
 (deftest removing-an-item

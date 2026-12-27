@@ -93,7 +93,7 @@
      (reset! rf-db/app-db
              (undo/reset {:current-route           {:path-params {:title "Elsewhere"}}
                           :users/directory         [#:user{:uid "ann" :display-name "Ann"}]
-                          :presence                {:session-id "s" :users {"s" {:session-id "s" :username "Ann"}}}
+                          :auth/current-user       {:user/display-name "Ann"}
                           :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                           :remote/rollback-tx-data {}}))
      (let [request-frame js/window.requestAnimationFrame]

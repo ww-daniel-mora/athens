@@ -79,7 +79,7 @@
 
 (defn comment-el
   [{:keys [string block/uid]}]
-  (let [current-username  (rf/subscribe [:presence/current-username])
+  (let [current-username  (rf/subscribe [:auth/current-user-display-name])
         is-editing        (rf/subscribe [:editing/is-editing uid])
         ;; Plain atom, not r/atom: the native textarea owns the live
         ;; draft (see outline-view-el's identical fix in
@@ -369,7 +369,7 @@
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid hide? data resolved? subscribed?]
       (let [num-comments (count data)
-            ;; :presence/current-username, NOT :username. The latter is
+            ;; :auth/current-user-display-name, NOT :username. The latter is
             ;; the legacy per-browser localStorage name - a random figure
             ;; from the greek pantheon assigned once in
             ;; athens.db/default-settings and never synced to the real
@@ -379,14 +379,7 @@
             ;; who do not exist - and notifying a name creates that
             ;; user's page, so commenting quietly littered the graph with
             ;; phantom "@Hera"-style pages.
-            ;;
-            ;; The presence session's username is locked server-side to
-            ;; the account's real :user/display-name at hello time and is
-            ;; deliberately not client-settable (see
-            ;; athens.self-hosted.web.presence/valid-session), which
-            ;; makes it the trustworthy one. comment-el in this same file
-            ;; already compares authorship against it.
-            username     (rf/subscribe [:presence/current-username])
+            username     (rf/subscribe [:auth/current-user-display-name])
             last-comment (last data)
             ;; hacky way to detect if user just wanted to start a new
             ;; thread, but the compose box's own uid isn't accessible
@@ -567,7 +560,7 @@
               ;; arguments are all = - so unfollowing genuinely removed the
               ;; subscriber from the graph while the button carried on
               ;; claiming otherwise.
-              me           (str "[[@" @(rf/subscribe [:presence/current-username]) "]]")
+              me           (str "[[@" @(rf/subscribe [:auth/current-user-display-name]) "]]")
               subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
               open-threads (remove #(resolved? (:block/uid %)) threads)
               resolved-n   (- (count threads) (count open-threads))]
