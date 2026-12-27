@@ -52,12 +52,14 @@
   [oidc-config provider]
   (when (:resource oidc-config)
     (let [reader (atom nil)]
-      (fn [token]
-        ((or @reader
-             (if-some [jwks-uri (:jwks-uri (provider))]
-               (reset! reader (access-token/reader oidc-config (access-token/keys-at jwks-uri)))
-               (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))))
-         token)))))
+      (fn [text]
+        ;; The provider is not asked about tokens of Athens, which are no JWTs.
+        (when-some [token (access-token/parse text)]
+          ((or @reader
+               (if-some [jwks-uri (:jwks-uri (provider))]
+                 (reset! reader (access-token/reader oidc-config (access-token/keys-at jwks-uri)))
+                 (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))))
+           token))))))
 
 
 ;; Athens starts without the provider: people who are signed in, and passwords, do not

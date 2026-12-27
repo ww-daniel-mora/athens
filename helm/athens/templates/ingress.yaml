@@ -29,7 +29,7 @@ spec:
       http:
         paths:
           {{- if $.Values.mcp.enabled }}
-          {{- range (list "/mcp" "/.well-known/oauth-protected-resource") }}
+          {{- range (ternary (list "/mcp" "/.well-known/oauth-protected-resource") (list "/mcp") (not (empty $.Values.mcp.oauth.publicUrl))) }}
           - path: {{ . }}
             pathType: Prefix
             backend:

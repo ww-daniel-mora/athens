@@ -201,7 +201,7 @@ smtp:
   # -- key of the password in the secret
   passwordKey: password
 
-# mcp: the server that lets AI agents use the graph, at `/mcp` of the ingress; a token of Athens lets an agent in
+# mcp: the server that lets AI agents use the graph, at `/mcp` of the ingress; a token of Athens lets an agent in, or `oauth`
 mcp:
   # -- run the MCP server
   enabled: false

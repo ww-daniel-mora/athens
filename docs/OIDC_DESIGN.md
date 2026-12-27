@@ -58,12 +58,16 @@ Athens takes an access token as a Bearer token when it is a JWT that
 
 - a key of the provider signed,
 - has the `:issuer` as `iss` and the `:resource` in `aud`,
-- has not ended, and
+- has not ended, give or take a minute, and
 - has the scope `read` or `write`, which mean the same as for a token of Athens.
 
-`sub` selects the account, exactly as for signing in. No access of a program can change
+`sub` selects the account, exactly as for signing in. So the provider must give all its
+clients the same `sub` for a person, and not one for each client (`pairwise`). No access of a program can change
 accounts, invites, tokens or settings. When the account is revoked in Athens, the access
 stops at once. When it is revoked at the provider, it stops when the token ends.
+
+Athens keeps the provider's keys for five minutes. When the provider does not answer after
+that, programs with its tokens get a 503 until it does. Sessions and tokens of Athens go on.
 
 [AI agents](MCP.md) says how to set it up for an agent.
 

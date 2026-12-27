@@ -26,7 +26,7 @@
   {:info       {:title "Athens" :version "1" :description introduction :license {:name "EPL-1.0" :identifier "EPL-1.0"}}
    :servers    [{:url "/" :description "Your Athens"}]
    :security   [{:token []} {:session []}]
-   :components {:securitySchemes {:token   {:type "http" :scheme "bearer" :description "A token from Settings, API access."}
+   :components {:securitySchemes {:token   {:type "http" :scheme "bearer" :description "A token from Settings, API access, or an access token of the OIDC provider."}
                                   :session {:type "apiKey" :in "cookie" :name "ring-session" :description "Of a page in the browser."}}}
    :tags       [{:name "Graph" :description "Pages, blocks and their history."}
                 {:name "Files" :description "Pictures and other files."}

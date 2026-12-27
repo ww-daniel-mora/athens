@@ -6,8 +6,9 @@ an AI agent, like Claude Code, read and change your graph through the [API](API.
 ## Start
 
 With the Helm chart, set `mcp.enabled`. With the ingress of the chart, the server is then at
-`/mcp`, under the address of Athens. If something in front of Athens asks people to sign in, let `/mcp` through: an
-agent cannot sign in there, and the server refuses everyone without a token of Athens.
+`/mcp`, under the address of Athens. If something in front of Athens asks people to sign in,
+let `/mcp` through: an agent cannot sign in there, and the server refuses everyone without a
+valid token.
 
 Without the chart, start the image `ghcr.io/ww-daniel-mora/athens-mcp`, or run it from this
 repository with Node 22.18 or later:
@@ -41,16 +42,17 @@ internet.
    - the redirect address `https://claude.ai/api/mcp/auth_callback`,
    - the scopes `read` and `write`, and `offline_access` so that the agent stays signed in,
    - access tokens that are JWTs, for the audience `https://<your Athens>/mcp`.
-2. Add that address to the `:oidc` configuration of Athens as `:resource`.
-3. Give the MCP server the same address as `PUBLIC_URL`, and the provider as `OIDC_ISSUER`.
-   In the Helm chart these are `mcp.oauth.publicUrl` and `mcp.oauth.issuer`.
+2. Add `:resource "https://<your Athens>/mcp"` to the `:oidc` configuration of Athens, and
+   restart it.
+3. Give the MCP server the same address, letter for letter, as `PUBLIC_URL`, and the `:issuer`
+   as `OIDC_ISSUER`. In the Helm chart these are `mcp.oauth.publicUrl` and `mcp.oauth.issuer`.
 4. If something in front of Athens asks people to sign in, let `/mcp` and
    `/.well-known/oauth-protected-resource/mcp` through.
 5. In Claude, add a connector with that address, and the id of the client under the advanced
    settings.
 
 The provider asks you to agree, and shows whether the agent wants to read or to write.
-Tokens of Athens work next to this. [OIDC design](OIDC_DESIGN.md) says what Athens checks.
+Tokens of Athens work next to this. When an agent is refused, the log of Athens says why. [OIDC design](OIDC_DESIGN.md) says what Athens checks.
 
 ## Tools
 

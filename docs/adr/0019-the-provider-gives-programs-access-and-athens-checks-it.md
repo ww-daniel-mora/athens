@@ -23,6 +23,9 @@ Some AI agents, like the Claude apps, cannot be given a token. They ask for acce
 
 ## Consequences
 
+The provider decides which programs can get a token for Athens. Athens does not look at which
+program it was given to.
+
 Whether a second factor is needed, and for how long access lasts, is the business of the
 provider.
 

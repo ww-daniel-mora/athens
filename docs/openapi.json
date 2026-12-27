@@ -1161,7 +1161,7 @@
         "type" : "apiKey"
       },
       "token" : {
-        "description" : "A token from Settings, API access.",
+        "description" : "A token from Settings, API access, or an access token of the OIDC provider.",
         "scheme" : "bearer",
         "type" : "http"
       }

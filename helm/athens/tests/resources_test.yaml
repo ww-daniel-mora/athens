@@ -49,6 +49,11 @@ tests:
     asserts:
       - equal: {path: 'spec.rules[0].http.paths[0].path', value: /mcp}
       - equal: {path: 'spec.rules[0].http.paths[0].backend.service', value: {name: notes-athens-mcp, port: {number: 3020}}}
+      - equal: {path: 'spec.rules[0].http.paths[1].path', value: /}
+  - it: serves what tells agents where to get access
+    template: templates/ingress.yaml
+    set: {mcp.enabled: true, ingress.enabled: true, mcp.oauth: {publicUrl: 'https://a.example.com/mcp', issuer: 'https://idp.example.com'}}
+    asserts:
       - equal: {path: 'spec.rules[0].http.paths[1].path', value: /.well-known/oauth-protected-resource}
       - equal: {path: 'spec.rules[0].http.paths[2].path', value: /}
   - it: tells the MCP server where agents get access
