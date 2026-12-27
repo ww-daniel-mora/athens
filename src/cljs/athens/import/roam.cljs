@@ -8,6 +8,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.db                            :as db]
     [athens.lib.dates.core                :as dates]
+    [athens.lib.links.core                :as links]
     [clojure.data                         :as data]
     [clojure.edn                          :as edn]
     [clojure.string                       :as string]
@@ -163,9 +164,9 @@
                            (and (:block/children internal-repr)
                                 (graph-ops/get-path athens-db [:node/title title] [::graph-ops/last]))
                            (-> (select-keys [:block/children])
-                               (merge {:block/string (str "[[Roam Import]] "
-                                                          "[[" (:title (dates/get-day)) "]] "
-                                                          "[[" roam-db-filename "]]")})))]
+                               (merge {:block/string (str (links/page-link "Roam Import") " "
+                                                          (links/page-link (:title (dates/get-day))) " "
+                                                          (links/page-link roam-db-filename))})))]
     (bfs/internal-representation->atomic-ops @db/dsdb [internal-repr] default-position)))
 
 
@@ -279,7 +280,7 @@
                           :overflowY "auto"}
                (for [x shared-pages]
                  ^{:key x}
-                 [:li [:> Text (str "[[" x "]]")]])]
+                 [:li [:> Text (links/page-link x)]])]
               [:> (.-Footer Dialog)
                [:> ButtonGroup
                 [:> Button {:onClick (fn []

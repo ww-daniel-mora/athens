@@ -14,6 +14,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
+    [athens.lib.links.core                :as links]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
     [re-frame.core                        :as rf]))
@@ -80,7 +81,7 @@
 (defn- at-name
   "\"Ada\" -> \"[[@Ada]]\""
   [display-name]
-  (str "[[@" display-name "]]"))
+  (links/page-link (str "@" display-name)))
 
 
 (defn my-name
@@ -242,10 +243,10 @@
                                #:block{:string (registry/->stored type)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-TRIGGER
-                               #:block{:string (str "((" trigger-uid "))")
+                               #:block{:string (links/block-ref trigger-uid)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-PARENT
-                               #:block{:string (str "((" parent-uid "))")
+                               #:block{:string (links/block-ref parent-uid)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-AUTHOR
                                #:block{:string (at-name actor)

@@ -4,6 +4,7 @@
     [athens.common.utils :as common.utils]
     [athens.features.copy-text.core :as copy-text]
     [athens.features.graph.core :as graph]
+    [athens.lib.links.core :as links]
     [athens.subs.selection :as select-subs]
     [athens.util :refer [toast copy-to-clipboard!]]
     [clojure.string :as string]
@@ -23,8 +24,8 @@
         ;; uids (map (fn [x] [:block/uid x]) selected-items)
         ;; blocks (d/pull-many @db/dsdb '[*] ids)
         data           (if (empty? selected-items)
-                         (str "((" uid "))")
-                         (->> (map (fn [uid] (str "((" uid "))\n")) selected-items)
+                         (links/block-ref uid)
+                         (->> (map (fn [uid] (str (links/block-ref uid) "\n")) selected-items)
                               (string/join "")))]
     (copy-to-clipboard! data)
     (toast (clj->js {:title (if (> (count selected-items) 1)

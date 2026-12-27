@@ -9,9 +9,10 @@
   T is a type page. The schema is live: a block stores only its type and
   the values actually filled in; its slots are read from the type page."
   (:require
-    [athens.common-db           :as common-db]
+    [athens.common-db :as common-db]
     [athens.features.graph.core :as graph]
-    [clojure.string             :as str]))
+    [athens.lib.links.core :as links]
+    [clojure.string   :as str]))
 
 
 (def properties-key ":type/properties")
@@ -23,14 +24,10 @@
   "\"Book\" from an :entity/type value of \"[[Book]]\"; nil for anything
   else, including Athens' own [[athens/...]] types."
   [entity-type]
-  (when-let [[_ title] (some->> entity-type str/trim (re-matches #"^\[\[(.+)\]\]$"))]
-    (when-not (str/starts-with? title "athens/")
+  (when-let [title (some-> entity-type links/linked-title not-empty)]
+    ;; A title is on one line.
+    (when-not (or (re-find #"[\r\n]" title) (str/starts-with? title "athens/"))
       title)))
-
-
-(defn entity-type-for
-  [title]
-  (str "[[" title "]]"))
 
 
 (defn type-page?

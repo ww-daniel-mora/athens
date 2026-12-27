@@ -7,6 +7,7 @@
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
     [athens.features.graph.core :as graph]
+    [athens.lib.links.core      :as links]
     [athens.lib.text.core       :as    text]
     [athens.parse-renderer      :as    parser]
     [athens.router              :as    router]
@@ -192,7 +193,7 @@
                   :title             (-> from
                                          (str/replace "]("
                                                       "]\n---\n(")
-                                         (text/replace-text (str "((" ref-uid "))")
+                                         (text/replace-text (links/block-ref ref-uid)
                                                             bc-string))
                   :class             "block-ref"
                   :display           "inline"

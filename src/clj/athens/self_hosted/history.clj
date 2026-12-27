@@ -2,7 +2,7 @@
   "How a page was: which entries of the log changed it, and what it held after
   any of them. Fluree answers both, so nothing is replayed."
   (:require
-    [athens.common-db           :as common-db]
+    [athens.lib.links.core      :as links]
     [athens.self-hosted.fluree  :as fluree]
     [athens.self-hosted.op-log  :as op-log]
     [athens.self-hosted.time    :as time]
@@ -83,7 +83,7 @@
     (seq names) (map (fn [{:keys [p] :as row}]
                        (cond
                          (= title (str "<" p ">"))                      (update row :o #(names % %))
-                         (= (triples/iri :block/string) (str "<" p ">")) (update row :o common-db/rename-all-mentions names)
+                         (= (triples/iri :block/string) (str "<" p ">")) (update row :o links/rename-pages names)
                          :else                                          row)))))
 
 

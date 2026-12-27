@@ -15,6 +15,7 @@
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common.utils                    :as common.utils]
     [athens.features.graph.core             :as graph]
+    [athens.lib.links.core                  :as links]
     [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
     [re-frame.core                          :as rf]))
@@ -80,11 +81,11 @@
                     :onCommit         on-commit!
                     :onSelectExisting (fn [picked]
                                         (when-let [uid (some #(when (= picked (:label %)) (:uid %)) choices)]
-                                          (save-property! block-uid key (kinds/choice-ref uid))))
+                                          (save-property! block-uid key (links/block-ref uid))))
                     :onCreateNew      (fn [new-label]
                                         (let [uid (common.utils/gen-block-uid)]
                                           (create-choice-value! key new-label uid)
-                                          (save-property! block-uid key (kinds/choice-ref uid))))}]))
+                                          (save-property! block-uid key (links/block-ref uid))))}]))
 
 
 (defn- person-editor
@@ -102,7 +103,7 @@
       :creatable        false
       :onCommit         on-commit!
       :onSelectExisting (fn [picked]
-                          (let [new-raw (if (= picked unassigned) "" (kinds/person-ref picked))]
+                          (let [new-raw (if (= picked unassigned) "" (links/page-link (str "@" picked)))]
                             ;; Only an actual change notifies - re-picking the
                             ;; current person (the highlighted option) must not.
                             (when (not= picked current)
@@ -119,8 +120,8 @@
                     :options          (graph/titles)
                     :placeholder      (or placeholder "Pick a page…")
                     :onCommit         on-commit!
-                    :onSelectExisting #(save-property! block-uid key (kinds/page-ref %))
-                    :onCreateNew      #(save-property! block-uid key (kinds/page-ref %))}]))
+                    :onSelectExisting #(save-property! block-uid key (links/page-link %))
+                    :onCreateNew      #(save-property! block-uid key (links/page-link %))}]))
 
 
 (defn- date-editor

@@ -22,6 +22,7 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
+    [athens.lib.links.core                :as links]
     [athens.lib.logging.core              :as log]
     [athens.lib.mentions.core             :as mentions]
     [athens.lib.undo.core                 :as undo]
@@ -760,7 +761,7 @@
                                                                                                  {:block/uid target-uid
                                                                                                   :relation target-rel})
                                                              (atomic-graph-ops/make-block-save-op block-uid
-                                                                                                  (str "((" source-uid "))"))]))]
+                                                                                                  (links/block-ref source-uid))]))]
       {:fx [[:dispatch [:resolve-transact-forward atomic-event]]]})))
 
 

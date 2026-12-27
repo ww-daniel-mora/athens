@@ -98,21 +98,6 @@
     (subs s (count open) (- (count s) (count close)))))
 
 
-(defn choice-ref
-  [uid]
-  (str "((" uid "))"))
-
-
-(defn person-ref
-  [display-name]
-  (str "[[@" display-name "]]"))
-
-
-(defn page-ref
-  [title]
-  (str "[[" title "]]"))
-
-
 (defn choice-uid
   [raw]
   (strip (some-> raw str/trim) "((" "))"))

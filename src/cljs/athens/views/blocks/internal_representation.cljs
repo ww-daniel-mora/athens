@@ -3,6 +3,7 @@
   (:require
     [athens.common-db :as common-db]
     [athens.common.utils :as utils]
+    [athens.lib.links.core :as links]
     [athens.lib.text.core :as text]
     [athens.parser  :as parser]
     [clojure.set  :as set]
@@ -31,7 +32,11 @@
   "Given string s, compute the set of block refs and block embeds."
   [s]
   (let [ast (parser/parse-to-ast s)
-        block-ref-str->uid #(common-db/strip-markup % "((" "))")
+        block-ref-str->uid (fn [s]
+                             ;; Only a reference with nothing around it.
+                             (let [uid (links/linked-uid s)]
+                               (when (= s (links/block-ref uid))
+                                 uid)))
         block-lookups (into #{}
                             (map (fn [uid] uid))
                             (common-db/extract-tag-values ast
@@ -53,8 +58,8 @@
 (defn wrap-uid-in-pattern
   [pattern-type uid]
   (if (= :embed pattern-type)
-    (str "{{[[embed]]: ((" uid "))}}")
-    (str "((" uid "))")))
+    (str "{{[[embed]]: " (links/block-ref uid) "}}")
+    (links/block-ref uid)))
 
 
 (defn update-strings-with-new-uids

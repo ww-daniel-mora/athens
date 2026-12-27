@@ -16,6 +16,7 @@
     [athens.features.rewriting.core :as rewriting]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
+    [athens.lib.links.core     :as links]
     [athens.router :as router]
     [athens.subs :as app-subs]
     [athens.subs.inline-search :as inline-search.subs]
@@ -158,16 +159,16 @@
 
     true
     (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
-           ["Today"         CalendarNowIcon (fn [] (str "[[" (:title (dates/get-day 0)) "]] ")) nil nil]
-           ["Tomorrow"      CalendarTomorrowIcon (fn [] (str "[[" (:title (dates/get-day -1)) "]]")) nil nil]
-           ["Yesterday"     CalendarYesterdayIcon (fn [] (str "[[" (:title (dates/get-day 1)) "]]")) nil nil]
+           ["Today"         CalendarNowIcon (fn [] (str (links/page-link (:title (dates/get-day 0))) " ")) nil nil]
+           ["Tomorrow"      CalendarTomorrowIcon (fn [] (links/page-link (:title (dates/get-day -1)))) nil nil]
+           ["Yesterday"     CalendarYesterdayIcon (fn [] (links/page-link (:title (dates/get-day 1)))) nil nil]
            ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
            ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
            ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
            ["Template"      TemplateIcon ";;" nil nil]
            ["Property"      TemplateIcon "::" nil nil]
            (let [username (events.auth/current-user-display-name db)]
-             [(str "Me (" username ")") PersonIcon (fn [] (str "[[" username "]]")) nil nil])
+             [(str "Me (" username ")") PersonIcon (fn [] (links/page-link username)) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in
            ;; complete-slash!, since a file upload is inherently async
@@ -374,7 +375,7 @@
 (defn- complete-hashtag!
   [state-hooks target {:keys [start end value]} {:keys [node/title block/uid]}]
   (when-let [expansion (or title uid)]
-    (let [expand (str "[[" expansion "]]")]
+    (let [expand (links/page-link expansion)]
       (replace-range! state-hooks target value start end expand (+ start (count expand))))))
 
 

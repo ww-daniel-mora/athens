@@ -6,6 +6,7 @@
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
     [athens.features.help.core :as help]
     [athens.features.shortcuts.core :as shortcuts]
+    [athens.lib.links.core           :as links]
     [athens.screen :as screen]
     [athens.util :as util]
     [clojure.string :as str]
@@ -75,17 +76,17 @@
 (def ^:private syntax-groups
   [{:name  "Bidirectional Link, Block References, and Tags"
     :items [{:description "Bidirectional Links"
-             :example     [example "[[$text]]" "Athens"]}
+             :example     [example (links/page-link "$text") "Athens"]}
             {:description "Labeled Bidirectional Link"
              :example     [example "[$text][[$text]]" "AS" "Alice Smith"]}
             {:description "Block Reference"
-             :example     [example "(($text))" "Block ID"]}
+             :example     [example (links/block-ref "$text") "Block ID"]}
             {:description "Labeled Block Reference"
              :example     [example "[$text](($text))" "Block text" "Block ID"]}
             {:description "Tag"
              :example     [example "#$text" "Athens"]}
             {:description "Tagged Link"
-             :example     [example "#[[$text]]" "Athens"]}]}
+             :example     [example (str "#" (links/page-link "$text")) "Athens"]}]}
    {:name  "Embeds"
     :items [{:description "Block"
              :example     [example "{{[[embed]]:(($text))}}" "reference to a block on a page"]}

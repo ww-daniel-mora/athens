@@ -219,3 +219,6 @@ Read these. Each one was a real miss.
 | The new list knew the keys, but some callers still read them on their own | After changing the callers, look for each answer of the brick that nobody reads |
 | "Every" left out keys that the same handlers treat | Say in the docstring what counts and what does not |
 | A new browser test clicked a button that a phone has in a menu, and failed only on GitHub | Run a new browser test with `playwright.mobile.config.ts` too |
+| One reader replaced several patterns and was narrower than one of them: a name with an unmatched `]]` was no longer read | Before you replace a pattern, list what it accepts that the new code refuses, and test each |
+| A function kept a second form for its old callers, and that form broke a link | Change the callers, and keep one form |
+| The commit message named a change for a function that the diff did not give it | Write the changes in behaviour from the diff, and check the old answer of each function you name |

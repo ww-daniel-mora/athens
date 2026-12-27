@@ -9,6 +9,7 @@
   (:require
     [athens.common.utils :as utils]
     [athens.lib.ai-service.core             :as ai-service]
+    [athens.lib.links.core :as links]
     [athens.lib.problem.core                :as problem]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.near                :as near]
@@ -281,7 +282,7 @@
                          {:list-name       ["type" title]
                           :position        (some-fn :page/uid :block/uid)
                           :position-schema :string
-                          :fetch           #(graph-api/list-blocks-by-property api ":entity/type" (str "[[" title "]]") %1 %2)}))))
+                          :fetch           #(graph-api/list-blocks-by-property api ":entity/type" (links/page-link title) %1 %2)}))))
 
 
 (defn make-router

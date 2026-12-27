@@ -3,7 +3,9 @@
   the string it is saved as, how it reads in a sentence, and which preference
   governs it. An unrecognized saved value resolves to nil here, once.
 
-  Pure: no view, re-frame or db requires.")
+  Pure: no view, re-frame or db requires."
+  (:require
+    [athens.lib.links.core :as links]))
 
 
 (def TYPES
@@ -68,12 +70,10 @@
 
 (defn ->stored
   "The exact string written to a notification's athens/notification/type
-  property. The [[...]] page-ref wrapping lives here rather than at the
-  call sites so that this namespace owns the whole round-trip - writing
-  and parsing can't drift apart if only one function does each."
+  property: a link to a page. `from-stored` reads it back."
   [type-key]
   (when-let [graph-id (get-in TYPES [type-key :graph-id])]
-    (str "[[" graph-id "]]")))
+    (links/page-link graph-id)))
 
 
 (defn from-stored

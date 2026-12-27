@@ -14,6 +14,7 @@
     [athens.editing                  :as editing]
     [athens.events.when-here         :as when-here]
     [athens.features.graph.core      :as graph]
+    [athens.lib.links.core           :as links]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
     [athens.util                     :as util]
@@ -27,7 +28,7 @@
 
 (defn copy-comment-uid
   [uid]
-  (let [ref (str "((" uid "))")]
+  (let [ref (links/block-ref uid)]
     (util/copy-to-clipboard! ref)
     (util/toast (clj->js {:status "info"
                           :position "top-right"
@@ -421,7 +422,7 @@
          ;; moment it should be quietest.
          (when (pos? num-comments)
            [thread-header hide? num-comments last-comment thread-uid resolved?
-            subscribed? (str "[[@" @username "]]")])
+            subscribed? (links/page-link (str "@" @username))])
 
          (when-not @hide?
            [:> Box {:p 2}
@@ -559,7 +560,7 @@
               ;; arguments are all = - so unfollowing genuinely removed the
               ;; subscriber from the graph while the button carried on
               ;; claiming otherwise.
-              me           (str "[[@" @(rf/subscribe [:auth/current-user-display-name]) "]]")
+              me           (links/page-link (str "@" @(rf/subscribe [:auth/current-user-display-name])))
               subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
               open-threads (remove #(resolved? (:block/uid %)) threads)
               resolved-n   (- (count threads) (count open-threads))]
