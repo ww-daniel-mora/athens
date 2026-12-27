@@ -4,6 +4,21 @@
  :fluree     {:url    "http://fluree:8090"
               :ledger "athens"
               :token  nil}
+ ;; The service that the search by meaning asks for vectors, in the form of OpenAI's
+ ;; /v1/embeddings. Off without a :url, like "http://embeddings:8080/v1". The text of
+ ;; every block goes to it. The key comes from EMBEDDINGS_API_KEY when it is not here.
+ ;; The vectors are in a ledger with -meaning after its name, which can be deleted. They
+ ;; are made again when the model, the dimensions or the text prefix change.
+ :embeddings {:url          nil
+              :model        "hotchpotch/bekko-embedding-v1-a25m"
+              ;; nil for as many as the model gives.
+              :dimensions   256
+              ;; What some models want before a question and before a text of the graph.
+              :query-prefix nil
+              :text-prefix  nil
+              ;; From 0 to 1. What is less close to a question is not found.
+              :min-score    0.25
+              :key          nil}
  ;; The graph as of some event, to start faster. Can be deleted.
  :datascript {:persist-base-path "/srv/athens/datascript/persist/"}
  ;; Transactional account, invitation, and API-token state. Flyway applies
