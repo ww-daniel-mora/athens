@@ -1,13 +1,13 @@
 (ns athens.telemetry
   "Client-side half of docs/adr/0006's self-hosted telemetry: two Telemere
-  handlers (see athens.common.logging, which every warn/error/debug/info
+  handlers (see athens.lib.logging.core, which every warn/error/debug/info
   call site in the codebase already funnels through via tel/log!) - one
   keeps a small rolling breadcrumb buffer, the other batches warn/error
   signals to the backend's own log stream. No third-party service.
 
   Anti-recursion invariant: every function in THIS namespace uses raw
   js/console.* for its own internal problems (a failed send, a
-  stringification error, a rate-limit drop) - never athens.common.logging
+  stringification error, a rate-limit drop) - never athens.lib.logging.core
   or tel/log! - otherwise a telemetry-send failure would re-enter the
   exact handler pipeline it just failed in."
   (:require
@@ -38,11 +38,22 @@
     (catch :default _ "<unstringifiable>")))
 
 
+(defn- text
+  "The message of a signal. athens.lib.logging.core keeps an exception apart from
+  the message of its `:log` signal, and the text starts with it here."
+  [{:keys [kind error msg_]}]
+  (let [message (safe-str (force msg_))]
+    (cond
+      (not (and error (= :log kind))) message
+      (= "" message)                  (safe-str error)
+      :else                           (str (safe-str error) " " message))))
+
+
 (defn signal->breadcrumb-line
-  [{:keys [level msg_ id run-nsecs]}]
+  [{:keys [level id run-nsecs] :as signal}]
   (if run-nsecs
     (str (name level) ": " id " " (/ (js/Math.round (/ run-nsecs 1e5)) 10) "ms")
-    (str (name level) ": " (safe-str (force msg_)))))
+    (str (name level) ": " (text signal))))
 
 
 (defn breadcrumb-handler
@@ -70,10 +81,10 @@
 
 
 (defn- entry-from-signal
-  [{:keys [level msg_]}]
+  [{:keys [level] :as signal}]
   (assoc (base-entry)
          :level   (name level)
-         :message (safe-str (force msg_))))
+         :message (text signal)))
 
 
 (defn- flush-pending!
@@ -108,7 +119,7 @@
 
 (defn report-uncaught!
   "Called directly from core.cljs's window.onerror handler, bypassing
-  tel/log! - an uncaught exception isn't a common.logging call site, so
+  tel/log! - an uncaught exception isn't a logging call site, so
   it builds and queues an entry the same way http-telemetry-handler
   would, straight from the raw error."
   [message {:keys [source lineno colno]} stack]

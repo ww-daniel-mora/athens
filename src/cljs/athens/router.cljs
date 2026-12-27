@@ -2,10 +2,10 @@
   (:require
     ["/components/utils/overlayHistory" :refer [goBack leavePage uncoverPage]]
     [athens.common-db                   :as common-db]
-    [athens.common.logging              :as log]
     [athens.db                          :as db]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core              :as dates]
+    [athens.lib.logging.core            :as log]
     [day8.re-frame.tracing              :refer-macros [fn-traced]]
     [re-frame.core                      :as rf :refer [reg-sub]]
     [re-frame.db                        :as rf-db]

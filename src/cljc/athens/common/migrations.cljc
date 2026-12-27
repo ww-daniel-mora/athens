@@ -4,7 +4,7 @@
   If a migration fails, it should throw an error.
   A good way to make something interruptible is to ensure its idempotent."
   (:require
-    [athens.common.logging :as log]))
+    [athens.lib.logging.core :as log]))
 
 
 (defn run-migration!

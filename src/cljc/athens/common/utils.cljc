@@ -2,7 +2,7 @@
   "Athens Common Utilities.
   Shared between CLJ and CLJS."
   (:require
-    [athens.common.logging :as log])
+    [athens.lib.logging.core :as log])
   #?(:cljs
      (:require-macros
        [athens.common.utils]))

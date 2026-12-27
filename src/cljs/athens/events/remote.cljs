@@ -3,12 +3,12 @@
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events.graph.ops       :as graph-ops]
-    [athens.common.logging                :as log]
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.lib.logging.core              :as log]
     [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [clojure.string                       :as string]

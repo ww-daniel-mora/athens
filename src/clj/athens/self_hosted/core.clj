@@ -2,7 +2,7 @@
   "Athens Self Hosted Backend entry point."
   (:gen-class)
   (:require
-    [athens.common.logging                    :as log]
+    [athens.lib.logging.core                  :as log]
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.invitation-mailer :as invitation-mailer]

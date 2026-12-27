@@ -1,6 +1,6 @@
 (ns athens.walk
   (:require
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [athens.parser :as parser]
     [clojure.string :as str]
     [instaparse.core :as parse]))

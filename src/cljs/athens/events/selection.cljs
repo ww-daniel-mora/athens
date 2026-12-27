@@ -4,8 +4,8 @@
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
-    [athens.common.logging                :as log]
     [athens.db                            :as db]
+    [athens.lib.logging.core              :as log]
     [re-frame.core                        :as rf]))
 
 
