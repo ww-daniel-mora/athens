@@ -3,7 +3,7 @@
   is of one log, after one of its events, and only the last one is kept."
   (:refer-clojure :exclude [load])
   (:require
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [clojure.data.json     :as json]
     [clojure.java.io       :as io]
     [clojure.string        :as str]

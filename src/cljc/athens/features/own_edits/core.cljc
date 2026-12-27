@@ -10,8 +10,8 @@
   (:refer-clojure :exclude [find])
   (:require
     [athens.common-events.resolver.atomic :as resolver]
-    [athens.common.logging                :as log]
     [athens.features.records.core         :as records]
+    [athens.lib.logging.core              :as log]
     [datascript.core                      :as d]))
 
 

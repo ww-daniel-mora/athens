@@ -6,7 +6,7 @@
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.resolver.atomic :as atomic]
-    [athens.common.logging                :as log]
+    [athens.lib.logging.core              :as log]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.triples           :as triples]
     [clojure.set                          :as set]

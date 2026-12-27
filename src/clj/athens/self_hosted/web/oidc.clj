@@ -6,7 +6,7 @@
   client reads it."
   (:require
     [athens.common-events             :as common-events]
-    [athens.common.logging            :as log]
+    [athens.lib.logging.core          :as log]
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.clients       :as clients]
     [athens.self-hosted.secure-store  :as secure-store]

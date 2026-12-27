@@ -64,7 +64,7 @@ The client-side implementation uses [Telemere](https://github.com/taoensso/telem
 pure Clojure/Script, no JS interop boundary for the logging API itself. Its
 handler model (`add-handler!` with per-handler `:min-level` filtering and a
 built-in `:limit` rate-limit option) replaces what would otherwise be
-hand-rolled level-branching and rate-capping logic. `athens.common.logging`'s
+hand-rolled level-branching and rate-capping logic. `athens.lib.logging.core`'s
 existing public API (`warn`/`error`/`debug`/`info`) is unchanged, so none of
 the many existing call sites across the codebase needed to change — only
 its `:cljs` implementation now delegates to Telemere internally instead of
