@@ -200,8 +200,6 @@
       (let [times (set (map #(get-in % [:event/time :time/ts]) (:block/edits (graph/block "plan00001"))))]
         (is (contains? times 5000))
         (is (contains? times 2000))))
-    (testing "has the number of each block that links to it"
-      (is (= [{:db/id (:db/id (graph/heading "note00001"))}] (:block/_refs block))))
     (testing "has the uids of its children in order"
       (is (= ["sock00001" "coat00001"] (uids (:block/children block))))))
   (testing "is nil when there is none"
@@ -603,6 +601,9 @@
       (receive! server "plan00001")
       (receive! server "sock00001")
       (graph/answered! {:near "sock00001"})
+      (is (= [[] {:near "plan00001"}] [@said (last @asked)]) "what is beside it too")
+      (apply receive! server (common-db/uids-below server "plan00001"))
+      (graph/answered! {:near "plan00001"})
       (is (= [:here] @said))
       (when!)
       (is (= [:here :here] @said) "at once"))
@@ -611,7 +612,27 @@
       (graph/when-here! [[:block "note00001"]] #(swap! said conj :here) #(swap! said conj :not-here))
       (is (= [] @said))
       (graph/connection-lost!)
+      (is (= [:not-here] @said)))
+    (testing "is not here when the server refuses to answer"
+      (reset! said [])
+      (graph/when-here! [[:block "note00001"]] #(swap! said conj :here) #(swap! said conj :not-here))
+      (graph/refused! {:near "note00001"})
       (is (= [:not-here] @said)))))
+
+
+(deftest how-many-there-are
+  (testing "with the whole graph"
+    (is (= [2 1 0 0] (map graph/link-count ["maps00001" "plan00001" "sock00001" "gone00001"])))
+    (is (pos? (graph/use-count (graph/page-uid "status")))))
+  (let [uses   (graph/use-count (graph/page-uid "status"))
+        server (pages-only!)]
+    (testing "is known without them, and nothing is asked"
+      (is (= [2 uses] [(graph/link-count "maps00001") (graph/use-count (graph/page-uid "status"))])))
+    (testing "is the same when they come"
+      (apply receive! server (map :block/uid (records/all server)))
+      (is (= 2 (graph/link-count "maps00001"))))
+    (testing "follows what is written here"
+      (is (= [2 3] (following #(graph/link-count "maps00001") #(block! 4000 "todo00001" (on "Trip") "[[Maps]] again")))))))
 
 
 (deftest what-is-near-a-page

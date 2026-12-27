@@ -101,3 +101,9 @@
              (map shared/block-to-flat-map))
         (filter-rows conditions)
         (sort-rows sort-by sort-direction))))
+
+
+(defn loading?
+  "Checks whether some of what `rows` returns is still on its way. Reactive."
+  [{:keys [select]}]
+  (boolean (and select (graph/loading? :blocks-with ":entity/type" select))))

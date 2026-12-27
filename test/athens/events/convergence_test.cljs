@@ -27,21 +27,30 @@
 (def ^:private saved (atom nil))
 
 
-;; What the browser asks for goes here, and not to a server.
+;; What the browser asks for goes here, and not to a server. Nil without a connection.
 (def ^:private asked (atom []))
+
+
+(defn- ask!
+  "Returns whether there is a connection. Does what the event and the effect for it do, as
+  the browser also asks inside of an event."
+  [question]
+  (when @asked
+    (let [id (random-uuid)]
+      (swap! asked conj {:id id :question question})
+      (swap! rf-db/app-db assoc-in [:remote/reading id] question)
+      true)))
 
 
 (use-fixtures :each
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn)})
-             (rf/reg-fx :remote/read-part!
-                        (fn [{:keys [question]}]
-                          (let [id (random-uuid)]
-                            (swap! asked conj {:id id :question question})
-                            (swap! rf-db/app-db assoc-in [:remote/reading id] question)))))
+             (graph/on-missing! ask!)
+             (rf/reg-fx :remote/read-part! (fn [{:keys [question]}] (ask! question))))
    :after  (fn []
              ((:restore @saved))
              (graph/forget!)
+             (graph/on-missing! (constantly false))
              (d/reset-conn! db/dsdb (:dsdb @saved))
              (reset! rf-db/app-db (:app-db @saved)))})
 
@@ -94,11 +103,17 @@
 
 (defn- answer
   "What the server sends for a question."
-  [{:keys [db]} {:keys [id] {:keys [near uids]} :question}]
-  (let [above (fn [uid] (take-while some? (iterate #(:block/parent (records/of db %)) uid)))]
+  [{:keys [db]} {:keys [id] {:keys [near uids links-to links-to-block]} :question}]
+  (let [above  (fn [uid] (take-while some? (iterate #(:block/parent (records/of db %)) uid)))
+        linked (cond
+                 links-to       [:node/title links-to]
+                 links-to-block [:block/uid links-to-block])
+        blocks (if linked
+                 (map :block/uid (:block/_refs (d/entity db linked)))
+                 [near])]
     [:remote/part-received {:id      id
                             :records (into [] (comp (distinct) (keep #(records/of db %)))
-                                           (or uids (concat (above near) (common-db/uids-below db near))))}]))
+                                           (or uids (mapcat #(concat (above %) (common-db/uids-below db %)) blocks)))}]))
 
 
 (defn- welcome
@@ -163,17 +178,19 @@
 (defn- take-questions
   "Those that the browser asked just now are on their way, when there is a connection."
   [{:keys [connected?] :as state}]
-  (let [[questions] (reset-vals! asked [])]
+  (let [[questions] (reset-vals! asked (when connected? []))]
     (cond-> state connected? (update :to-server into questions))))
 
 
-;; Someone opens a page, and the browser asks for what is missing there.
+;; Someone opens a page, or a list of what links to one, and the browser asks for what is
+;; missing there.
 (defmethod act :look
-  [{:keys [connected?] :as state} [_ n]]
-  (let [titles (graph/titles)
-        title  (when (seq titles) (nth titles (mod n (count titles))))]
-    (when (and connected? title (graph/loading? :page title))
-      (rf/dispatch-sync [:remote/read-part {:near (graph/page-uid title)}]))
+  [state [_ n links?]]
+  (let [titles (graph/titles)]
+    (when-some [title (when (seq titles) (nth titles (mod n (count titles))))]
+      (graph/when-here! [(if links? [:links-to (graph/page-uid title)] [:page title])]
+                        (constantly nil)
+                        (constantly nil)))
     (take-questions state)))
 
 
@@ -181,7 +198,12 @@
   [{:keys [to-browser] :as state} _]
   (if-let [[message-type :as message] (peek to-browser)]
     (do
+      (when (= :remote/connected message-type)
+        (reset! asked []))
       (rf/dispatch-sync message)
+      ;; An event that another dispatches would be handled later than this returns.
+      (when-some [stale (when (= :remote/connected message-type) (:remote/stale @rf-db/app-db))]
+        (ask! {:uids (vec stale)}))
       (cond-> (update state :to-browser pop)
         (= :remote/connected message-type)
         (assoc :connected? true
@@ -194,6 +216,8 @@
 ;; Everything that was on its way is lost, and the browser connects again.
 (defmethod act :connection-lost
   [state [_ missed-too-much?]]
+  (reset! asked nil)
+  (graph/connection-lost!)
   (assoc state
          :connected? false
          :to-server  #queue []
@@ -208,32 +232,71 @@
     (recur (-> state (act [:server-handles]) (act [:browser-receives])))))
 
 
-(defn- look-at-all
-  "The state after every page was opened, and what is missing has come."
+(defn- shown
+  "What is right on a page and what links to it, of each page of `db` for which `known?`
+  says that the browser has that."
+  [db known?]
+  (into {}
+        (for [title (graph/titles)
+              :let  [{:block/keys [uid children _refs]} (d/entity db [:node/title title])]]
+          [title [(when (known? :page title) (set (map :block/uid children)))
+                  (when (known? :links-to uid) (set (map :block/uid _refs)))]])))
+
+
+(defn- known?
+  [question arg]
+  (not (graph/loading? question arg)))
+
+
+(defn- all-delivered
+  "The state after every message has arrived, with a connection. `:same?` says whether the
+  browser has right what it says is complete."
   [state]
-  (loop [state (deliver (cond-> state (not (:connected? state)) (act [:connection-lost false]))), tries 0]
-    (let [missing (keep-indexed (fn [n title] (when (graph/loading? :page title) n)) (graph/titles))]
-      (if (or (empty? missing) (< 20 tries))
+  (let [state (deliver (cond-> state (not (:connected? state)) (act [:connection-lost false])))]
+    (assoc state :same? (= (shown (:db (:server state)) known?) (shown @db/dsdb known?)))))
+
+
+(defn- look-at-all
+  "The state after every page was opened with all that is on it, and what is missing has
+  come."
+  [state]
+  (loop [state state, tries 0]
+    (let [pages (mapv #(vector :tree (graph/page-uid %)) (graph/titles))]
+      (if (or (graph/all-here? pages) (< 20 tries))
         state
-        (recur (deliver (reduce #(act %1 [:look %2]) state missing)) (inc tries))))))
+        (do (graph/when-here! pages (constantly nil) (constantly nil))
+            (recur (deliver (take-questions state)) (inc tries)))))))
+
+
+;; Pages with blocks on them that link to one another. The browser starts with the pages.
+(def ^:private start
+  (reduce (fn [db step]
+            (try
+              (:db (atomic-resolver/apply-event db (step->event db step)))
+              (catch :default _
+                db)))
+          @(common-db/create-conn)
+          (concat (for [n (range 5)] [:page/new n n n])
+                  (mapcat (fn [n] [[:block/new n n n] [:block/save n n n]]) (range 15)))))
 
 
 (defn- run
-  "Returns the server after all actions, with every message delivered and all pages opened."
+  "Returns the state after all actions, with every message delivered and all pages opened."
   [actions]
-  (let [start @(common-db/create-conn)]
-    (d/reset-conn! db/dsdb start)
+  (let [pages {:put (records/pages start) :remove []}]
+    (d/reset-conn! db/dsdb (records/graph (:put pages)))
     (reset! rf-db/app-db
             (undo/reset {:current-route   {:template "/home"}
                          :remote/position {:log-id "log" :seq 0}}))
     (graph/forget!)
+    (graph/told! @db/dsdb pages pages)
     (reset! asked [])
-    (:server (look-at-all (reduce act
-                                  {:server     {:db start :log [] :changes []}
-                                   :connected? true
-                                   :to-server  #queue []
-                                   :to-browser #queue []}
-                                  actions)))))
+    (look-at-all (all-delivered (reduce act
+                                        {:server     {:db start :log [] :changes []}
+                                         :connected? true
+                                         :to-server  #queue []
+                                         :to-browser #queue []}
+                                        actions)))))
 
 
 (def ^:private actions
@@ -241,7 +304,7 @@
                               [3 (gen/tuple (gen/return :other-person) generators/step)]
                               [3 (gen/return [:server-handles])]
                               [3 (gen/return [:browser-receives])]
-                              [2 (gen/tuple (gen/return :look) gen/nat)]
+                              [4 (gen/tuple (gen/return :look) gen/nat gen/boolean)]
                               [1 (gen/tuple (gen/return :connection-lost) gen/boolean)]])
               1 40))
 
@@ -256,7 +319,7 @@
 (defn- before
   "By edit in the log, the graph of the server just before it."
   [{:keys [log]}]
-  (loop [db @(common-db/create-conn), found {}, [{:event/keys [id] :as event} & more] log]
+  (loop [db start, found {}, [{:event/keys [id] :as event} & more] log]
     (if event
       (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (known-records db)) more)
       found)))
@@ -264,8 +327,9 @@
 
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
-                (let [server (run actions)]
-                  (and (= (content (:db server))
+                (let [{:keys [server same?]} (run actions)]
+                  (and same?
+                       (= (content (:db server))
                           (content @db/dsdb))
                        ;; Someone who missed too much can have an edit in what comes
                        ;; already, and then does not know where it was.

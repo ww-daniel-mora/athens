@@ -16,11 +16,23 @@
                         :description "Try again when there is a connection."})))
 
 
+(defn- say-loading!
+  []
+  (util/toast (clj->js {:id       "loading-to-change"
+                        :status   "info"
+                        :title    "Loading what this changes"
+                        :duration 3000})))
+
+
 (defn do!
   "Calls `f` once the answers to these reads are here, which can be at once. Says so
-  when there is no connection to get them. See `graph/when-here!`."
+  when there is no connection to get them, and when it takes long. See `graph/when-here!`."
   [reads f]
-  (graph/when-here! reads f say-not-here!))
+  (let [waiting? (volatile! true)
+        ends     (fn [f] (fn [] (vreset! waiting? false) (f)))]
+    (graph/when-here! reads (ends f) (ends say-not-here!))
+    (when @waiting?
+      (js/setTimeout #(when @waiting? (say-loading!)) 1000))))
 
 
 (rf/reg-fx

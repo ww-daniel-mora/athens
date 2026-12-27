@@ -126,6 +126,7 @@
   (fn [{:keys [db]} [_ uid index]]
     {:db            (assoc db :editing/uid uid)
      :editing/focus [uid index]
+     ::editing/load-beside uid
      :dispatch-n    [(when uid
                        [:presence/send-update {:block-uid (common-db/own-uid uid)}])]}))
 
@@ -402,23 +403,27 @@
 
 
 ;; A client can have a part of the graph. To undo an edit it needs all that the edit
-;; changes: what goes with a block or page, and the texts that name it.
-(defn- goes-or-is-renamed
-  "Reads of all around the blocks and pages that an event takes away or gives another name."
+;; changes: what goes with a block or page, the texts that name it, and the blocks beside
+;; one that goes elsewhere.
+(defn- needed-to-undo
+  "What has to be here before an event is applied, see `graph/when-here!`."
   [event]
   (into []
         (comp (keep (fn [{:op/keys [type args]}]
                       (case type
-                        :block/remove                            (:block/uid args)
-                        (:page/remove :page/rename :page/merge) (common-db/get-page-uid @db/dsdb (:page/title args))
+                        :block/remove                            [:around (:block/uid args)]
+                        (:page/remove :page/rename :page/merge) [:around (common-db/get-page-uid @db/dsdb (:page/title args))]
+                        ;; Many can move from one place.
+                        :block/move                              [:block (:block/uid (common-db/get-parent @db/dsdb [:block/uid (:block/uid args)]))]
                         nil)))
-              (map #(vector :around %)))
+              (filter second)
+              (distinct))
         (graph-ops/extract-atomics (:event/op event))))
 
 
 (reg-event-fx
   :resolve-transact-forward
-  [(when-here/needs (fn [_ [_ event]] (goes-or-is-renamed event)))]
+  [(when-here/needs (fn [_ [_ event]] (needed-to-undo event)))]
   (fn [{:keys [db]} [_ event]]
     (transact db event)))
 
@@ -452,8 +457,8 @@
         (and undo (undo-resolver/nothing? undo))
         (failed "info" "Someone changed this since, and that stays.")
 
-        (and undo (not (graph/all-here? (goes-or-is-renamed undo))))
-        {::when-here/dispatch {:reads (goes-or-is-renamed undo) :event this}}
+        (and undo (not (graph/all-here? (needed-to-undo undo))))
+        {::when-here/dispatch {:reads (needed-to-undo undo) :event this}}
 
         :else
         (let [done (some->> undo (transact db'))]
@@ -666,6 +671,7 @@
 
 (reg-event-fx
   :page/rename
+  [(when-here/needs (fn [_ [_ {:keys [old-name]}]] [[:around (common-db/get-page-uid @db/dsdb old-name)]]))]
   (fn [_ [_ {:keys [old-name new-name callback] :as args}]]
     (log/debug ":page/rename args:" (pr-str (select-keys args [:old-name :new-name])))
     (let [event (common-events/build-atomic-event (graph-ops/build-page-rename-op @db/dsdb old-name new-name))]
@@ -675,6 +681,7 @@
 
 (reg-event-fx
   :page/merge
+  [(when-here/needs (fn [_ [_ {:keys [from-name]}]] [[:around (common-db/get-page-uid @db/dsdb from-name)]]))]
   (fn [_ [_ {:keys [from-name to-name callback] :as args}]]
     (log/debug ":page/merge args:" (pr-str (select-keys args [:from-name :to-name])))
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name))]
@@ -705,6 +712,7 @@
 
 (reg-event-fx
   :indent/multi
+  [(when-here/needs (fn [_ [_ {:keys [uids]}]] [[:siblings (common-db/own-uid (first uids))]]))]
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
     (let [sanitized-selected-uids  (mapv common-db/own-uid uids)

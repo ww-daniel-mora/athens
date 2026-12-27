@@ -454,3 +454,59 @@
                             (restore)
                             (done))
                           50))))
+
+
+(deftest a-page-that-was-deleted-here-while-missing-too-much
+  (let [event  (edit! (atomic-ops/make-page-remove-op "Page"))
+        server @db/dsdb]
+    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "log" :seq 9}])
+    (rf/dispatch-sync [:remote/event-accepted (assoc event :event/seq 1)])
+    (is (nil? (common-db/get-page-uid @db/dsdb "Page")) "does not come back")))
+
+
+(deftest a-block-that-someone-moves-to-where-nothing-is-here
+  (async done
+         (let [server  (reduce (fn [db op] (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op)))) @db/dsdb
+                               [(atomic-ops/make-page-new-op "Far")
+                                (atomic-ops/make-block-new-op "f1" {:page/title "Far" :relation :last})])
+               after   (:db (atomic-resolver/apply-event server (common-events/build-atomic-event
+                                                                  (atomic-ops/make-block-move-op "b1" {:block/uid "f1" :relation :last}))))
+               asked   (atom [])
+               offered (atom [])
+               restore (rf/make-restore-fn)]
+           (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+           (answer! {:near (common-db/get-page-uid server "Page")} server ["b1"])
+           (graph/on-missing! #(swap! asked conj %))
+           (rf/reg-fx :remote/offer-unsaved-text! #(swap! offered conj %))
+           (swap! rf-db/app-db assoc :editing/uid "b1")
+           (rf/dispatch-sync [:remote/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 2}])
+           (is (nil? (block-string "b1")))
+           (rf/dispatch-sync [:block/save {:uid "b1" :string "typed meanwhile"}])
+           (js/setTimeout
+             (fn []
+               (is (= [{:near "b1"}] @asked))
+               (answer! {:near "b1"} after ["f1" "b1"])
+               (js/setTimeout (fn []
+                                (is (= ["typed meanwhile" []] [(block-string "b1") @offered]) "is saved where it is now")
+                                (graph/on-missing! (constantly false))
+                                (restore)
+                                (done))
+                              50))
+             50))))
+
+
+(deftest a-question-that-the-server-refuses
+  (let [id    (random-uuid)
+        asked (atom [])
+        said  (atom [])]
+    (rf/dispatch-sync [:remote/graph-received {:records (records/pages @db/dsdb) :log-id "another log" :seq 1}])
+    (graph/on-missing! #(do (swap! asked conj %) true))
+    (graph/when-here! [[:page "Page"]] #(swap! said conj :here) #(swap! said conj :not-here))
+    (rf/dispatch-sync [:remote/reading id (first @asked)])
+    (rf/dispatch-sync [:remote/edit-refused (common-events/build-event-rejected id "No" {})])
+    (testing "is not waited for, and can be asked again"
+      (is (= [:not-here] @said))
+      (is (empty? (:remote/reading @rf-db/app-db)))
+      (graph/when-here! [[:page "Page"]] (constantly nil) (constantly nil))
+      (is (= 2 (count @asked))))
+    (graph/on-missing! (constantly false))))

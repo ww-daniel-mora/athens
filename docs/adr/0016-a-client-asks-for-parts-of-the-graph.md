@@ -19,11 +19,14 @@ which someone reads a few pages. A client can follow a part of the graph
   is a `:graph/part`: records, as of an entry of the log.
 - The blocks that a text has in it come along, and all that a block is under. Without
   them nothing of it can be shown.
-- A part is found without the lock and its records are made and sent under it. So it has
-  every change that the client was sent before it, and none that comes after.
+- A part is sent under the lock, and its records are made again when someone wrote since
+  they were made. So it has every change that the client was sent before it, and none that
+  comes after.
+- An answer has about as many records as was asked for. A block with more than that under it
+  comes without, and what is under it is asked for when someone opens it.
 - The records say how many blocks a page or a block holds, how many link to it, and how
   many are the value of a property. A client that has fewer knows that some are missing.
-  So it does not keep a list of what it asked for, and can drop any part at any time.
+  It can drop any part at any time.
 - Everyone is still sent every change. The server does not keep what a client has: the
   client leaves out what is about other parts (`records/for-part`).
 - With `:uids` a client asks for blocks that it had before, as they are now.
@@ -33,12 +36,18 @@ In the app:
 - `athens.features.graph` asks for what an answer misses, in the one function that all its
   reads go through (`impl/parts.cljc`). A view asks nothing itself. It can see whether an
   answer is complete (`loading?`), and shows grey lines until then.
+- Counts say that something is missing, and not that nothing is. When one block goes and
+  another comes, the count is what it was. So the app keeps which questions were answered,
+  and with each the blocks that a change added to the answer since and that are not here.
+  Only those are asked for, not the whole list again.
 - What is missing is counted in the graph of the server, without the own edits. One of
   those can take away what the server still counts.
 - An edit that reads more than what is on the screen says so, and is made once that is here
   (`athens.events.when-here`). Without a connection it is not made, and a message says why.
-- To delete, rename or merge something changes all that names it. Undo puts that back, so
-  all of it has to be here first.
+- To delete, rename or merge something changes all that names it. Undo puts that back, and
+  puts a block between those that were beside it. All of that has to be here first.
+- A number, such as how many blocks link to a page, comes from the counts and loads nothing.
+  Long lists start closed, and load when they are opened.
 - The pages one link away from an open page are asked for in idle time. That is a guess, so
   the first 500 blocks are enough.
 
@@ -50,8 +59,8 @@ tells it that something is missing.
 A change to what is under a block is also a change to the count of that block, so its
 record is sent as well.
 
-Counts do not say which blocks have a certain value for a property, or were edited on a
-day. A client has to ask for those again when a change could be about them.
+Someone who writes where nothing is loaded, such as in a list of links, can have to wait a
+moment for what is around that block. It is asked for when the caret goes there.
 
 A client that was away for too long gets the pages again, and asks for the blocks that it
 has with `:uids`.

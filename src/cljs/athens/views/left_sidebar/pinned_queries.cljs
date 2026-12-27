@@ -16,6 +16,7 @@
     [athens.types.query.run      :as run]
     [athens.types.user-types.view :as typed-view]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
+    [athens.views.loading        :as loading]
     [clojure.string              :as str]
     [re-frame.core               :as rf]))
 
@@ -50,6 +51,7 @@
   (let [query-doc  (graph/block query-uid)
         spec       (run/spec query-doc)
         rows       (run/rows spec)
+        loading?   (and (empty? rows) (run/loading? spec))
         title      (section-title query-uid (:block/string query-doc))
         widget-key (str "pinned-query-" query-uid)
         open?      (left-sidebar-subs/get-widget-open? widget-key)]
@@ -57,14 +59,21 @@
      [:> WidgetHeader {:pl 6 :pr 4 :pb 2}
       [:> WidgetTitle
        [:> Link {:layerStyle "touchTarget" :onClick #(router/navigate-uid query-uid %)} title]]
-      [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)]
+      (when-not loading?
+        [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)])
       [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget widget-key])}]]
      [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}
-      (if (seq rows)
+      (cond
+        (seq rows)
         (doall
           (for [row (take max-rows rows)]
             ^{:key (get row ":block/uid")}
             [result-row row]))
+
+        loading?
+        [loading/lines :blocks-with ":entity/type" (:select spec)]
+
+        :else
         [:> Empty {:size "sm" :pl 0}
          [:> EmptyTitle "All caught up"]
          [:> EmptyMessage "Nothing matches this query right now."]])]]))

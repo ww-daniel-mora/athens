@@ -226,6 +226,14 @@
   (look-again!))
 
 
+(defn refused!
+  "Call this when the server refused to answer a question. What waits for an answer gives
+  up."
+  [question]
+  (swap! known parts/refused question)
+  (give-up!))
+
+
 (defn connected!
   "Asks again for what is missing. Call this when there is a new connection: what was
   asked on another gets no answer. With `missed?`, changes were made that the server did not
@@ -268,7 +276,7 @@
 
 
 (def ^:private block-pattern
-  (into '[:db/id :block/uid :block/string :block/open :block/_refs
+  (into '[:db/id :block/uid :block/string :block/open
           {:block/key [:node/title]}
           {:block/children [:block/uid :block/order]}
           {:block/create [{:event/time [:time/ts]}
@@ -302,8 +310,7 @@
 (defn block
   "Returns the block with this uid: its text, whether it is open, its properties, who
   created it, when it was created and edited, and its children in order, each with its
-  `:block/uid`. A property also has its `:block/key`. `:block/_refs` has the `:db/id` of
-  each block that links to it. Returns nil when there is none. The uid of a page gives the page without its title."
+  `:block/uid`. A property also has its `:block/key`. Returns nil when there is none. The uid of a page gives the page without its title."
   [uid]
   (in-order (ask :block block* uid)))
 
@@ -420,6 +427,23 @@
   (grouped :links-to links-to* uid))
 
 
+(defn- counted*
+  [uid attribute counted]
+  @changes
+  (+ (if-some [e (common-db/e-by-av @db/dsdb :block/uid uid)]
+       (count (d/datoms @db/dsdb :avet attribute e))
+       0)
+     (parts/not-here @known uid counted)))
+
+
+(defn link-count
+  "Returns how many blocks and pages link to the page or block with this uid. Counts those
+  that are not here too, and does not ask for them. A view that calls this updates when
+  that changes."
+  [uid]
+  @(r/track counted* uid :block/refs :link-count))
+
+
 (defn- uses-of-property*
   [database uid]
   (pointing-at database :block/_key uid))
@@ -431,6 +455,13 @@
   are none."
   [uid]
   (grouped :uses-of-property uses-of-property* uid))
+
+
+(defn use-count
+  "Returns how many blocks and pages have the property that is named after the page with
+  this uid. Is to `uses-of-property` what `link-count` is to `links-to`."
+  [uid]
+  @(r/track counted* uid :block/key :uses))
 
 
 (defn- edited*

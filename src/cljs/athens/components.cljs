@@ -9,6 +9,7 @@
     [athens.types.core        :as types]
     [athens.types.dispatcher  :as block-type-dispatcher]
     [athens.views.blocks.core :as blocks]
+    [athens.views.loading     :as loading]
     [re-frame.core            :as rf]))
 
 
@@ -87,14 +88,20 @@
   ;; bindings are eval only once in with-let
   ;; which is needed to keep embed integrity else it will update on
   ;; each re-render. Similar to ref-comp
-  (let [block-uid (last (re-find #"\(\((.+)\)\)" content))
-        block-eid (db/e-by-av :block/uid block-uid)]
-    (if block-eid
+  (let [block-uid                       (last (re-find #"\(\((.+)\)\)" content))
+        {:keys [block/string node/title]} (graph/heading block-uid)]
+    (cond
+      (or string title)
       (let [block-type (graph/block-type block-uid)
             ff         @(rf/subscribe [:feature-flags])
             renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
             renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
         ^{:key renderer-k}
         [:f> types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
+
+      (graph/loading? :heading block-uid)
+      [loading/lines :heading block-uid]
+
+      :else
       ;; roam actually hides the brackets around [[embed]]
       [:span "{{" content "}}"])))

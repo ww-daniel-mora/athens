@@ -37,6 +37,7 @@
     [athens.types.query.shared :as shared]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.view :as typed-view]
+    [athens.views.loading :as loading]
     [clojure.string :as string]
     [re-frame.core :as rf]
     [reagent.core :as r]))
@@ -501,8 +502,15 @@
        [conditions-el {:uid          block-uid
                        :conditions   (:conditions spec)
                        :prop-options (condition-prop-options select all-rows)}])
-     (if (invalid-query? parsed-properties)
+     (cond
+       (invalid-query? parsed-properties)
        [:> Box {:color "foreground.secondary" :py 2} "Pick an entity type above to get started."]
+
+       ;; Before that, a view would say that there is nothing.
+       (and (empty? query-data) (run/loading? spec))
+       [loading/lines :blocks-with ":entity/type" select]
+
+       :else
        [board-el {:query-data        query-data
                   :uid               block-uid
                   :parsed-properties parsed-properties}])]))

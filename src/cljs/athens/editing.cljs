@@ -21,6 +21,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editor-elements               :as editor-elements]
+    [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.lib.undo.core                 :as undo]
     [athens.router                        :as router]
@@ -259,6 +260,28 @@
       parent)))
 
 
+;; What the edits read
+;;
+;; The browser can have a part of the graph. A block can be on the screen without those
+;; beside it, such as in the list of links to a page. What moves or removes it reads those.
+
+;; For the next key, when someone starts to edit the block `uid`.
+(rf/reg-fx
+  ::load-beside
+  (fn [uid]
+    (graph/when-here! [[:siblings (common-db/own-uid uid)]] (constantly nil) (constantly nil))))
+
+
+(defn- once-here!
+  "Calls `edit!` once these reads are here, which is at once most of the time. If not, then
+  only when the editor still has the same block and text: `draft`, or nil for no editor."
+  [reads draft edit!]
+  (let [at-once? (volatile! true)]
+    (when-here/do! reads #(when (or @at-once? (= draft (editor-elements/focused)))
+                            (edit!)))
+    (vreset! at-once? false)))
+
+
 ;; Edits
 
 ;; The editor of a new block is known by its plain uid, inside an embed too:
@@ -434,10 +457,6 @@
       {:op  (graph-ops/build-block-save-move-op db uid (:block/uid parent) :first value)
        :uid uid}
 
-      ;; What is in it goes along to the block before, so all of that has to be here.
-      (not (graph/all-here? [[:around uid]]))
-      (graph/when-here! [[:around uid]] (constantly nil) (constantly nil))
-
       :else
       {:op    (graph-ops/build-block-remove-merge-op db uid prev-block-uid value)
        :uid   (common-db/in-embed prev-block-uid embed-id)
@@ -450,7 +469,11 @@
   "Does what Enter does in the block at `uid`. `key-down` holds the editor's
   `:target`, its `:value` and the caret `:start`."
   [uid {:keys [value] :as key-down}]
-  (apply-edit! [uid value] #(enter-edit uid key-down)))
+  (let [edit! #(apply-edit! [uid value] (fn [] (enter-edit uid key-down)))]
+    ;; An empty block can move out.
+    (if (empty? value)
+      (once-here! [[:siblings (common-db/own-uid uid)]] [uid value] edit!)
+      (edit!))))
 
 
 (defn split-block!
@@ -473,7 +496,16 @@
   ([uid value element]
    (backspace! uid value element [uid value]))
   ([uid value element draft]
-   (apply-edit! draft #(backspace-edit uid value element))))
+   (let [own-uid (common-db/own-uid uid)
+         beside  [:siblings own-uid]]
+     (once-here! [beside] draft
+                 (fn []
+                   ;; What is in it goes along to the end of the block before.
+                   (once-here! (if (common-db/property-key @db/dsdb [:block/uid own-uid])
+                                 [beside]
+                                 [[:around own-uid] [:tree (:block/uid (db/nth-sibling own-uid :before))]])
+                               draft
+                               (fn [] (apply-edit! draft #(backspace-edit uid value element)))))))))
 
 
 (defn unindent!
@@ -482,14 +514,16 @@
   parent; pass its keys, or the block can leave the zoomed block
   (`:context-root-uid`) or the embed around `:element` that it is in."
   [{:keys [uid string] :as args}]
-  (apply-edit! [uid string] #(unindent-edit args)))
+  (once-here! [[:siblings (common-db/own-uid uid)]] [uid string]
+              (fn [] (apply-edit! [uid string] #(unindent-edit args)))))
 
 
 (defn indent!
   "Moves the block at `:uid` in one level, saving `:string` in it.
   What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
-  (apply-edit! [uid string] #(indent-edit args)))
+  (once-here! [[:siblings (common-db/own-uid uid)]] [uid string]
+              (fn [] (apply-edit! [uid string] #(indent-edit args)))))
 
 
 (defn can-undo?

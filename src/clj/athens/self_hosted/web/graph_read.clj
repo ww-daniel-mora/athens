@@ -14,12 +14,15 @@
   [{:keys [conn]} {log :connection} secure-store channel http-session {:event/keys [id args]}]
   (if (nil? (auth/active-session-user secure-store http-session))
     (common-events/build-event-rejected id "Not authenticated" {:auth-error :not-authenticated})
-    (let [{:keys [question after limit]} args]
-      (if-some [{:keys [uids next]} (parts/uids @conn question after limit)]
-        (do
-          ;; Finding them can take long, so that is done before. The records are made and
-          ;; sent under the lock: a change is either in them or sent after them.
+    (let [{:keys [question after limit]} args
+          db                             @conn]
+      (if-some [{:keys [uids next]} (parts/uids db question after limit)]
+        (let [records (parts/records db uids)]
+          ;; They are sent under the lock: a change is either in them or sent after them.
+          ;; Nobody can write in that time, so all that takes long is done before. Only when
+          ;; someone wrote meanwhile are the records made again.
           (locking web.datascript/single-writer-guard
-            (clients/send! channel (common-events/build-graph-part-event id (op-log/position log) (parts/records @conn uids) next)))
+            (let [records (if (identical? db @conn) records (parts/records @conn uids))]
+              (clients/send! channel (common-events/build-graph-part-event id (op-log/position log) records next))))
           (common-events/build-event-accepted id))
         (common-events/build-event-rejected id "This is no place in the answer" {:validation-error :no-such-place})))))

@@ -64,14 +64,22 @@
         (is (= #{"a" "b" "c" "d"} (all {:near "b"} n))))
       (testing "the pages around a page"
         (is (= #{"a" "b" "c" "d" "e" "x" "y"} (all {:near (page-uid "Home") :distance 1} n))))
-      (testing "the blocks that link to a page, with all under them"
-        (is (= #{"a" "b" "c" "d"} (all {:links-to "Home"} n))))
-      (testing "what has a property, with all under it"
-        (is (= #{"a" "b" "c" "d"} (all {:property "Status"} n)))
-        (is (= #{"a" "b" "c" "d"} (all {:property "Status" :value "done"} n)))
-        (is (= #{} (all {:property "Status" :value "don"} n))))
       (testing "only so many levels"
         (is (= #{"a" "e"} (all {:near (page-uid "Work") :depth 1} n)))))))
+
+
+(deftest has-what-fits-with-all-under-it
+  (doseq [n [4 100]]
+    (testing (str n " at a time")
+      (testing "the blocks that link to a page"
+        (is (= #{"a" "b" "c" "d"} (all {:links-to "Home"} n))))
+      (testing "what has a property"
+        (is (= #{"a" "b" "c" "d"} (all {:property "Status"} n)))
+        (is (= #{"a" "b" "c" "d"} (all {:property "Status" :value "done"} n)))
+        (is (= #{} (all {:property "Status" :value "don"} n))))))
+  (testing "one with too much under it comes without that"
+    (is (= #{"a" "b"} (all {:links-to "Home"} 2)))
+    (is (= #{"a" "b" "d"} (all {:property "Status"} 2)))))
 
 
 (deftest has-what-a-client-had-before
@@ -92,3 +100,24 @@
 
 (deftest leaves-out-what-is-gone
   (is (= ["a"] (map :block/uid (parts/records db ["a" "gone"])))))
+
+
+(deftest is-not-longer-than-asked-for
+  (let [under (fn [parent uids] (mapcat #(block % {:block/uid parent :relation :last} "[[Home]]") uids))
+        many  (apply graph (concat [(atomic-ops/make-page-new-op "Work") (atomic-ops/make-page-new-op "Home") (atomic-ops/make-page-new-op "Status")]
+                                   (block "big" {:page/title "Work" :relation :last} "[[Home]]")
+                                   (block "s" {:block/uid "big" :relation {:page/title "Status"}} "done")
+                                   (under "big" (map #(str "b" %) (range 30)))
+                                   (block "small" {:page/title "Work" :relation :last} "[[Home]]")
+                                   (under "small" ["s1" "s2"])))
+        ask   (fn [question n]
+                (take-while some? (iterate (fn [{:keys [next]}] (when next (parts/uids many question next n)))
+                                           (parts/uids many question nil n))))]
+    (testing "a block with too much under it comes without that"
+      (is (= [#{"big" "s"}] (map (comp set :uids) (ask {:property "Status"} 10)))))
+    (testing "and one with less comes with it"
+      (is (= 32 (count (:uids (first (ask {:property "Status"} 40)))))))
+    (testing "all are found, a few at a time"
+      (let [answers (map :uids (ask {:links-to "Home"} 5))]
+        (is (= (+ 1 30 3) (count (set (apply concat answers)))))
+        (is (every? #(<= (count %) 6) answers) "with the one that they are under")))))

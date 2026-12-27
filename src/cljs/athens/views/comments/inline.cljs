@@ -95,7 +95,7 @@
       ;; The draft follows the comment until someone starts to edit it.
       (when-not @is-editing
         (reset! value-atom string))
-      (let [linked-refs-count       (count (graph/links-to uid))
+      (let [linked-refs-count       (graph/link-count uid)
             human-timestamp         (timeAgo time)
             current-user-is-author? (comments.core/mine? @current-user item)
             reactions-enabled?      (:reactions @feature-flags)

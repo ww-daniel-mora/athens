@@ -11,6 +11,7 @@
     [athens.editing                       :as editing]
     [athens.events]
     [athens.features.graph.core           :as graph]
+    [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -195,3 +196,41 @@
         (is (= [["one" [""] [""]] ["two"]] (enter "child" "" 0))))
       (testing "Enter in the block that it shows makes a child of it"
         (is (= [["on" ["e" [""] [""]]] ["two"]] (enter "one-embed-e" "one" 2)))))))
+
+
+(defn- with-a-part
+  "Calls `f` in a browser that has the pages and these blocks. `f` gets a function that
+  returns the questions for the server, and one that brings the rest of the graph."
+  [uids f]
+  (let [server @db/dsdb
+        said   (fn [put] {:put put :remove []})
+        start  (into (records/pages server) (map #(records/of server %)) uids)
+        asked  (atom [])]
+    (d/reset-conn! db/dsdb (records/graph start))
+    (graph/told! @db/dsdb (said start) (said start))
+    (graph/on-missing! #(swap! asked conj %))
+    (f #(deref asked)
+       (fn []
+         (let [change (said (records/all server))]
+           (d/transact! db/dsdb (records/tx @db/dsdb change))
+           (graph/told! @db/dsdb change change))))
+    (graph/on-missing! (constantly false))
+    (graph/forget!)))
+
+
+(deftest with-a-block-and-not-those-beside-it
+  (let [notes {:near (common-db/get-page-uid @db/dsdb "Notes")}]
+    (doseq [[edit! done] {#(editing/indent! {:uid "two" :string "two"})
+                          [["one" ["child"] ["two"]]]
+                          #(editing/backspace! "two" "two" nil)
+                          [["one" ["childtwo"]]]}]
+      (let [server @db/dsdb]
+        (with-a-part ["two"]
+          (fn [asked bring-the-rest!]
+            (testing "an edit asks for them, and changes nothing yet"
+              (is (= [["two"]] (:outline (after edit!))))
+              (is (= notes (first (asked)))))
+            (testing "and is made when they are here"
+              (bring-the-rest!)
+              (is (= done (:outline (after edit!)))))))
+        (d/reset-conn! db/dsdb server)))))

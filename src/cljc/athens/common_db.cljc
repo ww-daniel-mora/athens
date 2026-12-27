@@ -709,20 +709,24 @@
     (= (count parents) 1)))
 
 
+(defn right-under
+  "Entity ids of the blocks and properties right under the entity `e`."
+  [db e]
+  (into (mapv :v (d/datoms db :eavt e :block/children))
+        (map :e)
+        (d/datoms db :avet :block/property-of e)))
+
+
 (defn eids-below
   "Entity ids of all blocks and properties under the entity `e`, a parent before what it
   holds."
   [db e]
-  (let [held (fn [found e]
-               (-> found
-                   (into (map :v) (d/datoms db :eavt e :block/children))
-                   (into (map :e) (d/datoms db :avet :block/property-of e))))]
-    ;; A loop, since a page can be deeper than the stack.
-    (loop [found (held [] e)
-           next  0]
-      (if (< next (count found))
-        (recur (held found (nth found next)) (inc next))
-        found))))
+  ;; A loop, since a page can be deeper than the stack.
+  (loop [found (right-under db e)
+         next  0]
+    (if (< next (count found))
+      (recur (into found (right-under db (nth found next))) (inc next))
+      found)))
 
 
 (defn uids-below

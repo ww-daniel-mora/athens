@@ -44,23 +44,43 @@
       {:found [] :next nil})))
 
 
+(defn- with-all-under
+  "A block or page with all that is under it, or nil when that is more than `n`."
+  [db n e]
+  (loop [found [e], next 0]
+    (cond
+      (< n (count found))   nil
+      (< next (count found)) (recur (into found (common-db/right-under db (nth found next))) (inc next))
+      :else                 found)))
+
+
 (defn- anywhere
   "Those that fit, each with what is under it. The value of a property comes with the block
-  that has the property."
+  that has the property. One that has more than `n` under it comes without: what is under
+  that is asked for when someone opens it. An answer has about `n`, or less when that is
+  where one ends."
   [db {:keys [property] :as question} after n]
   (let [whole (fn [e] (or (when property (:db/id (:block/property-of (d/entity db e)))) e))]
-    (-> (up-to n :place #(:db/id (d/entity db [:block/uid (:block/uid %)]))
-               (find/blocks db question after (inc n)))
-        (update :found (partial into [] (comp (map whole) (distinct) (mapcat #(cons % (common-db/eids-below db %)))))))))
+    (loop [found #{}, last-place nil, [[place e] & more] (find/places db question after (inc n))]
+      (if (nil? e)
+        {:found found :next nil}
+        ;; What is under one that came already is there.
+        (let [new (if (found (whole e))
+                    [e]
+                    (into [e] (or (with-all-under db n (whole e)) [(whole e)])))]
+          (if (and last-place (< n (+ (count found) (count new))))
+            {:found found :next last-place}
+            (recur (into found new) place more)))))))
 
 
 (defn- with-what-they-need
   "These blocks, those that their texts have in them, and all that those are under."
   [db blocks]
   (let [linked (for [e blocks, link (d/datoms db :eavt e :block/refs)] (:v link))
+        above  (fn [e] (:db/id (common-db/child-of-or-property-of (d/entity db e))))
         new?   (fn [seen e] (and e (not (seen e)) (not (page? db e))))]
     ;; Blocks under one another share the way up, which is gone only once.
-    (reduce (fn [seen e] (into seen (take-while #(new? seen %)) (iterate #(common-db/get-parent-eid db %) e)))
+    (reduce (fn [seen e] (into seen (take-while #(new? seen %)) (iterate above e)))
             #{}
             (concat blocks linked))))
 

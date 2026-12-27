@@ -60,6 +60,23 @@
     (if (zero? by-time) (compare uid-a uid-b) by-time)))
 
 
+(defn- page-of
+  [db e]
+  (peek (common-db/get-parent-eids db e)))
+
+
+(defn places
+  "`[place e]` of up to `n` blocks that fit, as `blocks` finds them: the place and the
+  entity id. Not of a block that is on no page."
+  [db filters after n]
+  (->> (matching db filters)
+       (map (fn [e] [[(created db e) (common-db/v-by-ea db e :block/uid)] e]))
+       (filter (fn [[place _]] (or (nil? after) (neg? (newer after place)))))
+       (sort-by first newer)
+       (sequence (comp (filter (fn [[_ e]] (some->> (page-of db e) (d/entity db) :node/title)))
+                       (take n)))))
+
+
 (defn blocks
   "Up to `n` blocks that fit all that `filters` asks for, the newest first, from the
   start or after a place, which is `[created uid]`. Each has its `:place`.
@@ -71,9 +88,5 @@
   - `:value`: is all the text of the block.
   - `:edited-from`, `:edited-before`: ms, for an edit in between."
   [db filters after n]
-  (->> (matching db filters)
-       (map (fn [e] [[(created db e) (common-db/v-by-ea db e :block/uid)] e]))
-       (filter (fn [[place _]] (or (nil? after) (neg? (newer after place)))))
-       (sort-by first newer)
-       (sequence (comp (keep (fn [[place e]] (some-> (items/block db e) (assoc :block/path (items/path db e) :place place))))
-                       (take n)))))
+  (for [[place e] (places db filters after n)]
+    (assoc (items/block db e) :block/path (items/path db e) :place place)))

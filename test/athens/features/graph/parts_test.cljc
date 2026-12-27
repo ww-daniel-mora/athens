@@ -54,11 +54,16 @@
   (receive [parts/none common-db/empty-db] {:put (records/pages server) :remove []}))
 
 
+(defn- with-records
+  [[parts db] put]
+  (let [part {:put put :remove []}
+        db   (:db-after (d/with db (records/tx db part)))]
+    [(parts/told parts db part part) db]))
+
+
 (defn- with-blocks
   [client & uids]
-  (let [put (mapv #(records/of server %) uids)
-        db  (:db-after (d/with (second client) (records/tx (second client) {:put put :remove []})))]
-    [(parts/told (first client) db {:put put :remove []} {:put put :remove []}) db]))
+  (with-records client (map #(records/of server %) uids)))
 
 
 (defn- missing
@@ -138,8 +143,10 @@
       (is (= #{{:near "a"}} (around (with-blocks start "a" "e" "x") "a")))
       (is (= #{{:near "a"}} (around start "a"))))
     (testing "and what names that, however deep it is"
-      (is (= #{{:links-to-block "b"}} (around (with-blocks start "a" "b" "s") "a")))
+      (is (= #{{:links-to-block "b"}} (around (with-blocks start "a" "b" "s" "e") "a")))
       (is (= #{{:links-to "Work"} {:links-to-block "b"}} (around (with-blocks start "a" "b" "s" "e") (uid "Work")))))
+    (testing "and what is beside it"
+      (is (= #{work} (around (with-blocks start "a" "b" "s" "x") "a"))))
     (testing "and the values of a property with its name"
       (is (= #{{:property "Status"}} (around start (uid "Status")))))
     (testing "and nothing else"
@@ -182,28 +189,84 @@
     (is (nil? (missing (answered start {:property "Status" :value "x"}) :blocks-with "Status" "x")))))
 
 
+(defn- after
+  "The client and the server after the server handled these."
+  [client ops]
+  (loop [client client, server server, [op & more] ops]
+    (if op
+      (let [[server change] (change server op 50000)]
+        (recur (receive client change) server more))
+      client)))
+
+
+(def ^:private new-in-home (atomic-ops/make-block-new-op "new" {:page/title "Home" :relation :last}))
+
+
 (deftest is-asked-again-after-a-change
-  (let [after (fn [client op] (receive client (second (change server op 50000))))]
-    (testing "of how much there is"
-      (is (= work (missing (after (answered start work) (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))
-                           :page "Work"))))
-    (testing "that makes a block which was not there"
-      (is (= {:near "new"} (missing (after (answered start {:near "new"}) (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))
-                                    :block "new"))))
-    (testing "of a value that is not here"
-      (is (= {:property "Status" :value "open"}
-             (missing (after (answered start {:property "Status" :value "open"}) (atomic-ops/make-block-save-op "s" "open"))
-                      :blocks-with "Status" "open"))))
-    (testing "in the time that was asked for, and not in another"
-      (let [client #(after (answered start %) (atomic-ops/make-block-save-op "e" "changed"))]
-        (is (= {:edited-from 40000 :edited-before 60000}
-               (missing (client {:edited-from 40000 :edited-before 60000}) :edited-between 40000 60000 [])))
-        (is (nil? (missing (client {:edited-from 0 :edited-before 40000}) :edited-between 0 40000 [])))))
-    (testing "that came while the answer was on its way"
-      (doseq [[question op & read] [[work (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}) :page "Work"]
-                                    [{:property "Status" :value "open"} (atomic-ops/make-block-save-op "s" "open") :blocks-with "Status" "open"]]]
-        (let [[parts db] (after (update start 0 parts/ask question) op)]
-          (is (= question (apply missing [(parts/answered parts question) db] read))))))
-    (testing "but not when the change came along"
-      (is (nil? (missing (after (with-blocks start "a" "b" "s" "e") (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))
-                         :page "Work"))))))
+  (testing "that makes a block which was not there"
+    (is (= {:near "new"} (missing (after (answered start {:near "new"}) [new-in-home]) :block "new"))))
+  (testing "in the time that was asked for, and not in another"
+    (let [client #(after (answered start %) [(atomic-ops/make-block-save-op "e" "changed")])]
+      (is (= {:near "e"} (missing (client {:edited-from 40000 :edited-before 60000}) :edited-between 40000 60000 [])))
+      (is (nil? (missing (client {:edited-from 0 :edited-before 40000}) :edited-between 0 40000 [])))))
+  (testing "of a value that is not here, with the block that has it"
+    (let [question {:property "Status" :value "open"}]
+      (is (= {:near "a"} (missing (after (answered start question) [(atomic-ops/make-block-save-op "s" "open")]) :blocks-with "Status" "open")))
+      (is (nil? (missing (after (answered start question) [(atomic-ops/make-block-save-op "s" "shut")]) :blocks-with "Status" "open")))))
+  (testing "but not when the change came along"
+    (is (nil? (missing (after (with-blocks start "a" "b" "s" "e") [(atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last})])
+                       :page "Work"))))
+  (testing "nor for one that has nothing to do with it"
+    (is (nil? (missing (after (answered (with-blocks start "x") {:links-to "Work"}) [new-in-home]) :links-to (uid "Work"))))))
+
+
+(deftest a-count-that-is-what-it-was
+  ;; One goes and another comes, and only the second is not here.
+  (let [on-x    [(atomic-ops/make-block-new-op "y" {:page/title "Status" :relation :last})
+                 (atomic-ops/make-block-save-op "x" "")]
+        swapped (fn [string] (concat on-x [(atomic-ops/make-block-save-op "y" string)]))
+        client  (fn [question] (answered (with-blocks start "a" "b" "x") question))]
+    (testing "of links to a page"
+      (is (= {:near "y"} (missing (after (client {:links-to "Work"}) (swapped "[[Work]]")) :links-to (uid "Work")))))
+    (testing "of links to a block"
+      (is (= {:near "y"} (missing (after (client {:links-to-block "b"}) (swapped "((b))")) :links-to "b"))))
+    (testing "of the blocks of a page"
+      ;; \"e\" goes, and \"x\" comes to a page of which nothing is here any more.
+      (let [client (answered (with-blocks start "e") work)]
+        (is (= {:near "x"}
+               (missing (after client [(atomic-ops/make-block-move-op "a" {:page/title "Home" :relation :last})
+                                       (atomic-ops/make-block-remove-op "e")
+                                       (atomic-ops/make-block-move-op "x" {:page/title "Work" :relation :last})])
+                        :page "Work")))))
+    (testing "while the answer is on its way"
+      (let [[parts db] (after (update (with-blocks start "a" "b" "x") 0 parts/ask {:links-to "Work"}) (swapped "[[Work]]"))]
+        (is (= {:near "y"} (missing [(parts/answered parts {:links-to "Work"}) db] :links-to (uid "Work"))))))
+    (testing "until what came was asked for too"
+      (let [client (answered (after (client {:links-to "Work"}) (swapped "[[Work]]")) {:near "y"})]
+        (is (nil? (missing client :links-to (uid "Work"))))))))
+
+
+(deftest what-goes-only-from-here
+  ;; \"b\" links to a page, and goes with \"a\" to where nothing is here. Nothing is said of it.
+  (let [server (reduce #(first (change %1 %2 40000)) server
+                       (cons (atomic-ops/make-block-save-op "b" "[[Empty]]")
+                             (block "f" {:block/uid "e" :relation :last} "not here")))
+        client (with-records start (map #(records/of server %) ["a" "b" (uid "Empty")]))
+        [_ op] (change server (atomic-ops/make-block-move-op "a" {:block/uid "f" :relation :last}) 50000)]
+    (is (nil? (missing client :links-to (uid "Empty"))))
+    (is (= {:near "b"} (missing (receive (answered client {:links-to "Empty"}) op) :links-to (uid "Empty"))))))
+
+
+(deftest many-that-came-are-asked-for-as-one
+  (let [ops (mapcat #(block (str "n" %) {:page/title "Status" :relation :last} "[[Work]]") (range 25))]
+    (is (= {:links-to "Work"} (missing (after (answered (with-blocks start "x") {:links-to "Work"}) ops) :links-to (uid "Work"))))))
+
+
+(deftest a-title-that-another-page-has-now
+  (let [client (after (answered (with-blocks start "x") {:links-to "Work"})
+                      [(atomic-ops/make-page-rename-op "Work" "Job")
+                       (atomic-ops/make-page-new-op "Work")
+                       (atomic-ops/make-block-new-op "y" {:page/title "Status" :relation :last})
+                       (atomic-ops/make-block-save-op "y" "[[Work]]")])
+        uid    (common-db/get-page-uid (second client) "Work")]
+    (is (= {:links-to "Work"} (missing client :links-to uid)))))

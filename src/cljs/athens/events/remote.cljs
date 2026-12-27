@@ -337,8 +337,10 @@
   blocks that are here can be old, and are asked for again: `:remote/stale`."
   [db records]
   (let [pages  (into #{} (map :page/uid) records)
-        here   (map :v (d/datoms @db/dsdb :aevt :block/uid))
-        {blocks false gone true} (group-by #(some? (:node/title (d/entity @db/dsdb [:block/uid %]))) (remove pages here))]
+        ;; Without the own edits: a page that one of those took away is in this.
+        graph  (own-edits/server-graph (:remote/own-edits db) @db/dsdb)
+        here   (map :v (d/datoms graph :aevt :block/uid))
+        {blocks false gone true} (group-by #(some? (:node/title (d/entity graph [:block/uid %]))) (remove pages here))]
     (-> (receive db {:put records :remove (vec gone)} (fn [_ change] change))
         (assoc :remote/stale (set blocks)))))
 
@@ -385,29 +387,49 @@
       {:uid uid :string (:block/string block)})))
 
 
-(defn- note-deleted-while-editing
-  "Remembers the block the user is typing in when someone else deletes it.
+(defn- note-gone-while-editing
+  "Remembers the block the user is typing in when someone else deletes it, or moves it to
+  where nothing is here.
   The draft is in the editor, not here, and only reaches us when the editor
   tries to save it, see :remote/block-gone. The user's own deletions do not
   come this way: they are already applied when the server confirms them."
-  [app-db was-editing db]
-  (if (and was-editing
-           (nil? (d/entity db [:block/uid (:uid was-editing)])))
-    (assoc app-db :remote/deleted-while-editing was-editing)
-    app-db))
+  [app-db was-editing db {:keys [remove]}]
+  (let [{:keys [uid]} was-editing]
+    (if (and uid (nil? (d/entity db [:block/uid uid])))
+      (assoc app-db :remote/gone-while-editing (assoc was-editing :deleted? (boolean (some #{uid} remove))))
+      app-db)))
+
+
+(rf/reg-fx
+  ::save-where-it-is-now
+  (fn [{:keys [uid string]}]
+    (let [offer! #(rf/dispatch [::offer-unsaved-text string])]
+      (graph/when-here! [[:heading uid]]
+                        ;; Someone can have deleted it since.
+                        #(if (d/entity @db/dsdb [:block/uid uid])
+                           (rf/dispatch [:block/save {:uid uid :string string}])
+                           (offer!))
+                        offer!))))
 
 
 ;; An editor tried to save text to a block that is not in the graph.
 (rf/reg-event-fx
   :remote/block-gone
   (fn [{:keys [db]} [_ {:keys [uid string]}]]
-    (let [deleted (:remote/deleted-while-editing db)]
-      (when (= uid (:uid deleted))
-        (cond-> {:db (dissoc db :remote/deleted-while-editing)}
-          (not (or (string/blank? string)
-                   (= string (:string deleted))))
-          (assoc :fx [[:remote/offer-unsaved-text! {:title block-deleted-title
-                                                    :text  string}]]))))))
+    (let [gone     (:remote/gone-while-editing db)
+          changed? (not (or (string/blank? string) (= string (:string gone))))]
+      (when (= uid (:uid gone))
+        {:db (dissoc db :remote/gone-while-editing)
+         :fx [(when changed?
+                (if (:deleted? gone)
+                  [:remote/offer-unsaved-text! {:title block-deleted-title :text string}]
+                  [::save-where-it-is-now {:uid uid :string string}]))]}))))
+
+
+(rf/reg-event-fx
+  ::offer-unsaved-text
+  (fn [_ [_ string]]
+    {:remote/offer-unsaved-text! {:title "Your edit wasn't saved" :text string}}))
 
 
 (defn- refused-text
@@ -436,28 +458,42 @@
                                         :onClick #(util/copy-to-clipboard! text)}}))))
 
 
+(defn- edit-refused
+  [db event]
+  (let [id        (:event/id event)
+        edits     (:remote/own-edits db)
+        ;; A rejection carries only the id; what was typed is in our own copy.
+        own-event (own-edits/find edits id)
+        db'       (-> db
+                      ;; Those have this edit in them.
+                      (dissoc :remote/graphs-before)
+                      (with-own-edits (own-edits/forget! edits db/dsdb id))
+                      (undo/forget-edit id))
+        text      (when own-event (refused-text @db/dsdb own-event))]
+    {:db db'
+     :fx [(all-answered-fx db')
+          (when-not (string/blank? text)
+            [:remote/offer-unsaved-text!
+             {:title (if (= :block-missing (get-in event [:reject/data :reason]))
+                       block-deleted-title
+                       "Your edit wasn't saved")
+              :text  text}])]}))
+
+
+(rf/reg-fx
+  :remote/part-refused
+  (fn [question]
+    (graph/refused! question)))
+
+
+;; The answer to an edit or to a question.
 (rf/reg-event-fx
   :remote/edit-refused
   (fn [{db :db} [_ event]]
     (log/debug ":remote/edit-refused event:" (pr-str event))
-    (let [id        (:event/id event)
-          edits     (:remote/own-edits db)
-          ;; A rejection carries only the id; what was typed is in our own copy.
-          own-event (own-edits/find edits id)
-          db'       (-> db
-                        ;; Those have this edit in them.
-                        (dissoc :remote/graphs-before)
-                        (with-own-edits (own-edits/forget! edits db/dsdb id))
-                        (undo/forget-edit id))
-          text      (when own-event (refused-text @db/dsdb own-event))]
-      {:db db'
-       :fx [(all-answered-fx db')
-            (when-not (string/blank? text)
-              [:remote/offer-unsaved-text!
-               {:title (if (= :block-missing (get-in event [:reject/data :reason]))
-                         block-deleted-title
-                         "Your edit wasn't saved")
-                :text  text}])]})))
+    (if-some [question (get-in db [:remote/reading (:event/id event)])]
+      {:db (update db :remote/reading dissoc (:event/id event)) :remote/part-refused question}
+      (edit-refused db event))))
 
 
 ;; Everyone receives an edit before its sender is told that it was accepted. Only
@@ -499,7 +535,7 @@
         was-editing (editing-block db @db/dsdb)
         db'         (-> db
                         (receive change records/for-part)
-                        (note-deleted-while-editing was-editing @db/dsdb)
+                        (note-gone-while-editing was-editing @db/dsdb change)
                         (assoc-in [:remote/position :seq] seq))]
     {:db db'
      :fx [(all-answered-fx db')

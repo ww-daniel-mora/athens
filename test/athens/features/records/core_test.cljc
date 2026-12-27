@@ -211,8 +211,8 @@
 
 
 ;; It has all pages, some with all their blocks, and of the others a block here and there
-;; with what that is under.
-(defspec a-client-with-a-part-has-that-part-as-it-is 200
+;; with what that is under. Fewer in a browser, which has to answer the test runner in time.
+(defspec a-client-with-a-part-has-that-part-as-it-is #?(:clj 200 :cljs 50)
   (prop/for-all [before (gen/vector generators/step 1 40)
                  after  (gen/vector generators/step 1 20)
                  salt   gen/nat]

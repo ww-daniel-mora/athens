@@ -137,8 +137,7 @@
        (fn render-block
          [block hooks]
          (let [block-o               (graph/block (or original-uid uid))
-               {:block/keys [string
-                             _refs]} (merge block-o block)]
+               {:block/keys [string]} (merge block-o block)]
 
            (when (not= @last-graph-value string)
              (let [{:keys [draft drawn sent]} (draft/graph-changed {:draft @local-value
