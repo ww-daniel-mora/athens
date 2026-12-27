@@ -79,6 +79,18 @@
     (:config (component/start (config/new-config)))))
 
 
+(deftest embeddings
+  (testing "the search by meaning is off by itself"
+    (is (nil? (get-in (started-config {}) [:embeddings :url]))))
+  (testing "the key comes from the environment, and CONFIG_EDN has the last word"
+    (is (= "from-env" (get-in (started-config {:embeddings-api-key "from-env"}) [:embeddings :key])))
+    (is (= "from-edn" (get-in (started-config {:embeddings-api-key "from-env" :config-edn {:embeddings {:key "from-edn"}}})
+                              [:embeddings :key]))))
+  (testing "one setting leaves the others as they are"
+    (is (= {:url "http://e/v1" :dimensions 256}
+           (select-keys (:embeddings (started-config {:config-edn {:embeddings {:url "http://e/v1"}}})) [:url :dimensions])))))
+
+
 (deftest bootstrap-token
   (testing "comes from the environment"
     (is (= "from-env" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"})))))

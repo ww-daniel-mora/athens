@@ -5,3 +5,7 @@ tests:
   - it: prints the setup token on a line of its own, so that copying it takes nothing else along
     asserts:
       - matchRegexRaw: {pattern: 'base64 -d; echo\n'}
+  - it: says where the MCP server is, when there is one
+    set: {mcp.enabled: true, ingress.enabled: true}
+    asserts:
+      - matchRegexRaw: {pattern: 'http://chart-example.local/mcp\n'}

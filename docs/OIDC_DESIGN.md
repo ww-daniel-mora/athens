@@ -47,5 +47,29 @@ client send its secret in the request body (`client_secret_post`). A proxy that
 ends TLS must pass the `Host` header on and set `X-Forwarded-Proto: https`,
 because Athens builds that address from them.
 
+## Programs
+
+The provider can also give a program access to Athens for an account that is connected to
+it, as OAuth 2.1 and [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) describe. Athens
+only checks that access, and gives out none itself. It is off until `:oidc` has a
+`:resource`, the address that the access is for.
+
+Athens takes an access token as a Bearer token when it is a JWT that
+
+- a key of the provider signed,
+- has the `:issuer` as `iss` and the `:resource` in `aud`,
+- has not ended, give or take a minute, and
+- has the scope `read` or `write`, which mean the same as for a token of Athens.
+
+`sub` selects the account, exactly as for signing in. So the provider must give all its
+clients the same `sub` for a person, and not one for each client (`pairwise`). No access of a program can change
+accounts, invites, tokens or settings. When the account is revoked in Athens, the access
+stops at once. When it is revoked at the provider, it stops when the token ends.
+
+Athens keeps the provider's keys for five minutes. When the provider does not answer after
+that, programs with its tokens get a 503 until it does. Sessions and tokens of Athens go on.
+
+[AI agents](MCP.md) says how to set it up for an agent.
+
 SMTP is independent: it delivers email invitations, while
 OIDC proves the claimant's identity.

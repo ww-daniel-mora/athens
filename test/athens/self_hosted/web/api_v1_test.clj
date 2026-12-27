@@ -401,7 +401,8 @@
 (deftest dual-auth-produces-identical-actor
   (testing "the same account authenticated via session cookie or via PAT
             Bearer token resolves to the identical actor map at
-            GET /api/v1/whoami - docs/adr/0003's core guarantee"
+            GET /api/v1/whoami, which also says what the token may do -
+            docs/adr/0003's core guarantee"
     (let [conn      (common-db/create-conn)
           handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                          (test-asset-store) *secure-store* (disabled-mailer))
@@ -409,7 +410,7 @@
           via-token (request! handler :get "/api/v1/whoami" {:token admin-tok})
           via-session (request! handler :get "/api/v1/whoami" {:session {:user/uid "admin-uid"}})]
       (is (= 200 (:status via-token) (:status via-session)))
-      (is (= (:body via-token) (:body via-session)))
+      (is (= (:body via-token) (assoc (:body via-session) :access "write")))
       (is (= "admin" (get-in via-token [:body :role]))))))
 
 
@@ -508,6 +509,38 @@
     (testing "a refused change is not made"
       (is (= 403 (:status (request! handler :post "/api/v1/ops" {:token reader :body-params (ops {:type "page/new" :title "No"})}))))
       (is (nil? (common-db/e-by-av @conn :node/title "No"))))))
+
+
+(deftest access-from-the-provider-is-like-a-token
+  (let [conn    (common-db/create-conn)
+        issuer  "https://idp.example.com"
+        read    (fn [token]
+                  (case token
+                    "reads"  {:issuer issuer :subject "ann" :access :read}
+                    "writes" {:issuer issuer :subject "ann" :access :write}
+                    "nobody" {:issuer issuer :subject "bob" :access :write}
+                    "silent" (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))
+                    nil))
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                     (test-asset-store) *secure-store* (disabled-mailer) read)
+        _admin  (new-session! conn "admin-uid" :admin)
+        status  (fn [token method path & [body]]
+                  (:status (request! handler method path (cond-> {:token token} body (assoc :body-params body)))))
+        change  (ops {:type "page/new" :title "From an agent"})]
+    (testing "an account that is not connected gets nothing"
+      (is (= 401 (status "writes" :get "/api/v1/whoami"))))
+    (secure-store/connect-oidc! *secure-store* "admin-uid" {:issuer issuer :subject "ann"})
+    (is (= ["admin-uid" "read"] ((juxt :uid :access) (:body (request! handler :get "/api/v1/whoami" {:token "reads"})))))
+    (is (= 403 (status "reads" :post "/api/v1/ops" change)))
+    (is (= 200 (status "writes" :post "/api/v1/ops" change)))
+    (testing "not even that of an admin has to do with accounts"
+      (is (= 403 (status "writes" :get "/api/v1/admin/users") (status "writes" :get "/api/v1/tokens"))))
+    (is (= 401 (status "nobody" :get "/api/v1/whoami") (status "else" :get "/api/v1/whoami")))
+    (is (= 503 (status "silent" :get "/api/v1/whoami")))
+    (testing "nor is anyone let in without a provider"
+      (let [alone (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                       (test-asset-store) *secure-store* (disabled-mailer))]
+        (is (= 401 (:status (request! alone :get "/api/v1/whoami" {:token "writes"}))))))))
 
 
 (deftest token-revocation-is-owner-scoped-under-api-v1

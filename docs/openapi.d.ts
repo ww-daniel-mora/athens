@@ -761,6 +761,30 @@ export interface components {
                 uid: string;
             };
         };
+        MyAccount: {
+            /**
+             * @description With a token: what it can do with the graph. `write` includes `read`.
+             * @enum {string}
+             */
+            access?: "read" | "write";
+            /**
+             * @description How this person signs in.
+             * @enum {string}
+             */
+            authMethod: "password" | "oidc";
+            /** @description Like `2026-01-31T12:00:00Z`. */
+            createdAt: string;
+            displayName: string;
+            email: string;
+            revokedAt: string | null;
+            /** @enum {string} */
+            role: "admin" | "member";
+            /** @enum {string} */
+            status: "invited" | "active" | "revoked";
+            uid: string;
+            /** @description Like `2026-01-31T12:00:00Z`. */
+            updatedAt: string;
+        };
         NewInvite: {
             /** @description When it was used. */
             consumedAt: string | null;
@@ -3333,7 +3357,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Account"];
+                    "application/json": components["schemas"]["MyAccount"];
                 };
             };
             /** @description The request does not have the right form. */

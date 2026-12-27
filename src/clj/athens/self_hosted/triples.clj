@@ -104,12 +104,18 @@
   (apply keyword (string/split (subs (str name) (count "urn:athens:")) #"/")))
 
 
-(defn as-entities
-  "Rows of triples (`:s`, `:p`, `:o`) as DataScript transaction data."
+(defn graph
+  "A graph with these rows of triples (`:s`, `:p`, `:o`)."
   [rows]
-  (for [{:keys [s p o]} rows
-        :let            [[k v] (lookup s)]]
-    (assoc {k v} (attribute p) (if (instance? URI o) (into {} [(lookup o)]) o))))
+  (let [named? #(instance? URI %)
+        things (into #{} (comp (mapcat (juxt :s :o)) (filter named?) (map lookup)) rows)]
+    ;; The things come first, and all about one together: DataScript tells two properties
+    ;; apart by their block and their key, and takes them for one while a part is missing.
+    (-> common-db/empty-db
+        (d/db-with (map #(into {} [%]) things))
+        (d/db-with (for [[s rows]      (group-by :s rows)
+                         {:keys [p o]} rows]
+                     [:db/add (lookup s) (attribute p) (if (named? o) (lookup o) o)])))))
 
 
 (defn- has?

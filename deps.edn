@@ -48,6 +48,7 @@
   buddy/buddy-hashers                   #:mvn{:version "2.0.167"}
   ;; OIDC login
   ring-oauth2/ring-oauth2               #:mvn{:version "0.3.0"}
+  com.nimbusds/nimbus-jose-jwt          #:mvn{:version "10.11.1"}
   ;; data validation
   metosin/malli                         #:mvn{:version "0.20.1"}
   ;; transactional account/credential store
