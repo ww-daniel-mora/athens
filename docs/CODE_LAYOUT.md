@@ -41,6 +41,7 @@ exists. For the others, the last column says where that code is.
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
+| `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |
 | `features/notifications/` | inbox, delivery, toasts | in place |
