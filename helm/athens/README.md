@@ -38,6 +38,9 @@ into text:
 
 Athens keeps no recordings.
 
+A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
+address Athens does not offer dictation.
+
 ## Back up
 
 The graph is in Fluree; accounts and uploads are on the volume. This copies the

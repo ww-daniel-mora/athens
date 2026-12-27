@@ -28,6 +28,10 @@ export const Default = meta.story({ render: () => bar(all) });
 
 export const Disabled = meta.story({ render: () => bar({}) });
 
+export const WithDictation = meta.story({ render: () => bar({ ...all, canDictate: true, onDictate: noop }) });
+
+export const WhileDictating = meta.story({ render: () => bar({ ...all, onDictate: noop }) });
+
 export const TopLevelBlock = meta.story({ render: () => bar({ canUndo: true }) });
 
 export const FreshSession = meta.story({ render: () => bar({ canOutdent: true, canIndent: true }) });

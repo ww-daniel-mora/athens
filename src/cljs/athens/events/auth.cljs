@@ -249,7 +249,7 @@
 (rf/reg-event-fx
   :auth/session-checked
   [(rf/inject-cofx :auth/outcome)]
-  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled instance-features]}]]
+  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled transcription-enabled instance-features]}]]
     {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
                    [[:toast (clj->js {:status status :title title :description text :duration 10000})]
                     [:auth/forget-outcome! true]])
@@ -257,6 +257,7 @@
                      (assoc :auth/current-user user)
                      (assoc :auth/oidc-enabled? oidc-enabled)
                      (assoc :auth/smtp-enabled? smtp-enabled)
+                     (assoc :auth/transcription-enabled? transcription-enabled)
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
      :dispatch-n [[:remote/connect-with-kept-edits! selected-db]
