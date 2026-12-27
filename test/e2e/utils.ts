@@ -217,7 +217,8 @@ export const bootWithFeatures = async (page: Page, overrides: Record<string, boo
 };
 
 // The toolbar's button from md up, the navigation bar's Menu below it.
-export const menuButtonLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
+const openMenuLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
+export const menuButtonLocator = `${openMenuLocator}, [aria-label="Hide navigation"]`;
 export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
 // NOTE: the `.page-header` ancestor class was removed from the page-title
 // component's markup back in 2022 (rfct: new page components, 22ac1e48) -
@@ -238,16 +239,14 @@ export const leaveEditor = async (page: Page) => {
 
 export const inputInAthena = async (page: Page, query: string) => {
     const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
-    // The sidebar's persisted/user-page setting may start either open or
-    // closed. Treat the toggle as a state transition, not an unconditional
-    // setup step, or an already-open sidebar is closed and its exiting button
-    // appears perpetually detached to Playwright.
+    // The sidebar can be open or closed. While a dialog closes, the button is
+    // hidden in a sidebar that is open, so press only what opens it.
     // The caret lands in a new page a moment after the page is shown, and takes
     // the Menu away with it: look again.
     await expect(async () => {
         if (await searchButton.isVisible()) return;
         await leaveEditor(page);
-        await page.locator(menuButtonLocator).first().click({ timeout: 1_000 });
+        await page.locator(openMenuLocator).first().click({ timeout: 1_000 });
         await searchButton.waitFor({ timeout: 3_000 });
     }).toPass();
     await searchButton.click();

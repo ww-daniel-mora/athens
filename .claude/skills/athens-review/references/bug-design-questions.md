@@ -222,3 +222,4 @@ A comment that explains a surprise is not a fix for it.
 | A standard function does not do the same on both platforms | In a browser, `$$` in a deleted block became `$` where it was linked to, and the server kept `$$` | One function for it (`patterns/replace-text`), tested on both |
 | A recursion looks like a loop | One very deep page took the graph view down for everyone | One loop for "all that is under this" (`common-db/eids-below`) |
 | A hash is used as an identity | Two edits could get one author and time | Build the identity from the values |
+| A name that does not follow the state | A button said "Show navigation" when it hides it, so a test could close the sidebar and wait for it | Name a control after what it does now |

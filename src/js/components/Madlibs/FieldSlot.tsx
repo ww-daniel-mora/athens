@@ -20,9 +20,9 @@ export interface FieldSlotProps {
 // One field of a mad-libs sentence.
 //
 // Two elements: the outer one moves in, the inner one has the border. Firefox
-// clips the outline of an element that a transform has moved. A border, not an
-// outline, marks the active field: an outline is painted outside the box, where
-// the block's content clips it. Colours and radii go through useToken, because an
+// clips the outline of an element that a transform has moved. The mark of the
+// active field is drawn over it, inside its box: it takes no room, and nothing
+// around the field can clip it. Colours and radii go through useToken, because an
 // inline style cannot name Chakra's tokens.
 export const FieldSlot = (props: FieldSlotProps) => {
   const { active, wide, id, onFocus, onBlur, children } = props;
@@ -58,15 +58,22 @@ export const FieldSlot = (props: FieldSlotProps) => {
           padding: wide ? '3px 8px' : '0',
           lineHeight: wide ? lineHeightModerate : 'normal',
           cursor: wide ? 'text' : 'default',
-          // The border takes no room, active or not, so the control lines up
-          // with its neighbours.
-          margin: '-1.5px',
-          border: active ? `1.5px dashed ${brand}` : '1.5px solid transparent',
+          position: 'relative',
           borderRadius: active ? radiusSm : '0',
           backgroundColor: active ? surfaceBg : 'transparent',
         }}
       >
         {children}
+        {active && <div
+          aria-hidden
+          style={{
+            position: 'absolute',
+            inset: 0,
+            border: `1.5px dashed ${brand}`,
+            borderRadius: radiusSm,
+            pointerEvents: 'none',
+          }}
+        />}
       </div>
     </motion.div>
   );
