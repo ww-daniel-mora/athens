@@ -41,6 +41,9 @@ module.exports = function (config) {
     // Belt and braces: a single missed heartbeat under load should not
     // end the run outright.
     browserDisconnectTolerance: 2,
+    // A browser that runs one test gives no sign of life. The tests with random graphs take
+    // about 10 seconds each on a slow machine, and the default is 5.
+    pingTimeout: 60000,
 
     // the default configuration
     junitReporter: {
