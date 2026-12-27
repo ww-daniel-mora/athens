@@ -224,3 +224,100 @@
                            (for [title ["A" "B" "C"]] (atomic-ops/make-shortcut-new-op title))
                            [(atomic-ops/make-page-remove-op "A") (atomic-ops/make-shortcut-new-op "D")]))]
     (is (= ["B" "C" "D"] (common-db/get-sidebar-titles db)))))
+
+
+(def ^:private shared
+  "Page P has x, y and z. y has the property K with the value v, and c in that."
+  (reduce edit common-db/empty-db
+          (concat (map atomic-ops/make-page-new-op ["P" "Q" "K" "Bob"])
+                  [(atomic-ops/make-block-new-op "x" {:page/title "P" :relation :last})
+                   (atomic-ops/make-block-save-op "x" "ask [[Bob]]")
+                   (atomic-ops/make-block-new-op "y" {:page/title "P" :relation :last})
+                   (atomic-ops/make-block-new-op "v" {:block/uid "y" :relation {:page/title "K"}})
+                   (atomic-ops/make-block-save-op "v" "important")
+                   (atomic-ops/make-block-new-op "c" {:block/uid "v" :relation :last})
+                   (atomic-ops/make-block-new-op "z" {:page/title "P" :relation :last})])))
+
+
+(defn- undone-after
+  "The graph after my op, those of someone else, and undoing mine."
+  [mine & theirs]
+  (first (apply undone shared mine theirs)))
+
+
+(defn- parent-of
+  [db uid]
+  (:block/uid (common-db/get-parent db [:block/uid uid])))
+
+
+(defn- text-of
+  [db uid]
+  (common-db/get-block-string db uid))
+
+
+(deftest a-deleted-text-always-comes-back
+  (testing "as a block below, when its property has another value now"
+    (let [db (undone-after (atomic-ops/make-block-remove-op "v")
+                           (atomic-ops/make-block-new-op "w" {:block/uid "y" :relation {:page/title "K"}}))]
+      (is (= ["important" ["v"] "v"] [(text-of db "v") (common-db/get-children-uids db [:block/uid "y"]) (parent-of db "c")]))
+      (is (= "w" (get-in (common-db/get-block db [:block/uid "y"]) [:block/properties "K" :block/uid])))))
+  (testing "and when there is no such property any more"
+    (let [db (undone-after (atomic-ops/make-block-remove-op "v") (atomic-ops/make-page-remove-op "K"))]
+      (is (= ["important" "y" "v"] [(text-of db "v") (parent-of db "v") (parent-of db "c")]))))
+  (testing "on the page that got the rest of its page"
+    (let [db (undone-after (atomic-ops/make-block-remove-op "x") (atomic-ops/make-page-merge-op "P" "Q"))]
+      (is (= ["ask [[Bob]]" (common-db/get-page-uid db "Q")] [(text-of db "x") (parent-of db "x")])))))
+
+
+(deftest a-text-that-comes-back-calls-pages-what-they-are-called-now
+  (doseq [mine [(atomic-ops/make-block-save-op "x" "ask nobody") (atomic-ops/make-block-remove-op "x")]]
+    (testing "a page with another name"
+      (let [db (undone-after mine (atomic-ops/make-page-rename-op "Bob" "Robert"))]
+        (is (= ["ask [[Robert]]" nil] [(text-of db "x") (common-db/get-page-uid db "Bob")]))))
+    (testing "a page that is gone"
+      (let [db (undone-after mine (atomic-ops/make-page-remove-op "Bob"))]
+        (is (= ["ask Bob" nil] [(text-of db "x") (common-db/get-page-uid db "Bob")])))))
+  (testing "and another name is not another text"
+    (let [db (undone-after (atomic-ops/make-block-save-op "z" "see [[Bob]]") (atomic-ops/make-page-rename-op "Bob" "Robert"))]
+      (is (= "" (text-of db "z"))))))
+
+
+(deftest what-someone-changed-since-is-left-as-it-is
+  (testing "a name"
+    (is (some? (common-db/get-page-uid (undone-after (atomic-ops/make-page-rename-op "Bob" "Bobby")
+                                                     (atomic-ops/make-page-rename-op "Bobby" "Robert"))
+                                       "Robert"))))
+  (testing "a value"
+    (is (= "w" (get-in (common-db/get-block (undone-after (atomic-ops/make-block-move-op "v" {:page/title "Q" :relation :last})
+                                                          (atomic-ops/make-block-new-op "w" {:block/uid "y" :relation {:page/title "K"}}))
+                                            [:block/uid "y"])
+                       [:block/properties "K" :block/uid])))))
+
+
+(deftest something-new-goes-when-nobody-changed-it
+  (let [new-block (composite/make-consequence-op {:op/type :test}
+                                                 [(atomic-ops/make-block-new-op "n" {:page/title "P" :relation :last})
+                                                  (atomic-ops/make-block-new-op "below" {:block/uid "n" :relation :last})])
+        there?    (fn [db uid] (some? (d/entity db [:block/uid uid])))]
+    (testing "also when someone folded it"
+      (is (not (there? (undone-after new-block (atomic-ops/make-block-open-op "n" false)) "n"))))
+    (testing "and stays, with all in it, when someone moved it"
+      (let [db (undone-after new-block (atomic-ops/make-block-move-op "n" {:page/title "Q" :relation :last}))]
+        (is (= [true true] (map #(there? db %) ["n" "below"])))))
+    (testing "a page stays when it is a shortcut now, or has another name"
+      (doseq [[name theirs] {"New"   (atomic-ops/make-shortcut-new-op "New")
+                             "Newer" (atomic-ops/make-page-rename-op "New" "Newer")}]
+        (is (some? (common-db/get-page-uid (undone-after (atomic-ops/make-page-new-op "New") theirs) name)))))))
+
+
+(deftest what-was-deep-down-comes-back-soon
+  (let [deep   300
+        db     (reduce edit shared (for [i (range deep)]
+                                     (atomic-ops/make-block-new-op (str "deep" i) {:block/uid (if (zero? i) "z" (str "deep" (dec i))) :relation :last})))
+        event  (common-events/build-atomic-event (atomic-ops/make-block-remove-op "deep0"))
+        after  (:db (resolver/apply-event db event))
+        _warm  (undo/build-undo-event after db event)
+        start  (System/nanoTime)
+        undo   (undo/build-undo-event after db event)]
+    (is (= deep (count (filter #(= :block/new (:op/type %)) (graph-ops/extract-atomics (:event/op undo))))))
+    (is (> 1000 (/ (- (System/nanoTime) start) 1e6)))))

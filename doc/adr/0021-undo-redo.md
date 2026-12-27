@@ -66,7 +66,7 @@ The state restored by redo is then not the result of applying the original opera
 It is the state before the undo operation was applied.
 This is consistent with Figma's principle that undo-redo should result in the same state.
 
-The undo does not look at which operations were made. It compares the graph before the edit with the graph after it. One rule covers all of them: each thing that the edit changed is put back when it still is as the edit left it. See `athens.common-events.resolver.undo`.
+The undo does not look at which operations were made. It compares the graph before the edit with the graph after it. One rule covers all of them: each thing that the edit changed is put back when it still is as the edit left it. A deleted text comes back in any case: at the nearest place that is there when its own is taken or gone. Links in it get the names that their pages have now. See `athens.common-events.resolver.undo`.
 
 Each client will hold the last X operations they performed, and the database state they were performed over.
 The undo operation is computed only when undo is triggered, not ahead of time.

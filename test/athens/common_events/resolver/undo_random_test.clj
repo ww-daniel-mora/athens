@@ -104,9 +104,9 @@
 
 
 (defn- small-graph
-  [random]
+  [random blocks]
   (let [start (reduce (fn [db title] (after db (event random (atomic/make-page-new-op title)))) common-db/empty-db (butlast titles))]
-    (second (edits random start 14 [:new :new :save :paste :move :shortcut-new] "first"))))
+    (second (edits random start blocks [:new :new :save :paste :move :shortcut-new] "first"))))
 
 
 (defn- undone
@@ -118,7 +118,7 @@
   (dotimes [_ 150]
     (let [seed         (System/nanoTime)
           random       (Random. seed)
-          start        (small-graph random)
+          start        (small-graph random 14)
           [done end]   (edits random start 5 kinds "then")
           walk         (fn [db stack]
                          (reduce (fn [[db others] [before _ :as edit]]
@@ -141,25 +141,77 @@
   (into #{} (filter #(string/includes? % word)) (d/q '[:find [?s ...] :where [_ :block/string ?s]] db)))
 
 
+(defn- without-links
+  "The first word. The link after it can change with the name of a page, or become text
+  when the page goes."
+  [text]
+  (some->> text (re-find #"^\w*")))
+
+
+(defn- things
+  "What there is to know of each block and page, by uid."
+  [db]
+  (into {} (for [[e uid] (d/q '[:find ?e ?uid :where [?e :block/uid ?uid]] db)
+                 :let    [{:block/keys [string open key] :node/keys [title] :as thing} (d/entity db e)]]
+             [uid {:title  title
+                   :text   (without-links string)
+                   :open   open
+                   :parent (:block/uid (common-db/child-of-or-property-of thing))
+                   :slot   (:block/uid key)}])))
+
+
+(defn- wrongs
+  "What an undo of the edit from `before` to `left` did wrong, when it made `back` of `now`."
+  [before left now back]
+  (let [[before left now back :as graphs] (map things [before left now back])
+        titles  (fn [things] (into #{} (keep :title) (vals things)))
+        on-page (fn [things uid] (last (take-while things (take 100 (iterate #(:parent (things %)) uid)))))
+        rest?   (fn [uid] (let [page (on-page before uid)] (some #(= page (on-page before %)) (filter now (keys before)))))]
+    (concat
+      (for [[uid is] now
+            :let     [was (left uid)]
+            what     [:title :text :open :parent :slot]
+            :when    (and (or (nil? was) (not= (what was) (what is)))
+                          (not= (what is) (what (back uid)))
+                          ;; A new block goes also when someone folded it.
+                          (not (and (= :open what) (nil? (before uid)) (nil? (back uid)))))]
+        [:lost-of-others uid what (map #(what (% uid)) graphs)])
+      (for [[uid is] before
+            what     [:title :text :open :parent :slot]
+            :when    (and (= (what is) (what (left uid)) (what (now uid)))
+                          (now uid)
+                          (not= (what is) (what (back uid))))]
+        [:changed-for-nothing uid what (map #(what (% uid)) graphs)])
+      (for [[uid {:keys [title text]}] before
+            :when (and (nil? title) (nil? (left uid)) (rest? uid)
+                       (not= text (:text (or (now uid) (back uid)))))]
+        [:not-back uid text])
+      (for [title (titles back) :when (not (or ((titles before) title) ((titles now) title)))]
+        [:page-from-nowhere title])
+      (for [uid (keys back) :when (nil? (:title (back (on-page back uid))))]
+        [:on-no-page uid]))))
+
+
 (deftest together-nobody-loses-what-they-wrote
-  (dotimes [_ 200]
+  (dotimes [_ 400]
     (let [seed       (System/nanoTime)
           random     (Random. seed)
-          start      (small-graph random)
+          ;; With fewer blocks more often the same one.
+          start      (small-graph random (+ 3 (.nextInt random 11)))
           [[mine] _] (edits random start 1 kinds "mine")
-          [_ now]    (edits random (after start (second mine)) 3 [:save :new :paste :split :move :page-new :page-rename :shortcut-new] "theirs")
-          back       (after now (undone random now mine))
-          plain      (fn [db] (sort (map #(string/replace % #"\[\[.*|\(\(.*|#.*" "") (words db "theirs"))))]
-      ;; Links in what they wrote can change with the name of a page.
-      (when-not (= (plain now) (plain back))
-        (is (= (plain now) (plain back)) (str "seed " seed " " (pr-str (:event/op (second mine)))))))))
+          left       (after start (second mine))
+          [_ now]    (edits random left (inc (.nextInt random 3)) kinds "theirs")
+          undo       (undone random now mine)
+          wrongs     (wrongs start left now (after now undo))]
+      (when (seq wrongs)
+        (is (= [] wrongs) (str "seed " seed " " (pr-str (:event/op (second mine)) (graph-ops/extract-atomics (:event/op undo)))))))))
 
 
 (deftest what-came-back-meanwhile-is-left-alone
   (dotimes [_ 100]
     (let [seed       (System/nanoTime)
           random     (Random. seed)
-          start      (small-graph random)
+          start      (small-graph random 14)
           [[mine] _] (edits random start 1 [:remove :page-remove :page-merge] "mine")
           restored   (let [db (after start (second mine))] (after db (undone random db mine)))
           [_ now]    (edits random restored 3 [:save] "theirs")

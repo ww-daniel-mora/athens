@@ -48,7 +48,9 @@
     (let [[its-list position] (edn/read-string (String. (.decode (Base64/getUrlDecoder) ^String cursor) "UTF-8"))]
       (when (and (= list-name its-list) (m/validate position-schema position))
         position))
-    (catch RuntimeException _ nil)))
+    (catch RuntimeException _ nil)
+    ;; Deep nesting.
+    (catch StackOverflowError _ nil)))
 
 
 (defn answer

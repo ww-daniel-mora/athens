@@ -60,9 +60,15 @@
         tx-data))
 
 
-(defn- depth
-  [db uid]
-  (count (common-db/get-parent-eids db [:block/uid uid])))
+(defn- depths
+  "How deep each of these blocks and pages is."
+  [db uids]
+  (reduce (fn [known uid]
+            (let [path  (take-while #(and % (not (known %))) (iterate #(first (place db %)) uid))
+                  above (first (place db (last path)))]
+              (into known (map vector (reverse path) (iterate inc (inc (known above -1)))))))
+          {}
+          uids))
 
 
 (defn- out-of-order
@@ -88,8 +94,8 @@
 
 
 (defn- page?
-  [{:keys [before left]} uid]
-  (some? (or (:node/title (thing before uid)) (:node/title (thing left uid)))))
+  [{:keys [now before left]} uid]
+  (some? (some #(:node/title (thing % uid)) [before left now])))
 
 
 (defn- uid-now
@@ -106,10 +112,36 @@
        [(uid-now edit parent) (if (= :child slot) slot (uid-now edit slot))])))
 
 
+(defn- text-now
+  "The text that a block had in `db`, with the names that its pages have now. The name of
+  a page that someone took away is plain text, as it is in the other blocks."
+  [{:keys [now made] :as edit} db uid]
+  (when-some [text (:block/string (thing db uid))]
+    (let [pages (filter :node/title (:block/refs (thing db uid)))
+          found (group-by #(some? (or (made (:block/uid %)) (find-page edit (:block/uid %)))) pages)
+          names (into {} (keep (fn [{:keys [block/uid node/title]}]
+                                 (when-some [name (:node/title (thing now uid))]
+                                   (when (not= title name) [title name]))))
+                      (found true))]
+      (common-db/rename-all-mentions (reduce common-db/unlink text (found false)) names))))
+
+
 (defn- still-says?
   "Whether a block has the text that the edit left in it."
-  [{:keys [now left]} uid]
-  (= (:block/string (thing now uid)) (:block/string (thing left uid))))
+  [{:keys [now left] :as edit} uid]
+  (= (:block/string (thing now uid)) (text-now edit left uid)))
+
+
+(defn- still-made?
+  "Whether a block or page that the edit made is as it made it. To fold a block is not to
+  change it."
+  [{:keys [left] :as edit} uid]
+  (if (page? edit uid)
+    (let [was (thing left uid)
+          is  (find-page edit uid)]
+      (and (= (:node/title was) (:node/title is))
+           (= (some? (:page/sidebar was)) (some? (:page/sidebar is)))))
+    (and (still-says? edit uid) (still-there? edit uid))))
 
 
 ;; Putting it back. Each step adds to `:ops`, and keeps in `:moved` where the blocks
@@ -178,21 +210,41 @@
     edit))
 
 
+(defn- page-with-the-rest
+  "The page that most of what was on the page of `uid` is on now, as when someone merged
+  it into another. Nil when there is nothing left of it."
+  [{:keys [now before]} uid]
+  (let [page-of (fn [db uid] (second (last (cons [:block/uid uid] (common-db/get-parent-eids db [:block/uid uid])))))
+        on-page (tree-seq (constantly true) #(under before %) (page-of before uid))]
+    (some->> (filter #(thing now %) on-page) (map #(page-of now %)) frequencies not-empty (apply max-key val) key)))
+
+
+(defn- home-for
+  "What there is to put something of `parent` into: that itself, or the nearest of what it
+  was in."
+  [{:keys [before] :as edit} parent]
+  (or (when (there? edit parent) parent)
+      (some #(when (there? edit %) %) (map second (common-db/get-parent-eids before [:block/uid parent])))
+      (page-with-the-rest edit parent)))
+
+
 (defn- put-back
-  "Puts a block of `parent` back where it was, after those of `earlier` that are there."
+  "Puts a block of `parent` back where it was, after those of `earlier` that are there. A
+  deleted one always comes back, if only near its place."
   [{:keys [before] :as edit} parent earlier uid]
   (let [[_ slot] (place before uid)
-        home     (some #(when (there? edit %) %)
-                       (cons parent (map second (common-db/get-parent-eids before [:block/uid parent]))))
-        anchor   (some #(when (same-spot? edit (where edit %) [parent :child]) %) earlier)]
+        home     (home-for edit parent)
+        anchor   (some #(when (same-spot? edit (where edit %) [parent :child]) %) earlier)
+        near     (fn [home]
+                   (cond-> edit
+                     (not (there? edit uid)) (put uid [home :child] (position edit home :last))))]
     (cond
-      (or (nil? home) (inside? edit home uid))
+      (or (nil? home) (and (there? edit uid) (inside? edit home uid)))
       edit
 
       ;; Someone took away what it was in.
       (not= home parent)
-      (cond-> edit
-        (not (there? edit uid)) (put uid [home :child] (position edit home :last)))
+      (near home)
 
       (= :child slot)
       (put edit uid [parent :child] (if anchor
@@ -203,7 +255,8 @@
       (or (when (there? edit slot)
             (some-> (free-property edit parent slot)
                     (put uid [parent slot] (position edit parent {:page/title (title edit slot)}))))
-          edit))))
+          ;; Someone gave the property another value, or took its page away.
+          (near parent)))))
 
 
 (defn- rename-pages
@@ -238,7 +291,8 @@
 
 (defn- put-blocks-back
   [{:keys [now before left changed] :as edit}]
-  (let [parents (->> changed (keep #(first (place before %))) distinct (sort-by (juxt #(depth before %) identity)))
+  (let [parents (distinct (keep #(first (place before %)) changed))
+        parents (sort-by (juxt (depths before parents) identity) parents)
         ;; By parent, the blocks that the edit moved from their place in it, or deleted.
         away    (into {}
                       (for [parent parents
@@ -268,11 +322,11 @@
 
 (defn- texts
   "The texts to write again, by uid."
-  [{:keys [now before left changed made unchanged-now]}]
+  [{:keys [now before left changed made unchanged-now] :as edit}]
   (into {}
         (for [uid   changed
-              :let  [was (:block/string (thing before uid))
-                     is  (:block/string (thing left uid))]
+              :let  [was (text-now edit before uid)
+                     is  (text-now edit left uid)]
               :when (and was
                          (not= was (or (:block/string (thing now uid)) ""))
                          (or (made uid)
@@ -293,15 +347,18 @@
 
 
 (defn- removable
-  "Those of the blocks and pages that the edit made that can go. One stays when it has
-  another text now, when something else is in it, or when something else uses it."
-  [{:keys [now before left created moved] :as edit} rewritten]
-  (let [facts (for [uid   created
+  "Those of the blocks and pages that the edit made that can go. One stays when someone
+  changed it or what it is in, when something else is in it, or when something else uses it."
+  [{:keys [now before left created moved unchanged-now] :as edit} rewritten]
+  (let [above (fn [uid]
+                (take-while #(and (created %) (not (page? edit %)))
+                            (rest (take-while some? (iterate #(first (place left %)) uid)))))
+        facts (for [uid   created
                     :let  [is (uid-now edit uid)]
                     :when is]
                 {:uid  uid
                  :is   is
-                 :same (still-says? edit uid)
+                 :same (and (unchanged-now uid) (every? #(or (moved %) (still-there? edit %)) (above uid)))
                  :in   (remove moved (under now is))
                  :used (remove #(or (rewritten %) (moved %)) (used-by now is))
                  ;; They did so whatever the edit wrote.
@@ -379,7 +436,9 @@
                    :ops     []}
         edit      (-> edit
                       ;; Before other names change the texts.
-                      (assoc :unchanged-now (into #{} (filter #(still-says? edit %)) changed))
+                      (assoc :unchanged-now (into #{}
+                                                  (filter #((if (thing before %) still-says? still-made?) edit %))
+                                                  changed))
                       rename-pages
                       make-pages
                       put-blocks-back)
@@ -388,7 +447,7 @@
             (opens edit)
             (removals edit (set (keys texts)))
             (for [[uid string] (sort texts)]
-              (graph-ops/build-block-save-op (:now edit) uid string))
+              (atomic/make-block-save-op uid string))
             (shortcuts edit))))
 
 
