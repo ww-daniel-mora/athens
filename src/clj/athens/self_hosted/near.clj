@@ -147,31 +147,34 @@
   "Where one step of a place is now, under `parent`: `:key`, and `:e` when that is the block
   itself. Without it, reading goes on with what has that key or a later one."
   [db parent [uid key later]]
-  (let [e        (under-with-uid db parent uid)
-        now      (some->> e (step db))
-        later    (keep (fn [[uid key]]
-                         (when-some [now (some->> (under-with-uid db parent uid) (step db))]
-                           {:key now :same? (= key (short-key now))}))
-                       later)
-        next-one (first (sort (map :key later)))]
+  (let [key-now #(some->> (under-with-uid db parent %) (step db))
+        e       (under-with-uid db parent uid)
+        now     (some->> e (step db))
+        others  (keep (fn [[uid key]]
+                        (when-some [now (key-now uid)]
+                          {:key now :same? (= key (short-key now))}))
+                      later)
+        ;; The last child alone says little: all between that and the place can be missed.
+        known?  (and (= others (sort-by :key others))
+                     (< (min 1 (dec (count later))) (count others)))
+        next-one (:key (first others))]
     (cond
       (and e (= key (short-key now)))
       {:key now :e e}
 
       ;; It was moved, removed or renamed. The others are where they were.
-      (or (property-step? key) (some :same? later))
+      (or (property-step? key) (empty? later) (some :same? others))
       {:key key}
 
-      ;; All have new keys.
-      (and e next-one (neg? (compare now next-one)))
+      ;; All have new keys, and too much was moved or removed as well.
+      (not known?)
+      {:key ""}
+
+      (and e (neg? (compare now next-one)))
       {:key now :e e}
 
-      next-one
-      {:key next-one}
-
-      ;; It was the last one, or those after it are gone as well.
       :else
-      {:key key})))
+      {:key next-one})))
 
 
 (defn- place-now

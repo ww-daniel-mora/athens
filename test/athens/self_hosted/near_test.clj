@@ -272,6 +272,16 @@
                      (read-while db "Long" {:order order} n (concat paste [(atomic-ops/make-block-remove-op gone)]))))))))
 
 
+(deftest nearly-all-that-a-place-knows-goes-and-the-others-get-new-keys
+  (let [paste (mapcat (fn [i] (block (str "n" i) {:block/uid (if (zero? i) "b0" (str "n" (dec i))) :relation :after} "new")) (range 200))
+        ops   (concat paste
+                      [(atomic-ops/make-block-move-op "b2" {:page/title "Long" :relation :last})]
+                      (map atomic-ops/make-block-remove-op ["b3" "b4" "b5"]))]
+    (doseq [order orders]
+      (is (set/subset? (set (map #(str "b" %) (range 6 20)))
+                       (set (read-while (numbered 20) "Long" {:order order} 3 ops)))))))
+
+
 (deftest blocks-with-very-long-uids
   (let [uid #(str (str/join (repeat 50000 "x")) %)
         db  (after-ops common-db/empty-db

@@ -31,8 +31,9 @@ as much of it as fits.
 Clients put the tree together themselves, with `parent`.
 
 A block that is moved while someone reads can be missed or come twice, with all that is
-under it. Others are not missed. They can come twice, when so much is changed at once that
-the place is not found. A cursor has the 20 lowest levels only: when a block above those is
+under it. Others can come twice, when so much is changed at once that the place is not
+found. They are missed only when all have new keys and those that a cursor knows were moved
+too, and are still in the same order. A cursor has the 20 lowest levels only: when a block above those is
 moved, reading goes on where it is now, and what it passed is missed.
 
 A list of what has a type, such as tasks, comes without the properties of each.
