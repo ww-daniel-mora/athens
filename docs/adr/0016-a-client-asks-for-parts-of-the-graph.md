@@ -44,6 +44,10 @@ In the app:
   those can take away what the server still counts.
 - An edit that reads more than what is on the screen says so, and is made once that is here
   (`athens.events.when-here`). Without a connection it is not made, and a message says why.
+- A block that goes to where nothing is here keeps its uid, as other texts can link to it.
+  So a block without a text is one that is not here, and one without a uid is gone.
+- Who hears of a comment, a mention or an assignment is told apart from the edit itself.
+  That can wait for a connection, and the edit does not wait for it.
 - To delete, rename or merge something changes all that names it. Undo puts that back, and
   puts a block between those that were beside it. All of that has to be here first.
 - A number, such as how many blocks link to a page, comes from the counts and loads nothing.
