@@ -37,3 +37,12 @@ test('opening settings leaves the page behind it mounted', async ({ page }) => {
     await expect(page.getByRole('dialog')).toBeVisible();
     expect(await layout.evaluate((el: any) => el.__before)).toBe(true);
 });
+
+test('the help lists every keyboard shortcut', async ({ page }) => {
+    await waitForBoot(page);
+    await page.locator('.toolbar').getByRole('button', { name: 'Help' }).click();
+    const help = page.getByRole('dialog').filter({ hasText: 'Keyboard Shortcuts' });
+    for (const name of ['Comment on block', 'Open Settings', 'Open Daily Notes', 'Open Graph', 'Open All Pages', 'Toggle Theme']) {
+        await expect(help.getByText(name, { exact: true })).toBeVisible();
+    }
+});

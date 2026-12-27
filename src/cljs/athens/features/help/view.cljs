@@ -178,6 +178,7 @@
                              (str/replace #"mod" mod-key)
                              (str/replace #"alt" alt-key)
                              (str/replace #"shift" "⇧")
+                             (str/replace #"comma" ",")
                              (str/replace #"minus" "-")
                              (str/replace #"plus" "+")))
         keys           (as-> shortcut-str s

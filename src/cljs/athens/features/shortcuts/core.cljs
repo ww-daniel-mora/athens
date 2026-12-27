@@ -35,8 +35,8 @@
      {:id :text-bigger, :name "Increase Text Size", :keys "mod+plus", :group "App"}
      {:id :text-smaller, :name "Decrease Text Size", :keys "mod+minus", :group "App"}
      {:id :text-reset, :name "Reset Text Size", :keys "mod+0", :group "App"}
-     {:id :settings, :name "Open Settings", :keys "mod+comma"}
-     {:id :theme, :name "Toggle Theme", :keys "alt+t"}
+     {:id :settings, :name "Open Settings", :keys "mod+comma", :group "App"}
+     {:id :theme, :name "Toggle Theme", :keys "alt+t", :group "App"}
      {:id :slash-menu, :name "Autocomplete Menu", :keys "/", :group "Input"}
      {:id :indent, :name "Indent selected block", :keys "tab", :group "Input"}
      {:id :unindent, :name "Unindent selected block", :keys "shift+tab", :group "Input"}
@@ -47,15 +47,15 @@
      {:id :paste-plain, :name "Paste without formatting", :keys "mod+shift+v", :group "Input"}
      {:id :checkbox, :name "Convert to checkbox", :keys "mod+enter", :group "Input"}
      ;; mod+m alone minimizes the window on a Mac.
-     {:id :comment, :name "Comment on block", :keys "mod+alt+m"}
+     {:id :comment, :name "Comment on block", :keys "mod+alt+m", :group "Input"}
      {:id :zoom-in, :name "Zoom into current block", :keys "mod+o", :group "Navigation"}
      {:id :zoom-out, :name "Zoom out of current block", :keys "mod+alt+o", :group "Navigation"}
      {:id :open-link, :name "Open page or block link", :keys "mod+o", :group "Navigation"}
      {:id :fold, :name "Fold block", :keys "mod+up", :group "Navigation"}
      {:id :unfold, :name "Unfold block", :keys "mod+down", :group "Navigation"}
-     {:id :daily-notes, :name "Open Daily Notes", :keys "alt+d"}
-     {:id :graph, :name "Open Graph", :keys "alt+g"}
-     {:id :all-pages, :name "Open All Pages", :keys "alt+a"}
+     {:id :daily-notes, :name "Open Daily Notes", :keys "alt+d", :group "Navigation"}
+     {:id :graph, :name "Open Graph", :keys "alt+g", :group "Navigation"}
+     {:id :all-pages, :name "Open All Pages", :keys "alt+a", :group "Navigation"}
      {:id :select-previous, :name "Select previous block", :keys "shift+up", :group "Selection"}
      {:id :select-next, :name "Select next block", :keys "shift+down", :group "Selection"}
      {:id :select-all, :name "Select all blocks", :keys "mod+a", :group "Selection"}
