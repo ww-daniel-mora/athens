@@ -23,7 +23,7 @@ export const LoadingLines = ({ isOffline = false }: { isOffline?: boolean }) => 
     {isOffline
       ? <Text color="foreground.secondary">Some of this is not on this device. It loads when there is a connection.</Text>
       : (
-        <VStack align="stretch" gap={4} aria-label="Loading">
+        <VStack align="stretch" gap={4} role="img" aria-label="Loading">
           {widths.map(width => (
             <Box key={width} height="0.75em" width={width} borderRadius="sm" bg="separator.divider" />
           ))}
