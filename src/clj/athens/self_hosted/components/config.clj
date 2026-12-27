@@ -11,7 +11,7 @@
 (def ^:private settings
   "The keys of the configuration. What it is read from also has every environment
   variable of this process."
-  [:http :fluree :datascript :secure-store :assets :metrics :oidc :nrepl
+  [:http :fluree :datascript :secure-store :assets :metrics :oidc :nrepl :transcription
    :in-memory? :bootstrap-token :athens-debug])
 
 
@@ -43,7 +43,9 @@
           merged-config  (update merged-config :bootstrap-token
                                  #(or % (not-empty (:athens-bootstrap-token config))))
           merged-config  (update-in merged-config [:fluree :token]
-                                    #(or % (not-empty (:fluree-token config))))]
+                                    #(or % (not-empty (:fluree-token config))))
+          merged-config  (update-in merged-config [:transcription :key]
+                                    #(or % (not-empty (:transcription-api-key config))))]
       ;; Never log the configuration itself: it holds secrets.
       (log/info "Starting configuration component")
       (assoc component :config (select-keys merged-config settings))))

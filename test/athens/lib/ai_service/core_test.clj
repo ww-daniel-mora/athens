@@ -2,13 +2,19 @@
   (:require
     [athens.lib.ai-service.core :as ai-service]
     [clojure.data.json          :as json]
+    [clojure.java.io            :as io]
     [clojure.string             :as string]
     [clojure.test               :refer [deftest is testing]]
-    [org.httpkit.server         :as http])
+    [org.httpkit.server         :as http]
+    [ring.middleware.multipart-params :as multipart-params])
   (:import
+    (java.io
+      File)
     (java.net
       InetAddress
-      ServerSocket)))
+      ServerSocket)
+    (java.nio.file
+      Files)))
 
 
 (defn- with-server
@@ -92,6 +98,40 @@
       (is (not (contains? (:headers (peek @asked)) "authorization")))
       (ask {:model "other" :key " "} "/embeddings" {})
       (is (not (contains? (:headers (peek @asked)) "authorization"))))))
+
+
+(deftest a-question-about-a-file
+  (let [asked  (atom nil)
+        file   (File/createTempFile "athens-test" ".bin")
+        sound  (byte-array (range -128 128))
+        handle (multipart-params/wrap-multipart-params
+                 (fn [{:keys [uri headers multipart-params]}]
+                   (reset! asked {:uri uri :key (get headers "authorization") :fields (dissoc multipart-params "file")
+                                  :name (get-in multipart-params ["file" :filename])
+                                  :bytes (seq (Files/readAllBytes (.toPath ^File (get-in multipart-params ["file" :tempfile]))))})
+                   {:status 200 :body "{\"text\": \"grün\"}"}))]
+    (try
+      (io/copy sound file)
+      (testing "returns the answer with keywords as keys"
+        (is (= {:text "grün"}
+               (with-server handle
+                 #(ai-service/ask-about-file! (ai-service/service {:url % :model "small" :key "sesame"})
+                                              "/audio/transcriptions" file "note.webm" {:prompt "blå\nline"})))))
+      (testing "sends the file as it is, its name, the fields, the model and the key"
+        (is (= {:uri    "/v1/audio/transcriptions"
+                :key    "Bearer sesame"
+                :fields {"prompt" "blå\nline" "model" "small"}
+                :name   "note.webm"
+                :bytes  (seq sound)}
+               @asked)))
+      (testing "fails as any question does"
+        (doseq [[status type] {503 :ai-service/unanswered 413 :ai-service/refused}]
+          (is (= {:type type :status status}
+                 (dissoc (with-server (constantly {:status status})
+                           (fn [url]
+                             (failure #(ai-service/ask-about-file! (ai-service/service {:url url :model "m"}) "/a" file "n" {}))))
+                         :text)))))
+      (finally (io/delete-file file true)))))
 
 
 (deftest no-useful-answer

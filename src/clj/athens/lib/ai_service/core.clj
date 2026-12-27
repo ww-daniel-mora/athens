@@ -15,6 +15,8 @@
     [clojure.data.json :as json]
     [clojure.string    :as string])
   (:import
+    (java.io
+      File)
     (java.net
       URI
       URISyntaxException)
@@ -22,6 +24,7 @@
       HttpClient
       HttpClient$Version
       HttpRequest
+      HttpRequest$BodyPublisher
       HttpRequest$BodyPublishers
       HttpRequest$Builder
       HttpResponse
@@ -128,15 +131,17 @@
   #{408 425 429})
 
 
-(defn ask!
-  "Sends `body`, a map with keywords as keys, to `path`, like `/embeddings`, and returns
-  the answer, a map with keywords as keys. The model of the service is added to the body."
-  [{:keys [url model secret] :as service} path body]
-  (let [request                (cond-> ^HttpRequest$Builder (HttpRequest/newBuilder (URI/create (str url path)))
-                                 true   (.header "Content-Type" "application/json")
-                                 secret (.header "Authorization" (str "Bearer " (secret)))
-                                 true   (.POST (HttpRequest$BodyPublishers/ofString (json/write-str (assoc body :model model)))))
-        ^HttpResponse response (send! service (.build ^HttpRequest$Builder request))
+(defn- request-to
+  "The start of a request to `path`, with the key when the service has one."
+  ^HttpRequest$Builder [{:keys [url secret]} path]
+  (cond-> ^HttpRequest$Builder (HttpRequest/newBuilder (URI/create (str url path)))
+    secret (.header "Authorization" (str "Bearer " (secret)))))
+
+
+(defn- answer
+  "The answer to a request, a map with keywords as keys."
+  [service ^HttpRequest$Builder request]
+  (let [^HttpResponse response (send! service (.build request))
         status                 (.statusCode response)]
     (cond
       (= 200 status)
@@ -147,3 +152,35 @@
 
       :else
       (throw (ex-info (str "The AI service refused a question (" status ")") {:type :ai-service/refused :status status})))))
+
+
+(defn ask!
+  "Sends `body`, a map with keywords as keys, to `path`, like `/embeddings`, and returns
+  the answer, a map with keywords as keys. The model of the service is added to the body."
+  [{:keys [model] :as service} path body]
+  (answer service
+          (-> (request-to service path)
+              (.header "Content-Type" "application/json")
+              (.POST (HttpRequest$BodyPublishers/ofString (json/write-str (assoc body :model model)))))))
+
+
+(defn ask-about-file!
+  "Sends a file to `path`, like `/audio/transcriptions`, and returns the answer, a map
+  with keywords as keys. `file` is a `java.io.File`. The service sees it under
+  `file-name`, and many tell the format from how that ends. `fields` is a map of
+  keywords to texts that go with it. The model of the service is added to them."
+  [{:keys [model] :as service} path ^File file file-name fields]
+  (let [boundary (str (random-uuid))
+        part     (fn [about text]
+                   (str "--" boundary "\r\nContent-Disposition: form-data; " about "\r\n\r\n" text))
+        start    (str (string/join (for [[field text] (assoc fields :model model)]
+                                     (str (part (str "name=\"" (name field) "\"") text) "\r\n")))
+                      (part (str "name=\"file\"; filename=\"" file-name "\"\r\nContent-Type: application/octet-stream") ""))]
+    (answer service
+            (-> (request-to service path)
+                (.header "Content-Type" (str "multipart/form-data; boundary=" boundary))
+                (.POST (HttpRequest$BodyPublishers/concat
+                         (into-array HttpRequest$BodyPublisher
+                                     [(HttpRequest$BodyPublishers/ofString start)
+                                      (HttpRequest$BodyPublishers/ofFile (.toPath file))
+                                      (HttpRequest$BodyPublishers/ofString (str "\r\n--" boundary "--\r\n"))])))))))

@@ -36,6 +36,13 @@
  :metrics    {:enabled? false
               :port     9091
               :token    nil}
+ ;; The service that turns speech into text: any that speaks OpenAI's API, your own or
+ ;; an outside one, which then hears what people dictate. Dictation is off without a :url,
+ ;; like "http://whisper:8080/v1". The key can come from TRANSCRIPTION_API_KEY.
+ :transcription {:url        nil
+                 :model      nil
+                 :key        nil
+                 :timeout-ms 300000}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }
