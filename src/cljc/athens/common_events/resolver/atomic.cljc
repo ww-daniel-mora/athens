@@ -527,12 +527,13 @@
 
 (defn- check-shortcuts
   "Throws when a shortcut is moved that is not there, or next to one that is not there.
-  Each move is checked in the graph that the ops before it make."
+  Each move is checked in the graph that the ops before it make. Those of blocks change
+  no title and no shortcut, and there can be thousands."
   [db event ops]
   (let [ops   (vec ops)
         moves (keep-indexed (fn [i {:op/keys [type]}] (when (= :shortcut/move type) i)) ops)]
     (reduce (fn [[db done] move]
-              (let [before (subvec ops done move)
+              (let [before (into [] (remove #(= "block" (namespace (:op/type %)))) (subvec ops done move))
                     db     (cond-> db
                              (seq before) (-> (apply-event (assoc event :event/op (composite/make-consequence-op {:op/type :before-move} before)))
                                               :db))

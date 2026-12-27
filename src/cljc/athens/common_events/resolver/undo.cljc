@@ -306,12 +306,15 @@
                     changed)
         named (into {} (map (juxt identity #(pages-named edit %))) todo)]
     (loop [edit edit, todo todo]
-      (let [with-op    (keep (fn [uid] (when-some [op (page-op edit uid)] [uid op])))
-            names-one? (fn [uids [uid]] (some #(contains? uids %) (named uid)))
-            [uid op]   (or (first (eduction (remove #(names-one? todo [%])) with-op (take 1) todo))
-                           (let [ready (into (sorted-map) with-op todo)]
-                             (or (first (remove #(names-one? ready %) ready))
-                                 (first ready))))]
+      (let [;; The first that can go and does not have to `wait?`. Looks no further.
+            pick     (fn [wait?]
+                       (some (fn [uid]
+                               (when-not (wait? uid)
+                                 (when-some [op (page-op edit uid)] [uid op])))
+                             todo))
+            [uid op] (or (pick (fn [uid] (some todo (named uid))))
+                         (pick (fn [uid] (some #(and (todo %) (page-op edit %)) (named uid))))
+                         (pick (constantly false)))]
         (if (nil? op)
           edit
           (recur (-> edit

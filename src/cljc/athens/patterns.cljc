@@ -95,7 +95,7 @@
 
 
 (def ^:private hidden
-  "Characters that no text has, in place of braces."
+  "Characters that Unicode keeps free for use inside a program, in place of braces."
   {"{" "\ufdd0", "}" "\ufdd1"})
 
 
@@ -116,9 +116,9 @@
 (defn- hide-braces
   "The text with other characters for the braces in a component, as in
   {{[[query]]: {and: [[a]]}}}. No regular expression can find the end of one with braces
-  in it, to any depth."
+  in it, to any depth. A text that has these characters itself stays as it is."
   [text]
-  (if-not (string/includes? text "{{")
+  (if (or (not (string/includes? text "{{")) (some #(string/includes? text %) (vals hidden)))
     text
     (let [pairs (brace-pairs text)]
       (loop [i 0, end nil, parts []]
@@ -131,11 +131,6 @@
               last-one                     (recur (+ i 2) last-one (conj parts "{{"))
               (and end (= i (dec end)))    (recur (inc end) nil (conj parts "}}"))
               :else                        (recur (inc i) end (conj parts (if end (get hidden c c) c))))))))))
-
-
-(defn- show-braces
-  [text]
-  (reduce-kv #(string/replace %1 %3 %2) text hidden))
 
 
 (def ^:private bare-addresses
@@ -166,8 +161,11 @@
 (defn link-mentions
   "Returns string with a link in each place where it has title without one."
   [title string]
-  (show-braces (string/replace (hide-braces string) (link-or-mention title)
-                               (fn [[found mention]] (if mention (str "[[" title "]]") found)))))
+  (let [text   (hide-braces string)
+        linked (string/replace text (link-or-mention title) (fn [[found mention]] (if mention (str "[[" title "]]") found)))]
+    (if (= text string)
+      linked
+      (reduce-kv #(string/replace %1 %3 %2) linked hidden))))
 
 
 (defn re-case-insensitive

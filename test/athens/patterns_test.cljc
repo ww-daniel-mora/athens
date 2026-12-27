@@ -67,6 +67,8 @@
       (doseq [text [(group (group (group "dragon"))) (str (string/join (repeat 5000 "{")) "dragon" (string/join (repeat 5000 "}")))]
               :let [text (str "{{" text "}}")]]
         (is (= (str text " [[Dragon]]") (patterns/link-mentions "Dragon" (str text " dragon")))))))
+  (testing "the characters that stand in for braces"
+    (is (= "\ufdd0 [[Dragon]] {{a}}" (patterns/link-mentions "Dragon" "\ufdd0 dragon {{a}}"))))
   (testing "braces that are not a component"
     (doseq [[before after] [["{" "}"] ["{ {" "} }"] ["{{" ""] ["" "}}"] ["{{a\n" "}}"] ["{{a} " "}"] ["{{a}} {" "} {{b {c}}}"]]]
       (is (= (str before "[[Dragon]]" after) (patterns/link-mentions "Dragon" (str before "dragon" after))))))
