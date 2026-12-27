@@ -41,8 +41,8 @@ restore over a graph, load into another ledger (`:ledger` in step 4 below) and s
 
 ### To 3.0.0-beta.6
 
-The ledger has another format. This version does not start with one of beta.4, and says
-so in its log. Copy the graph into a new ledger. The old one stays as it is.
+The ledger has another format. This version does not start with one of beta.4 or
+beta.5, and says so in its log. Copy the graph into a new ledger. The old one stays as it is.
 
 1. Have everyone stop editing. An edit made after the next step is not copied.
 2. In a checkout of this version, write the graph to a file, here through
