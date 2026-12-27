@@ -281,6 +281,10 @@
   [:map [:email :string] [:password :string]])
 
 
+(def connect-body
+  [:map [:password {:description "The password of the account that is signed in."} :string]])
+
+
 (def bootstrap-body
   [:map
    [:email :string]

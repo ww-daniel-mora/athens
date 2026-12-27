@@ -1,8 +1,6 @@
 (ns athens.self-hosted.components.oidc
-  "OIDC discovery + ring-oauth2 profile setup. See docs/AUTH_DESIGN.md.
-  A no-op component when :oidc isn't
-  present in config - OIDC is opt-in, the password-account auth method
-  keeps working unchanged when it's absent."
+  "The OIDC provider that people can sign in with. `:provider` finds it when someone
+  needs it, and is nil when :oidc isn't in the configuration. See docs/OIDC_DESIGN.md."
   (:require
     [athens.common.logging      :as log]
     [clojure.data.json          :as json]
@@ -11,13 +9,13 @@
 
 
 (defn- fetch-discovery
+  "The provider's own description of itself, or nil when it does not answer."
   [issuer]
-  (let [url  (str issuer "/.well-known/openid-configuration")
-        resp @(http/get url {:as :text})]
-    (when (not= 200 (:status resp))
-      (throw (ex-info "Failed to fetch OIDC discovery document"
-                      {:issuer issuer :status (:status resp)})))
-    (json/read-str (:body resp) :key-fn keyword)))
+  (let [{:keys [status body error]} @(http/get (str issuer "/.well-known/openid-configuration")
+                                               {:as :text :timeout 5000})]
+    (if (= 200 status)
+      (json/read-str body :key-fn keyword)
+      (log/warn "The OIDC provider did not answer." {:issuer issuer :status status :error (some-> error class .getName)}))))
 
 
 (defn- build-profile
@@ -33,25 +31,33 @@
    :pkce?            true})
 
 
+(defn- finds-provider
+  "A function that gives the provider's profile for the library and its
+  `:userinfo-endpoint`, or nil while it does not answer. It is asked until it answers once."
+  [{:keys [issuer] :as oidc-config}]
+  (let [found (atom nil)]
+    (fn []
+      (or @found
+          (when-let [discovery (fetch-discovery issuer)]
+            (reset! found {:profile           (build-profile oidc-config discovery)
+                           :userinfo-endpoint (:userinfo_endpoint discovery)}))))))
+
+
+;; Athens starts without the provider: people who are signed in, and passwords, do not
+;; need it.
 (defrecord Oidc
-  [config profile userinfo-endpoint]
+  [config provider]
 
   component/Lifecycle
 
   (start
     [component]
-    (if-let [oidc-config (-> config :config :oidc)]
-      (let [discovery (fetch-discovery (:issuer oidc-config))]
-        (log/info "Starting OIDC component for issuer:" (:issuer oidc-config))
-        (assoc component
-               :profile           (build-profile oidc-config discovery)
-               :userinfo-endpoint (:userinfo_endpoint discovery)))
-      component))
+    (assoc component :provider (some-> config :config :oidc finds-provider)))
 
 
   (stop
     [component]
-    (assoc component :profile nil :userinfo-endpoint nil)))
+    (assoc component :provider nil)))
 
 
 (defn new-oidc
