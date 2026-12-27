@@ -43,7 +43,6 @@
     ["react-intersection-observer"             :refer [useInView]]
     [athens.common-db                          :as common-db]
     [athens.common.logging                     :as log]
-    [athens.db                                 :as db]
     [athens.editing                            :as editing]
     [athens.events.dragging                    :as drag.events]
     [athens.events.inline-refs                 :as inline-refs.events]
@@ -280,7 +279,7 @@
                      (conj @inline-ref-parents block))]
                [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
                 [:> BreadcrumbLink {:onClick (fn [e]
-                                               (let [new-B (db/get-block [:block/uid uid])
+                                               (let [new-B (graph/heading uid)
                                                      new-P (concat
                                                              (take-while (fn [b] (not= (:block/uid b) uid)) @inline-ref-parents)
                                                              [breadcrumb-block])]
@@ -288,7 +287,7 @@
                                                  (rf/dispatch [::inline-refs.events/set-block! orig-uid new-B])
                                                  (rf/dispatch [::inline-refs.events/set-parents! orig-uid new-P])
                                                  (rf/dispatch [::inline-refs.events/set-focus! orig-uid false])))}
-                 [parse-renderer/parse-and-render (common-db/breadcrumb-string @db/dsdb uid) uid]]]))]]
+                 [parse-renderer/parse-and-render (graph/breadcrumb uid) uid]]]))]]
 
          (when @inline-ref-open?
            (if @inline-ref-focus?
@@ -723,7 +722,7 @@
          [:> BreadcrumbItem {:key (str "breadcrumb-" breadcrumb-uid)}
           [:> BreadcrumbLink {:onClick #(breadcrumb-handle-click % uid breadcrumb-uid breadcrumb-node-title)}
            [:span {:style {:pointer-events "none"}}
-            [parse-renderer/parse-and-render (common-db/breadcrumb-string @db/dsdb breadcrumb-uid)]]]]))]))
+            [parse-renderer/parse-and-render (graph/breadcrumb breadcrumb-uid)]]]]))]))
 
 
 (defn block-page-el

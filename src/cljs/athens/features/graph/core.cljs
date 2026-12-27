@@ -37,6 +37,8 @@
     [athens.db                         :as db]
     [athens.features.graph.impl.groups :as groups]
     [athens.features.graph.impl.parts  :as parts]
+    [athens.patterns                   :as patterns]
+    [clojure.string                    :as string]
     [datascript.core                   :as d]
     [reagent.core                      :as r]))
 
@@ -351,6 +353,18 @@
   (ask :page-uid page-uid* title))
 
 
+(defn- page-title*
+  [database uid]
+  (:node/title (d/entity database [:block/uid uid])))
+
+
+(defn page-title
+  "Returns the title of the page with this uid. Returns nil for a block, and when there
+  is no such page."
+  [uid]
+  (ask :page-title page-title* uid))
+
+
 (defn- block-type*
   [database uid]
   (->> (common-db/pull database '[{:block/_property-of [:block/string {:block/key [:node/title]}]}] [:block/uid uid])
@@ -397,6 +411,88 @@
   property is in the answer, also when the block itself is one. Returns an empty vector for a page, and when there is no such block."
   [uid properties?]
   (or (ask :siblings siblings* uid properties?) []))
+
+
+;; What is there
+
+(defn- in-graph*
+  [database uid]
+  ;; One that is only named by another has its uid here and nothing else.
+  (let [{:keys [block/string node/title]} (d/entity database [:block/uid uid])]
+    (some? (or string title))))
+
+
+(defn in-graph?
+  "Checks whether a block or a page has this uid. Returns false for a nil uid."
+  [uid]
+  (ask :in-graph in-graph* uid))
+
+
+(defn- property-uid*
+  [database uid property]
+  (some (fn [candidate]
+          (when (= property (-> candidate :block/key :node/title))
+            (:block/uid candidate)))
+        (:block/_property-of (d/entity database [:block/uid uid]))))
+
+
+(defn property-uid
+  "Returns the uid of a property. The property has exactly the name `property`, and is on
+  the block or page with this uid. Returns nil when it has no such
+  property, and when there is no such block or page."
+  [uid property]
+  (ask :property-uid property-uid* uid property))
+
+
+(defn- breadcrumb*
+  [database uid]
+  (let [{:block/keys [key string]
+         :keys       [node/title]} (d/entity database [:block/uid uid])
+        property                   (:node/title key)]
+    (or title
+        (str (when property (str ": " property " - ")) string))))
+
+
+(defn breadcrumb
+  "Returns the text that a breadcrumb shows for the block or page with this uid: the
+  title of a page, or the text of a block. The text of a property comes after
+  `: name - `, with its name. Returns an empty string when there is no such block or
+  page."
+  [uid]
+  (ask :breadcrumb breadcrumb* uid))
+
+
+;; Search
+
+(def ^:private most-matches 20)
+
+
+(defn- pages-matching*
+  [database text except]
+  (let [pattern (patterns/re-case-insensitive text)]
+    (into []
+          (comp (filter (fn [{title :v}]
+                          (and (not= except title)
+                               (re-find pattern title))))
+                (take most-matches)
+                (map (fn [{id :e title :v}]
+                       {:block/uid  (:block/uid (d/entity database id))
+                        :node/title title})))
+          ;; The titles as they are stored: nothing is read beyond the last match.
+          (d/datoms database :aevt :node/title))))
+
+
+(defn pages-matching
+  "Returns the pages that have `text` in their title, ignoring case, as a vector of
+  `{:block/uid :node/title}`. It has 20 pages at most, in no set order. Do not rely on
+  which ones it has when there are more. Leaves out the page whose title is exactly
+  `except`. Returns an empty vector when `text` is blank, and when no title has it."
+  ([text]
+   (pages-matching text nil))
+  ([text except]
+   (if (string/blank? text)
+     []
+     (ask :pages-matching pages-matching* text except))))
 
 
 ;; Lists
@@ -532,6 +628,27 @@
 
 
 ;; Properties
+
+(defn- titles-with*
+  [database property]
+  (d/q '[:find [?title ...]
+         :in $ ?key
+         :where
+         [?k :node/title ?key]
+         [?eid :block/key ?k]
+         [?eid :block/property-of ?page]
+         [?page :node/title ?title]]
+       database property))
+
+
+(defn titles-with
+  "Returns the titles of the pages that have the property `property`, sorted, as a
+  vector. Returns an empty vector when no page has it."
+  [property]
+  (->> (ask :titles-with titles-with* property)
+       sort
+       vec))
+
 
 (defn- holders*
   [database property value]

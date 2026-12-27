@@ -656,3 +656,133 @@
                                              (done))
                                            300))
                           300))))
+
+
+(deftest whether-something-is-in-the-graph
+  (testing "is yes for a block, a page and a property"
+    (is (true? (graph/in-graph? "coat00001")))
+    (is (true? (graph/in-graph? "trip00001")))
+    (is (true? (graph/in-graph? (get-in (graph/block "plan00001") [:block/properties "status" :block/uid])))))
+  (testing "is no for a uid that nothing has, and for nil"
+    (is (false? (graph/in-graph? "gone00001")))
+    (is (false? (graph/in-graph? nil))))
+  (testing "updates a view when the block is made, and when it is removed"
+    (is (= [false true] (following #(graph/in-graph? "late00001")
+                                   #(block! 4000 "late00001" (on "Trip") "later"))))
+    (is (= [true false] (following #(graph/in-graph? "late00001")
+                                   #(edit! (graph-ops/build-block-remove-op @db/dsdb "late00001"))))))
+  (testing "leaves a view still when the text changes"
+    (is (still? #(graph/in-graph? "coat00001") #(save! 4100 "coat00001" "parka")))))
+
+
+(deftest the-title-of-a-page
+  (testing "is that of the page with the uid"
+    (is (= "Trip" (graph/page-title "trip00001"))))
+  (testing "is nil for a block, and when there is no such page"
+    (is (nil? (graph/page-title "coat00001")))
+    (is (nil? (graph/page-title "gone00001")))
+    (is (nil? (graph/page-title nil))))
+  (testing "leaves a view still when a text changes"
+    (is (still? #(graph/page-title "coat00001") #(save! 4000 "coat00001" "parka")))
+    (is (still? #(graph/page-title "trip00001") #(save! 4100 "coat00001" "cape"))))
+  (testing "updates a view when the page gets another one"
+    (is (= ["Trip" "Tour"] (following #(graph/page-title "trip00001")
+                                      #(edit! (atomic-ops/make-page-rename-op "Trip" "Tour")))))))
+
+
+(deftest the-uid-of-a-property
+  (testing "is that of the property with that name"
+    (is (= (get-in (graph/block "plan00001") [:block/properties "status" :block/uid])
+           (graph/property-uid "plan00001" "status")))
+    (is (= (property! 4000 "trip00001" "when" "June")
+           (graph/property-uid "trip00001" "when"))))
+  (testing "is nil when it has none, and when there is no such block"
+    (is (nil? (graph/property-uid "plan00001" "colour")))
+    (is (nil? (graph/property-uid "plan00001" "stat")))
+    (is (nil? (graph/property-uid "plan00001" "Status")))
+    (is (nil? (graph/property-uid "coat00001" "status")))
+    (is (nil? (graph/property-uid "gone00001" "status")))
+    (is (nil? (graph/property-uid nil "status"))))
+  (testing "updates a view when the property is added"
+    (let [made (following #(graph/property-uid "coat00001" "color")
+                          #(property! 4100 "coat00001" "color" "red"))]
+      (is (= [nil (graph/property-uid "coat00001" "color")] made))
+      (is (some? (second made)))))
+  (testing "leaves a view still when the value changes"
+    (is (still? #(graph/property-uid "plan00001" "status")
+                #(property! 4200 "plan00001" "status" "done")))))
+
+
+(deftest a-breadcrumb
+  (testing "shows the title of a page"
+    (is (= "Trip" (graph/breadcrumb "trip00001"))))
+  (testing "shows the text of a block"
+    (is (= "pack the [[Maps]]" (graph/breadcrumb "plan00001"))))
+  (testing "shows the name of a property before its text"
+    (is (= ": status - open" (graph/breadcrumb (graph/property-uid "plan00001" "status"))))
+    (is (= ": note - " (graph/breadcrumb (property! 3900 "coat00001" "note" "")))))
+  (testing "is empty when there is no such block"
+    (is (= "" (graph/breadcrumb "gone00001")))
+    (is (= "" (graph/breadcrumb nil))))
+  (testing "updates a view when the text or title changes"
+    (is (= ["coat" "parka"] (following #(graph/breadcrumb "coat00001") #(save! 4000 "coat00001" "parka"))))
+    (is (= ["Diary" "Journal"] (following #(graph/breadcrumb "diary0001")
+                                          #(edit! (atomic-ops/make-page-rename-op "Diary" "Journal")))))))
+
+
+(defn- titled
+  "The titles of the pages that `pages-matching` finds."
+  [& args]
+  (map :node/title (apply graph/pages-matching args)))
+
+
+(deftest the-pages-that-match-a-text
+  (page! 4000 "Zoo map" "zoo000001")
+  (page! 4100 "A (map)?" "amap00001")
+  (testing "are those with it in their title, ignoring case"
+    (is (= #{"Maps" "Zoo map" "A (map)?"} (set (titled "MAP"))))
+    (is (vector? (graph/pages-matching "map"))))
+  (testing "match the text as it is, not as a pattern"
+    (is (= ["A (map)?"] (titled "(map)?")))
+    (is (= [] (titled "M.ps"))))
+  (testing "each have their uid and title, and no more"
+    (is (= [{:block/uid "maps00001" :node/title "Maps"}] (graph/pages-matching "maps"))))
+  (testing "do not count the text of a block"
+    (is (= [] (titled "socks"))))
+  (testing "leave out the page with exactly the given title"
+    (is (= #{"Zoo map" "A (map)?"} (set (titled "map" "Maps"))))
+    (is (= #{"Maps" "Zoo map" "A (map)?"} (set (titled "map" "maps")))))
+  (testing "are none for a blank text"
+    (page! 4200 "Two  spaces" "twos00001")
+    (is (vector? (graph/pages-matching "  ")))
+    (is (= [] (graph/pages-matching "")))
+    (is (= [] (graph/pages-matching "  ")))
+    (is (= [] (graph/pages-matching nil))))
+  (testing "are none when no title has it"
+    (is (= [] (graph/pages-matching "nowhere"))))
+  (testing "are 20 at most"
+    (doseq [n (range 22)]
+      (page! (+ 5000 n) (str "Note " (- 40 n)) (str "many000" n)))
+    (is (= 20 (count (set (titled "note ")))))
+    (is (= 20 (count (disj (set (titled "note " "Note 40")) "Note 40")))))
+  (testing "update a view when a page is added"
+    (is (= [0 1] (following #(count (graph/pages-matching "atlas")) #(page! 6000 "Atlas" "atlas0001")))))
+  (testing "leave a view still when a text changes"
+    (is (still? #(graph/pages-matching "map") #(save! 6100 "coat00001" "map")))))
+
+
+(deftest the-pages-with-a-property
+  (property! 4000 "trip00001" "status" "open")
+  (property! 4100 "diary0001" "status" "done")
+  (testing "are their titles, sorted"
+    (is (= ["Diary" "Trip"] (graph/titles-with "status")))
+    (is (vector? (graph/titles-with "status"))))
+  (testing "are no blocks, though a block can have the property"
+    (is (= [] (graph/titles-with ":entity/type"))))
+  (testing "are none when nothing has it"
+    (is (= [] (graph/titles-with "colour"))))
+  (testing "update a view when a page gets it"
+    (is (= [["Diary" "Trip"] ["Diary" "Maps" "Trip"]]
+           (following #(graph/titles-with "status") #(property! 4200 "maps00001" "status" "new")))))
+  (testing "leave a view still when the value changes"
+    (is (still? #(graph/titles-with "status") #(property! 4300 "trip00001" "status" "done")))))

@@ -8,6 +8,7 @@
   does for all of the server."
   (:require
     [athens.common.utils :as utils]
+    [athens.lib.problem.core                :as problem]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.near                :as near]
     [athens.self-hosted.tracing             :as tracing]
@@ -19,13 +20,13 @@
     [athens.self-hosted.web.api-v1.edge     :as edge]
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
     [athens.self-hosted.web.api-v1.ops      :as ops]
-    [athens.self-hosted.web.api-v1.problem  :as problem]
     [athens.self-hosted.web.api-v1.reference :as reference]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
     [athens.self-hosted.web.api-v1.users    :as v1-users]
     [athens.self-hosted.web.assets          :as web.assets]
+    [athens.self-hosted.web.errors          :as errors]
     [clojure.string                         :as string]
     [reitit.ring                            :as ring]
     [reitit.ring.coercion                   :as rrc]
@@ -279,7 +280,7 @@
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
                       [actor/wrap-actor secure-store]
-                      problem/wrap-unavailable
+                      errors/wrap-unavailable
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware

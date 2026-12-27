@@ -82,18 +82,21 @@
     (is (nil? (missing start :page "Empty")))
     (is (nil? (missing start :page "No such page"))))
   (testing "a block is missing, whatever is asked about it"
-    (doseq [read [:block :block-type :heading :path]]
+    (doseq [read [:block :block-type :heading :path :in-graph :breadcrumb :property-uid]]
       (is (= {:near "a"} (missing start read "a"))))
     (is (= {:near "a"} (missing start :siblings "a" true))))
   (testing "nothing is missing of the pages"
     (is (nil? (missing start :heading (uid "Work"))))
     (is (nil? (missing start :titles)))
+    (is (nil? (missing start :pages-matching "o" nil)))
+    (is (nil? (missing start :page-title "a")))
     (is (nil? (missing start :shortcuts))))
   (testing "what points at a page is missing, if something does"
     (is (= {:links-to "Work"} (missing start :links-to (uid "Work"))))
     (is (nil? (missing start :links-to (uid "Home"))))
     (is (= {:property "Status"} (missing start :uses-of-property (uid "Status"))))
     (is (= {:property "Status"} (missing start :values-of "Status")))
+    (is (= {:property "Status"} (missing start :titles-with "Status")))
     (is (= {:property "Status" :value "done"} (missing start :blocks-with "Status" "done")))
     (is (nil? (missing start :blocks-with "Work" "done")))))
 

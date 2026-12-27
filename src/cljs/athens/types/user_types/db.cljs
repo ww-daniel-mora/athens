@@ -11,8 +11,7 @@
   (:require
     [athens.common-db           :as common-db]
     [athens.features.graph.core :as graph]
-    [clojure.string             :as str]
-    [datascript.core            :as d]))
+    [clojure.string             :as str]))
 
 
 (def properties-key ":type/properties")
@@ -74,18 +73,7 @@
   (into [] (comp (remove :skip-creation?) (map :key)) type-props))
 
 
-(def ^:private all-types-query
-  '[:find [?title ...]
-    :in $ ?key
-    :where
-    [?k :node/title ?key]
-    [?prop :block/key ?k]
-    [?prop :block/property-of ?page]
-    [?page :node/title ?title]])
-
-
 (defn all-types
-  "Every type page's title, sorted. Non-reactive (the slash menu runs
-  outside render)."
-  [db]
-  (->> (d/q all-types-query db properties-key) sort vec))
+  "Returns the title of each type page, sorted."
+  []
+  (graph/titles-with properties-key))

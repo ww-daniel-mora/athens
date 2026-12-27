@@ -4,7 +4,6 @@
   (:require
     ["/components/Icons/Icons"  :refer [PencilIcon]]
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton Text]]
-    [athens.common-db           :as common-db]
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
     [athens.features.graph.core :as graph]
@@ -94,7 +93,7 @@
                                        (let [uid   (or original-uid uid)
                                              draft @local-value]
                                          (when-not (contains? #{@last-graph-value
-                                                                (common-db/get-block-string @db/dsdb uid)}
+                                                                (:block/string (graph/heading uid))}
                                                               draft)
                                            (reset! last-sent draft)
                                            (db/transact-state-for-uid uid draft source))))

@@ -2,7 +2,6 @@
   (:require
     ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
     ["@chakra-ui/react"       :refer [Button]]
-    [athens.db                :as db]
     [athens.features.graph.core :as graph]
     [athens.parse-renderer    :refer [component]]
     [athens.patterns          :as patterns]
@@ -15,7 +14,7 @@
 
 (defn todo-on-click
   [uid from-str to-str]
-  (let [current-block-content (:block/string (db/get-block [:block/uid uid]))
+  (let [current-block-content (:block/string (graph/heading uid))
         new-block-content     (patterns/replace-text current-block-content from-str to-str)]
     (rf/dispatch [:block/save {:uid       uid
                                :string    new-block-content
@@ -85,13 +84,9 @@
 
 (defmethod component :block-embed
   [content uid]
-  ;; bindings are eval only once in with-let
-  ;; which is needed to keep embed integrity else it will update on
-  ;; each re-render. Similar to ref-comp
-  (let [block-uid                       (last (re-find #"\(\((.+)\)\)" content))
-        {:keys [block/string node/title]} (graph/heading block-uid)]
+  (let [block-uid (last (re-find #"\(\((.+)\)\)" content))]
     (cond
-      (or string title)
+      (graph/in-graph? block-uid)
       (let [block-type (graph/block-type block-uid)
             ff         @(rf/subscribe [:feature-flags])
             renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
@@ -99,8 +94,8 @@
         ^{:key renderer-k}
         [:f> types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
 
-      (graph/loading? :heading block-uid)
-      [loading/lines :heading block-uid]
+      (graph/loading? :in-graph block-uid)
+      [loading/lines :in-graph block-uid]
 
       :else
       ;; roam actually hides the brackets around [[embed]]

@@ -11,6 +11,7 @@
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
     [athens.features.find.core :as find]
+    [athens.features.graph.core :as graph]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
     [athens.subs :as app-subs]
@@ -174,11 +175,10 @@
 
     ;; User-defined types (ADR-0008): every type page is a slash command,
     ;; listed after the built-ins under its own section label (the 6th
-    ;; element, read by autocomplete-slash's renderer). A plain dsdb
-    ;; deref, not a subscription - this runs outside render.
+    ;; element, read by autocomplete-slash's renderer).
     true
     (into (map (fn [title] [title TemplateIcon [:create-typed title] nil nil "Your types"]))
-          (types-db/all-types @db/dsdb))))
+          (types-db/all-types))))
 
 
 ;; [ "Block Embed" #(str "[[" (:title (dates/get-day 1)) "]]")]
@@ -197,7 +197,7 @@
 
 (defn search-or-create-node-title
   [query]
-  (let [results (db/search-in-node-title query)
+  (let [results (graph/pages-matching query)
         create  (if (and (seq query)
                          (not (some #(= query (:node/title %)) results)))
                   [{:text (str "Create property: " query)}]
@@ -210,7 +210,7 @@
   [db type query]
   (case type
     (:block :template) []
-    (:page :hashtag)   (db/search-in-node-title query)
+    (:page :hashtag)   (graph/pages-matching query)
     :property          (search-or-create-node-title query)
     :slash             (filter-slash-options db query)))
 
@@ -363,10 +363,8 @@
 
 (defn- complete-property!
   [block-uid {:keys [read-value] :as state-hooks} target {:keys [from end value query]} {:keys [block/uid]}]
-  (let [parent-uid (->> [:block/uid block-uid]
-                        (common-db/get-parent @db/dsdb)
-                        :block/uid)
-        title      (or (common-db/get-page-title @db/dsdb uid) query)]
+  (let [parent-uid (:block/uid (peek (graph/path block-uid)))
+        title      (or (graph/page-title uid) query)]
     (when (and (seq title) parent-uid)
       (replace-range! state-hooks target value from end "" from)
       (rf/dispatch [:block/move {:source-uid   block-uid
@@ -723,10 +721,8 @@
       (and (= key-code KeyCodes.A) (= selection value)) (let [closest-node-page  (.. target (closest ".node-page"))
                                                               closest-block-page (.. target (closest ".block-page"))
                                                               closest            (or closest-node-page closest-block-page)
-                                                              block              (db/get-block [:block/uid (.getAttribute closest "data-uid")])
-                                                              children           (->> (:block/children block)
-                                                                                      (sort-by :block/order)
-                                                                                      (mapv :block/uid))]
+                                                              block              (graph/block (.getAttribute closest "data-uid"))
+                                                              children           (mapv :block/uid (:block/children block))]
                                                           (rf/dispatch [::select-events/set-items children]))
 
       (= key-code KeyCodes.B) (surround-and-set e "**")
@@ -760,9 +756,7 @@
 
                                 (cond
                                   alt
-                                  (when-let [parent-uid (->> [:block/uid (router/current-route-uid-value db)]
-                                                             (common-db/get-parent-eid @db/dsdb)
-                                                             second)]
+                                  (when-let [parent-uid (:block/uid (peek (graph/path (router/current-route-uid-value db))))]
                                     (router/navigate-uid parent-uid e))
 
 
@@ -770,34 +764,32 @@
                                        (re-find #"(?s)\]\]" tail)
                                        (nil? (re-find #"(?s)\[" link))
                                        (nil? (re-find #"(?s)\]" link)))
-                                  (let [eid (db/e-by-av :node/title link)]
-                                    (if eid
-                                      (router/navigate-page link e)
-                                      (let [block-uid (common.utils/gen-block-uid)]
-                                        (.blur target)
-                                        (rf/dispatch [:page/new {:title     link
-                                                                 :block-uid block-uid
-                                                                 :shift?    shift
-                                                                 :source    :kbd-ctrl-o}]))))
+                                  (if (graph/page-uid link)
+                                    (router/navigate-page link e)
+                                    (let [block-uid (common.utils/gen-block-uid)]
+                                      (.blur target)
+                                      (rf/dispatch [:page/new {:title     link
+                                                               :block-uid block-uid
+                                                               :shift?    shift
+                                                               :source    :kbd-ctrl-o}])))
 
                                   ;; same logic as link
                                   (and (re-find #"(?s)#" head)
                                        (re-find #"(?s)\s" tail))
-                                  (let [eid (db/e-by-av :node/title hashtag)]
-                                    (if eid
-                                      (router/navigate-page hashtag e)
-                                      (let [block-uid (common.utils/gen-block-uid)]
-                                        (.blur target)
-                                        (rf/dispatch [:page/new {:title     hashtag
-                                                                 :block-uid block-uid
-                                                                 :shift?    shift
-                                                                 :source    :kbd-ctrl-o}]))))
+                                  (if (graph/page-uid hashtag)
+                                    (router/navigate-page hashtag e)
+                                    (let [block-uid (common.utils/gen-block-uid)]
+                                      (.blur target)
+                                      (rf/dispatch [:page/new {:title     hashtag
+                                                               :block-uid block-uid
+                                                               :shift?    shift
+                                                               :source    :kbd-ctrl-o}])))
 
                                   (and (re-find #"(?s)\(\(" head)
                                        (re-find #"(?s)\)\)" tail)
                                        (nil? (re-find #"(?s)\(" block-ref))
                                        (nil? (re-find #"(?s)\)" block-ref))
-                                       (db/e-by-av :block/uid block-ref))
+                                       (graph/in-graph? block-ref))
                                   (router/navigate-uid block-ref e)
 
                                   :else (router/navigate-uid uid e))))))
@@ -1022,7 +1014,7 @@
             [o-uid embed-id]          (common-db/uid-and-embed-id uid)
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
-          (let [next-block (db/get-block [:block/uid (common-db/own-uid next-block-uid)])]
+          (let [next-block (graph/heading (common-db/own-uid next-block-uid))]
             (.. e preventDefault)
             (editing/backspace! (common-db/in-embed next-block-uid embed-id)
                                 (:block/string next-block)

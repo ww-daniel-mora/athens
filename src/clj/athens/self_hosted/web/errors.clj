@@ -1,8 +1,13 @@
 (ns athens.self-hosted.web.errors
-  "What the server does with an error that no handler expected."
+  "What the server does with errors: which answer of `athens.lib.problem.core` a
+  caller gets when Fluree is silent, when the account store says no, and when a
+  handler fails in a way that nothing expected."
   (:require
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [clojure.tools.logging                 :as log]))
+    [athens.lib.problem.core :as problem]
+    [clojure.tools.logging   :as log])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defn- without-data
@@ -27,3 +32,40 @@
                   (problem/problem 500 :internal-error "The server could not answer this. Its log says more.")))
             (assoc :headers {"Content-Type" "application/json; charset=utf-8"})
             (update :body as-json))))))
+
+
+(defn wrap-unavailable
+  "Answers 503 when Fluree does not answer. A change that was sent may be saved."
+  [handler]
+  (fn [request]
+    (try
+      (handler request)
+      (catch ExceptionInfo ex
+        (if (= :fluree/unanswered (:type (ex-data ex)))
+          (problem/problem 503 :unavailable (str (ex-message ex) ". A change may be made all the same. Send it again with the same id: it is made only once."))
+          (throw ex))))))
+
+
+(def secure-store-error-status
+  "The status for each `:secure-store/error` of the account store. Every route uses
+  these. `:not-active` is 401 because the account stopped being active during the
+  request, so the session is no longer valid. It is not about permission."
+  {:not-active             401
+   :not-found              404
+   :target-not-active      409
+   :conflict               409
+   :invite-unavailable     409
+   :invite-email-mismatch  400
+   :last-admin             409
+   :self-target            409
+   :wrong-invite-kind      400
+   :admin-required         403})
+
+
+(defn from-secure-store-exception
+  "Returns the answer for an error of the account store, and 400 for a kind that has
+  no status of its own. Returns nil for any other exception, so that the caller
+  throws it again."
+  [ex]
+  (when-let [kind (:secure-store/error (ex-data ex))]
+    (problem/problem (get secure-store-error-status kind 400) kind (ex-message ex))))

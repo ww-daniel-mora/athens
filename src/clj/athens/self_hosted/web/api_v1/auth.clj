@@ -12,14 +12,15 @@
   web/auth.clj's behavior under the new root."
   (:require
     [athens.common-events                            :as common-events]
+    [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.auth                         :as auth]
     [athens.self-hosted.clients                      :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.web.api-v1.actor             :as actor]
-    [athens.self-hosted.web.api-v1.problem           :as problem]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [athens.self-hosted.web.errors                   :as errors]
     [athens.self-hosted.web.oidc                     :as web.oidc]
     [clojure.string                                  :as str])
   (:import
@@ -131,7 +132,7 @@
           (broadcast-directory-update! store (:user/uid user))
           (signed-in 201 user))
         (catch ExceptionInfo ex
-          (or (problem/from-secure-store-exception ex) (throw ex)))))))
+          (or (errors/from-secure-store-exception ex) (throw ex)))))))
 
 
 (defn- session-handler
@@ -178,7 +179,7 @@
             (secure-store/bootstrap-admin!
               store {:email email :password password :display-name display-name}))
           (catch ExceptionInfo ex
-            (or (problem/from-secure-store-exception ex) (throw ex))))))))
+            (or (errors/from-secure-store-exception ex) (throw ex))))))))
 
 
 (defn- route-data

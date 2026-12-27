@@ -178,14 +178,14 @@
   (let [[a b] args]
     (when (seq told)
       (case read
-        (:block :block-type)  (what-is-under parts db a)
+        (:block :block-type :property-uid) (what-is-under parts db a)
         (:page :has-property) (what-is-under parts db (page-uid db a))
-        (:heading :path)      (when-not (somewhere? parts db a) (unless-answered parts {:near a}))
+        (:heading :path :in-graph :breadcrumb) (when-not (somewhere? parts db a) (unless-answered parts {:near a}))
         :siblings             (what-is-under parts db (above db a))
         :links-to             (links-to parts a)
         :uses-of-property     (uses parts a nil)
         :blocks-with          (uses parts (page-uid db a) b)
-        :values-of            (uses parts (page-uid db a) nil)
+        (:values-of :titles-with) (uses parts (page-uid db a) nil)
         :edited-between       (unless-answered parts {:edited-from a :edited-before b})
         nil))))
 

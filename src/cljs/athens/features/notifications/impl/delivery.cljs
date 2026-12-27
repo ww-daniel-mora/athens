@@ -17,7 +17,6 @@
   the moment something arrives: a preference change alone has nothing to
   deliver, so it need not wake the watcher."
   (:require
-    [athens.db                          :as db]
     [athens.events.auth                 :as events.auth]
     [athens.features.graph.core         :as graph]
     [athens.features.notifications.impl.inbox :as inbox]
@@ -49,7 +48,7 @@
 (defn- my-current-notifications
   []
   (when-let [username (current-username)]
-    (let [records (inbox/mine @db/dsdb username)]
+    (let [records (inbox/mine username)]
       ;; What comes in after the start is not news.
       (when-not (graph/loading? :page (inbox/page-title username))
         records))))
