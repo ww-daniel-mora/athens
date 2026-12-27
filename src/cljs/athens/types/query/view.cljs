@@ -9,6 +9,7 @@
   (:require
     ["/components/Block/EnumPicker" :refer [EnumPicker]]
     ["/components/Block/PropertyDatePicker" :refer [PropertyDatePicker]]
+    ["/components/Chip/Chip"            :refer [ChipRow]]
     ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
     ["/components/Madlibs/Sentence"     :refer [Sentence]]
@@ -355,7 +356,7 @@
           [typed-view/block-checkbox uid]
           [:> Box {:flex "1 1 auto" :minWidth 0}
            (if (string/blank? title) "Untitled" [parser/parse-and-render title uid])]
-          [:> HStack {:gap 1 :flexWrap "wrap" :justify "flex-end"}
+          [:> ChipRow {:side "end"}
            (doall
              (for [[k v] (shared/visible-properties row)]
                ^{:key k}
