@@ -8,7 +8,7 @@ runs:
       id: restore-maven
       with:
         path: ~/.m2/repository
-        key: ${{ runner.os }}-maven-${{ hashFiles('deps.edn') }}
+        key: ${{ runner.os }}-maven-${{ hashFiles('deps.edn', 'shadow-cljs.edn', '.github/custom-actions/clojure-env/action.yml') }}
         restore-keys: |
           ${{ runner.os }}-maven-
 
@@ -17,7 +17,7 @@ runs:
       id: restore-gitlibs
       with:
         path: ~/.gitlibs
-        key: ${{ runner.os }}-gitlibs-${{ hashFiles('deps.edn') }}
+        key: ${{ runner.os }}-gitlibs-${{ hashFiles('deps.edn', 'shadow-cljs.edn', '.github/custom-actions/clojure-env/action.yml') }}
         restore-keys: |
           ${{ runner.os }}-gitlibs-
 
@@ -36,4 +36,12 @@ runs:
       # Powershell is also present on other platforms so we can use it for all.
       shell: pwsh
       if: steps.restore-maven.outputs.cache-hit != 'true'
-      run: clojure -P
+      # Every part that a job uses, or each job downloads it again and Clojars or
+      # Maven Central refuses some of them.
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        clojure -P
+        clojure -P -M:shadow-cljs
+        clojure -P -M:test
+        clojure -P -M:athens
