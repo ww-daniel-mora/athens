@@ -240,7 +240,14 @@
 
     (testing "a name that a route does not know is refused, not left out"
       (doseq [[method uri sent] [[:get "/api/v1/blocks" {:query-params {"linkTo" "Read Me"}}]
-                                 [:post "/api/v1/ops" {:body-params (assoc (ops {:type "page/new" :title "Not made"}) :ID "x")}]]
+                                 [:post "/api/v1/ops" {:body-params (assoc (ops {:type "page/new" :title "Not made"}) :ID "x")}]
+                                 [:post "/api/v1/ops" {:query-params {"dryRun" "true"} :body-params (ops {:type "page/new" :title "Not made"})}]
+                                 [:post "/api/v1/ops" {:body-params (ops {:type "page/new" :title "Not made" :string "text"})}]
+                                 [:post "/api/v1/ops" {:body-params (ops {:type "page/new" :title "Not made"}
+                                                                         {:type "block/new" :uid "n" :position {:title "Not made" :relation "last" :index 0}})}]
+                                 [:post "/api/v1/ops" {:body-params (ops {:type "page/new" :title "Not made"}
+                                                                         {:type "block/new" :uid "n" :position {:title "Not made" :uid "x" :relation "last"}})}]
+                                 [:get "/api/v1/whoami" {:query-params {"full" "true"}}]]
               :let [{:keys [status body]} (request! handler method uri (assoc sent :token admin-tok))]]
         (is (= 400 status))
         (is (seq (:errors body))))

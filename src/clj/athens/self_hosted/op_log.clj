@@ -23,6 +23,12 @@
 (def ^:private batch-size 500)
 
 
+(def ^:private ledger-format
+  "Goes up when the same event is written as other triples than before, or changes the
+  graph in another way. 2: a text for the order of a block."
+  2)
+
+
 (defn- op-iri
   [id]
   (str "<urn:uuid:" (UUID/fromString (str id)) ">"))
@@ -65,12 +71,25 @@
 
 (defn open
   "The log in the ledger of `config` (see `fluree/connect`), or nil when there is
-  none. The position is before the first entry."
+  none. The position is before the first entry. The events of each format can be read,
+  but see `check-format` before anything else is done with it."
   [config]
   (let [connection (fluree/connect config)]
-    (when-some [{:keys [id]} (when (fluree/ledger? connection)
-                               (first (query connection "SELECT ?id { <urn:athens-log:log> <urn:athens-log:id> ?id }")))]
-      (assoc connection :id id :position (atom 0)))))
+    (when-some [{:keys [id written]} (when (fluree/ledger? connection)
+                                       (first (query connection "SELECT ?id ?written { <urn:athens-log:log> <urn:athens-log:id> ?id
+                                                                                       OPTIONAL { <urn:athens-log:log> <urn:athens-log:format> ?written } }")))]
+      (assoc connection :id id :format (or written 1) :position (atom 0)))))
+
+
+(defn check-format
+  "The log, or an exception when another version of Athens wrote its ledger in a way
+  that this one cannot go on with."
+  [{:keys [ledger] written :format :as log}]
+  (when-not (= ledger-format written)
+    (throw (ex-info (str "The ledger " ledger " has format " written ", and this version of Athens needs format " ledger-format
+                         ". Copy the graph into a new ledger with athens-cli save and load. See Upgrade in helm/athens/README.md")
+                    {:type :op-log/format})))
+  log)
 
 
 (defn- unfinished
@@ -86,7 +105,7 @@
   first entries. Until that has returned there is nothing to `open`. Refuses a
   ledger that has a log, or entries that someone else is adding or left there."
   [config fill!]
-  (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :position (atom 0))]
+  (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :format ledger-format :position (atom 0))]
     (when (open config)
       (throw (ex-info (str "The ledger " (:ledger config) " has a graph already") {:type :op-log/exists})))
     (when (pos? (or (unfinished log) 0))
@@ -97,7 +116,8 @@
                          WHERE { FILTER NOT EXISTS { <urn:athens-log:log> <urn:athens-log:last> ?last } }")
     (fluree/update! log (str "INSERT DATA { " (string/join " .\n" (triples/lasting "<urn:athens-log:log>")) " }"))
     (fill! log)
-    (fluree/update! log (str "INSERT DATA { <urn:athens-log:log> <urn:athens-log:id> " (fluree/literal (:id log)) " }"))
+    (fluree/update! log (str "INSERT DATA { <urn:athens-log:log> <urn:athens-log:id> " (fluree/literal (:id log))
+                             " ; <urn:athens-log:format> " ledger-format " }"))
     log))
 
 

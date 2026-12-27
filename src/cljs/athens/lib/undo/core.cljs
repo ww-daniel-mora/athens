@@ -115,6 +115,17 @@
       (forget-from REDO id)))
 
 
+(defn update-edit
+  "Gives the edit with this id the value `value`, in each list that has it, and leaves
+  it where it is. Changes nothing when neither list has it. Returns the db."
+  [db id value]
+  (reduce (fn [db list-key]
+            (cond-> db
+              (contains? (get db list-key) id) (assoc-in [list-key id] value)))
+          db
+          [UNDO REDO]))
+
+
 (defn recent-undos
   "Returns the values of the newest n edits in the undo list, oldest first.
   Returns an empty vector when the list is empty."

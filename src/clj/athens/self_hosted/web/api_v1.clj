@@ -26,7 +26,6 @@
     [athens.self-hosted.web.api-v1.users    :as v1-users]
     [athens.self-hosted.web.assets          :as web.assets]
     [clojure.string                         :as string]
-    [reitit.coercion.malli                  :as rcm]
     [reitit.ring                            :as ring]
     [reitit.ring.coercion                   :as rrc]
     [reitit.swagger-ui                      :as swagger-ui])
@@ -161,9 +160,9 @@
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
-                      edge/wrap-unknown
+                      edge/refuse-unasked
                       edge/wrap-names]
-         :coercion   rcm/coercion
+         :coercion   edge/coercion
          :responses  (v1-schema/problems 400)}
         (v1-auth/routes secure-store config invitation-mailer)]
 
@@ -183,9 +182,9 @@
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
-                      edge/wrap-unknown
+                      edge/refuse-unasked
                       edge/wrap-names]
-         :coercion   rcm/coercion
+         :coercion   edge/coercion
          :responses  (v1-schema/problems 400 401 503)}
 
         ["/whoami"

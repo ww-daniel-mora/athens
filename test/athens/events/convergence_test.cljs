@@ -67,11 +67,12 @@
 (defn- edit!
   "Makes an edit in the browser. Returns its event, or nil if it is not possible."
   [step]
-  (let [event (step->event @db/dsdb step)]
+  (let [event  (step->event @db/dsdb step)
+        before @db/dsdb]
     (try
       (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
                                first
-                               (undo/push-undo (:event/id event) [@db/dsdb event])))
+                               (undo/push-undo (:event/id event) [before event])))
       event
       (catch :default _
         nil))))
@@ -130,7 +131,7 @@
 
 
 (defn- run
-  "Returns the server's db after all actions, with every message delivered."
+  "Returns the server after all actions, with every message delivered."
   [actions]
   (let [start @(common-db/create-conn)]
     (d/reset-conn! db/dsdb start)
@@ -146,7 +147,7 @@
                           :to-browser #queue []}
                          actions)]
       (if (and (empty? (:to-server state)) (empty? (:to-browser state)))
-        (:db (:server state))
+        (:server state)
         (recur (-> state (act [:server-handles]) (act [:browser-receives])))))))
 
 
@@ -159,10 +160,32 @@
               1 40))
 
 
+(defn- known-before
+  "By edit in the undo list, the graph that undo takes for the one before it."
+  []
+  (into {} (for [[before {:event/keys [id]}] (undo/recent-undos @rf-db/app-db 20)]
+             [id (generators/content before)])))
+
+
+(defn- before
+  "By edit in the log, the graph of the server just before it."
+  [{:keys [log]}]
+  (loop [db @(common-db/create-conn), found {}, [{:event/keys [id] :as event} & more] log]
+    (if event
+      (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (generators/content db)) more)
+      found)))
+
+
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
-                (= (generators/content (run actions))
-                   (generators/content @db/dsdb))))
+                (let [server (run actions)]
+                  (and (= (generators/content (:db server))
+                          (generators/content @db/dsdb))
+                       ;; Someone who gets the whole graph can have an edit in it already,
+                       ;; and then does not know where it was.
+                       (or (some #{[:connection-lost true]} actions)
+                           (let [before (before server)]
+                             (every? (fn [[id content]] (= content (before id))) (known-before))))))))
 
 
 (deftest browser-and-server-end-up-with-the-same-graph

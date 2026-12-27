@@ -5,7 +5,8 @@
     [athens.common-db                     :as common-db]
     [athens.common-events.graph.atomic    :as atomic]
     [athens.common-events.graph.composite :as composite]
-    [athens.self-hosted.web.api-v1.schema :as schema]))
+    [athens.self-hosted.web.api-v1.schema :as schema]
+    [malli.util                           :as malli.util]))
 
 
 (def ^:private place
@@ -55,9 +56,11 @@
 
 (def ^:private op
   (schema/named "Operation"
-                (into [:multi {:dispatch :type}]
-                      (for [[type fields] (sort-by key fields)]
-                        [type (into [:map [:type [:= type]]] fields)]))))
+                ;; Closed here: `edge/coercion` does not see into a schema with a name.
+                (malli.util/closed-schema
+                  (into [:multi {:dispatch :type}]
+                        (for [[type fields] (sort-by key fields)]
+                          [type (into [:map [:type [:= type]]] fields)])))))
 
 
 (def ^:private most-ops

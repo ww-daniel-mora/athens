@@ -70,7 +70,7 @@ The undo does not look at which operations were made. It compares the graph befo
 
 Each client will hold the last X operations they performed, and the database state they were performed over.
 The undo operation is computed only when undo is triggered, not ahead of time.
-The saved db state should be updated each time the operation order changes and the optimistic state suffers a rollback.
+The saved db state is updated each time the operation order changes and the optimistic state suffers a rollback. Otherwise the edit of someone else that the server put first looks like a part of the own edit, and undo takes it away.
 
 Since undo operations can trivially generate much larger operations than the original, we must pay special attention to payload limits in the client and server. 
 We know some of these limits right now but do not enforce them, so we need to start enforcing them for undo/redo to work reliably.
@@ -103,8 +103,6 @@ We can address that issue by creating all blocks before adding their content.
   This analysis would need to fully understand the causality chain between operations in order to not introduce bugs over valid composites.
   A better place to effect this optimization is in the transaction resolver itself, as an execution planner.
   This would also reduce, or even eliminate, the need for iterative resolution.
-- It's not actually mandatory to update the saved db state on client optimistic rollbacks. 
-  The difference here is a semantic one: if we update we say undos show use the most up to date data, if we don't we say they should use the original data.
 
 ## Decision
 

@@ -528,9 +528,11 @@
       },
       "Operation" : {
         "oneOf" : [ {
+          "additionalProperties" : false,
           "properties" : {
             "position" : {
               "anyOf" : [ {
+                "additionalProperties" : false,
                 "properties" : {
                   "relation" : {
                     "description" : "`first` and `last` put it under that block, the others beside it.",
@@ -545,6 +547,7 @@
                 "required" : [ "uid", "relation" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "relation" : {
                     "enum" : [ "first", "last" ],
@@ -558,6 +561,7 @@
                 "required" : [ "title", "relation" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "property" : {
                     "description" : "Makes it the value of this property of the block. A property is named after a page, which has to exist.",
@@ -570,6 +574,7 @@
                 "required" : [ "uid", "property" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "property" : {
                     "description" : "Makes it the value of this property of the page. A property is named after a page, which has to exist.",
@@ -595,9 +600,11 @@
           "required" : [ "type", "uid", "position" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "position" : {
               "anyOf" : [ {
+                "additionalProperties" : false,
                 "properties" : {
                   "relation" : {
                     "description" : "`first` and `last` put it under that block, the others beside it.",
@@ -612,6 +619,7 @@
                 "required" : [ "uid", "relation" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "relation" : {
                     "enum" : [ "first", "last" ],
@@ -625,6 +633,7 @@
                 "required" : [ "title", "relation" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "property" : {
                     "description" : "Makes it the value of this property of the block. A property is named after a page, which has to exist.",
@@ -637,6 +646,7 @@
                 "required" : [ "uid", "property" ],
                 "type" : "object"
               }, {
+                "additionalProperties" : false,
                 "properties" : {
                   "property" : {
                     "description" : "Makes it the value of this property of the page. A property is named after a page, which has to exist.",
@@ -662,6 +672,7 @@
           "required" : [ "type", "uid", "position" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "open" : {
               "type" : "boolean"
@@ -678,6 +689,7 @@
           "required" : [ "type", "uid", "open" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "type" : {
               "const" : "block/remove"
@@ -691,6 +703,7 @@
           "required" : [ "type", "uid" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "string" : {
               "description" : "The whole new text. A page that it links to is made when it is not there.",
@@ -708,6 +721,7 @@
           "required" : [ "type", "uid", "string" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",
@@ -725,6 +739,7 @@
           "required" : [ "type", "title", "to" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",
@@ -738,6 +753,7 @@
           "required" : [ "type", "title" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",
@@ -751,6 +767,7 @@
           "required" : [ "type", "title" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",
@@ -769,8 +786,10 @@
           "required" : [ "type", "title", "to" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "position" : {
+              "additionalProperties" : false,
               "properties" : {
                 "relation" : {
                   "enum" : [ "before", "after" ],
@@ -796,6 +815,7 @@
           "required" : [ "type", "title", "position" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",
@@ -809,6 +829,7 @@
           "required" : [ "type", "title" ],
           "type" : "object"
         }, {
+          "additionalProperties" : false,
           "properties" : {
             "title" : {
               "description" : "The page.",

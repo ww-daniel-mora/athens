@@ -18,7 +18,7 @@
           _          (log/info "Opening the op log in the ledger" (:ledger fluree))
           fluree     (cond-> fluree
                        in-memory? (assoc :ledger (str "temporary-" (random-uuid))))
-          connection (or (op-log/open fluree)
+          connection (or (some-> (op-log/open fluree) op-log/check-format)
                          (op-log/create! fluree (constantly nil)))]
       (when in-memory?
         (log/warn "Athens starts with an empty graph of its own each time (:in-memory?)"))

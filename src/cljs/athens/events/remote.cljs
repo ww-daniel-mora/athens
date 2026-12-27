@@ -206,12 +206,15 @@
 
 (defn- rollforward!
   "Apply all events in the :memory stage of event-sync via resolve.
-  Should only be used preceded by rollback."
+  Should only be used preceded by rollback.
+  Undo compares the graph before an edit with the one after it. An edit of someone else
+  that now comes first is in both, or undoing ours would take it for a part of ours."
   [[db conn]]
   (tracing/span :athens.remote/rollforward!
     (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
           count-in-memory-events (count in-memory-events)
-          reapplied-tx-data      (atom {})]
+          reapplied-tx-data      (atom {})
+          befores                (atom {})]
 
       (if (= count-in-memory-events 0)
         (do
@@ -223,13 +226,15 @@
           ;; Reapply the optimistic events.
           (doseq [[id event] in-memory-events]
             (log/debug "rollforward apply event id" (pr-str id))
+            (swap! befores assoc id [@conn event])
             (swap! reapplied-tx-data assoc
                    (utils/uuid->string id)
                    (reapply-event! conn event)))
 
           ;; Add new txs to rollback-tx-data.
           (let [db' (update db :remote/rollback-tx-data merge @reapplied-tx-data)]
-            [db' conn]))))))
+            [(reduce (fn [db [_ [_ event :as edit]]] (undo/update-edit db (:event/id event) edit)) db' @befores)
+             conn]))))))
 
 
 (defn add-memory-event!

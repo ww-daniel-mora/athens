@@ -4,6 +4,7 @@
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
+    [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
     [athens.lib.undo.core                 :as undo]
@@ -45,10 +46,11 @@
 (defn- edit!
   "Applies op optimistically, as typing does, and returns its event."
   [op]
-  (let [event (common-events/build-atomic-event op)]
+  (let [event  (common-events/build-atomic-event op)
+        before @db/dsdb]
     (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
                              first
-                             (undo/push-undo (:event/id event) [@db/dsdb event])))
+                             (undo/push-undo (:event/id event) [before event])))
     event))
 
 
@@ -215,3 +217,21 @@
                 (atomic-ops/make-block-save-op "b1" (apply str (repeat 2000000 "x"))))
         small (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))]
     (is (= [large] (client/accept-edits! [small large])))))
+
+
+(deftest undo-keeps-what-someone-else-wrote-before-our-edit-arrived
+  (doseq [op [(atomic-ops/make-page-remove-op "Page")
+              (atomic-ops/make-block-remove-op "b1")
+              (atomic-ops/make-block-save-op "b1" "ours")]]
+    (testing (:op/type op)
+      (let [start  @db/dsdb
+            app-db @rf-db/app-db
+            ours   (edit! op)]
+        (from-server! (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "original, and theirs")))
+        (from-server! ours)
+        (let [[[before event]] (undo/pop-undo @rf-db/app-db)
+              undo             (undo-resolver/build-undo-event @db/dsdb before event)]
+          (is (= "original, and theirs"
+                 (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))
+        (d/reset-conn! db/dsdb start)
+        (reset! rf-db/app-db app-db)))))

@@ -162,7 +162,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make the first account of a new Athens, which is an admin, and sign in */
+        /**
+         * Make the first account of a new Athens, which is an admin, and sign in
+         * @description A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.
+         */
         post: operations["createFirstAccount"];
         delete?: never;
         options?: never;
@@ -179,7 +182,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make an account with an invite, and sign in */
+        /**
+         * Make an account with an invite, and sign in
+         * @description A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.
+         */
         post: operations["acceptInvite"];
         delete?: never;
         options?: never;
@@ -196,7 +202,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in */
+        /**
+         * Sign in
+         * @description A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.
+         */
         post: operations["signIn"];
         delete?: never;
         options?: never;
@@ -213,7 +222,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign out */
+        /**
+         * Sign out
+         * @description A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.
+         */
         post: operations["signOut"];
         delete?: never;
         options?: never;
@@ -228,8 +240,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who is signed in, and what this Athens can do */
+        /**
+         * Who is signed in, and what this Athens can do
+         * @description A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.
+         */
         get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find blocks, the newest first
+         * @description Without a filter this is every block. With several, those that fit all of them.
+         */
+        get: operations["listBlocks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -547,7 +582,7 @@ export interface components {
             string?: string;
             /** @description Of a page only. */
             title?: string;
-            uid?: string;
+            uid: string;
         };
         /** @description Which parts of Athens are on, for everyone. */
         Features: {
@@ -557,6 +592,23 @@ export interface components {
             properties: boolean;
             queries: boolean;
             reactions: boolean;
+        };
+        FoundBlock: {
+            /** @description Null when it is not known. */
+            created: string | null;
+            page: {
+                title: string;
+                uid: string;
+            };
+            /** @description The blocks that it is under, from the top of the page. */
+            path: {
+                /** @description The property of the one above that it is the value of. */
+                property?: string;
+                string: string;
+                uid: string;
+            }[];
+            string: string;
+            uid: string;
         };
         Instance: {
             /**
@@ -686,7 +738,7 @@ export interface components {
             };
             /** @constant */
             type: "block/move";
-            /** @description The block. For a new one, choose a uid that no other block has. */
+            /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
         } | {
             position: {
@@ -713,25 +765,25 @@ export interface components {
             };
             /** @constant */
             type: "block/new";
-            /** @description The block. For a new one, choose a uid that no other block has. */
+            /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
         } | {
             open: boolean;
             /** @constant */
             type: "block/open";
-            /** @description The block. For a new one, choose a uid that no other block has. */
+            /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
         } | {
             /** @constant */
             type: "block/remove";
-            /** @description The block. For a new one, choose a uid that no other block has. */
+            /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
         } | {
-            /** @description The whole new text. */
+            /** @description The whole new text. A page that it links to is made when it is not there. */
             string: string;
             /** @constant */
             type: "block/save";
-            /** @description The block. For a new one, choose a uid that no other block has. */
+            /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
         } | {
             /** @description The page. */
@@ -1528,6 +1580,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description This account may not do that. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description This does not go together with how things are now. */
             409: {
                 headers: {
@@ -1582,6 +1643,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description This account may not do that. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Too many tries. The `Retry-After` header says how many seconds to wait. */
             429: {
                 headers: {
@@ -1611,6 +1681,15 @@ export interface operations {
             };
             /** @description The request does not have the right form. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1654,6 +1733,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoSession"];
+                };
+            };
+        };
+    };
+    listBlocks: {
+        parameters: {
+            query?: {
+                /** @description How many items to answer with, at most. */
+                limit?: number;
+                /** @description The `nextCursor` of the answer before this one. */
+                cursor?: string;
+                /** @description Text that is in the block, in upper or lower case. */
+                text?: string;
+                /** @description The title of a page that the block links to. */
+                linksTo?: string;
+                /** @description The uid of a block that the block refers to. */
+                linksToBlock?: string;
+                /** @description A title that is in the block without a link. */
+                mentions?: string;
+                /** @description The name of a property that the block is the value of. */
+                property?: string;
+                /** @description Like `2026-01-31T12:00:00Z`. */
+                editedFrom?: string & (string & unknown);
+                /** @description Like `2026-01-31T12:00:00Z`. */
+                editedBefore?: string & (string & unknown);
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FoundBlock"][];
+                        meta: {
+                            /** @description Asks for what follows. Null at the end of the list. */
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -1786,7 +1937,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once.
+                     * @description A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once. Never use an id for another change: that one would not be made.
                      */
                     id?: string;
                     /** @description Made in this order, all or none. */

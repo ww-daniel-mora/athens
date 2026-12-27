@@ -4,7 +4,8 @@
     [athens.lib.wire.core                  :as wire]
     [athens.self-hosted.web.api-v1.problem :as problem]
     [clojure.tools.logging                 :as log]
-    [reitit.coercion                       :as coercion])
+    [reitit.coercion                       :as reitit-coercion]
+    [reitit.coercion.malli                 :as malli])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -22,19 +23,34 @@
         (coll? body) (assoc :body (wire/public body))))))
 
 
-(defn wrap-unknown
-  "Refuses a request with a name in its query or body that the route does not have.
-  Without this a filter with a typing error would be left out without a word."
-  [handler]
-  (fn [{:keys [query-params body-params parameters] :as request}]
-    (let [unknown (fn [sent taken]
-                    (when (and (map? sent) (map? taken))
-                      (remove (into #{} (map name) (keys taken)) (map name (keys sent)))))
-          names   (concat (unknown query-params (:query parameters)) (unknown body-params (:body parameters)))]
-      (if (seq names)
-        (assoc-in (problem/validation-failed "The request has a name that this route does not know. See `errors`.")
-                  [:body :errors] (into {} (map (fn [name] [name ["is not known here"]])) names))
-        (handler request)))))
+(def coercion
+  "Checks requests and answers against the schemas of the routes. A request with a name
+  that its schema does not have is refused, however deep it is: a typing error would
+  otherwise be left out without a word. From an answer such names are taken away."
+  (letfn [(keeping-all
+            [provider]
+            (reify malli/TransformationProvider
+              (-transformer
+                [_ options]
+                (malli/-transformer provider (assoc options :strip-extra-keys false)))))]
+    (malli/create (-> malli/default-options
+                      (assoc-in [:transformers :body :default] (keeping-all malli/default-transformer-provider))
+                      (assoc-in [:transformers :body :formats "application/json"] (keeping-all malli/json-transformer-provider))
+                      (assoc-in [:transformers :string :default] (keeping-all malli/string-transformer-provider))))))
+
+
+(def refuse-unasked
+  "Refuses a query or a body for a route that has no schema for it. Where there is a
+  schema, `coercion` does this."
+  {:name    ::refuse-unasked
+   :compile (fn [{:keys [parameters]} _]
+              (let [unasked (remove (comp (set (keys parameters)) key) {:query :query-params, :body :body-params})]
+                (fn [handler]
+                  (fn [request]
+                    (if-some [names (seq (mapcat (fn [[_ sent]] (let [sent (get request sent)] (if (map? sent) (keys sent) sent))) unasked))]
+                      (assoc-in (problem/validation-failed "The request has a name that this route does not know. See `errors`.")
+                                [:body :errors] (into {} (map (fn [name] [name ["disallowed key"]])) names))
+                      (handler request))))))})
 
 
 (defn wrap-invalid
@@ -46,13 +62,13 @@
       (handler request)
       (catch ExceptionInfo ex
         (case (:type (ex-data ex))
-          ::coercion/request-coercion
+          ::reitit-coercion/request-coercion
           (assoc-in (problem/validation-failed "The request does not have the right form. See `errors`.")
-                    [:body :errors] (:humanized (coercion/encode-error (ex-data ex))))
+                    [:body :errors] (:humanized (reitit-coercion/encode-error (ex-data ex))))
 
-          ::coercion/response-coercion
+          ::reitit-coercion/response-coercion
           (do (log/error "An answer of the API does not have the form it promises:"
-                         (:uri request) (pr-str (:humanized (coercion/encode-error (ex-data ex)))))
+                         (:uri request) (pr-str (:humanized (reitit-coercion/encode-error (ex-data ex)))))
               (problem/problem 500 :internal-error "The server made an answer that it cannot send."))
 
           (throw ex))))))

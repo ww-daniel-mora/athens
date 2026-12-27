@@ -13,6 +13,9 @@ edit writes one key, also in a list of thousands.
   blocks under one parent have the same one.
 - Keys get longer when much is put into one gap. When one would have more than 40
   letters, all children of that parent get new ones.
+- The ledger says which format it has. Athens does not start with a ledger of another
+  format, where some blocks would have a number and others a text. The events are the same
+  in both, so `athens-cli save` and `load` make a ledger in the new format.
 - `athens.common-events.resolver.order` is the only place that makes keys. No other code
   may read more from a key than which of two comes first.
 
