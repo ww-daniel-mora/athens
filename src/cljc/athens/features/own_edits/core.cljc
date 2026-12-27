@@ -93,7 +93,7 @@
 (defn- says-the-same?
   "Whether `db` has all that a change says."
   [db {:keys [put remove]}]
-  (and (every? #(= % (records/of db (or (:page/uid %) (:block/uid %)))) put)
+  (and (every? #(records/in? db %) put)
        (not-any? #(records/of db %) remove)))
 
 

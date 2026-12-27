@@ -33,7 +33,7 @@
 (defn matching
   "The entity ids of the blocks that fit all that `filters` asks for, see `blocks`. Links are looked up, and only what is left
   of the graph after that is read."
-  [db {:keys [text links-to links-to-block property mentions edited-from edited-before]}]
+  [db {:keys [text links-to links-to-block property value mentions edited-from edited-before]}]
   (let [linked  (cond-> []
                   links-to       (conj (pointing-at db :block/refs [:node/title links-to]))
                   links-to-block (conj (pointing-at db :block/refs [:block/uid links-to-block]))
@@ -41,6 +41,7 @@
         text    (some-> text string/lower-case)
         fits?   (every-pred
                   (fn [[_ string]] (or (nil? text) (string/includes? (string/lower-case string) text)))
+                  (fn [[_ string]] (or (nil? value) (= string value)))
                   (fn [[_ string]] (or (nil? mentions) (patterns/contains-unlinked? mentions string)))
                   (fn [[e _]] (or (nil? (or edited-from edited-before)) (edited-between? db edited-from edited-before e))))
         strings (if (seq linked)
@@ -67,6 +68,7 @@
   - `:links-to`, `:links-to-block`: the title of a page, the uid of a block.
   - `:mentions`: a title that is in the block without a link.
   - `:property`: the block is the value of this property.
+  - `:value`: is all the text of the block.
   - `:edited-from`, `:edited-before`: ms, for an edit in between."
   [db filters after n]
   (->> (matching db filters)

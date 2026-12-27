@@ -66,10 +66,17 @@
         (is (= #{"a" "b" "c" "d" "e" "x" "y"} (all {:near (page-uid "Home") :distance 1} n))))
       (testing "the blocks that link to a page, with all under them"
         (is (= #{"a" "b" "c" "d"} (all {:links-to "Home"} n))))
-      (testing "what has a property"
-        (is (= #{"a" "b" "d"} (all {:property "Status"} n))))
+      (testing "what has a property, with all under it"
+        (is (= #{"a" "b" "c" "d"} (all {:property "Status"} n)))
+        (is (= #{"a" "b" "c" "d"} (all {:property "Status" :value "done"} n)))
+        (is (= #{} (all {:property "Status" :value "don"} n))))
       (testing "only so many levels"
         (is (= #{"a" "e"} (all {:near (page-uid "Work") :depth 1} n)))))))
+
+
+(deftest has-what-a-client-had-before
+  (is (= ["b" (page-uid "Work")] (map #(or (:block/uid %) (:page/uid %))
+                                      (parts/records db (:uids (parts/uids db {:uids ["b" "gone" (page-uid "Work")]} nil 1)))))))
 
 
 (deftest is-empty-without-anything-to-find

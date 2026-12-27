@@ -163,6 +163,7 @@
   "Which blocks a client asks for, see `athens.self-hosted.parts`. Closed: one that the
   server does not know would get blocks that nobody asked for."
   [:map {:closed true}
+   [:uids {:optional true} [:sequential {:max 1000} string?]]
    [:near {:optional true} string?]
    [:distance {:optional true} [:int {:min 0 :max 5}]]
    [:depth {:optional true} nat-int?]
@@ -171,6 +172,7 @@
    [:links-to {:optional true} string?]
    [:links-to-block {:optional true} string?]
    [:property {:optional true} string?]
+   [:value {:optional true} string?]
    [:mentions {:optional true} string?]
    [:edited-from {:optional true} int?]
    [:edited-before {:optional true} int?]])

@@ -45,11 +45,13 @@
 
 
 (defn- anywhere
-  "Those that fit, each with what is under it."
-  [db question after n]
-  (-> (up-to n :place #(:db/id (d/entity db [:block/uid (:block/uid %)]))
-             (find/blocks db question after (inc n)))
-      (update :found (partial mapcat #(cons % (common-db/eids-below db %))))))
+  "Those that fit, each with what is under it. The value of a property comes with the block
+  that has the property."
+  [db {:keys [property] :as question} after n]
+  (let [whole (fn [e] (or (when property (:db/id (:block/property-of (d/entity db e)))) e))]
+    (-> (up-to n :place #(:db/id (d/entity db [:block/uid (:block/uid %)]))
+               (find/blocks db question after (inc n)))
+        (update :found (partial into [] (comp (map whole) (distinct) (mapcat #(cons % (common-db/eids-below db %)))))))))
 
 
 (defn- with-what-they-need
@@ -68,13 +70,17 @@
   `:next`, the place to go on after, or nil at the end. Nil when `after` is no such place.
 
   `question` has the filters of `find/blocks`. With `:near`, the uid of a page or a
-  block, it is about what is around that, and has the options of `near/blocks`."
+  block, it is about what is around that, and has the options of `near/blocks`. With
+  `:uids` it asks for what has those uids and nothing else, for a client that had them
+  before."
   [db question after n]
-  (let [[read place?] (if (:near question) [around place-of-near?] [anywhere place-of-find?])]
-    (when (or (nil? after) (place? after))
-      (let [{:keys [found next]} (read db question after n)]
-        {:uids (into [] (keep #(common-db/v-by-ea db % :block/uid)) (with-what-they-need db found))
-         :next next}))))
+  (if-some [uids (:uids question)]
+    {:uids uids :next nil}
+    (let [[read place?] (if (:near question) [around place-of-near?] [anywhere place-of-find?])]
+      (when (or (nil? after) (place? after))
+        (let [{:keys [found next]} (read db question after n)]
+          {:uids (into [] (keep #(common-db/v-by-ea db % :block/uid)) (with-what-they-need db found))
+           :next next})))))
 
 
 (defn records
