@@ -287,6 +287,21 @@
     (is (not @(:closed? alice)))))
 
 
+(deftest an-account-that-is-revoked-while-it-joins-does-not-stay
+  (let [alice   (join! "alice")
+        cookie  (login "alice")
+        all     records/all
+        revoke! (delay (request "DELETE" "/api/v1/users/bob" cookie nil))]
+    (with-redefs [records/all (fn [db] (let [records (all db)] @revoke! records))]
+      (let [bob (connect (login "bob") nil)]
+        (say! bob (common-events/build-presence-hello-event {:username "bob" :color "#000000"} nil))
+        (is (eventually #(some (comp #{:rejected} :event/status) @(:received bob))))
+        (is (= 204 (.statusCode @revoke!)))
+        (is (= ["alice"] (map :user/uid (vals @clients/clients))))
+        (new-page! alice "Not for bob")
+        (is (empty? (received-changes bob)))))))
+
+
 (deftest others-are-told-who-the-server-knows-it-was
   (let [alice (join! "alice")
         bob   (join! "bob")]

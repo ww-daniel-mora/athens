@@ -113,6 +113,12 @@
 
 ;; - presence events
 
+(def protocol
+  "Goes up when a client from before the change cannot follow the graph any more. A tab
+  can stay open while the server gets a new version. 2: the graph comes as records."
+  2)
+
+
 (defn build-presence-hello-event
   "Builds `:presence/hello` event with `session-intro`. No password - the
   handshake used to optionally carry one, but the backend's actual auth
@@ -125,7 +131,8 @@
   (let [event-id (utils/gen-event-id)]
     {:event/id   event-id
      :event/type :presence/hello
-     :event/args (cond-> {:session-intro session-intro}
+     :event/args (cond-> {:session-intro session-intro
+                          :protocol      protocol}
                    position (assoc :position position))}))
 
 

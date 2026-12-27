@@ -110,6 +110,8 @@
    [:event/args
     [:map
      [:session-intro session-intro]
+     ;; Old clients do not say it, and are refused with a reason.
+     [:protocol {:optional true} pos-int?]
      [:position {:optional true} position]]]])
 
 

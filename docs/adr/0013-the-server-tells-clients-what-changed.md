@@ -23,8 +23,11 @@ cannot do that.
   the server (`athens.features.own-edits.core`). A change from the server goes under
   them: they are taken back, the graph gets the change, and they are made again.
 - What a change says is what counts. A client never works out what others did.
-- The server keeps the last 1,000 changes in memory (`athens.self-hosted.changes`). A
-  client that was away for longer, or since before a restart, gets the whole graph again.
+- The server keeps the last 1,000 changes in memory, or fewer when they have more than
+  20,000 records between them (`athens.self-hosted.changes`). A client that missed more,
+  or was away since before a restart, gets the whole graph again.
+- A client says which protocol it knows (`common-events/protocol`). A tab from an older
+  version is refused, because it would go on without seeing what others write.
 - What needs the past asks the server: the history of a page, and which blocks were
   edited on a day.
 

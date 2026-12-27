@@ -59,8 +59,25 @@
         (recur conn log channel session {:log-id log-id :seq seq})))))
 
 
+(defn- unauthenticated
+  [id]
+  (log/warn "Rejected hello with no resolvable account")
+  (common-events/build-event-rejected id
+                                      "You shall not pass"
+                                      {:auth-error :not-authenticated}))
+
+
+(defn- other-version
+  [id]
+  (log/warn "Rejected hello of a client from another version")
+  (common-events/build-event-rejected id
+                                      "Athens has a new version. Reload the page."
+                                      {:protocol-error :other-version}))
+
+
 (defn- valid-session
-  [conn log channel id {:keys [session-intro position]} session-user]
+  "`still-active?` says whether the account can still be here."
+  [conn log channel id {:keys [session-intro position]} session-user still-active?]
   (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
         session    (assoc (select-keys session-intro mutable-presence-fields)
@@ -72,20 +89,19 @@
     (log/info "Authenticated client joined")
     (clients/send! channel (common-events/build-presence-session-id-event session-id))
     (join! conn log channel session position)
-    (clients/send! channel
-                   (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
-    (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
+    ;; Whoever takes an account away closes the connections that joined. This one had not
+    ;; while the graph was sent.
+    (if-not (still-active?)
+      (do
+        (clients/remove-client! channel)
+        (unauthenticated id))
+      (do
+        (clients/send! channel
+                       (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
+        (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
 
-    ;; confirm
-    (common-events/build-event-accepted id)))
-
-
-(defn- unauthenticated
-  [_channel id _args]
-  (log/warn "Rejected hello with no resolvable account")
-  (common-events/build-event-rejected id
-                                      "You shall not pass"
-                                      {:auth-error :not-authenticated}))
+        ;; confirm
+        (common-events/build-event-accepted id)))))
 
 
 (defn hello-handler
@@ -96,11 +112,15 @@
   previously duplicated here as a private resolve-session-user, now
   shared) before its :presence/hello is accepted. There is no
   shared-password or anonymous fallback; a client with no resolvable,
-  active account is rejected outright."
+  active account is rejected outright. So is a client that would not understand
+  what it is sent."
   [conn log secure-store channel http-session {:event/keys [id args]}]
-  (if-let [session-user (auth/active-session-user secure-store http-session)]
-    (valid-session conn log channel id args session-user)
-    (unauthenticated channel id args)))
+  (let [account #(auth/active-session-user secure-store http-session)]
+    (if-let [session-user (account)]
+      (if (= common-events/protocol (:protocol args))
+        (valid-session conn log channel id args session-user account)
+        (other-version id))
+      (unauthenticated id))))
 
 
 (defn update-handler

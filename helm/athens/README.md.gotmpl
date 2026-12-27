@@ -39,6 +39,11 @@ restore over a graph, load into another ledger (`:ledger` in step 4 below) and s
 
 ## Upgrade
 
+### To 3.0.0-beta.7
+
+Have everyone reload Athens after the upgrade. A page that stayed open since before it is
+refused and shows the login page until then.
+
 ### To 3.0.0-beta.6
 
 The ledger has another format. This version does not start with one of beta.4 or

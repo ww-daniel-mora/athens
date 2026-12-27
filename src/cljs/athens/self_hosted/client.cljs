@@ -222,7 +222,7 @@
 
 
 (defn- finished-open-handler
-  [{:event/keys [status] :as event}]
+  [{:event/keys [status] :reject/keys [data] :as event}]
   (reset! await-open-event-id nil)
   (if (= :accepted status)
     (do
@@ -243,7 +243,9 @@
       ;; cleanly to the login page the same way a failed HTTP session
       ;; check already does, instead of alerting - "kicked to the login
       ;; page like every other app", not a dialog to dismiss.
-      (rf/dispatch [:auth/session-invalid]))))
+      (rf/dispatch (if (= :other-version (:protocol-error data))
+                     [:remote/other-version]
+                     [:auth/session-invalid])))))
 
 
 (defn- awaited-response-handler

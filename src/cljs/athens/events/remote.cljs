@@ -54,7 +54,7 @@
   (fn [{:keys [db]} _]
     (cond-> {:fx [[:dispatch [:db/sync]]]}
       (:remote/outage db)
-      (assoc :db (dissoc db :remote/outage)
+      (assoc :db (dissoc db :remote/outage :remote/graphs-before)
              :remote/offline-notice false
              :remote/outage-over nil))))
 
@@ -69,6 +69,27 @@
                        :description "You can keep editing. Keep this page open: your changes are sent as soon as that works again."
                        :duration    js/Infinity})
       (util/dismiss-toast "offline"))))
+
+
+;; The server has a newer version than this page and refused it.
+(rf/reg-event-fx
+  :remote/other-version
+  (fn [_ _]
+    {:remote/offline-notice     false
+     :remote/new-version-notice nil
+     :dispatch                  [:conn-status :disconnected]}))
+
+
+(rf/reg-fx
+  :remote/new-version-notice
+  (fn [_]
+    (util/toast #js {:id          "new-version"
+                     :status      "warning"
+                     :title       "Athens has a new version"
+                     :description "Reload this page to go on. Copy what you wrote just now first: it may not be saved."
+                     :duration    js/Infinity
+                     :action      #js {:label   "Reload"
+                                       :onClick #(.reload js/location)}})))
 
 
 ;; The server has sent what we missed, and now waits for what it missed.
@@ -136,6 +157,10 @@
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
     (replace-graph! records)
     {:db (-> (assoc db :remote/position {:log-id log-id :seq seq})
+             ;; For an edit that this graph turns out to have already.
+             (assoc :remote/graphs-before (merge (into {} (map (juxt (comp :event/id second) identity))
+                                                       (own-edits/with-graph-before (:remote/own-edits db)))
+                                                 (:remote/graphs-before db)))
              (with-own-edits (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb)))
      :fx [[:dispatch [:stage/success-db-load]]]}))
 
@@ -143,7 +168,7 @@
 (rf/reg-event-db
   :remote/forget-graph
   (fn [db _]
-    (dissoc db :remote/own-edits :remote/position)))
+    (dissoc db :remote/own-edits :remote/position :remote/graphs-before)))
 
 
 (defn- all-answered-fx
@@ -240,13 +265,16 @@
 
 
 ;; Everyone receives an edit before its sender is told that it was accepted. Only
-;; an edit that was already part of the graph we received is still waiting here.
+;; an edit that was already part of the graph we received is still waiting here. Where
+;; that graph had it is not known, so undo gets the graph from before it that was here.
 (rf/reg-event-fx
   :remote/event-accepted
   (fn [{:keys [db]} [_ {:event/keys [id seq]}]]
     (when (and (own-edits/find (:remote/own-edits db) id)
                (<= seq (get-in db [:remote/position :seq])))
-      (let [db' (with-own-edits db (own-edits/forget! (:remote/own-edits db) db/dsdb id))]
+      (let [before (get-in db [:remote/graphs-before id])
+            db'    (cond-> (with-own-edits db (own-edits/forget! (:remote/own-edits db) db/dsdb id))
+                     before (undo/update-edit id before))]
         {:db db'
          :fx [(all-answered-fx db')]}))))
 

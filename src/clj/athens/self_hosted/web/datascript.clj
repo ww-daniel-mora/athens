@@ -335,8 +335,8 @@
 
 (defn exec!
   "Checks, logs, applies and broadcasts one event as a single step. The lock
-  covers all of it, so every client receives events in the order of the log,
-  and receives the event as the server recorded it. An event that is already in
+  covers all of it, so every client receives what the events changed in the order of
+  the log. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing.
 
   Throws `:fluree/unanswered` when Fluree does not answer for this log. The event may be saved,

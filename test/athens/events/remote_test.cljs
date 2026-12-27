@@ -234,6 +234,18 @@
     (is (= [large] (client/accept-edits! [small large])))))
 
 
+(deftest undo-of-an-edit-that-was-saved-before-its-answer-came
+  ;; The connection was lost in between, and the server sent the whole graph.
+  (let [{:event/keys [id] :as ours} (edit! (atomic-ops/make-block-save-op "b1" "ours"))
+        server  (:db (atomic-resolver/apply-event (ffirst (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))) ours))]
+    (rf/dispatch-sync [:remote/graph-received {:records (records/all server) :log-id "log" :seq 1}])
+    (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted id 1)])
+    (is (= "ours" (:block/string (d/entity @db/dsdb [:block/uid "b1"]))))
+    (let [[[before event]] (undo/pop-undo @rf-db/app-db)
+          undo             (undo-resolver/build-undo-event @db/dsdb before event)]
+      (is (= "original" (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))))
+
+
 (deftest undo-keeps-what-someone-else-wrote-before-our-edit-arrived
   (doseq [op [(atomic-ops/make-page-remove-op "Page")
               (atomic-ops/make-block-remove-op "b1")
