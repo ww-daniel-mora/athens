@@ -120,6 +120,16 @@
     (is (nil? (missing (with-blocks start "a" "b" "x") :links-to "b")))))
 
 
+(deftest all-under-a-block
+  (testing "is missing with the block, and while one below it lacks something"
+    (is (= {:near "a"} (missing start :subtree "a")))
+    (is (= {:near "a"} (missing (with-blocks start "a" "b") :subtree "a")))
+    (is (nil? (missing (with-blocks start "a" "b" "s") :subtree "a")))
+    (is (= {:near "a"} (missing (with-blocks start "a" "e") :subtree (uid "Work")))))
+  (testing "is not missing for no uid"
+    (is (nil? (missing start :subtree nil)))))
+
+
 (deftest own-edits-do-not-count
   (let [own     (fn [client op] (update client 1 #(first (change % op 50000))))
         around  (fn [[parts db] uid] (parts/all-missing parts db [:around uid]))

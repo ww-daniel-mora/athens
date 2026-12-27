@@ -36,6 +36,7 @@ exists. For the others, the last column says where that code is.
 | `features/kept_edits/` | edits on the device until the server has answered | in place |
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
+| `features/copy_text/` | blocks written as text to copy | in place |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
 | `features/editor/` | what each key does, autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `editor_elements.cljs`, `autosize.cljs`, `types/default/` (saving, taking a change), the focus effect in `effects.cljs` |
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |

@@ -226,6 +226,34 @@
     (is (still? #(graph/block "plan00001") #(save! 6000 "coat00001" "parka")))))
 
 
+(deftest a-subtree
+  (let [subtree (graph/subtree "plan00001")]
+    (testing "has the uid and text of each block, at every level, in order"
+      (is (= "plan00001" (:block/uid subtree)))
+      (is (= "pack the [[Maps]]" (:block/string subtree)))
+      (is (= ["sock00001" "coat00001"] (uids (:block/children subtree))))
+      (is (= ["socks" "coat"] (map :block/string (:block/children subtree))))
+      ;; Each new one comes first, so the order is not that of making them.
+      (doseq [[time uid text] [[4000 "wool00001" "wool"] [4001 "silk00001" "silk"] [4002 "flax00001" "flax"]]]
+        (block! time uid {:block/uid "sock00001" :relation :first} text))
+      (is (= [["flax00001" "flax"] ["silk00001" "silk"] ["wool00001" "wool"]]
+             (->> (graph/subtree "plan00001") :block/children first :block/children
+                  (map (juxt :block/uid :block/string))))))
+    (testing "has no properties"
+      (is (nil? (:block/properties subtree)))
+      (is (nil? (:block/_property-of subtree)))))
+  (testing "is nil when there is none"
+    (is (nil? (graph/subtree "nothing00"))))
+  (testing "of the uid of a page has no title"
+    (is (= "trip00001" (:block/uid (graph/subtree "trip00001"))))
+    (is (nil? (:node/title (graph/subtree "trip00001")))))
+  (testing "updates a view when the text of a block inside changes"
+    (is (= ["coat" "parka"] (following #(-> (graph/subtree "plan00001") :block/children last :block/string)
+                                       #(save! 6000 "coat00001" "parka")))))
+  (testing "leaves a view still when something else changes"
+    (is (still? #(graph/subtree "plan00001") #(save! 6100 "note00001" "nothing")))))
+
+
 (deftest a-page
   (edit! (atomic-ops/make-shortcut-new-op "Trip"))
   (property! 4000 "trip00001" "when" "June")

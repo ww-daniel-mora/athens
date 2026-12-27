@@ -132,6 +132,14 @@
       (unless-answered parts {:near uid}))))
 
 
+(defn- tree
+  "Asks for all under a block or page that is not here. Has nil for what is here."
+  [parts db uid]
+  (if (somewhere? parts db uid)
+    (map #(whole parts %) (all-under db uid))
+    [(unless-answered parts {:near uid})]))
+
+
 (defn- links-to
   [{:keys [graph told] :as parts} uid]
   (when (fewer? told uid :link-count #(pointing-at graph :block/refs uid))
@@ -183,6 +191,7 @@
     (when (seq told)
       (case read
         (:block :block-type :property-uid) (what-is-under parts db a)
+        :subtree              (when a (some identity (tree parts db a)))
         (:page :has-property) (what-is-under parts db (page-uid db a))
         (:heading :path :in-graph :breadcrumb) (when-not (somewhere? parts db a) (unless-answered parts {:near a}))
         :siblings             (what-is-under parts db (above db a))
@@ -237,8 +246,8 @@
         (cond
           (or (empty? told) (nil? uid))            nil
           (not (#{:tree :around :renamed} read))   [(missing parts db read (rest question))]
+          (= :tree read)                           (tree parts db uid)
           (not (somewhere? parts db uid))          [(unless-answered parts {:near uid})]
-          (= :tree read)                           (map #(whole parts %) (all-under db uid))
           (= :renamed read)                        (renamed parts db [uid])
           :else                                    (around parts db uid))))
 
