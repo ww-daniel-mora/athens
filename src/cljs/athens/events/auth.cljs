@@ -259,7 +259,7 @@
                      (assoc :auth/smtp-enabled? smtp-enabled)
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
-     :dispatch-n [[:remote/connect! selected-db]
+     :dispatch-n [[:remote/connect-with-kept-edits! selected-db]
                   [:users/fetch-directory!]]}))
 
 
@@ -397,6 +397,12 @@
 (rf/reg-event-fx
   :auth/logout!
   (fn [_ _]
+    {:dispatch [:remote/ask-to-lose-edits [:auth/logout-now!]]}))
+
+
+(rf/reg-event-fx
+  :auth/logout-now!
+  (fn [_ _]
     {:api {:method     :post
            :path       "/auth/logout"
            :on-success [:auth/logout-success]
@@ -411,7 +417,8 @@
     {:db       (-> db
                    (dissoc :auth/current-user)
                    (assoc :auth/status :unauthenticated))
-     :dispatch [:remote/disconnect!]}))
+     :dispatch-n [[:remote/forget-kept-edits (:user/uid (:auth/current-user db))]
+                  [:remote/disconnect!]]}))
 
 
 (rf/reg-event-fx

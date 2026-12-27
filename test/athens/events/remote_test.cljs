@@ -7,12 +7,13 @@
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
+    [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
     [athens.self-hosted.client            :as client]
     [athens.util                          :as util]
-    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
     [re-frame.core                        :as rf]
@@ -238,6 +239,60 @@
   "The whole graph `db` of the server comes, as after a restart."
   [db seq]
   (rf/dispatch-sync [:remote/graph-received {:records (records/all db) :log-id "log" :seq seq}]))
+
+
+(deftest edits-from-before-the-page-was-loaded
+  (let [server @db/dsdb
+        event  (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "written before"))]
+    (d/reset-conn! db/dsdb common-db/empty-db)
+    (swap! rf-db/app-db dissoc :remote/position)
+    (run-test-sync
+      (rf/reg-event-fx :remote/connect! (fn [_ _] nil))
+      (rf/dispatch [:remote/kept-edits-read {} [event]])
+      (graph-from-server! server 7)
+      (testing "are on the graph that comes, and wait for their answer"
+        (is (= "written before" (block-string "b1")))
+        (is (= 1 (pending-count))))
+      (testing "and wait no more when the server had them already"
+        (rf/dispatch [:remote/event-accepted (common-events/build-event-accepted (:event/id event) 5)])
+        (is (= 0 (pending-count)))))))
+
+
+(deftest edits-from-before-have-no-name-of-their-author
+  ;; The server refuses one with another name than the account has now.
+  (run-test-sync
+    (rf/reg-event-fx :remote/connect! (fn [_ _] nil))
+    (rf/dispatch [:remote/kept-edits-read {} [(-> (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
+                                                  (common-events/add-presence "Old name"))]])
+    (is (= [nil] (map :event/presence-id (own-edits/events (:remote/own-edits @rf-db/app-db)))))))
+
+
+(deftest who-logs-out-is-asked-about-unsent-edits
+  (async done
+         (let [event   (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
+               owner   "ann http://here"
+               asked   (atom [])
+               went    (atom 0)
+               confirm js/window.confirm
+               ask     (fn [answer]
+                         (set! js/window.confirm #(do (swap! asked conj %) answer))
+                         (rf/dispatch-sync [:remote/ask-to-lose-edits [::went]])
+                         (js/Promise. (fn [resolve] (js/setTimeout resolve 100))))]
+           (rf/reg-event-fx ::went (fn [_ _] (swap! went inc) nil))
+           (swap! rf-db/app-db assoc :auth/current-user {:user/uid "ann"} :selected-db {:url "http://here"})
+           (-> (ask false)
+               (.then #(do (is (= [0 1] [(count @asked) @went]) "nothing to lose")
+                           (kept-edits/read owner)))
+               ;; Left there by another tab: this one does not have it.
+               (.then #(do (kept-edits/keep-only! owner [event])
+                           (kept-edits/let-go!)
+                           (ask false)))
+               (.then #(do (is (= [1 1] [(count @asked) @went]))
+                           (ask true)))
+               (.then #(is (= [2 2] [(count @asked) @went])))
+               (.then #(kept-edits/forget-all! owner))
+               (.finally #(do (set! js/window.confirm confirm)
+                              (done)))))))
 
 
 (defn- saved-by-server

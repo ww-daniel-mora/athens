@@ -60,6 +60,14 @@
       (is (= "mine" (text conn "a"))))))
 
 
+(deftest edits-from-before-go-on-the-graph-that-comes
+  (let [mine  (save "a" "mine")
+        conn  (d/conn-from-db start)
+        edits (own-edits/unmade [mine])]
+    (is (= [mine] (own-edits/events edits)))
+    (is (= "mine" (do (own-edits/make-again! edits conn) (text conn "a"))))))
+
+
 (deftest a-change-of-someone-else-goes-under-mine
   (let [mine          (save "a" "mine")
         [conn edits]  (made mine)

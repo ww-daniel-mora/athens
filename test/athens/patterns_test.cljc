@@ -43,6 +43,9 @@
   (testing "also in a tag that has the title twice, and in code without an end"
     (is (= "#test-test2" (patterns/link-mentions "test" "#test-test2")))
     (is (= "[[Dragon]] ```\na dragon" (patterns/link-mentions "Dragon" "dragon ```\na dragon"))))
+  (testing "takes two dollars before a space for text, and what comes later for what it is"
+    (is (= "$$ `a $$ dragon b` [[Dragon]]" (patterns/link-mentions "Dragon" "$$ `a $$ dragon b` dragon")))
+    (is (= "$$dragon$$ [[Dragon]]" (patterns/link-mentions "Dragon" "$$dragon$$ dragon"))))
   (testing "takes brackets that are not a link for text"
     (is (= "[[ [[Dragon]] [x] (y)" (patterns/link-mentions "Dragon" "[[ dragon [x] (y)"))))
   (testing "a page that is called after an address"

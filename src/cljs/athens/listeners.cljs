@@ -6,6 +6,7 @@
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns :as patterns]
     [athens.router :as router]
@@ -16,7 +17,8 @@
     [clojure.string :as string]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
-    [re-frame.db :as rf-db])
+    [re-frame.db :as rf-db]
+    [re-frame.router :as rf-router])
   (:import
     (goog.events
       EventType
@@ -298,32 +300,50 @@
     EventType.BEFOREUNLOAD
     (fn [e]
       ;; Plain deref, not rf/subscribe - see multi-block-selection above.
-      (let [db                @rf-db/app-db
-            synced?           (subs/synced-value db)
+      (let [typed-is          (editing/save-typed!)
+            db                @rf-db/app-db
+            ;; What is on this device is sent when the page is loaded again.
+            kept?             #(and (not= :refused typed-is)
+                                    (kept-edits/all-kept?)
+                                    (empty? (.-queue ^js rf-router/event-queue)))
+            ;; Text that was saved just now does not count for `synced` yet.
+            synced?           (and (nil? typed-is) (subs/synced-value db) (empty? (:remote/own-edits db)))
             ;; See test/e2e/web-test.ts for details about this flag.
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")]
         (cond
           (and (not synced?)
+               (not (kept?))
                (not @force-leave)
                (not e2e-ignore-save?))
           (do
             ;; The browser blocks the confirm window during beforeunload, so
             ;; instead we always cancel unload and separately show a confirm window
-            ;; that allows closing the window.
-            (dispatch [:confirm/js
-                       (str "Athens hasn't finished saving yet. Athens is finished saving when the sync dot is green. "
-                            "Try refreshing or quitting again once the sync is complete. "
-                            "Press Cancel to wait, or OK to leave without saving (will cause data loss!).")
-                       (fn []
-                         (reset! force-leave true)
-                         (js/window.close))
-                       #()])
+            ;; that allows closing the window. A moment later, since the changes are
+            ;; mostly on the device by then, and there is nothing to ask.
+            (js/setTimeout
+              #(when-not (kept?)
+                 (dispatch [:confirm/js
+                            (str "Athens hasn't finished saving yet. Athens is finished saving when the sync dot is green. "
+                                 "Try refreshing or quitting again once the sync is complete. "
+                                 "Press Cancel to wait, or OK to leave without saving (will cause data loss!).")
+                            (fn []
+                              (reset! force-leave true)
+                              (js/window.close))
+                            (fn [])]))
+              500)
             (.. e preventDefault)
             (set! (.. e -returnValue) "Setting e.returnValue to string prevents exit for some browsers.")
             "Returning a string also prevents exit on other browsers.")
 
           :else
           (dispatch-sync [:remote/disconnect!]))))))
+
+
+(defn- save-when-hidden
+  "A phone closes a page that is not on screen without a word."
+  []
+  (when (= "hidden" (.-visibilityState js/document))
+    (editing/save-typed!)))
 
 
 (defn init
@@ -333,4 +353,5 @@
   (events/listen js/window EventType.KEYDOWN key-down!)
   (events/listen js/window EventType.COPY copy)
   (events/listen js/window EventType.CUT cut)
+  (.addEventListener js/document "visibilitychange" save-when-hidden)
   (prevent-save))

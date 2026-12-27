@@ -5,6 +5,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.logging                :as log]
     [athens.db                            :as db]
+    [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
@@ -12,7 +13,8 @@
     [athens.util                          :as util]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
-    [re-frame.core                        :as rf]))
+    [re-frame.core                        :as rf]
+    [re-frame.db                          :as rf-db]))
 
 
 ;; Connection Management
@@ -23,6 +25,98 @@
     (log/info ":remote/connect!" (pr-str (:url remote-db)))
     {:remote/client-connect! remote-db
      :fx                     [[:dispatch [:conn-status :connecting]]]}))
+
+
+;; Edits that the server has not answered for
+;;
+;; They are on this device too, for when the page is loaded again before the answer.
+
+(defn- owner
+  "Whose edits these are: those of an account on a server."
+  ([db]
+   (when-some [uid (get-in db [:auth/current-user :user/uid])]
+     (owner db uid)))
+  ([db user-uid]
+   (str user-uid " " (get-in db [:selected-db :url]))))
+
+
+(defn keep-own-edits!
+  "From now on, what is on this device follows what is in the app's db."
+  []
+  (add-watch rf-db/app-db ::keep-own-edits
+             (fn [_ _ {before :remote/own-edits} {now :remote/own-edits :as db}]
+               (when-not (identical? before now)
+                 (if (and now (owner db))
+                   (kept-edits/keep-only! (owner db) (own-edits/events now))
+                   ;; This page forgets them, for example when it is left.
+                   (kept-edits/let-go!))))))
+
+
+(rf/reg-event-fx
+  :remote/connect-with-kept-edits!
+  (fn [{:keys [db]} [_ remote-db]]
+    {:remote/read-kept-edits! {:owner (owner db) :then [:remote/kept-edits-read remote-db]}}))
+
+
+(rf/reg-fx
+  :remote/read-kept-edits!
+  (fn [{:keys [owner then]}]
+    (.then (kept-edits/read owner)
+           (fn [events]
+             (when (nil? events)
+               (util/toast #js {:id          "kept-edits"
+                                :status      "warning"
+                                :title       "Your last changes may be missing"
+                                :description "This device did not say which changes it still has. Reload this page to try again."
+                                :duration    js/Infinity}))
+             (rf/dispatch (conj then events))))))
+
+
+(rf/reg-event-fx
+  :remote/kept-edits-read
+  (fn [{:keys [db]} [_ remote-db events]]
+    (when (seq events)
+      (log/info "Edits from before this page was loaded:" (count events)))
+    ;; The server refuses an edit with another name than the account has now.
+    {:db (assoc db :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events)))
+     :fx [(when (seq events) [:dispatch [:db/not-synced]])
+          [:dispatch [:remote/connect! remote-db]]]}))
+
+
+;; For who logs out: their edits go off this device.
+(rf/reg-event-fx
+  :remote/forget-kept-edits
+  (fn [{:keys [db]} [_ user-uid]]
+    (when user-uid
+      {:remote/forget-kept-edits! (owner db user-uid)})))
+
+
+(rf/reg-event-fx
+  :remote/ask-to-lose-edits
+  (fn [{:keys [db]} [_ then]]
+    {:remote/ask-to-lose-edits! {:owner (owner db)
+                                 :ids   (map (comp str :event/id) (own-edits/events (:remote/own-edits db)))
+                                 :then  then}}))
+
+
+;; Dispatches `then` when there are no edits without an answer, or when they may go. `ids`
+;; are those of this tab. Another one can have left some on the device.
+(rf/reg-fx
+  :remote/ask-to-lose-edits!
+  (fn [{:keys [owner ids then]}]
+    (.then (kept-edits/kept-ids owner)
+           (fn [kept]
+             (let [unsaved (count (into kept ids))]
+               (when (or (zero? unsaved)
+                         (js/window.confirm (str "The server does not have your last changes yet (" unsaved "). "
+                                                 "Press Cancel to keep them, or OK to log out and lose them.")))
+                 (rf/dispatch then)))))))
+
+
+(rf/reg-fx
+  :remote/forget-kept-edits!
+  (fn [owner]
+    (kept-edits/forget-all! owner)))
 
 
 ;; Losing a connection for a moment is normal on a phone and nothing to report.
@@ -65,8 +159,10 @@
     (if show?
       (util/toast #js {:id          "offline"
                        :status      "warning"
-                       :title       "Changes are not being saved"
-                       :description "You can keep editing. Keep this page open: your changes are sent as soon as that works again."
+                       :title       "Changes are not on the server yet"
+                       :description (if (kept-edits/can-keep?)
+                                      "You can keep editing. Your changes are kept on this device, and are sent when there is a connection. If you close this page first, they are sent the next time you open Athens here."
+                                      "You can keep editing. Keep this page open: your changes are sent as soon as that works again.")
                        :duration    js/Infinity})
       (util/dismiss-toast "offline"))))
 
@@ -88,7 +184,9 @@
     (util/toast #js {:id          "new-version"
                      :status      "warning"
                      :title       "Athens has a new version"
-                     :description "Reload this page to go on. Copy what you wrote just now first: it may not be saved."
+                     :description (if (kept-edits/can-keep?)
+                                    "Reload this page to go on. What you wrote is kept on this device."
+                                    "Reload this page to go on. Copy what you wrote just now first: it may not be saved.")
                      :duration    js/Infinity
                      :action      #js {:label   "Reload"
                                        :onClick #(.reload js/location)}})))

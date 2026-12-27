@@ -458,6 +458,20 @@
       (unsaved? uid string)))
 
 
+(defn save-typed!
+  "Saves the text that is typed in a block and not saved yet. Returns whether that was
+  `:saved` or `:refused`, or nil when there is none."
+  []
+  ;; A page that is hidden is not drawn. Its editor can have a text from before the last
+  ;; change of someone else, which is no draft.
+  (r/flush)
+  (when-let [[uid string] (editor-elements/focused)]
+    (let [draft-is (save-draft! uid string)]
+      (when (= :saved draft-is)
+        (rf/dispatch [:check-for-mentions (common-db/own-uid uid) string]))
+      draft-is)))
+
+
 (defn undo!
   "Undoes the last edit. Text that is typed and not saved yet is the last edit.
   The save has happened when this returns, the undo is in the event queue."

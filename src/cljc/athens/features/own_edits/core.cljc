@@ -20,6 +20,12 @@
   [])
 
 
+(defn unmade
+  "Edits from before, that are not in any graph yet. `make-again!` puts them there."
+  [events]
+  (mapv #(hash-map :event % :written []) events))
+
+
 (defn events
   "The events of the edits, oldest first."
   [edits]
