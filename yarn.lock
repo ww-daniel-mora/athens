@@ -1917,6 +1917,27 @@
   resolved "https://registry.npmjs.org/@mixmark-io/domino/-/domino-2.2.0.tgz"
   integrity sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==
 
+"@modelcontextprotocol/client@2.6.0":
+  version "2.6.0"
+  resolved "https://registry.yarnpkg.com/@modelcontextprotocol/client/-/client-2.6.0.tgz#b565c046860b2a758efe6c9ee51acb1d45b45fa1"
+  integrity sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==
+  dependencies:
+    "@modelcontextprotocol/core" "2.6.0"
+    "@opentelemetry/api" "~1.9.0"
+    cross-spawn "^7.0.5"
+    eventsource "^3.0.2"
+    eventsource-parser "^3.0.8"
+    jose "^6.1.3"
+    pkce-challenge "^5.0.0"
+    zod "^4.2.0"
+
+"@modelcontextprotocol/core@2.6.0":
+  version "2.6.0"
+  resolved "https://registry.yarnpkg.com/@modelcontextprotocol/core/-/core-2.6.0.tgz#39c87074ab9d5cc84323461f000ed00f433cefd1"
+  integrity sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==
+  dependencies:
+    zod "^4.2.0"
+
 "@napi-rs/wasm-runtime@^1.1.5":
   version "1.3.1"
   resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.1.tgz#437dfdf88086b5680a4a3b3e6b004f6e02264760"
@@ -2001,6 +2022,11 @@
     "@openai/codex-linux-x64" "npm:@openai/codex@0.144.6-linux-x64"
     "@openai/codex-win32-arm64" "npm:@openai/codex@0.144.6-win32-arm64"
     "@openai/codex-win32-x64" "npm:@openai/codex@0.144.6-win32-x64"
+
+"@opentelemetry/api@~1.9.0":
+  version "1.9.1"
+  resolved "https://registry.yarnpkg.com/@opentelemetry/api/-/api-1.9.1.tgz#c1b0346de336ba55af2d5a7970882037baedec05"
+  integrity sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==
 
 "@oxc-parser/binding-android-arm-eabi@0.159.0":
   version "0.159.0"
@@ -4097,6 +4123,15 @@ cross-spawn@^7.0.3:
     shebang-command "^2.0.0"
     which "^2.0.1"
 
+cross-spawn@^7.0.5:
+  version "7.1.2"
+  resolved "https://registry.yarnpkg.com/cross-spawn/-/cross-spawn-7.1.2.tgz#3e2739b30512a074fd9d40681f087ec1dc961f43"
+  integrity sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==
+  dependencies:
+    path-key "^3.1.0"
+    shebang-command "^2.0.0"
+    which "^2.0.1"
+
 css-select@^5.1.0:
   version "5.2.2"
   resolved "https://registry.yarnpkg.com/css-select/-/css-select-5.2.2.tgz#01b6e8d163637bb2dd6c982ca4ed65863682786e"
@@ -4577,6 +4612,18 @@ eventemitter3@^5.0.1:
   version "5.0.4"
   resolved "https://registry.yarnpkg.com/eventemitter3/-/eventemitter3-5.0.4.tgz#a86d66170433712dde814707ac52b5271ceb1feb"
   integrity sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw==
+
+eventsource-parser@^3.0.1, eventsource-parser@^3.0.8:
+  version "3.1.2"
+  resolved "https://registry.yarnpkg.com/eventsource-parser/-/eventsource-parser-3.1.2.tgz#c48ee7dc3750e3a535b2fb7f02be60d5ee37db03"
+  integrity sha512-/5t4SYyW9BKNYLq0xUpyZlEILwcKHo60oz4fQWIUuLiWuP1rCOfEj+yKX2Yby2dgwFW+Uz3mGPN+VUKIXq+FYA==
+
+eventsource@^3.0.2:
+  version "3.0.7"
+  resolved "https://registry.yarnpkg.com/eventsource/-/eventsource-3.0.7.tgz#1157622e2f5377bb6aef2114372728ba0c156989"
+  integrity sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==
+  dependencies:
+    eventsource-parser "^3.0.1"
 
 execa@^5.1.1:
   version "5.1.1"
@@ -5127,6 +5174,11 @@ jiti@2.6.1:
   version "2.6.1"
   resolved "https://registry.npmjs.org/jiti/-/jiti-2.6.1.tgz"
   integrity sha512-ekilCSN1jwRvIbgeg/57YFh8qQDNbwDb9xT/qu2DAHbFFZUicIl4ygVaAvzveMhMVr3LnpSKTNnwt8PoOfmKhQ==
+
+jose@^6.1.3:
+  version "6.3.1"
+  resolved "https://registry.yarnpkg.com/jose/-/jose-6.3.1.tgz#3c46d409ff86f98dd90a33e0c33976f1199df2ef"
+  integrity sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==
 
 js-message@1.0.7:
   version "1.0.7"
@@ -5809,6 +5861,11 @@ pify@^4.0.1:
   version "4.0.1"
   resolved "https://registry.npmjs.org/pify/-/pify-4.0.1.tgz"
   integrity sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==
+
+pkce-challenge@^5.0.0:
+  version "5.0.2"
+  resolved "https://registry.yarnpkg.com/pkce-challenge/-/pkce-challenge-5.0.2.tgz#372dbfc2ecdfb51e8e582fccec1a79a9b95113c9"
+  integrity sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==
 
 pkg-up@^3.1.0:
   version "3.1.0"
@@ -7030,3 +7087,8 @@ yargs@^18.0.0:
     string-width "^8.2.1"
     y18n "^5.0.5"
     yargs-parser "^22.0.0"
+
+zod@^4.2.0:
+  version "4.6.7"
+  resolved "https://registry.yarnpkg.com/zod/-/zod-4.6.7.tgz#e806cf64a7f4e37635ce9f2f52c04c3766f75e5b"
+  integrity sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==

@@ -33,3 +33,5 @@ smtp:
 opentelemetry:
   enabled: true
   endpoint: http://collector.example.com:4318
+mcp:
+  enabled: true

@@ -177,18 +177,29 @@
           [:displayName :string]]))
 
 
+(def ^:private account-fields
+  [:map
+   [:uid :string]
+   [:email :string]
+   [:displayName :string]
+   [:role role]
+   [:status [:enum "invited" "active" "revoked"]]
+   [:authMethod {:description "How this person signs in."} [:enum "password" "oidc"]]
+   [:createdAt time-text]
+   [:updatedAt time-text]
+   [:revokedAt [:maybe time-text]]])
+
+
 (def account
-  (named "Account"
-         [:map
-          [:uid :string]
-          [:email :string]
-          [:displayName :string]
-          [:role role]
-          [:status [:enum "invited" "active" "revoked"]]
-          [:authMethod {:description "How this person signs in."} [:enum "password" "oidc"]]
-          [:createdAt time-text]
-          [:updatedAt time-text]
-          [:revokedAt [:maybe time-text]]]))
+  (named "Account" account-fields))
+
+
+(def my-account
+  (named "MyAccount"
+         (conj account-fields
+               [:access {:optional    true
+                         :description "With a token: what it can do with the graph. `write` includes `read`."}
+                [:enum "read" "write"]])))
 
 
 (def account-update-body

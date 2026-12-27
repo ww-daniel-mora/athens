@@ -55,6 +55,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 
 ## What this is based on

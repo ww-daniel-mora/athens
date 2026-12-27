@@ -27,3 +27,26 @@ tests:
     set: {service.prot: 1}
     asserts:
       - failedTemplate: {errorPattern: prot}
+  - it: has no MCP server unless asked for
+    templates: [templates/mcp-deployment.yaml, templates/mcp-service.yaml]
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: points the MCP server to Athens
+    template: templates/mcp-deployment.yaml
+    release: {name: notes}
+    set: {mcp.enabled: true, service.port: 4000}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_URL, value: 'http://notes-athens:4000'}}
+  - it: keeps the pods of the MCP server out of the service of Athens
+    template: templates/mcp-deployment.yaml
+    set: {mcp.enabled: true}
+    asserts:
+      - equal: {path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: athens-mcp}
+  - it: serves the MCP server under the address of Athens
+    template: templates/ingress.yaml
+    release: {name: notes}
+    set: {mcp.enabled: true, ingress.enabled: true}
+    asserts:
+      - equal: {path: 'spec.rules[0].http.paths[0].path', value: /mcp}
+      - equal: {path: 'spec.rules[0].http.paths[0].backend.service', value: {name: notes-athens-mcp, port: {number: 3020}}}
+      - equal: {path: 'spec.rules[0].http.paths[1].path', value: /}

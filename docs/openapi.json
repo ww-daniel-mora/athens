@@ -445,6 +445,55 @@
         "required" : [ "from", "to", "blocks" ],
         "type" : "object"
       },
+      "MyAccount" : {
+        "properties" : {
+          "access" : {
+            "description" : "With a token: what it can do with the graph. `write` includes `read`.",
+            "enum" : [ "read", "write" ],
+            "type" : "string"
+          },
+          "authMethod" : {
+            "description" : "How this person signs in.",
+            "enum" : [ "password", "oidc" ],
+            "type" : "string"
+          },
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "admin", "member" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "invited", "active", "revoked" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "email", "displayName", "role", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
+        "type" : "object"
+      },
       "NewInvite" : {
         "properties" : {
           "consumedAt" : {
@@ -4360,7 +4409,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Account"
+                  "$ref" : "#/components/schemas/MyAccount"
                 }
               }
             },

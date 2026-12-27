@@ -115,6 +115,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - id: mcp-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-mcp
+          tags: type=semver,pattern={{version}},value=v${{ needs.bump.outputs.version }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: mcp
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ needs.bump.outputs.version }}
+          tags: ${{ steps.mcp-meta.outputs.tags }}
+          labels: ${{ steps.mcp-meta.outputs.labels }}
+
   chart:
     needs: [bump, image]
     runs-on: ubuntu-latest

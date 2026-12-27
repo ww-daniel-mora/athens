@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.3](https://img.shields.io/badge/Version-3.0.0--beta.3-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.3](https://img.shields.io/badge/AppVersion-3.0.0--beta.3-informational?style=flat-square)
+![Version: 3.0.0-beta.11](https://img.shields.io/badge/Version-3.0.0--beta.11-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.11](https://img.shields.io/badge/AppVersion-3.0.0--beta.11-informational?style=flat-square)
 
 ## Install
 
@@ -127,6 +127,12 @@ Kubernetes: `>=1.29.0-0`
 | ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | hosts and paths |
 | ingress.tls | list | `[]` | TLS secrets and hosts |
 | livenessProbe | object | `{"httpGet":{"path":"/","port":"http"},"periodSeconds":15,"timeoutSeconds":5}` | checks Athens alone, so that a damaged store does not restart it over and over |
+| mcp.enabled | bool | `false` | run the MCP server |
+| mcp.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
+| mcp.image.repository | string | `"ghcr.io/ww-daniel-mora/athens-mcp"` | image repository |
+| mcp.image.tag | string | `""` | image tag; the chart's appVersion when empty |
+| mcp.port | int | `3020` | service and container port |
+| mcp.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"96Mi"}}` | requests and limits |
 | metrics.enabled | bool | `false` | serve metrics |
 | metrics.existingSecret | string | `""` | secret that holds a bearer token required for scraping; none when empty |
 | metrics.port | int | `9091` | metrics port |

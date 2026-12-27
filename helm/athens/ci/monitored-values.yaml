@@ -5,3 +5,5 @@ metrics:
 opentelemetry:
   enabled: true
   endpoint: http://collector.invalid:4318
+mcp:
+  enabled: true

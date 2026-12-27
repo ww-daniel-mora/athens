@@ -2,7 +2,7 @@
 // that by `yarn api:reference`.
 import createClient from 'openapi-fetch';
 import { expect, test } from '@playwright/test';
-import type { components, paths } from './types';
+import type { components, paths } from '../../../docs/openapi';
 import { exactBlock, waitForBoot } from '../utils';
 
 type Page = components['schemas']['Page'];

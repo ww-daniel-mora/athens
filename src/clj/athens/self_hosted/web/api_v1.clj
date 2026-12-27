@@ -37,8 +37,8 @@
 
 
 (defn- whoami-handler
-  [{:keys [actor]}]
-  {:status 200 :body actor})
+  [{:keys [actor access]}]
+  {:status 200 :body (cond-> actor access (assoc :access access))})
 
 
 (def ^:private too-large
@@ -301,7 +301,7 @@
                 :openapi   {:operationId "getMyAccount"}
                 :tags      ["Signing in"]
                 :summary   "Your account"
-                :responses {200 {:body v1-schema/account}}
+                :responses {200 {:body v1-schema/my-account}}
                 :handler   whoami-handler}}]
 
         [""

@@ -401,7 +401,8 @@
 (deftest dual-auth-produces-identical-actor
   (testing "the same account authenticated via session cookie or via PAT
             Bearer token resolves to the identical actor map at
-            GET /api/v1/whoami - docs/adr/0003's core guarantee"
+            GET /api/v1/whoami, which also says what the token may do -
+            docs/adr/0003's core guarantee"
     (let [conn      (common-db/create-conn)
           handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                          (test-asset-store) *secure-store* (disabled-mailer))
@@ -409,7 +410,7 @@
           via-token (request! handler :get "/api/v1/whoami" {:token admin-tok})
           via-session (request! handler :get "/api/v1/whoami" {:session {:user/uid "admin-uid"}})]
       (is (= 200 (:status via-token) (:status via-session)))
-      (is (= (:body via-token) (:body via-session)))
+      (is (= (:body via-token) (assoc (:body via-session) :access "write")))
       (is (= "admin" (get-in via-token [:body :role]))))))
 
 
