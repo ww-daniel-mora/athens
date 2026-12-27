@@ -568,8 +568,8 @@
           (reduce (fn [text [_ between to]] (rename-mentions text between to)) text renames))))
 
 
-(defn- unlink
-  "text with the mentions of a page or block replaced by its plain title or string."
+(defn unlink
+  "The text with the mentions of a page or block replaced by its plain title or string."
   [text {:keys [block/string node/title]}]
   (if title
     (-> text

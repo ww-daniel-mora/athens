@@ -246,8 +246,15 @@
         (is (= 3 (count (pairs (get! {"near" "B1" "distance" "2"})))))
         (is (= 3 (count (take 5 (iteration #(get! (cond-> {"limit" "1"} % (assoc "cursor" %)))
                                            :vf (comp seq :data :body) :kf (comp :nextCursor :meta :body))))))
+        (is (= 401 (:status (request! handler :get "/api/v1/links" {}))))
         (is (= 404 (:status (get! {"near" "No such page"}))))
         (is (= 400 (:status (get! {"distance" "6"}))))))
+
+    (testing "what is not even a list of names is refused too"
+      (doseq [body [5 true "abc" [1 2]]]
+        (is (= 400 (:status (request! handler :get "/api/v1/whoami" {:token admin-tok :body-params body})))))
+      (let [deep (.encodeToString (java.util.Base64/getUrlEncoder) (.getBytes (apply str (repeat 40000 "["))))]
+        (is (= 400 (:status (request! handler :get "/api/v1/pages" {:token admin-tok :query-params {"cursor" deep}}))))))
 
     (testing "a name that a route does not know is refused, not left out"
       (doseq [[method uri sent] [[:get "/api/v1/blocks" {:query-params {"linkTo" "Read Me"}}]

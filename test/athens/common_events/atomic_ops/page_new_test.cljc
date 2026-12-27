@@ -4,6 +4,7 @@
     [athens.common-events                 :as common-events]
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
+    [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                         :as t]))
@@ -127,3 +128,25 @@
           (fixture/undo! db' evt')
           (t/is (common-db/get-page-document @@fixture/connection [:node/title test-title]))
           (t/is (common-db/get-block @@fixture/connection [:block/uid block-uid])))))))
+
+
+(t/deftest a-new-event-does-what-it-says
+  (let [refused? (fn [op]
+                   (try (atomic-resolver/check-new-event @@fixture/connection (common-events/build-atomic-event op))
+                        false
+                        (catch #?(:clj Exception :cljs :default) _ true)))
+        move     (fn [title target] (atomic-graph-ops/make-shortcut-move-op title {:page/title target :relation :after}))]
+    (run! fixture/op-resolve-transact!
+          (concat (map atomic-graph-ops/make-page-new-op ["A" "B" "C"])
+                  (map atomic-graph-ops/make-shortcut-new-op ["A" "B"])))
+    (t/testing "an op for a block is not for a page"
+      (let [uid (common-db/get-page-uid @@fixture/connection "A")]
+        (t/is (refused? (atomic-graph-ops/make-block-save-op uid "text")))
+        (t/is (refused? (atomic-graph-ops/make-block-remove-op uid)))))
+    (t/testing "a shortcut is moved next to another one"
+      (t/is (not (refused? (move "A" "B"))))
+      (t/is (refused? (move "A" "C")))
+      (t/is (refused? (move "C" "A")))
+      (t/is (refused? (move "A" "A"))))
+    (t/testing "also one that the same event makes"
+      (t/is (not (refused? (composite-ops/make-consequence-op {:op/type :test} [(atomic-graph-ops/make-shortcut-new-op "C") (move "C" "A")])))))))

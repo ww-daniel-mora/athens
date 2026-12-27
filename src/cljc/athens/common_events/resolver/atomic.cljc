@@ -468,14 +468,10 @@
                 (throw (ex-info "This change is nested too deep" {:type :too-large} ex)))))))
 
 
-(defn check-new-event
-  "Throws when `event`, just made, would rename the page that has the uid of the
-  day it creates.
-
-  Apart from `apply-event`, which also replays the log: an event in there was
-  accepted, and the events after it count on what it did."
-  [db event]
-  (doseq [{:op/keys [type args]} (graph-ops/extract-atomics event)
+(defn- check-days
+  "Throws when an op would rename the page that has the uid of the day it creates."
+  [db ops]
+  (doseq [{:op/keys [type args]} ops
           :when                  (= :page/new type)
           :let                   [title (:page/title args)
                                   uid   (day-uid title)]]
@@ -487,6 +483,50 @@
                        :block/uid  uid
                        :op/type    :page/new
                        :reason     :uid-taken})))))
+
+
+(defn- check-blocks
+  "Throws when an op for a block is for a page."
+  [db ops]
+  (doseq [{:op/keys [type args]} ops
+          :when                  (#{:block/new :block/save :block/open :block/move :block/remove} type)]
+    (when (common-db/get-page-title db (:block/uid args))
+      (throw (ex-info "This is a page, not a block." {:block/uid (:block/uid args)
+                                                      :op/type   type
+                                                      :reason    :page-not-block})))))
+
+
+(defn- check-shortcuts
+  "Throws when a shortcut is moved that is not there, or next to one that is not there."
+  [db ops]
+  (reduce (fn [titles {:op/keys [type args]}]
+            (let [{:page/keys [title] :keys [target] :shortcut/keys [position]} args]
+              (case type
+                :shortcut/new                   (conj titles title)
+                (:shortcut/remove :page/remove) (disj titles title)
+                (:page/rename :page/merge)      (cond-> (disj titles title)
+                                                  (and (= :page/rename type) (titles title)) (conj (:page/title target)))
+                :shortcut/move                  (if (and (titles title) (titles (:page/title position)) (not= title (:page/title position)))
+                                                  titles
+                                                  (throw (ex-info "There is no such shortcut." {:page/title title
+                                                                                                :op/type    type
+                                                                                                :reason     :shortcut-missing})))
+                titles)))
+          (set (common-db/get-sidebar-titles db))
+          ops))
+
+
+(defn check-new-event
+  "Throws when `event`, just made, is not to be accepted, though it could be applied.
+
+  Apart from `apply-event`, which also replays the log: an event in there was
+  accepted, and the events after it count on what it did."
+  [db event]
+  (let [ops (graph-ops/extract-atomics event)]
+    (check-days db ops)
+    (check-blocks db ops)
+    (check-shortcuts db ops)
+    nil))
 
 
 (defn- written-datoms

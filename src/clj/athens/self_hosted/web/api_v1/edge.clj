@@ -47,10 +47,17 @@
               (let [unasked (remove (comp (set (keys parameters)) key) {:query :query-params, :body :body-params})]
                 (fn [handler]
                   (fn [request]
-                    (if-some [names (seq (mapcat (fn [[_ sent]] (let [sent (get request sent)] (if (map? sent) (keys sent) sent))) unasked))]
-                      (assoc-in (problem/validation-failed "The request has a name that this route does not know. See `errors`.")
-                                [:body :errors] (into {} (map (fn [name] [name ["disallowed key"]])) names))
-                      (handler request))))))})
+                    (let [sent (keep (fn [[_ sent]] (get request sent)) unasked)]
+                      (cond
+                        (every? #(and (coll? %) (empty? %)) sent)
+                        (handler request)
+
+                        (every? map? sent)
+                        (assoc-in (problem/validation-failed "The request has a name that this route does not know. See `errors`.")
+                                  [:body :errors] (zipmap (mapcat keys sent) (repeat ["disallowed key"])))
+
+                        :else
+                        (problem/validation-failed "This route does not take a body.")))))))})
 
 
 (defn wrap-invalid

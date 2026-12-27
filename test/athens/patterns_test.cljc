@@ -1,7 +1,7 @@
 (ns athens.patterns-test
   (:require
     [athens.patterns :as patterns]
-    [clojure.test :refer [deftest is are]]))
+    [clojure.test :refer [deftest is are testing]]))
 
 
 (deftest contains-unlinked?
@@ -24,7 +24,18 @@
 
 (deftest link-mentions
   (is (= "[[foo bar]] and [[foo bar]], #foo bar" (patterns/link-mentions "foo bar" "[[foo bar]] and Foo Bar, #foo bar")))
-  (is (= "the [[C++ (book)]]" (patterns/link-mentions "C++ (book)" "the c++ (book)"))))
+  (is (= "the [[C++ (book)]]" (patterns/link-mentions "C++ (book)" "the c++ (book)")))
+  (testing "leaves alone what a link cannot be in"
+    (doseq [text ["[[Dragon Lair]]" "#[[Red Dragon]]" "[[The [[Red Dragon]] and more]]" "#dragonfly"
+                  "http://x/dragon.png" "((dragon))" "[dragon](http://x)" "![a dragon](/dragon.png)"
+                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "$$dragon$$"]]
+      (is (not (patterns/contains-unlinked? "Dragon" text)))
+      (is (= (str text " [[Dragon]] " text) (patterns/link-mentions "Dragon" (str text " dragon " text))))))
+  (testing "takes brackets that are not a link for text"
+    (is (= "[[ [[Dragon]] [x] (y)" (patterns/link-mentions "Dragon" "[[ dragon [x] (y)"))))
+  (testing "a long text"
+    (let [text (apply str "[[" (repeat 20000 "word [x] "))]
+      (is (= (str text "[[Dragon]]") (patterns/link-mentions "Dragon" (str text "dragon")))))))
 
 
 (deftest replace-roam-date

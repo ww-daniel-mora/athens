@@ -61,25 +61,41 @@
   (string/escape str regex-esc-char-map))
 
 
+(def ^:private left-alone
+  "What a link cannot be put into: links, whatever they are to, addresses and code. As
+  regular expressions."
+  (let [text    "[^\\[\\]\\n]*"
+        within  (fn [inner] (str "\\[\\[" text "(?:(?:" inner "\\[(?!\\[)|\\](?!\\]))" text "){0,20}\\]\\]"))
+        ;; The title of a page can have links in it, and they can too. Not without limit:
+        ;; Java's matcher goes one call deeper for each.
+        link    (-> "" within (str "|") within (str "|") within)]
+    ["```[\\s\\S]*?```"
+     "`[^`\\n]+`"
+     link
+     "\\(\\([^\\s()]+\\)\\)"
+     (str "\\[" text "\\]\\([^()\\s]*\\)")
+     "[a-z][a-z0-9+.-]*://[^\\s\\[\\]]+"
+     "\\{\\{[^{}\\n]*\\}\\}"
+     "\\$\\$[^$\\n]*\\$\\$"
+     ;; What the parser takes for a tag.
+     "#[^\\s+!@#$%^&*()?\";:\\[\\]]+"]))
+
+
 (defn- link-or-mention
   "Finds a title in a text. The first group is there only when the title is not in a link."
   [title]
-  ;; This would be easier with a lookbehind: (re-pattern (str "(?i)(?!#)(?!\\[\\[)" string "(?!\\]\\])"))
-  ;; But Safari doesn't support lookbehinds, so we're using a more complex trick
-  ;; https://www.rexegg.com/regex-best-trick.html#pseudoregex.
-  ;; The regex to find unlinked foo bar would be #foo bar|\[\[foo bar\]\]|(foo bar)
-  ;; the general formula is NotThis|NotThat|GoAway|(WeWantThis)
-  ;; The way it works is that the bad cases fall outside the capture group, so the capture
-  ;; group will only contain the right thing.
-  ;; We need to look inside the capture groups with this method though.
+  ;; A lookbehind could say this too, but older Safaris do not have it. This is
+  ;; https://www.rexegg.com/regex-best-trick.html: what is to be left alone is found
+  ;; first, outside the group.
   (let [t (escape-str title)]
-    (re-pattern (str "(?i)" "#" t "|\\[\\[" t "\\]\\]|(" t ")"))))
+    (re-pattern (str "(?i)" "#" t "|" (string/join "|" left-alone) "|(" t ")"))))
 
 
 (defn contains-unlinked?
   "Returns true if string contains title unlinked (e.g. not as #title or [[title]])."
   [title string]
-  (boolean (some second (re-seq (link-or-mention title) string))))
+  (and (string/includes? (string/lower-case string) (string/lower-case title))
+       (boolean (some second (re-seq (link-or-mention title) string)))))
 
 
 (defn link-mentions
