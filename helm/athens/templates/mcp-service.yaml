@@ -2,13 +2,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "athens.fullname" . }}-mcp
+  name: {{ include "athens.mcpFullname" . }}
   labels:
     {{- include "athens.mcpLabels" . | nindent 4 }}
 spec:
   type: ClusterIP
   ports:
-    - port: {{ .Values.mcp.port }}
+    - port: {{ .Values.mcp.service.port }}
       targetPort: http
       protocol: TCP
       name: http

@@ -9,6 +9,7 @@ const verifier = (athensUrl: string): OAuthTokenVerifier => ({
     async verifyAccessToken(token) {
         try {
             const { uid, access } = await body(connect(athensUrl, token).GET('/api/v1/whoami', {}));
+            if (!uid || !access) throw new Error('ATHENS_URL is not the address of an Athens that knows what its tokens may do.');
             return {
                 token,
                 clientId: uid,

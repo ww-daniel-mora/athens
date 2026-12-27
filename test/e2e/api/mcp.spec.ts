@@ -2,6 +2,8 @@
 // client, next to an Athens with nothing in front of it.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createInterface } from 'node:readline';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { expect, test as base } from '@playwright/test';
@@ -16,15 +18,19 @@ type Agent = {
 };
 
 type Fixtures = {
+    /** The Athens that the MCP server uses. */
+    athensUrl: string;
     mcpUrl: URL;
     /** An agent whose token, of the person in the browser, has this access. */
     agent: (access: 'read' | 'write', options?: ConstructorParameters<typeof Client>[1]) => Promise<Agent>;
 };
 
 const test = base.extend<Fixtures>({
-    mcpUrl: async ({ baseURL }, use) => {
+    athensUrl: ({ baseURL }, use) => use(baseURL!),
+
+    mcpUrl: async ({ athensUrl }, use) => {
         const server = spawn(process.execPath, ['mcp/src/main.ts'], {
-            env: { ...process.env, ATHENS_URL: baseURL, PORT: '0' },
+            env: { ...process.env, ATHENS_URL: athensUrl, PORT: '0' },
             stdio: ['ignore', 'pipe', 'inherit'],
         });
         const [line] = await once(createInterface(server.stdout), 'line');
@@ -89,12 +95,12 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
         '- [] Before',
         `  - [] See [[${other}]]`,
         '    - [] two',
-        '      lines',
+        '      | lines',
         '  - [] Tickets',
         '- [] After',
     ].join('\n'));
-    expect(await use('read', { page: title, depth: 1 })).toContain('Before (2 more under it)');
-    expect(await use('read', { block: uidOf(outline, 'See') })).toMatch(/^- \[.+\] See .+\n {2}- \[.+\] two\n {4}lines$/);
+    expect(await use('read', { page: title, depth: 1 })).toMatch(/Before\n {2}\(2 more under it\)/);
+    expect(await use('read', { block: uidOf(outline, 'See') })).toMatch(/^- \[.+\] See .+\n {2}- \[.+\] two\n {4}\| lines$/);
 
     // In parts.
     const part = await use('read', { page: title, limit: 2 });
@@ -106,7 +112,7 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
     await use('add', { block: uidOf(outline, 'After'), where: 'before', blocks: [{ text: 'Between' }, { text: 'Between too' }] });
     await use('move', { uid: uidOf(outline, 'Tickets'), block: uidOf(outline, 'After') });
     expect((await use('read', { page: title })).replace(/ *- \[[0-9a-f]+\] /g, '')).toBe(
-        `Before\nSee [[${other}]]\ntwo\n      lines\nBetween\nBetween too\nAfter\nTickets`);
+        `Before\nSee [[${other}]]\ntwo\n      | lines\nBetween\nBetween too\nAfter\nTickets`);
     expect(await refused('move', { uid: uidOf(outline, 'Tickets'), page: title, where: 'after' })).toContain('needs a `block`');
 
     // Whoever has the graph open sees it, and what they write is not written over.
@@ -129,6 +135,39 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
     expect(history).toContain('by E2E Test');
     const first = Number(/- (\d+):[^\n]*$/.exec(history)![1]);
     expect(await use('read', { page: title, change: first })).not.toContain('Changed');
+    expect(await refused('read', { block: between, change: first })).toBe('`change` goes with `page`.');
+
+    // A day has one title. The check says it instead of making a second page for the day.
+    expect(await refused('add', { page: 'March 5, 2031', newPage: true, blocks: [{ text: 'x' }] })).toContain('"March 05, 2031"');
+});
+
+test.describe('behind a connection that loses answers', () => {
+    test.use({
+        athensUrl: async ({ baseURL }, use) => {
+            // Passes everything on, and cuts the connection instead of answering a change.
+            const lossy = createServer(async (request, response) => {
+                const body = Buffer.concat(await request.toArray());
+                const answer = await fetch(new URL(request.url!, baseURL), {
+                    method: request.method!,
+                    headers: { authorization: request.headers.authorization!, 'content-type': 'application/json' },
+                    body: request.method === 'POST' ? body : null,
+                });
+                if (request.method === 'POST') return void request.socket.destroy();
+                response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? '' });
+                response.end(await answer.text());
+            });
+            await once(lossy.listen(0), 'listening');
+            await use(`http://localhost:${(lossy.address() as AddressInfo).port}`);
+            lossy.close();
+        },
+    });
+
+    test('an agent learns that a change may be made, and it is made once', async ({ agent }) => {
+        const { use, refused } = await agent('write');
+        const title = unique('Lost');
+        expect(await refused('add', { page: title, newPage: true, blocks: [{ text: 'Only once' }] })).toContain('It is not known');
+        expect((await use('read', { page: title })).match(/Only once/g)).toHaveLength(1);
+    });
 });
 
 test('an agent with a token that can only read has no tools that write', async ({ agent }) => {

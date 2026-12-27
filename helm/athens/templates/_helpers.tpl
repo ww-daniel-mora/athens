@@ -63,8 +63,12 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
+{{- define "athens.mcpFullname" -}}
+{{- include "athens.fullname" . | trunc 59 | trimSuffix "-" }}-mcp
+{{- end }}
+
 {{- define "athens.mcpSelectorLabels" -}}
-app.kubernetes.io/name: {{ include "athens.name" . }}-mcp
+app.kubernetes.io/name: {{ include "athens.name" . | trunc 59 | trimSuffix "-" }}-mcp
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 

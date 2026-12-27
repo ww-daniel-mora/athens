@@ -33,9 +33,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "athens.fullname" $ }}-mcp
+                name: {{ include "athens.mcpFullname" $ }}
                 port:
-                  number: {{ $.Values.mcp.port }}
+                  number: {{ $.Values.mcp.service.port }}
           {{- end }}
           {{- range .paths }}
           - path: {{ .path }}

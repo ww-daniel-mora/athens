@@ -13,12 +13,15 @@ export class Refused extends Error {
     }
 }
 
+/** Longer than this Athens is not waited for. A client waits 60 seconds, and a change is sent twice. */
+const patience = 25_000;
+
 /** The API of the Athens at `url`, for whoever has `token`. */
 export const connect = (url: string, token: string): Athens =>
     createClient<paths>({
         baseUrl: url,
         headers: { Authorization: `Bearer ${token}` },
-        fetch: request => fetch(request, { signal: AbortSignal.timeout(60_000) }),
+        fetch: request => fetch(request, { signal: AbortSignal.timeout(patience) }),
     });
 
 /** The body of an answer. Throws `Refused` when it is a problem. */
@@ -31,13 +34,20 @@ export const body = async <T>(answer: Promise<{ data?: T; error?: unknown; respo
 
 type Operation = Schemas['Operation'];
 
-/** Makes a change, once, also when the first answer does not say whether it is made. */
+const isRefusal = (error: unknown) => error instanceof Refused && error.status < 500;
+
+/** Makes a change. It is sent again when no answer says whether it is made: with one id it is made once. */
 export const change = async (athens: Athens, ops: Operation[]) => {
-    const request = { body: { id: crypto.randomUUID(), ops } };
+    const send = () => body(athens.POST('/api/v1/ops', { body: { id, ops } }));
+    const id = crypto.randomUUID();
     try {
-        return await body(athens.POST('/api/v1/ops', request));
+        return await send().catch(error => {
+            if (isRefusal(error)) throw error;
+            return send();
+        });
     } catch (error) {
-        if (error instanceof Refused && error.status !== 503) throw error;
-        return await body(athens.POST('/api/v1/ops', request));
+        if (isRefusal(error)) throw error;
+        console.error('Athens did not say whether a change is made:', error);
+        throw new Refused(503, 'It is not known whether this change was made. Read the place again before you repeat it.');
     }
 };

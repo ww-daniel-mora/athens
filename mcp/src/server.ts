@@ -30,7 +30,7 @@ type Position = Extract<Schemas['Operation'], { type: 'block/move' }>['position'
 const wrong = (message: string) => new Refused(400, message);
 
 const position = ({ page, block, where }: Place): Position => {
-    if ((page === undefined) === (block === undefined)) throw wrong('Give either `page` or `block`.');
+    either(page, block);
     if (block !== undefined) return { uid: block, relation: where };
     if (where === 'before' || where === 'after') throw wrong(`\`${where}\` needs a \`block\`.`);
     return { title: page!, relation: where };
@@ -41,9 +41,28 @@ const answer = async (text: Promise<string>): Promise<CallToolResult> => {
     try {
         return { content: [{ type: 'text', text: await text }] };
     } catch (error) {
-        if (!(error instanceof Refused)) throw error;
-        return { content: [{ type: 'text', text: error.message }], isError: true };
+        if (!(error instanceof Refused)) console.error(error);
+        const message = error instanceof Refused ? error.message : 'Athens did not answer as it should. Try again later.';
+        return { content: [{ type: 'text', text: message }], isError: true };
     }
+};
+
+/** The one of the two that is given. */
+const either = (page: string | undefined, block: string | undefined) => {
+    if ((page === undefined) === (block === undefined)) throw wrong('Give either `page` or `block`.');
+};
+
+/** Throws when there is no such page. Asks for the title as it is: in a path, one like ".." gets lost. */
+const checkPage = (athens: Athens, title: string) =>
+    body(athens.GET('/api/v1/blocks', { params: { query: { near: title, limit: 1 } } }));
+
+/** Throws for a title that looks like that of a day and is not. */
+const checkDay = (title: string) => {
+    const [, month, day, year] = /^([a-z]+) (\d{1,2}),? (\d{4})$/i.exec(title.trim()) ?? [];
+    const date = new Date(`${month} ${day}, ${year} UTC`);
+    if (Number.isNaN(date.getTime())) return;
+    const daily = date.toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric', timeZone: 'UTC' });
+    if (daily !== title) throw wrong(`The page of a day has a title like "${daily}".`);
 };
 
 const reads = { readOnlyHint: true, openWorldHint: false };
@@ -64,7 +83,7 @@ const addReadingTools = (server: McpServer, athens: Athens) => {
             body(athens.GET('/api/v1/blocks', query)),
         ]);
         const part = (name: string, items: string, cursor: string | null) =>
-            `${name}:\n${items || 'none'}${cursor === null ? '' : '\nThere are more. Look for a longer text, or raise `limit`.'}`;
+            `${name}:\n${items || 'none'}${cursor === null ? '' : '\nThere are more. Look for a longer text.'}`;
         return [
             part('Pages', pages.data.map(({ title }) => `- ${title}`).join('\n'), pages.meta.nextCursor),
             part('Blocks, the newest first', places(blocks.data), blocks.meta.nextCursor),
@@ -73,7 +92,7 @@ const addReadingTools = (server: McpServer, athens: Athens) => {
 
     server.registerTool('read', {
         title: 'Read a page or a block',
-        description: 'Reads a page, or a block with all that is under it, as an outline. A line is `- [uid] text`, or `- [uid] name:: text` for the value of a property.',
+        description: 'Reads a page, or a block with all that is under it, as an outline. A block is `- [uid] text`, or `- [uid] name:: text` for the value of a property. When its text has several lines, the others begin with `| `, which is not part of the text.',
         inputSchema: z.object({
             page: page.optional().describe('The exact title of the page. Give this or `block`.'),
             block: block.optional().describe('The uid of the block. Give this or `page`.'),
@@ -84,13 +103,18 @@ const addReadingTools = (server: McpServer, athens: Athens) => {
         }),
         annotations: reads,
     }, ({ page, block, depth, change, limit, cursor }) => answer((async () => {
-        if ((page === undefined) === (block === undefined)) throw wrong('Give either `page` or `block`.');
+        either(page, block);
+        if (block !== undefined && change !== undefined) throw wrong('`change` goes with `page`.');
         const { data, meta } = await body(athens.GET('/api/v1/blocks', {
             params: { query: { near: page, nearBlock: block, depth, at: change, limit, cursor } },
         }));
-        // A block is at depth 0 and what is right on a page at depth 1.
-        const blocks = page === undefined ? data : data.map(found => ({ ...found, depth: (found.depth ?? 1) - 1 }));
-        return (outline(blocks) || 'The page is empty.') + more(meta.nextCursor);
+        const lines = data.map(({ depth: level = 0, childCount, ...found }) => ({
+            ...found,
+            // What is right on a page has level 1, and a block that is asked for has 0.
+            depth: page === undefined ? level : level - 1,
+            hidden: level === depth ? childCount : 0,
+        }));
+        return (outline(lines) || 'The page is empty.') + more(meta.nextCursor);
     })()));
 
     server.registerTool('what_links_here', {
@@ -104,11 +128,11 @@ const addReadingTools = (server: McpServer, athens: Athens) => {
         }),
         annotations: reads,
     }, ({ page, block, limit, cursor }) => answer((async () => {
-        if ((page === undefined) === (block === undefined)) throw wrong('Give either `page` or `block`.');
+        either(page, block);
         // Tells a page or block without links from one that is not there.
         await (page === undefined
             ? body(athens.GET('/api/v1/blocks/{uid}', { params: { path: { uid: block! } } }))
-            : body(athens.GET('/api/v1/pages/{title}', { params: { path: { title: page } } })));
+            : checkPage(athens, page));
         const { data, meta } = await body(athens.GET('/api/v1/blocks', {
             params: { query: { linksTo: page, linksToBlock: block, limit, cursor } },
         }));
@@ -134,7 +158,7 @@ const addReadingTools = (server: McpServer, athens: Athens) => {
         return [
             `Pages, with how many links away they are:\n${pages.data.map(({ title, distance }) => `- ${title} (${distance})`).join('\n')}`,
             `Links:\n${links.data.map(({ from, to }) => `- ${from.title} -> ${to.title}`).join('\n') || 'none'}`,
-            ...(notAll === null ? [] : ['This is not all. Ask for a smaller `distance`, or raise `limit`.']),
+            ...(notAll === null ? [] : ['This is not all of it.']),
         ].join('\n\n');
     })()));
 
@@ -173,10 +197,11 @@ const addWritingTools = (server: McpServer, athens: Athens) => {
         const ops: Schemas['Operation'][] = [];
         if (place.page !== undefined) {
             try {
-                await body(athens.GET('/api/v1/pages/{title}', { params: { path: { title: place.page } } }));
+                await checkPage(athens, place.page);
             } catch (error) {
                 if (!(error instanceof Refused && error.status === 404)) throw error;
                 if (!newPage) throw wrong(`${error.message} Look for the title with \`find\`, or set \`newPage\` to make it.`);
+                checkDay(place.page);
                 ops.push({ type: 'page/new', title: place.page });
             }
         }
@@ -192,10 +217,10 @@ const addWritingTools = (server: McpServer, athens: Athens) => {
                     : start;
             last.splice(depth, Infinity, uid);
             ops.push({ type: 'block/new', uid, position }, { type: 'block/save', uid, string: text });
-            return `${'  '.repeat(depth)}- [${uid}] ${text.replaceAll('\n', `\n${'  '.repeat(depth + 1)}`)}`;
+            return { uid, string: text, depth };
         });
         await change(athens, ops);
-        return `Added:\n${made.join('\n')}`;
+        return `Added:\n${outline(made)}`;
     })()));
 
     server.registerTool('edit', {

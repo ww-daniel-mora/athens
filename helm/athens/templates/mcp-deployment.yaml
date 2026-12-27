@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "athens.fullname" . }}-mcp
+  name: {{ include "athens.mcpFullname" . }}
   labels:
     {{- include "athens.mcpLabels" . | nindent 4 }}
 spec:
@@ -34,13 +34,13 @@ spec:
           imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.mcp.port }}
+              containerPort: {{ .Values.mcp.service.port }}
               protocol: TCP
           env:
             - name: ATHENS_URL
               value: {{ printf "http://%s:%v" (include "athens.fullname" .) .Values.service.port | quote }}
             - name: PORT
-              value: {{ .Values.mcp.port | quote }}
+              value: {{ .Values.mcp.service.port | quote }}
           readinessProbe:
             httpGet:
               path: /health

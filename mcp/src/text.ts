@@ -2,20 +2,20 @@ import type { Schemas } from './athens.ts';
 
 type Block = Schemas['FoundBlock'];
 
-/** Lines after the first stand under the text, so they do not look like blocks. */
-const inside = (text: string, indent: string) => text.replaceAll('\n', `\n${indent}  `);
+/** Lines after the first begin with a bar, which no line of a block does. */
+const inside = (text: string, indent: string) => text.replaceAll('\n', `\n${indent}  | `);
 
 const property = (name: string | undefined) => (name === undefined ? '' : `${name}:: `);
 
+type Line = { uid: string; string: string; depth: number; property?: string | undefined; hidden?: number };
+
 /** Blocks in reading order as a list, each with its uid: `- [uid] text`. */
-export const outline = (blocks: Block[]) => {
-    const opened = new Set(blocks.map(({ parent }) => parent));
-    return blocks.map(({ uid, string, depth = 0, childCount, property: name }) => {
+export const outline = (lines: Line[]) =>
+    lines.map(({ uid, string, depth, property: name, hidden = 0 }) => {
         const indent = '  '.repeat(depth);
-        const hidden = childCount > 0 && !opened.has(uid) ? ` (${childCount} more under it)` : '';
-        return `${indent}- [${uid}] ${property(name)}${inside(string, indent)}${hidden}`;
+        const more = hidden > 0 ? `\n${indent}  (${hidden} more under it)` : '';
+        return `${indent}- [${uid}] ${property(name)}${inside(string, indent)}${more}`;
     }).join('\n');
-};
 
 /** Blocks from anywhere, each with the page and the blocks that it is under. */
 export const places = (blocks: Block[]) =>

@@ -16,6 +16,6 @@ spec:
     - name: mcp
       image: busybox:1.37
       command: ['wget']
-      args: ['-qO-', '{{ include "athens.fullname" . }}-mcp:{{ .Values.mcp.port }}/health']
+      args: ['-qO-', '{{ include "athens.mcpFullname" . }}:{{ .Values.mcp.service.port }}/health']
     {{- end }}
   restartPolicy: Never

@@ -5,8 +5,8 @@ an AI agent, like Claude Code, read and change your graph through the [API](API.
 
 ## Start
 
-With the Helm chart, set `mcp.enabled`. The server is then at `/mcp`, under the address of
-Athens. If something in front of Athens asks people to sign in, let `/mcp` through: an
+With the Helm chart, set `mcp.enabled`. With the ingress of the chart, the server is then at
+`/mcp`, under the address of Athens. If something in front of Athens asks people to sign in, let `/mcp` through: an
 agent cannot sign in there, and the server refuses everyone without a token of Athens.
 
 Without the chart, start the image `ghcr.io/ww-daniel-mora/athens-mcp`, or run it from this

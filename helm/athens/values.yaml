@@ -201,7 +201,7 @@ smtp:
   # -- key of the password in the secret
   passwordKey: password
 
-# mcp: the server that lets AI agents use the graph, under `/mcp`; a token of Athens lets an agent in
+# mcp: the server that lets AI agents use the graph, at `/mcp` of the ingress; a token of Athens lets an agent in
 mcp:
   # -- run the MCP server
   enabled: false
@@ -212,15 +212,16 @@ mcp:
     pullPolicy: IfNotPresent
     # -- image tag; the chart's appVersion when empty
     tag: ""
-  # -- service and container port
-  port: 3020
+  service:
+    # -- service and container port
+    port: 3020
   # -- requests and limits
   resources:
     requests:
       cpu: 50m
       memory: 96Mi
     limits:
-      memory: 256Mi
+      memory: 512Mi
 
 # metrics: Prometheus metrics, on their own port
 metrics:
