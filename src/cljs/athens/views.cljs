@@ -9,6 +9,7 @@
     [athens.config]
     [athens.events.auth]
     [athens.features.bottom-bar.view :as bottom-bar.view]
+    [athens.features.dictation.view :as dictation.view]
     [athens.features.help.view :as help.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.page-history.core :as page-history]
@@ -140,5 +141,6 @@
                        [right-sidebar.view/right-sidebar]]]
                      [notifications.view/panel]
                      [bottom-bar.view/bottom-bar]
+                     [dictation.view/bar]
                      (when @settings-open?
                        [settings/page])])]]]]]])))

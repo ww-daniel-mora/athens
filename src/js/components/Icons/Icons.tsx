@@ -858,3 +858,14 @@ export const OutdentIcon = createIcon({
     </g>
   ),
 });
+
+export const MicrophoneIcon = createIcon({
+  displayName: 'MicrophoneIcon',
+  viewBox: '0 0 14 14',
+  path: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="5" y="1.25" width="4" height="7" rx="2" />
+      <path d="M2.75 6.75C2.75 9.1 4.65 10.75 7 10.75C9.35 10.75 11.25 9.1 11.25 6.75M7 10.75V12.75" />
+    </g>
+  ),
+});

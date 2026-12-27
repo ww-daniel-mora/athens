@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon MicrophoneIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
@@ -10,6 +10,7 @@
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
+    [athens.features.dictation.core :as dictation]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.lib.dates.core   :as dates]
@@ -173,6 +174,13 @@
            ;; slash command does.
            ["Attachment" LinkIcon :upload-attachment nil nil]])
 
+    (and (dictation/enabled? db) (nil? (dictation/stage db)))
+    (conj ["Dictate" MicrophoneIcon :dictate nil nil])
+
+    ;; The keyboard's way to the button on the dictation bar.
+    (= :listening (dictation/stage db))
+    (conj ["Finish dictating" MicrophoneIcon :finish-dictating nil nil])
+
     ;; User-defined types (ADR-0008): every type page is a slash command,
     ;; listed after the built-ins under its own section label (the 6th
     ;; element, read by autocomplete-slash's renderer).
@@ -312,6 +320,16 @@
     (do
       (replace-range! state-hooks target value from end "" from)
       (open-attachment-picker! target from))
+
+    (= expansion :dictate)
+    (do
+      (replace-range! state-hooks target value from end "" from)
+      (dictation/start! block-uid (subs value 0 from)))
+
+    (= expansion :finish-dictating)
+    (do
+      (replace-range! state-hooks target value from end "" from)
+      (dictation/stop!))
 
     (and (vector? expansion) (= :create-typed (first expansion)))
     (do

@@ -6,6 +6,7 @@
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
@@ -101,7 +102,8 @@
         ;; The editing bar acts on the block being edited.
         closest-editing-bar  (bottom-bar/in-editing-bar? (.-target e))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
-                                 closest-editing-bar closest-picker)]
+                                 closest-editing-bar closest-picker
+                                 (dictation/in-bar? (.-target e)))]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))
