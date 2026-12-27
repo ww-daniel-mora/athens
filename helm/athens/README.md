@@ -131,6 +131,8 @@ Kubernetes: `>=1.29.0-0`
 | mcp.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | mcp.image.repository | string | `"ghcr.io/ww-daniel-mora/athens-mcp"` | image repository |
 | mcp.image.tag | string | `""` | image tag; the chart's appVersion when empty |
+| mcp.oauth.issuer | string | `""` | OpenID Connect provider that lets agents in; the `:issuer` of Athens |
+| mcp.oauth.publicUrl | string | `""` | address of the MCP server for agents, for example `https://athens.example.com/mcp`; set it with `issuer`, and as `:resource` in the `:oidc` of Athens |
 | mcp.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"96Mi"}}` | requests and limits |
 | mcp.service.port | int | `3020` | service and container port |
 | metrics.enabled | bool | `false` | serve metrics |

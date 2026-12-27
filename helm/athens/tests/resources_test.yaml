@@ -49,7 +49,19 @@ tests:
     asserts:
       - equal: {path: 'spec.rules[0].http.paths[0].path', value: /mcp}
       - equal: {path: 'spec.rules[0].http.paths[0].backend.service', value: {name: notes-athens-mcp, port: {number: 3020}}}
-      - equal: {path: 'spec.rules[0].http.paths[1].path', value: /}
+      - equal: {path: 'spec.rules[0].http.paths[1].path', value: /.well-known/oauth-protected-resource}
+      - equal: {path: 'spec.rules[0].http.paths[2].path', value: /}
+  - it: tells the MCP server where agents get access
+    template: templates/mcp-deployment.yaml
+    set: {mcp.enabled: true, mcp.oauth: {publicUrl: 'https://a.example.com/mcp', issuer: 'https://idp.example.com'}}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: PUBLIC_URL, value: 'https://a.example.com/mcp'}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: OIDC_ISSUER, value: 'https://idp.example.com'}}
+  - it: wants both halves of that
+    template: templates/mcp-deployment.yaml
+    set: {mcp.enabled: true, mcp.oauth.issuer: 'https://idp.example.com'}
+    asserts:
+      - failedTemplate: {errorPattern: publicUrl is required}
   - it: names the MCP server within what Kubernetes allows
     template: templates/mcp-service.yaml
     set: {mcp.enabled: true, fullnameOverride: a23456789012345678901234567890123456789012345678901234567890123}

@@ -29,6 +29,29 @@ A graph can hold text from others that tries to give an agent orders. Give a tok
 only read to an agent that also reads what you do not trust, or that can send things
 elsewhere.
 
+## Let the Claude apps in
+
+The Claude apps on the web and on phones take no token. They ask for access with OAuth, from
+the OpenID Connect provider that Athens already uses for signing in. You need such a
+provider, an account that is connected to it, and an `/mcp` that can be reached from the
+internet.
+
+1. Register a client for the agent with the provider:
+   - a public client with PKCE (`S256`) and the grants `authorization_code` and `refresh_token`,
+   - the redirect address `https://claude.ai/api/mcp/auth_callback`,
+   - the scopes `read` and `write`, and `offline_access` so that the agent stays signed in,
+   - access tokens that are JWTs, for the audience `https://<your Athens>/mcp`.
+2. Add that address to the `:oidc` configuration of Athens as `:resource`.
+3. Give the MCP server the same address as `PUBLIC_URL`, and the provider as `OIDC_ISSUER`.
+   In the Helm chart these are `mcp.oauth.publicUrl` and `mcp.oauth.issuer`.
+4. If something in front of Athens asks people to sign in, let `/mcp` and
+   `/.well-known/oauth-protected-resource/mcp` through.
+5. In Claude, add a connector with that address, and the id of the client under the advanced
+   settings.
+
+The provider asks you to agree, and shows whether the agent wants to read or to write.
+Tokens of Athens work next to this. [OIDC design](OIDC_DESIGN.md) says what Athens checks.
+
 ## Tools
 
 | Tool | What it does | Needs a token that can write |

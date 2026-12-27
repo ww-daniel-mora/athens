@@ -215,6 +215,11 @@ mcp:
   service:
     # -- service and container port
     port: 3020
+  oauth:
+    # -- address of the MCP server for agents, for example `https://athens.example.com/mcp`; set it with `issuer`, and as `:resource` in the `:oidc` of Athens
+    publicUrl: ""
+    # -- OpenID Connect provider that lets agents in; the `:issuer` of Athens
+    issuer: ""
   # -- requests and limits
   resources:
     requests:

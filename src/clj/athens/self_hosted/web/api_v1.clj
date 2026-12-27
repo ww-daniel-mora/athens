@@ -253,7 +253,7 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer]
+  [datascript op-log config asset-store secure-store invitation-mailer read-access-token]
   (let [api (graph-api/new-graph-api datascript op-log config asset-store)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
@@ -285,9 +285,9 @@
         ;; instead, an unauthenticated POST /api/v1/ops with an empty body
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
-                      [actor/wrap-actor secure-store]
-                      actor/wrap-access
                       errors/wrap-unavailable
+                      [actor/wrap-actor secure-store read-access-token]
+                      actor/wrap-access
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
@@ -404,9 +404,11 @@
 
 
 (defn make-handler
-  [datascript op-log config asset-store secure-store invitation-mailer]
+  "`read-access-token` is that of `components.oidc`, and nil when no provider gives
+  programs access."
+  [datascript op-log config asset-store secure-store invitation-mailer & [read-access-token]]
   (ring/ring-handler
-    (make-router datascript op-log config asset-store secure-store invitation-mailer)
+    (make-router datascript op-log config asset-store secure-store invitation-mailer read-access-token)
     (ring/create-default-handler
       {:not-found          (fn [{:keys [uri]}]
                              ;; Other addresses are not ours to answer.

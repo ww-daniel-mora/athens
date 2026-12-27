@@ -20,6 +20,8 @@ type Agent = {
 type Fixtures = {
     /** The Athens that the MCP server uses. */
     athensUrl: string;
+    /** More of its environment. */
+    settings: Record<string, string>;
     mcpUrl: URL;
     /** An agent whose token, of the person in the browser, has this access. */
     agent: (access: 'read' | 'write', options?: ConstructorParameters<typeof Client>[1]) => Promise<Agent>;
@@ -28,9 +30,11 @@ type Fixtures = {
 const test = base.extend<Fixtures>({
     athensUrl: ({ baseURL }, use) => use(baseURL!),
 
-    mcpUrl: async ({ athensUrl }, use) => {
+    settings: [{}, { option: true }],
+
+    mcpUrl: async ({ athensUrl, settings }, use) => {
         const server = spawn(process.execPath, ['mcp/src/main.ts'], {
-            env: { ...process.env, ATHENS_URL: athensUrl, PORT: '0' },
+            env: { ...process.env, ATHENS_URL: athensUrl, PORT: '0', ...settings },
             stdio: ['ignore', 'pipe', 'inherit'],
         });
         const [line] = await once(createInterface(server.stdout), 'line');
@@ -188,4 +192,25 @@ test('nobody gets in without a token of Athens', async ({ mcpUrl }) => {
         expect(response.headers.get('WWW-Authenticate')).toMatch(/^Bearer/);
     }
     expect((await fetch(new URL('/health', mcpUrl))).status).toBe(200);
+});
+
+test.describe('with a provider that gives access', () => {
+    test.use({ settings: { PUBLIC_URL: 'https://athens.example.com/mcp', OIDC_ISSUER: 'https://idp.example.com' } });
+
+    test('whoever comes without a token learns where to get in', async ({ mcpUrl }) => {
+        const refusal = await fetch(mcpUrl, { method: 'POST' });
+        expect(refusal.status).toBe(401);
+        const address = /resource_metadata="([^"]+)"/.exec(refusal.headers.get('WWW-Authenticate')!)![1];
+        expect(address).toBe('https://athens.example.com/.well-known/oauth-protected-resource/mcp');
+        const metadata = await (await fetch(new URL(new URL(address).pathname, mcpUrl))).json();
+        expect(metadata).toMatchObject({
+            resource: 'https://athens.example.com/mcp',
+            authorization_servers: ['https://idp.example.com'],
+            scopes_supported: ['read', 'write'],
+        });
+    });
+
+    test('a token of Athens works as before', async ({ agent }) => {
+        expect((await agent('read')).names).toEqual(reading);
+    });
 });
