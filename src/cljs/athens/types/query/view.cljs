@@ -23,7 +23,7 @@
                                 Input
                                 Text
                                 VStack]]
-    [athens.madlibs.stepper :as stepper]
+    [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
     [athens.reactive :as reactive]
     [athens.screen :as screen]
@@ -200,27 +200,27 @@
 
 (defn options-el
   "The query block's config row as a mad-libs sentence (Sentence/FieldSlot/
-  EnumPicker/athens.madlibs.stepper, as for typed blocks). There is
+  EnumPicker/athens.lib.stepper.core, as for typed blocks). There is
   nothing to finish or cancel here: every field is always live and
   commits by itself the moment a value is picked
   (update-query-property). Every field is also always on the
   page, in reading order, so Tab is left to the browser and the current step
-  follows the focus. The stepper's keyboard driver adds only Backspace, Enter
+  follows the focus. The stepper's key handler adds only Backspace, Enter
   and Escape.
 
-  On a coarse pointer the keyboard driver is not wired up: every field is on the
+  On a coarse pointer the key handler is not wired up: every field is on the
   page and can be tapped."
   [{:keys [uid parsed-properties entity-types group-options]}]
   (let [[select layout s-by s-direction g-by]
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
         flow-id  [:madlibs.flow/query-config uid]
-        step-idx @(rf/subscribe [:madlibs.step/current flow-id])
+        step-idx (stepper/current flow-id)
         coarse-pointer? (screen/coarse-pointer?)
         field    (fn [idx step {:keys [value options placeholder on-select!]}]
                    [:> FieldSlot {:id      (config-step-wrapper-id uid step)
                                   :active  (= step-idx idx)
-                                  :onFocus #(rf/dispatch-sync [:madlibs.step/set! flow-id idx])
-                                  :onBlur  #(rf/dispatch-sync [:madlibs.step/set! flow-id nil])}
+                                  :onFocus #(stepper/go-to! flow-id idx)
+                                  :onBlur  #(stepper/close! flow-id)}
                     [:> EnumPicker {:value            (or value "")
                                     :options           options
                                     :placeholder       placeholder
@@ -236,14 +236,12 @@
                      STEP->PROP-KEY)]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?
-                   (let [drive (stepper/keyboard-driver
+                   (let [drive (stepper/on-key
                                  {:flow-id flow-id
                                   :steps CONFIG-STEPS
                                   :on-step-change
-                                  (fn []
-                                    (when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                                      (focus-config-step! uid (nth CONFIG-STEPS idx))))
-                                  :on-backspace-try-clear (stepper/clear-from-fields fields)
+                                  #(when % (focus-config-step! uid %))
+                                  :fields fields
                                   ;; entity-type is already the first/outermost
                                   ;; field - once it's also empty, there's nothing
                                   ;; left to hand off to, so the next Backspace

@@ -23,7 +23,7 @@ features have made ad hoc, inconsistent calls about it: some use
 never been evaluated on a touch device at all.
 
 Two more specific gaps surfaced in the sentences of typed blocks and
-queries (`athens.madlibs.stepper`):
+queries (`athens.lib.stepper.core`):
 
 1. There is no standing rule for *which* signal should drive an
    input-method-specific decision (do we need a touch-friendly control
@@ -84,18 +84,18 @@ explicitly punt advanced editing to desktop). Build a parallel touch-specific
 interaction only when a surface has a concrete, documented reason the flat
 fallback genuinely doesn't work — not as the default starting point.
 
-The Madlibs stepper (`athens.madlibs.stepper`) is the reference
+The Madlibs stepper (`athens.lib.stepper.core`) is the reference
 implementation of this rule already landing in the codebase incidentally:
-its event API (`:madlibs.step/advance!`/`retreat!`/`finish!`/`cancel!`) is
-independent of how it is operated. `keyboard-driver` is its only part for a
-keyboard; by touch, a field's own commit sends the same
-events, except on the last step: that finishes the block directly, which keeps
+its commands (`go-to!`, `next!` and `close!`) are
+independent of how it is operated. `on-key` is its only part for a
+keyboard; by touch, a field's own commit calls the same
+commands, except on the last step: that finishes the block directly, which keeps
 the keyboard.
 Concretely:
 
 - The sentence of a query already always-mounts every field (no stepping
   necessary) — on a coarse-pointer device it needs no new driver at all,
-  just no `keyboard-driver`: Backspace, Enter and Escape stay with the field.
+  just no `on-key`: Backspace, Enter and Escape stay with the field.
 - In a typed block, committing a slot's value or pressing Enter goes on to the
   next slot, and "Done" finishes: a finger has no Tab. There are no Next and
   Back buttons.
@@ -149,7 +149,7 @@ action.
   into, it is a bar every future UI change must already clear.
 - Enter, Backspace, Delete and Tab in a block, and going from slot to slot,
   render and focus inside the key's own handler, so that the next key is not
-  lost. `athens.editing` has the moves between blocks, and `athens.madlibs.stepper`
+  lost. `athens.editing` has the moves between blocks, and `athens.lib.stepper.core`
   the moves between slots. Two things do not: arrow keys, which go through the event
   queue, and a combobox that takes focus back while it closes
   (chakra-ui/zag#2755), which the query sentence waits for.

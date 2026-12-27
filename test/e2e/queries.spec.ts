@@ -51,7 +51,7 @@ const openQueryCreation = async (page: Page) => {
 };
 
 // options-el is a mad-libs Sentence of FieldSlot-wrapped EnumPicker
-// comboboxes (athens.madlibs.stepper/FieldSlot/Sentence). Each blank is
+// comboboxes (athens.lib.stepper.core/FieldSlot/Sentence). Each blank is
 // located via the wrapping FieldSlot's id prefix
 // (athens.types.query.view/config-step-wrapper-id: "query-config-
 // <step>-<uid>").
@@ -92,7 +92,7 @@ const selectComboboxOption = async (page: Page, input: (page: Page) => ReturnTyp
   throw new Error(`combobox option "${optionName}" never appeared after retries`);
 };
 
-// stepper.cljs's keyboard-driver only intercepts Backspace once the
+// The stepper's key handler only intercepts Backspace once the
 // currently-focused field's own displayed text is already empty - a
 // committed value backspaces character by character first, like
 // ordinary text editing. Deletes `target`'s own displayed text down to

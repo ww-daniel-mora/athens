@@ -17,7 +17,7 @@
     ["/components/Row/Row"           :refer [Row]]
     ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
-    [athens.madlibs.stepper         :as stepper]
+    [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.reactive                :as reactive]
     [athens.router                  :as router]
@@ -173,7 +173,7 @@
 (defn- creating-rail
   "During creation: the slot at the current step is open, the rest are
   pills. Tab/Shift+Tab/Enter/Backspace follow the shared mad-libs
-  contract (athens.madlibs.stepper/keyboard-driver); Escape ends
+  contract (athens.lib.stepper.core/on-key); Escape ends
   creation, leaving the remaining slots empty. Shift+Tab or Backspace
   past the first slot returns to the title.
 
@@ -183,13 +183,12 @@
   (let [flow-id         (creation/flow-id block-uid)
         coarse-pointer? (screen/coarse-pointer?)
         on-finish       [[:typed.creation/finish! block-uid]]
-        focus-current!  #(when-let [idx @(rf/subscribe [:madlibs.step/current flow-id])]
-                           (focus-slot! block-uid (nth steps idx)))
+        focus-step!     #(when % (focus-slot! block-uid %))
         back-to-title!  (fn []
-                          (rf/dispatch-sync [:madlibs.step/set! flow-id nil])
+                          (stepper/close! flow-id)
                           (rf/dispatch [:editing/uid block-uid]))
-        ;; Not left to the step event after the last step: the events that it sends
-        ;; in turn run after the tap, too late to keep the keyboard.
+        ;; Not left to `stepper/next!` on the last field: the events of
+        ;; `:on-finish` run after the tap, too late to keep the keyboard.
         finish!         (fn []
                           (hold-keyboard!)
                           (rf/dispatch-sync [:typed.creation/finish! block-uid])
@@ -203,20 +202,19 @@
                            (if (= step-idx (dec (count steps)))
                              (finish!)
                              (do (hold-keyboard!)
-                                 (rf/dispatch-sync [:madlibs.step/advance! flow-id {:steps steps}])
-                                 (focus-current!))))
-        driver          (stepper/keyboard-driver
+                                 (stepper/next! flow-id {:steps steps})
+                                 (some->> (stepper/current flow-id) (nth steps) focus-step!))))
+        driver          (stepper/on-key
                           {:flow-id                flow-id
                            :steps                  steps
                            :on-finish              on-finish
-                           :on-cancel              [[:madlibs.step/set! flow-id nil] [:editing/uid block-uid]]
-                           :on-step-change         focus-current!
-                           :on-backspace-try-clear (stepper/clear-from-fields
-                                                     (into {}
-                                                           (map (fn [k]
-                                                                  [k {:value   (not-empty (editors/raw-value block-uid k))
-                                                                      :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
-                                                           steps))
+                           :on-cancel              [[:editing/uid block-uid]]
+                           :on-step-change         focus-step!
+                           :fields                 (into {}
+                                                         (map (fn [k]
+                                                                [k {:value   (not-empty (editors/raw-value block-uid k))
+                                                                    :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
+                                                         steps)
                            :on-backspace-exhausted back-to-title!})
         current-key     (some->> step-idx (nth steps))]
     [:> ChipRow {:className "typed-rail"
@@ -250,7 +248,7 @@
                 :on-open!   (fn []
                               (when-let [idx (first (keep-indexed #(when (= %2 key) %1) steps))]
                                 (hold-keyboard!)
-                                (rf/dispatch-sync [:madlibs.step/set! flow-id idx])
+                                (stepper/go-to! flow-id idx)
                                 (focus-slot! block-uid key)))
                 :on-commit! advance!}]))
      ;; A keyboard finishes with Enter. A finger needs a control for it.
@@ -270,7 +268,7 @@
     {:tab-handler   (fn [{:keys [shift]}]
                       (when-not shift
                         (if (seq steps)
-                          (do (rf/dispatch-sync [:madlibs.step/set! flow-id 0])
+                          (do (stepper/go-to! flow-id 0)
                               (focus-slot! block-uid (first steps)))
                           (rf/dispatch [:typed.creation/finish! block-uid]))))
      :esc-handler   (fn [_e _uid]
@@ -302,7 +300,7 @@
             type-props (types-db/type-properties-reactive title)
             steps      (types-db/creation-keys type-props)
             creating?  @(rf/subscribe [:typed.creation/creating? uid])
-            step-idx   (when creating? @(rf/subscribe [:madlibs.step/current (creation/flow-id uid)]))
+            step-idx   (when creating? (stepper/current (creation/flow-id uid)))
             checkbox   (checkbox-property type-props)
             callbacks  (cond-> (assoc callbacks :backspace-handler (backspace-handler uid))
                          ;; Cmd+Enter toggles the checkbox, like it cycles

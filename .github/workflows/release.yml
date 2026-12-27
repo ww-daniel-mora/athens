@@ -31,7 +31,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      # While the version is a beta, commitizen raises it for every push, whatever
+      # the commits are. Only the kinds for which it would raise a full version count.
+      - id: commits
+        run: |
+          since=$(git describe --tags --abbrev=0 --match 'v*')
+          if git log --format=%B "$since..HEAD" | grep -E '^(BREAKING[- ]CHANGE|(feat|fix|refactor|perf)(\(.+\))?!?|\w+(\(.+\))?!):'; then
+            echo 'ask-for-a-version=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - id: cz
+        if: steps.commits.outputs.ask-for-a-version
         uses: commitizen-tools/commitizen-action@0.27.1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

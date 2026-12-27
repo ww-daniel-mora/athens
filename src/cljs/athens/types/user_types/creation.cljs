@@ -3,10 +3,11 @@
   cursor stays in the block's own text (its title). Tab moves through the
   type's creation properties one slot at a time using each property's
   kind editor; Enter finishes at any point; Escape leaves the remaining
-  slots empty. The step index itself lives in athens.madlibs.stepper,
-  keyed by flow-id; this namespace only tracks which blocks are in
+  slots empty. athens.lib.stepper.core knows the current slot, by
+  flow-id; this namespace only tracks which blocks are in
   creation mode."
   (:require
+    [athens.lib.stepper.core :as stepper]
     [re-frame.core :as rf]))
 
 
@@ -25,7 +26,7 @@
   [db uid]
   (-> db
       (update :typed.creation/creating disj uid)
-      (update :madlibs/step dissoc (flow-id uid))))
+      (stepper/closed (flow-id uid))))
 
 
 (rf/reg-event-db

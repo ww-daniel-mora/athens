@@ -35,7 +35,7 @@
   "Layout/sort-by/sort-direction starting values, written as real
   properties the moment a query block is created, so the config
   sentence is never in a state where one of these fields holds a value
-  nobody actually wrote - athens.madlibs.stepper's Backspace mechanism
+  nobody actually wrote - athens.lib.stepper's Backspace
   never needs to treat them differently from a field the user picked.
   Plain literals rather than imported from view.cljs, which requires this
   namespace."
