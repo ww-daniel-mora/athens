@@ -42,7 +42,8 @@ These hold for every route, so after two or three you can guess the rest.
   a body, for something that is gone.
 - **Errors** are always [problems](https://www.rfc-editor.org/rfc/rfc9457.html). `type`
   is for your program, and `detail` is for people. When the request does not have the
-  right form, `errors` says which field is wrong.
+  right form, `errors` says which field is wrong. A name that the route does not know is
+  wrong too. Only a body of more than 8 MB is refused, with 413, without a problem.
 - **Names** are in camelCase. **Times** are text like `2026-01-31T12:00:00Z`.
 - **Names of properties** are what people wrote, so nothing is changed in them.
 

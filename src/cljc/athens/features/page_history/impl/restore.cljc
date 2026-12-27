@@ -4,6 +4,7 @@
     [athens.common-db                  :as common-db]
     [athens.common-events.graph.atomic :as atomic]
     [athens.common-events.graph.ops    :as graph-ops]
+    [athens.common-events.resolver.order :as order]
     [athens.common.utils               :as utils]
     [datascript.core :as d]))
 
@@ -44,25 +45,6 @@
     (block document)))
 
 
-(defn- longest-rising
-  "The most items that can stay when the others are taken out and `:index` is to go up
-  from each to the next."
-  [items]
-  ;; For each length: the run of that length that ends lowest, its last item first.
-  (let [runs (reduce (fn [runs {:keys [index] :as item}]
-                       (let [n (loop [low 0 high (count runs)]
-                                 (if (= low high)
-                                   low
-                                   (let [middle (quot (+ low high) 2)]
-                                     (if (< (:index (first (runs middle))) index)
-                                       (recur (inc middle) high)
-                                       (recur low middle)))))]
-                         (assoc runs n (conj (if (pos? n) (runs (dec n)) ()) item))))
-                     []
-                     items)]
-    (peek runs)))
-
-
 (defn- staying
   "Those of the children that need not move, given where they are now: as many as are
   in the right order already."
@@ -72,7 +54,7 @@
                (let [{:keys [index slot] :as place} (now uid)]
                  (when (= [parent :child] [(:parent place) slot])
                    {:uid uid :index index}))))
-       longest-rising
+       order/longest-rising
        (into #{} (map :uid))))
 
 

@@ -84,3 +84,22 @@
   (let [before' (map-indexed map-fn before)
         after'  (map-indexed map-fn after)]
     (vec (c/remove (set before') after'))))
+
+
+(defn longest-rising
+  "The most items that can stay when the others are taken out and `:index` is to go up
+  from each to the next."
+  [items]
+  ;; For each length: the run of that length that ends lowest, its last item first.
+  (let [runs (reduce (fn [runs {:keys [index] :as item}]
+                       (let [n (loop [low 0 high (count runs)]
+                                 (if (= low high)
+                                   low
+                                   (let [middle (quot (+ low high) 2)]
+                                     (if (< (:index (first (runs middle))) index)
+                                       (recur (inc middle) high)
+                                       (recur low middle)))))]
+                         (assoc runs n (conj (if (pos? n) (runs (dec n)) ()) item))))
+                     []
+                     items)]
+    (peek runs)))

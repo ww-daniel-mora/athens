@@ -22,6 +22,7 @@
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
     [athens.lib.undo.core                 :as undo]
+    [athens.patterns                      :as patterns]
     [athens.router                        :as router]
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
@@ -364,65 +365,49 @@
     {}))
 
 
+(defn- transact
+  "Makes an edit in the graph here and sends it to the server. Returns the effects, with
+  `:db` only when the edit was made."
+  [db event]
+  (let [dsdb        @db/dsdb
+        undo?       (undo-resolver/undo? event)
+        presence-id (:username (presence.subs/current-user-value db))
+        event       (cond-> event
+                      presence-id (common-events/add-presence presence-id))
+        failed      {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}]
+    (event-correlation/track! (:event/id event))
+    (log/debug "transact event:" (pr-str event) "undo?" undo?)
+    (try
+      (if-not (schema/valid-event? event)
+        (do (log/warn "Not sending invalid event" (:event/id event) "Error:" (me/humanize (m/explain schema/event event)))
+            failed)
+        ;; Events have to be managed via the synchronizer in events.remote.
+        (let [db' (first (events-remote/add-memory-event! [db db/dsdb] event))]
+          {:db                    (cond-> db'
+                                    ;; `take-back` manages the lists for undos.
+                                    (not undo?) (undo/record-edit (:event/id event) [dsdb event]))
+           :fx                    [;; Wait for the event to be confirmed by the server.
+                                   [:dispatch [:db/not-synced]]
+                                   ;; Processing has finished successfully at this point, signal the async flows.
+                                   [:dispatch [:success-resolve-forward-transact event]]]
+           :remote/send-event-fx! event}))
+      (catch :default e
+        (log/error "transact failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
+        (cond-> failed
+          ;; :uid-taken: the page of a day cannot be made, because another page has
+          ;; its uid. The edit that links to that day is refused with it, so say so.
+          (= :uid-taken (:reason (ex-data e)))
+          (update :fx conj [:toast (clj->js {:status      "error"
+                                             :title       (ex-message e)
+                                             :description (:page/title (ex-data e))})])))
+      (finally
+        (event-correlation/untrack! (:event/id event))))))
+
+
 (reg-event-fx
   :resolve-transact-forward
   (fn [{:keys [db]} [_ event]]
-    (let [valid?      (schema/valid-event? event)
-          dsdb        @db/dsdb
-          undo?       (undo-resolver/undo? event)
-          presence-id (:username (presence.subs/current-user-value db))
-          event       (if presence-id
-                        (common-events/add-presence event presence-id)
-                        event)]
-      (event-correlation/track! (:event/id event))
-      (log/debug ":resolve-transact-forward event:" (pr-str event)
-                 "valid?" (pr-str valid?)
-                 "undo?" (pr-str undo?))
-      (if-not valid?
-        ;; Don't try to process invalid events, just log them.
-        (let [explanation (-> schema/event
-                              (m/explain event)
-                              (me/humanize))]
-          (log/warn "Not sending invalid event" (:event/id event) "Error:" explanation)
-          (event-correlation/untrack! (:event/id event))
-          {:fx [[:dispatch [:fail-resolve-forward-transact event]]]})
-
-
-        (try
-          ;; Seems valid, lets process it.
-          (let [;; First, resolve it into dsdb. Events have to be managed via
-                ;; the synchronizer in events.remote.
-                db' (first (events-remote/add-memory-event! [db db/dsdb] event))
-
-                ;; Then figure out the undo situation.
-                db'' (if undo?
-                       ;; For undos, let the undo/redo handlers manage db state.
-                       db'
-                       (undo/record-edit db' (:event/id event) [dsdb event]))]
-
-            (event-correlation/untrack! (:event/id event))
-            ;; Wrap it up.
-            (merge
-              {:db db''
-               :fx [;; Wait for the event to be confirmed by the server.
-                    [:dispatch [:db/not-synced]]
-                    ;; Processing has finished successfully at this point, signal the async flows.
-                    [:dispatch [:success-resolve-forward-transact event]]]}
-              ;; Actually send the event via the network.
-              {:remote/send-event-fx! event}))
-
-          ;; Bork bork, still need to clean up.
-          (catch :default e
-            (event-correlation/untrack! (:event/id event))
-            (log/error ":resolve-transact-forward failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
-            {:fx (cond-> [[:dispatch [:fail-resolve-forward-transact event]]]
-                   ;; :uid-taken: the page of a day cannot be made, because
-                   ;; another page has its uid. The edit that links to that day
-                   ;; is refused with it, so say so.
-                   (= :uid-taken (:reason (ex-data e)))
-                   (conj [:toast (clj->js {:status      "error"
-                                           :title       (ex-message e)
-                                           :description (:page/title (ex-data e))})]))}))))))
+    (transact db event)))
 
 
 (reg-event-fx
@@ -435,25 +420,29 @@
 
 (defn- take-back
   "Undoes the newest edit of a list, and keeps the edit that does so in the other one.
-  `pop` and `push` are those of the lists, and `title` says that it did not work."
+  `pop` and `push` are those of the lists, and `title` says that it did not work.
+  It is made at once: with a dispatch, a second undo that follows quickly would be
+  worked out for the graph from before the first."
   [db pop push title]
-  (let [failed (fn [status description]
-                 {:toast (clj->js {:status status :title title :description description})})]
-    (try
-      (if-some [[[before event] db'] (pop db)]
-        (let [now  @db/dsdb
-              undo (undo-resolver/build-undo-event now before event)]
-          (log/debug title (:event/id event) "as" (:event/id undo))
-          (if (undo-resolver/nothing? undo)
-            (assoc (failed "info" "Someone changed this since, and that stays.")
-                   :db db')
-            {:db (push db' (:event/id undo) [now undo])
-             :fx [[:dispatch-n [[:resolve-transact-forward undo]
-                                [:editing/draw]]]]}))
-        {})
-      (catch :default ex
-        (log/error ex title)
-        (failed "error" "It does not go together with how the graph is now.")))))
+  (if-some [[[before event] db'] (pop db)]
+    (let [now    @db/dsdb
+          ;; Without this edit, so that those before it can still be undone.
+          failed (fn [status description]
+                   {:db    db'
+                    :toast (clj->js {:status status :title title :description description})})
+          undo   (try
+                   (undo-resolver/build-undo-event now before event)
+                   (catch :default ex
+                     (log/error ex title)))]
+      (if (and undo (undo-resolver/nothing? undo))
+        (failed "info" "Someone changed this since, and that stays.")
+        (let [done (some->> undo (transact db'))]
+          (if (:db done)
+            (-> done
+                (update :db push (:event/id undo) [now undo])
+                (update :fx conj [:dispatch [:editing/draw]]))
+            (failed "error" "It does not go together with how the graph is now.")))))
+    {}))
 
 
 (reg-event-fx
@@ -906,33 +895,17 @@
 
 (reg-event-fx
   :unlinked-references/link
-  (fn [_ [_ {:block/keys [string uid]} title]]
-    (log/debug ":unlinked-references/link:" uid)
-    (let [ignore-case-title (re-pattern (str "(?i)" title))
-          new-str           (string/replace string ignore-case-title (str "[[" title "]]"))
-          op                (graph-ops/build-block-save-op @db/dsdb
-                                                           uid
-                                                           new-str)
-          event             (common-events/build-atomic-event op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
-
-
-(reg-event-fx
-  :unlinked-references/link-all
-  (fn [_ [_ unlinked-refs title]]
-    (log/debug ":unlinked-references/link:" title)
-    (let [block-save-ops (mapv
-                           (fn [{:block/keys [string uid]}]
-                             (let [ignore-case-title (re-pattern (str "(?i)" title))
-                                   new-str           (string/replace string ignore-case-title (str "[[" title "]]"))]
-                               (graph-ops/build-block-save-op @db/dsdb
-                                                              uid
-                                                              new-str)))
-                           unlinked-refs)
-          link-all-op    (composite-ops/make-consequence-op {:op/type :block/unlinked-refs-link-all}
-                                                            block-save-ops)
-          event          (common-events/build-atomic-event link-all-op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
+  (fn [_ [_ uids title]]
+    (let [db    @db/dsdb
+          saves (for [uid uids
+                      ;; The text as it is now: it can have changed since it was found.
+                      :let [string (common-db/get-block-string db uid)]
+                      :when string]
+                  (graph-ops/build-block-save-op db uid (patterns/link-mentions title string)))]
+      (when (seq saves)
+        {:fx [[:dispatch [:resolve-transact-forward
+                          (common-events/build-atomic-event
+                            (composite-ops/make-consequence-op {:op/type :block/unlinked-refs-link-all} saves))]]]}))))
 
 
 (reg-event-fx

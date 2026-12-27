@@ -64,7 +64,10 @@
        :block/string  string
        :block/created (when (pos? created) (time/text created))
        :block/page    #:page{:uid (:block/uid page) :title (:node/title page)}
-       :block/path    (mapv (fn [block] {:block/uid (:block/uid block) :block/string (or (:block/string block) "")})
+       :block/path    (mapv (fn [block]
+                              (let [property (-> block :block/key :node/title)]
+                                (cond-> {:block/uid (:block/uid block) :block/string (or (:block/string block) "")}
+                                  property (assoc :block/property property))))
                             (rseq (pop above)))})))
 
 

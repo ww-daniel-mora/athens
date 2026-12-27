@@ -332,19 +332,7 @@
                    (:event/op undo-event)))
           (t/is (empty? (get-children)))
           (let [[_redo-event-db redo-event] (fixture/undo! undo-event-db undo-event)]
-            (t/is (= #:op{:type         :composite/consequence
-                          :atomic?      false
-                          :trigger      #:op{:undo (:event/id undo-event)}
-                          :consequences [#:op{:type    :block/new
-                                              :atomic? true
-                                              :args    #:block{:uid      new-test-uid
-                                                               :position {:relation  :first
-                                                                          :block/uid test-uid}}}
-                                         #:op{:type    :block/save
-                                              :atomic? true
-                                              :args    #:block{:uid    new-test-uid
-                                                               :string ""}}]}
-                     (:event/op redo-event)))
+            (t/is (= {:op/undo (:event/id undo-event)} (-> redo-event :event/op :op/trigger)))
             (t/is (= [#:block{:uid   new-test-uid
                               :order 0}] (get-children))))))
       (fixture/teardown! setup-repr))))

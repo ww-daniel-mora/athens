@@ -235,7 +235,21 @@
                (map (juxt :string (comp :title :page) :path) (get-in (get! "" {"text" "WORLD"}) [:body :data]))))
         (is (= [] (get-in (get! "" {"text" "mars"}) [:body :data])))
         (is (= [] (get-in (get! "" {"text" "world" "editedBefore" "2020-01-01T00:00:00Z"}) [:body :data])))
-        (is (= 400 (:status (get! "" {"editedFrom" "yesterday"}))))))
+        (is (= 400 (:status (get! "" {"editedFrom" "yesterday"}))))
+        (is (= 400 (:status (get! "" {"editedFrom" "+1000000000-12-31T23:59:59Z"}))))))
+
+    (testing "a name that a route does not know is refused, not left out"
+      (doseq [[method uri sent] [[:get "/api/v1/blocks" {:query-params {"linkTo" "Read Me"}}]
+                                 [:post "/api/v1/ops" {:body-params (assoc (ops {:type "page/new" :title "Not made"}) :ID "x")}]]
+              :let [{:keys [status body]} (request! handler method uri (assoc sent :token admin-tok))]]
+        (is (= 400 status))
+        (is (seq (:errors body))))
+      (is (nil? (common-db/get-page-uid @conn "Not made"))))
+
+    (testing "links count for what one request may do"
+      (is (= 400 (:status (request! handler :post "/api/v1/ops"
+                                    {:token admin-tok
+                                     :body-params (ops {:type "block/save" :uid block-uid :string (apply str (map #(str "[[" % "]]") (range 2000)))})})))))
 
     (testing "GET /api/v1/comments and /api/v1/types/{name}/blocks are empty with no comments/typed blocks yet"
       (is (= [] (get-in (request! handler :get "/api/v1/comments" {:token admin-tok}) [:body :data])))
@@ -608,7 +622,14 @@
       (testing "a change is made as a whole or not at all"
         (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                       {:token admin-tok :body-params {:displayName "New" :role "member"}}))))
-        (is (= "admin-uid" (:user/display-name (secure-store/account-by-uid *secure-store* "admin-uid")))))
+        (is (= "admin-uid" (:user/display-name (secure-store/account-by-uid *secure-store* "admin-uid"))))
+        (is (= 400 (:status (request! handler :patch "/api/v1/users/other-uid"
+                                      {:token admin-tok :body-params {:displayName " " :role "admin"}}))))
+        (is (= :member (:user/role (secure-store/account-by-uid *secure-store* "other-uid")))))
+      (testing "an account that was taken away cannot be changed"
+        (request! handler :delete "/api/v1/users/other-uid" {:token admin-tok})
+        (is (= 409 (:status (request! handler :patch "/api/v1/users/other-uid"
+                                      {:token admin-tok :body-params {:displayName "Back"}})))))
       (testing "but a member can still update their own display-name"
         (is (= 200 (:status (request! handler :patch "/api/v1/users/member-uid"
                                       {:token member-tok :body-params {:displayName "Me"}}))))))))

@@ -334,18 +334,6 @@
                                (queries/list-directory-accounts tx {}))))
 
 
-(defn update-profile!
-  [store user-uid {:keys [display-name]}]
-  (jdbc/with-transaction [tx (:datasource store)]
-                         (require-active! tx user-uid)
-                         (when-not (affected? (queries/update-account-profile!
-                                                tx {:user_uid user-uid
-                                                    :display_name (require-display-name display-name)
-                                                    :now (now)}))
-                           (fail! :not-found "Account not found."))
-                         (->account (account-row-by-uid tx user-uid))))
-
-
 (defn- last-active-admin?
   "Kept as defense-in-depth below, though the self-target guard in both
   callers now makes this practically unreachable: require-admin! already
@@ -360,22 +348,35 @@
        (= 1 (long (:admin-count (queries/active-admin-count tx {}))))))
 
 
-(defn update-role!
-  [store actor-uid target-uid role]
+(defn- change-role!
+  [tx actor-uid target role]
+  (let [role (require-role role)]
+    (require-admin! tx actor-uid)
+    (when (= actor-uid (:user-uid target))
+      (fail! :self-target "You cannot change your own role."))
+    (when (and (= role :member) (last-active-admin? tx target))
+      (fail! :last-admin "The last active administrator cannot be demoted."))
+    (queries/update-account-role! tx {:user_uid (:user-uid target) :role (name role) :now (now)})))
+
+
+(defn update-account!
+  "Changes the name, the role, or both, of an active account: all that is asked for or
+  nothing. Everyone can change their own name. The rest is for an admin."
+  [store actor-uid target-uid {:keys [display-name role]}]
   (jdbc/with-transaction [tx (:datasource store)]
-                         (require-admin! tx actor-uid)
-                         (when (= actor-uid target-uid)
-                           (fail! :self-target "You cannot change your own role."))
+                         (require-active! tx actor-uid)
+                         (when-not (= actor-uid target-uid)
+                           (require-admin! tx actor-uid))
                          (let [target (or (account-row-by-uid tx target-uid)
-                                          (fail! :not-found "Account not found."))
-                               role   (require-role role)]
-                           (when (and (= role :member) (last-active-admin? tx target))
-                             (fail! :last-admin "The last active administrator cannot be demoted."))
-                           (when-not (affected? (queries/update-account-role!
-                                                  tx {:user_uid target-uid
-                                                      :role (name role)
-                                                      :now (now)}))
-                             (fail! :not-active "Only an active account can change role."))
+                                          (fail! :not-found "Account not found."))]
+                           (when-not (= "active" (:status target))
+                             (fail! :target-not-active "This account was taken away."))
+                           (when (some? role)
+                             (change-role! tx actor-uid target role))
+                           (when (some? display-name)
+                             (queries/update-account-profile! tx {:user_uid     target-uid
+                                                                  :display_name (require-display-name display-name)
+                                                                  :now          (now)}))
                            (->account (account-row-by-uid tx target-uid)))))
 
 
@@ -396,7 +397,7 @@
                              (fail! :last-admin "The last active administrator cannot be revoked."))
                            (when-not (affected? (queries/revoke-account-row!
                                                   tx {:user_uid target-uid :now (now)}))
-                             (fail! :not-active "Only an active account can be revoked."))
+                             (fail! :target-not-active "This account was taken away already."))
                            (queries/revoke-account-tokens! tx {:user_uid target-uid :now (now)})
                            (->account (account-row-by-uid tx target-uid)))))
 

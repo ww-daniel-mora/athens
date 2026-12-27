@@ -22,6 +22,21 @@
         (coll? body) (assoc :body (wire/public body))))))
 
 
+(defn wrap-unknown
+  "Refuses a request with a name in its query or body that the route does not have.
+  Without this a filter with a typing error would be left out without a word."
+  [handler]
+  (fn [{:keys [query-params body-params parameters] :as request}]
+    (let [unknown (fn [sent taken]
+                    (when (and (map? sent) (map? taken))
+                      (remove (into #{} (map name) (keys taken)) (map name (keys sent)))))
+          names   (concat (unknown query-params (:query parameters)) (unknown body-params (:body parameters)))]
+      (if (seq names)
+        (assoc-in (problem/validation-failed "The request has a name that this route does not know. See `errors`.")
+                  [:body :errors] (into {} (map (fn [name] [name ["is not known here"]])) names))
+        (handler request)))))
+
+
 (defn wrap-invalid
   "Answers a request that does not have the form that the route asks for, and says
   what is wrong with it."

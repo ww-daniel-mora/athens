@@ -138,6 +138,8 @@
       (let [there? #(some? (common-db/get-page-uid (first %) "New"))]
         (is (there? (undone db page (atomic-ops/make-block-new-op "in" {:page/title "New" :relation :last}))))
         (is (there? (undone db page (atomic-ops/make-block-save-op "bobs" "[[New]]"))))
+        (is (there? (undone db page (atomic-ops/make-block-new-op "value" {:block/uid "bobs" :relation {:page/title "New"}}))))
+        (is (there? (undone db (graph-ops/build-block-save-op db "a" "[[New]]") (atomic-ops/make-block-save-op "a" "[[New]] and more"))))
         (is (not (there? (undone db page))))
         (is (not (there? (undone db (graph-ops/build-block-save-op db "a" "[[New]]")))))))
     (testing "of a paste, only the block where they wrote stays"
@@ -187,3 +189,38 @@
       (is (= (pages db) (undone (atomic-ops/make-page-new-op "Page")))))
     (testing "undoing the making of a block that was there"
       (is (= (pages db) (undone (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :last})))))))
+
+
+(deftest a-page-comes-back-with-the-properties-that-it-names
+  (let [db   (reduce edit common-db/empty-db
+                     [(atomic-ops/make-page-new-op "Page")
+                      (atomic-ops/make-page-new-op "Size")
+                      (atomic-ops/make-page-new-op "Length")
+                      (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :last})
+                      (atomic-ops/make-block-new-op "size" {:block/uid "a" :relation {:page/title "Size"}})
+                      (atomic-ops/make-block-save-op "size" "12")
+                      (atomic-ops/make-block-new-op "length" {:block/uid "a" :relation {:page/title "Length"}})
+                      (atomic-ops/make-block-save-op "length" "7")])]
+    (doseq [op [(atomic-ops/make-page-remove-op "Size")
+                (atomic-ops/make-page-merge-op "Size" "Length")
+                (atomic-ops/make-page-rename-op "Size" "Width")]]
+      (is (= (pages db) (pages (first (undone db op)))) (:op/type op)))))
+
+
+(deftest what-was-in-something-that-is-gone-goes-to-its-end
+  (let [db (reduce edit common-db/empty-db
+                   [(atomic-ops/make-page-new-op "Page")
+                    (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :last})
+                    (atomic-ops/make-block-new-op "b" {:block/uid "a" :relation :last})
+                    (atomic-ops/make-block-save-op "b" "text")])
+        [back _] (undone db (atomic-ops/make-block-remove-op "b") (atomic-ops/make-block-remove-op "a"))]
+    (is (= ["b"] (common-db/get-children-uids back [:node/title "Page"])))
+    (is (= "text" (common-db/get-block-string back "b")))))
+
+
+(deftest shortcuts-keep-their-order-after-a-page-with-one-is-deleted
+  (let [db (reduce edit common-db/empty-db
+                   (concat (for [title ["A" "B" "C" "D"]] (atomic-ops/make-page-new-op title))
+                           (for [title ["A" "B" "C"]] (atomic-ops/make-shortcut-new-op title))
+                           [(atomic-ops/make-page-remove-op "A") (atomic-ops/make-shortcut-new-op "D")]))]
+    (is (= ["B" "C" "D"] (common-db/get-sidebar-titles db)))))

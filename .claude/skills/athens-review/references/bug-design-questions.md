@@ -196,3 +196,11 @@ A comment that explains a surprise is not a fix for it.
 | One exception turns a rule off for all | One name that was used twice kept all other names old. The model in the test had the same rule, so it agreed | Leave out only the exception. Say the expected text in words, not with the code again |
 | A limit without a measurement | 10,000 operations were allowed, and 2,000 stopped everyone's writing for 48 seconds | Measure the most that a limit allows |
 | A client does what the server should | Our client made the page that a link leads to. Other clients got a dead link | What must hold for the graph belongs to the server |
+| One rule is written once for each kind of input | Undo had thirteen reversals, one for each operation. Each forgot something else: properties, order, texts written since | Look for the one rule over the result (here: before, after and now), and test it with random input of every kind |
+| Something is worked out in one step and applied in a later one | A second quick undo was worked out for the graph from before the first. Blind overwriting hid it | Decide and apply in one step, or check again when it is applied |
+| A number is used as a position, but also has gaps | A deleted page left a gap in the numbers of the shortcuts, and the next change put them in another order | Compare with what is stored, not with what it should be |
+| A limit counts what is sent, not what it causes | One operation with 10,000 links made 10,000 pages in one go | Count the work, after everything is added |
+| One request is made as several writes | A role was changed, then the name in the same request was refused | One function with one transaction for one request |
+| What is not understood is left out | A filter with a typing error answered with everything | Refuse names that are not known |
+| A value is made safe by its caller and by the function that uses it | Titles were escaped twice, so mentions of names with special signs were never found | Escape in the one place that builds the pattern, and test with special signs |
+| An action takes the thing on screen, not the thing meant | "Link" on one mention also took its neighbours off the list | Give the action the uids that it is for |

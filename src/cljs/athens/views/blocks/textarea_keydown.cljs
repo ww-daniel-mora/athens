@@ -8,6 +8,7 @@
     [athens.editor-elements :as editor-elements]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
+    [athens.features.find.core :as find]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
     [athens.self-hosted.presence.subs :as presence.subs]
@@ -111,11 +112,24 @@
    :block    "(("})
 
 
+(defn- find-blocks!
+  "Fills the open menu of `uid` with the blocks that have `query` in them, when they are
+  found. It is empty until then, so that nobody picks what fits an older query."
+  [uid query]
+  (if (blank? query)
+    (find/forget! ::menu)
+    (find/blocks! ::menu {:text query}
+                  {:limit    20
+                   :on-found #(rf/dispatch [::inline-search.events/set-results! uid query %])})))
+
+
 (defn- set-menu!
   "Synchronous and in one step: the next key reads this state, and it can arrive
   before a queued event runs. `start` is where the query begins in the text, right
   after the trigger."
   [uid type start index query results]
+  (when (#{:block :template} type)
+    (find-blocks! uid query))
   (rf/dispatch-sync [::inline-search.events/set-state! uid
                      {:type type :start start :index index :query query :results results}]))
 
@@ -191,10 +205,10 @@
 
 
 (defn- search
-  "The results that the menu of `type` shows for `query`."
+  "The results that the menu of `type` shows for `query` at once. Blocks are found later."
   [db type query]
   (case type
-    (:block :template) (db/search-in-block-content query)
+    (:block :template) []
     (:page :hashtag)   (db/search-in-node-title query)
     :property          (search-or-create-node-title query)
     :slash             (filter-slash-options db query)))

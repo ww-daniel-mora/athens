@@ -179,6 +179,10 @@
             "description" : "The blocks that it is under, from the top of the page.",
             "items" : {
               "properties" : {
+                "property" : {
+                  "description" : "The property of the one above that it is the value of.",
+                  "type" : "string"
+                },
                 "string" : {
                   "type" : "string"
                 },

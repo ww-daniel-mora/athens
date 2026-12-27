@@ -70,6 +70,14 @@
          (find/blocks db {:text "see"} nil 10))))
 
 
+(deftest says-which-property-leads-to-a-block
+  (let [db (apply graph (concat [(atomic-ops/make-page-new-op "Work") (atomic-ops/make-page-new-op "Status")]
+                                (block "a" {:page/title "Work" :relation :last} "top")
+                                (block "b" {:block/uid "a" :relation {:page/title "Status"}} "value")
+                                (block "c" {:block/uid "b" :relation :last} "below")))]
+    (is (= [nil "Status"] (->> (find/blocks db {:text "below"} nil 1) first :block/path (map :block/property))))))
+
+
 (deftest goes-on-after-a-place
   (let [[{:keys [place]}] (find/blocks db {} nil 1)]
     (is (= ["c" "b"] (map :block/uid (find/blocks db {} place 2))))))

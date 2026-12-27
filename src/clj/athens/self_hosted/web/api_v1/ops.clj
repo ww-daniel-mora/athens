@@ -60,14 +60,18 @@
                         [type (into [:map [:type [:= type]]] fields)]))))
 
 
+(def ^:private most-ops
+  "Nobody else can write while a request is made. 500 new blocks can take 4 seconds."
+  500)
+
+
 (def request
   [:map
    [:id {:optional    true
          :description "A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once. Never use an id for another change: that one would not be made."}
     :uuid]
    [:ops {:description "Made in this order, all or none."}
-    ;; Nobody else can write meanwhile, and 500 new blocks can take 4 seconds.
-    [:vector {:min 1 :max 500} op]]])
+    [:vector {:min 1 :max most-ops} op]]])
 
 
 (def saved
@@ -108,9 +112,11 @@
 
 
 (defn as-one
-  "The one operation, for the graph, that does what a request asks for."
+  "The one operation, for the graph, that does what a request asks for. Nil when that
+  is too much: a text makes a page for each link in it."
   [{:keys [ops]}]
-  (let [ops (into [] (mapcat internal) ops)]
-    (if (= 1 (count ops))
-      (first ops)
-      (composite/make-consequence-op {:op/type :api/ops} ops))))
+  (let [ops (into [] (comp (mapcat internal) (take (inc (* 2 most-ops)))) ops)]
+    (cond
+      (< (* 2 most-ops) (count ops)) nil
+      (= 1 (count ops))              (first ops)
+      :else                          (composite/make-consequence-op {:op/type :api/ops} ops))))

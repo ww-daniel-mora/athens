@@ -1,15 +1,396 @@
 (ns athens.common-events.resolver.undo
+  "Undoing an edit, whatever it was. One rule: each thing that the edit changed is put
+  back when it still is as the edit left it. What someone changed since stays.
+
+  `before` is the graph that the edit changed, `left` the one that it made, and `now`
+  the one in which it is undone. A page can have another uid now, when it was deleted
+  and came back, so it is found by its title then."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
-    [athens.common-events.bfs             :as bfs]
-    [athens.common-events.graph.atomic    :as atomic-graph-ops]
+    [athens.common-events.graph.atomic    :as atomic]
     [athens.common-events.graph.composite :as composite]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
-    [athens.common.logging                :as log]
-    [clojure.pprint                       :as pp]
-    [datascript.core :as d]))
+    [athens.common-events.resolver.order  :as order]
+    [datascript.core                      :as d]))
+
+
+;; What is in a graph
+
+(defn- thing
+  [db uid]
+  (d/entity db [:block/uid uid]))
+
+
+(defn- place
+  "Where a block is: the uid of what it is under, and `:child` or the uid of the page
+  that is its name there. Nil for a page, and for what is not there."
+  [db uid]
+  (let [block (thing db uid)]
+    (when-some [parent (some-> block common-db/child-of-or-property-of)]
+      [(:block/uid parent) (or (:block/uid (:block/key block)) :child)])))
+
+
+(defn- under
+  "The uids of what is right under a block or page."
+  [db uid]
+  (let [{:block/keys [children _property-of]} (thing db uid)]
+    (map :block/uid (concat children _property-of))))
+
+
+(defn- used-by
+  "The uids of what links to a block or page, and of the properties that it names."
+  [db uid]
+  (let [{:block/keys [_refs _key]} (thing db uid)]
+    (into #{} (map :block/uid) (concat _refs _key))))
+
+
+(defn- changed-uids
+  "The uids of all that `tx-data` changed or moved."
+  [before left tx-data]
+  (into #{}
+        (comp (mapcat (fn [{:keys [e a v]}]
+                        (case a
+                          (:block/children :block/property-of)                                         [e v]
+                          (:block/uid :block/string :block/open :block/order :block/key :node/title) [e]
+                          nil)))
+              (distinct)
+              (keep #(or (:block/uid (d/entity before %)) (:block/uid (d/entity left %)))))
+        tx-data))
+
+
+(defn- depth
+  [db uid]
+  (count (common-db/get-parent-eids db [:block/uid uid])))
+
+
+(defn- out-of-order
+  "Those of `wanted` that have to be put somewhere else to get from the order `is` to
+  the order `wanted`: as few as can be."
+  [is wanted]
+  (let [index (zipmap is (range))]
+    (->> wanted
+         (keep #(when-some [i (index %)] {:id % :index i}))
+         order/longest-rising
+         (map :id)
+         (reduce disj (set wanted)))))
+
+
+;; What the edit did and is still so
+
+(defn- find-page
+  "The entity that a page of the edit is now."
+  [{:keys [now before left]} uid]
+  (or (let [page (thing now uid)] (when (:node/title page) page))
+      (some #(d/entity now [:node/title %])
+            (keep #(:node/title (thing % uid)) [left before]))))
+
+
+(defn- page?
+  [{:keys [before left]} uid]
+  (some? (or (:node/title (thing before uid)) (:node/title (thing left uid)))))
+
+
+(defn- uid-now
+  "The uid that a thing of the edit has now, or nil when it is not there."
+  [{:keys [now] :as edit} uid]
+  (:block/uid (if (page? edit uid) (find-page edit uid) (thing now uid))))
+
+
+(defn- still-there?
+  "Whether a block is where the edit left it."
+  [{:keys [now left] :as edit} uid]
+  (when-some [[parent slot] (place left uid)]
+    (= (place now uid)
+       [(uid-now edit parent) (if (= :child slot) slot (uid-now edit slot))])))
+
+
+(defn- still-says?
+  "Whether a block has the text that the edit left in it."
+  [{:keys [now left]} uid]
+  (= (:block/string (thing now uid)) (:block/string (thing left uid))))
+
+
+;; Putting it back. Each step adds to `:ops`, and keeps in `:moved` where the blocks
+;; that it put are: `[parent slot]`, with the uids of the edit.
+
+(defn- where
+  [{:keys [now moved]} uid]
+  (or (moved uid) (place now uid)))
+
+
+(defn- there?
+  "Whether a block or page is there by now, with what the steps so far made."
+  [{:keys [made] :as edit} uid]
+  (or (contains? made uid) (some? (uid-now edit uid))))
+
+
+(defn- same-spot?
+  "Whether the place `is` in the graph now, or one that a step made, is `spot`."
+  [edit is [parent slot]]
+  (or (= is [parent slot])
+      (and (some? is)
+           (= is [(uid-now edit parent) (if (= :child slot) slot (uid-now edit slot))]))))
+
+
+(defn- title
+  "What a page of the edit is called now, or will be when it is made again."
+  [{:keys [before left] :as edit} uid]
+  (:node/title (or (find-page edit uid) (thing before uid) (thing left uid))))
+
+
+(defn- position
+  [edit parent relation]
+  (assoc (if (page? edit parent) {:page/title (title edit parent)} {:block/uid parent})
+         :relation relation))
+
+
+(defn- put
+  "Puts a block at a place, and makes it when it is not there."
+  [edit uid spot position]
+  (-> edit
+      (update :ops conj ((if (there? edit uid) atomic/make-block-move-op atomic/make-block-new-op) uid position))
+      (update :moved assoc uid spot)
+      (cond-> (not (there? edit uid)) (update :made conj uid))))
+
+
+(defn- inside?
+  "Whether `uid` is `other` or somewhere in it."
+  [edit uid other]
+  (some #{other} (take-while some? (iterate #(first (where edit %)) uid))))
+
+
+(defn- holder
+  "The block that has the property `slot` of `parent`."
+  [{:keys [now moved] :as edit} parent slot]
+  (some (fn [uid] (when (same-spot? edit (where edit uid) [parent slot]) uid))
+        (concat (keys (filter #(= [parent slot] (val %)) moved))
+                (some->> (uid-now edit parent) (under now)))))
+
+
+(defn- free-property
+  "Moves what the edit gave a property away from there. Nil when someone else did."
+  [{:keys [coming created] :as edit} parent slot]
+  (if-some [uid (holder edit parent slot)]
+    (when (or (coming uid) (created uid))
+      (put edit uid [parent :child] (position edit parent :last)))
+    edit))
+
+
+(defn- put-back
+  "Puts a block of `parent` back where it was, after those of `earlier` that are there."
+  [{:keys [before] :as edit} parent earlier uid]
+  (let [[_ slot] (place before uid)
+        home     (some #(when (there? edit %) %)
+                       (cons parent (map second (common-db/get-parent-eids before [:block/uid parent]))))
+        anchor   (some #(when (same-spot? edit (where edit %) [parent :child]) %) earlier)]
+    (cond
+      (or (nil? home) (inside? edit home uid))
+      edit
+
+      ;; Someone took away what it was in.
+      (not= home parent)
+      (cond-> edit
+        (not (there? edit uid)) (put uid [home :child] (position edit home :last)))
+
+      (= :child slot)
+      (put edit uid [parent :child] (if anchor
+                                      {:block/uid anchor :relation :after}
+                                      (position edit parent :first)))
+
+      :else
+      (or (when (there? edit slot)
+            (some-> (free-property edit parent slot)
+                    (put uid [parent slot] (position edit parent {:page/title (title edit slot)}))))
+          edit))))
+
+
+(defn- rename-pages
+  "Has to be first: it changes the graph, because a new name also changes texts."
+  [{:keys [before left changed] :as edit}]
+  (reduce (fn [{:keys [now] :as edit} uid]
+            (let [was  (:node/title (thing before uid))
+                  is   (:node/title (thing left uid))
+                  page (when (and was is (not= was is)) (find-page edit uid))]
+              (if (and page (= is (:node/title page)) (not (d/entity now [:node/title was])))
+                (let [op (atomic/make-page-rename-op is was)]
+                  (-> edit
+                      (update :ops conj op)
+                      (assoc :now (:db (atomic-resolver/apply-event now (common-events/build-atomic-event op))))))
+                edit)))
+          edit
+          (sort changed)))
+
+
+(defn- make-pages
+  [{:keys [before left changed] :as edit}]
+  (reduce (fn [edit uid]
+            (let [name (:node/title (thing before uid))]
+              (if (and name (not (thing left uid)) (not (find-page edit uid)))
+                (-> edit
+                    (update :ops conj (atomic/make-page-new-op name))
+                    (update :made conj uid))
+                edit)))
+          edit
+          (sort changed)))
+
+
+(defn- put-blocks-back
+  [{:keys [now before left changed] :as edit}]
+  (let [parents (->> changed (keep #(first (place before %))) distinct (sort-by (juxt #(depth before %) identity)))
+        ;; By parent, the blocks that the edit moved from their place in it, or deleted.
+        away    (into {}
+                      (for [parent parents
+                            :let   [children (common-db/get-children-uids before [:block/uid parent])
+                                    ordered  (out-of-order (common-db/get-children-uids left [:block/uid parent]) children)]]
+                        [parent (into #{}
+                                      (filter (fn [uid]
+                                                (if (thing left uid)
+                                                  (and (or (ordered uid) (not= (place before uid) (place left uid)))
+                                                       (still-there? edit uid))
+                                                  (not (thing now uid)))))
+                                      (under before parent))]))]
+    (reduce (fn [edit parent]
+              (let [children (common-db/get-children-uids before [:block/uid parent])
+                    named    (sort (remove (set children) (away parent)))]
+                (as-> edit edit
+                      (reduce #(put-back %1 parent nil %2) edit named)
+                      (loop [edit edit, earlier (), [uid & more] children]
+                        (if uid
+                          (recur (cond-> edit ((away parent) uid) (put-back parent earlier uid))
+                                 (conj earlier uid)
+                                 more)
+                          edit)))))
+            (assoc edit :coming (into #{} cat (vals away)))
+            parents)))
+
+
+(defn- texts
+  "The texts to write again, by uid."
+  [{:keys [now before left changed made unchanged-now]}]
+  (into {}
+        (for [uid   changed
+              :let  [was (:block/string (thing before uid))
+                     is  (:block/string (thing left uid))]
+              :when (and was
+                         (not= was (or (:block/string (thing now uid)) ""))
+                         (or (made uid)
+                             (and is (not= was is) (unchanged-now uid))))]
+          [uid was])))
+
+
+(defn- opens
+  "The ops that open and close blocks again."
+  [{:keys [now before left changed made]}]
+  (for [uid   (sort changed)
+        :let  [was (:block/open (thing before uid))
+               is  (:block/open (thing left uid))]
+        :when (if (made uid)
+                (false? was)
+                (and (some? was) (thing left uid) (not= was is) (= is (:block/open (thing now uid)))))]
+    (atomic/make-block-open-op uid (not (false? was)))))
+
+
+(defn- removable
+  "Those of the blocks and pages that the edit made that can go. One stays when it has
+  another text now, when something else is in it, or when something else uses it."
+  [{:keys [now before left created moved] :as edit} rewritten]
+  (let [facts (for [uid   created
+                    :let  [is (uid-now edit uid)]
+                    :when is]
+                {:uid  uid
+                 :is   is
+                 :same (still-says? edit uid)
+                 :in   (remove moved (under now is))
+                 :used (remove #(or (rewritten %) (moved %)) (used-by now is))
+                 ;; They did so whatever the edit wrote.
+                 :then (into #{} (filter #(and (thing before %) (still-says? edit %))) (used-by left uid))})]
+    (loop [going (set (map :is (filter :same facts)))]
+      (let [stays (for [{:keys [is in used then]} facts
+                        :when (and (going is)
+                                   (not (and (every? going in)
+                                             (every? #(or (going %) (then %)) used))))]
+                    is)]
+        (if (seq stays)
+          (recur (reduce disj going stays))
+          going)))))
+
+
+(defn- removals
+  [{:keys [now] :as edit} rewritten]
+  (let [going (removable edit rewritten)]
+    ;; The last ones first: those after a block that goes all get another number.
+    (for [uid   (sort-by (juxt #(- (:block/order (thing now %) 0)) identity) going)
+          :when (not (going (first (where edit uid))))]
+      (if-some [name (:node/title (thing now uid))]
+        (atomic/make-page-remove-op name)
+        (atomic/make-block-remove-op uid)))))
+
+
+(defn- shortcut-uids
+  [db]
+  (map #(common-db/get-page-uid db %) (common-db/get-sidebar-titles db)))
+
+
+(defn- shortcuts
+  "The ops that make the shortcuts what they were."
+  [{:keys [now before left] :as edit}]
+  (let [was   (shortcut-uids before)
+        is    (shortcut-uids left)
+        away  (out-of-order is was)
+        added (into [] (comp (remove (set was)) (keep #(uid-now edit %)) (map #(:node/title (thing now %)))) is)
+        bar   (vec (common-db/get-sidebar-titles now))]
+    (loop [ops (mapv atomic/make-shortcut-remove-op (filter (set bar) added))
+           bar (vec (remove (set added) bar))
+           earlier ()
+           [uid & more] was]
+      (if (nil? uid)
+        ops
+        (let [name   (title edit uid)
+              here?  (some #{name} bar)
+              anchor (some (set bar) earlier)
+              wanted (if anchor
+                       [anchor :after]
+                       (some-> (first (remove #{name} bar)) (vector :before)))]
+          (if (and (away uid) (there? edit uid) (= (some? here?) (some? (some #{uid} is))))
+            (recur (cond-> ops
+                     (not here?) (conj (atomic/make-shortcut-new-op name))
+                     (and wanted (not (and (not here?) (= [(peek bar) :after] wanted))))
+                     (conj (atomic/make-shortcut-move-op name {:page/title (first wanted) :relation (second wanted)})))
+                   (let [others (vec (remove #{name} bar))
+                         at     (if anchor (inc (.indexOf others anchor)) 0)]
+                     (into (conj (subvec others 0 at) name) (subvec others at)))
+                   (conj earlier name)
+                   more)
+            (recur ops bar (conj earlier name) more)))))))
+
+
+(defn- undo-ops
+  [now before {left :db :keys [tx-data]}]
+  (let [changed   (changed-uids before left tx-data)
+        edit      {:now     now
+                   :before  before
+                   :left    left
+                   :changed changed
+                   :created (into #{} (remove #(thing before %)) changed)
+                   :coming  #{}
+                   :made    #{}
+                   :moved   {}
+                   :ops     []}
+        edit      (-> edit
+                      ;; Before other names change the texts.
+                      (assoc :unchanged-now (into #{} (filter #(still-says? edit %)) changed))
+                      rename-pages
+                      make-pages
+                      put-blocks-back)
+        texts     (texts edit)]
+    (concat (:ops edit)
+            (opens edit)
+            (removals edit (set (keys texts)))
+            (for [[uid string] (sort texts)]
+              (graph-ops/build-block-save-op (:now edit) uid string))
+            (shortcuts edit))))
 
 
 (defn undo?
@@ -17,270 +398,16 @@
   (-> event :event/op :op/trigger :op/undo))
 
 
-(defn- restore-shortcut
-  [evt-db title]
-  (let [new-op            (atomic-graph-ops/make-shortcut-new-op title)
-        neighbors         (common-db/get-shortcut-neighbors evt-db title)
-        neighbor-position (common-db/flip-neighbor-position neighbors)
-        move-op           (cond neighbors
-                                (atomic-graph-ops/make-shortcut-move-op title neighbor-position))]
-    (cond-> [new-op]
-      neighbor-position (conj move-op))))
-
-
-(defn- untouched?
-  "Whether a block still is what the event left, `left` being the graph after it. The
-  event can have deleted it too, and then undoing brings it back."
-  [db left uid]
-  (= (common-db/get-block-string db uid) (common-db/get-block-string @left uid)))
-
-
-(defn- only-ours?
-  "Whether a thing holds nothing but what the event left in it, so that it can go
-  without taking what someone else wrote."
-  [db left uid uid-then]
-  (let [ours (into #{uid} (common-db/uids-below @left uid-then))]
-    (every? #(and (ours %) (untouched? db left %))
-            (cons uid (common-db/uids-below db uid)))))
-
-
-(defn- linked-by
-  "The uids of what links to this page."
-  [db title]
-  (into #{}
-        (map #(common-db/v-by-ea db (:db/id %) :block/uid))
-        (:block/_refs (common-db/get-page db [:node/title title]))))
-
-
-(defn- restore-texts
-  "The ops that write again the texts that these blocks had, where the event changed
-  them to turn links into plain text. What someone wrote there since stays."
-  [db evt-db left uids]
-  (for [uid   uids
-        :let  [string (common-db/get-block-string evt-db uid)]
-        :when (and string (untouched? db left uid))]
-    (atomic-graph-ops/make-block-save-op uid string)))
-
-
-(defn- restore-links
-  "The ops that make links again of what linked to any of these blocks or pages, or to
-  what is in them."
-  [db evt-db left uids]
-  (let [gone (into #{} (mapcat #(cons % (common-db/uids-below evt-db %))) uids)]
-    (->> gone
-         (mapcat #(:block/_refs (common-db/get-block evt-db [:block/uid %])))
-         (map #(common-db/v-by-ea evt-db (:db/id %) :block/uid))
-         distinct
-         (remove gone)
-         (restore-texts db evt-db left))))
-
-
-;; Impl according to https://github.com/athensresearch/athens/blob/main/doc/adr/0021-undo-redo.md#approach
-(defmulti resolve-atomic-op-to-undo-ops
-  "The ops that undo `op`. `db` is the graph now, `evt-db` the one that the op changed,
-  and `left` a delay of the one that its whole event left."
-  (fn [_db _evt-db _left op] (:op/type op)))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :block/save
-  [db evt-db left {:op/keys [args]}]
-  (let [{:block/keys [uid]}    args
-        {:block/keys [string]} (common-db/get-block evt-db [:block/uid uid])]
-    ;; if block wasn't present in `event-db`
-    (if (and string (untouched? db left uid))
-      [(graph-ops/build-block-save-op db uid string)]
-      [])))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :block/remove
-  [db evt-db left {:op/keys [args]}]
-  (let [{:block/keys [uid]} args
-        position            (common-db/get-position evt-db uid)
-        repr                [(common-db/get-internal-representation evt-db [:block/uid uid])]
-        repr-ops            (bfs/internal-representation->atomic-ops evt-db repr position)]
-    (vec (concat repr-ops (restore-links db evt-db left [uid])))))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :block/move
-  [_ evt-db _left {:op/keys [args]}]
-  (let [{:block/keys [uid]}       args
-        position                  (common-db/get-position evt-db uid)]
-    [(atomic-graph-ops/make-block-move-op uid position)]))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :block/open
-  [_db evt-db _left {:op/keys [args]}]
-  (let [{:block/keys [uid]}    args
-        {:block/keys [open]} (common-db/get-block evt-db [:block/uid uid])]
-    [(atomic-graph-ops/make-block-open-op uid (not (false? open)))]))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :block/new
-  [db evt-db left {:op/keys [args]}]
-  (let [{:block/keys [uid]} args]
-    (cond
-      ;; Making a block that is there moves it.
-      (common-db/e-by-av evt-db :block/uid uid)
-      [(atomic-graph-ops/make-block-move-op uid (common-db/get-position evt-db uid))]
-
-      (only-ours? db left uid uid)
-      [(atomic-graph-ops/make-block-remove-op uid)]
-
-      :else
-      [])))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :page/remove
-  [db evt-db left {:op/keys [args]}]
-  (let [{:page/keys [title]} args
-        {sidebar :page/sidebar
-         uid     :block/uid}      (common-db/get-page-document evt-db [:node/title title])
-        page-repr                 [(common-db/get-internal-representation evt-db (:db/id (d/entity evt-db [:node/title title])))]
-        repr-ops                  (bfs/internal-representation->atomic-ops evt-db page-repr nil)
-        shortcut-ops              (when sidebar
-                                    (restore-shortcut evt-db title))]
-    (vec (concat repr-ops (restore-links db evt-db left [uid]) shortcut-ops))))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :page/rename
-  [db _event-db _left {:op/keys [args]}]
-  (let [from-title (:page/title args)
-        to-title   (get-in args [:target :page/title])
-        reverse-op (graph-ops/build-page-rename-op db to-title from-title)]
-    [reverse-op]))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :page/merge
-  [db evt-db left {:op/keys [args]}]
-  (let [{from :page/title}      args
-        {children :block/children
-         sidebar  :page/sidebar
-         backrefs :block/_refs} (common-db/get-page evt-db [:node/title from])
-        page-new                (atomic-graph-ops/make-page-new-op from)
-        save-ops                (->> backrefs
-                                     (map #(common-db/v-by-ea evt-db (:db/id %) :block/uid))
-                                     (restore-texts db evt-db left))
-        move-ops                (->> children
-                                     (sort-by :block/order)
-                                     (map :block/uid)
-                                     ;; Not those that someone deleted since.
-                                     (filter #(or (common-db/e-by-av db :block/uid %)
-                                                  (not (common-db/e-by-av @left :block/uid %))))
-                                     (map #(atomic-graph-ops/make-block-move-op % {:page/title from
-                                                                                   :relation   :last})))
-        shortcut-ops            (when sidebar
-                                  (restore-shortcut evt-db (:page/title args)))]
-    (vec (concat [page-new] move-ops save-ops shortcut-ops))))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :page/new
-  [db evt-db left {:op/keys [args]}]
-  (let [{:page/keys [title]} args
-        uid                  (common-db/get-page-uid db title)]
-    ;; Making a page that is there does nothing.
-    (if (and uid
-             (not (common-db/e-by-av evt-db :node/title title))
-             (only-ours? db left uid (common-db/get-page-uid @left title))
-             (every? (linked-by @left title) (linked-by db title)))
-      [(atomic-graph-ops/make-page-remove-op title)]
-      [])))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :shortcut/new
-  [_db _evt-db _left {:op/keys [args]}]
-  (let [{:page/keys [title]} args]
-    [(atomic-graph-ops/make-shortcut-remove-op title)]))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :shortcut/remove
-  [_db evt-db _left {:op/keys [args]}]
-  (restore-shortcut evt-db (:page/title args)))
-
-
-(defmethod resolve-atomic-op-to-undo-ops :shortcut/move
-  [_db evt-db _left {:op/keys [args]}]
-  (let [{moved-title :page/title} args
-        neighbors                 (common-db/get-shortcut-neighbors evt-db moved-title)
-        neighbor-position         (common-db/flip-neighbor-position neighbors)
-        move-op                   (atomic-graph-ops/make-shortcut-move-op moved-title neighbor-position)]
-    [move-op]))
-
-
-(defn- graphs-before
-  "The graph that each of the ops changed, given the one before the first. Lazy: a
-  graph is worked out when it is asked for."
-  [evt-db ops]
-  (reductions (fn [db op]
-                (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
-              evt-db
-              ops))
-
-
-(defn- of-new-block?
-  "Whether an op writes to a block that is not in the graph. Undoing takes that block
-  away, so what was in it does not matter."
-  [db {:op/keys [type args]}]
-  (and (#{:block/save :block/open} type)
-       (not (common-db/e-by-av db :block/uid (:block/uid args)))))
-
-
-(defn- names
-  "The uids and titles in what an op is told, but for the text."
-  [{:op/keys [args]}]
-  (filter string? (tree-seq coll? seq (dissoc args :block/string))))
-
-
-(defn- first-to-name
-  "Those of the ops that make a block or page that neither the graph nor an earlier op
-  has."
-  [db ops]
-  (first (reduce (fn [[found named] {:op/keys [type args] :as op}]
-                   (let [[attribute made] (case type
-                                            :block/new [:block/uid (:block/uid args)]
-                                            :page/new  [:node/title (:page/title args)]
-                                            nil)]
-                     [(cond-> found
-                        (and made (not (named made)) (not (common-db/e-by-av db attribute made))) (conj op))
-                      (into named (names op))]))
-                 [#{} #{}]
-                 ops)))
-
-
-;; The last op is undone first, each back to the graph that it found: a place such as
-;; "after that block" is only right in the graph it was read from.
-(defmethod resolve-atomic-op-to-undo-ops :composite/consequence
-  [db evt-db left op]
-  (let [ops    (graph-ops/extract-atomics op)
-        graphs (graphs-before evt-db ops)
-        makes? (first-to-name evt-db ops)]
-    (into []
-          (comp (remove (fn [[_ op]] (of-new-block? evt-db op)))
-                (mapcat (fn [[i op]]
-                          ;; A paste makes thousands of blocks. Each is just taken away.
-                          (resolve-atomic-op-to-undo-ops db (if (makes? op) evt-db (nth graphs i)) left op))))
-          (reverse (map-indexed vector ops)))))
-
-
-;; TODO: should there be a distinction between undo and redo?
 (defn build-undo-event
-  "The event that undoes `event`, which changed the graph `evt-db`, in the graph `db`.
-  What others wrote since stays, so the new event can do less, or nothing at all: see
+  "The event that undoes `event`, which changed the graph `before`, in the graph `now`.
+  What others changed since stays, so it can do less, or nothing at all: see
   `nothing?`."
-  [db evt-db {:event/keys [id type op] :as event}]
-  (log/debug "build-undo-event\n"
-             (with-out-str
-               (pp/pprint event)))
-  (if-not (contains? #{:op/atomic} type)
-    (throw (ex-info "Cannot undo non-atomic event" event))
-    (let [left     (delay (:db (atomic-resolver/apply-event evt-db event)))
-          undo-ops (->> op
-                        (resolve-atomic-op-to-undo-ops db evt-db left)
-                        (composite/make-consequence-op {:op/undo id})
-                        common-events/build-atomic-event)]
-      (log/debug "undo-ops:\n"
-                 (with-out-str
-                   (pp/pprint undo-ops)))
-      undo-ops)))
+  [now before {:event/keys [id type] :as event}]
+  (when-not (= :op/atomic type)
+    (throw (ex-info "Cannot undo non-atomic event" event)))
+  (->> (undo-ops now before (atomic-resolver/apply-event before event))
+       (composite/make-consequence-op {:op/undo id})
+       common-events/build-atomic-event))
 
 
 (defn nothing?

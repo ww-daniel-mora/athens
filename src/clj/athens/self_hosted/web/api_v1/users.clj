@@ -1,14 +1,7 @@
 (ns athens.self-hosted.web.api-v1.users
-  "The authenticated, non-sensitive account directory (uid/display-name
-  only - no email/status/auth-method, deliberately narrower than the
-  admin listing), and the account resource itself - update/revoke - under
-  /api/v1 (docs/adr/0005, one canonical location per resource). Session
-  or PAT Bearer, either way (docs/adr/0003). Every mutation still calls
-  straight into SecureStore's existing transactional domain functions -
-  update-profile!/update-role!/revoke-account! - each already re-checking
-  authorization live against the actor-uid inside its own transaction.
-  The one check that is made here: only an admin gets to the account of someone
-  else, whatever the request asks for, because the answer is the whole account."
+  "People: who is here, for everyone with an account, and changing an account. The
+  SecureStore decides who may change what. An account holds an email address and a
+  role, so it is shown only to its owner and to an admin."
   (:require
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.secure-store       :as secure-store]
@@ -35,29 +28,12 @@
 (defn- update-account-handler
   [store]
   (fn [{:keys [actor parameters]}]
-    (let [target-uid   (get-in parameters [:path :uid])
-          {:keys [display-name role]} (:body parameters)
-          admin?       (= :admin (:user/role actor))]
-      (cond
-        (not (or admin? (= target-uid (:user/uid actor))))
-        (problem/forbidden "You can only change your own account.")
-
-        (and (some? role) (not admin?))
-        (problem/forbidden "Only an administrator can change roles.")
-
-        (nil? (secure-store/account-by-uid store target-uid))
-        (problem/not-found (str "No account with uid \"" target-uid "\"."))
-
-        :else
-        (try
-          ;; The role first: only that can be refused, and then nothing is changed.
-          (when role
-            (secure-store/update-role! store (:user/uid actor) target-uid role))
-          (when display-name
-            (secure-store/update-profile! store target-uid {:display-name display-name}))
-          {:status 200 :body (actor/public-account (secure-store/account-by-uid store target-uid))}
-          (catch ExceptionInfo ex
-            (or (problem/from-secure-store-exception ex) (throw ex))))))))
+    (try
+      {:status 200
+       :body   (actor/public-account
+                 (secure-store/update-account! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters)))}
+      (catch ExceptionInfo ex
+        (or (problem/from-secure-store-exception ex) (throw ex))))))
 
 
 (defn- revoke-handler

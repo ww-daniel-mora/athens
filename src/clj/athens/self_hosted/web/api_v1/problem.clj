@@ -52,7 +52,7 @@
       (handler request)
       (catch ExceptionInfo ex
         (if (= :fluree/unanswered (:type (ex-data ex)))
-          (problem 503 :unavailable (str (ex-message ex) ". A change may be saved all the same: look before you send it again."))
+          (problem 503 :unavailable (str (ex-message ex) ". A change may be made all the same. Send it again with the same id: it is made only once."))
           (throw ex))))))
 
 
@@ -65,6 +65,7 @@
   went stale), not a permissions decision about an otherwise-valid one."
   {:not-active             401
    :not-found              404
+   :target-not-active      409
    :conflict               409
    :invite-unavailable     409
    :invite-email-mismatch  400

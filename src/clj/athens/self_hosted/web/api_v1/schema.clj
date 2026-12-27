@@ -29,7 +29,11 @@
    {:description "Like `2026-01-31T12:00:00Z`." :json-schema/type "string" :json-schema/format "date-time"}
    :string
    [:fn {:error/message "should be a time like 2026-01-31T12:00:00Z"}
-    (fn [text] (try (Instant/parse text) true (catch DateTimeParseException _ false)))]])
+    (fn [text]
+      (try (.toEpochMilli (Instant/parse text)) true
+           (catch DateTimeParseException _ false)
+           ;; Too far away to count in ms.
+           (catch ArithmeticException _ false)))]])
 
 
 ;; Errors
@@ -118,7 +122,10 @@
           [:created {:description "Null when it is not known."} [:maybe time-text]]
           [:page [:map [:uid :string] [:title :string]]]
           [:path {:description "The blocks that it is under, from the top of the page."}
-           [:vector [:map [:uid :string] [:string :string]]]]]))
+           [:vector [:map
+                     [:uid :string]
+                     [:string :string]
+                     [:property {:optional true :description "The property of the one above that it is the value of."} :string]]]]]))
 
 
 (def version

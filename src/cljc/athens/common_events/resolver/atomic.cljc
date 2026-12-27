@@ -360,13 +360,22 @@
       [])))
 
 
+(defn- shortcut-order-tx
+  "Gives the shortcuts this order. It looks at the numbers that they have: a page that
+  was deleted leaves a gap in them."
+  [db titles]
+  (for [[n title] (map-indexed vector titles)
+        :when     (not= n (common-db/v-by-ea db [:node/title title] :page/sidebar))]
+    (order/shortcut-map-fn n title)))
+
+
 (defmethod resolve-atomic-op-to-tx :shortcut/new
   [db {:op/keys [args]} _event-ref]
   (assert-page-exists! db (:page/title args) :shortcut/new)
   (let [{:page/keys [title]} args
         titles               (common-db/get-sidebar-titles db)
         titles'              (order/insert titles title :last nil)
-        reorder              (order/reorder titles titles' order/shortcut-map-fn)
+        reorder              (shortcut-order-tx db titles')
         tx-data              reorder]
     tx-data))
 
@@ -376,10 +385,10 @@
   (let [{:page/keys [title]} args
         titles               (common-db/get-sidebar-titles db)
         titles'              (order/remove titles title)
-        reorder              (order/reorder titles titles' order/shortcut-map-fn)
+        reorder              (shortcut-order-tx db titles')
         page-uid             (common-db/get-page-uid db title)
         remove-shortcut-tx   [:db/retract [:block/uid page-uid] :page/sidebar]
-        tx-data              (conj reorder remove-shortcut-tx)]
+        tx-data              (cons remove-shortcut-tx reorder)]
     tx-data))
 
 
@@ -392,7 +401,7 @@
          ref-title :page/title}           ref-position
         titles                            (common-db/get-sidebar-titles db)
         titles'                           (order/move-within titles title relation ref-title)
-        reorder                           (order/reorder titles titles' order/shortcut-map-fn)
+        reorder                           (shortcut-order-tx db titles')
         tx-data                           reorder]
     tx-data))
 

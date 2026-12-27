@@ -116,7 +116,7 @@
 (deftest last-active-admin-is-preserved
   "The sole admin acting on themselves now hits the self-target guard
   (below) before ever reaching last-active-admin?'s own :last-admin
-  check - structurally, update-role!/revoke-account! only reach that
+  check - structurally, update-account!/revoke-account! only reach that
   check when actor and target are the same account anyway (require-
   admin! already forces the actor to be an active admin, and
   last-active-admin? only fires when there's exactly one such account
@@ -129,7 +129,7 @@
       (let [admin (helpers/bootstrap-admin! store)
             uid   (:user/uid admin)]
         (is (= :self-target
-               (domain-error #(secure-store/update-role! store uid uid :member))))
+               (domain-error #(secure-store/update-account! store uid uid {:role :member}))))
         (is (= :self-target
                (domain-error #(secure-store/revoke-account! store uid uid))))))))
 
@@ -148,7 +148,7 @@
                             {:email "second-admin@example.com" :display-name "Second Admin"
                              :password "a sufficiently long password"})]
         (is (= :self-target
-               (domain-error #(secure-store/update-role! store uid uid :member))))
+               (domain-error #(secure-store/update-account! store uid uid {:role :member}))))
         (is (= :self-target
                (domain-error #(secure-store/revoke-account! store uid uid))))))))
 

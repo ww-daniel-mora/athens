@@ -43,12 +43,14 @@
 (defn- ops-handler
   [api]
   (fn [{:keys [actor] {:keys [body]} :parameters}]
-    (let [{:event/keys [id status seq] :reject/keys [reason data]}
-          (graph-api/submit-op! api actor (ops/as-one body) (or (:id body) (utils/gen-event-id)))]
-      (cond
-        (= :accepted status) {:status 200 :body {:id id :seq seq}}
-        (:auth-error data)   (problem/forbidden reason)
-        :else                (problem/problem 409 :conflict (str reason))))))
+    (if-some [op (ops/as-one body)]
+      (let [{:event/keys [id status seq] :reject/keys [reason data]}
+            (graph-api/submit-op! api actor op (or (:id body) (utils/gen-event-id)))]
+        (cond
+          (= :accepted status) {:status 200 :body {:id id :seq seq}}
+          (:auth-error data)   (problem/forbidden reason)
+          :else                (problem/problem 409 :conflict (str reason))))
+      (problem/validation-failed "The texts have too many links for one request. Send them in several."))))
 
 
 (defn- pages-list-handler
@@ -159,6 +161,7 @@
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
+                      edge/wrap-unknown
                       edge/wrap-names]
          :coercion   rcm/coercion
          :responses  (v1-schema/problems 400)}
@@ -180,6 +183,7 @@
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
+                      edge/wrap-unknown
                       edge/wrap-names]
          :coercion   rcm/coercion
          :responses  (v1-schema/problems 400 401 503)}

@@ -17,7 +17,14 @@
     "[[foo bar]]"
     "[[Foo Bar]]"
     "#[[foo bar]]"
-    "#foo bar"))
+    "#foo bar")
+  (is (patterns/contains-unlinked? "foo bar" "[[foo bar]] and foo bar"))
+  (is (patterns/contains-unlinked? "C++ (book)" "the c++ (book)")))
+
+
+(deftest link-mentions
+  (is (= "[[foo bar]] and [[foo bar]], #foo bar" (patterns/link-mentions "foo bar" "[[foo bar]] and Foo Bar, #foo bar")))
+  (is (= "the [[C++ (book)]]" (patterns/link-mentions "C++ (book)" "the c++ (book)"))))
 
 
 (deftest replace-roam-date

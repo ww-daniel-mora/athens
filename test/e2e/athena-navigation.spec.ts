@@ -48,6 +48,8 @@ test('athena search block then enter on result', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, 'welcome');
 
+  // The blocks come after the pages.
+  await page.locator('.athena-modal').getByRole('button', { name: title }).waitFor();
   // Press ArrowDown
   await page.press(athenaInputFieldLocator, 'ArrowDown');
   // Press ArrowDown

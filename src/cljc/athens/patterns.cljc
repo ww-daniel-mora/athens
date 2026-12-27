@@ -61,9 +61,9 @@
   (string/escape str regex-esc-char-map))
 
 
-(defn contains-unlinked?
-  "Returns true if string contains title unlinked (e.g. not as #title or [[title]])."
-  [title string]
+(defn- link-or-mention
+  "Finds a title in a text. The first group is there only when the title is not in a link."
+  [title]
   ;; This would be easier with a lookbehind: (re-pattern (str "(?i)(?!#)(?!\\[\\[)" string "(?!\\]\\])"))
   ;; But Safari doesn't support lookbehinds, so we're using a more complex trick
   ;; https://www.rexegg.com/regex-best-trick.html#pseudoregex.
@@ -73,10 +73,19 @@
   ;; group will only contain the right thing.
   ;; We need to look inside the capture groups with this method though.
   (let [t (escape-str title)]
-    (-> (re-pattern (str "(?i)" "#" t "|\\[\\[" t "\\]\\]|(" t ")"))
-        (re-find string)
-        second
-        boolean)))
+    (re-pattern (str "(?i)" "#" t "|\\[\\[" t "\\]\\]|(" t ")"))))
+
+
+(defn contains-unlinked?
+  "Returns true if string contains title unlinked (e.g. not as #title or [[title]])."
+  [title string]
+  (boolean (some second (re-seq (link-or-mention title) string))))
+
+
+(defn link-mentions
+  "Returns string with a link in each place where it has title without one."
+  [title string]
+  (string/replace string (link-or-mention title) (fn [[found mention]] (if mention (str "[[" title "]]") found))))
 
 
 (defn re-case-insensitive
