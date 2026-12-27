@@ -240,6 +240,23 @@
   (rf/dispatch-sync [:remote/graph-received {:records (records/all db) :log-id "log" :seq seq}]))
 
 
+(deftest edits-from-before-the-page-was-loaded
+  (let [server @db/dsdb
+        event  (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "written before"))]
+    (d/reset-conn! db/dsdb common-db/empty-db)
+    (swap! rf-db/app-db dissoc :remote/position)
+    (run-test-sync
+      (rf/reg-event-fx :remote/connect! (fn [_ _] nil))
+      (rf/dispatch [:remote/kept-edits-read {} [event]])
+      (graph-from-server! server 7)
+      (testing "are on the graph that comes, and wait for their answer"
+        (is (= "written before" (block-string "b1")))
+        (is (= 1 (pending-count))))
+      (testing "and wait no more when the server had them already"
+        (rf/dispatch [:remote/event-accepted (common-events/build-event-accepted (:event/id event) 5)])
+        (is (= 0 (pending-count)))))))
+
+
 (defn- saved-by-server
   [db event]
   (:db (atomic-resolver/apply-event db event)))

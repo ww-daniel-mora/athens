@@ -33,7 +33,7 @@ test('edits made without a connection are sent when it is back', async ({ page, 
   await context.setOffline(true);
   await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
     .__ATHENS_BEHAVIOR__.dropConnection());
-  const notice = page.getByRole('status').filter({ hasText: 'Changes are not being saved' });
+  const notice = page.getByRole('status').filter({ hasText: 'Your changes are kept on this device' });
   await expect(notice).toBeVisible({ timeout: 15_000 });
 
   await writeNextBlock(page, 'written offline');
@@ -60,4 +60,37 @@ test('edits made without a connection are sent when it is back', async ({ page, 
   await expect(page.locator('main').getByText('written offline', { exact: true }).first()).toBeAttached();
   await expect(page.locator('main').getByText('written meanwhile', { exact: true }).first()).toBeAttached();
   await otherContext.close();
+});
+
+// The page is gone before the server has answered. What was written is still on the device.
+test('edits made without a connection are still there in a page that is opened later', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await bootWithFeatures(page);
+  const title = `kept ${Date.now().toString(36)}`;
+  await createPage(page, title);
+  await saveLastBlock(page, 'before');
+  await waitForRemoteIdle(page);
+
+  await context.setOffline(true);
+  await page.evaluate(() => (window as unknown as { __ATHENS_BEHAVIOR__: { dropConnection: () => void } })
+    .__ATHENS_BEHAVIOR__.dropConnection());
+  await writeNextBlock(page, 'first');
+  await page.locator('main').getByText('first', { exact: true }).first().click();
+  await writeNextBlock(page, 'second');
+  await expect(page.locator('main').getByText('second', { exact: true }).first()).toBeVisible();
+  await page.close();
+  await context.setOffline(false);
+
+  const later = await context.newPage();
+  await waitForBoot(later);
+  await waitForRemoteIdle(later);
+  await visitPage(later, title);
+  const blocks = () => later.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
+    .flatMap((p: any) => p.children.map((block: any) => block.string)), title);
+  await expect.poll(blocks).toEqual(['before', 'first', 'second']);
+
+  // From the server now, once.
+  await later.reload();
+  await waitForBoot(later);
+  await expect.poll(blocks).toEqual(['before', 'first', 'second']);
 });

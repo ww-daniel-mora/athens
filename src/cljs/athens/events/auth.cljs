@@ -259,7 +259,7 @@
                      (assoc :auth/smtp-enabled? smtp-enabled)
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
-     :dispatch-n [[:remote/connect! selected-db]
+     :dispatch-n [[:remote/connect-with-kept-edits! selected-db]
                   [:users/fetch-directory!]]}))
 
 
@@ -396,6 +396,18 @@
 
 (rf/reg-event-fx
   :auth/logout!
+  (fn [{:keys [db]} _]
+    (let [unsaved (count (:remote/own-edits db))]
+      (if (zero? unsaved)
+        {:dispatch [:auth/logout-now!]}
+        {:confirm/js! [(str "The server does not have your last changes yet (" unsaved "). "
+                            "Press Cancel to keep them, or OK to log out and lose them.")
+                       #(rf/dispatch [:auth/logout-now!])
+                       #()]}))))
+
+
+(rf/reg-event-fx
+  :auth/logout-now!
   (fn [_ _]
     {:api {:method     :post
            :path       "/auth/logout"
@@ -411,7 +423,8 @@
     {:db       (-> db
                    (dissoc :auth/current-user)
                    (assoc :auth/status :unauthenticated))
-     :dispatch [:remote/disconnect!]}))
+     :dispatch-n [[:remote/forget-kept-edits (:user/uid (:auth/current-user db))]
+                  [:remote/disconnect!]]}))
 
 
 (rf/reg-event-fx

@@ -6,6 +6,7 @@
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns :as patterns]
     [athens.router :as router]
@@ -304,6 +305,8 @@
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")]
         (cond
           (and (not synced?)
+               ;; What is on this device is sent when the page is loaded again.
+               (not (kept-edits/all-kept?))
                (not @force-leave)
                (not e2e-ignore-save?))
           (do
