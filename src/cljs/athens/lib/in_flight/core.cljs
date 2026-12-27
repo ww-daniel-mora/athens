@@ -50,9 +50,9 @@
 
 
 (defn done
-  "Returns the event that says that the work with this id ended, whether it
-  succeeded or failed. The event starts the work that waits for the id, if there
-  is any. It does nothing when no work with the id is going on, and leaves the
-  app state alone."
+  "Returns the event that says that the work with this id ended. Dispatch it
+  after a success and after a failure. The event starts the work that waits for
+  the id, if there is any. It does nothing when no work with the id is going on,
+  and leaves the app state alone."
   [id]
   [::done id])
