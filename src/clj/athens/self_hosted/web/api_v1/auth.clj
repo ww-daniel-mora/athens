@@ -20,6 +20,7 @@
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.problem           :as problem]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [athens.self-hosted.web.oidc                     :as web.oidc]
     [clojure.string                                  :as str])
   (:import
     (clojure.lang
@@ -64,23 +65,48 @@
      :reset! (fn [email] (.invalidate ^Cache buckets email))}))
 
 
+(defn- with-password
+  "The response of `on-right`, which gets the account, or of `on-wrong`. Everything that
+  asks for a password shares one limit on guessing."
+  [store {:keys [allow? reset!]} email password on-right on-wrong]
+  (let [limit-key (str/lower-case (str/trim email))
+        outcome   #(metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome %})]
+    (if-not (allow? limit-key)
+      (do (outcome "limited")
+          (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
+                    [:headers "Retry-After"] "60"))
+      (if-let [user (secure-store/authenticate-password store email password)]
+        (do (reset! limit-key)
+            (outcome "success")
+            (on-right user))
+        (do (outcome "failure")
+            (on-wrong))))))
+
+
 (defn- login-handler
-  [store]
-  (let [{:keys [allow? reset!]} (new-login-limiter)]
-    (fn [{:keys [parameters]}]
-      (let [{:keys [email password]} (:body parameters)
-            limit-key (str/lower-case (str/trim email))
-            outcome   #(metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome %})]
-        (if-not (allow? limit-key)
-          (do (outcome "limited")
-              (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
-                        [:headers "Retry-After"] "60"))
-          (if-let [user (secure-store/authenticate-password store email password)]
-            (do (reset! limit-key)
-                (outcome "success")
-                (signed-in 200 user))
-            (do (outcome "failure")
-                (problem/unauthorized "Invalid email or password."))))))))
+  [store limiter]
+  (fn [{:keys [parameters]}]
+    (let [{:keys [email password]} (:body parameters)]
+      (with-password store limiter email password
+        #(signed-in 200 %)
+        #(problem/unauthorized "Invalid email or password.")))))
+
+
+(defn- connect-handler
+  [store config limiter]
+  (fn [{:keys [parameters session]}]
+    (let [user (auth/active-session-user store session)]
+      (cond
+        (nil? user)
+        (problem/unauthorized "Not logged in.")
+
+        (nil? (get-in config [:config :oidc]))
+        (problem/not-found "This Athens has no single sign-on.")
+
+        :else
+        (with-password store limiter (:user/email user) (get-in parameters [:body :password])
+          (fn [_] {:status 204 :session (web.oidc/ask-to-connect session)})
+          #(problem/forbidden "This is not your password."))))))
 
 
 (defn- broadcast-directory-update!
@@ -155,8 +181,8 @@
             (or (problem/from-secure-store-exception ex) (throw ex))))))))
 
 
-(defn routes
-  [store config invitation-mailer]
+(defn- route-data
+  [store config invitation-mailer limiter]
   ["/auth"
    ;; There is no account yet to ask for.
    {:tags    ["Signing in"]
@@ -175,7 +201,15 @@
             :parameters {:body v1-schema/login-body}
             :responses  (merge {200 {:body v1-schema/account :description "Signed in. The session is in a cookie."}}
                                (v1-schema/problems 401 403 429))
-            :handler    (login-handler store)}}]
+            :handler    (login-handler store limiter)}}]
+
+   ["/connect"
+    {:post {:openapi    {:operationId "connectSingleSignOn"}
+            :summary    "Ask to connect the account that is signed in to single sign-on"
+            :description "Open `/oidc/login` in the same browser within ten minutes. The account is then connected to whoever signs in there, and its password stops working."
+            :parameters {:body v1-schema/connect-body}
+            :responses  (merge {204 {}} (v1-schema/problems 401 403 404 429))
+            :handler    (connect-handler store config limiter)}}]
 
    ["/logout"
     {:post {:openapi   {:operationId "signOut"}
@@ -196,3 +230,8 @@
             :parameters {:body v1-schema/complete-invite-body}
             :responses  (merge {201 {:body v1-schema/account}} (v1-schema/problems 403 409))
             :handler    (complete-invite-handler store)}}]])
+
+
+(defn routes
+  [store config invitation-mailer]
+  (route-data store config invitation-mailer (new-login-limiter)))

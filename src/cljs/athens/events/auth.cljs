@@ -35,6 +35,13 @@
   (keywords (wire/internal "token" json) :token/status))
 
 
+;; Every /api/v1 error body is an RFC 9457 Problem Details map ({:type :title :status
+;; :detail ...}, see web/api_v1/problem.clj). :detail is the one for people.
+(defn- failure-text
+  [{:keys [body]}]
+  (or (:detail body) "Something went wrong."))
+
+
 ;; Subs
 
 ;; :auth/status drives which top-level UI athens.views/main renders -
@@ -162,6 +169,71 @@
     (:auth/just-created-token db)))
 
 
+;; Single sign-on. The server sends the browser back with what happened in the address
+;; (athens.self-hosted.web.oidc).
+
+(def ^:private outcomes
+  {"connected"       {:status "success"
+                      :title  "Your account is connected"
+                      :text   "From now on, log in with single sign-on. Your password no longer works."}
+   "identity-taken"  {:text "Not connected: another account here already uses that sign-in."}
+   "connect-expired" {:text "Not connected: it took too long. Try again in Settings."}
+   "cancelled"       {:text "Single sign-on was cancelled."}
+   "unavailable"     {:text "The single sign-on service does not answer. Try again later."}
+   "missing-invite"  {:text "This invite link is not complete. Ask for a new one."}
+   "not-invited"     {:text "No account here uses that sign-in. If you have a password, log in with it and connect single sign-on in Settings. If not, ask an admin for an invite."}})
+
+
+(rf/reg-cofx
+  :auth/outcome
+  (fn [cofx _]
+    (assoc cofx :auth/outcome (get outcomes (.get (js/URLSearchParams. (.. js/window -location -search)) "oidc")))))
+
+
+;; Said once: reloading the page does not say it again.
+(rf/reg-fx
+  :auth/forget-outcome!
+  (fn [_]
+    (let [url (js/URL. (.. js/window -location -href))]
+      (.. url -searchParams (delete "oidc"))
+      (.replaceState js/history (.-state js/history) "" url))))
+
+
+(rf/reg-fx
+  :auth/leave-for-provider!
+  (fn [_]
+    (.assign js/location "/oidc/login")))
+
+
+(rf/reg-sub
+  :auth/connect-error
+  (fn [db _]
+    (:auth/connect-error db)))
+
+
+(rf/reg-event-fx
+  :auth/connect!
+  (fn [{:keys [db]} [_ password]]
+    {:db  (dissoc db :auth/connect-error)
+     :api {:method     :post
+           :path       "/auth/connect"
+           :body       {:password password}
+           :on-success [:auth/connect-allowed]
+           :on-failure [:auth/connect-refused]}}))
+
+
+(rf/reg-event-fx
+  :auth/connect-allowed
+  (fn [_ _]
+    {:auth/leave-for-provider! true}))
+
+
+(rf/reg-event-db
+  :auth/connect-refused
+  (fn [db [_ response]]
+    (assoc db :auth/connect-error (failure-text response))))
+
+
 ;; Pre-connect session check, wired into athens.boot's async-flow as the
 ;; :first-dispatch in place of a direct :remote/connect!.
 
@@ -176,8 +248,12 @@
 
 (rf/reg-event-fx
   :auth/session-checked
-  (fn [{:keys [db]} [_ selected-db {:keys [user oidc-enabled smtp-enabled instance-features]}]]
-    {:db         (-> db
+  [(rf/inject-cofx :auth/outcome)]
+  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled instance-features]}]]
+    {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
+                   [[:toast (clj->js {:status status :title title :description text :duration 10000})]
+                    [:auth/forget-outcome! true]])
+     :db         (-> db
                      (assoc :auth/current-user user)
                      (assoc :auth/oidc-enabled? oidc-enabled)
                      (assoc :auth/smtp-enabled? smtp-enabled)
@@ -189,7 +265,8 @@
 
 (rf/reg-event-fx
   :auth/session-check-failed
-  (fn [{:keys [db]} [_ _selected-db {:keys [body]}]]
+  [(rf/inject-cofx :auth/outcome)]
+  (fn [{:keys [db] :auth/keys [outcome]} [_ _selected-db {:keys [body]}]]
     (log/info "No active session, showing the login page")
     ;; No redirect: athens.views/main reactively swaps to
     ;; athens.views.pages.auth/standalone-page as soon as :auth/status
@@ -198,7 +275,9 @@
     ;; loading/set, and the only other place that ever unset it is the
     ;; boot async-flow's own success/fail rules, neither of which will
     ;; fire on this path (we never reach :remote/connect! at all).
-    {:db       (-> db
+    {:fx       (when outcome [[:auth/forget-outcome! true]])
+     :db       (-> db
+                   (cond-> outcome (assoc :auth/error (:text outcome)))
                    (assoc :auth/status :unauthenticated)
                    (assoc :auth/bootstrap-available? (:bootstrap-available body))
                    (assoc :auth/oidc-enabled? (:oidc-enabled body))
@@ -354,14 +433,12 @@
      :dispatch [:users/fetch-directory!]}))
 
 
-;; Shared failure handler for the forms above - every /api/v1 error body is
-;; an RFC 9457 Problem Details map ({:type :title :status :detail ...}, see
-;; web/api_v1/problem.clj) - :detail is the human-readable one to surface.
+;; Shared failure handler for the forms above.
 
 (rf/reg-event-db
   :auth/request-failed
-  (fn [db [_ {:keys [body]}]]
-    (assoc db :auth/error (or (:detail body) "Something went wrong."))))
+  (fn [db [_ response]]
+    (assoc db :auth/error (failure-text response))))
 
 
 ;; Admin actions

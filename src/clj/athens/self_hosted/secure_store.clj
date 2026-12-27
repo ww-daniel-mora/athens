@@ -521,10 +521,30 @@
                                timestamp)))))
 
 
-(defn consume-oidc-invite!
-  [store raw-token {:keys [email display-name issuer subject]}]
+(defn- require-oidc-identity!
+  [{:keys [issuer subject]}]
   (when (or (str/blank? issuer) (str/blank? subject))
-    (fail! :invalid-oidc-identity "A verified OIDC issuer and subject are required."))
+    (fail! :invalid-oidc-identity "A verified OIDC issuer and subject are required.")))
+
+
+(defn connect-oidc!
+  "From now on this account signs in with this identity and no longer with its password.
+  Everything else about it stays. An identity belongs to one account at most."
+  [store user-uid {:keys [issuer subject] :as identity}]
+  (require-oidc-identity! identity)
+  (with-constraint-translation
+    (when-not (affected? (queries/connect-account-to-oidc!
+                           (:datasource store)
+                           {:user_uid     user-uid
+                            :oidc_issuer  issuer
+                            :oidc_subject subject
+                            :now          (now)}))
+      (fail! :conflict "Only an active account with a password can be connected."))))
+
+
+(defn consume-oidc-invite!
+  [store raw-token {:keys [email display-name issuer subject] :as identity}]
+  (require-oidc-identity! identity)
   (with-constraint-translation
     (jdbc/with-transaction [tx (:datasource store)]
                            (let [timestamp (now)

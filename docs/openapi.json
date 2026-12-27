@@ -1958,6 +1958,87 @@
         "tags" : [ "Signing in" ]
       }
     },
+    "/api/v1/auth/connect" : {
+      "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "connectSingleSignOn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "password" : {
+                    "description" : "The password of the account that is signed in.",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "password" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many tries. The `Retry-After` header says how many seconds to wait."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Ask to connect the account that is signed in to single sign-on",
+        "tags" : [ "Signing in" ]
+      }
+    },
     "/api/v1/auth/login" : {
       "post" : {
         "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",

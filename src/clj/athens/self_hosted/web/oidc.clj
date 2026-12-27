@@ -1,7 +1,12 @@
 (ns athens.self-hosted.web.oidc
-  "OIDC login and raw-token invitation completion backed by SecureStore."
+  "Signing in with an OIDC provider. Someone who comes back from it signs in to the account
+  of that identity, claims an invitation, or connects the account they are signed in to.
+
+  The address they are sent to says what happened in `oidc`; athens.events.auth in the
+  client reads it."
   (:require
     [athens.common-events             :as common-events]
+    [athens.common.logging            :as log]
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.clients       :as clients]
     [athens.self-hosted.secure-store  :as secure-store]
@@ -18,13 +23,15 @@
 
 
 (defn- fetch-userinfo
+  "Who the token is for, or nil when the provider does not say."
   [userinfo-endpoint access-token]
-  (let [response @(http/get userinfo-endpoint
-                            {:headers {"Authorization" (str "Bearer " access-token)}
-                             :as      :text})]
-    (when (not= 200 (:status response))
-      (throw (ex-info "Failed to fetch OIDC userinfo" {:status (:status response)})))
-    (json/read-str (:body response) :key-fn keyword)))
+  (let [{:keys [status body]} @(http/get userinfo-endpoint
+                                         {:headers {"Authorization" (str "Bearer " access-token)}
+                                          :as      :text
+                                          :timeout 5000})]
+    (if (= 200 status)
+      (json/read-str body :key-fn keyword)
+      (log/warn "The OIDC provider did not say who signed in." {:status status}))))
 
 
 (defn- complete-or-login!
@@ -49,35 +56,82 @@
           user))))
 
 
+(def ^:private connect-time-ms
+  "How long someone has to sign in at the provider after asking to connect."
+  (* 10 60 1000))
+
+
+(defn ask-to-connect
+  "The session of someone whose next return from the provider connects their account to
+  the identity they come back with. The caller has checked their password: whoever finds
+  a browser signed in must not be able to take the account over."
+  [session]
+  (assoc session :oidc/connect-until (+ (System/currentTimeMillis) connect-time-ms)))
+
+
+(defn- go-to-app
+  ([session]
+   (assoc (resp/redirect "/") :session session))
+  ([session outcome]
+   (assoc (resp/redirect (str "/?oidc=" outcome)) :session session)))
+
+
+(defn- connect!
+  "Never signs in to another account, also when the identity has one."
+  [store issuer {:keys [sub]} {:oidc/keys [connect-until] :as session}]
+  (let [user (auth/active-session-user store session)]
+    (if (and user (< (System/currentTimeMillis) connect-until))
+      (go-to-app (auth/session-for user)
+                 (try
+                   (secure-store/connect-oidc! store (:user/uid user) {:issuer issuer :subject sub})
+                   "connected"
+                   (catch ExceptionInfo ex
+                     (if (= :conflict (:secure-store/error (ex-data ex)))
+                       "identity-taken"
+                       (throw ex)))))
+      (go-to-app (some-> user auth/session-for) "connect-expired"))))
+
+
+(defn- sign-in!
+  [store issuer identity invite-token]
+  (try
+    (if-let [user (complete-or-login! store issuer invite-token identity)]
+      (go-to-app (auth/session-for user))
+      (go-to-app nil "not-invited"))
+    (catch ExceptionInfo ex
+      (if (:secure-store/error (ex-data ex))
+        (go-to-app nil "not-invited")
+        (throw ex)))))
+
+
 (defn- make-invite-start-handler
   []
   (fn [{:keys [params session]}]
     (if-let [invite-token (or (get params "invite-token") (:invite-token params))]
       (assoc (resp/redirect "/oidc/login")
              :session (assoc session :oidc/invite-token invite-token))
-      (resp/redirect "/?oidc-error=missing-invite"))))
+      (resp/redirect "/?oidc=missing-invite"))))
+
+
+(defn- give-up
+  "Whoever was signed in still is, and nothing they asked for is left to happen later."
+  [{:keys [session]} outcome]
+  (go-to-app (dissoc session :oidc/connect-until ::oauth2/access-tokens ::oauth2/state ::oauth2/code-verifier)
+             outcome))
 
 
 (defn- make-complete-handler
-  [store config oidc]
-  (fn [request]
-    (if-let [userinfo-endpoint (:userinfo-endpoint oidc)]
-      (let [token        (get-in request [:oauth2/access-tokens :oidc :token])
-            issuer       (-> config :config :oidc :issuer)
-            invite-token (get-in request [:session :oidc/invite-token])]
-        (try
-          (if-let [user (complete-or-login!
-                          store issuer invite-token
-                          (fetch-userinfo userinfo-endpoint token))]
-            (assoc (resp/redirect "/")
-                   :session (auth/session-for user))
-            (assoc (resp/redirect "/?oidc-error=not-invited")
-                   :session nil))
-          (catch ExceptionInfo ex
-            (if (:secure-store/error (ex-data ex))
-              (assoc (resp/redirect "/?oidc-error=not-invited")
-                     :session nil)
-              (throw ex)))))
+  [store config {:keys [provider]}]
+  (fn [{:keys [session] :as request}]
+    (if provider
+      (let [issuer (-> config :config :oidc :issuer)]
+        (if-let [identity (some-> (provider)
+                                  :userinfo-endpoint
+                                  (fetch-userinfo (get-in request [:oauth2/access-tokens :oidc :token])))]
+          (if (:oidc/connect-until session)
+            (connect! store issuer identity session)
+            (sign-in! store issuer identity (:oidc/invite-token session)))
+          (give-up request "unavailable")))
       {:status 404 :headers {} :body "OIDC not configured"})))
 
 
@@ -110,11 +164,32 @@
                (session/https? request) (assoc :scheme :https)))))
 
 
+(defn- wrap-failed-exchange
+  "The library asks the provider for a token in the callback, and throws when it gets none."
+  [handler {:keys [redirect-uri]}]
+  (fn [{:keys [uri] :as request}]
+    (if (= redirect-uri uri)
+      (try
+        (handler request)
+        (catch Exception ex
+          ;; Not its message or data, which can hold the code.
+          (log/warn "The OIDC provider gave no token." {:error (.getName (class ex))})
+          (give-up request "unavailable")))
+      (handler request))))
+
+
 (defn wrap-oidc
-  [handler oidc]
-  (if-let [profile (:profile oidc)]
-    (-> handler
-        (oauth2/wrap-oauth2 {:oidc profile})
-        (wrap-require-state profile)
-        wrap-browser-scheme)
+  [handler {:keys [provider]}]
+  (if provider
+    (fn [{:keys [uri] :as request}]
+      (if (str/starts-with? uri "/oidc/")
+        (if-let [{:keys [profile]} (provider)]
+          ((-> handler
+               (oauth2/wrap-oauth2 {:oidc (assoc profile :no-auth-code-handler #(give-up % "cancelled"))})
+               (wrap-require-state profile)
+               (wrap-failed-exchange profile)
+               wrap-browser-scheme)
+           request)
+          (give-up request "unavailable"))
+        (handler request)))
     handler))

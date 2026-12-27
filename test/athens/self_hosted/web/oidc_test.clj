@@ -39,14 +39,14 @@
 
 (def ^:private handler
   (web.oidc/wrap-oidc (constantly {:status 404})
-                      {:profile {:authorize-uri    "https://idp.example.com/authorize"
-                                 :access-token-uri "https://idp.example.com/token"
-                                 :client-id        "id"
-                                 :client-secret    "secret"
-                                 :scopes           [:openid]
-                                 :launch-uri       "/oidc/login"
-                                 :redirect-uri     "/oidc/callback"
-                                 :landing-uri      "/oidc/complete"}}))
+                      {:provider (constantly {:profile {:authorize-uri    "https://idp.example.com/authorize"
+                                                        :access-token-uri "https://idp.example.com/token"
+                                                        :client-id        "id"
+                                                        :client-secret    "secret"
+                                                        :scopes           [:openid]
+                                                        :launch-uri       "/oidc/login"
+                                                        :redirect-uri     "/oidc/callback"
+                                                        :landing-uri      "/oidc/complete"}})}))
 
 
 (deftest callback-without-state-is-refused
@@ -70,3 +70,94 @@
                              (get "redirect_uri")))]
     (is (= "https://athens.example.com/oidc/callback" (return-address {"x-forwarded-proto" "https"})))
     (is (= "http://athens.example.com/oidc/callback" (return-address {})))))
+
+
+(def ^:private issuer "https://idp.example.com")
+
+
+(defn- return-from-provider
+  "The answer to a browser that comes back signed in as the subject, with this session."
+  [store session subject]
+  (with-redefs [web.oidc/fetch-userinfo (fn [_ _]
+                                          {:sub subject :email "other@example.com"
+                                           :email_verified true :name "Someone"})]
+    ((web.oidc/make-routes store {:config {:oidc {:issuer issuer}}} {:provider (constantly {:userinfo-endpoint "unused"})})
+     {:request-method :get :uri "/oidc/complete" :session session})))
+
+
+(defn- outcome
+  [response]
+  (second (re-find #"oidc=(.+)" (get-in response [:headers "Location"]))))
+
+
+(deftest an-account-with-a-password-can-be-connected
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            session  (web.oidc/ask-to-connect {:user/uid uid})
+            response (return-from-provider store session "subject-1")
+            account  (secure-store/account-by-uid store uid)]
+        (is (= "connected" (outcome response)))
+        (is (= {:user/uid uid} (:session response)))
+        (testing "it is the same account, which now signs in with the provider only"
+          (is (= [:oidc :admin "admin@example.com" "Admin"]
+                 ((juxt :user/auth-method :user/role :user/email :user/display-name) account)))
+          (is (nil? (secure-store/authenticate-password store "admin@example.com" "correct horse battery staple")))
+          (is (= uid (:user/uid (secure-store/active-account-by-oidc store issuer "subject-1")))))))))
+
+
+(deftest coming-back-connects-nothing-that-was-not-asked-for
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            asked #(web.oidc/ask-to-connect {:user/uid uid})]
+        (testing "without asking"
+          (is (= "not-invited" (outcome (return-from-provider store {:user/uid uid} "subject-1")))))
+        (testing "too late"
+          (let [response (return-from-provider store (assoc (asked) :oidc/connect-until 0) "subject-1")]
+            (is (= "connect-expired" (outcome response)))
+            (is (= {:user/uid uid} (:session response)))))
+        (testing "signed out meanwhile"
+          (is (= "connect-expired" (outcome (return-from-provider store (dissoc (asked) :user/uid) "subject-1")))))
+        (is (= :password (:user/auth-method (secure-store/account-by-uid store uid))))))))
+
+
+(deftest an-identity-belongs-to-one-account
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            {:keys [raw-token]} (secure-store/create-link-invite! store uid :member)
+            other    (secure-store/consume-oidc-invite! store raw-token {:email "taken@example.com" :display-name "Other"
+                                                                         :issuer issuer :subject "taken"})
+            response (return-from-provider store (web.oidc/ask-to-connect {:user/uid uid}) "taken")]
+        (is (= "identity-taken" (outcome response)))
+        (testing "nobody is signed in as the other account"
+          (is (= {:user/uid uid} (:session response))))
+        (is (= :password (:user/auth-method (secure-store/account-by-uid store uid))))
+        (is (= (:user/uid other) (:user/uid (secure-store/active-account-by-oidc store issuer "taken"))))))))
+
+
+(deftest only-single-sign-on-fails-while-the-provider-is-away
+  (let [session {:user/uid "someone" :oidc/connect-until 1}
+        ask     (fn [handler uri]
+                  (handler {:request-method :get :uri uri :session session :scheme :https
+                            :headers {"host" "athens.example.com"}
+                            :query-params {"code" "code" "state" "state"}}))
+        away    (web.oidc/wrap-oidc (constantly {:status 200}) {:provider (constantly nil)})]
+    (is (= 200 (:status (ask away "/"))))
+    (testing "whoever was signed in still is, and has not asked for anything any more"
+      (let [response (ask away "/oidc/login")]
+        (is (= "unavailable" (outcome response)))
+        (is (= {:user/uid "someone"} (:session response)))))
+    (testing "also when it goes away before it gives a token"
+      (with-redefs [oauth2/get-access-token (fn [& _] (throw (java.net.ConnectException. "refused")))]
+        (let [response (handler {:request-method :get :uri "/oidc/callback" :scheme :https
+                                 :headers {"host" "athens.example.com"}
+                                 :session (assoc session ::oauth2/state "state")
+                                 :query-params {"code" "code" "state" "state"}})]
+          (is (= "unavailable" (outcome response))))))
+    (testing "and when they change their mind at the provider"
+      (is (= "cancelled" (outcome (handler {:request-method :get :uri "/oidc/callback" :scheme :https
+                                            :headers {"host" "athens.example.com"}
+                                            :session (assoc session ::oauth2/state "state")
+                                            :query-params {"error" "access_denied" "state" "state"}})))))))

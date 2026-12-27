@@ -1,7 +1,8 @@
 (ns athens.self-hosted.components.oidc-test
   (:require
     [athens.self-hosted.components.oidc :as sut]
-    [clojure.test :refer [deftest is testing]]))
+    [clojure.test :refer [deftest is testing]]
+    [com.stuartsierra.component :as component]))
 
 
 (def discovery
@@ -30,3 +31,20 @@
                                           :client-secret "secret"
                                           :scopes ["openid" "groups"]}
                                          discovery))))))
+
+
+(deftest the-provider-is-asked-until-it-answers
+  (let [answers  (atom [nil discovery])
+        provider (fn [config] (:provider (component/start (assoc (sut/new-oidc) :config {:config config}))))]
+    (is (nil? (provider {})))
+    (with-redefs [sut/fetch-discovery (fn [_]
+                                        (let [[answer & others] @answers]
+                                          (reset! answers others)
+                                          answer))]
+      (let [find-provider (provider {:oidc {:issuer "https://issuer.example"}})]
+        (testing "starting does not ask"
+          (is (= 2 (count @answers))))
+        (is (nil? (find-provider)))
+        (is (= "https://issuer.example/authorize" (get-in (find-provider) [:profile :authorize-uri])))
+        (testing "and not again after that"
+          (is (find-provider)))))))
