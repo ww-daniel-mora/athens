@@ -217,6 +217,49 @@
                     (dispatch [:presence/send-update {:color new-color}]))}]]]]])
 
 
+(defn- connect-form
+  "It cannot be undone, so it says what changes, and asks for the password."
+  [close]
+  (let [password (r/atom "")
+        error    (subscribe [:auth/connect-error])]
+    (fn [_]
+      [:> Box {:as "form"
+               :p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"
+               :onSubmit (fn [e]
+                           (.preventDefault e)
+                           (dispatch [:auth/connect! @password]))}
+       [:> Text {:fontSize "sm" :mb 3}
+        "You log in at your single sign-on service once, and from then on only there: your password here stops working. Your role, your writing and your API tokens stay."]
+       [:> (.-Root Field) {:mb 3}
+        [:> (.-Label Field) "Your password"]
+        [:> Input {:type "password"
+                   :name "password"
+                   :autoComplete "current-password"
+                   :autoFocus true
+                   :required true
+                   :enterKeyHint "go"
+                   :maxWidth "16rem"
+                   :value @password
+                   :onChange #(reset! password (.. % -target -value))}]]
+       (when @error [:> Text {:color "error" :role "alert" :mb 3} @error])
+       [:> Flex {:gap 2}
+        [:> Button {:size "sm" :type "submit"} "Continue"]
+        [:> Button {:size "sm" :variant "ghost" :onClick close} "Cancel"]]])))
+
+
+(defn- connect-comp
+  "Only for an account with a password, where there is something to connect it to."
+  []
+  (let [open? (r/atom false)]
+    (fn []
+      (when (and @(subscribe [:auth/oidc-enabled?])
+                 (= :password (:user/auth-method @(subscribe [:auth/current-user]))))
+        (if @open?
+          [connect-form #(reset! open? false)]
+          [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(reset! open? true)}
+           "Connect single sign-on"])))))
+
+
 (defn account-comp
   []
   (let [user         (subscribe [:auth/current-user])
@@ -247,6 +290,7 @@
          [:> Text {:fontSize "sm"} (case (:user/auth-method @user)
                                      :oidc "Single sign-on"
                                      "Password")]]]
+       [connect-comp]
        [:> Flex {:gap 2}
         [:> Button {:size "sm" :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
         [:> Button {:size "sm" :variant "outline" :onClick #(dispatch [:auth/logout!])} "Log out"]]])))

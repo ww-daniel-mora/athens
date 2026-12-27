@@ -72,6 +72,17 @@ SET display_name = :display_name,
 WHERE user_uid = :user_uid
   AND status = 'active';
 
+-- :name connect-account-to-oidc! :! :n
+UPDATE accounts
+SET auth_method = 'oidc',
+    password_hash = NULL,
+    oidc_issuer = :oidc_issuer,
+    oidc_subject = :oidc_subject,
+    updated_at = :now
+WHERE user_uid = :user_uid
+  AND status = 'active'
+  AND auth_method = 'password';
+
 -- :name revoke-account-row! :! :n
 UPDATE accounts
 SET status = 'revoked',

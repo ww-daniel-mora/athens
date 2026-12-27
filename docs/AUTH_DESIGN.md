@@ -64,7 +64,7 @@ its hash. Signing in always starts a new session, and a visitor who is not
 signed in has none. A session holds no credentials and cannot override live
 role or status.
 
-Login attempts are limited per email: ten, then one every 30 seconds.
+Password attempts are limited per email: ten, then one every 30 seconds.
 
 ## Graph authorization
 

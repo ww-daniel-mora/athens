@@ -49,7 +49,7 @@
   :signed-off? true}
 
  {:method :get  :path "/oidc/complete"                  :auth :none
-  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (fetch-userinfo) - the identity comes from the OIDC provider's response, never from client-supplied request data."
+  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (fetch-userinfo) - or, when the session asked for it, connects the account of that session to that identity - the identity comes from the OIDC provider's response, never from client-supplied request data."
   :signed-off? true}
 
  {:method :get  :path "/oidc/invite"                    :auth :none
@@ -103,6 +103,9 @@
   :signed-off? true}
  {:method :post :path "/api/v1/auth/login"                 :auth :none
   :justification "The credential IS the request body (email/password) - there is no prior session or token to check, that's what login establishes. CSRF's X-Requested-With header is still required (session-sourced route, components/web.clj's global gate applies unconditionally)."
+  :signed-off? true}
+ {:method :post :path "/api/v1/auth/connect"               :auth :none
+  :justification "Checks the session itself, live, with auth/active-session-user, and then the password of that account, under the same limit as signing in. It changes nothing but the caller's own session: the account is connected only when that browser comes back from the provider within ten minutes (web/oidc.clj's connect!)."
   :signed-off? true}
  {:method :post :path "/api/v1/auth/logout"                 :auth :none
   :justification "Clears whatever session cookie is present, if any - idempotent and harmless with no session at all, matching web/auth.clj's logout-handler."

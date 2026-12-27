@@ -461,6 +461,29 @@
         (is (= (:user/uid admin) (get-in whoami [:body :uid])))))))
 
 
+(deftest connecting-to-single-sign-on-asks-for-the-password
+  (let [with-oidc (fn [oidc]
+                    (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
+                                         (cond-> in-memory-config oidc (assoc-in [:config :oidc] {:issuer "https://idp.example.com"}))
+                                         (test-asset-store) *secure-store* (disabled-mailer)))
+        handler   (with-oidc true)
+        connect   (fn [handler session password]
+                    (request! handler :post "/api/v1/auth/connect" {:session session :body-params {:password password}}))
+        right     "correct horse battery staple"
+        session   {:user/uid (:user/uid (helpers/bootstrap-admin! *secure-store*))}]
+    (is (= 401 (:status (connect handler nil right))))
+    (is (= 404 (:status (connect (with-oidc false) session right))))
+    (let [refused (connect handler session "a wrong password")]
+      (is (= 403 (:status refused)))
+      (is (nil? (:session refused))))
+    (let [accepted (connect handler session right)]
+      (is (= 204 (:status accepted)))
+      (is (= (:user/uid session) (get-in accepted [:session :user/uid])))
+      (is (:oidc/connect-until (:session accepted))))
+    (testing "guesses are limited as they are for signing in"
+      (is (= 429 (:status (last (repeatedly 12 #(connect handler session "a wrong password")))))))))
+
+
 (deftest v1-auth-session-discovery-advertises-oidc-without-claiming-an-identity
   (let [conn    (common-db/create-conn)
         config  (assoc-in in-memory-config [:config :oidc] {:issuer "https://idp.example.com"})
