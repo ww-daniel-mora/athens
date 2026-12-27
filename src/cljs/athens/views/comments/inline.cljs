@@ -13,8 +13,8 @@
     [athens.common.utils             :as common.utils]
     [athens.db                       :as db]
     [athens.editing                  :as editing]
+    [athens.features.graph.core      :as graph]
     [athens.parse-renderer           :as parse-renderer]
-    [athens.reactive                 :as reactive]
     [athens.util                     :as util]
     [athens.views.blocks.editor      :as editor]
     [athens.views.blocks.reactions   :as block-reaction]
@@ -95,12 +95,12 @@
       ;; The draft follows the comment until someone starts to edit it.
       (when-not @is-editing
         (reset! value-atom string))
-      (let [linked-refs-count       (count (reactive/get-reactive-linked-references [:block/uid uid]))
+      (let [linked-refs-count       (count (graph/links-to uid))
             human-timestamp         (timeAgo time)
             current-user-is-author? (comments.core/mine? @current-user item)
             reactions-enabled?      (:reactions @feature-flags)
             user-id                 (:user/uid @current-user)
-            properties              (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))
+            properties              (:block/properties (graph/block uid))
             reactions               (and reactions-enabled?
                                          (block-reaction/props->reactions properties))
             menu                    (r/as-element (create-menu item current-user-is-author? user-id))]

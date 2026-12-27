@@ -190,14 +190,18 @@
        vec))
 
 
+(def parents-pattern
+  "The pull pattern that `shape-parent-query` reads."
+  '[:db/id :node/title :block/uid :block/string
+    {:block/edits [{:event/time [:time/ts]}]}
+    {:block/property-of ...}
+    {:block/_children ...}])
+
+
 (defn get-parents-recursively
   [id]
   (when (d/entity @dsdb id)
-    (->> (common-db/pull @dsdb '[:db/id :node/title :block/uid :block/string
-                                 {:block/edits [{:event/time [:time/ts]}]}
-                                 {:block/property-of ...}
-                                 {:block/_children ...}]
-                         id)
+    (->> (common-db/pull @dsdb parents-pattern id)
          shape-parent-query)))
 
 
@@ -402,39 +406,6 @@
 
 
 ;; -- Linked & Unlinked References ----------
-
-(defn merge-parents-and-block
-  [ref-ids]
-  (let [parents (reduce-kv (fn [m _ v] (assoc m v (get-parents-recursively v)))
-                           {}
-                           ref-ids)
-        blocks (map (fn [id] (get-block id)) ref-ids)]
-    (mapv
-      (fn [block]
-        (merge block {:block/parents (get parents (:db/id block))}))
-      blocks)))
-
-
-(defn group-by-parent
-  [blocks]
-  (group-by (fn [x]
-              (let [parent (-> x
-                               :block/parents
-                               first)]
-                [(:node/title parent) (->> parent :block/edits (map (comp :time/ts :event/time)) sort last (or 0))]))
-            blocks))
-
-
-(defn eids->groups
-  [eids]
-  (->> eids
-       merge-parents-and-block
-       group-by-parent
-       (sort-by #(-> % first second))
-       (map #(vector (ffirst %) (second %)))
-       vec
-       rseq))
-
 
 ;; -- save ------------------------------------------------------------
 

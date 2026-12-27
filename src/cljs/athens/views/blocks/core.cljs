@@ -49,10 +49,10 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer                     :as parse-renderer]
-    [athens.reactive                           :as reactive]
     [athens.router                             :as router]
     [athens.self-hosted.presence.views         :as presence]
     [athens.subs.dragging                      :as drag.subs]
@@ -262,7 +262,7 @@
     ;; To clear state, open/close the inline refs.
     (rf/dispatch [::inline-refs.events/set-state! orig-uid state-reset])
     (fn [_ _]
-      (let [block (reactive/get-reactive-block-document (:db/id @inline-ref-block))]
+      (let [block (graph/block (:block/uid @inline-ref-block))]
         [:<>
          [:> HStack {:lineHeight "1"}
           [:> Toggle {:isOpen   @inline-ref-open?
@@ -321,7 +321,7 @@
 
 (defn inline-linked-refs-el
   [block-el uid]
-  (let [refs (reactive/get-reactive-linked-references [:block/uid uid])]
+  (let [refs (graph/links-to uid)]
     (when (not-empty refs)
       [:> VStack {:as "aside"
                   :align "stretch"
@@ -427,7 +427,6 @@
          {:keys [initial-open
                  parent-uids
                  linked-ref]} linked-ref-data
-         ident                    [:block/uid block-uid]
          is-hovered-not-child?    (r/atom false)
          !container-ref           (clojure.core/atom nil)
          !anchor-ref              (clojure.core/atom nil)
@@ -452,14 +451,14 @@
 
      (fn block-core-render
        [block linked-ref-data opts]
-       (let [block-o                (reactive/get-reactive-block-document ident)
+       (let [block-o                (graph/block block-uid)
              {:block/keys [uid
                            open
                            children
                            key
                            properties
                            _refs]}  (merge block block-o)
-             block-type             (reactive/reactive-get-entity-type [:block/uid block-uid])
+             block-type             (graph/block-type block-uid)
              children-uids          (set (map :block/uid children))
              children?              (seq children-uids)
              container-ref-ref      #js {:current @!container-ref}
@@ -689,8 +688,8 @@
 
 
 (defn linked-refs-el
-  [id]
-  (let [linked-refs (reactive/get-reactive-linked-references id)]
+  [uid]
+  (let [linked-refs (graph/links-to uid)]
     (when (seq linked-refs)
       [:> PageReferences {:title "Linked References"
                           :count (count linked-refs)}
@@ -708,8 +707,8 @@
 
 
 (defn parents-el
-  [uid id]
-  (let [parents (reactive/get-reactive-parents-recursively id)]
+  [uid]
+  (let [parents (graph/path uid)]
     [:> BreadcrumbRoot {:gridArea "breadcrumb" :opacity 0.75}
      (doall
        (for [{breadcrumb-uid :block/uid breadcrumb-node-title :node/title} parents]
@@ -734,13 +733,12 @@
       (let [{:block/keys [string
                           children
                           uid
-                          properties]
-             :db/keys [id]}            block
+                          properties]}            block
             ;; Read off the already-reactive `properties` (see
             ;; comments/threads-from-properties' own docstring) instead
             ;; of a fresh @db/dsdb snapshot read.
             threads                    (comments/threads-from-properties properties)
-            block-type                 (reactive/reactive-get-entity-type [:block/uid uid])
+            block-type                 (graph/block-type uid)
             ff                         @(rf/subscribe [:feature-flags])
             renderer-k                 (block-type-dispatcher/block-type->protocol-k block-type ff)
             renderer                   (block-type-dispatcher/block-type->protocol renderer-k {})]
@@ -754,7 +752,7 @@
          [:> PageHeader
 
           ;; Parent Context
-          [parents-el uid id]
+          [parents-el uid]
           [:> TitleContainer {:isEditing @is-editing?
                               :onClick (fn [e]
                                          (.. e preventDefault)
@@ -792,12 +790,12 @@
 
          ;; Refs
          [:> PageFooter
-          [linked-refs-el id]]]))))
+          [linked-refs-el uid]]]))))
 
 
 (defn page
-  [ident opts]
-  (let [block (reactive/get-reactive-block-document ident)]
+  [uid opts]
+  (let [block (graph/block uid)]
     ;; A component per block, as for pages in node-page: this one's
     ;; subscriptions and draft belong to the block it was made for.
     ^{:key (:block/uid block)}

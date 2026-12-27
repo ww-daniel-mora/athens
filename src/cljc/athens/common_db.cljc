@@ -512,6 +512,19 @@
       :else "block")))
 
 
+(defn has-property?
+  "Has the page with this title the property `property`?"
+  [db title property]
+  (some? (d/q '[:find ?prop .
+                :in $ ?title ?key
+                :where
+                [?page :node/title ?title]
+                [?prop :block/property-of ?page]
+                [?prop :block/key ?k]
+                [?k :node/title ?key]]
+              db title property)))
+
+
 (defn get-block-uid
   "Finds block `:block/uid` by eid."
   [db eid]

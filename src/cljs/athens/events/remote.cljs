@@ -5,11 +5,11 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.logging                :as log]
     [athens.db                            :as db]
+    [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
-    [athens.reactive                      :as reactive]
     [athens.util                          :as util]
     [clojure.string                       :as string]
     [datascript.core                      :as d]
@@ -244,10 +244,10 @@
   "Makes the graph that of the server."
   [records]
   (let [graph (records/graph records)]
-    ;; Unwatched, because the watchers would process it all as one change.
-    (reactive/unwatch!)
+    ;; Paused, because the views would process it all as one change.
+    (graph/pause!)
     (common-db/reset-conn! db/dsdb graph)
-    (reactive/watch!)))
+    (graph/follow!)))
 
 
 (defn- keep-graphs-before

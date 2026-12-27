@@ -150,9 +150,8 @@
 ;; The watcher - a defonce (not ^:private, same reasoning as
 ;; visibility-listener above) so it exists exactly once, the moment this
 ;; namespace is first required (the brick's view requires it for this). r/track! runs its fn once immediately and again on
-;; every future change to anything it derefs; my-current-notifications'
-;; own reactive pull (see athens.reactive) is what re-triggers it on
-;; every graph transaction, local or remote alike.
+;; every future change to anything it derefs; my-current-notifications reads
+;; the graph, so a local or remote change that alters the inbox runs it.
 (defonce watcher
   (r/track!
     (fn []

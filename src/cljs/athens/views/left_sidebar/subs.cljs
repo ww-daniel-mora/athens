@@ -1,6 +1,6 @@
 (ns athens.views.left-sidebar.subs
   (:require
-    [athens.reactive :as reactive]
+    [athens.features.graph.core       :as graph]
     [athens.views.left-sidebar.shared :as shared]
     [re-frame.core         :as rf]))
 
@@ -8,7 +8,7 @@
 (defn get-sidebar-open?
   []
   (let [user-page @(rf/subscribe [:presence/user-page])
-        props     (-> (reactive/get-reactive-node-document [:node/title user-page])
+        props     (-> (graph/page user-page)
                       :block/properties)
         closed?     (-> (get props (shared/ns-str "/closed?"))
                         boolean)]
@@ -18,7 +18,7 @@
 (defn get-widget-open?
   [widget-id]
   (let [user-page @(rf/subscribe [:presence/user-page])
-        props (-> (reactive/get-reactive-node-document [:node/title user-page])
+        props (-> (graph/page user-page)
                   :block/properties)
         closed? (-> (get props (shared/ns-str "/widgets/" widget-id "/closed?"))
                     boolean)]

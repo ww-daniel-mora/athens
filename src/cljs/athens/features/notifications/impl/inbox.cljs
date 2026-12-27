@@ -2,8 +2,8 @@
   "The notifications saved in each person's inbox: the only code that creates,
   reads or changes them.
 
-  Nothing here may require a view or the editor. athens.reactive is a general
-  query utility, so it is fine."
+  Nothing here may require a view or the editor. athens.features.graph only reads
+  the graph, so it is fine."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events.bfs             :as bfs]
@@ -11,9 +11,9 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.events.auth                   :as events.auth]
+    [athens.features.graph.core           :as graph]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
-    [athens.reactive                      :as reactive]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
     [re-frame.core                        :as rf]))
@@ -346,36 +346,15 @@
   "Every notification in `at-username`'s inbox, newest first, unfiltered, as
   typed records; reactive."
   [db at-username]
-  ;; The inbox-uid lookup itself must be reactive, not just the final
-  ;; children pull - get-inbox-uid-for-user is a plain (non-reactive)
-  ;; d/pull, so a component that mounts before a recipient's first-ever
-  ;; notification exists (inbox-uid nil at that point) would pull
-  ;; [:block/uid nil] forever after: that pull resolves to nil both
-  ;; before and after the inbox is actually created, since nothing about
-  ;; a *different*, real inbox-uid ever flows back into it - Reagent's
-  ;; reaction only re-renders on a value CHANGE, and nil -> nil is never
-  ;; one, so the component would never re-render again for the rest of
-  ;; that session. Pulling the userpage itself reactively (by
-  ;; [:node/title at-username], which resolves to nil gracefully until
-  ;; the page exists - see athens.reactive's own docstring) means the
-  ;; transaction that creates the page+inbox is what changes the pulled
-  ;; value from nil to a real map, which is what actually triggers the
-  ;; re-render.
-  (let [userpage       (reactive/get-reactive-node-document [:node/title at-username])
+  ;; The inbox is found through the person's page, so that a view updates when
+  ;; the first notification creates both.
+  (let [userpage       (graph/page at-username)
         inbox-uid      (get-in userpage [:block/properties INBOX-PROP :block/uid])
         reactive-inbox (when inbox-uid
-                         (reactive/get-reactive-block-document [:block/uid inbox-uid]))]
+                         (graph/block inbox-uid))]
     (->> (:block/children reactive-inbox)
-         ;; :block/uid, not :db/id - the reactive pull vector's own
-         ;; :block/children sub-pattern only asks for :block/uid and
-         ;; :block/order (see athens.reactive/block-document-pull-vector),
-         ;; so :db/id is never present here and reading it silently
-         ;; produced nil for every child, which then threw deep inside
-         ;; DataScript's entid resolution on the next pull below - a
-         ;; crash that only ever showed up once an inbox actually had a
-         ;; notification in it.
          (map :block/uid)
-         (map #(reactive/get-reactive-block-document [:block/uid %]))
+         (map graph/block)
          (mapv #(notification->record db %)))))
 
 

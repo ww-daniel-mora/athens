@@ -17,9 +17,9 @@
     ["/components/Row/Row"           :refer [Row]]
     ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
+    [athens.features.graph.core     :as graph]
     [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
-    [athens.reactive                :as reactive]
     [athens.router                  :as router]
     [athens.screen :as screen]
     [athens.types.core              :as types]
@@ -115,7 +115,7 @@
   "The checkbox for a typed block `uid`, or nil when its type has none -
   for compact listings such as pinned queries in the sidebar."
   [uid]
-  (let [title (types-db/type-title (reactive/reactive-get-entity-type [:block/uid uid]))]
+  (let [title (types-db/type-title (graph/block-type uid))]
     (when-let [checkbox (and title (checkbox-property (types-db/type-properties-reactive title)))]
       [checkbox-el uid checkbox])))
 
@@ -296,7 +296,7 @@
         default     (default-renderer {})]
     (fn [_this block callbacks]
       (let [uid        (:block/uid block)
-            title      (types-db/type-title (reactive/reactive-get-entity-type [:block/uid uid]))
+            title      (types-db/type-title (graph/block-type uid))
             type-props (types-db/type-properties-reactive title)
             steps      (types-db/creation-keys type-props)
             creating?  @(rf/subscribe [:typed.creation/creating? uid])
@@ -320,8 +320,8 @@
   "Query-board card: title plus every filled slot as a pill, skipping the
   board's own group-by property (the column already says it)."
   [uid {:keys [hide-property]}]
-  (let [block      (reactive/get-reactive-block-document [:block/uid uid])
-        title      (types-db/type-title (reactive/reactive-get-entity-type [:block/uid uid]))
+  (let [block      (graph/block uid)
+        title      (types-db/type-title (graph/block-type uid))
         type-props (types-db/type-properties-reactive title)
         string     (:block/string block)]
     [:<>

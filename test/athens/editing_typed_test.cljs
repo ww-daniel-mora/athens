@@ -10,9 +10,9 @@
     [athens.editing :as editing]
     [athens.events]
     [athens.events.remote]
+    [athens.features.graph.core :as graph]
     [athens.features.records.core :as records]
     [athens.lib.undo.core :as undo]
-    [athens.reactive :as reactive]
     [athens.types.default.view :as view]
     [cljs.test :refer-macros [async deftest is]]
     [datascript.core :as d]
@@ -28,7 +28,7 @@
 
 (defn- live-block
   []
-  [view/zoomed-in-view-el nil (select-keys (reactive/get-reactive-block-document [:block/uid "b1"]) [:block/uid :block/string]) {}])
+  [view/zoomed-in-view-el nil (select-keys (graph/block "b1") [:block/uid :block/string]) {}])
 
 
 (defn- wait
@@ -58,7 +58,7 @@
              (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
            (d/reset-conn! db/dsdb @conn)
            (reset! rf-db/app-db (undo/reset {:current-route {:template "/home"} :remote/position {:log-id "log" :seq 0}}))
-           (reactive/watch!)
+           (graph/follow!)
            (rf/reg-event-fx :check-for-mentions (fn [_ [_ & what]] (swap! told conj what) nil))
            (rdom/render root [:> ChakraProvider {:value theme}
                               [live-block]])
@@ -86,5 +86,5 @@
                            (is (= [["b1" "hi [[@Bob]]"]] @told) "who is mentioned hears of it")))
                (.catch #(is (nil? %) (.-stack %)))
                (.finally (fn []
-                           (rdom/unmount root) (.remove el) (reactive/unwatch!)
+                           (rdom/unmount root) (.remove el) (graph/pause!)
                            (d/reset-conn! db/dsdb old-ds) (reset! rf-db/app-db old-app) (done)))))))

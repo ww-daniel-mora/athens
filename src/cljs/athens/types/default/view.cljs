@@ -7,9 +7,9 @@
     [athens.common-db           :as common-db]
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
+    [athens.features.graph.core :as graph]
     [athens.parse-renderer      :as    parser]
     [athens.patterns            :as    patterns]
-    [athens.reactive            :as    reactive]
     [athens.router              :as    router]
     [athens.types.core          :as    types]
     [athens.types.default.draft :as draft]
@@ -136,8 +136,7 @@
        :reagent-render
        (fn render-block
          [block hooks]
-         (let [ident                 [:block/uid (or original-uid uid)]
-               block-o               (reactive/get-reactive-block-document ident)
+         (let [block-o               (graph/block (or original-uid uid))
                {:block/keys [string
                              _refs]} (merge block-o block)]
 
@@ -187,7 +186,7 @@
 
 (defn inline-ref-view-el
   [_this block {:keys [from title]} ref-uid uid _callback _with-breadcrumb?]
-  (let [parents   (reactive/get-reactive-parents-recursively [:block/uid ref-uid])
+  (let [parents   (graph/path ref-uid)
         bc-string (block-breadcrumb-string parents)]
     (if block
       [:> Button {:variant           "link"
@@ -271,7 +270,7 @@
                       {:supported-transclusion-scopes supported-trans
                        :provided-transclusion-scope   transclusion-scope}))
       (let [embed-id (random-uuid)
-            block    (reactive/get-reactive-block-document [:block/uid block-uid])]
+            block    (graph/block block-uid)]
         [:> Box {:class    "block-embed"
                  :bg       "background.basement"
                  :flex     1
@@ -304,7 +303,7 @@
   already communicated another way by the caller (e.g. a kanban board's
   own group-by column)."
   [uid {:keys [hide-property]}]
-  (let [card  (-> (reactive/get-reactive-block-document [:block/uid uid])
+  (let [card  (-> (graph/block uid)
                   query-shared/block-to-flat-map)
         title (or (get card ":block/string") "Untitled")]
     [:<>

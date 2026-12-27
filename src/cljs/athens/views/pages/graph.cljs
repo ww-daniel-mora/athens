@@ -12,9 +12,9 @@
    ["react-force-graph-2d$default" :as ForceGraph2D]
    [athens.common-db :as common-db]
    [athens.db :as db]
+   [athens.features.graph.core :as graph]
    [athens.lib.dates.core :as dates]
    [athens.lib.wire.core :as wire]
-   [athens.reactive :as reactive]
    [athens.router :as router]
     [athens.screen :as screen]
    [clojure.set :as set]
@@ -486,7 +486,7 @@
      [loaded-graph nil]]
     [graph-controls nil]])
   ([page-uid]
-   (when-let [title (:node/title (reactive/get-reactive-block-or-page-by-uid page-uid))]
+   (when-let [title (:node/title (graph/heading page-uid))]
      [:<>
       [:> Box {:class        "graph-page"
                :alignSelf    "stretch"

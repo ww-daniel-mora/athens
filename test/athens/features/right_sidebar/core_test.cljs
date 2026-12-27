@@ -8,9 +8,9 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
+    [athens.features.graph.core           :as graph]
     [athens.features.right-sidebar.core   :as sidebar]
     [athens.lib.undo.core                 :as undo]
-    [athens.reactive                      :as reactive]
     [athens.self-hosted.presence.events]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -33,13 +33,13 @@
   {:before (fn []
              (reset! saved-graph @db/dsdb)
              (d/reset-conn! db/dsdb @(common-db/create-conn))
-             (reactive/watch!)
+             (graph/follow!)
              (doseq [op [(atomic-ops/make-page-new-op "Red")
                          (atomic-ops/make-page-new-op "Blue")
                          (atomic-ops/make-block-new-op "green" {:page/title "Red" :relation :first})]]
                (edit-graph! op)))
    :after  (fn []
-             (reactive/unwatch!)
+             (graph/pause!)
              (d/reset-conn! db/dsdb @saved-graph))})
 
 

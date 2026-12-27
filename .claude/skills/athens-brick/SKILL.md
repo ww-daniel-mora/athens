@@ -190,3 +190,10 @@ Read these. Each one was a real miss.
 | "From any field" and "does nothing" were tested on one field | Go through every state with `doseq`: nothing open, first, middle, last |
 | Every caller turned the number that a callback could read into a name | Give a callback what every caller works out in it |
 | A command closed at once but sent its events later, and the docstring did not say so | Say what has not happened yet when the function returns |
+| The library kept its state in an atom, and work that waited for another id could be thrown away unseen | Private atoms are tested like the app state: two ids busy at the same time, each with something waiting |
+| A public function and an event did the same, and callers used only the event | After changing the callers, look again at which functions of `core` they use |
+| Work given to the library sometimes ran inside an event handler, where `dispatch-sync` is refused | Say what a function that you are given must not do, for every place that calls it |
+| Keys were taken out of an answer (the name of a property, all that a list entry holds) and no test failed | List what each caller reads from the answer. Each of those keys is in the docstring and in a test. |
+| "The block itself is one of them" was false for a property | Test each promise on something that is almost the case |
+| An order was tested by comparing sets | Compare the vector, with at least two items of each kind |
+| A strange piece of moved code got a comment that explained its bug | Take out what does nothing, and report the bug. Do not write it down in the code. |
