@@ -538,6 +538,8 @@
                                     {:token member-tok :body-params {:display-name "Hijacked"}}))))
       (is (= 403 (:status (request! handler :patch "/api/v1/users/member-uid"
                                     {:token member-tok :body-params {:role "admin"}}))))
+      (testing "and sees nothing of it by asking for no change"
+        (is (= 403 (:status (request! handler :patch "/api/v1/users/admin-uid" {:token member-tok :body-params {}})))))
       (testing "but a member can still update their own display-name"
         (is (= 200 (:status (request! handler :patch "/api/v1/users/member-uid"
                                       {:token member-tok :body-params {:display-name "Me"}}))))))))
