@@ -10,9 +10,9 @@ All notable changes to this project will be documented in this file. See [standa
 GET /admin/users is split into /admin/users and /admin/invites. GET
 /blocks/{uid}/reactions is gone, as the block has its reactions. EDN and Transit are
 not accepted any more.
-- a ledger of v3.0.0-beta.4 has no pages in its log, so its older
-changes are not in any history. `athens-cli save`, and `load` into a new ledger,
-adds them.
+- this version does not start with a ledger of v3.0.0-beta.4 or v3.0.0-beta.5.
+Copy the graph into a new ledger first, with `athens-cli save` and `load`: see "Upgrade"
+in the README of the chart.
 
 ### Feat
 
@@ -43,8 +43,8 @@ adds them.
 - undo after a delete by someone else is quick and brings the text back
 - a page called after an address has mentions, and a long block does not stop the search
 - a property is level with its value, and a field on a phone keeps its edge
-- "Link all" follows the parser, and undo keeps a page the same page
-- a checkbox is level with its text, and chips start at one edge
+- "Link all" no longer writes links into tags, addresses with a title or brackets, or code of many lines, and undo brings a page back with the uid it had
+- a checkbox on a phone is no longer 8 px above its text, and chips start at one edge
 - undo keeps every deleted text, and "Link all" leaves other links alone
 - undo keeps what others wrote just before, and unknown names are refused
 - dragging a shortcut moves that shortcut, also after a page with one was deleted.
