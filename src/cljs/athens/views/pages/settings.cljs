@@ -405,11 +405,16 @@
        (into [:> Box] (map (fn [invite] ^{:key (:invite/uid invite)} [invite-row invite]) @invites))])))
 
 
+(def ^:private token-access-names
+  {:read "read" :write "read and write"})
+
+
 (defn- token-row
-  [{:token/keys [uid prefix display-name status]}]
+  [{:token/keys [uid prefix display-name access status]}]
   [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name prefix)]
    [:> Text {:flexShrink 0 :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
+   [:> Text {:flexShrink 0 :color "foreground.secondary"} (token-access-names access)]
    [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
    (when-not (= status :revoked)
      [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke-token! uid])} "Revoke"])])
@@ -417,15 +422,22 @@
 
 (defn- create-token-form
   []
-  (let [display-name (r/atom "")]
+  (let [display-name (r/atom "")
+        access       (r/atom :read)]
     (fn []
-      [:> Flex {:gap 2 :align "center"}
+      [:> Flex {:gap 2 :align "center" :wrap "wrap"}
        [:> Input {:placeholder "Token name (optional)"
                   :enterKeyHint "done"
                   :width       "16rem"
                   :value       @display-name
                   :onChange    #(reset! display-name (.. % -target -value))}]
-       [:> Button {:onClick #(dispatch [:auth/create-token! @display-name])} "Create Token"]])))
+       [:> NativeSelectRoot {:width "10rem"}
+        (into [:> NativeSelectField {:aria-label "What the token may do"
+                                     :value      (name @access)
+                                     :onChange   #(reset! access (keyword (.. % -target -value)))}]
+              (map (fn [[access title]] [:option {:value (name access)} title]))
+              token-access-names)]
+       [:> Button {:onClick #(dispatch [:auth/create-token! @display-name @access])} "Create Token"]])))
 
 
 (defn- copy-token-to-clipboard
@@ -453,7 +465,7 @@
           just-created (subscribe [:auth/just-created-token])]
       [settings-card {:title "API access"
                       :glance (str (count @tokens) " tokens")
-                      :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can act as you, within your role — treat it like a password."}
+                      :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can read your graph, and change it if you allow that, so treat it like a password. No token can change accounts."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
        (when @error [:> Text {:color "error"} @error])

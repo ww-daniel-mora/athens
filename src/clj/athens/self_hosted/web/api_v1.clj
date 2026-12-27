@@ -1,8 +1,8 @@
 (ns athens.self-hosted.web.api-v1
   "Every route under `/api/v1`. Any program can use them, with a token or with the
-  session cookie: see `actor`. How they answer is in `collection` for lists, in
-  `problem` for errors, and in `edge` for names. What they are for is said with each
-  route, and `reference` makes the documentation from that.
+  session cookie, and some only with the cookie: see `actor`. How they answer is in
+  `collection` for lists, in `problem` for errors, and in `edge` for names. What they are
+  for is said with each route, and `reference` makes the documentation from that.
 
   The routes need the body and the query to be read already, which `components.web`
   does for all of the server."
@@ -41,15 +41,20 @@
   {:status 200 :body actor})
 
 
+(def ^:private too-large
+  #{:too-large :fluree/too-large})
+
+
 (defn- ops-handler
   [api]
   (fn [{:keys [actor] {:keys [body]} :parameters}]
     (if-some [op (ops/as-one body)]
       (let [{:event/keys [id status seq] :reject/keys [reason data]}
-            (graph-api/submit-op! api actor op (or (:id body) (utils/gen-event-id)))]
+            (graph-api/submit-op! api actor op (or (:id body) (utils/gen-event-id)) (ops/texts-read body))]
         (cond
           (= :accepted status) {:status 200 :body {:id id :seq seq}}
           (:auth-error data)   (problem/forbidden reason)
+          (too-large (:type data)) (problem/problem 413 :too-large (str reason))
           :else                (problem/problem 409 :conflict (str reason))))
       (problem/validation-failed "The texts have too many links for one request. Send them in several."))))
 
@@ -92,20 +97,21 @@
 
 (def ^:private pages-query
   (into collection/query
-        [near-page
+        [[:text {:optional true :description "Text that is in the title, in upper or lower case."} [:string {:min 1 :max 1000}]]
+         near-page
          (distance "With `near`: how many links away, in any direction. 1 when you leave it out.")]))
 
 
 (defn- pages-list-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [around (select-keys query [:near :distance])]
-      (or (wrong-centre api around)
+    (let [question (select-keys query [:text :near :distance])]
+      (or (wrong-centre api question)
           (collection/answer query
-                             {:list-name       ["pages" (into (sorted-map) around)]
+                             {:list-name       ["pages" (into (sorted-map) question)]
                               :position        :page/title
                               :position-schema :string
-                              :fetch           #(graph-api/list-pages api around %1 %2)})))))
+                              :fetch           #(graph-api/list-pages api question %1 %2)})))))
 
 
 (defn- page-read-handler
@@ -280,6 +286,7 @@
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
                       [actor/wrap-actor secure-store]
+                      actor/wrap-access
                       errors/wrap-unavailable
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
@@ -290,7 +297,8 @@
          :responses  (v1-schema/problems 400 401 503)}
 
         ["/whoami"
-         {:get {:openapi   {:operationId "getMyAccount"}
+         {:get {:access    :read
+                :openapi   {:operationId "getMyAccount"}
                 :tags      ["Signing in"]
                 :summary   "Your account"
                 :responses {200 {:body v1-schema/account}}
@@ -299,22 +307,25 @@
         [""
          {:tags ["Graph"]}
          ["/ops"
-          {:post {:openapi     {:operationId "change"}
+          {:post {:access      :write
+                  :openapi     {:operationId "change"}
                   :summary     "Change pages and blocks"
                   :description "Everyone who has the graph open sees the change at once."
                   :parameters  {:body ops/request}
-                  :responses   (merge {200 {:body ops/saved}} (v1-schema/problems 403 409))
+                  :responses   (merge {200 {:body ops/saved}} (v1-schema/problems 403 409 413))
                   :handler     (ops-handler api)}}]
 
          ["/pages"
-          {:get {:openapi    {:operationId "listPages"}
-                 :summary    "Every page, or those around one, by title"
+          {:get {:access :read
+                 :openapi    {:operationId "listPages"}
+                 :summary    "Every page, those with a text in the title, or those around one, by title"
                  :parameters {:query pages-query}
                  :responses  (merge {200 {:body (collection/of v1-schema/page-summary)}} (v1-schema/problems 404))
                  :handler    (pages-list-handler api)}}]
 
          ["/pages/:title"
-          {:get {:openapi    {:operationId "getPage"}
+          {:get {:access :read
+                 :openapi    {:operationId "getPage"}
                  :summary    "A page, without its blocks"
                  :description "`GET /blocks` with the title as `near` has its blocks."
                  :parameters {:path v1-schema/title-path}
@@ -322,14 +333,16 @@
                  :handler    (page-read-handler api)}}]
 
          ["/pages/:title/history"
-          {:get {:openapi    {:operationId "listPageChanges"}
+          {:get {:access :read
+                 :openapi    {:operationId "listPageChanges"}
                  :summary    "The changes to a page, newest first"
                  :parameters {:path v1-schema/title-path :query collection/query}
                  :responses  (merge {200 {:body (collection/of v1-schema/version)}} (v1-schema/problems 404))
                  :handler    (page-versions-handler api)}}]
 
          ["/pages/:title/history/:seq"
-          {:get {:openapi     {:operationId "getPageAfterChange"}
+          {:get {:access :read
+                 :openapi     {:operationId "getPageAfterChange"}
                  :summary     "A page as it was after a change, without its blocks"
                  :description "The change can be any one, also one to another page. `GET /blocks` with `near` and `at` has the blocks."
                  :parameters  {:path v1-schema/version-path}
@@ -337,7 +350,8 @@
                  :handler     (page-version-handler api)}}]
 
          ["/blocks"
-          {:get {:openapi     {:operationId "listBlocks"}
+          {:get {:access :read
+                 :openapi     {:operationId "listBlocks"}
                  :summary     "Find blocks, or read those around a page or a block"
                  :description "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
                  :parameters  {:query blocks-query}
@@ -345,7 +359,8 @@
                  :handler     (blocks-handler api)}}]
 
          ["/blocks/:uid"
-          {:get {:openapi    {:operationId "getBlock"}
+          {:get {:access :read
+                 :openapi    {:operationId "getBlock"}
                  :summary    "A block, without what is under it"
                  :description "`GET /blocks` with the uid as `nearBlock` has that too."
                  :parameters {:path v1-schema/uid-path}
@@ -353,7 +368,8 @@
                  :handler    (block-read-handler api)}}]
 
          ["/links"
-          {:get {:openapi     {:operationId "listLinks"}
+          {:get {:access :read
+                 :openapi     {:operationId "listLinks"}
                  :summary     "Which pages link to which"
                  :description "The map of the graph, without the blocks."
                  :parameters  {:query links-query}
@@ -361,14 +377,16 @@
                  :handler     (links-handler api)}}]
 
          ["/comments"
-          {:get {:openapi    {:operationId "listComments"}
+          {:get {:access :read
+                 :openapi    {:operationId "listComments"}
                  :summary    "Every comment"
                  :parameters {:query collection/query}
                  :responses  {200 {:body (collection/of v1-schema/page-or-block)}}
                  :handler    (blocks-of-type api (constantly "athens/comment"))}}]
 
          ["/types/:title/blocks"
-          {:get {:openapi     {:operationId "listBlocksOfType"}
+          {:get {:access :read
+                 :openapi     {:operationId "listBlocksOfType"}
                  :summary     "Every page and block of a type"
                  :description "Types are made by the users, like Task."
                  :parameters  {:path v1-schema/title-path :query collection/query}

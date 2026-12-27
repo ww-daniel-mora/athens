@@ -292,10 +292,19 @@
     (throw (ex-info "This change is too large" {:type :too-large}))))
 
 
+(defn- check-texts
+  "Throws when a block has another text than the one its sender read."
+  [db texts-read]
+  (doseq [[uid text] texts-read]
+    (when-not (= text (:block/string (d/entity db [:block/uid uid]) ""))
+      (throw (ex-info "The block has another text now." {:type :block-changed :block/uid uid})))))
+
+
 (defn- commit!
   "Logs, applies and broadcasts an event. Returns its sequence number."
-  [conn config log {:event/keys [id op] :as event}]
+  [conn config log {:event/keys [id op] :as event} texts-read]
   (check-size event)
+  (check-texts @conn texts-read)
   (let [before               @conn
         ;; Resolved before it is logged, so an op that fails reaches neither the
         ;; log nor the shared graph.
@@ -316,7 +325,7 @@
 (defn- answer
   "Brings the graph up to date with the log, and commits the event, unless the log
   has it or the sender may not."
-  [conn config log {:event/keys [id op user-uid] :as event}]
+  [conn config log {:event/keys [id op user-uid] :as event} texts-read]
   (let [{logged :seq newest :last} (op-log/look-up log id)]
     (when (< (op-log/position log) newest)
       (follow-log! conn config log))
@@ -328,7 +337,7 @@
       (common-events/build-event-rejected id "Not authorized to modify this" {:auth-error :not-authorized})
 
       :else
-      (let [seq (commit! conn config log event)]
+      (let [seq (commit! conn config log event texts-read)]
         (metrics/inc! :athens/event-processed-total {:status "accepted"})
         (common-events/build-event-accepted id seq)))))
 
@@ -341,8 +350,11 @@
 
   Throws `:fluree/unanswered` when Fluree does not answer for this log. The event may be saved,
   now or when it was sent before, so nobody may say that it was rejected. Sending
-  it again, with the same id, is safe."
-  [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event}]
+  it again, with the same id, is safe.
+
+  `texts-read` has pairs of a block's uid and the text that the sender read there. When
+  a block has another text by now, the event is rejected. The log does not keep them."
+  [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event} & [texts-read]]
   (locking single-writer-guard
     (let [start-ns (System/nanoTime)
           reject   (fn [ex message data]
@@ -351,12 +363,12 @@
                      (common-events/build-event-rejected id message data))]
       (try
         (try
-          (answer conn config log event)
+          (answer conn config log event texts-read)
           (catch ExceptionInfo ex
             ;; Another server was first. The second time follows it.
             (when-not (= :op-log/conflict (:type (ex-data ex)))
               (throw ex))
-            (answer conn config log event)))
+            (answer conn config log event texts-read)))
         (catch ExceptionInfo ex
           (case (:type (ex-data ex))
             (:fluree/unanswered :op-log/conflict)

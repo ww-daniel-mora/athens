@@ -32,7 +32,7 @@
 
 (defn- read-token
   [json]
-  (keywords (wire/internal "token" json) :token/status))
+  (keywords (wire/internal "token" json) :token/access :token/status))
 
 
 ;; Every /api/v1 error body is an RFC 9457 Problem Details map ({:type :title :status
@@ -616,11 +616,11 @@
 
 (rf/reg-event-fx
   :auth/create-token!
-  (fn [{:keys [db]} [_ display-name]]
+  (fn [{:keys [db]} [_ display-name access]]
     {:db   (dissoc db :auth/error)
      :api {:method     :post
            :path       "/tokens"
-           :body       {:display-name display-name}
+           :body       {:display-name display-name :access access}
            :read       read-token
            :on-success [:auth/token-created]
            :on-failure [:auth/request-failed]}}))

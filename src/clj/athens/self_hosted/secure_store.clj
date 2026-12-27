@@ -582,7 +582,8 @@
 
 
 (defn create-api-token!
-  [store user-uid {:keys [display-name]}]
+  "Makes a token for this account. `access` is `:read`, or `:write`, which includes it."
+  [store user-uid {:keys [display-name access]}]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-active! tx user-uid)
                          (let [raw-token (generate-api-token)
@@ -596,10 +597,12 @@
                                  :user_uid user-uid
                                  :display_prefix prefix
                                  :display_name display-name
+                                 :access (name access)
                                  :now created-at})
                            {:token/uid token-uid
                             :token/prefix prefix
                             :token/display-name display-name
+                            :token/access access
                             :token/status :active
                             :token/created-at created-at
                             :token/revoked-at nil
@@ -607,10 +610,12 @@
 
 
 (defn active-api-token-account
+  "The account of a token, with what the token may do as `:token/access`, or nil."
   [store raw-token]
   (when (and (string? raw-token) (not (str/blank? raw-token)))
-    (->account (queries/active-api-token-account
-                 (:datasource store) {:token_hash (hash-token raw-token)}))))
+    (when-some [row (queries/active-api-token-account
+                      (:datasource store) {:token_hash (hash-token raw-token)})]
+      (assoc (->account row) :token/access (keyword (:access row))))))
 
 
 (defn own-api-tokens
@@ -621,6 +626,7 @@
                                  {:token/uid (:token-uid row)
                                   :token/prefix (:display-prefix row)
                                   :token/display-name (:display-name row)
+                                  :token/access (keyword (:access row))
                                   :token/status (if (:revoked-at row) :revoked :active)
                                   :token/created-at (:created-at row)
                                   :token/revoked-at (:revoked-at row)})

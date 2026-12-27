@@ -1,6 +1,6 @@
 (ns athens.self-hosted.web.api-v1.assets
-  "Upload/serve under /api/v1 - session or PAT Bearer, either way
-  (docs/adr/0003), same capability as web/assets.clj (same size cap, same
+  "Upload/serve under /api/v1 - a session, or a token: one that can write for an
+  upload (docs/adr/0003, docs/adr/0017), same capability as web/assets.clj (same size cap, same
   magic-bytes content-type detection, same AssetStore - see that
   namespace for the storage design itself, not repeated here). The one
   deliberate behavior change from the port: upload now submits its
@@ -126,7 +126,8 @@
     ["/assets"
      {:tags ["Files"]}
      [""
-      {:post {:openapi     {:operationId "uploadFile"
+      {:post {:access :write
+              :openapi     {:operationId "uploadFile"
                             :requestBody {:required true
                                           :content  {"multipart/form-data"
                                                      {:schema {:type       "object"
@@ -135,11 +136,12 @@
               :summary     "Upload a file"
               :description "Show it in a block with `![](/api/v1/assets/{hash})`, or link to it."
               :middleware  [[wrap-max-upload-size max-bytes] multipart-params/wrap-multipart-params]
-              :responses   (merge {201 {:body v1-schema/asset-created}} (v1-schema/problems 413 415))
+              :responses   (merge {201 {:body v1-schema/asset-created}} (v1-schema/problems 403 413 415))
               :handler     (upload-handler asset-store api max-bytes)}}]
 
      ["/:hash"
-      {:get {:openapi    {:operationId "getFile"
+      {:get {:access :read
+             :openapi    {:operationId "getFile"
                           :responses   {200 {:description "The file."
                                              :content     {"*/*" {:schema {:type "string" :format "binary"}}}}}}
              :summary    "A file"
