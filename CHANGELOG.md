@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.11 (2026-12-27)
+
+### Feat
+
+- what is written without a connection survives a reload
+
+### Fix
+
+- a mention in code after two dollars gets no link
+- leaving a page never puts old text over newer text
+- edits are lost only when someone says so
+
 ## v3.0.0-beta.10 (2026-12-27)
 
 ## v3.0.0-beta.9 (2026-12-27)
