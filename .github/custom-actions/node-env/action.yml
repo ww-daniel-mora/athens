@@ -3,6 +3,11 @@ description: 'Setup a node environment'
 runs:
   using: "composite"
   steps:
+    # The MCP server needs 22.18 or later, and its image has 24.
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+
     - name: Get yarn cache directory path
       id: yarn-cache-dir-path
       run: echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
@@ -13,10 +18,12 @@ runs:
       id: restore-yarn
       with:
         path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-        key: ${{ runner.os }}-v1-yarn-${{ hashFiles('yarn.lock') }}
+        key: ${{ runner.os }}-v1-yarn-${{ hashFiles('yarn.lock', 'mcp/yarn.lock') }}
         restore-keys: |
           ${{ runner.os }}-v1-yarn-
 
     - name: Fetch yarn dependencies
-      run: yarn install --frozen-lockfile --network-timeout 10000000
+      run: |
+        yarn install --frozen-lockfile --network-timeout 10000000
+        yarn --cwd mcp install --frozen-lockfile --network-timeout 10000000
       shell: bash

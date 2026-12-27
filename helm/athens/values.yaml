@@ -252,6 +252,33 @@ smtp:
   # -- key of the password in the secret
   passwordKey: password
 
+# mcp: the server that lets AI agents use the graph, at `/mcp` of the ingress; a token of Athens lets an agent in, or `oauth`
+mcp:
+  # -- run the MCP server
+  enabled: false
+  image:
+    # -- image repository
+    repository: ghcr.io/ww-daniel-mora/athens-mcp
+    # -- image pull policy
+    pullPolicy: IfNotPresent
+    # -- image tag; the chart's appVersion when empty
+    tag: ""
+  service:
+    # -- service and container port
+    port: 3020
+  oauth:
+    # -- address of the MCP server for agents, for example `https://athens.example.com/mcp`; set it with `issuer`, and as `:resource` in the `:oidc` of Athens
+    publicUrl: ""
+    # -- OpenID Connect provider that lets agents in; the `:issuer` of Athens
+    issuer: ""
+  # -- requests and limits
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 512Mi
+
 # metrics: Prometheus metrics, on their own port
 metrics:
   # -- serve metrics

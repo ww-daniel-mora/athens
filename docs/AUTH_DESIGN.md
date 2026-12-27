@@ -12,7 +12,9 @@ scalar user UID such as `:event/user "7ce..."` or
 A cookie session contains a user UID and presentation claims, but every
 protected request resolves that UID against SecureStore again. A revoked
 account therefore loses access immediately. Bearer tokens are hashed and
-resolved through the same live account check. Client-provided presence data,
+resolved through the same live account check. So are the access tokens that an OIDC
+provider gives to programs, once their signature is checked: see
+[OIDC design](OIDC_DESIGN.md#programs). Client-provided presence data,
 operation arguments, email addresses, roles, and cached session details are
 never authorization truth.
 

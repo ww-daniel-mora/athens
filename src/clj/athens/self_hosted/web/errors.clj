@@ -35,14 +35,16 @@
 
 
 (defn wrap-unavailable
-  "Answers 503 when Fluree does not answer. A change that was sent may be saved."
+  "Answers 503 when Fluree does not answer, and a change that was sent may be saved. Also
+  when the OIDC provider does not answer, and nothing was done."
   [handler]
   (fn [request]
     (try
       (handler request)
       (catch ExceptionInfo ex
-        (if (= :fluree/unanswered (:type (ex-data ex)))
-          (problem/problem 503 :unavailable (str (ex-message ex) ". A change may be made all the same. Send it again with the same id: it is made only once."))
+        (case (:type (ex-data ex))
+          :fluree/unanswered (problem/problem 503 :unavailable (str (ex-message ex) ". A change may be made all the same. Send it again with the same id: it is made only once."))
+          :oidc/unanswered   (problem/problem 503 :unavailable (str (ex-message ex) ", so your token could not be checked."))
           (throw ex))))))
 
 

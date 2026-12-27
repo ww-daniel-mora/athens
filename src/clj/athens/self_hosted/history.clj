@@ -7,8 +7,7 @@
     [athens.self-hosted.op-log  :as op-log]
     [athens.self-hosted.time    :as time]
     [athens.self-hosted.triples :as triples]
-    [clojure.string             :as string]
-    [datascript.core            :as d]))
+    [clojure.string             :as string]))
 
 
 (defn versions
@@ -104,4 +103,4 @@
             keys   (into #{} (comp (filter #(= (str (:p %)) "urn:athens:block/key")) (map #(str "<" (:o %) ">"))) rows)
             linked (into keys (map #(str "<" (:o %) ">")) (facts log as-of blocks [:block/refs]))
             rows   (with-names (names-now log as-of linked) (concat rows (facts log as-of keys named)))]
-        (d/db-with common-db/empty-db (triples/as-entities (concat own rows)))))))
+        (triples/graph (concat own rows))))))

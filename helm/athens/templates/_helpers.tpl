@@ -51,6 +51,28 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+Labels of the MCP server. Its name is another one, so that the service of Athens does
+not select it.
+*/}}
+{{- define "athens.mcpLabels" -}}
+helm.sh/chart: {{ include "athens.chart" . }}
+{{ include "athens.mcpSelectorLabels" . }}
+{{- if .Chart.AppVersion }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{- define "athens.mcpFullname" -}}
+{{- include "athens.fullname" . | trunc 59 | trimSuffix "-" }}-mcp
+{{- end }}
+
+{{- define "athens.mcpSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "athens.name" . | trunc 59 | trimSuffix "-" }}-mcp
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "athens.serviceAccountName" -}}
