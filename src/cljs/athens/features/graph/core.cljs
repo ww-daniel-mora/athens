@@ -53,7 +53,7 @@
 (defonce ^:private wanted (atom #{}))
 
 
-;; Of each `when-here!` that has no answer yet, its uids and what to call.
+;; Of each `when-here!` that still waits, its reads and what to call.
 (defonce ^:private waiting (atom []))
 
 
@@ -103,17 +103,22 @@
 
 ;; A graph that is not all here
 
-(defn- missing-around
-  [uids]
-  (distinct (mapcat #(parts/missing-around @known @db/dsdb %) uids)))
+(defn- all-missing
+  [reads]
+  (distinct (mapcat #(parts/all-missing @known @db/dsdb %) reads)))
 
 
 (defn all-here?
-  "Checks whether all is here that changes when these blocks and pages are deleted or get
-  another name: what is under them, and each text and property that names one of those. An
-  edit that is made without it cannot be undone as a whole."
-  [uids]
-  (empty? (missing-around uids)))
+  "Checks whether the whole answer to each of these reads is here. A read is a vector with
+  the name of a function of this library as a keyword and its arguments, such as
+  `[:page \"Trip\"]`, or one of these:
+
+  - `[:tree uid]` is a block or page with all under it.
+  - `[:around uid]` is all that changes when a block or page is deleted or gets another
+    name: what is under it, and each text and property that names one of those. An edit
+    that is made without that cannot be undone as a whole."
+  [reads]
+  (empty? (all-missing reads)))
 
 
 (defn- give-up!
@@ -124,13 +129,13 @@
 
 
 (defn when-here!
-  "Asks the server for what `all-here?` is about, and then calls `then`. Calls `else` when
-  there is no connection. Calls `then` at once when all is here."
-  [uids then else]
-  (let [questions (missing-around uids)]
+  "Asks the server for what is missing of these reads, see `all-here?`, and then calls
+  `then`. Calls `else` when there is no connection. Calls `then` at once when all is here."
+  [reads then else]
+  (let [questions (all-missing reads)]
     (if (empty? questions)
       (then)
-      (do (swap! waiting conj {:uids uids :then then :else else})
+      (do (swap! waiting conj {:reads reads :then then :else else})
           (doseq [question questions
                   :when    (not (parts/asked? @known question))]
             (if (@send-question! question)
@@ -142,7 +147,7 @@
   "For when something came: some that wait may have it all now, or can ask for more."
   []
   (let [[those] (reset-vals! waiting [])]
-    (run! (fn [{:keys [uids then else]}] (when-here! uids then else)) those)))
+    (run! (fn [{:keys [reads then else]}] (when-here! reads then else)) those)))
 
 
 ;; Following the graph

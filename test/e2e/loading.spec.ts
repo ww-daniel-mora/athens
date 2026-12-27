@@ -100,3 +100,22 @@ test('a page that is deleted before its blocks are here comes back whole', async
   await visitPage(page, title);
   await expect(main(page).getByText('what is on it', { exact: true }).first()).toBeVisible();
 });
+
+// It was found on the server. Nobody has opened the page that it is on.
+test('a mention on a page that was never open can be linked', async ({ page, context }) => {
+  const name = `subject${Date.now().toString(36)}`;
+  await bootWithFeatures(page);
+  await createPage(page, `about ${name}`);
+  await saveLastBlock(page, `all of ${name} here`);
+  await createPage(page, name);
+  await waitForRemoteIdle(page);
+  const later = await context.newPage();
+  await waitForBoot(later);
+  await visitPage(later, name);
+  await later.getByRole('button', { name: 'Unlinked References' }).click();
+  await later.getByRole('button', { name: 'Link', exact: true }).first().click();
+  await expect(main(later).getByText('Linked References').first()).toBeVisible();
+  await waitForRemoteIdle(later);
+  await visitPage(page, `about ${name}`);
+  await expect(main(page).getByText(`all of [[${name}]] here`).or(main(page).getByRole('button', { name })).first()).toBeVisible();
+});

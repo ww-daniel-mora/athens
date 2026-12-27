@@ -96,6 +96,12 @@
   (str "@" display-name))
 
 
+(defn page-of
+  "The page of a recipient, who is given as `\"[[@Ada]]\"`."
+  [recipient]
+  (common-db/strip-markup recipient "[[" "]]"))
+
+
 (defn- plain-name
   "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
   [s]
@@ -165,7 +171,7 @@
   ;; Someone can be notified without ever having used Athens, so the
   ;; page and/or inbox may need creating first.
   [db userpage]
-  (let [at-username          (common-db/strip-markup userpage "[[" "]]")
+  (let [at-username          (page-of userpage)
         user-exists?         (common-db/get-page-uid db at-username)
         [new-userpage-op
          comments-inbox-uid] (when (not user-exists?)

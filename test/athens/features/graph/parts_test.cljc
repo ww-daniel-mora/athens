@@ -114,7 +114,7 @@
 
 (deftest own-edits-do-not-count
   (let [own     (fn [client op] (update client 1 #(first (change % op 50000))))
-        around  (fn [[parts db] uid] (parts/missing-around parts db uid))
+        around  (fn [[parts db] uid] (parts/all-missing parts db [:around uid]))
         all     (with-blocks start "a" "b" "s" "e" "x")]
     (testing "what one took away is not missing"
       (is (nil? (missing (own all (atomic-ops/make-block-remove-op "e")) :page "Work")))
@@ -133,7 +133,7 @@
 
 
 (deftest all-that-changes-when-something-goes
-  (let [around (fn [[parts db] uid] (set (parts/missing-around parts db uid)))]
+  (let [around (fn [[parts db] uid] (set (parts/all-missing parts db [:around uid])))]
     (testing "is what is under it"
       (is (= #{{:near "a"}} (around (with-blocks start "a" "e" "x") "a")))
       (is (= #{{:near "a"}} (around start "a"))))
@@ -145,13 +145,25 @@
     (testing "and nothing else"
       (is (= #{} (around (with-blocks start "a" "b" "s" "e" "x") (uid "Work"))))
       (is (= #{} (around start (uid "Empty"))))
-      (is (= #{} (set (parts/missing-around parts/none server "a")))))
+      (is (= #{} (set (parts/all-missing parts/none server [:around "a"])))))
     (testing "and what a page with its name in the title has around it"
       (let [server (reduce #(first (change %1 %2 60000)) server
                            [(atomic-ops/make-page-new-op "On [[Empty]]")
                             (atomic-ops/make-block-new-op "o" {:page/title "On [[Empty]]" :relation :last})])
             client (receive [parts/none common-db/empty-db] {:put (records/pages server) :remove []})]
         (is (= #{{:near (common-db/get-page-uid server "On [[Empty]]")}} (around client (uid "Empty"))))))))
+
+
+(deftest all-that-a-read-needs
+  (let [need (fn [[parts db] read] (parts/all-missing parts db read))]
+    (testing "is what is missing of the answer"
+      (is (= [work] (need start [:page "Work"])))
+      (is (= [] (need start [:page "Empty"]))))
+    (testing "or of all under a block or page, however deep, but not what names it"
+      (is (= [] (need (with-blocks start "a" "e") [:page "Work"])) "as a page shows no more than this")
+      (is (= [{:near "a"}] (need (with-blocks start "a" "e") [:tree (uid "Work")])))
+      (is (= [] (need (with-blocks start "a" "b" "s" "e") [:tree (uid "Work")])))
+      (is (= [{:near "a"}] (need start [:tree "a"]))))))
 
 
 (deftest what-is-near-is-asked-once

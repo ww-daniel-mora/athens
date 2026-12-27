@@ -81,15 +81,23 @@
           (and page-uid (not first-uid)) (assoc ::when-loaded! page-uid))))))
 
 
-;; For a page whose blocks were not here when it opened.
+;; For a page whose blocks were not here when it opened. Someone who does something in the
+;; meantime does not get the caret any more.
 (rf/reg-fx
   ::when-loaded!
   (fn [page-uid]
     (when (graph/loading? :block page-uid)
-      (let [look (atom nil)]
+      (let [look (atom nil)
+            end! (atom nil)]
+        (reset! end! (fn []
+                       (r/dispose! @look)
+                       (doseq [type ["keydown" "pointerdown"]]
+                         (.removeEventListener js/document type @end! true))))
+        (doseq [type ["keydown" "pointerdown"]]
+          (.addEventListener js/document type @end! true))
         (reset! look (r/track! (fn []
                                  (when-not (graph/loading? :block page-uid)
-                                   (r/dispose! @look)
+                                   (@end!)
                                    (rf/dispatch [::page-loaded page-uid])))))))))
 
 
@@ -427,8 +435,8 @@
        :uid uid}
 
       ;; What is in it goes along to the block before, so all of that has to be here.
-      (not (graph/all-here? [uid]))
-      (graph/when-here! [uid] (constantly nil) (constantly nil))
+      (not (graph/all-here? [[:around uid]]))
+      (graph/when-here! [[:around uid]] (constantly nil) (constantly nil))
 
       :else
       {:op    (graph-ops/build-block-remove-merge-op db uid prev-block-uid value)

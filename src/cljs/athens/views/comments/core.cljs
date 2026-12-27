@@ -8,6 +8,7 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.users :as users]
+    [athens.events.when-here :as when-here]
     [athens.features.notifications.core :as notifications]
     [re-frame.core :as rf]))
 
@@ -585,6 +586,11 @@
     (conj (str "[[@" block-author "]]"))))
 
 
+(defn- block-author
+  [db uid]
+  (-> (common-db/get-block-document db [:block/uid uid]) :block/create :event/auth :presence/id))
+
+
 (rf/reg-event-fx
   :comment/write-comment
   ;; There is a sequence for how the operations are to be executed because for some ops, information
@@ -607,6 +613,12 @@
   ;; compose-box the user is typing into) decides which thread-uid to
   ;; send; this function no longer resolves "the" thread implicitly,
   ;; since a block can have more than one now.
+  [(when-here/needs (fn [app-db [_ uid thread-uid comment-string author]]
+                      (let [db @db/dsdb]
+                        (cons [:block uid]
+                              (notifications/reads
+                                (comment-notification-recipients db app-db thread-uid author comment-string
+                                                                 (block-author db uid) (thread-entity? db thread-uid)))))))]
   (fn [{app-db :db} [_ uid thread-uid comment-string author]]
     (let [;; thread-uid is always a real, client-generated uid now (the
           ;; UI picks it up front, before this thread necessarily exists -
@@ -620,10 +632,7 @@
           thread-exists?                             (thread-entity? @db/dsdb thread-uid)
           [container-uid container-ops]              (when-not thread-exists?
                                                        (resolve-thread-container-ops @db/dsdb uid))
-          block-author                               (-> (common-db/get-block-document @db/dsdb [:block/uid uid])
-                                                         :block/create
-                                                         :event/auth
-                                                         :presence/id)
+          block-author                               (block-author @db/dsdb uid)
           {thread-members-uid :members-prop-uid
            thread-subs-uid    :subscribers-prop-uid
            new-thread-op      :new-thread-op}        (when (not thread-exists?)

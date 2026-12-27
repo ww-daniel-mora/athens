@@ -49,6 +49,13 @@
   (inbox/notification-ops happening))
 
 
+(defn reads
+  "What `notification-ops` reads of the graph for these recipients, for
+  `athens.features.graph.core/all-here?`."
+  [recipients]
+  (map #(vector :page (inbox/page-of %)) recipients))
+
+
 (defn- read-mine
   []
   (inbox/mine @db/dsdb (inbox/my-name)))

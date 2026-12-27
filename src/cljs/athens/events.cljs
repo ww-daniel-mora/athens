@@ -18,6 +18,7 @@
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
@@ -402,36 +403,24 @@
 
 ;; A client can have a part of the graph. To undo an edit it needs all that the edit
 ;; changes: what goes with a block or page, and the texts that name it.
-(rf/reg-fx
-  :graph/when-here!
-  (fn [{:keys [uids then]}]
-    (graph/when-here! uids
-                      #(rf/dispatch then)
-                      #(util/toast (clj->js {:id          "not-here"
-                                             :status      "warning"
-                                             :title       "Not changed: a part of this is not on this device"
-                                             :description "Try again when there is a connection."})))))
-
-
 (defn- goes-or-is-renamed
-  "The uids of the blocks and pages that an event takes away or gives another name."
+  "Reads of all around the blocks and pages that an event takes away or gives another name."
   [event]
   (into []
-        (keep (fn [{:op/keys [type args]}]
-                (case type
-                  :block/remove                            (:block/uid args)
-                  (:page/remove :page/rename :page/merge) (common-db/get-page-uid @db/dsdb (:page/title args))
-                  nil)))
+        (comp (keep (fn [{:op/keys [type args]}]
+                      (case type
+                        :block/remove                            (:block/uid args)
+                        (:page/remove :page/rename :page/merge) (common-db/get-page-uid @db/dsdb (:page/title args))
+                        nil)))
+              (map #(vector :around %)))
         (graph-ops/extract-atomics (:event/op event))))
 
 
 (reg-event-fx
   :resolve-transact-forward
-  (fn [{:keys [db]} [_ event :as this]]
-    (let [uids (goes-or-is-renamed event)]
-      (if (graph/all-here? uids)
-        (transact db event)
-        {:graph/when-here! {:uids uids :then this}}))))
+  [(when-here/needs (fn [_ [_ event]] (goes-or-is-renamed event)))]
+  (fn [{:keys [db]} [_ event]]
+    (transact db event)))
 
 
 (reg-event-fx
@@ -464,7 +453,7 @@
         (failed "info" "Someone changed this since, and that stays.")
 
         (and undo (not (graph/all-here? (goes-or-is-renamed undo))))
-        {:graph/when-here! {:uids (goes-or-is-renamed undo) :then this}}
+        {::when-here/dispatch {:reads (goes-or-is-renamed undo) :event this}}
 
         :else
         (let [done (some->> undo (transact db'))]
@@ -583,6 +572,8 @@
 
 (reg-event-fx
   :check-for-mentions
+  [(when-here/needs (fn [db [_ _ string]]
+                      (notifications/reads (comments/get-all-mentions db string (events.auth/current-user-display-name db)))))]
   (fn [{app-db :db} [_ uid string]]
     ;; The real authenticated display name, not subs/username-value's
     ;; legacy per-browser one (see events.auth/current-user-display-
@@ -618,6 +609,7 @@
   ;; picked them, which would only bury their real notifications; "what
   ;; did I hand to others?" is a query, not a notification. The body is
   ;; the block's own text.
+  [(when-here/needs (fn [_ [_ _ assignee]] (notifications/reads (when assignee [assignee]))))]
   (fn [{app-db :db} [_ uid assignee]]
     (let [title    (common-db/get-block-string @db/dsdb uid)
           ops      (notifications/notification-ops
@@ -926,6 +918,7 @@
 
 (reg-event-fx
   :unlinked-references/link
+  [(when-here/needs (fn [_ [_ uids]] (map #(vector :heading %) uids)))]
   (fn [_ [_ uids title]]
     (let [db    @db/dsdb
           saves (for [uid uids
@@ -960,6 +953,7 @@
 ;; without waiting can interleave.
 (reg-event-fx
   :graph/update-in
+  [(when-here/needs (fn [_ [_ [attribute value]]] [[(if (= :node/title attribute) :page :block) value]]))]
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]
     (log/debug ":graph/update-in args" eid ks)
     (when (seq ks)

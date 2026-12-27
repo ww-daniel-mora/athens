@@ -176,17 +176,29 @@
         nil))))
 
 
-(defn missing-around
-  "What to ask the server before all is here that changes when a block or page goes or gets
-  another name: all under it, and each text and property that names one of those."
-  [{:keys [told] :as parts} db uid]
-  (when (seq told)
-    (if (somewhere? parts db uid)
-      (->> (pages-named-after db uid)
-           (mapcat #(all-under db %))
-           (mapcat (fn [uid] [(whole parts uid) (links-to parts uid) (uses parts uid nil)]))
-           (into [] (comp (filter some?) (distinct))))
-      (filterv some? [(unless-answered parts {:near uid})]))))
+(defn- around
+  [parts db uid]
+  (->> (pages-named-after db uid)
+       (mapcat #(all-under db %))
+       (mapcat (fn [uid] [(whole parts uid) (links-to parts uid) (uses parts uid nil)]))))
+
+
+(defn all-missing
+  "What to ask the server before the whole answer to a read is here, which is `[read arg...]`
+  as for `missing`, or one of these:
+
+  - `[:tree uid]` is a block or page with all under it.
+  - `[:around uid]` is what changes when a block or page goes or gets another name: all
+    under it, and each text and property that names one of those."
+  [{:keys [told] :as parts} db [read uid :as question]]
+  (into []
+        (comp (filter some?) (distinct))
+        (cond
+          (empty? told)                      nil
+          (not (#{:tree :around} read))      [(missing parts db read (rest question))]
+          (not (somewhere? parts db uid))    [(unless-answered parts {:near uid})]
+          (= :tree read)                     (map #(whole parts %) (all-under db uid))
+          :else                              (around parts db uid))))
 
 
 (defn neighbours

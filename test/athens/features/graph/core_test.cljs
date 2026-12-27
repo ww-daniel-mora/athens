@@ -585,13 +585,13 @@
 
 (deftest what-changes-when-something-goes
   (testing "is all here with the whole graph"
-    (is (graph/all-here? ["trip00001" "plan00001"])))
+    (is (graph/all-here? [[:around "trip00001"] [:tree "plan00001"] [:page "Trip"]])))
   (let [server (pages-only!)
         asked  (atom [])
         said   (atom [])
-        when!  #(graph/when-here! ["sock00001"] (fn [] (swap! said conj :here)) (fn [] (swap! said conj :not-here)))]
+        when!  #(graph/when-here! [[:around "sock00001"]] (fn [] (swap! said conj :here)) (fn [] (swap! said conj :not-here)))]
     (testing "is not here without a connection"
-      (is (not (graph/all-here? ["sock00001"])))
+      (is (not (graph/all-here? [[:around "sock00001"]])))
       (when!)
       (is (= [:not-here] @said)))
     (testing "is asked for, and then all is here"
@@ -608,7 +608,7 @@
       (is (= [:here :here] @said) "at once"))
     (testing "is not here when the connection is lost before the answer"
       (reset! said [])
-      (graph/when-here! ["note00001"] #(swap! said conj :here) #(swap! said conj :not-here))
+      (graph/when-here! [[:block "note00001"]] #(swap! said conj :here) #(swap! said conj :not-here))
       (is (= [] @said))
       (graph/connection-lost!)
       (is (= [:not-here] @said)))))

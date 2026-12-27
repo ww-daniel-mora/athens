@@ -122,6 +122,11 @@
       (is (= [["alice" mention]] (map (juxt :author :trigger-uid) (inbox-of who)))))))
 
 
+(deftest what-telling-someone-reads
+  (is (= [[:page "@Ada"] [:page "@Bob"]] (notifications/reads ["[[@Ada]]" "[[@Bob]]"])))
+  (is (empty? (notifications/reads nil))))
+
+
 (deftest nobody-to-tell
   (testing "makes nothing without recipients"
     (is (empty? (ops {:recipients []})))

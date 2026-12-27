@@ -6,6 +6,7 @@
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns :as patterns]
@@ -253,13 +254,25 @@
      (str left-offset dash string "\n" walk-children))))
 
 
+(defn- all-here?
+  "Whether all of these blocks is here. Says so when it is not: the clipboard can be
+  filled only now, and would get a part."
+  [uids]
+  (or (graph/all-here? (map #(vector :tree (common-db/own-uid %)) uids))
+      (do (util/toast (clj->js {:id          "not-copied"
+                                :status      "warning"
+                                :title       "Not copied: a part of this is not here yet"
+                                :description "Try again when the page has loaded."}))
+          false)))
+
+
 (defn copy
   "If blocks are selected, copy blocks as markdown list.
   Use -event_ because goog events quirk "
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
-    (when (not-empty uids)
+    (when (and (not-empty uids) (all-here? uids))
       (let [uids           (mapv common-db/own-uid uids)
             copy-data      (->> uids
                                 (map #(common-db/get-block-document @db/dsdb [:block/uid %]))
@@ -282,7 +295,7 @@
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
-    (when (not-empty uids)
+    (when (and (not-empty uids) (all-here? uids))
       (copy e)
       (dispatch [::select-events/delete]))))
 

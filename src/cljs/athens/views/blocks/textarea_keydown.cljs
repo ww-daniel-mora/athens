@@ -9,6 +9,7 @@
     [athens.events.auth :as events.auth]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
+    [athens.events.when-here :as when-here]
     [athens.features.find.core :as find]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
@@ -348,16 +349,16 @@
 
 (defn- complete-template!
   [block-uid {:keys [read-value] :as state-hooks} target {:keys [from end value]} {:keys [block/uid]}]
-  (when-let [source-ir (when uid
-                         (->> [:block/uid uid]
-                              (common-db/get-internal-representation @db/dsdb)
-                              :block/children))]
-    (let [target-ir (->> source-ir
-                         internal-representation/new-uids-map
-                         (internal-representation/update-uids source-ir)
-                         (into []))]
-      (replace-range! state-hooks target value from end "" from)
-      (rf/dispatch [:paste-internal block-uid @read-value target-ir]))))
+  (when uid
+    (when-here/do! [[:tree uid]]
+                   (fn []
+                     (when-let [source-ir (:block/children (common-db/get-internal-representation @db/dsdb [:block/uid uid]))]
+                       (let [target-ir (->> source-ir
+                                            internal-representation/new-uids-map
+                                            (internal-representation/update-uids source-ir)
+                                            (into []))]
+                         (replace-range! state-hooks target value from end "" from)
+                         (rf/dispatch [:paste-internal block-uid @read-value target-ir])))))))
 
 
 (defn- complete-property!
