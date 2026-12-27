@@ -6,8 +6,8 @@
    ["katex/contrib/mhchem"]
    [athens.common.logging   :as log]
    [athens.config           :as config]
+   [athens.features.graph.core :as graph]
    [athens.parser.impl      :as parser-impl]
-   [athens.reactive         :as reactive]
    [athens.router           :as router]
    [athens.types.core       :as types]
    [athens.types.dispatcher :as block-type-dispatcher]
@@ -217,8 +217,8 @@
                               [:> Text fm-props "#"]
                               [:span {:class "contents"} title-coll]])
      :block-ref            (fn [{_from :from :as attr} ref-uid]
-                             (let [block      (reactive/get-reactive-block-or-page-by-uid ref-uid)
-                                   block-type (reactive/reactive-get-entity-type [:block/uid ref-uid])
+                             (let [block      (graph/heading ref-uid)
+                                   block-type (graph/block-type ref-uid)
                                    ff         @(rf/subscribe [:feature-flags])
                                    renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
                                    renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
@@ -352,8 +352,8 @@
      :hashtag              (fn [{_from :from} & title-coll]
                              (str "#" (str/join title-coll)))
      :block-ref            (fn [{_from :from :as attr} ref-uid]
-                             (let [block      (reactive/get-reactive-block-or-page-by-uid ref-uid)
-                                   block-type (reactive/reactive-get-entity-type [:block/uid ref-uid])
+                             (let [block      (graph/heading ref-uid)
+                                   block-type (graph/block-type ref-uid)
                                    ff         @(rf/subscribe [:feature-flags])
                                    renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
                                    renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]

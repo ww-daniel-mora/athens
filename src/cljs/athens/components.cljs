@@ -3,9 +3,9 @@
     ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
     ["@chakra-ui/react"       :refer [Button]]
     [athens.db                :as db]
+    [athens.features.graph.core :as graph]
     [athens.parse-renderer    :refer [component]]
     [athens.patterns          :as patterns]
-    [athens.reactive          :as reactive]
     [athens.types.core        :as types]
     [athens.types.dispatcher  :as block-type-dispatcher]
     [athens.views.blocks.core :as blocks]
@@ -90,7 +90,7 @@
   (let [block-uid (last (re-find #"\(\((.+)\)\)" content))
         block-eid (db/e-by-av :block/uid block-uid)]
     (if block-eid
-      (let [block-type (reactive/reactive-get-entity-type [:block/uid block-uid])
+      (let [block-type (graph/block-type block-uid)
             ff         @(rf/subscribe [:feature-flags])
             renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
             renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]

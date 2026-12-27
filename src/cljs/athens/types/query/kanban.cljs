@@ -25,8 +25,8 @@
                                  horizontalListSortingStrategy
                                  verticalListSortingStrategy]]
     [athens.common-events.graph.ops :as graph-ops]
+    [athens.features.graph.core :as graph]
     [athens.lib.in-flight.core :as in-flight]
-    [athens.reactive :as reactive]
     [athens.types.card-shell :as card-shell]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
@@ -45,7 +45,7 @@
   card-view context's :hide-property hint, so a generic (default) card
   doesn't redundantly list the property its own column already shows."
   [uid group-by-key over?]
-  (let [entity-type (reactive/reactive-get-entity-type [:block/uid uid])
+  (let [entity-type (graph/block-type uid)
         ff          @(rf/subscribe [:feature-flags])
         renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
         renderer    (dispatcher/block-type->protocol renderer-k {})]

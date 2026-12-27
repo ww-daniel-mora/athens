@@ -9,11 +9,10 @@
   T is a type page. The schema is live: a block stores only its type and
   the values actually filled in; its slots are read from the type page."
   (:require
-    [athens.common-db :as common-db]
-    [athens.db        :as db]
-    [athens.reactive  :as reactive]
-    [clojure.string   :as str]
-    [datascript.core  :as d]))
+    [athens.common-db           :as common-db]
+    [athens.features.graph.core :as graph]
+    [clojure.string             :as str]
+    [datascript.core            :as d]))
 
 
 (def properties-key ":type/properties")
@@ -35,25 +34,15 @@
   (str "[[" title "]]"))
 
 
-(def ^:private type-page-query
-  '[:find ?prop .
-    :in $ ?title ?key
-    :where
-    [?page :node/title ?title]
-    [?prop :block/property-of ?page]
-    [?prop :block/key ?k]
-    [?k :node/title ?key]])
-
-
 (defn type-page?
   "Non-reactive."
   [db title]
-  (boolean (and title (d/q type-page-query db title properties-key))))
+  (boolean (and title (common-db/has-property? db title properties-key))))
 
 
 (defn type-page-reactive?
   [title]
-  (boolean (and title @(reactive/q type-page-query db/dsdb title properties-key))))
+  (graph/has-property? title properties-key))
 
 
 (defn typed-entity?
@@ -74,7 +63,7 @@
 (defn type-properties-reactive
   "[{:key :uid :skip-creation?}] in order, for type page `title`."
   [title]
-  (->> (-> (reactive/get-reactive-node-document [:node/title title])
+  (->> (-> (graph/page title)
            :block/properties (get properties-key) :block/children)
        (keep property-entry)
        vec))

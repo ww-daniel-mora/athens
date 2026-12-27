@@ -15,7 +15,7 @@
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common.utils                    :as common.utils]
     [athens.db                              :as db]
-    [athens.reactive                        :as reactive]
+    [athens.features.graph.core             :as graph]
     [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
     [re-frame.core                          :as rf]))
@@ -57,7 +57,7 @@
 (defn raw-value
   "Reactive raw stored value of `key` on `block-uid` (\"\" when unset)."
   [block-uid key]
-  (or (-> (reactive/get-reactive-block-document [:block/uid block-uid])
+  (or (-> (graph/block block-uid)
           :block/properties (get key) :block/string)
       ""))
 
@@ -124,7 +124,7 @@
   (let [raw (raw-value block-uid key)]
     [:> EnumPicker {:id               id
                     :value            (or (kinds/page-title raw) "")
-                    :options          (reactive/get-reactive-page-titles)
+                    :options          (graph/titles)
                     :placeholder      (or placeholder "Pick a page…")
                     :onCommit         on-commit!
                     :onSelectExisting #(save-property! block-uid key (kinds/page-ref %))

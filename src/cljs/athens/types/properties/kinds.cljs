@@ -16,8 +16,8 @@
   The value helpers and condition matching below are pure; only the
   *-reactive readers subscribe."
   (:require
+    [athens.features.graph.core :as graph]
     [athens.lib.dates.core :as dates]
-    [athens.reactive       :as reactive]
     [clojure.string        :as str]
     [tick.core             :as t]))
 
@@ -62,7 +62,7 @@
 
 (defn property-kind-reactive
   [key]
-  (-> (reactive/get-reactive-node-document [:node/title key])
+  (-> (graph/page key)
       :block/properties (get kind-key) :block/string
       normalize-kind))
 
@@ -70,7 +70,7 @@
 (defn choice-values-reactive
   "[{:uid :label :complete?}] in order, for a choice property."
   [key]
-  (->> (enum-children (reactive/get-reactive-node-document [:node/title key]))
+  (->> (enum-children (graph/page key))
        (mapv choice-entry)))
 
 

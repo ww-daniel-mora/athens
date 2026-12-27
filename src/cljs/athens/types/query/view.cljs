@@ -2,7 +2,7 @@
   "Views for the query block. Nothing here is hardcoded to one entity
   type or a fixed property schema: the entity-type picker is populated
   from whatever :entity/type values exist in the graph right now
-  (reactive/get-reactive-distinct-values), and the group-by picker plus
+  (graph/values-of), and the group-by picker plus
   every rendered column/property is computed client-side from whatever
   properties the current result set actually has. See
   docs/adr/0008-user-defined-types-and-one-query-block.md."
@@ -23,9 +23,9 @@
                                 Input
                                 Text
                                 VStack]]
+    [athens.features.graph.core :as graph]
     [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
-    [athens.reactive :as reactive]
     [athens.screen :as screen]
     [athens.types.core :as types]
     [athens.types.dispatcher :as dispatcher]
@@ -428,7 +428,7 @@
       nil     nil
       :choice (pick (mapv :label (kinds/choice-values-reactive prop)) "a value")
       :person (pick (into [kinds/me-operand] (map :user/display-name) @(rf/subscribe [:users/directory])) "someone")
-      :page   (pick (reactive/get-reactive-page-titles) "a page")
+      :page   (pick (graph/titles) "a page")
       :date   [:> PropertyDatePicker {:value value :onChange #(handlers/set-condition-value! uid %)}]
       :days   [:> HStack {:gap 1}
                [typed {:width "6ch" :input-mode "numeric" :placeholder "7"}]
@@ -487,9 +487,9 @@
         parsed-properties (get-query-props properties)
         spec              (run/spec block-data)
         select            (:select spec)
-        entity-types      (reactive/get-reactive-distinct-values ":entity/type")
+        entity-types      (graph/values-of ":entity/type")
         all-rows          (when select
-                            (->> (reactive/get-reactive-instances-of-key-value ":entity/type" select)
+                            (->> (graph/blocks-with ":entity/type" select)
                                  (map shared/block-to-flat-map)))
         query-data        (run/rows spec)]
     [:<>
@@ -526,7 +526,7 @@
     [_this block-data _callbacks]
     (let [block-uid (:block/uid block-data)]
       (fn [_block-data _callbacks]
-        (let [block (-> [:block/uid block-uid] reactive/get-reactive-block-document)]
+        (let [block (graph/block block-uid)]
           [query-block block]))))
 
 

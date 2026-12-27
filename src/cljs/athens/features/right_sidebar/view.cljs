@@ -6,22 +6,24 @@
     ["/components/Icons/Icons" :refer [RightSidebarAddIcon]]
     ["/components/Layout/List" :refer [List]]
     ["/components/Layout/RightSidebar" :refer [RightSidebar]]
+    [athens.features.graph.core         :as graph]
     [athens.features.right-sidebar.core :as sidebar]
-    [athens.features.right-sidebar.impl.model :as model]
     [athens.parse-renderer :as parse-renderer]
-    [athens.reactive :as reactive]
     [athens.router :as router]
     [athens.views.blocks.core :as blocks]
-    [athens.views.pages.graph :as graph]
+    [athens.views.pages.graph :as graph-view]
     [athens.views.pages.node-page :as node-page]
     [reagent.core :as r]))
 
 
 (defn- list-item
   [{:keys [id shows expanded?]}]
-  (let [[kind _] shows
-        eid          (model/eid shows)
-        {:keys [node/title block/string block/uid]} (reactive/get-reactive-right-sidebar-item eid)]
+  (let [[kind value] shows
+        block?       (= :block kind)
+        uid          (if block? value (graph/page-uid value))
+        head         (when block? (graph/heading value))
+        title        (if block? (:node/title head) value)
+        string       (:block/string head)]
     {:isOpen     expanded?
      :key        id
      :id         id
@@ -34,9 +36,9 @@
      ;; NOTE: add support for BlockTypeProtocol
      :title      (parse-renderer/parse-to-text (or title string))
      :children   (r/as-element (case kind
-                                 :graph [graph/page uid]
-                                 :page  [node-page/page eid {:size "sm"}]
-                                 :block [blocks/page eid {:size "sm"}]))}))
+                                 :graph [graph-view/page uid]
+                                 :page  [node-page/page title {:size "sm"}]
+                                 :block [blocks/page uid {:size "sm"}]))}))
 
 
 (defn right-sidebar

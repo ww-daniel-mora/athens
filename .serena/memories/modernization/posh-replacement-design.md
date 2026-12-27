@@ -1,20 +1,15 @@
 # posh.reagent replacement - design and how to extend it
 
-`src/cljs/athens/reactive.cljs` no longer uses `denistakeda/posh` (removed,
-commit `5354584a`). Replaced with a ~15-line implementation on
-`datascript.core/listen!` + `reagent.core/track` (commit `7f898ae3`) - see
-the namespace's own docstring for the full rationale, this memory is the
-condensed version plus things worth knowing before touching it again.
+`src/cljs/athens/features/graph/core.cljs` reads the graph for the browser,
+without `denistakeda/posh`.
 
-**Design**: one global `tx-report-count` ratom, bumped by a single
-`d/listen!` callback on `db/dsdb` on every transaction. `pull`/`q` wrap
-their computation in `reagent.core/track` (a real Reagent public API,
-not hand-rolled) - the wrapped function derefs `tx-report-count` first,
-so `track`'s own reactive-context tracking picks it up as a dependency.
-`track` internally caches by `[f args]` identity (`f` must be a *stable*
-top-level function reference, not a fresh closure per call - Reagent's
-`cached-reaction` stores the cache map as a mutable property *on* `f`
-itself), which is why `pull*`/`q*` are `defn-`, not inline lambdas.
+**Design**: one `changes` ratom, bumped by a `d/listen!` callback on `db/dsdb`
+at every transaction. `ask` wraps each read in `reagent.core/track`; the
+tracked function derefs `changes`, so the track takes it as a dependency.
+`track` caches by `[f args]` identity (`f` must be a *stable* top-level
+function, not a fresh closure per call - Reagent's `cached-reaction` stores the
+cache map as a mutable property on `f`), which is why the read functions are
+`defn-`, not inline lambdas. A new read goes through `ask`.
 
 **Deliberately not replicated from posh**: datom-level diffing (posh only
 recomputed the specific ratoms whose pull pattern actually overlapped

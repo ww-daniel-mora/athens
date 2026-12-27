@@ -5,12 +5,11 @@
   (:require
     ["/components/BottomBar/EditingBar" :refer [EditingBar]]
     [athens.common-db                    :as common-db]
-    [athens.db                           :as db]
     [athens.editing                      :as editing]
     [athens.editor-elements              :as editor-elements]
     [athens.events.inline-search         :as inline-search.events]
+    [athens.features.graph.core          :as graph]
     [athens.lib.undo.core                :as undo]
-    [athens.reactive                     :as reactive]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
@@ -25,16 +24,12 @@
 
 (defn- moves
   "Which of indent and outdent would move the block in `textarea`."
-  [textarea editing-uid context-root-uid]
-  (let [uid   (common-db/own-uid editing-uid)
-        eid   (common-db/e-by-av @db/dsdb :block/uid uid)]
-    (if (or (nil? eid)
-            (not (editor-elements/moves-with-tab? textarea)))
-      {:can-indent false :can-outdent false}
-      {:can-indent  (some? (editing/indent-target editing-uid))
-       :can-outdent (some? (editing/unindent-parent {:uid              editing-uid
-                                                     :element          textarea
-                                                     :context-root-uid context-root-uid}))})))
+  [textarea editing-uid context-root-uid properties?]
+  (let [uid (common-db/own-uid editing-uid)]
+    (if (editor-elements/moves-with-tab? textarea)
+      {:can-indent  (pos? (.indexOf (graph/siblings uid properties?) uid))
+       :can-outdent (editing/can-leave? (peek (graph/path uid)) textarea context-root-uid)}
+      {:can-indent false :can-outdent false})))
 
 
 (defn- target-textarea
@@ -94,8 +89,9 @@
        :reagent-render
        (fn [editing-uid textarea]
          (let [context-root-uid             @(rf/subscribe [:current-route/uid])
+               properties?                  (boolean (:properties @(rf/subscribe [:feature-flags])))
                {:keys [can-indent
-                       can-outdent]}        (reactive/compute moves textarea editing-uid context-root-uid)
+                       can-outdent]}        (moves textarea editing-uid context-root-uid properties?)
                {:keys [can-undo can-redo]}  @(rf/subscribe [::history editing-uid @text])
                type!                        (fn [char key-code times]
                                               (when-let [target (target-textarea editing-uid)]

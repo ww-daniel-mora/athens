@@ -5,7 +5,7 @@ Date: 2022-03-03
 
 ## Status
 
-Implemented
+Implemented. The access point is `athens.features.graph.core`, which reads the graph for the browser.
 
 
 ## Context
@@ -42,7 +42,7 @@ Monitoring allowed us to validate that these changes did indeed improve performa
 
 ## Consequences
 
-Developers will have to call the `athens.reactive` namespace explicitely to create or reference functions that are reactive.
+Developers will have to call `athens.features.graph.core` (formerly `athens.reactive`) explicitely to create or reference functions that are reactive.
 
 PR reviewers will need to subject PRs that use this namespace or `posh.reagent` to extra scrutiny to prevent performance regressions.
 

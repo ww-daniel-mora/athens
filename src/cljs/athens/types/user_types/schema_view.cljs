@@ -7,7 +7,7 @@
     ["/components/Block/EnumPicker" :refer [EnumPicker]]
     ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["@chakra-ui/react"             :refer [Badge Box Button HStack IconButton Text VStack]]
-    [athens.reactive                :as reactive]
+    [athens.features.graph.core     :as graph]
     [athens.router                  :as router]
     [athens.types.properties.kinds  :as kinds]
     [athens.types.user-types.db     :as types-db]
@@ -48,7 +48,7 @@
        [:> Text {:fontSize "sm" :color "foreground.secondary"} "No properties yet."])
      [:> Box {:maxWidth "24ch"}
       [:> EnumPicker {:value            ""
-                      :options          (vec (remove listed (reactive/get-reactive-page-titles)))
+                      :options          (vec (remove listed (graph/titles)))
                       :placeholder      "Add a property…"
                       :onSelectExisting #(handlers/add-type-property! title %)
                       :onCreateNew      #(handlers/add-type-property! title %)}]]]))

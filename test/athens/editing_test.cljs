@@ -10,8 +10,8 @@
     [athens.db                            :as db]
     [athens.editing                       :as editing]
     [athens.events]
+    [athens.features.graph.core           :as graph]
     [athens.lib.undo.core                 :as undo]
-    [athens.reactive                      :as reactive]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
@@ -35,7 +35,7 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db})
              (d/reset-conn! db/dsdb @(common-db/create-conn))
-             (reactive/watch!)
+             (graph/follow!)
              (edit-graph! (atomic-ops/make-page-new-op "Notes"))
              (doseq [[uid position] [["one" {:page/title "Notes" :relation :last}]
                                      ["child" {:block/uid "one" :relation :last}]
@@ -43,7 +43,7 @@
                (edit-graph! (atomic-ops/make-block-new-op uid position))
                (edit-graph! (graph-ops/build-block-save-op @db/dsdb uid uid))))
    :after  (fn []
-             (reactive/unwatch!)
+             (graph/pause!)
              (d/reset-conn! db/dsdb (:dsdb @saved))
              (reset! rf-db/app-db (:app-db @saved)))})
 

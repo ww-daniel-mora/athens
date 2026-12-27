@@ -1,7 +1,7 @@
 (ns ^:no-doc athens.features.right-sidebar.impl.subs
   (:require
+    [athens.features.graph.core               :as graph]
     [athens.features.right-sidebar.impl.model :as model]
-    [athens.reactive                          :as reactive]
     [re-frame.core                            :as rf]
     [reagent.ratom                            :as ratom]))
 
@@ -12,10 +12,13 @@
     (ratom/make-reaction
       (fn []
         (let [user-page @(rf/subscribe [:presence/user-page])]
-          (model/state (:block/properties (reactive/get-reactive-node-document [:node/title user-page]))
-                       ;; A reactive read, so that deleting what an item shows
-                       ;; is seen: the user's page does not change then.
-                       #(some? (reactive/get-reactive-right-sidebar-item %))))))))
+          (model/state (:block/properties (graph/page user-page))
+                       ;; A read of its own for each item: deleting what an item
+                       ;; shows does not change the user's page.
+                       (fn [[attribute value]]
+                         (some? (if (= :block/uid attribute)
+                                  (graph/heading value)
+                                  (graph/page-uid value))))))))))
 
 
 (rf/reg-sub ::open? :<- [::state] (fn [state _] (:open? state)))

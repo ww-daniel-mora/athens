@@ -8,7 +8,7 @@
   athens/query/where property, in order; each child carries
   athens/query/where/prop, .../op and .../value properties."
   (:require
-    [athens.reactive               :as reactive]
+    [athens.features.graph.core    :as graph]
     [athens.types.properties.kinds :as kinds]
     [athens.types.query.handlers   :as handlers]
     [athens.types.query.shared     :as shared]
@@ -97,7 +97,7 @@
   "Every matching entity as a flat row, filtered and sorted. Reactive."
   [{:keys [select conditions sort-by sort-direction]}]
   (when select
-    (-> (->> (reactive/get-reactive-instances-of-key-value ":entity/type" select)
+    (-> (->> (graph/blocks-with ":entity/type" select)
              (map shared/block-to-flat-map))
         (filter-rows conditions)
         (sort-rows sort-by sort-direction))))
