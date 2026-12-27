@@ -11,7 +11,6 @@
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.logging :as log]
-    [athens.db :as db]
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
     [athens.features.find.core :as find]
@@ -29,7 +28,6 @@
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [clojure.string :as str]
-    [datascript.core :as d]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [re-frame.db :as rf-db]
     [reagent.core :as r])
@@ -96,13 +94,10 @@
 (defn auto-inc-untitled
   ([] (auto-inc-untitled nil))
   ([n]
-   (if (empty? (d/q '[:find [?e ...]
-                      :in $ ?t
-                      :where
-                      [?e :node/title ?t]]
-                    @db/dsdb (str "Untitled" (when n (str "-" n)))))
-     (str "Untitled" (when n (str "-" n)))
-     (auto-inc-untitled (+ n 1)))))
+   (let [title (str "Untitled" (when n (str "-" n)))]
+     (if (graph/page-uid title)
+       (auto-inc-untitled (+ n 1))
+       title))))
 
 
 (defn handle-change
@@ -130,7 +125,7 @@
                ", local:" (pr-str local)
                ", page-uid:" page-uid)
     (when-not do-nothing?
-      (let [existing-page-uid (common-db/get-page-uid @db/dsdb local)
+      (let [existing-page-uid (graph/page-uid local)
             merge?            (not (nil?  existing-page-uid))]
         (log/debug "new-page-name:" (pr-str local)
                    ", existing-page-uid:" (pr-str existing-page-uid))
@@ -313,10 +308,10 @@
                    (pos? index) (conj [:> BreadcrumbSeparator {:key (str "breadcrumb-sep-" uid)}])
                    true (conj [:> BreadcrumbItem {:key (str "breadcrumb-" uid)}
                                [:> BreadcrumbLink
-                                {:onClick #(let [new-B (db/get-block [:block/uid uid])
+                                {:onClick #(let [new-B (graph/heading uid)
                                                  new-P (drop-last parents)]
                                              (swap! state assoc :block new-B :parents new-P))}
-                                [parse-and-render (common-db/breadcrumb-string @db/dsdb uid) uid]]])))
+                                [parse-and-render (graph/breadcrumb uid) uid]]])))
                (range)
                parents))]]
          [:> Box {:class "block-embed"}

@@ -216,6 +216,25 @@
       (is (true? (:deleted? record))))))
 
 
+(deftest the-block-that-a-notification-is-about
+  (tell!)
+  (reset! rf-db/app-db (signed-in "bob"))
+  (testing "gives a view the new text of the block to open"
+    (is (= ["Standup notes" "Daily notes"]
+           (following #(:parent-title (first (notifications/my-notifications)))
+                      #(edit-graph! (graph-ops/build-block-save-op @db/dsdb parent "Daily notes"))))))
+  (testing "tells a view when the block is deleted"
+    (is (= [false true]
+           (following #(:deleted? (first (notifications/my-notifications)))
+                      #(edit-graph! (graph-ops/build-block-remove-op @db/dsdb mention))))))
+  (testing "says that a block is gone when there never was one, until it is made"
+    (tell! :trigger-uid "later0001")
+    (is (= [true false]
+           (following #(:deleted? (first (notifications/my-notifications)))
+                      #(edit-graph! (atomic-ops/make-block-new-op "later0001" {:page/title "Notes" :relation :last}))))))
+  (reset! rf-db/app-db {}))
+
+
 (deftest a-notification-of-a-type-not-known-here
   (tell!)
   (save! "athens/notification/type" "[[athens/notification/type/task/assigned/by]]")

@@ -4,11 +4,9 @@
     [athens.common-events.resolver.order :as order]
     [athens.common.logging               :as log]
     [athens.editor-elements              :as editor-elements]
-    [athens.patterns                     :as patterns]
     [athens.subs                         :as subs]
     [athens.web-utils                    :as web-utils]
     [clojure.edn                         :as edn]
-    [clojure.string                      :as string]
     [datascript.core                     :as d]
     [re-frame.core                       :as rf]
     [re-frame.db                         :as rf-db]))
@@ -245,29 +243,6 @@
                 (not open))
           (common-db/get-block db eid)
           (recur (last children)))))))
-
-
-(defn search-exact-node-title
-  [query]
-  (d/entity @dsdb [:node/title query]))
-
-
-(defn search-in-node-title
-  ([query] (search-in-node-title query 20 false))
-  ([query n] (search-in-node-title query n false))
-  ([query n exclude-exact-match?]
-   (if (string/blank? query)
-     (vector)
-     (let [exact-match            (when exclude-exact-match? query)
-           case-insensitive-query (patterns/re-case-insensitive query)]
-       (sequence
-         (comp
-           (filter (every-pred
-                     #(re-find case-insensitive-query (:v %))
-                     #(not= exact-match (:v %))))
-           (take n)
-           (map #(d/entity @dsdb (:e %))))
-         (d/datoms @dsdb :aevt :node/title))))))
 
 
 (defn sibling-uids

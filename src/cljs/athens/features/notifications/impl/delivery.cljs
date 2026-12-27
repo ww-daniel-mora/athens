@@ -17,7 +17,6 @@
   the moment something arrives: a preference change alone has nothing to
   deliver, so it need not wake the watcher."
   (:require
-    [athens.db                          :as db]
     [athens.events.auth                 :as events.auth]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
@@ -48,7 +47,7 @@
 (defn- my-current-notifications
   []
   (when-let [username (current-username)]
-    (inbox/mine @db/dsdb username)))
+    (inbox/mine username)))
 
 
 (defn- viewing?

@@ -10,8 +10,6 @@
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
    ["@chakra-ui/react" :refer [Box Flex VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
    ["react-force-graph-2d$default" :as ForceGraph2D]
-   [athens.common-db :as common-db]
-   [athens.db :as db]
    [athens.features.graph.core :as graph]
    [athens.lib.dates.core :as dates]
    [athens.lib.wire.core :as wire]
@@ -86,7 +84,7 @@
                              :on-success [::loaded around part]
                              :on-failure [::failed])])]
       {:fx [(ask :links {:path  "/links"
-                         :query (when around {:near (common-db/get-page-title @db/dsdb uid) :distance distance})
+                         :query (when around {:near (graph/page-title uid) :distance distance})
                          :read  #(wire/internal "link" %)})
             (when-not around
               (ask :pages {:path "/pages" :read #(wire/internal %)}))]})))
@@ -486,7 +484,7 @@
      [loaded-graph nil]]
     [graph-controls nil]])
   ([page-uid]
-   (when-let [title (:node/title (graph/heading page-uid))]
+   (when-let [title (graph/page-title page-uid)]
      [:<>
       [:> Box {:class        "graph-page"
                :alignSelf    "stretch"
