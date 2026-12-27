@@ -1,5 +1,7 @@
 # Transit as the `/api/v1` wire format
 
+**Superseded by [ADR-0011](0011-the-api-is-for-any-client.md):** the API is plain JSON.
+
 `POST /api/v1/ops` accepts the same internal atomic-op vocabulary the
 WebSocket protocol speaks, keyed by namespaced Clojure keywords
 (`:op/type`, `:page/new`, `:op/args`, etc.). Reusing this schema unmodified

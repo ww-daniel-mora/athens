@@ -25,6 +25,7 @@
     ["/components/References/References"       :refer [PageReferences
                                                        ReferenceBlock
                                                        ReferenceGroup]]
+    ["/components/Row/Row"                     :refer [RowSlot]]
     ["@chakra-ui/react"                        :refer [Box
                                                        BreadcrumbRoot
                                                        BreadcrumbItem
@@ -58,7 +59,6 @@
     [athens.subs.inline-refs                   :as inline-refs.subs]
     [athens.subs.linked-refs                   :as linked-ref.subs]
     [athens.subs.selection                     :as select-subs]
-    [athens.time-controls                      :as time-controls]
     ;; need to require it for multimethod participation
     [athens.types.core                         :as types]
     ;; need to require it for multimethod participation
@@ -223,19 +223,18 @@
 
 (defn block-refs-count-el
   [count click-fn active?]
-  [:> Button {:gridArea "refs"
-              :size "xs"
-              :height "var(--control-height)"
-              :variant "ghost"
-              :colorPalette "subtle"
-              :alignSelf "flex-start"
-              :zIndex 10
-              :visibility (if (pos? count) "visible" "hidden")
-              :data-active (when active? true)
-              :onClick (fn [e]
-                         (.. e stopPropagation)
-                         (click-fn e))}
-   count])
+  [:> RowSlot {:gridArea "refs"}
+   [:> Button {:size "xs"
+               :height "full"
+               :variant "ghost"
+               :colorPalette "subtle"
+               :zIndex 10
+               :visibility (if (pos? count) "visible" "hidden")
+               :data-active (when active? true)
+               :onClick (fn [e]
+                          (.. e stopPropagation)
+                          (click-fn e))}
+    count]])
 
 
 (defn ref-comp
@@ -528,8 +527,7 @@
                                                               #js {:ref container-ref-ref
                                                                    :event e
                                                                    :component menu-component
-                                                                   :key "block"})))
-                        :css        (merge {} (time-controls/block-styles block-o))}
+                                                                   :key "block"})))}
           (when (= @drag-target :before) [drop-area-indicator/drop-area-indicator {:placement "above"}])
 
           [:<>

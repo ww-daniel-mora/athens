@@ -113,7 +113,10 @@
     "{{((block-ref-id))}} amazing block"
 
     [:block [:paragraph [:component "AnotherComponent" "AnotherComponent"] " Another Content"]]
-    "{{AnotherComponent}} Another Content"))
+    "{{AnotherComponent}} Another Content"
+
+    [:block [:paragraph [:component "One" "One"] " and " [:component "Two" "Two"]]]
+    "{{One}} and {{Two}}"))
 
 
 (deftest parser-url-image-tests

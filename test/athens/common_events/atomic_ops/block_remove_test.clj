@@ -26,10 +26,10 @@
                      :node/title     "test page 1"
                      :block/children {:block/uid      parent-uid
                                       :block/string   ""
-                                      :block/order    0
+                                      :block/order    "a0"
                                       :block/children [{:block/uid      child-uid
                                                         :block/string   ""
-                                                        :block/order    0
+                                                        :block/order    "a0"
                                                         :block/children []}]}}]]
     (fixture/transact-with-middleware setup-txs)
     (t/is (= 1 (-> (common-db/get-block @@fixture/connection [:block/uid page-uid])
@@ -72,14 +72,14 @@
                         :node/title     "test page - remove childless kids"
                         :block/children {:block/uid      parent-uid
                                          :block/string   ""
-                                         :block/order    0
+                                         :block/order    "a0"
                                          :block/children [{:block/uid      child-1-uid
                                                            :block/string   ""
-                                                           :block/order    0
+                                                           :block/order    "a0"
                                                            :block/children []}
                                                           {:block/uid      child-2-uid
                                                            :block/string   ""
-                                                           :block/order    1
+                                                           :block/order    "a1"
                                                            :block/children []}]}}]]
       (fixture/transact-with-middleware setup-txs)
       (t/is (= 1 (-> (common-db/get-block @@fixture/connection [:block/uid page-uid])
@@ -116,7 +116,7 @@
               "Page should have 1 child after block split")
         (t/is (= 1 (-> parent :block/children count))
               "Parent should not have 1 child after `:block/remove`")
-        (t/is (= 0 (-> second-child :block/order))))))
+        (t/is (= 0 (fixture/place-of second-child))))))
 
   (t/testing "removing last child"
     (let [page-uid    "page-2-uid"
@@ -127,14 +127,14 @@
                         :node/title     "test page 1"
                         :block/children {:block/uid      parent-uid
                                          :block/string   ""
-                                         :block/order    0
+                                         :block/order    "a0"
                                          :block/children [{:block/uid      child-1-uid
                                                            :block/string   ""
-                                                           :block/order    0
+                                                           :block/order    "a0"
                                                            :block/children []}
                                                           {:block/uid      child-2-uid
                                                            :block/string   ""
-                                                           :block/order    1
+                                                           :block/order    "a1"
                                                            :block/children []}]}}]]
       (fixture/transact-with-middleware setup-txs)
       (t/is (= 1 (-> (common-db/get-block @@fixture/connection [:block/uid page-uid])
@@ -162,7 +162,7 @@
               "Page should have 1 child after block split")
         (t/is (= 1 (-> parent :block/children count))
               "Parent should not have 1 child after `:block/remove`")
-        (t/is (= 0 (-> first-child :block/order))))))
+        (t/is (= 0 (fixture/place-of first-child))))))
 
   (t/testing "removing middle child"
     (let [page-uid    "page-3-uid"
@@ -174,18 +174,18 @@
                         :node/title     "test page removing middle child"
                         :block/children {:block/uid      parent-uid
                                          :block/string   ""
-                                         :block/order    0
+                                         :block/order    "a0"
                                          :block/children [{:block/uid      child-1-uid
                                                            :block/string   ""
-                                                           :block/order    0
+                                                           :block/order    "a0"
                                                            :block/children []}
                                                           {:block/uid      child-2-uid
                                                            :block/string   ""
-                                                           :block/order    1
+                                                           :block/order    "a1"
                                                            :block/children []}
                                                           {:block/uid      child-3-uid
                                                            :block/string   ""
-                                                           :block/order    2
+                                                           :block/order    "a2"
                                                            :block/children []}]}}]]
       (fixture/transact-with-middleware setup-txs)
       (t/is (= 1 (-> (common-db/get-block @@fixture/connection [:block/uid page-uid])
@@ -217,8 +217,8 @@
               "Page should have 1 child after block split")
         (t/is (= 2 (-> parent :block/children count))
               "Parent should have 2 child after `:block/remove`")
-        (t/is (= 0 (-> first-child :block/order)))
-        (t/is (= 1 (-> last-child :block/order)))))))
+        (t/is (= 0 (fixture/place-of first-child)))
+        (t/is (= 1 (fixture/place-of last-child)))))))
 
 
 (t/deftest block-remove-subtree
@@ -233,21 +233,21 @@
                         :node/title     "test page - removing subtree"
                         :block/children [{:block/uid      parent-uid
                                           :block/string   ""
-                                          :block/order    0
+                                          :block/order    "a0"
                                           :block/children [{:block/uid      child-1-uid
                                                             :block/string   ""
-                                                            :block/order    0
+                                                            :block/order    "a0"
                                                             :block/children [{:block/uid      child-2-uid
                                                                               :block/string   ""
-                                                                              :block/order    0
+                                                                              :block/order    "a0"
                                                                               :block/children []}
                                                                              {:block/uid      child-3-uid
                                                                               :block/string   ""
-                                                                              :block/order    0
+                                                                              :block/order    "a0"
                                                                               :block/children []}]}
                                                            {:block/uid      child-4-uid
                                                             :block/string   ""
-                                                            :block/order    1
+                                                            :block/order    "a1"
                                                             :block/children []}]}]}]]
       (fixture/transact-with-middleware setup-txs)
       (transact! child-1-uid)
@@ -261,7 +261,7 @@
         (t/is (not child-2-exists?))
         (t/is (not child-3-exists?))
         (t/is (= 1 (-> parent :block/children count)))
-        (t/is (= 0 (:block/order child-4)))
+        (t/is (= 0 (fixture/place-of child-4)))
         (t/is (= 1 (-> page :block/children count))))))
 
   (t/testing "Make sure we remove subtree, event if there was a block ref below"
@@ -275,20 +275,20 @@
                         :node/title     "test page - removing subtree even with block refs below"
                         :block/children [{:block/uid      parent-uid
                                           :block/string   ""
-                                          :block/order    0
+                                          :block/order    "a0"
                                           :block/children [{:block/uid      child-1-uid
                                                             :block/string   ""
-                                                            :block/order    0
+                                                            :block/order    "a0"
                                                             :block/children [{:block/uid      child-2-uid
                                                                               :block/string   (str "((" child-1-uid "))")
-                                                                              :block/order    0
+                                                                              :block/order    "a0"
                                                                               :block/children [{:block/uid      child-3-uid
                                                                                                 :block/string   ""
-                                                                                                :block/order    0
+                                                                                                :block/order    "a0"
                                                                                                 :block/children []}]}]}
                                                            {:block/uid      child-4-uid
                                                             :block/string   ""
-                                                            :block/order    1
+                                                            :block/order    "a1"
                                                             :block/children []}]}]}]]
       (fixture/transact-with-middleware setup-txs)
       (transact! child-1-uid)
@@ -302,7 +302,7 @@
         (t/is (not child-2-exists?))
         (t/is (not child-3-exists?))
         (t/is (= 1 (-> parent :block/children count)))
-        (t/is (= 0 (:block/order child-4)))
+        (t/is (= 0 (fixture/place-of child-4)))
         (t/is (= 1 (-> page :block/children count)))))))
 
 
@@ -318,17 +318,17 @@
                          :node/title     "test page - removing subtree"
                          :block/children [{:block/uid      parent-uid
                                            :block/string   ""
-                                           :block/order    0
+                                           :block/order    "a0"
                                            :block/children [{:block/uid      child-1-uid
                                                              :block/string   child-1-text
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children [{:block/uid      child-2-uid
                                                                                :block/string   ""
-                                                                               :block/order    0
+                                                                               :block/order    "a0"
                                                                                :block/children []}]}
                                                             {:block/uid      child-3-uid
                                                              :block/string   (str "((" child-1-uid "))")
-                                                             :block/order    1
+                                                             :block/order    "a1"
                                                              :block/children []}]}]}]]
       (fixture/transact-with-middleware setup-txs)
       (transact! child-1-uid)
@@ -341,7 +341,7 @@
         (t/is (= 1 (-> parent :block/children count)))
         (t/is (not child-1-exists?))
         (t/is (not child-2-exists?))
-        (t/is (= 0 (:block/order child-3)))
+        (t/is (= 0 (fixture/place-of child-3)))
         (t/is (= child-1-text (:block/string child-3))))))
 
   (t/testing "Make sure we don't modify block string of blocks that are deleted but did have block-ref"
@@ -355,17 +355,17 @@
                          :node/title     "test page - removing subtree with block ref"
                          :block/children [{:block/uid      parent-uid
                                            :block/string   ""
-                                           :block/order    0
+                                           :block/order    "a0"
                                            :block/children [{:block/uid      child-1-uid
                                                              :block/string   child-1-text
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children [{:block/uid      child-2-uid
                                                                                :block/string   (str "((" child-1-uid "))")
-                                                                               :block/order    0
+                                                                               :block/order    "a0"
                                                                                :block/children []}]}
                                                             {:block/uid      child-3-uid
                                                              :block/string   (str "((" child-1-uid "))")
-                                                             :block/order    1
+                                                             :block/order    "a1"
                                                              :block/children []}]}]}]]
       (fixture/transact-with-middleware setup-txs)
       (transact! child-1-uid)
@@ -379,7 +379,7 @@
         (t/is (= 1 (-> parent :block/children count)))
         (t/is (not child-1-exists?))
         (t/is (not child-2-exists?))
-        (t/is (= 0 (:block/order child-3)))
+        (t/is (= 0 (fixture/place-of child-3)))
         (t/is (= child-1-text (:block/string child-3)))))))
 
 
@@ -396,17 +396,17 @@
                                  :node/title     "test page - merge and delete without update"
                                  :block/children [{:block/uid      parent-uid
                                                    :block/string   ""
-                                                   :block/order    0
+                                                   :block/order    "a0"
                                                    :block/children [{:block/uid      child-1-uid
                                                                      :block/string   child-1-text
-                                                                     :block/order    0
+                                                                     :block/order    "a0"
                                                                      :block/children []}
                                                                     {:block/uid      child-2-uid
                                                                      :block/string   child-2-text
-                                                                     :block/order    1
+                                                                     :block/order    "a1"
                                                                      :block/children [{:block/uid      child-3-uid
                                                                                        :block/string   ""
-                                                                                       :block/order    0
+                                                                                       :block/order    "a0"
                                                                                        :block/children []}]}]}]}]]
       (fixture/transact-with-middleware setup-txs)
       (-> (graph-ops/build-block-remove-merge-op @@fixture/connection child-2-uid child-1-uid child-2-text)
@@ -421,7 +421,7 @@
         (t/is (seq child-1))
         (t/is (not child-2-exists?))
         (t/is (seq child-3))
-        (t/is (= 0 (:block/order child-3)))
+        (t/is (= 0 (fixture/place-of child-3)))
         (t/is (= (str child-1-text child-2-text)
                  (:block/string child-1)))))))
 

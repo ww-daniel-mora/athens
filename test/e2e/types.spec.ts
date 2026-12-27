@@ -468,3 +468,42 @@ test('a new graph starts with a Task type and a pinned My tasks query that track
   await closeLeftDrawer(page);
   await deleteCurrentPage(page);
 });
+// How far things in the last typed block are from where they belong: the middle
+// of the first line of its text, or the start of the type's name.
+const strays = (page: Page) => page.locator('main .typed-block').last().evaluate(block => {
+  const box = (el: Element) => el.getBoundingClientRect();
+  const middle = (el: Element) => box(el).top + box(el).height / 2;
+  const words = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  };
+  const text = block.querySelector('textarea')!;
+  const style = getComputedStyle(text);
+  const line = box(text).top + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2;
+  const chips = [...block.querySelectorAll('.typed-rail .chakra-badge, .typed-rail button')];
+  const start = words(chips[0]).left;
+  const edge = box(block).left;
+  // On a narrow screen no other chip fits beside the name.
+  const beside = chips.slice(1).find(c => box(c).top < box(chips[0]).bottom);
+  return {
+    checkbox: middle(block.querySelector('[data-task-status-indicator]')!) - line,
+    menuArrow: middle(block.querySelector('[aria-label="Edit status"] svg')!) - line,
+    bullet: middle(block.closest('.block-container')!.querySelector('.anchor svg')!) - line,
+    checkboxStart: box(block.querySelector('[data-task-status-indicator]')!).left - start,
+    firstOfEachRow: Math.max(...chips.filter(c => box(c).left - edge < 5).map(c => Math.abs(words(c).left - start))),
+    besideTheName: beside ? words(chips[0]).top - words(beside).top : 0,
+  };
+});
+
+for (const width of [undefined, 330, 300, 270]) {
+  test(`a task is level with its bullet and starts where its chips do, ${width ?? 'usual'} width`, async ({ page }) => {
+    await createPage(page, `Line${stamp()}`);
+    await runTypeCommand(page, 'Task');
+    await page.keyboard.type('Pack');
+    await expect(page.locator('main .typed-rail')).toContainText('Task');
+    if (width) await page.setViewportSize({ width, height: 800 });
+    // The slots move in.
+    await expect.poll(async () => Object.entries(await strays(page)).filter(([, by]) => Math.abs(by) >= 1)).toEqual([]);
+  });
+}

@@ -72,4 +72,6 @@ ever run that on a copy.
 - `yarn lint` — the code checks. They report nothing on a clean tree. Two more
   run on their own: `yarn style` (format of Clojure files) and
   `yarn docs && yarn lint:docs` (docstrings).
+- `yarn storybook` — the components in each of their states, on port 6006.
+  `yarn storybook:test` runs each story as a test.
 

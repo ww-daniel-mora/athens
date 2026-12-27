@@ -5,19 +5,19 @@
 
 
 (deftest sort-block-test
-  (is (= {:block/children [{:block/order 1
-                            :block/children [{:block/order 3}
-                                             {:block/order 4}
-                                             {:block/order 6}]}
-                           {:block/order 2
-                            :block/children [{:block/order 3}
-                                             {:block/order 4}
-                                             {:block/order 5}]}]}
-         (blocks/sort-block {:block/children [{:block/order 2
-                                               :block/children [{:block/order 4}
-                                                                {:block/order 3}
-                                                                {:block/order 5}]}
-                                              {:block/order 1
-                                               :block/children [{:block/order 4}
-                                                                {:block/order 3}
-                                                                {:block/order 6}]}]}))))
+  (is (= {:block/children [{:block/order "a1"
+                            :block/children [{:block/order "a3"}
+                                             {:block/order "a4"}
+                                             {:block/order "a6"}]}
+                           {:block/order "a2"
+                            :block/children [{:block/order "a3"}
+                                             {:block/order "a4"}
+                                             {:block/order "a5"}]}]}
+         (blocks/sort-block {:block/children [{:block/order "a2"
+                                               :block/children [{:block/order "a4"}
+                                                                {:block/order "a3"}
+                                                                {:block/order "a5"}]}
+                                              {:block/order "a1"
+                                               :block/children [{:block/order "a4"}
+                                                                {:block/order "a3"}
+                                                                {:block/order "a6"}]}]}))))

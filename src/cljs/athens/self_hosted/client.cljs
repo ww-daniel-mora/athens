@@ -296,12 +296,9 @@
 
 
 (defn- users-directory-updated-handler
-  "args is already {:users [...]}, the exact shape :users/directory-fetched
-  (athens.events.users) expects - broadcast on account creation so every
-  already-connected session's directory updates live, see
-  athens.self-hosted.web.api-v1.auth/broadcast-directory-update!."
-  [args]
-  (rf/dispatch [:users/directory-fetched args]))
+  "The server sends the whole directory when someone joins."
+  [{:keys [users]}]
+  (rf/dispatch [:users/directory-fetched users]))
 
 
 (defn- forwarded-event-handler

@@ -117,6 +117,17 @@
                      :block/children first :block/string)))))))
 
 
+(t/deftest mine?
+  (let [me {:user/uid "u1" :user/display-name "New name"}]
+    (t/testing "goes by the account, whatever name it had"
+      (t/is (comments/mine? me {:author-uid "u1" :author "Old name"}))
+      (t/is (not (comments/mine? me {:author-uid "u2" :author "New name"}))))
+    (t/testing "goes by the name when the comment is older than accounts"
+      (t/is (comments/mine? me {:author "New name"}))
+      (t/is (not (comments/mine? me {:author "Old name"})))
+      (t/is (not (comments/mine? {} {}))))))
+
+
 ;; Thread state - resolve and subscription. thread->record is the one
 ;; reader of a thread's stored properties, so these cover the stringly-
 ;; typed round-trip at the single boundary that performs it, rather than

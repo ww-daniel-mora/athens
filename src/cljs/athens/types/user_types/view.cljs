@@ -12,8 +12,10 @@
   other value."
   (:require
     ["/components/Block/Taskbox"     :refer [Taskbox]]
+    ["/components/Chip/Chip"         :refer [Chip ChipButton ChipRow]]
     ["/components/Madlibs/FieldSlot" :refer [FieldSlot]]
-    ["@chakra-ui/react"              :refer [Badge Box Button Flex HStack Text]]
+    ["/components/Row/Row"           :refer [Row]]
+    ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
     [athens.madlibs.stepper         :as stepper]
     [athens.parse-renderer          :as parser]
@@ -120,12 +122,9 @@
 
 (defn- type-badge
   [title]
-  [:> Badge {:size        "sm"
-             :variant     "plain"
-             :color       "foreground.secondary"
-             :cursor      "pointer"
-             :title       (str "Open the " title " type")
-             :onClick     #(router/navigate-page title %)}
+  [:> Chip {:look    "plain"
+            :title   (str "Open the " title " type")
+            :onClick #(router/navigate-page title %)}
    title])
 
 
@@ -155,7 +154,7 @@
   "Outside creation: every slot is a pill; clicking one opens its editor
   in place. `editing-key` is a ratom holding the open slot's key."
   [block-uid title type-props editing-key]
-  [:> HStack {:gap 1.5 :flexWrap "wrap" :align "center" :className "typed-rail"}
+  [:> ChipRow {:className "typed-rail"}
    [type-badge title]
    (doall
      (for [{:keys [key]} type-props]
@@ -220,26 +219,26 @@
                                                            steps))
                            :on-backspace-exhausted back-to-title!})
         current-key     (some->> step-idx (nth steps))]
-    [:> HStack {:gap 1.5 :flexWrap "wrap" :align "center" :className "typed-rail"
-                :onKeyDown (fn [e]
-                             (cond
-                               (= "Escape" (.-key e))
-                               (do (.preventDefault e) (.stopPropagation e)
-                                   (some-> js/document.activeElement .blur)
-                                   (rf/dispatch [:typed.creation/end! block-uid])
-                                   (rf/dispatch [:editing/uid nil]))
+    [:> ChipRow {:className "typed-rail"
+                 :onKeyDown (fn [e]
+                              (cond
+                                (= "Escape" (.-key e))
+                                (do (.preventDefault e) (.stopPropagation e)
+                                    (some-> js/document.activeElement .blur)
+                                    (rf/dispatch [:typed.creation/end! block-uid])
+                                    (rf/dispatch [:editing/uid nil]))
 
-                               ;; On a touch screen Enter commits and moves on
-                               ;; (doc/adr/0028, Rule 2). An editor that commits
-                               ;; on Enter has done both and prevented the
-                               ;; default; the driver's Enter would finish.
-                               (and coarse-pointer? (= "Enter" (.-key e)))
-                               (when-not (.-defaultPrevented e)
-                                 (.preventDefault e)
-                                 (advance!))
+                                ;; On a touch screen Enter commits and moves on
+                                ;; (doc/adr/0028, Rule 2). An editor that commits
+                                ;; on Enter has done both and prevented the
+                                ;; default; the driver's Enter would finish.
+                                (and coarse-pointer? (= "Enter" (.-key e)))
+                                (when-not (.-defaultPrevented e)
+                                  (.preventDefault e)
+                                  (advance!))
 
-                               :else
-                               (driver e)))}
+                                :else
+                                (driver e)))}
      [type-badge title]
      (doall
        (for [{:keys [key]} type-props]
@@ -256,11 +255,9 @@
                 :on-commit! advance!}]))
      ;; A keyboard finishes with Enter. A finger needs a control for it.
      (when coarse-pointer?
-       [:> Button {:size    "xs"
-                   :variant "ghost"
-                   :onClick (fn [e]
-                              (.stopPropagation e)
-                              (finish!))}
+       [:> ChipButton {:onClick (fn [e]
+                                  (.stopPropagation e)
+                                  (finish!))}
         "Done"])]))
 
 
@@ -313,11 +310,9 @@
                          checkbox  (assoc :cmd-enter-handler (fn [_uid _d] (toggle-complete! uid checkbox)))
                          creating? (merge (creation-callbacks uid steps)))]
         [:> Flex {:direction "column" :gap 0.5 :className "typed-block"}
-         [:> HStack {:gap 1 :align "flex-start"}
-          (when checkbox
-            [:> Box {:pt 0.5} [checkbox-el uid checkbox]])
-          [:> Box {:flex "1 1 auto" :minWidth 0}
-           (types/outline-view default block callbacks)]]
+         [:> Row {:lead (when checkbox
+                          (r/as-element [checkbox-el uid checkbox]))}
+          (types/outline-view default block callbacks)]
          (if creating?
            [creating-rail uid title type-props steps step-idx]
            [browse-rail uid title type-props editing-key])]))))
@@ -334,7 +329,7 @@
     [:<>
      [:> Text {:fontWeight "medium" :lineHeight "short"}
       (if (str/blank? string) "Untitled" [parser/parse-and-render string uid])]
-     [:> HStack {:gap 1 :flexWrap "wrap"}
+     [:> ChipRow
       (doall
         (for [{:keys [key]} type-props
               :when (and (not= key hide-property)

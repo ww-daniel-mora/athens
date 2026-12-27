@@ -6,7 +6,8 @@
     ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
-    [athens.db           :as db :refer [search-in-block-content search-exact-node-title search-in-node-title]]
+    [athens.db           :as db :refer [search-exact-node-title search-in-node-title]]
+    [athens.features.find.core :as find]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns     :as patterns]
     [athens.router       :as router]
@@ -46,16 +47,18 @@
   [state]
   (fn [query]
     (if (str/blank? query)
-      (reset! state {:index   0
-                     :query   nil
-                     :results []})
-      (reset! state {:index   0
-                     :query   query
-                     :results (vec
-                                (concat
-                                  [(search-exact-node-title query)]
-                                  (search-in-node-title query 20 true)
-                                  (search-in-block-content query)))}))))
+      (do (find/forget! ::search)
+          (reset! state {:index   0
+                         :query   nil
+                         :results []}))
+      ;; The names of all pages are here. The blocks come after them, so that a row
+      ;; that is chosen already stays where it is.
+      (do (reset! state {:index   0
+                         :query   query
+                         :results (into [(search-exact-node-title query)] (search-in-node-title query 20 true))})
+          (find/blocks! ::search {:text query}
+                        {:limit    20
+                         :on-found #(swap! state update :results into %)})))))
 
 
 (defn key-down-handler
@@ -64,8 +67,7 @@
         shift?                        (.. e -shiftKey)
         {:keys [index query results]} @state
         item                          (get results index)
-        navigate-uid                  (or (:block-search/navigate-uid item)
-                                          (:block/uid item))]
+        navigate-uid                  (or (:block/open item) (:block/uid item))]
     (cond
       (= KeyCodes.ENTER key) (cond
                                (and (nil? item) (str/blank? query))
@@ -237,13 +239,11 @@
               :_empty {:display "none"}}
    (doall
      (for [[i x] (map-indexed list results)
-           :let  [parent          (:block/parent x)
-                  type            (if parent :block :node)
-                  title           (or (:node/title parent) (:node/title x) (:block/string parent))
-                  uid             (or (:block/uid parent) (:block/uid x))
-                  navigate-to-uid (or (:block-search/navigate-uid x)
-                                      (:block/uid x))
-                  string          (:block/string x)]]
+           :let  [page   (:block/page x)
+                  type   (if page :block :node)
+                  title  (:node/title (or page x))
+                  uid    (:block/uid (or page x))
+                  string (:block/string x)]]
        (if (nil? x)
          ^{:key i}
          [result-el {:key      i
@@ -276,8 +276,8 @@
                                                       :query        query}]
                                    (dispatch [:athena/close])
                                    (dispatch [:athena/update-recent-items selected-page])
-                                   (if parent
-                                     (router/navigate-uid navigate-to-uid)
+                                   (if page
+                                     (router/navigate-uid (:block/open x))
                                      (router/navigate-page title e))))}])))])
 
 

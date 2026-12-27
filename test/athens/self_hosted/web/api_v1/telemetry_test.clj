@@ -76,7 +76,7 @@
 
 (def valid-body
   {:entries [{:level "error" :message "boom" :route "/page/abc"
-              :app-version "2.1.0-beta.24" :client-time "2026-08-22T00:00:00Z"
+              :appVersion "2.1.0-beta.24" :clientTime "2026-08-22T00:00:00Z"
               :breadcrumbs ["debug one" "debug two"]}]})
 
 
@@ -116,8 +116,7 @@
       (active-user! "telemetry-uid")
       (binding [log/*logger-factory* spy-factory]
         (let [result (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} valid-body))]
-          (is (= 200 (:status result)))
-          (is (= {:ok true :accepted 1} (:body result)))
+          (is (= 204 (:status result)))
           (is (= 1 (count @logged)))
           (let [[level throwable message] (first @logged)]
             (is (= :error level))
@@ -145,16 +144,16 @@
                         (get-logger [_ _] spy-logger))]
       (active-user! "telemetry-uid")
       (binding [log/*logger-factory* spy-factory]
-        (let [with-id    (assoc-in valid-body [:entries 0 :event-id] "abc-123")
+        (let [with-id    (assoc-in valid-body [:entries 0 :eventId] "abc-123")
               result     (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} with-id))
               [_ _ msg]  (first @logged)]
-          (is (= 200 (:status result)))
+          (is (= 204 (:status result)))
           (is (re-find #"^event-id=abc-123 actor=telemetry-uid" msg))))
       (reset! logged [])
       (binding [log/*logger-factory* spy-factory]
         (let [result    (handler (telemetry-request {:session {:user/uid "telemetry-uid"}} valid-body))
               [_ _ msg] (first @logged)]
-          (is (= 200 (:status result)))
+          (is (= 204 (:status result)))
           (is (re-find #"^event-id= actor=telemetry-uid" msg)
               "no event-id in the request body - formats as blank, not nil/an exception"))))))
 

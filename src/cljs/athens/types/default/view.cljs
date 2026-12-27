@@ -8,6 +8,7 @@
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
     [athens.parse-renderer      :as    parser]
+    [athens.patterns            :as    patterns]
     [athens.reactive            :as    reactive]
     [athens.router              :as    router]
     [athens.types.core          :as    types]
@@ -194,8 +195,8 @@
                   :title             (-> from
                                          (str/replace "]("
                                                       "]\n---\n(")
-                                         (str/replace (str "((" ref-uid "))")
-                                                      bc-string))
+                                         (patterns/replace-text (str "((" ref-uid "))")
+                                                                bc-string))
                   :class             "block-ref"
                   :display           "inline"
                   :color             "unset"

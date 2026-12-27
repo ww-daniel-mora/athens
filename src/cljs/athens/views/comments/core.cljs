@@ -178,8 +178,18 @@
     {:block/uid uid
      :string    string
      :author    (-> create :event/auth :presence/id)
+     :author-uid (:event/user create)
      :time      (-> create :event/time :time/ts)
      :edited?   (boolean (get properties PROP-EDITED))}))
+
+
+(defn mine?
+  "Checks whether an account made a comment. A comment from before there were accounts
+  has only a name."
+  [{:user/keys [uid display-name]} {:keys [author author-uid]}]
+  (if author-uid
+    (= author-uid uid)
+    (and (some? author) (= author display-name))))
 
 
 (defn add-is-follow-up?

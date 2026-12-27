@@ -65,7 +65,7 @@
         (is (= "hello" (:block/string (graph-api/read-block api block-uid)))))
 
       (testing "list-pages includes the new page"
-        (is (some #(= "Readable Page" (:node/title %)) (graph-api/list-pages api))))
+        (is (some #(= "Readable Page" (:page/title %)) (graph-api/list-pages api nil 10))))
 
       (testing "reading a nonexistent page/block returns nil, not an error"
         (is (nil? (graph-api/read-page api "Does Not Exist")))
@@ -93,9 +93,9 @@
                                                                     {:relation {:page/title ":entity/type"} :block/uid comment-uid}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn prop-uid "[[athens/comment]]"))
 
-      (let [comments (graph-api/list-blocks-by-property api ":entity/type" "[[athens/comment]]")]
+      (let [comments (graph-api/list-blocks-by-property api ":entity/type" "[[athens/comment]]" nil 10)]
         (is (= 1 (count comments)))
         (is (= "a real comment" (:block/string (first comments)))))
 
       (testing "an unrelated property value finds nothing"
-        (is (empty? (graph-api/list-blocks-by-property api ":entity/type" "[[athens/task]]")))))))
+        (is (empty? (graph-api/list-blocks-by-property api ":entity/type" "[[athens/task]]" nil 10)))))))

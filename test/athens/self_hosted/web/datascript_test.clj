@@ -10,9 +10,9 @@
     [athens.common.utils                  :as common.utils]
     [athens.self-hosted.clients           :as clients]
     [athens.self-hosted.fluree            :as fluree]
-    [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
+    [athens.self-hosted.replay            :as replay]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.datascript    :as web.datascript]
     [clojure.test                         :as t :refer [deftest is testing]]
@@ -521,7 +521,7 @@
         (is (= :accepted (:event/status (exec! (event (atomic-graph-ops/make-page-rename-op "B" "C"))))))
         (is (there? "C")))
       (is (= [1 2 3] @sent) "everyone is told of each, once and in order"))
-    (is (= {:only-in-graph 0 :only-in-ledger 0} (history/differences (:connection op-log) @conn)))))
+    (is (= {:only-in-graph 0 :only-in-ledger 0} (replay/differences (:connection op-log) @conn)))))
 
 
 (deftest an-event-waits-while-fluree-has-another-log
@@ -551,10 +551,10 @@
 
 (deftest a-page-can-have-more-than-1000-blocks
   (let [conn     (common-db/create-conn)
-        resolve! #(d/transact! conn (common-db/tx-with-middleware @conn %))
+        resolve! #(reset! conn (:db-after (common-db/with-upkeep @conn %)))
         blocks   #(common-db/get-children-uids @conn [:node/title "Long"])]
     (resolve! [{:node/title "Long" :block/uid "long"
-                :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order %) (range 1500))}])
+                :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order (format "a%04d" (inc %))) (range 1500))}])
     (testing "they keep their order"
       (is (= (map #(str "b" %) (range 1500)) (blocks)))
       (let [event (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op "new" {:page/title "Long" :relation :first}))]
@@ -572,7 +572,7 @@
     (testing (str blocks " blocks with " children " in each")
       (let [block (fn block
                     [uid held]
-                    {:block/uid uid :block/string "" :block/open true :block/order 0
+                    {:block/uid uid :block/string "" :block/open true :block/order "a0"
                      :block/children (mapv #(block (str uid "-" %) 0) (range held))})
             db    (d/db-with @(common-db/create-conn)
                              [{:node/title "Large" :block/uid "large"
@@ -582,7 +582,7 @@
 
 
 (deftest an-event-too-deep-to-apply-is-answered
-  (with-redefs [common-db/tx-with-middleware (fn deeper [db tx] (inc (deeper db tx)))]
+  (with-redefs [common-db/with-upkeep (fn deeper [db tx] (inc (deeper db tx)))]
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))]
       (is (= :rejected (:event/status (web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {} event)))))))
 

@@ -86,23 +86,18 @@
                    [[:> Box {:fontSize "sm" :color "foreground.secondary"} help]])))])
 
 
-(defn feature-flags-comp
+(defn browser-preferences-comp
   "What this browser prefers. Features that people share are switched on for the
   whole instance: see instance-features-comp."
-  [_ _]
+  []
   (let [dark? (subscribe [:theme/dark])]
-    (fn [{:keys [time-controls]} update-fn]
+    (fn []
       [settings-card {:title "Browser preferences"
-                      :glance "This device only"
-                      :help "Optional experimental features that aren't ready for prime time — we can't guarantee these will continue working or be supported in the future."}
+                      :glance "This device only"}
        [:> (.-Root Field)
         [:> SimpleSwitch {:isChecked @dark?
                           :onChange #(dispatch [:theme/toggle])}
-         "Dark theme"]]
-       [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked time-controls
-                          :onChange #(update-fn :time-controls %)}
-         "Time Controls"]]])))
+         "Dark theme"]]])))
 
 
 (defn notifications-comp
@@ -130,7 +125,7 @@
 
 (defn instance-features-comp
   "Admin-only, instance-wide (docs/adr/0005-adjacent: a new resource, not
-  a per-user preference like feature-flags-comp above) - every account
+  a per-user preference like browser-preferences-comp above) - every account
   on this instance sees the same value for these, set here."
   []
   (let [features (subscribe [:auth/instance-features])]
@@ -177,8 +172,8 @@
   []
   (dispatch [:admin/fetch-instance-status!])
   (fn []
-    (let [{:keys [version assets-backend upload-limit-bytes oidc-enabled?
-                  smtp-enabled? metrics-enabled? health]}
+    (let [{:keys [version assets-backend upload-limit-bytes oidc-enabled
+                  smtp-enabled metrics-enabled health]}
           @(subscribe [:admin/instance-status])]
       [settings-card {:title "Instance"
                       :glance "Status & environment"}
@@ -192,9 +187,9 @@
           (str (name (or assets-backend "disk")) " · "
                (quot (or upload-limit-bytes 0) (* 1024 1024)) " MB limit")]]]
        [:> Flex {:wrap "wrap" :gap "0.5rem"}
-        [status-pill {:ok? oidc-enabled? :label (if oidc-enabled? "OIDC on" "OIDC off")}]
-        [status-pill {:ok? smtp-enabled? :label (if smtp-enabled? "SMTP configured" "SMTP not configured")}]
-        [status-pill {:ok? metrics-enabled? :label (if metrics-enabled? "Metrics on" "Metrics off")}]
+        [status-pill {:ok? oidc-enabled :label (if oidc-enabled "OIDC on" "OIDC off")}]
+        [status-pill {:ok? smtp-enabled :label (if smtp-enabled "SMTP configured" "SMTP not configured")}]
+        [status-pill {:ok? metrics-enabled :label (if metrics-enabled "Metrics on" "Metrics off")}]
         [status-pill {:ok? (:datascript health) :label "DataScript"}]
         [status-pill {:ok? (:op-log health) :label "Change log"}]
         [status-pill {:ok? (:secure-store health) :label "SecureStore"}]]])))
@@ -348,6 +343,7 @@
 (defn admin-comp
   []
   (dispatch [:auth/fetch-users!])
+  (dispatch [:auth/fetch-invites!])
   (fn []
     (let [users (subscribe [:auth/users])
           invites (subscribe [:auth/invites])
@@ -366,12 +362,12 @@
 
 
 (defn- token-row
-  [{:api-token/keys [uid prefix display-name status]}]
+  [{:token/keys [uid prefix display-name status]}]
   [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name prefix)]
    [:> Text {:flexShrink 0 :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
-   [:> Text {:flexShrink 0 :color "foreground.secondary"} (name (keyword status))]
-   (when-not (= (keyword status) :revoked)
+   [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
+   (when-not (= status :revoked)
      [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke-token! uid])} "Revoke"])])
 
 
@@ -417,7 +413,7 @@
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
        (when @error [:> Text {:color "error"} @error])
-       (into [:> Box] (map (fn [t] ^{:key (:api-token/uid t)} [token-row t]) @tokens))])))
+       (into [:> Box] (map (fn [t] ^{:key (:token/uid t)} [token-row t]) @tokens))])))
 
 
 (defn reset-settings-comp
@@ -430,8 +426,7 @@
 
 (defn page
   []
-  (let [{:keys [feature-flags]} @(subscribe [:settings])
-        admin? @(subscribe [:auth/admin?])
+  (let [admin? @(subscribe [:auth/admin?])
         open?  @(subscribe [:settings/open?])]
     [:> SettingsShell
      {:open           (boolean open?)
@@ -441,7 +436,7 @@
                         [:<>
                          [account-comp]
                          [tokens-comp]
-                         [feature-flags-comp feature-flags (fn [k checked?] (dispatch [:settings/update-in [:feature-flags k] checked?]))]
+                         [browser-preferences-comp]
                          [notifications-comp]
                          [reset-settings-comp #(dispatch [:settings/reset])]])
       :adminPanel     (when admin?

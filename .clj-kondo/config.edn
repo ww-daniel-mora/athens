@@ -15,7 +15,7 @@
            :unused-referred-var          {:exclude {clojure.test [is deftest testing]}}
            ;; They leave out everything after 1000 values.
            :discouraged-var              {datascript.core/pull      {:message "Use athens.common-db/pull"}
-                                          datascript.core/pull-many {:message "Use athens.common-db/pull-many"}}
+                                          datascript.core/pull-many {:message "Use athens.common-db/pull for each"}}
            :unsorted-required-namespaces {:level :warning :sort :case-sensitive}}
  :lint-as {day8.re-frame.tracing/fn-traced   clojure.core/fn
            day8.re-frame.tracing/defn-traced clojure.core/defn

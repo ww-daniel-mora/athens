@@ -674,7 +674,31 @@
                      "{{((abc))}}"
                      [:paragraph
                       [:component "((abc))" [:block-ref {:from "((abc))"}
-                                             "abc"]]]))
+                                             "abc"]]]
+
+                     ;; braces in a component
+                     "{{[[query]]: {and: [[a]] {or: [[b]] [[c]]}} }} text"
+                     [:paragraph
+                      [:component
+                       "[[query]]: {and: [[a]] {or: [[b]] [[c]]}} "
+                       "[[query]]: {and: [[a]] {or: [[b]] [[c]]}} "]
+                      [:text-run " text"]]
+
+                     "{{a {{b}} c}} and {{d}}"
+                     [:paragraph
+                      [:component "a {{b}} c" "a {{b}} c"]
+                      [:text-run " and "]
+                      [:component "d" "d"]]
+
+                     "{{a {b {c {d {e {f}}}}}}} text"
+                     [:paragraph
+                      [:component "a {b {c {d {e {f}}}}}" "a {b {c {d {e {f}}}}}"]
+                      [:text-run " text"]]
+
+                     ;; a brace without the other one
+                     "{{a { b}}"
+                     [:paragraph
+                      [:component "a { b" "a { b"]]))
 
   (t/testing "LaTeX (Athens extension)"
     (utils/parses-to sut/inline-parser->ast
@@ -857,3 +881,13 @@ specie Achivi suus publica Marte extimuit. Ferro domos suras."
                        ". Et et quandoquidem pavens, fiat"
                        [:newline "\n"]
                        "specie Achivi suus publica Marte extimuit. Ferro domos suras."]])))
+
+
+(t/deftest many-braces-are-parsed-soon
+  (let [many (fn [n text] (apply str (repeat n text)))]
+    (doseq [text [(str (many 3000 "{{a ") (many 3000 "}}"))
+                  (str "{{" (many 3000 "{a}{") (many 3000 "}") "}}")
+                  (str "{{" (many 1500 "{a}") "}}")]
+            :let [start (utils/now-ms)]]
+      (sut/inline-parser->ast text)
+      (t/is (> 2000 (- (utils/now-ms) start)) (subs text 0 20)))))

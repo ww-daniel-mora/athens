@@ -11,16 +11,16 @@
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.logging :as log]
-    [athens.db :as db :refer [get-unlinked-references]]
+    [athens.db :as db]
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
+    [athens.features.find.core :as find]
+    [athens.features.page-history.core :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
-    [athens.patterns :as patterns]
     [athens.reactive :as reactive]
     [athens.router :as router]
-    [athens.time-controls :as time-controls]
     [athens.types.properties.schema-view :as property-schema]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.handlers :as type-handlers]
@@ -202,8 +202,8 @@
 
 
 (defn menu-dropdown
-  [_node _daily-note? _on-daily-notes?]
-  (fn [node daily-note? on-daily-notes?]
+  [_node _daily-note?]
+  (fn [node daily-note?]
     (let [{:block/keys [uid]
            sidebar :page/sidebar
            title :node/title} node
@@ -248,22 +248,11 @@
                          :onClick  #(right-sidebar/open-item! [:page title])
                          :disabled contains-item?}
             [:> ArrowRightOnBoxIcon]
-            "Open in Sidebar"]]
-          (when (and (not on-daily-notes?)
-                     (time-controls/enabled?))
-            [:<>
-             [:> MenuItem {:value "toggle-time-slider"
-                           :onClick (fn []
-                                      (dispatch [:time/set-page-range title])
-                                      (dispatch [:time/toggle-slider]))}
-              [:> TimeNowIcon]
-              "Toggle Time Slider"]
-             [:> MenuItem {:value "toggle-time-heatmap"
-                           :onClick (fn []
-                                      (dispatch [:time/set-page-range title])
-                                      (dispatch [:time/toggle-heatmap]))}
-              [:> TimeNowIcon]
-              "Toggle Time Heatmap"]])
+            "Open in Sidebar"]
+           [:> MenuItem {:value "page-history"
+                         :onClick #(page-history/open! title)}
+            [:> TimeNowIcon]
+            "Page history"]]
           [:> (.-Separator Menu)]
           [:> MenuItem {:value "delete-page"
                         :onClick (fn []
@@ -298,7 +287,7 @@
                          :parent-uids    (set (map :block/uid (:block/parents block)))}]
     (fn [_]
       (let [{:keys [block parents embed-id]} @state
-            block (reactive/get-reactive-block-document (:db/id block))]
+            block (reactive/get-reactive-block-document [:block/uid (:block/uid block)])]
         [:> VStack {:gap 0
                     :align "stretch"}
          [:> BreadcrumbRoot {:fontSize "sm"
@@ -376,57 +365,44 @@
 
 
 (defn unlinked-ref-el
-  [state unlinked-refs title]
-  (let [unlinked? "Unlinked References"
-        link-all-unlinked (fn []
-                            (let [unlinked-str-ids
-                                  (->> @unlinked-refs
-                                       (mapcat second)
-                                       (map #(select-keys % [:block/string :block/uid])))] ; to remove the unnecessary data before dispatching the event
-                              (dispatch [:unlinked-references/link-all unlinked-str-ids title]))
-                            (swap! state assoc unlinked? false)
-                            (reset! unlinked-refs []))]
+  "The blocks that have the title of the page without a link to it. `blocks` is an atom
+  with those that are found. They are looked for when the list is opened, and do not
+  follow what is written after that."
+  [blocks title]
+  (let [link! (fn [event these]
+                (dispatch event)
+                (swap! blocks (partial into [] (remove (set these)))))]
     [:> PageReferences {:defaultIsOpen false
-                        :count (count @unlinked-refs)
+                        :count (count @blocks)
                         :showIfEmpty true
-                        :refs @unlinked-refs
                         :title "Unlinked References"
                         :extras (r/as-element [:> Button {:variant "link"
                                                           :size "sm"
                                                           :flexShrink 0
-                                                          :onClick link-all-unlinked}
+                                                          :onClick #(link! [:unlinked-references/link (mapv :block/uid @blocks) title] @blocks)}
                                                "Link all"])
-                        :onOpen  #(let [un-refs (get-unlinked-references (patterns/escape-str title))]
-                                    (swap! state assoc unlinked? true)
-                                    (reset! unlinked-refs un-refs))
-                        :onClose #(swap! state assoc unlinked? false)}
+                        :onOpen  #(find/blocks! ::unlinked {:mentions title} {:on-found (partial reset! blocks)})
+                        :onClose #(find/forget! ::unlinked)}
      (doall
-       (for [[[group-title] group] @unlinked-refs]
+       (for [[group-title group] (sort-by key (group-by (comp :node/title :block/page) @blocks))]
          [:> ReferenceGroup
-          {:title group-title
+          {:key (str "group-" group-title)
+           :title group-title
            :onClickTitle (fn [e]
                            (let [parsed-title (parse-renderer/parse-title group-title)]
                              (router/navigate-page parsed-title e)))}
           (doall
-            (for [block group]
+            (for [{:block/keys [uid page path] :as block} group]
               [:> ReferenceBlock
-               {:key (str "ref-" (:block/uid block))
+               {:key (str "ref-" uid)
                 :actions (r/as-element [:> Button {:marginTop "1.5em"
                                                    :size "xs"
                                                    :flex "0 0"
                                                    :float "right"
                                                    :variant "link"
-                                                   :onClick (fn []
-                                                              (let [hm                (into (hash-map) @unlinked-refs)
-                                                                    new-unlinked-refs (->> (update-in hm [group-title] #(filter (fn [{:keys [block/uid]}]
-                                                                                                                                  (= uid (:block/uid block)))
-                                                                                                                                %))
-                                                                                           seq)]
-                                                                ;; ctrl-z doesn't work though, because Unlinked Refs aren't reactive to datascript.
-                                                                (reset! unlinked-refs new-unlinked-refs)
-                                                                (dispatch [:unlinked-references/link block title])))}
+                                                   :onClick #(link! [:unlinked-references/link [uid] title] [block])}
                                         "Link"])}
-               [ref-comp block]]))]))]))
+               [ref-comp (assoc block :block/parents (into [page] path))]]))]))]))
 
 
 ;; TODO: where to put page-level link filters?
@@ -491,7 +467,7 @@
                [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
-             [menu-dropdown node daily-note? on-daily-notes?]]]
+             [menu-dropdown node daily-note?]]]
 
            [:> ButtonGroup {:size "sm"
                             :colorPalette "subtle"
@@ -524,9 +500,6 @@
 
          [:> PageBody {}
 
-          (when-not on-daily-notes?
-            [time-controls/slider title])
-
           (when (types-db/type-page-reactive? title)
             [type-schema/type-schema-el title])
 
@@ -557,7 +530,7 @@
                       (not on-daily-notes?))
              [edited-on-el title])
            (when-not on-daily-notes?
-             [unlinked-ref-el state unlinked-refs title])]]]))))
+             [unlinked-ref-el unlinked-refs title])]]]))))
 
 
 (defn page

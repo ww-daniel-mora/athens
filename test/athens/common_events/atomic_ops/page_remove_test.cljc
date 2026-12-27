@@ -19,7 +19,7 @@
           create-page-txs [{:block/uid      test-uid
                             :node/title     test-title
                             :block/children [{:block/uid      test-block-uid
-                                              :block/order    0
+                                              :block/order    "a0"
                                               :block/string   ""
                                               :block/children []}]}]]
       (fixture/transact-with-middleware create-page-txs)
@@ -166,7 +166,7 @@
         test-page-1-uid   "test-page-1-uid"
         setup-repr        [{:node/title     test-page-1-title
                             :block/uid      test-page-1-uid
-                            :page/sidebar   0
+                            :page/sidebar   "a0"
                             :block/children [{:block/uid      "test-block-1-uid"
                                               :block/string   ""
                                               :block/children []}]}]

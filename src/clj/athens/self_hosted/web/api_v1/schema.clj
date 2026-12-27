@@ -1,190 +1,280 @@
 (ns athens.self-hosted.web.api-v1.schema
-  "HTTP-specific malli schemas for /api/v1 - request/response shapes that
-  don't already exist anywhere, since athens.common-events.graph.schema
-  describes the WS event/op *protocol* (validated there, at the WS
-  boundary), not HTTP resource bodies.
+  "What the API sends and receives, under its public names. The operations are in
+  `ops` and the form of lists is in `collection`.
 
-  POST /api/v1/ops is the deliberate exception: its body schema is
-  athens.common-events.graph.schema/atomic-op, reused directly rather
-  than redeclared - that endpoint's entire reason for existing is
-  accepting the *same* op vocabulary the WS protocol already speaks, so
-  reusing its schema isn't a shortcut, it's the point: one vocabulary,
-  two transports. Its response shape keeps
-  its own :event/status convention (docs/adr/0002) rather than RFC 9457 -
-  ops-response types that convention precisely, it doesn't replace it.
-
-  Every other response is real and specific, not `any?` - see
-  docs/adr/0003's 'real schema now' decision. `document` mirrors
-  common-db/get-internal-representation's actual pull+postprocess
-  pipeline field-for-field (block-document-pull-vector,
-  node-document-pull-vector, add-property-map) rather than an
-  approximation - :block/uid/:block/open? are genuinely optional because
-  get-internal-representation's own remove-ks-on-match strips them in a
-  documented case, not because this schema is hedging."
+  The reference is made from these, so a description here is read by everyone who
+  uses the API."
   (:require
-    [athens.common-events.graph.schema :as graph-schema]
-    [athens.common.telemetry-limits    :as telemetry-limits]))
+    [athens.common.telemetry-limits :as telemetry-limits])
+  (:import
+    (java.time
+      Instant)
+    (java.time.format
+      DateTimeParseException)))
 
 
-(def ops-body
-  "Reused, not redeclared - see namespace docstring."
-  graph-schema/atomic-op)
+(defn named
+  "The schema with a name in the reference, where clients get a type of that name."
+  [name schema]
+  [:schema {:registry {name schema}} [:ref name]])
 
 
-(def ops-response
-  "Mirrors common-events/build-event-accepted and build-event-rejected
-  exactly - the two shapes exec! ever actually returns. :event/id is a
-  real java.util.UUID (common.utils/gen-event-id is random-uuid), not a
-  string - confirmed directly, not assumed, after an initial :string
-  guess 500'd on real accepted-response coercion."
-  [:or
-   [:map
-    [:event/id uuid?]
-    [:event/status [:= :accepted]]
-    [:event/seq pos-int?]]
-   [:map
-    [:event/id uuid?]
-    [:event/status [:= :rejected]]
-    [:reject/reason :string]
-    [:reject/data [:maybe :map]]]])
+(def ^:private time-text
+  [:string {:description "Like `2026-01-31T12:00:00Z`."}])
 
 
-(def problem-response
-  "RFC 9457 Problem Details - see api-v1.problem and docs/adr/0004.
-  :instance is optional; most /api/v1 errors don't need a per-occurrence
-  reference."
+(def time-asked
+  "A time in a request."
+  [:and
+   {:description "Like `2026-01-31T12:00:00Z`." :json-schema/type "string" :json-schema/format "date-time"}
+   :string
+   [:fn {:error/message "should be a time like 2026-01-31T12:00:00Z"}
+    (fn [text]
+      (try (.toEpochMilli (Instant/parse text)) true
+           (catch DateTimeParseException _ false)
+           ;; Too far away to count in ms.
+           (catch ArithmeticException _ false)))]])
+
+
+;; Errors
+
+(def ^:private problem-fields
   [:map
-   [:type :string]
-   [:title :string]
+   [:type {:description "Which problem this is, like `urn:athens:problem:not-found`. For programs."} :string]
+   [:title {:description "The same in words."} :string]
    [:status :int]
-   [:detail :string]
-   [:instance {:optional true} :string]])
+   [:detail {:description "What went wrong this time. For people."} :string]
+   [:errors {:optional    true
+             :description "For a request that does not have the right form: what is wrong, by field."}
+    :any]])
 
 
-(def account
-  "The safe subset of a SecureStore account api-v1.actor/public-account
-  ever attaches to a request or returns in a response - mirrors
-  public-account-keys field-for-field (kept as a separate declaration,
-  not a shared reference, so this namespace stays a pure data namespace
-  with no dependency on auth/secure-store)."
-  [:map
-   [:user/uid :string]
-   [:user/email :string]
-   [:user/display-name :string]
-   [:user/role [:enum :admin :member]]
-   [:user/status [:enum :invited :active :revoked]]
-   [:user/auth-method [:enum :password :oidc]]
-   [:user/created-at {:optional true} :string]
-   [:user/updated-at {:optional true} :string]
-   [:user/revoked-at {:optional true} [:maybe :string]]])
+(def problem
+  "Every error. The form is that of RFC 9457."
+  (named "Problem" problem-fields))
 
+
+(def ^:private problem-descriptions
+  {400 "The request does not have the right form."
+   401 "Not signed in, or the token is not valid."
+   403 "This account may not do that."
+   404 "There is no such thing."
+   409 "This does not go together with how things are now."
+   413 "The file is too large."
+   415 "Files of this kind are not taken."
+   429 "Too many tries. The `Retry-After` header says how many seconds to wait."
+   503 "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."})
+
+
+(defn problems
+  "The responses of a route for these statuses."
+  [& statuses]
+  (into {} (map (fn [status] [status {:body problem :description (problem-descriptions status)}])) statuses))
+
+
+;; What is asked for in the address
 
 (def uid-path
   [:map [:uid :string]])
 
 
 (def title-path
-  [:map [:title :string]])
+  [:map [:title {:description "The title, encoded for an address."} :string]])
+
+
+(def version-path
+  (conj title-path [:seq {:description "The `seq` of a change."} pos-int?]))
+
+
+(def hash-path
+  [:map [:hash :string]])
+
+
+;; Pages and blocks
+
+(def page-summary
+  (named "Page"
+         [:map
+          [:uid :string]
+          [:title :string]
+          [:createdAt [:maybe time-text]]
+          [:editedAt [:maybe time-text]]
+          [:linkCount {:description "How many blocks link to it."} :int]]))
 
 
 (def document
-  "Recursive internal-representation page/block document - see this
-  namespace's docstring. :block/children/:block/properties values are
-  themselves documents (properties keyed by property-page title string,
-  per common-db/add-property-map)."
-  [:schema
-   {:registry
-    {::document
-     [:map {:closed false}
-      [:block/uid {:optional true} :string]
-      [:block/string {:optional true} :string]
-      [:block/open? {:optional true} :boolean]
-      [:page/title {:optional true} :string]
-      [:block/children {:optional true} [:vector [:ref ::document]]]
-      [:block/properties {:optional true} [:map-of :string [:ref ::document]]]]}}
-   ::document])
+  "A page or a block, with all that is under it."
+  (named "Document"
+         [:map
+          [:uid :string]
+          [:title {:optional true :description "Of a page only."} :string]
+          [:string {:optional true :description "The text of a block."} :string]
+          [:open {:optional true :description "False for a block that is folded."} :boolean]
+          [:children {:optional true} [:vector [:ref "Document"]]]
+          [:properties {:optional true :description "By the name of the property."} [:map-of :string [:ref "Document"]]]]))
 
 
-(def token-create-body
-  [:map [:display-name {:optional true} [:maybe :string]]])
+(def ^:private page-named
+  [:map [:uid :string] [:title :string]])
 
 
-(def token-created
-  "The one-time response - :token/value is never returned again by any
-  other endpoint, matching secure-store/create-api-token!'s own contract."
+(def link
+  (named "Link"
+         [:map
+          [:from {:description "The page that links."} page-named]
+          [:to {:description "The page that it links to."} page-named]
+          [:blocks {:description "How many blocks of the one page have the link."} pos-int?]]))
+
+
+(def found-block
+  (named "FoundBlock"
+         [:map
+          [:uid :string]
+          [:string :string]
+          [:created {:description "Null when it is not known."} [:maybe time-text]]
+          [:page page-named]
+          [:path {:description "The blocks that it is under, from the top of the page."}
+           [:vector [:map
+                     [:uid :string]
+                     [:string :string]
+                     [:property {:optional true :description "The property of the one above that it is the value of."} :string]]]]]))
+
+
+(def version
+  (named "Change"
+         [:map
+          [:seq {:description "Its place in the history of the graph."} pos-int?]
+          [:time {:description "Null for a change of which it is not known."} [:maybe time-text]]
+          [:user {:description "The uid of who made it. Null when it is not known."} [:maybe :string]]]))
+
+
+;; People
+
+(def ^:private role
+  [:enum "admin" "member"])
+
+
+(def directory-entry
+  (named "User"
+         [:map
+          [:uid :string]
+          [:displayName :string]]))
+
+
+(def account
+  (named "Account"
+         [:map
+          [:uid :string]
+          [:email :string]
+          [:displayName :string]
+          [:role role]
+          [:status [:enum "invited" "active" "revoked"]]
+          [:authMethod {:description "How this person signs in."} [:enum "password" "oidc"]]
+          [:createdAt time-text]
+          [:updatedAt time-text]
+          [:revokedAt [:maybe time-text]]]))
+
+
+(def account-update-body
   [:map
-   [:token/uid :string]
-   [:token/prefix :string]
-   [:token/value :string]])
+   [:displayName {:optional true} :string]
+   [:role {:optional true :description "Only an admin can change this."} role]])
+
+
+(def ^:private invite-fields
+  [:map
+   [:uid :string]
+   [:kind {:description "With a link that you pass on, or by an email that Athens sends."} [:enum "link" "email"]]
+   [:role role]
+   [:email [:maybe :string]]
+   [:reservedUserUid {:description "The uid that the new user will have."} [:maybe :string]]
+   [:inviterUserUid :string]
+   [:createdAt time-text]
+   [:expiresAt time-text]
+   [:consumedAt {:description "When it was used."} [:maybe time-text]]
+   [:revokedAt [:maybe time-text]]
+   [:emailDeliveryStatus [:maybe [:enum "pending" "sent" "failed"]]]
+   [:emailDeliveryAttempts [:maybe :int]]
+   [:emailDeliveredAt [:maybe time-text]]
+   [:emailFailedAt [:maybe time-text]]
+   [:emailLastErrorCode [:maybe :string]]])
+
+
+(def invite
+  (named "Invite" invite-fields))
+
+
+(def invite-created
+  (named "NewInvite"
+         (conj invite-fields
+               [:url {:optional    true
+                      :description "The link to pass on. Only this answer has it, and only for an invite with a link."}
+                :string])))
+
+
+(def invite-create-body
+  [:map
+   [:kind [:enum "link" "email"]]
+   [:role role]
+   [:email {:optional true :description "Whom to send it to, for an invite by email."} [:maybe :string]]])
+
+
+;; Tokens
+
+(def ^:private token-fields
+  [:map
+   [:uid :string]
+   [:prefix {:description "How the token begins, to tell it from others."} :string]
+   [:displayName [:maybe :string]]
+   [:status [:enum "active" "revoked"]]
+   [:createdAt time-text]
+   [:revokedAt [:maybe time-text]]])
 
 
 (def token
-  [:map
-   [:api-token/uid :string]
-   [:api-token/prefix :string]
-   [:api-token/display-name [:maybe :string]]
-   [:api-token/status [:enum :active :revoked]]
-   [:api-token/created-at :string]
-   [:api-token/revoked-at [:maybe :string]]])
+  (named "Token" token-fields))
+
+
+(def token-created
+  (named "NewToken" (conj token-fields [:value {:description "The token itself. Only this answer has it."} :string])))
+
+
+(def token-create-body
+  [:map [:displayName {:optional true} [:maybe :string]]])
+
+
+;; Signing in
+
+(def ^:private features
+  [:queries :reactions :notifications :properties :coverPhoto :comments])
 
 
 (def instance-features
-  "The instance-wide feature flags, stored in a real server-side table
-  rather than per-browser localStorage (:comments joined later - a shared
-  collaborative feature like :reactions, not a personal display
-  preference like Time Controls, which stays browser-local; :tasks was
-  removed when Task became an ordinary user type, ADR-0008). Every
-  logged-in user needs to read these to render UI correctly (Queries
-  etc. gate rendering for everyone, not just admins), so this
-  rides on /auth/session's 200 body rather than a second admin-only
-  fetch - see session-response below and PATCH /admin/features's
-  response (web/api_v1/instance_features.clj)."
-  [:map
-   [:queries :boolean]
-   [:reactions :boolean]
-   [:notifications :boolean]
-   [:properties :boolean]
-   [:cover-photo :boolean]
-   [:comments :boolean]])
+  (named "Features" (into [:map {:description "Which parts of Athens are on, for everyone."}]
+                          (map (fn [feature] [feature :boolean]))
+                          features)))
 
 
-(def session-account
-  "The deliberately narrow subset of an account login/session responses
-  expose - just enough to render the signed-in UI chrome (name, role) -
-  not the full `account` shape (email, status, auth-method, timestamps)
-  those callers have no need for. Mirrors web/auth.clj's login-response
-  field-for-field."
-  [:map
-   [:user/uid :string]
-   [:user/display-name :string]
-   [:user/role [:enum :admin :member]]])
+(def instance-features-update-body
+  (into [:map] (map (fn [feature] [feature {:optional true} :boolean])) features))
 
 
-(def session-response
-  "GET /auth/session's 200 body - session-account plus :user/email and
-  :user/auth-method (the Settings shell's Profile card needs these as
-  read-only facts, unlike login/bootstrap/complete-invite's response,
-  which stays the narrower session-account shape since :boot re-fetches
-  this endpoint immediately after any of those anyway), whether OIDC/SMTP
-  are configured, so the login screen and Members & invitations know
-  whether to offer them, and the current instance-features values (not on
-  the 401 body below - there's no pre-login UI that needs them)."
-  (into session-account [[:user/email :string]
-                         [:user/auth-method [:enum :password :oidc]]
-                         [:oidc-enabled? :boolean]
-                         [:smtp-enabled? :boolean]
-                         [:instance-features instance-features]]))
+(def session
+  (named "Session"
+         [:map
+          [:user account]
+          [:instanceFeatures instance-features]
+          [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
+          [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]]))
 
 
-(def session-unauthenticated-response
-  "GET /auth/session's 401 body - a real RFC 9457 problem, with extension
-  members (RFC 9457 explicitly allows these) the login screen needs to
-  decide what to render: whether bootstrap is still available on a fresh
-  instance, whether to offer an OIDC login button, and whether email
-  invites are usable."
-  (into problem-response [[:bootstrap-available? :boolean]
-                          [:oidc-enabled? :boolean]
-                          [:smtp-enabled? :boolean]]))
+(def session-missing
+  "RFC 9457 lets a problem have more fields. These are what a page to sign in needs."
+  (named "NoSession"
+         (conj problem-fields
+               [:bootstrapAvailable {:description "Whether the first account is still to be made."} :boolean]
+               [:oidcEnabled :boolean]
+               [:smtpEnabled :boolean])))
 
 
 (def login-body
@@ -195,124 +285,43 @@
   [:map
    [:email :string]
    [:password :string]
-   [:display-name :string]
-   [:bootstrap-token {:optional true} [:maybe :string]]])
+   [:displayName :string]
+   [:bootstrapToken {:optional true :description "The setup token from the log of the server."} [:maybe :string]]])
 
 
 (def complete-invite-body
   [:map
-   [:invite-token :string]
+   [:inviteToken {:description "The last part of the link in the invite."} :string]
    [:email :string]
-   [:display-name :string]
+   [:displayName :string]
    [:password :string]])
 
 
-(def invite
-  "Mirrors secure_store.clj's private ->invite field-for-field - already a
-  safe shape (no token_hash, that never leaves the SQL layer at all), not
-  a filtered subset the way `account` is of the raw accounts row."
-  [:map
-   [:invite/uid :string]
-   [:invite/reserved-user-uid [:maybe :string]]
-   [:invite/kind [:enum :link :email]]
-   [:invite/email [:maybe :string]]
-   [:invite/role [:enum :admin :member]]
-   [:invite/inviter-user-uid :string]
-   [:invite/created-at :string]
-   [:invite/expires-at :string]
-   [:invite/consumed-at [:maybe :string]]
-   [:invite/revoked-at [:maybe :string]]
-   [:invite/email-delivery-status [:maybe [:enum :pending :sent :failed]]]
-   [:invite/email-delivery-attempts [:maybe :int]]
-   [:invite/email-delivered-at [:maybe :string]]
-   [:invite/email-failed-at [:maybe :string]]
-   [:invite/email-last-error-code [:maybe :string]]])
+;; The server
 
-
-(def invite-created
-  "201 body for every invite-creation route - :url is only present for
-  link invites (the one-time raw secret, embedded in a URL the admin
-  copies and shares themselves); email invites are delivered directly and
-  never return the raw token over HTTP at all."
-  [:map
-   [:invite invite]
-   [:url {:optional true} :string]])
-
-
-(def invite-create-body
-  "kind/role stay :string, not [:enum ...] - the handler does its own
-  keyword conversion (kind) and defers to secure-store's own require-role
-  (role), matching web/admin.clj's exact tolerance rather than risking a
-  mismatch with reitit/malli's request-side keyword coercion behavior."
-  [:map
-   [:kind :string]
-   [:role :string]
-   [:email {:optional true} [:maybe :string]]])
-
-
-(def directory-entry
-  "The deliberately narrow shape secure-store/list-directory returns -
-  just enough to render @mentions/assignee pickers, never email/status/
-  auth-method (that's the admin listing's job, api-v1.admin/routes)."
-  [:map
-   [:user/uid :string]
-   [:user/display-name :string]])
-
-
-(def account-update-body
-  "PATCH /users/:uid body - display-name and/or role, at least one
-  expected but not Malli-enforced (an empty patch is a harmless no-op).
-  role stays :string, not [:enum ...] - same tolerance as
-  invite-create-body: secure-store's own require-role does the real
-  validation, not reitit/malli coercion."
-  [:map
-   [:display-name {:optional true} :string]
-   [:role {:optional true} :string]])
-
-
-(def instance-status-response
-  "GET /admin/instance's 200 body - admin-only facts about the running
-  instance, none of them sensitive values themselves (booleans, a version
-  string, a byte count, and a backend-type enum), just gated because
-  they're operational detail no non-admin needs. :health exposes
-  health/check's own {:datascript :op-log :secure-store} map directly
-  rather than collapsing it into one boolean - a caller that only wants
-  the aggregate can still (every? true? (vals health)) client-side."
-  [:map
-   [:version :string]
-   [:oidc-enabled? :boolean]
-   [:smtp-enabled? :boolean]
-   [:assets-backend [:enum :disk :s3]]
-   [:upload-limit-bytes :int]
-   [:metrics-enabled? :boolean]
-   [:health [:map
-             [:datascript :boolean]
-             [:op-log :boolean]
-             [:secure-store :boolean]]]])
-
-
-(def instance-features-update-body
-  "PATCH /admin/features body - every flag optional, an empty patch is
-  a harmless no-op (matches account-update-body's convention)."
-  [:map
-   [:queries {:optional true} :boolean]
-   [:reactions {:optional true} :boolean]
-   [:notifications {:optional true} :boolean]
-   [:properties {:optional true} :boolean]
-   [:cover-photo {:optional true} :boolean]
-   [:comments {:optional true} :boolean]])
+(def instance
+  (named "Instance"
+         [:map
+          [:version :string]
+          [:oidcEnabled :boolean]
+          [:smtpEnabled :boolean]
+          [:assetsBackend {:description "Where files are kept."} [:enum "disk" "s3"]]
+          [:uploadLimitBytes :int]
+          [:metricsEnabled :boolean]
+          [:health {:description "Which parts of the server work."}
+           [:map
+            [:datascript {:description "The graph in memory."} :boolean]
+            [:opLog {:description "The history of the graph, in Fluree."} :boolean]
+            [:secureStore {:description "Accounts and tokens."} :boolean]]]]))
 
 
 (def asset-created
-  [:map
-   [:asset/hash :string]
-   [:asset/filename :string]
-   [:asset/content-type :string]
-   [:asset/size :int]])
-
-
-(def hash-path
-  [:map [:hash :string]])
+  (named "Asset"
+         [:map
+          [:hash {:description "The SHA-256 of the file. Its address is `/api/v1/assets/{hash}`."} :string]
+          [:filename :string]
+          [:contentType {:description "What the bytes of the file show it to be."} :string]
+          [:size :int]]))
 
 
 (defn- at-most
@@ -321,32 +330,19 @@
 
 
 (def telemetry-entry
-  "One client-side warn/error signal, see docs/adr/0006 - bounded string
-  lengths are the actual payload-size protection here, since this
-  codebase has no global body-size middleware to fall back on."
   (into [:map
          [:level [:enum "warn" "error"]]
          [:message (at-most :message)]
-         [:breadcrumbs {:optional true} [:vector {:max telemetry-limits/max-breadcrumbs} (at-most :breadcrumb)]]]
-        (for [field [:stack :route :app-version :client-time :user-agent :event-id]]
-          [field {:optional true} [:maybe (at-most field)]])))
+         [:breadcrumbs {:optional true :description "What was logged before it."}
+          [:vector {:max telemetry-limits/max-breadcrumbs} (at-most :breadcrumb)]]]
+        (for [[wire-name field] {:stack      :stack
+                                 :route      :route
+                                 :appVersion :app-version
+                                 :clientTime :client-time
+                                 :userAgent  :user-agent
+                                 :eventId    :event-id}]
+          [wire-name {:optional true} [:maybe (at-most field)]])))
 
 
 (def telemetry-body
   [:map [:entries [:vector {:min 1 :max telemetry-limits/max-entries} telemetry-entry]]])
-
-
-(def telemetry-accepted
-  [:map [:ok :boolean] [:accepted :int]])
-
-
-(def page-summary
-  "The lighter shape GET /pages actually returns (common-db/get-all-pages,
-  all-pages-pull-vector) - a raw pull, not get-internal-representation, so
-  :node/title (not renamed to :page/title) and no :block/children."
-  [:map
-   [:block/uid :string]
-   [:node/title :string]
-   [:block/create {:optional true} [:map [:event/time [:map [:time/ts :int]]]]]
-   [:block/edits {:optional true} [:vector [:map [:event/time [:map [:time/ts :int]]]]]]
-   [:block/_refs {:optional true} [:vector [:map [:db/id :int]]]]])

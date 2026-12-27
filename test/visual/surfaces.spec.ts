@@ -43,7 +43,7 @@ const SEEDED_PAGE = 'Seed complete';
 
 const FEATURES = {
     queries: true, reactions: true, notifications: true,
-    properties: true, 'cover-photo': true, comments: true,
+    properties: true, coverPhoto: true, comments: true,
 };
 
 // ---------------------------------------------------------------- fixtures

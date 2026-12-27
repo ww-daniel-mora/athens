@@ -211,13 +211,9 @@
 
 
 (defn add-user-uid
-  "Stamps the real, server-resolved account identity onto an event before
-  it's transacted - see resolver.atomic/resolve-event-tx, which stores this
-  as an immutable scalar :event/user UID. Callers must pass the
-  identity the server itself resolved for the sender's connection (WS
-  session or REST Basic-auth), never anything client-supplied, since this
-  is the field self-referential authorization (e.g. \"can you remove your
-  own reaction\") will eventually check against."
+  "Writes on an event which account made it: `resolver.atomic/resolve-event-tx` keeps
+  that as `:event/user`. The server must pass the account that it knows for the
+  connection, never what a client sent, because it checks by this who may change what."
   [event user-uid]
   (merge event {:event/user-uid user-uid}))
 

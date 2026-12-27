@@ -226,7 +226,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
           justifyContent="flex-start"
         >
           <IconButton
-            aria-label="Show navigation"
+            aria-label={isLeftSidebarDocked ? "Hide navigation" : "Show navigation"}
             onClick={handlePressLeftSidebarToggle}
           >
             <MenuIcon />

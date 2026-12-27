@@ -23,7 +23,7 @@
                             :block/children [{:db/id          -2
                                               :block/uid      test-block-uid
                                               :block/string   ""
-                                              :block/order    0
+                                              :block/order    "a0"
                                               :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       (let [uid-by-title    (common-db/v-by-ea @@fixture/connection [:node/title test-title-from] :block/uid)
@@ -48,7 +48,7 @@
                              :block/children [{:db/id          -2
                                                :block/uid      test-block-uid
                                                :block/string   test-string-from
-                                               :block/order    0
+                                               :block/order    "a0"
                                                :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       (let [uid-by-title    (common-db/v-by-ea @@fixture/connection [:node/title test-title-from] :block/uid)

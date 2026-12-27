@@ -1,6 +1,7 @@
 (ns athens.self-hosted.presence.subs
   (:require
     [athens.db             :as db]
+    [athens.events.auth    :as auth]
     [athens.lib.dates.core :as dates]
     [re-frame.core         :as rf]))
 
@@ -70,26 +71,17 @@
         second)))
 
 
-(defn current-username-value
-  [db]
-  (:username (current-user-value db)))
-
-
-(rf/reg-sub
-  :presence/current-username
-  :<- [:presence/current-user]
-  (fn [current-user _]
-    (:username current-user)))
-
-
 (defn user-page-value
+  "Title of the page that keeps what the user set, such as the sidebars.
+  Follows from who signed in, which is known before there is a connection and
+  while it is lost. Presence is not."
   [db]
-  (str "@" (current-username-value db)))
+  (str "@" (auth/current-user-display-name db)))
 
 
 (rf/reg-sub
   :presence/user-page
-  :<- [:presence/current-username]
+  :<- [:auth/current-user-display-name]
   (fn [current-user _]
     (str "@" current-user)))
 

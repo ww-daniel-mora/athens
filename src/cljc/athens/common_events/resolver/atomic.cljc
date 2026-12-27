@@ -1,6 +1,7 @@
 (ns athens.common-events.resolver.atomic
   (:require
     [athens.common-db                       :as common-db]
+    [athens.common-events.graph.composite   :as composite]
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common-events.resolver.order    :as order]
     [athens.common-events.resolver.position :as position]
@@ -9,6 +10,7 @@
     [athens.common.utils                    :as utils]
     [athens.lib.dates.core :as dates]
     [clojure.pprint                         :as pp]
+    [clojure.string                         :as string]
     [datascript.core                        :as d]))
 
 
@@ -222,18 +224,18 @@
 
 (defmethod resolve-atomic-op-to-tx :page/new
   [db {:op/keys [args]} event-ref]
-  (let [{:page/keys [title]} args
+  (let [{:page/keys [title uid]} args
         page-exists?         (common-db/e-by-av db :node/title title)
-        page-uid             (or (day-uid title)
+        page-uid             (or uid
+                                 (day-uid title)
                                  (page-uid-for event-ref title))
         page                 {:node/title     title
                               :block/uid      page-uid
                               :block/children []
                               :block/create   event-ref
                               :block/edits    event-ref}]
-    ;; A day's uid comes from its title, and a map with a uid that is taken
-    ;; updates that entity: this renames the page that has it. `check-new-event`
-    ;; refuses that.
+    ;; A map with a uid that is taken updates that entity: this renames the page that
+    ;; has it. `check-new-event` refuses that.
     (if page-exists? [] [page])))
 
 
@@ -252,9 +254,15 @@
                               :node/title new-name
                               :block/edits event-ref})
         txs                (concat [updated-page] new-linked-refs)]
-    (if page-exists?
-      txs
-      (throw (ex-info "Page you've tried to rename doesn't exist." args)))))
+    (cond
+      (not page-exists?)
+      (throw (ex-info "Page you've tried to rename doesn't exist." args))
+
+      (and (not= old-name new-name) (common-db/e-by-av db :node/title new-name))
+      (throw (ex-info "There already is a page with that title. Merge the two instead." args))
+
+      :else
+      txs)))
 
 
 (defn- in-order
@@ -294,6 +302,7 @@
   [db {:op/keys [args]} event-ref]
   (let [from-name     (-> args :page/title)
         to-name       (-> args :target :page/title)
+        from-uid      (common-db/get-page-uid db from-name)
         ;; Whatever has a property of both names keeps the one it has under the
         ;; new name.
         name-property (fn [uid]
@@ -302,16 +311,9 @@
                             (if (get-in owner [:block/properties to-name])
                               ((remove-block-step uid event-ref) db)
                               [[:db/add [:block/uid uid] :block/key [:node/title to-name]]]))))
-        move-children (fn [db]
-                        (let [children  (common-db/get-children-uids db [:node/title to-name])
-                              children' (reduce #(order/insert %1 %2 :last nil)
-                                                children
-                                                (common-db/get-children-uids db [:node/title from-name]))]
-                          (order/reorder children children'
-                                         (fn [n uid]
-                                           {:block/uid       uid
-                                            :block/order     n
-                                            :block/_children [:node/title to-name]}))))
+        move-child    (fn [uid]
+                        #(concat (position/remove-child % uid from-uid event-ref)
+                                 (position/add-child % uid {:page/title to-name :relation :last} event-ref)))
         move-property (fn [[title {:block/keys [uid]}]]
                         (fn [db]
                           (if (get-in (common-db/get-page db [:node/title to-name]) [:block/properties title])
@@ -328,7 +330,8 @@
                 (common-db/map-new-refs (common-db/get-linked-refs-by-page-title db from-name) from-name to-name))
               (fn [db]
                 (apply in-order db (map name-property (property-uids-named db from-name))))
-              move-children
+              (fn [db]
+                (apply in-order db (map move-child (common-db/get-children-uids db [:node/title from-name]))))
               (fn [db]
                 (->> (common-db/get-page db [:node/title from-name])
                      :block/properties
@@ -348,47 +351,36 @@
       ;; blocks, and writing to a block that is already gone brings it back.
       (apply in-order db
              (fn [db]
-               (common-db/replace-linked-refs-tx db [(common-db/get-block db [:block/uid page-uid])]))
+               (common-db/unlink-page-tx db page-uid))
              (map #(remove-block-step % event-ref)
                   (concat (property-uids-named db title) [page-uid])))
       [])))
 
 
+(defn- place-shortcut-tx
+  [db title relation target]
+  (let [items (into {} (map (juxt :node/title :page/sidebar)) (common-db/get-sidebar-elements db))]
+    (for [[title k] (order/place items title relation target)]
+      {:node/title   title
+       :page/sidebar k})))
+
+
 (defmethod resolve-atomic-op-to-tx :shortcut/new
   [db {:op/keys [args]} _event-ref]
   (assert-page-exists! db (:page/title args) :shortcut/new)
-  (let [{:page/keys [title]} args
-        titles               (common-db/get-sidebar-titles db)
-        titles'              (order/insert titles title :last nil)
-        reorder              (order/reorder titles titles' order/shortcut-map-fn)
-        tx-data              reorder]
-    tx-data))
+  (place-shortcut-tx db (:page/title args) :last nil))
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/remove
   [db {:op/keys [args]} _event-ref]
-  (let [{:page/keys [title]} args
-        titles               (common-db/get-sidebar-titles db)
-        titles'              (order/remove titles title)
-        reorder              (order/reorder titles titles' order/shortcut-map-fn)
-        page-uid             (common-db/get-page-uid db title)
-        remove-shortcut-tx   [:db/retract [:block/uid page-uid] :page/sidebar]
-        tx-data              (conj reorder remove-shortcut-tx)]
-    tx-data))
+  [[:db/retract [:block/uid (common-db/get-page-uid db (:page/title args))] :page/sidebar]])
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/move
   [db {:op/keys [args]} _event-ref]
   (assert-page-exists! db (:page/title args) :shortcut/move)
-  (let [{title        :page/title
-         ref-position :shortcut/position} args
-        {relation  :relation
-         ref-title :page/title}           ref-position
-        titles                            (common-db/get-sidebar-titles db)
-        titles'                           (order/move-within titles title relation ref-title)
-        reorder                           (order/reorder titles titles' order/shortcut-map-fn)
-        tx-data                           reorder]
-    tx-data))
+  (let [{:keys [relation] target :page/title} (:shortcut/position args)]
+    (place-shortcut-tx db (:page/title args) relation target)))
 
 
 (defmethod resolve-atomic-op-to-tx :asset/create
@@ -442,10 +434,9 @@
   (let [[event-tx event-ref] (resolve-event-tx event)
         transact             (fn [acc tx]
                                (let [{:keys [db-after tx-data]}
-                                     (d/with (:db acc)
-                                             (if middleware?
-                                               (common-db/tx-with-middleware (:db acc) tx)
-                                               tx))]
+                                     (if middleware?
+                                       (common-db/with-upkeep (:db acc) tx)
+                                       (d/with (:db acc) tx))]
                                  {:db      db-after
                                   :tx-data (into (:tx-data acc) tx-data)}))]
     ;; Each atomic op resolves against the result of the one before it. A
@@ -479,25 +470,94 @@
                 (throw (ex-info "This change is nested too deep" {:type :too-large} ex)))))))
 
 
+(defn- check-uids
+  "Throws when an op creates a page with a uid that another page or block has, or when an
+  op for a block is for a page. Each op is checked against what the ones before it do."
+  [db ops]
+  (let [uid-of  (fn [{:keys [pages]} title]
+                  (if (contains? pages title) (pages title) (common-db/get-page-uid db title)))
+        kind-of (fn [{:keys [kinds]} uid]
+                  (cond
+                    (contains? kinds uid)                 (kinds uid)
+                    (common-db/get-page-title db uid)     :page
+                    (common-db/e-by-av db :block/uid uid) :block))
+        check   (fn [state {:op/keys [type args]}]
+                  (let [{:page/keys [title] :block/keys [uid] :keys [target]} args]
+                    (case type
+                      :page/new
+                      (let [uid (or (:page/uid args) (day-uid title))]
+                        (cond
+                          (uid-of state title)
+                          state
+
+                          (and uid (or (string/blank? uid) (kind-of state uid)))
+                          (throw (ex-info "Can't create the page: its uid belongs to another page or block."
+                                          {:page/title title
+                                           :block/uid  uid
+                                           :op/type    type
+                                           :reason     :uid-taken}))
+
+                          ;; Without a uid it gets one from the event, which nothing has.
+                          :else
+                          (-> state
+                              (assoc-in [:pages title] (or uid ::from-event))
+                              (assoc-in [:kinds uid] :page))))
+
+                      :page/rename
+                      (-> state
+                          (assoc-in [:pages title] nil)
+                          (assoc-in [:pages (:page/title target)] (uid-of state title)))
+
+                      (:page/remove :page/merge)
+                      (-> state
+                          (assoc-in [:pages title] nil)
+                          (assoc-in [:kinds (uid-of state title)] nil))
+
+                      (:block/new :block/save :block/open :block/move :block/remove)
+                      (if (= :page (kind-of state uid))
+                        (throw (ex-info "This is a page, not a block." {:block/uid uid
+                                                                        :op/type   type
+                                                                        :reason    :page-not-block}))
+                        (cond-> state
+                          (= :block/new type) (assoc-in [:kinds uid] :block)))
+
+                      state)))]
+    (reduce check {:pages {} :kinds {}} ops)))
+
+
+(defn- check-shortcuts
+  "Throws when a shortcut is moved that is not there, or next to one that is not there.
+  Each move is checked in the graph that the ops before it make. Those of blocks change
+  no title and no shortcut, and there can be thousands."
+  [db event ops]
+  (let [ops   (vec ops)
+        moves (keep-indexed (fn [i {:op/keys [type]}] (when (= :shortcut/move type) i)) ops)]
+    (reduce (fn [[db done] move]
+              (let [before (into [] (remove #(= "block" (namespace (:op/type %)))) (subvec ops done move))
+                    db     (cond-> db
+                             (seq before) (-> (apply-event (assoc event :event/op (composite/make-consequence-op {:op/type :before-move} before)))
+                                              :db))
+                    titles (set (common-db/get-sidebar-titles db))
+                    {:page/keys [title] {to :page/title} :shortcut/position} (:op/args (ops move))]
+                (when-not (and (titles title) (titles to) (not= title to))
+                  (throw (ex-info "There is no such shortcut." {:page/title title
+                                                                :op/type    :shortcut/move
+                                                                :reason     :shortcut-missing})))
+                [db move]))
+            [db 0]
+            moves)))
+
+
 (defn check-new-event
-  "Throws when `event`, just made, would rename the page that has the uid of the
-  day it creates.
+  "Throws when `event`, just made, is not to be accepted, though it could be applied.
 
   Apart from `apply-event`, which also replays the log: an event in there was
   accepted, and the events after it count on what it did."
   [db event]
-  (doseq [{:op/keys [type args]} (graph-ops/extract-atomics event)
-          :when                  (= :page/new type)
-          :let                   [title (:page/title args)
-                                  uid   (day-uid title)]]
-    (when (and uid
-               (not (common-db/e-by-av db :node/title title))
-               (common-db/e-by-av db :block/uid uid))
-      (throw (ex-info "Can't create the page: its uid belongs to another page or block."
-                      {:page/title title
-                       :block/uid  uid
-                       :op/type    :page/new
-                       :reason     :uid-taken})))))
+  (let [ops (graph-ops/extract-atomics event)]
+    (check-uids db ops)
+    (check-shortcuts db event ops)
+    nil))
 
 
 (defn- written-datoms

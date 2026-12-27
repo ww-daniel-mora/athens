@@ -1,5 +1,8 @@
 # Error responses adopt RFC 9457 Problem Details
 
+**Changed by [ADR-0011](0011-the-api-is-for-any-client.md):** operations answer with problems
+too, and all is JSON.
+
 Today's `/api/v1`-reachable routes return inconsistent, ad hoc error
 shapes — every route outside `/ops` returns `{:error "some human string"}`
 with no machine-readable code, so a client can't reliably branch on error

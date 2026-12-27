@@ -79,8 +79,7 @@
 
 (defn comment-el
   [{:keys [string block/uid]}]
-  (let [current-username  (rf/subscribe [:presence/current-username])
-        is-editing        (rf/subscribe [:editing/is-editing uid])
+  (let [is-editing        (rf/subscribe [:editing/is-editing uid])
         ;; Plain atom, not r/atom: the native textarea owns the live
         ;; draft (see outline-view-el's identical fix in
         ;; types/default/view.cljs) - a reactive ratom here schedules a
@@ -89,9 +88,6 @@
         ;; typing fast.
         value-atom        (atom string)
         feature-flags     (rf/subscribe [:feature-flags])
-        ;; Reactions' own identity, not comments'/presence's - see
-        ;; reactions.cljs's permission-model comment. Accounts are
-        ;; mandatory, so :auth/current-user is always populated here.
         current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
@@ -101,7 +97,7 @@
         (reset! value-atom string))
       (let [linked-refs-count       (count (reactive/get-reactive-linked-references [:block/uid uid]))
             human-timestamp         (timeAgo time)
-            current-user-is-author? (= author @current-username)
+            current-user-is-author? (comments.core/mine? @current-user item)
             reactions-enabled?      (:reactions @feature-flags)
             user-id                 (:user/uid @current-user)
             properties              (:block/properties (reactive/get-reactive-block-document [:block/uid uid]))
@@ -369,7 +365,7 @@
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid hide? data resolved? subscribed?]
       (let [num-comments (count data)
-            ;; :presence/current-username, NOT :username. The latter is
+            ;; :auth/current-user-display-name, NOT :username. The latter is
             ;; the legacy per-browser localStorage name - a random figure
             ;; from the greek pantheon assigned once in
             ;; athens.db/default-settings and never synced to the real
@@ -379,14 +375,7 @@
             ;; who do not exist - and notifying a name creates that
             ;; user's page, so commenting quietly littered the graph with
             ;; phantom "@Hera"-style pages.
-            ;;
-            ;; The presence session's username is locked server-side to
-            ;; the account's real :user/display-name at hello time and is
-            ;; deliberately not client-settable (see
-            ;; athens.self-hosted.web.presence/valid-session), which
-            ;; makes it the trustworthy one. comment-el in this same file
-            ;; already compares authorship against it.
-            username     (rf/subscribe [:presence/current-username])
+            username     (rf/subscribe [:auth/current-user-display-name])
             last-comment (last data)
             ;; hacky way to detect if user just wanted to start a new
             ;; thread, but the compose box's own uid isn't accessible
@@ -567,7 +556,7 @@
               ;; arguments are all = - so unfollowing genuinely removed the
               ;; subscriber from the graph while the button carried on
               ;; claiming otherwise.
-              me           (str "[[@" @(rf/subscribe [:presence/current-username]) "]]")
+              me           (str "[[@" @(rf/subscribe [:auth/current-user-display-name]) "]]")
               subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
               open-threads (remove #(resolved? (:block/uid %)) threads)
               resolved-n   (- (count threads) (count open-threads))]

@@ -5,8 +5,8 @@
   (:gen-class)
   (:require
     [athens.self-hosted.components.config :as config]
-    [athens.self-hosted.history           :as history]
     [athens.self-hosted.op-log            :as op-log]
+    [athens.self-hosted.replay            :as replay]
     [clojure.edn                          :as edn]
     [clojure.java.io                      :as io]
     [clojure.tools.cli                    :as cli]
@@ -60,8 +60,8 @@
   "Adds the pairs to an empty log. Throws when what Fluree then has is not what
   the pairs are, or not the graph that they make."
   [log pairs]
-  (let [db          (history/load! log pairs)
-        differences (history/differences log db)]
+  (let [db          (replay/load! log pairs)
+        differences (replay/differences log db)]
     (when-not (= pairs (into [] (map (juxt :id :event)) (op-log/entries log 0)))
       (throw (ex-info "The events in Fluree are not those in the file" {})))
     (when-not (every? zero? (vals differences))
@@ -75,7 +75,7 @@
   [fluree file]
   (let [events (edn/read-string (slurp file))
         pairs  (into []
-                     (comp (filter (comp history/of-the-graph? second))
+                     (comp (filter (comp replay/of-the-graph? second))
                            ;; Files from older versions have the id as a string.
                            (map (fn [[id event]] [(UUID/fromString (str id)) event])))
                      events)]

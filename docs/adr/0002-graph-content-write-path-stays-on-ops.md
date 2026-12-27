@@ -1,5 +1,8 @@
 # Graph content has one write path: `/api/v1/ops`, no parallel REST resource model
 
+**Changed by [ADR-0011](0011-the-api-is-for-any-client.md):** there is still one write path,
+but the API has public names for its operations.
+
 Athens's browser editor already writes graph content (pages, blocks,
 comments, tasks, reactions) as atomic/composite operations over WebSocket —
 `op/type`/`op/args`, validated against `common-events.graph.schema/atomic-op`.

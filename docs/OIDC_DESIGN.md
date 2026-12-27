@@ -24,6 +24,16 @@ and password accounts have no OIDC issuer or subject; SQLite enforces both
 shapes. Account role always comes from the invitation. Subsequent login still
 resolves live account status, so revocation takes effect immediately.
 
-The existing `:oidc` application configuration supplies provider endpoints and
-client settings. SMTP is independent: it delivers email invitations, while
+The `:oidc` application configuration supplies `:issuer`, `:client-id`,
+`:client-secret` and, if the default `openid email profile` is not enough,
+`:scopes`. The `OIDC` environment variable sets the same map as EDN, which keeps
+the secret out of `CONFIG_EDN`. Athens reads the provider's discovery document
+at startup and does not start without it.
+
+Register `https://<your Athens>/oidc/callback` with the provider, and let the
+client send its secret in the request body (`client_secret_post`). A proxy that
+ends TLS must pass the `Host` header on and set `X-Forwarded-Proto: https`,
+because Athens builds that address from them.
+
+SMTP is independent: it delivers email invitations, while
 OIDC proves the claimant's identity.

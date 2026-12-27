@@ -152,9 +152,7 @@
   ([db internal-representation]
    (composite/make-consequence-op {:op/type :block/paste} (internal-representation->atomic-ops db internal-representation nil)))
   ([db uid local-str internal-representation]
-   (let [current-block-parent-uid (:block/uid (common-db/get-parent db [:block/uid uid]))
-         {:block/keys [order
-                       children
+   (let [{:block/keys [children
                        open
                        string]} (common-db/get-block db [:block/uid uid])
          ;; The parent of block depends on:
@@ -169,27 +167,23 @@
          ;; If block has a new local-str, write that
          block-save-op            (when new-block-str?
                                     (atomic/make-block-save-op uid local-str))
-         ;; - If the block is empty then we delete the empty block and add new blocks. So in this case
-         ;;   the block order for the new blocks is the same as deleted blocks order.
+         ;; - If the block is empty then we delete the empty block and the new blocks go where it is.
          ;; - If the block is parent then we want the blocks to be pasted as this blocks first children
          ;; - If the block is not empty then add the new blocks after the current one.
-         new-block-order          (cond
-                                    empty-block? order
-                                    current-block-parent? 0
-                                    :else (inc order))
-         block-position           (cond
-                                    empty-block? current-block-parent-uid
-                                    current-block-parent? uid
-                                    :else current-block-parent-uid)
-         default-position         (common-db/compat-position db {:block/uid block-position
-                                                                 :relation  new-block-order})
+         default-position         (cond
+                                    empty-block? (common-db/get-position db uid)
+                                    current-block-parent? {:block/uid uid :relation :first}
+                                    :else (common-db/compat-position db {:block/uid uid :relation :after}))
          ir-ops                   (internal-representation->atomic-ops db internal-representation default-position)
          remove-op                (when empty-block?
                                     (graph-ops/build-block-remove-op db uid))]
      (composite/make-consequence-op {:op/type :block/paste}
-                                    (cond-> ir-ops
-                                      new-block-str? (conj block-save-op)
-                                      empty-block? (conj remove-op))))))
+                                    ;; The block that is there first, so that undoing it needs no
+                                    ;; graph with all that is pasted.
+                                    (into (cond-> []
+                                            new-block-str? (conj block-save-op)
+                                            empty-block?   (conj remove-op))
+                                          ir-ops)))))
 
 
 (defn db-from-repr

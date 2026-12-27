@@ -1,22 +1,25 @@
+import preview from '../../../../.storybook/preview';
 import * as React from 'react';
-import { ChakraProvider } from '@chakra-ui/react';
-import { theme } from '../../theme/theme';
 import { NavigationBar, NavigationBarProps } from './NavigationBar';
+
+const meta = preview.meta({
+  component: NavigationBar,
+  // The rule reads the label and the number on it as one word, "Notifications3".
+  parameters: { a11y: { config: { rules: [{ id: 'label-content-name-mismatch', enabled: false }] } } },
+});
 
 const noop = () => { };
 
 const actions = { onToday: noop, onSearch: noop, onNotifications: noop, onMenu: noop };
 
 const bar = (props: Partial<NavigationBarProps>) => (
-  <ChakraProvider value={theme}>
-    <NavigationBar {...actions} {...props} />
-  </ChakraProvider>
+  <NavigationBar {...actions} {...props} />
 );
 
-export const Default = () => bar({});
+export const Default = meta.story({ render: () => bar({}) });
 
-export const Today = () => bar({ isToday: true, notificationsName: 'Notifications, 3 unread', unreadLabel: '3' });
+export const Today = meta.story({ render: () => bar({ isToday: true, notificationsName: 'Notifications, 3 unread', unreadLabel: '3' }) });
 
-export const ManyUnread = () => bar({ notificationsName: 'Notifications, 140 unread', unreadLabel: '99+' });
+export const ManyUnread = meta.story({ render: () => bar({ notificationsName: 'Notifications, 140 unread', unreadLabel: '99+' }) });
 
-export const NotificationsOff = () => bar({ onNotifications: null });
+export const NotificationsOff = meta.story({ render: () => bar({ onNotifications: null }) });

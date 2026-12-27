@@ -1,15 +1,8 @@
 (ns athens.common-events.resolver.order-test
-  (:refer-clojure :exclude [get remove])
+  (:refer-clojure :exclude [get])
   (:require
     [athens.common-events.resolver.order :as order]
     [clojure.test :as t]))
-
-
-(t/deftest remove
-  (t/are [before after x] (= after (order/remove before x))
-    [1 2 3] [2 3] 1
-    [1 2 3] [1 3] 2
-    [1 2 3] [1 2] 3))
 
 
 (t/deftest get
@@ -30,54 +23,72 @@
     []        nil :last nil))
 
 
-(t/deftest insert
-  (t/are [before after x rel target] (= after (order/insert before x rel target))
-    [1 2 3] [:x 1 2 3] :x :first nil
-    [1 2 3] [1 2 3 :x] :x :last nil
-    [1 2 3] [:x 1 2 3] :x :before 1
-    [1 2 3] [1 :x 2 3] :x :after 1
-    [1 2 3] [1 :x 2 3] :x :before 2
-    [1 2 3] [1 2 :x 3] :x :after 2
-    [1 2 3] [1 2 :x 3] :x :before 3
-    [1 2 3] [1 2 3 :x] :x :after 3
-    [1 2 3] [1 2 3] :x :after 4
-    [1 2 3] [1 2 3] :x :before 4))
+(defn- sorted
+  [items]
+  (mapv key (sort-by val items)))
 
 
-(t/deftest move-within
-  (t/are [before after x rel target] (= after (order/move-within before x rel target))
-    [1 2 3 :x] [:x 1 2 3] :x :first nil
-    [1 :x 2 3] [1 2 3 :x] :x :last nil
-    [1 2 3 :x] [1 :x 2 3] :x :before 2
-    [1 :x 2 3] [1 2 :x 3] :x :after 2))
+(defn- filled
+  "A list of `n` numbers, each put last."
+  [n]
+  (reduce (fn [items x] (merge items (order/place items x :last nil))) {} (range n)))
 
 
-(t/deftest reorder
-  (t/are [before after res fn] (= res (order/reorder before after fn))
-    [:a :b :c] [:a :b :c]
-    []
-    order/block-map-fn
+(t/deftest place
+  (t/testing "puts something where it is asked to, and writes only its key"
+    (t/are [after x relation target]
+           (let [items (filled 3)
+                 keys  (order/place items x relation target)]
+             (and (= [x] (clojure.core/keys keys))
+                  (= after (sorted (merge items keys)))))
+      [:x 0 1 2] :x :first nil
+      [0 1 2 :x] :x :last nil
+      [:x 0 1 2] :x :before 0
+      [0 :x 1 2] :x :after 0
+      [0 1 :x 2] :x :before 2
+      [0 1 2 :x] :x :after 2))
+  (t/testing "moves what is there"
+    (t/are [after x relation target]
+           (= after (let [items (filled 3)] (sorted (merge items (order/place items x relation target)))))
+      [2 0 1] 2 :first nil
+      [1 2 0] 0 :last nil
+      [0 2 1] 2 :before 1
+      [1 0 2] 0 :after 1))
+  (t/testing "starts a list"
+    (t/is (= [:x] (sorted (order/place {} :x :last nil))))
+    (t/is (= [:x] (sorted (order/place {} :x :first nil)))))
+  (t/testing "puts it first when it is to be next to something that is not in the list"
+    (t/is (= [:x 0 1 2] (sorted (merge (filled 3) (order/place (filled 3) :x :after :gone))))))
+  (t/testing "keeps keys short, whatever is done in one place"
+    (doseq [step [(fn [items n] (order/place items n :after 0))
+                  (fn [items n] (order/place items n :before 1))
+                  (fn [items n] (order/place items n :first nil))
+                  (fn [items n] (order/place items n (if (even? n) :before :after) (dec n)))]]
+      (let [many (reduce (fn [items n]
+                           (let [keys (step items n)]
+                             (when (< 1 (count keys))
+                               (t/is (= (inc (count items)) (count keys)) "all of them or one"))
+                             (merge items keys)))
+                         (filled 2)
+                         (range 2 500))]
+        (t/is (apply distinct? (vals many)))
+        (t/is (>= 40 (apply max (map count (vals many)))))))))
 
-    [:a :b :c] [:a :c :b]
-    [#:block{:uid :c, :order 1}
-     #:block{:uid :b, :order 2}]
-    order/block-map-fn
 
-    [:a :b :c] [:a :c :b]
-    [{:node/title :c, :page/sidebar 1}
-     {:node/title :b, :page/sidebar 2}]
-    order/shortcut-map-fn
-
-
-    [1 2 3] (order/insert [1 2 3] :x :first nil)
-    [#:block{:uid :x, :order 0}
-     #:block{:uid 1, :order 1}
-     #:block{:uid 2, :order 2}
-     #:block{:uid 3, :order 3}]
-    order/block-map-fn
-
-    [1 2 3 :x] (order/move-within [1 :x 2 3] :x :before 2)
-    [#:block{:uid :x, :order 1}
-     #:block{:uid 2, :order 2}
-     #:block{:uid 3, :order 3}]
-    order/block-map-fn))
+(t/deftest places-at-random
+  (loop [n 0, items {}, model []]
+    (when (< n 1500)
+      (let [x        (rand-int 60)
+            others   (filterv #(not= x %) model)
+            target   (when (seq others) (rand-nth others))
+            relation (if target (rand-nth [:first :last :before :after :after :after]) :last)
+            at       (case relation
+                       :first  0
+                       :last   (count others)
+                       :before (.indexOf others target)
+                       :after  (inc (.indexOf others target)))
+            model'   (into (conj (subvec others 0 at) x) (subvec others at))
+            items'   (merge items (order/place items x relation target))]
+        (if (= model' (sorted items'))
+          (recur (inc n) items' model')
+          (t/is (= model' (sorted items')) (pr-str items x relation target)))))))

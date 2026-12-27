@@ -1,0 +1,44 @@
+name: mobile
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - main
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The browser tests on every device of playwright.mobile.config.ts.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # More at once and Clojars refuses the downloads (HTTP 429).
+      max-parallel: 6
+      matrix:
+        project: [mobile-chrome, android-tablet, firefox-touch]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/custom-actions/clojure-env
+      - uses: ./.github/custom-actions/node-env
+
+      - name: Compile JS assets for dev
+        run: yarn client:dev-build
+
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.project == 'firefox-touch' && 'firefox' || 'chromium' }}
+
+      - uses: ./.github/custom-actions/fluree
+
+      - name: Run the tests
+        run: yarn client:e2e:mobile --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4

@@ -17,6 +17,7 @@
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.secure-store                 :as secure-store]
+    [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.problem           :as problem]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [clojure.string                                  :as str])
@@ -35,13 +36,9 @@
       Function)))
 
 
-(defn- login-response
-  [user]
-  {:status  200
-   :session (auth/session-for user)
-   :body    {:user/uid          (:user/uid user)
-             :user/display-name (:user/display-name user)
-             :user/role         (:user/role user)}})
+(defn- signed-in
+  [status account]
+  {:status status :session (auth/session-for account) :body (actor/public-account account)})
 
 
 (defn- new-login-limiter
@@ -81,7 +78,7 @@
           (if-let [user (secure-store/authenticate-password store email password)]
             (do (reset! limit-key)
                 (outcome "success")
-                (login-response user))
+                (signed-in 200 user))
             (do (outcome "failure")
                 (problem/unauthorized "Invalid email or password."))))))))
 
@@ -106,7 +103,7 @@
         (let [user (secure-store/consume-password-invite!
                      store invite-token {:email email :display-name display-name :password password})]
           (broadcast-directory-update! store (:user/uid user))
-          (login-response user))
+          (signed-in 201 user))
         (catch ExceptionInfo ex
           (or (problem/from-secure-store-exception ex) (throw ex)))))))
 
@@ -116,19 +113,10 @@
   (fn [{:keys [session]}]
     (if-let [user (auth/active-session-user store session)]
       {:status 200
-       :body   {:user/uid          (:user/uid user)
-                :user/display-name (:user/display-name user)
-                :user/role         (:user/role user)
-                :user/email        (:user/email user)
-                :user/auth-method  (:user/auth-method user)
+       :body   {:user              (actor/public-account user)
+                :instance-features (secure-store/instance-features store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
-                :smtp-enabled?     (mailer/enabled? invitation-mailer)
-                ;; Every logged-in user needs these to render UI
-                ;; correctly (Tasks/Queries/etc. gate rendering for
-                ;; everyone, not just admins) - not on the 401 body
-                ;; below, unlike oidc/smtp: there's no pre-login UI that
-                ;; needs them.
-                :instance-features (secure-store/instance-features store)}}
+                :smtp-enabled?     (mailer/enabled? invitation-mailer)}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))
@@ -138,7 +126,7 @@
 
 (defn- logout-handler
   [_request]
-  {:status 200 :session nil :body {:ok true}})
+  {:status 204 :session nil})
 
 
 (defn- expected-bootstrap-token
@@ -159,7 +147,8 @@
 
         :else
         (try
-          (login-response
+          (signed-in
+            201
             (secure-store/bootstrap-admin!
               store {:email email :password password :display-name display-name}))
           (catch ExceptionInfo ex
@@ -169,35 +158,41 @@
 (defn routes
   [store config invitation-mailer]
   ["/auth"
+   ;; There is no account yet to ask for.
+   {:tags    ["Signing in"]
+    :openapi {:security    []
+              :description "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`."}}
    ["/session"
-    {:get {:summary   "Who the current session belongs to, if any - and whether bootstrap/OIDC/SMTP are available."
-           :responses {200 {:body v1-schema/session-response}
-                       401 {:body v1-schema/session-unauthenticated-response}}
+    {:get {:openapi   {:operationId "getSession"}
+           :summary   "Who is signed in, and what this Athens can do"
+           :responses {200 {:body v1-schema/session}
+                       401 {:body v1-schema/session-missing :description "No one is signed in."}}
            :handler   (session-handler store config invitation-mailer)}}]
 
    ["/login"
-    {:post {:summary    "Authenticate with email/password, establishing a session."
+    {:post {:openapi    {:operationId "signIn"}
+            :summary    "Sign in"
             :parameters {:body v1-schema/login-body}
-            :responses  {200 {:body v1-schema/session-account}
-                         401 {:body v1-schema/problem-response}
-                         429 {:body v1-schema/problem-response}}
+            :responses  (merge {200 {:body v1-schema/account :description "Signed in. The session is in a cookie."}}
+                               (v1-schema/problems 401 403 429))
             :handler    (login-handler store)}}]
 
    ["/logout"
-    {:post {:summary   "Clears the current session."
-            :responses {200 {:body [:map [:ok :boolean]]}}
+    {:post {:openapi   {:operationId "signOut"}
+            :summary   "Sign out"
+            :responses (merge {204 {}} (v1-schema/problems 403))
             :handler   logout-handler}}]
 
    ["/bootstrap"
-    {:post {:summary    "One-time creation of the first (admin) account on a fresh instance - gated by a process-lifetime token surfaced only via server logs."
+    {:post {:openapi    {:operationId "createFirstAccount"}
+            :summary    "Make the first account of a new Athens, which is an admin, and sign in"
             :parameters {:body v1-schema/bootstrap-body}
-            :responses  {200 {:body v1-schema/session-account}
-                         403 {:body v1-schema/problem-response}}
+            :responses  (merge {201 {:body v1-schema/account}} (v1-schema/problems 403))
             :handler    (bootstrap-handler store config)}}]
 
    ["/complete-invite"
-    {:post {:summary    "Claims a pending invitation, setting a password and establishing a session."
+    {:post {:openapi    {:operationId "acceptInvite"}
+            :summary    "Make an account with an invite, and sign in"
             :parameters {:body v1-schema/complete-invite-body}
-            :responses  {200 {:body v1-schema/session-account}
-                         400 {:body v1-schema/problem-response}}
+            :responses  (merge {201 {:body v1-schema/account}} (v1-schema/problems 403 409))
             :handler    (complete-invite-handler store)}}]])

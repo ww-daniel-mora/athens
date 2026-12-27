@@ -66,7 +66,7 @@
                (d/db-with [{:node/title "key"}
                            {:node/title "another-key"}
                            {:node/title   "Welcome"
-                            :page/sidebar 0
+                            :page/sidebar "a0"
                             :block/_property-of
                             [#:block{:uid    "prop-1"
                                      :string "value"
@@ -75,7 +75,7 @@
                             [#:block{:uid    "block-1"
                                      :string "block with link to [[Welcome]]"
                                      :open   false
-                                     :order  0
+                                     :order  "a0"
                                      :_property-of
                                      [#:block{:uid    "prop-2"
                                               :string "another-value"
@@ -83,20 +83,20 @@
                            {:block/uid    "eaa4c9435",
                             :block/string "block 1",
                             :block/open   true,
-                            :block/order  0
+                            :block/order  "a0"
                             :block/children
                             [{:block/uid    "88c9ff662",
                               :block/string "B1 C1",
-                              :block/order  0
+                              :block/order  "a0"
                               :block/open   true}
                              {:block/uid    "7d11d532f",
                               :block/string "B1 C2",
-                              :block/order  1
+                              :block/order  "a1"
                               :block/open   false,
                               :block/children
                               [{:block/uid    "db5fa9a43",
                                 :block/string "B1 C2 C1",
-                                :block/order  0
+                                :block/order  "a0"
                                 :block/open   true}]}]}]))]
     (is (= (first tree-with-page) (common-db/get-internal-representation db (:db/id (d/entity db [:node/title "Welcome"])))))
     (is (= (first tree-without-page) (common-db/get-internal-representation db (:db/id (d/entity db [:block/uid "eaa4c9435"])))))))

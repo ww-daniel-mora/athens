@@ -58,9 +58,9 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   const completeRes = await page.request.post('/api/v1/auth/complete-invite', {
     headers: csrfHeaders,
     data: {
-      'invite-token': inviteToken,
+      inviteToken,
       email: `e2e-second-${unique}@athens.test`,
-      'display-name': displayName,
+      displayName,
       password: 'e2e-second-account-password-not-for-real-use',
     },
   });

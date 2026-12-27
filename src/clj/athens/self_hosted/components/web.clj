@@ -12,14 +12,15 @@
     [athens.self-hosted.web.api-v1.problem :as problem]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
+    [athens.self-hosted.web.errors         :as web.errors]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [athens.self-hosted.web.session        :as session]
-    [clojure.data.json                     :as json]
     [clojure.string                        :as str]
     [com.stuartsierra.component            :as component]
     [compojure.core                        :as compojure]
     [iapetos.collector.ring                :as iapetos.ring]
+    [muuntaja.core                         :as muuntaja]
     [muuntaja.middleware                   :as muuntaja.mw]
     [org.httpkit.server                    :as http]
     [ring.middleware.anti-forgery          :as anti-forgery]
@@ -232,6 +233,11 @@
           (.startsWith "Bearer ")))
 
 
+(def ^:private json-only
+  "The API has one format, so that every client gets what the reference says."
+  (muuntaja/create (update muuntaja/default-options :formats select-keys ["application/json"])))
+
+
 (defn wrap-anti-forgery-except-bearer
   "CSRF protection for every session-cookie-authenticated route. Bearer
   -token requests (PATs, via /api/v1) are structurally exempt, not merely
@@ -250,12 +256,7 @@
                     handler
                     {:safe-header    csrf-safe-header
                      :strategy       session/header-only-csrf
-                     ;; Plain map, no manual Content-Type - matches every
-                     ;; other error response in this codebase (e.g.
-                     ;; api-v1's wrap-bearer-auth), letting the global
-                     ;; wrap-format encode/negotiate it like anything else.
-                     :error-response {:status 403
-                                      :body   {:error "Missing or invalid CSRF header."}}})]
+                     :error-response (problem/forbidden "Send a token, or the header X-Requested-With. (CSRF)")})]
     (fn [request]
       (if (bearer-request? request)
         (handler request)
@@ -344,15 +345,6 @@
         (ring.x-headers/wrap-frame-options :sameorigin))))
 
 
-(defn- unreadable-body
-  "The answer to a body that cannot be decoded. Without one, http-kit logs the error,
-  whose data is the whole request with its token and cookie."
-  [_exception _format _request]
-  (-> (problem/validation-failed "The body cannot be read as its Content-Type says.")
-      (assoc :headers {"Content-Type" "application/json; charset=utf-8"})
-      (update :body json/write-str)))
-
-
 (defn make-handler
   "Wrapped with iapetos' wrap-instrumentation, which records
   http_requests_total/http_request_latency_seconds RED metrics for every
@@ -370,7 +362,7 @@
   callback query string) and wrap-session (persists OAuth2/PKCE state
   across the redirect) to have already run - both are applied
   outside/after it here. Also wrapped with muuntaja's wrap-format
-  (JSON/Transit/EDN :body-params decoding), applied exactly once, here.
+  (it reads and writes the JSON of the API), applied exactly once, here.
   api-v1/make-handler (a reitit.ring/ring-handler - the only route
   surface left on this port now, every domain having moved there, see
   its own namespace docstring) composes into the fallthrough chain
@@ -397,10 +389,10 @@
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         tracing/wrap-server-span
-        muuntaja.mw/wrap-format
-        (muuntaja.mw/wrap-exception unreadable-body)
+        (muuntaja.mw/wrap-format json-only)
         ring.params/wrap-params
         (session/wrap-session secure-store)
+        (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
         (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
 
@@ -426,7 +418,8 @@
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
                        (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer)
-                                        (-> config :config :http)))
+                                        ;; An address holds the title of a page, or a place in a list.
+                                        (merge {:max-line 65536} (-> config :config :http))))
           ;; A separate listener, only started at all when explicitly
           ;; enabled - no open socket for /metrics otherwise. :token falls
           ;; back to METRICS_TOKEN, the same env-var-fallback pattern

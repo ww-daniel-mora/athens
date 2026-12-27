@@ -66,50 +66,11 @@ The state restored by redo is then not the result of applying the original opera
 It is the state before the undo operation was applied.
 This is consistent with Figma's principle that undo-redo should result in the same state.
 
-This is the list of undo operations for each atomic:
-  - undo operation map
-      - block
-          - :block/new
-              - undo is :block/remove for uid
-          - :block/save
-              - undo is :block/save to previous str
-          - :block/open
-              - undo is :block/open with inverse bool
-          - :block/remove
-              - undo is
-                  - paste of previous IR for block uid in previous position
-                  - :block/save for all the ref in str that were replaced in remove
-          - :block/move
-              - undo is move to previous position
-      - page
-          - :page/new
-              - undo is :page/remove for title
-          - :page/rename
-              - undo is :page/rename to previous title
-          - :page/remove
-              - undo is
-                  - is paste of previous IR for title
-                  - :block/save for every ref stripped by remove
-                  - :shortcut/new + shortcut/move to previous position if any
-          - :page/merge
-              - undo is 
-                  - :page/new to previous title
-                  - :shortcut/new + shortcut/move to previous position if any
-                  - :block/move to all moved blocks
-                  - :block/save to previous string for all blocks affected by rename
-      - shortcut
-          - :shortcut/new
-              - undo is :shortcut/remove
-          - :shortcut/remove
-              - undo is
-                  - :shortcut/new 
-                  - :shortcut/move to previous position
-          - :shortcut/move
-              - undo is shortcut/move to previous position
+The undo does not look at which operations were made. It compares the graph before the edit with the graph after it. One rule covers all of them: each thing that the edit changed is put back when it still is as the edit left it. A deleted text comes back in any case: at the nearest place that is there when its own is taken or gone. Links in it get the names that their pages have now. See `athens.common-events.resolver.undo`.
 
 Each client will hold the last X operations they performed, and the database state they were performed over.
 The undo operation is computed only when undo is triggered, not ahead of time.
-The saved db state should be updated each time the operation order changes and the optimistic state suffers a rollback.
+The saved db state is updated each time the operation order changes and the optimistic state suffers a rollback. Otherwise the edit of someone else that the server put first looks like a part of the own edit, and undo takes it away.
 
 Since undo operations can trivially generate much larger operations than the original, we must pay special attention to payload limits in the client and server. 
 We know some of these limits right now but do not enforce them, so we need to start enforcing them for undo/redo to work reliably.
@@ -142,14 +103,6 @@ We can address that issue by creating all blocks before adding their content.
   This analysis would need to fully understand the causality chain between operations in order to not introduce bugs over valid composites.
   A better place to effect this optimization is in the transaction resolver itself, as an execution planner.
   This would also reduce, or even eliminate, the need for iterative resolution.
-- It's not actually mandatory to update the saved db state on client optimistic rollbacks. 
-  The difference here is a semantic one: if we update we say undos show use the most up to date data, if we don't we say they should use the original data.
-- Contiguous moves are problematic to undo, because of how they implicitely have a grouping together with how they resolve back their previous position.
-  We currently have a "forward" bias, where we prefer the :first position if available, followed by :after.
-  But while undoing contiguous moves this fails, because undoing reverts the order of operations, and resolves each position relative to the previous block, which is not yet moved, and results in all blocks but the first staying in place.
-  There's a range of approaches to this issue: static analysis, changing the bias, encoding contiguous ranges, failing the undo.
-  For now we chose to restore the relative order of contiguous moves, after reversing all operations.
-  This is not correct for the general case, but it might be sufficient for all the cases we care about, especially since we have decided that undo is not time travel.
 
 ## Decision
 
@@ -158,3 +111,8 @@ We can address that issue by creating all blocks before adding their content.
 
 
 ## Further work
+
+
+## Edits of others stay (2026-12-26)
+
+An undo leaves alone what someone else changed since: a text that is not what the edit left, a block that was moved again or restored, a new block or page that now holds something else, and a page that something else now uses. When nothing is left to undo, the client says so.

@@ -85,6 +85,16 @@
         (is (= 3 (op-log/append! other (random-uuid) {} no-changes)))))))
 
 
+(deftest a-ledger-of-another-version-can-be-read-and-not-gone-on-with
+  (let [config  (op-log-helpers/new-ledger)
+        entries (some-entries 2)
+        log     (op-log/create! config #(append-all! % entries))]
+    (is (= (op-log/id log) (op-log/id (op-log/check-format (op-log/open config)))))
+    (fluree/update! log "DELETE { ?log <urn:athens-log:format> ?format } WHERE { ?log <urn:athens-log:format> ?format }")
+    (is (= entries (pairs (op-log/open config) 0)))
+    (is (thrown-with-msg? Exception #"format 1.*athens-cli save and load" (op-log/check-format (op-log/open config))))))
+
+
 (deftest a-log-that-was-not-filled-to-the-end-is-not-there
   (let [config  (op-log-helpers/new-ledger)
         entries (some-entries 3)]

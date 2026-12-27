@@ -11,6 +11,9 @@
   datascript/datascript                 #:mvn{:version "1.7.8"}
   cljs-http/cljs-http                   #:mvn{:version "0.1.49"}
   metosin/reitit                        #:mvn{:version "0.10.1"}
+  ;; Not on Clojars.
+  io.github.logseq/clj-fractional-indexing {:git/url "https://github.com/logseq/clj-fractional-indexing"
+                                            :git/sha "1087f0fb18aa8e25ee3bbbb0db983b7a29bce270"}
   instaparse/instaparse                 #:mvn{:version "1.5.0"}
   tick/tick                             #:mvn{:version "1.0.1"}
   com.widdindustries/cljc.java-time      #:mvn{:version "0.1.22"}
@@ -118,7 +121,7 @@
    :exec-args  {:name         "Athens"
                 :language     :clojurescript
                 :source-paths ["src/cljc/athens/lib" "src/cljs/athens/lib" "src/cljs/athens/features"]
-                :doc-paths    []
+                :doc-paths    ["docs/site"]
                 :metadata     {:doc/format :markdown}
                 :source-uri   "https://github.com/ww-daniel-mora/athens/blob/main/{filepath}#L{line}"
                 :output-path  "target/docs"}}

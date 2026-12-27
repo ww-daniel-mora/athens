@@ -10,7 +10,6 @@
 #   scripts/isolated-backend.sh stop   [port=3013]
 #   scripts/isolated-backend.sh status [port=3013]
 #   scripts/isolated-backend.sh boot-check [port=3013] [node-bin=node]
-#   scripts/isolated-backend.sh secure-store-check [port=3013] [node-bin=node]
 #   scripts/isolated-backend.sh socket-tests
 
 set -euo pipefail
@@ -29,17 +28,6 @@ case "$ACTION" in
     # sockets. Keep the real http-kit listener suite behind the same explicitly
     # isolated command operators already use for local backend verification.
     clojure -M:test -n athens.self-hosted.components.web-test
-    ;;
-  secure-store-check)
-    NODE_BIN="${3:-node}"
-    "$0" start "$PORT"
-    if "$NODE_BIN" scripts/playwright-secure-store-check.mjs "http://127.0.0.1:$PORT"; then
-      RESULT=0
-    else
-      RESULT=$?
-    fi
-    "$0" stop "$PORT"
-    exit "$RESULT"
     ;;
   boot-check)
     # Keep the disposable server and the browser check in one command
@@ -147,7 +135,7 @@ case "$ACTION" in
     fi
     ;;
   *)
-    echo "usage: $0 {start|stop|status|boot-check|secure-store-check|socket-tests} [port=3013] [node-bin=node]" >&2
+    echo "usage: $0 {start|stop|status|boot-check|socket-tests} [port=3013] [node-bin=node]" >&2
     exit 2
     ;;
 esac

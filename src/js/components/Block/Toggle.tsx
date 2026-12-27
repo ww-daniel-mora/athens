@@ -1,5 +1,5 @@
 import React from 'react'
-import { IconButton } from '@chakra-ui/react';
+import { RowButton } from '@/Row/Row';
 
 interface ToggleProps extends React.HTMLAttributes<HTMLButtonElement> {
   isOpen: boolean;
@@ -13,46 +13,15 @@ export const Toggle = (props: ToggleProps) => {
   const { isOpen, ...rest } = props;
 
   return (
-    <IconButton
+    <RowButton
       className="toggle block-toggle"
-      variant="ghost"
       aria-label="Block toggle"
-      colorPalette="subtle"
-      size="sm"
       css={{
         gridArea: "toggle",
-        flexShrink: 0,
-        position: 'relative',
-        appearance: "none",
-        placeItems: "center",
-        placeContent: "center",
-        display: "flex",
-        alignItems: "flex-start",
-        alignSelf: "flex-start",
-        minHeight: "inherit",
-        zIndex: 2,
-        minWidth: "0",
-        h: "var(--control-height)",
-        w: "auto",
-        fontSize: "inherit",
-        p: 0,
         // Wider than its grid column: it reaches left into the indent, or the
         // page padding, which hold nothing else.
-        "@media (pointer: coarse)": {
-          minWidth: "var(--touch-target)",
-          alignItems: "center",
-          justifySelf: "end",
-        },
-        "& svg": {
-          pointerEvents: "none",
-          overflow: "visible",
-          width: "1em",
-          height: "1em",
-          transform: `rotate(${isOpen ? 90 : 0}deg)`,
-        },
-        "& svg *": {
-          vectorEffect: "non-scaling-stroke"
-        },
+        "@media (pointer: coarse)": { justifySelf: "end" },
+        "& svg": { transform: `rotate(${isOpen ? 90 : 0}deg)` },
       }}
       {...rest}
     >
@@ -66,6 +35,6 @@ export const Toggle = (props: ToggleProps) => {
           strokeLinecap="round"
         />
       </svg>
-    </IconButton>
+    </RowButton>
   )
 };

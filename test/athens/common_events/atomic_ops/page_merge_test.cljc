@@ -23,13 +23,13 @@
                                :block/uid      test-page-from-uid
                                :block/children [{:block/uid      test-block-1-uid
                                                  :block/string   ""
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}]}
                               {:node/title     test-title-to
                                :block/uid      test-page-to-uid
                                :block/children [{:block/uid      test-block-2-uid
                                                  :block/string   ""
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}]}]]
       ;; need to apply linkmaker, so resolving page-rename event can follow references for :block/string changes
       (fixture/transact-with-middleware setup-txs)
@@ -56,13 +56,13 @@
                                :block/uid      test-page-from-uid
                                :block/children [{:block/uid      test-block-1-uid
                                                  :block/string   test-string-from
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}]}
                               {:node/title     test-title-to
                                :block/uid      test-page-to-uid
                                :block/children [{:block/uid      test-block-2-uid
                                                  :block/string   test-string-from
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       (let [uid-by-title   (common-db/v-by-ea @@fixture/connection [:node/title test-title-from] :block/uid)
@@ -79,8 +79,8 @@
           (t/is (= 2 (count kids)))
           (t/is (= test-page-to-uid uid-by-title))
           (t/is (= test-string-to block-string))
-          (t/is (= 0 (:block/order block-2)))
-          (t/is (= 1 (:block/order block-1)))))))
+          (t/is (= 0 (fixture/place-of block-2)))
+          (t/is (= 1 (fixture/place-of block-1)))))))
 
   (t/testing "simple case, where we don't need to update string representations but there is a bit more then 1 block per page"
     (let [test-page-from-uid "test-page-3-1-uid"
@@ -97,21 +97,21 @@
                                :block/uid      test-page-from-uid
                                :block/children [{:block/uid      test-block-1-uid
                                                  :block/string   test-string-from
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}
                                                 {:block/uid      test-block-2-uid
                                                  :block/string   test-string-from
-                                                 :block/order    1
+                                                 :block/order    "a1"
                                                  :block/children []}]}
                               {:node/title     test-title-to
                                :block/uid      test-page-to-uid
                                :block/children [{:block/uid      test-block-3-uid
                                                  :block/string   test-string-from
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}
                                                 {:block/uid      test-block-4-uid
                                                  :block/string   test-string-from
-                                                 :block/order    1
+                                                 :block/order    "a1"
                                                  :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       (let [uid-by-title   (common-db/v-by-ea @@fixture/connection [:node/title test-title-from] :block/uid)
@@ -130,10 +130,10 @@
           (t/is (= 4 (count kids)))
           (t/is (= test-page-to-uid uid-by-title))
           (t/is (= test-string-to block-string))
-          (t/is (= 0 (:block/order block-3)))
-          (t/is (= 1 (:block/order block-4)))
-          (t/is (= 2 (:block/order block-1)))
-          (t/is (= 3 (:block/order block-2))))))))
+          (t/is (= 0 (fixture/place-of block-3)))
+          (t/is (= 1 (fixture/place-of block-4)))
+          (t/is (= 2 (fixture/place-of block-1)))
+          (t/is (= 3 (fixture/place-of block-2))))))))
 
 
 (let [from-title   "from-title"

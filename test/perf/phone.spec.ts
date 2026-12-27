@@ -27,20 +27,19 @@ const percentile = (values: number[], p: number) =>
 // A page of BLOCKS blocks, sent as one edit.
 const seed = async (page: Page, title: string) => {
     const uid = (i: number) => `perf-${Date.now().toString(36)}-${i}`;
-    const op = (type: string, args: object) => ({ 'op/type': type, 'op/atomic?': true, 'op/args': args });
-    const ops = [op('page/new', { 'page/title': title })];
+    const ops: object[] = [{ type: 'page/new', title }];
     for (let i = 0; i < BLOCKS; i++) {
         const id = uid(i);
-        ops.push(op('block/new', { 'block/uid': id, 'block/position': { 'page/title': title, relation: 'last' } }));
-        ops.push(op('block/save', { 'block/uid': id, 'block/string': `block ${i} of a long page, with a [[link]] in it` }));
+        ops.push({ type: 'block/new', uid: id, position: { title, relation: 'last' } });
+        ops.push({ type: 'block/save', uid: id, string: `block ${i} of a long page, with a [[link]] in it` });
     }
     const response = await page.request.post('/api/v1/ops', {
         headers: csrfHeaders,
-        data: { 'op/type': 'composite/consequence', 'op/atomic?': false, 'op/trigger': {}, 'op/consequences': ops },
+        data: { ops },
         timeout: 120_000,
     });
     const answer = await response.text();
-    expect(response.ok() && !answer.includes('rejected'), answer.slice(0, 500)).toBe(true);
+    expect(response.ok(), answer.slice(0, 500)).toBe(true);
 };
 
 const throttle = async (page: Page) => {

@@ -15,6 +15,16 @@
 
 
 (rf/reg-event-db
+  ::set-results!
+  (fn [db [_ uid query results]]
+    ;; Not when something else was typed, or the menu was closed, meanwhile.
+    (cond-> db
+      (and (= query (get-in db [:inline-search uid :query]))
+           (#{:block :template} (get-in db [:inline-search uid :type])))
+      (assoc-in [:inline-search uid :results] results))))
+
+
+(rf/reg-event-db
   ::close!
   (fn [db [_ uid]]
     (assoc-in db [:inline-search uid :type] nil)))

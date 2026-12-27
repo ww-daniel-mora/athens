@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button } from '@chakra-ui/react';
+import { rowText } from '@/Row/Row';
 
 interface PropertyNameProps extends React.HTMLAttributes<HTMLButtonElement> {
   name: string;
@@ -23,27 +24,25 @@ export const PropertyName = (props: PropertyNameProps) => {
       border="0"
       color="foreground.secondary"
       display="flex"
-      placeItems="center"
-      placeContent="center"
+      alignItems="flex-start"
       alignSelf="flex-start"
-      minHeight="inherit"
+      minHeight={0}
       zIndex={2}
       minWidth="0"
       fontSize="inherit"
       h="auto"
       size="sm"
-      p={0}
+      px={0}
+      lineHeight="var(--row-line)"
       css={{
-        "@media (pointer: coarse)": {
-          minWidth: "var(--touch-target)",
-          minHeight: "var(--touch-target)",
-        },
+        ...rowText,
+        "@media (pointer: coarse)": { minWidth: "var(--touch-target)" },
         "& svg": {
           pointerEvents: "none",
           transform: "scale(1.1001)", // Prevents the bullet being squished
           overflow: "visible", // Prevents the bullet being cropped
           width: "1em",
-          height: "1em",
+          height: "var(--row-line)",
         },
         "& svg *": {
           vectorEffect: "non-scaling-stroke"

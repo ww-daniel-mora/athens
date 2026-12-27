@@ -77,7 +77,7 @@
                   op        (atomic-graph-ops/make-asset-create-op hash safe-name content-type (alength bs))
                   result    (graph-api/submit-op! api actor op)]
               (if (= :accepted (:event/status result))
-                {:status 200
+                {:status 201
                  :body   {:asset/hash         hash
                           :asset/filename     safe-name
                           :asset/content-type content-type
@@ -124,16 +124,25 @@
   [datascript asset-store api max-bytes]
   (let [conn (:conn datascript)]
     ["/assets"
-     ["" {:post {:summary    "Uploads a file (multipart field \"file\"), storing bytes content-addressed and recording a :asset/create metadata op via the same write path POST /ops uses."
-                 :middleware [[wrap-max-upload-size max-bytes] multipart-params/wrap-multipart-params]
-                 :responses  {200 {:body v1-schema/asset-created}
-                              400 {:body v1-schema/problem-response}
-                              413 {:body v1-schema/problem-response}
-                              415 {:body v1-schema/problem-response}}
-                 :handler    (upload-handler asset-store api max-bytes)}}]
+     {:tags ["Files"]}
+     [""
+      {:post {:openapi     {:operationId "uploadFile"
+                            :requestBody {:required true
+                                          :content  {"multipart/form-data"
+                                                     {:schema {:type       "object"
+                                                               :required   ["file"]
+                                                               :properties {:file {:type "string" :format "binary"}}}}}}}
+              :summary     "Upload a file"
+              :description "Show it in a block with `![](/api/v1/assets/{hash})`, or link to it."
+              :middleware  [[wrap-max-upload-size max-bytes] multipart-params/wrap-multipart-params]
+              :responses   (merge {201 {:body v1-schema/asset-created}} (v1-schema/problems 413 415))
+              :handler     (upload-handler asset-store api max-bytes)}}]
 
      ["/:hash"
-      {:get {:summary    "Serves a previously uploaded file's bytes - no response schema (a raw stream, not coerced), see this route's own handler."
+      {:get {:openapi    {:operationId "getFile"
+                          :responses   {200 {:description "The file."
+                                             :content     {"*/*" {:schema {:type "string" :format "binary"}}}}}}
+             :summary    "A file"
              :parameters {:path v1-schema/hash-path}
-             :responses  {404 {:body v1-schema/problem-response}}
+             :responses  (v1-schema/problems 404)
              :handler    (serve-handler conn asset-store)}}]]))

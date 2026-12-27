@@ -1,12 +1,12 @@
 (ns athens.effects
   (:require
+    [athens.api]
     [athens.async                :as async]
     [athens.common-db            :as common-db]
     [athens.common.logging       :as log]
     [athens.editor-elements      :as editor-elements]
     [athens.self-hosted.client   :as client]
     [athens.util                 :as util]
-    [cljs-http.client            :as http]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
     [com.stuartsierra.component  :as component]
@@ -16,27 +16,6 @@
 
 
 ;; Effects
-
-(rf/reg-fx
-  :http
-  (fn [{:keys [url method opts on-success on-failure]}]
-    (go
-      (let [http-fn (case method
-                      :post http/post :get http/get
-                      :put http/put :delete http/delete
-                      :patch http/patch)
-            ;; Proves this came from same-origin JS, not a cross-site form
-            ;; POST - see components/web.clj's wrap-anti-forgery-except
-            ;; -bearer. Merged once, here, at the single choke point every
-            ;; state-changing call already funnels through - not at each
-            ;; of the many individual :http dispatch call sites.
-            opts    (update opts :headers merge {"X-Requested-With" "XMLHttpRequest"})
-            res     (<! (http-fn url opts))
-            {:keys [success body] :as all} res]
-        (if success
-          (rf/dispatch (conj on-success body))
-          (rf/dispatch (conj on-failure all)))))))
-
 
 (rf/reg-fx
   :timeout

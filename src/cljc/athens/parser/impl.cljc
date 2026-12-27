@@ -130,8 +130,19 @@ hashtag-braced = <#'\\#\\[\\[(?!\\s)'>
                  <#'\\]\\](?!\\w)'>
 
 component = <#'\\{\\{(?!\\s)'>
-            (page-link / block-ref / #'.+(?=\\}\\})')
+            (page-link / block-ref / with-braces / #'.+?(?=\\}\\}(?!\\}))')
             <#'\\}\\}(?!\\w)'>
+
+(* Up to 8 in each other. Not to any depth: that takes seconds for a text of a few KB. *)
+<with-braces> = (no-brace | '{' with-braces-2? '}')+
+<with-braces-2> = (no-brace | '{' with-braces-3? '}')+
+<with-braces-3> = (no-brace | '{' with-braces-4? '}')+
+<with-braces-4> = (no-brace | '{' with-braces-5? '}')+
+<with-braces-5> = (no-brace | '{' with-braces-6? '}')+
+<with-braces-6> = (no-brace | '{' with-braces-7? '}')+
+<with-braces-7> = (no-brace | '{' with-braces-8? '}')+
+<with-braces-8> = (no-brace | '{' no-brace? '}')+
+<no-brace> = #'[^\\{\\}\\r\\n]+'
 
 title = <#'\\[(?!\\s)'>
         #'([^\\]]|\\\\\\])+(?=\\])'
@@ -371,20 +382,21 @@ newline = #'\\n'
 
 
 (defn- component-transform
-  [contents]
-  [:component (if (vector? contents)
-                (let [[tag text] contents]
-                  (cond
-                    (= :page-link tag)
-                    (str "[[" (nth contents 2) "]]")
+  [& parts]
+  (let [contents (if (string? (first parts)) (string/join parts) (first parts))]
+    [:component (if (vector? contents)
+                  (let [[tag text] contents]
+                    (cond
+                      (= :page-link tag)
+                      (str "[[" (nth contents 2) "]]")
 
-                    (= :block-ref tag)
-                    (str "((" (nth contents 2) "))")
+                      (= :block-ref tag)
+                      (str "((" (nth contents 2) "))")
 
-                    :else
-                    text))
-                contents)
-   contents])
+                      :else
+                      text))
+                  contents)
+     contents]))
 
 
 (def stage-2-internal-transformations

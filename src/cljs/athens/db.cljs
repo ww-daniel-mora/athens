@@ -170,14 +170,6 @@
   (-> (d/datoms @dsdb :eavt e a) first :v))
 
 
-(defn sort-block-children
-  [block]
-  (if-let [children (seq (:block/children block))]
-    (assoc block :block/children
-           (vec (sort-by :block/order (map sort-block-children children))))
-    block))
-
-
 (defn shape-parent-query
   "Normalize path from deeply nested block to root node."
   [pull-results]
@@ -273,54 +265,6 @@
            (take n)
            (map #(d/entity @dsdb (:e %))))
          (d/datoms @dsdb :aevt :node/title))))))
-
-
-(defn get-root-parent-node-from-block
-  [db {:keys [block/uid] :as block}]
-  (cond
-    (= "[[athens/comment]]" (common-db/get-entity-type db [:block/uid uid]))
-    (let [commented-block (-> block
-                              ;; comments are a child of :comments/threads
-                              :block/_children first
-                              ;; :comments/threads is a prop on the commented block
-                              :block/property-of
-                              ;; get rid of the extra ascendant data on it though
-                              (dissoc :block/_children :block/property-of))]
-      (assoc block
-             :block/parent commented-block
-             :block-search/navigate-uid (:block/uid commented-block)))
-
-    :else
-    (loop [b block]
-      (cond
-        (:node/title b)        (assoc block :block/parent b)
-        (:block/_children b)   (recur (first (:block/_children b)))
-        (:block/property-of b) (recur (:block/property-of b))
-        ;; protect against orphaned nodes
-        :else                  nil))))
-
-
-(defn search-in-block-content
-  ([query] (search-in-block-content query 20))
-  ([query n]
-   (if (string/blank? query)
-     (vector)
-     (let [db                     @dsdb
-           case-insensitive-query (patterns/re-case-insensitive query)
-           block-search-result    (->>
-                                    (d/datoms db :aevt :block/string)
-                                    (sequence
-                                      (comp
-                                        (filter #(re-find case-insensitive-query (:v %)))
-                                        (take n)
-                                        (map #(:e %))))
-                                    (common-db/pull-many db '[:db/id :block/uid :block/string :node/title
-                                                              {:block/_children ...} {:block/property-of ...}])
-                                    (sequence
-                                      (comp
-                                        (keep (partial get-root-parent-node-from-block db))
-                                        (map #(dissoc % :block/_children :block/property-of)))))]
-       block-search-result))))
 
 
 (defn sibling-uids
@@ -437,7 +381,7 @@
   (when uid
     (try
       (->> (common-db/pull db [{:block/children [:block/uid :block/order :block/open]}] [:block/uid uid])
-           sort-block-children
+           common-db/sort-block-children
            :block/children)
       (catch :default _))))
 
@@ -459,17 +403,6 @@
 
 
 ;; -- Linked & Unlinked References ----------
-
-(defn get-ref-ids
-  [unlinked-f]
-  (d/q '[:find [?e ...]
-         :in $ ?unlinked-f
-         :where
-         [?e :block/string ?s]
-         [(?unlinked-f ?s)]]
-       @dsdb
-       unlinked-f))
-
 
 (defn merge-parents-and-block
   [ref-ids]
@@ -502,12 +435,6 @@
        (map #(vector (ffirst %) (second %)))
        vec
        rseq))
-
-
-(defn get-unlinked-references
-  "For node-page references UI."
-  [title]
-  (-> (partial patterns/contains-unlinked? title) get-ref-ids merge-parents-and-block group-by-parent seq))
 
 
 ;; -- save ------------------------------------------------------------

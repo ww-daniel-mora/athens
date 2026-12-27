@@ -170,6 +170,20 @@
         (is (= 2 (undo/count-redo db')))))))
 
 
+(deftest giving-an-edit-another-value
+  (let [db (-> {}
+               (undo/record-edit (id-of 1) "first")
+               (undo/record-edit (id-of 2) "second")
+               (undo/push-redo (id-of 3) "undo of third"))]
+    (testing "leaves it where it is in the undo list"
+      (is (= ["second" "other"] (pop-all (undo/update-edit db (id-of 1) "other") undo/pop-undo))))
+    (testing "works in the redo list"
+      (is (= ["other"] (pop-all (undo/update-edit db (id-of 3) "other") undo/pop-redo))))
+    (testing "changes nothing when neither list has it"
+      (is (= db (undo/update-edit db (id-of 9) "other")))
+      (is (= {} (undo/update-edit {} (id-of 9) "other"))))))
+
+
 (deftest resetting-the-history
   (let [db  (-> {}
                 (undo/record-edit (id-of 1) "first")
@@ -204,7 +218,8 @@
                   "push-redo"   (undo/push-redo db (id-of 3) "x")
                   "pop-undo"    (second (undo/pop-undo db))
                   "pop-redo"    (second (undo/pop-redo db))
-                  "forget-edit" (undo/forget-edit db (id-of 1))}]
+                  "forget-edit" (undo/forget-edit db (id-of 1))
+                  "update-edit" (undo/update-edit db (id-of 1) "x")}]
     (doseq [[function db'] after]
       (testing (str "is left alone by " function)
         (is (= "data" (:someone-elses db')))))

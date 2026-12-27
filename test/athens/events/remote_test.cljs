@@ -4,6 +4,7 @@
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
+    [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.db                            :as db]
     [athens.events.remote                 :as remote]
     [athens.lib.undo.core                 :as undo]
@@ -45,10 +46,11 @@
 (defn- edit!
   "Applies op optimistically, as typing does, and returns its event."
   [op]
-  (let [event (common-events/build-atomic-event op)]
+  (let [event  (common-events/build-atomic-event op)
+        before @db/dsdb]
     (swap! rf-db/app-db #(-> (remote/add-memory-event! [% db/dsdb] event)
                              first
-                             (undo/push-undo (:event/id event) [@db/dsdb event])))
+                             (undo/push-undo (:event/id event) [before event])))
     event))
 
 
@@ -82,6 +84,30 @@
 (defn- pending-count
   []
   (count (event-sync/stage-log (:remote/event-sync @rf-db/app-db) :memory)))
+
+
+(deftest the-graph-that-arrives-is-that-of-the-server
+  (let [server (common-db/create-conn)
+        exec!  (fn [conn op] (atomic-resolver/resolve-transact! conn (common-events/build-atomic-event op)))
+        ops    [(atomic-ops/make-page-new-op "Page")
+                (atomic-ops/make-page-new-op "key")
+                (atomic-ops/make-block-new-op "a" {:page/title "Page" :relation :first})
+                (atomic-ops/make-block-save-op "a" "to [[key]]")
+                (atomic-ops/make-block-new-op "p" {:block/uid "a" :relation {:page/title "key"}})]
+        sent   (fn []
+                 (-> (common-events/build-db-dump-event (mapv (comp vec seq) (d/datoms @server :eavt)) "log" 5)
+                     common-events/serialize common-events/deserialize :event/args))]
+    (run! #(exec! server %) ops)
+    (rf/dispatch-sync [:remote/graph-received (sent)])
+    (is (= @server @db/dsdb))
+    (testing "and takes the same edits"
+      (doseq [op [(atomic-ops/make-block-remove-op "p")
+                  (atomic-ops/make-block-new-op "q" {:block/uid "a" :relation {:page/title "key"}})
+                  (atomic-ops/make-page-rename-op "key" "new")]]
+        (let [event (common-events/build-atomic-event op)]
+          (run! #(atomic-resolver/resolve-transact! % event) [server db/dsdb])))
+      (is (= "to [[new]]" (common-db/get-block-string @db/dsdb "a")))
+      (is (= @server @db/dsdb)))))
 
 
 (deftest rejected-edit-is-removed
@@ -191,3 +217,21 @@
                 (atomic-ops/make-block-save-op "b1" (apply str (repeat 2000000 "x"))))
         small (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))]
     (is (= [large] (client/accept-edits! [small large])))))
+
+
+(deftest undo-keeps-what-someone-else-wrote-before-our-edit-arrived
+  (doseq [op [(atomic-ops/make-page-remove-op "Page")
+              (atomic-ops/make-block-remove-op "b1")
+              (atomic-ops/make-block-save-op "b1" "ours")]]
+    (testing (:op/type op)
+      (let [start  @db/dsdb
+            app-db @rf-db/app-db
+            ours   (edit! op)]
+        (from-server! (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "original, and theirs")))
+        (from-server! ours)
+        (let [[[before event]] (undo/pop-undo @rf-db/app-db)
+              undo             (undo-resolver/build-undo-event @db/dsdb before event)]
+          (is (= "original, and theirs"
+                 (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))
+        (d/reset-conn! db/dsdb start)
+        (reset! rf-db/app-db app-db)))))

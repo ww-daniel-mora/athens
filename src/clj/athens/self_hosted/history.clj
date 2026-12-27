@@ -1,91 +1,108 @@
 (ns athens.self-hosted.history
-  "What the events of a graph make when they are applied again, in order: which
-  events are of the graph, how a log is filled with them, and whether a ledger holds
-  what they make."
+  "How a page was: which entries of the log changed it, and what it held after
+  any of them. Fluree answers both, so nothing is replayed."
   (:require
-    [athens.common-db                     :as common-db]
-    [athens.common-events                 :as common-events]
-    [athens.common-events.resolver.atomic :as atomic]
-    [athens.common.logging                :as log]
-    [athens.self-hosted.op-log            :as op-log]
-    [athens.self-hosted.triples           :as triples]
-    [clojure.set                          :as set]
-    [datascript.core                      :as d])
-  (:import
-    (clojure.lang
-      ExceptionInfo)))
+    [athens.common-db           :as common-db]
+    [athens.self-hosted.fluree  :as fluree]
+    [athens.self-hosted.op-log  :as op-log]
+    [athens.self-hosted.time    :as time]
+    [athens.self-hosted.triples :as triples]
+    [clojure.string             :as string]
+    [datascript.core            :as d]))
 
 
-(def ^:private identity-op-types
-  "Events about accounts, which some logs from older versions hold."
-  #{:user/invite
-    :user/complete-invite
-    :user/update-role
-    :user/revoke
-    :api-token/create
-    :api-token/revoke})
+(defn versions
+  "The changes to the page with this uid, newest first: which entry of the log each
+  is, when it was made and by whom. `limit` at most, and only those `before` an entry
+  if given."
+  [log uid opts]
+  (mapv (fn [{:keys [seq event]}]
+          {:version/seq  seq
+           :version/time (some-> (:event/create-time event) time/text)
+           :version/user (:event/user-uid event)})
+        (op-log/entries-about log (triples/iri :block/uid uid) opts)))
 
 
-(defn of-the-graph?
-  "Whether event is one of the graph. Accounts live in the SecureStore, and events
-  about them hold hashes that must not get into Fluree."
-  [event]
-  (not (identity-op-types (common-events/find-event-or-atomic-op-type event))))
+(def ^:private shown
+  "The properties of a block that a document is made of."
+  [:block/string :block/open :block/order :block/children :block/key :block/property-of])
 
 
-(defn- replay
-  "What the event that was accepted as `id` makes of `db`, as {:db :tx-data}. An
-  event that does not apply changes nothing, so that one bad event does not keep
-  a graph from starting."
-  [db id event]
-  (let [nothing {:db db :tx-data []}]
-    (try
-      (atomic/apply-event db event)
-      ;; Not the event, nor the message: both can hold graph text.
-      (catch Exception ex
-        (log/error "Skipped event" (pr-str id) (common-events/find-event-or-atomic-op-type event)
-                   "error:" (.getName (class ex)) (pr-str (select-keys (ex-data ex) [:type :reason]))
-                   "at:" (str (first (.getStackTrace ex))))
-        nothing))))
+(defn- values
+  [variable names]
+  (str "VALUES " variable " { " (string/join " " names) " } "))
 
 
-(defn apply-entry!
-  "Brings the graph in conn up to date with an entry of the log."
-  [conn {:keys [id event]}]
-  (d/reset-conn! conn (:db (replay @conn id event))))
+(defn- names-below
+  "The names of the blocks right below those with the names `parents`: their
+  children and their properties."
+  [log as-of parents]
+  (into #{}
+        (map #(str "<" (:s %) ">"))
+        (concat (fluree/select log (str "SELECT ?s" as-of "{ " (values "?up" parents) "?up " (triples/iri :block/children) " ?s }"))
+                (fluree/select log (str "SELECT ?s" as-of "{ " (values "?up" parents) "?s " (triples/iri :block/property-of) " ?up }")))))
 
 
-(defn- steps
-  "What each of the [id event] pairs does, one after another: its `:changes` and the
-  `:db` after it."
-  [pairs]
-  (rest (reductions (fn [{before :db} [id event]]
-                      (let [{:keys [db tx-data]} (replay before id event)]
-                        {:id id :event event :db db
-                         :changes (try
-                                    (triples/changes before db tx-data)
-                                    (catch ExceptionInfo ex
-                                      (throw (ex-info (str "Event " id " makes something that cannot be stored")
-                                                      (ex-data ex) ex))))}))
-                    {:db @(common-db/create-conn)}
-                    pairs)))
+(defn- facts
+  "The triples of the things with these names, for some attributes. Asks for one
+  attribute at a time: Fluree needs seconds for all the properties of a
+  thousand things, and milliseconds for one property."
+  [log as-of names attributes]
+  (when (seq names)
+    (for [attribute attributes
+          row       (fluree/select log (str "SELECT ?s ?p ?o" as-of
+                                            "{ " (values "?s" names) (values "?p" [(triples/iri attribute)])
+                                            "?s " (triples/iri attribute) " ?o }"))]
+      row)))
 
 
-(defn load!
-  "Fills an empty log with [id event] pairs, one entry each, of the graph only.
-  Returns the graph that they make. Writes nothing when one of them cannot be stored."
-  [log pairs]
-  (let [steps (vec (steps pairs))]
-    (when (or (empty? steps) (not-every? (comp of-the-graph? :event) steps))
-      (throw (ex-info "There are no events, or some are not of the graph" {:type :history/not-a-graph})))
-    (run! (fn [{:keys [id event changes]}] (op-log/append! log id event changes)) steps)
-    (:db (peek steps))))
+(def ^:private title (triples/iri :node/title))
 
 
-(defn differences
-  "How many triples are only in `db`, and only in the ledger of `log`."
-  [log db]
-  (let [here  (set (triples/all db))
-        there (into #{} (map triples/of-row) (op-log/facts log))]
-    {:only-in-graph  (count (set/difference here there))
-     :only-in-ledger (count (set/difference there here))}))
+(defn- names-now
+  "What the pages that these names of things stand for are called now, by what they
+  were called then. Only those that have another name.
+
+  A page that is gone can have the name that another one has now. Then that other one
+  keeps the name it had, so that two pages never become one."
+  [log as-of names]
+  (let [titles (fn [as-of] (into {} (map (juxt :s :o)) (facts log as-of names [:node/title])))
+        now    (titles " ")]
+    (loop [called (into {} (for [[page then] (titles as-of)] [then (now page then)]))]
+      (let [taken (into #{} (comp (filter (fn [[_ n]] (< 1 n))) (map key)) (frequencies (vals called)))
+            kept  (into {} (map (fn [[then now]] [then (if (taken now) then now)])) called)]
+        ;; Keeping a name can take it from a third page.
+        (if (= kept called)
+          (into {} (remove (fn [[then now]] (= then now))) called)
+          (recur kept))))))
+
+
+(defn- with-names
+  "The rows with these names for pages, in texts and as names of properties."
+  [names rows]
+  (cond->> rows
+    (seq names) (map (fn [{:keys [p] :as row}]
+                       (cond
+                         (= title (str "<" p ">"))                      (update row :o #(names % %))
+                         (= (triples/iri :block/string) (str "<" p ">")) (update row :o common-db/rename-all-mentions names)
+                         :else                                          row)))))
+
+
+(defn document
+  "The page with this uid as it was after entry `seq` of the log, like
+  `common-db/get-internal-representation`. Nil when it was not there. It has the name
+  that it had, and calls other pages what they are called now, so that links and
+  properties still lead to them."
+  [log uid seq]
+  (let [page  (triples/iri :block/uid uid)
+        as-of (op-log/as-of log seq)
+        named [:block/uid :node/title]]
+    (when-some [own (when as-of (not-empty (facts log as-of [page] named)))]
+      (let [blocks (into [] cat (iteration #(names-below log as-of %) :initk [page] :somef not-empty :kf identity))
+            rows   (facts log as-of (cons page blocks) shown)
+            ;; A property is shown by the title of the page that is its key.
+            keys   (into #{} (comp (filter #(= (str (:p %)) "urn:athens:block/key")) (map #(str "<" (:o %) ">"))) rows)
+            linked (into keys (map #(str "<" (:o %) ">")) (facts log as-of blocks [:block/refs]))
+            rows   (with-names (names-now log as-of linked) (concat rows (facts log as-of keys named)))
+            db     (d/db-with common-db/empty-db (triples/as-entities (concat own rows)))]
+        (common-db/get-internal-representation db [:block/uid uid])))))

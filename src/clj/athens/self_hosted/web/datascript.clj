@@ -8,8 +8,8 @@
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.history            :as history]
     [athens.self-hosted.op-log             :as op-log]
+    [athens.self-hosted.replay             :as replay]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.triples            :as triples]
     [athens.self-hosted.web.persistence    :as persistence]
@@ -260,7 +260,6 @@
     (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
       (when (persistence/throttled-save! persist-base-path (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
-    (metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt @conn)))
     (let [new-pages  (count (graph-ops/ops->new-page-titles op))
           new-blocks (count (graph-ops/ops->new-block-uids op))
           ;; Compares old links with new ones, so it needs the db from before.
@@ -278,7 +277,7 @@
   [conn config log]
   (op-log/follow! log (fn [{:keys [seq event] :as entry}]
                         (let [before @conn]
-                          (history/apply-entry! conn entry)
+                          (replay/apply-entry! conn entry)
                           (after-commit! conn config log before (assoc event :event/seq seq))))))
 
 

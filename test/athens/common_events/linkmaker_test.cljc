@@ -174,7 +174,7 @@
                               :block/uid      target-page-uid
                               :block/children [{:block/uid    target-block-uid
                                                 :block/string ""
-                                                :block/order  0}]}]]
+                                                :block/order  "a0"}]}]]
       (transact-with-linkmaker setup-tx)
       (let [test-page-title (str "test page [[" target-page-title "]] and ((" target-block-uid "))")
             test-page-uid   "test-page-uid"
@@ -210,7 +210,7 @@
                               :node/title     ref-str
                               :block/children [{:block/uid    test-block-uid
                                                 :block/string ref-str
-                                                :block/order  0}]}]]
+                                                :block/order  "a0"}]}]]
 
       (transact-with-linkmaker setup-tx)
       (let [remove-page-op  (atomic-graph-ops/make-page-remove-op target-page-title)
@@ -238,7 +238,7 @@
                               :node/title     ref-str
                               :block/children [{:block/uid    test-block-uid
                                                 :block/string ref-str
-                                                :block/order  0}]}]]
+                                                :block/order  "a0"}]}]]
 
       (transact-with-linkmaker setup-tx)
       (let [{original-block-refs :block/refs} (get-block test-block-uid)
@@ -268,7 +268,7 @@
                               :node/title     test-page-title
                               :block/children [{:block/uid    test-block-uid
                                                 :block/string "test block"
-                                                :block/order  0}]}
+                                                :block/order  "a0"}]}
                              {:node/title target-page-title
                               :block/uid  target-page-uid}]]
 
@@ -303,12 +303,12 @@
                               :block/uid      target-page-uid
                               :block/children [{:block/uid    target-block-uid
                                                 :block/string ""
-                                                :block/order  0}]}
+                                                :block/order  "a0"}]}
                              {:node/title     source-page-title
                               :block/uid      source-page-uid
                               :block/children [{:block/uid    testing-block-uid
                                                 :block/string ""
-                                                :block/order  0}]}]]
+                                                :block/order  "a0"}]}]]
       (transact-with-linkmaker setup-tx)
       ;; Assert that target page and block has no `:block/refs` to start with.
       (let [target-page  (get-page target-page-uid)
@@ -350,17 +350,17 @@
                                      :block/uid      target-page-1-uid
                                      :block/children [{:block/uid    "irrelevant-1"
                                                        :block/string ""
-                                                       :block/order  0}]}
+                                                       :block/order  "a0"}]}
                                     {:node/title     target-page-2-title
                                      :block/uid      target-page-2-uid
                                      :block/children [{:block/uid    "irrelevant-2"
                                                        :block/string ""
-                                                       :block/order  0}]}
+                                                       :block/order  "a0"}]}
                                     {:node/title     source-page-title
                                      :block/uid      source-page-uid
                                      :block/children [{:block/uid    testing-block-1-uid
                                                        :block/string testing-block-1-string
-                                                       :block/order  0}]}]]
+                                                       :block/order  "a0"}]}]]
 
         (transact-with-linkmaker setup-tx)
 
@@ -404,7 +404,7 @@
                                 :node/title     ref-str
                                 :block/children [{:block/uid    test-block-uid
                                                   :block/string ref-str
-                                                  :block/order  0}]}]]
+                                                  :block/order  "a0"}]}]]
 
       (transact-with-linkmaker setup-tx)
       (let [delete-page-op  (atomic-graph-ops/make-block-remove-op target-block-uid)
@@ -427,7 +427,7 @@
                               :block/uid      test-page-uid
                               :block/children [{:block/uid    test-block-uid
                                                 :block/string "refs to [[another missing page]] and ((another missing block))"
-                                                :block/order  0}]}]]
+                                                :block/order  "a0"}]}]]
       (transact-with-linkmaker setup-tx)
       ;; Assert that target page and block has no `:block/refs`.
       (let [test-page  (get-page test-page-uid)

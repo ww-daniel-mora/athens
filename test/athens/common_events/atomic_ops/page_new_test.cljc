@@ -4,6 +4,7 @@
     [athens.common-events                 :as common-events]
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
+    [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [clojure.test                         :as t]))
@@ -65,6 +66,11 @@
         (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core/ExceptionInfo)
                                 #"uid belongs to another page or block"
                 (check op)))))
+    (t/testing "with a uid that something has"
+      (doseq [uid ["linking-block" (common-db/get-page-uid @@fixture/connection renamed)]]
+        (t/is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core/ExceptionInfo)
+                                #"uid belongs to another page or block"
+                (check (atomic-graph-ops/make-page-new-op "With a uid" uid))))))
     (t/testing "any other page may be made"
       (t/is (nil? (check (atomic-graph-ops/make-page-new-op "Another page")))))))
 
@@ -127,3 +133,54 @@
           (fixture/undo! db' evt')
           (t/is (common-db/get-page-document @@fixture/connection [:node/title test-title]))
           (t/is (common-db/get-block @@fixture/connection [:block/uid block-uid])))))))
+
+
+(t/deftest a-new-event-does-what-it-says
+  (let [refused? (fn [op]
+                   (try (atomic-resolver/check-new-event @@fixture/connection (common-events/build-atomic-event op))
+                        false
+                        (catch #?(:clj Exception :cljs :default) _ true)))
+        move     (fn [title target] (atomic-graph-ops/make-shortcut-move-op title {:page/title target :relation :after}))]
+    (run! fixture/op-resolve-transact!
+          (concat (map atomic-graph-ops/make-page-new-op ["A" "B" "C"])
+                  (map atomic-graph-ops/make-shortcut-new-op ["A" "B"])))
+    (t/testing "an op for a block is not for a page"
+      (let [uid (common-db/get-page-uid @@fixture/connection "A")]
+        (t/is (refused? (atomic-graph-ops/make-block-save-op uid "text")))
+        (t/is (refused? (atomic-graph-ops/make-block-remove-op uid)))))
+    (t/testing "a uid is of one page or block, whatever the ops before did"
+      (let [a      (common-db/get-page-uid @@fixture/connection "A")
+            b      (common-db/get-page-uid @@fixture/connection "B")
+            page   atomic-graph-ops/make-page-new-op
+            block  #(atomic-graph-ops/make-block-new-op %1 {:page/title %2 :relation :last})
+            save   #(atomic-graph-ops/make-block-save-op % "text")
+            rename (atomic-graph-ops/make-page-rename-op "A" "D")
+            all    #(composite-ops/make-consequence-op {:op/type :test} %)]
+        (doseq [ops [[(page "D" "")]
+                     [(page "D" "u") (page "E" "u")]
+                     [(block "u" "B") (page "D" "u")]
+                     [(page "D" "u") (block "u" "B")]
+                     [(page "D" "u") (save "u")]
+                     [rename (page "A" a)]
+                     [(page "D" "u") (page "D" "v") (page "E" "u")]
+                     [(atomic-graph-ops/make-page-merge-op "A" "B") (page "A" b)]
+                     ;; What "D" is after the name went to it.
+                     [rename (atomic-graph-ops/make-page-rename-op "D" "E") (page "D" a)]]]
+          (t/is (refused? (all ops)) (pr-str ops)))
+        (doseq [ops [[(page "D" "u") (page "D" "u")]
+                     [(page "D" "u") (block "w" "D") (save "w")]
+                     [(atomic-graph-ops/make-page-remove-op "A") (page "A" a)]
+                     [rename (page "A" "u")]
+                     [(atomic-graph-ops/make-page-merge-op "A" "B") (page "A" a)]
+                     [rename (page "D" "B")]
+                     [(page "D") (page "D" b)]
+                     [rename (atomic-graph-ops/make-page-remove-op "D") (page "D" a)]
+                     [(page "D") (page "E") (block "w" "E")]]]
+          (t/is (not (refused? (all ops))) (pr-str ops)))))
+    (t/testing "a shortcut is moved next to another one"
+      (t/is (not (refused? (move "A" "B"))))
+      (t/is (refused? (move "A" "C")))
+      (t/is (refused? (move "C" "A")))
+      (t/is (refused? (move "A" "A"))))
+    (t/testing "also one that the same event makes"
+      (t/is (not (refused? (composite-ops/make-consequence-op {:op/type :test} [(atomic-graph-ops/make-shortcut-new-op "C") (move "C" "A")])))))))

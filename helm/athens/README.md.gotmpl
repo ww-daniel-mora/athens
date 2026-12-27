@@ -39,6 +39,19 @@ restore over a graph, load into another ledger (`:ledger` in step 4 below) and s
 
 ## Upgrade
 
+### To 3.0.0-beta.6
+
+The ledger has another format. This version does not start with one of beta.4 or
+beta.5, and says so in its log. Copy the graph into a new ledger. The old one stays as it is.
+
+1. Have everyone stop editing. An edit made after the next step is not copied.
+2. In a checkout of this version, write the graph to a file, here through
+   `kubectl port-forward svc/fluree 8090`, with the token if the server asks for one:
+   `FLUREE_TOKEN=... CONFIG_EDN='{:fluree {:url "http://localhost:8090" :ledger "athens"}}' scripts/athens-cli.sh save --file /full/path/to/graph.edn`
+3. Load it with the same command, with `load` in place of `save` and a new name for `:ledger`.
+4. Both commands print the number of events. They must be the same.
+5. Upgrade the release with the new name in `fluree.ledger`.
+
 ### To 3.0.0-beta.4
 
 The graph moves from the volume to Fluree, and `fluree.url` is required. A new

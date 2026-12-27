@@ -7,6 +7,7 @@
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
     [athens.parser            :as parser]
+    [athens.patterns          :as patterns]
     [clojure.data             :as data]
     [clojure.set              :as set]
     [clojure.string           :as string]
@@ -130,13 +131,6 @@
   [db pattern eid]
   #_{:clj-kondo/ignore [:discouraged-var]}
   (d/pull db (unlimited (:schema db) pattern) eid))
-
-
-(defn pull-many
-  "`pull` for each of `eids`."
-  [db pattern eids]
-  #_{:clj-kondo/ignore [:discouraged-var]}
-  (d/pull-many db (unlimited (:schema db) pattern) eids))
 
 
 (defn migrate-v2-time-to-v3-time
@@ -268,66 +262,19 @@
     neighbors))
 
 
-(defn flip-neighbor-position
-  "Flips neighbor position to undo a remove.
-
-  --Setup--
-  Page 1 <- remove shortcut
-  Page 2 <- :after
-
-  --After Remove--
-  Page 2 <-
-
-  --Undo--
-  Page 1 <- restore shortcut (new)
-  Page 2 <- :before"
-  [{:keys [before after] :as _neighbors}]
-  (cond
-    after {:relation :before
-           :page/title after}
-    before {:relation :after
-            :page/title before}))
-
-
 (defn get-sidebar-titles
   [db]
   (->> (get-sidebar-elements db)
        (mapv :node/title)))
 
 
-(defn find-title-from-order
-  [db order]
-  (->> (get-sidebar-elements db)
-       (filter (fn [el]
-                 (= (:page/sidebar el)
-                    order)))
-       (first)
-       (:node/title)))
-
-
-(defn find-source-target-title
-  [db source-order target-order]
-  (let [source-title (find-title-from-order db source-order)
-        target-title (find-title-from-order db target-order)]
-    [source-title target-title]))
-
-
-(defn find-order-from-title
-  [db title]
-  (->> (get-sidebar-elements db)
-       (filter (fn [el]
-                 (= (:node/title el)
-                    title)))
-       (first)
-       (:page/sidebar)))
-
-
 (defn sort-block-children
+  "The block with its children in their order, and those of all that is below it, also
+  below its properties."
   [block]
-  (if-let [children (seq (:block/children block))]
-    (assoc block :block/children
-           (vec (sort-by :block/order (map sort-block-children children))))
-    block))
+  (cond-> block
+    (seq (:block/children block))     (update :block/children #(vec (sort-by :block/order (map sort-block-children %))))
+    (seq (:block/_property-of block)) (update :block/_property-of #(mapv sort-block-children %))))
 
 
 (defn sort-block-properties
@@ -422,6 +369,12 @@
   (get-block db (get-parent-eid db eid)))
 
 
+(def conversation
+  "The properties of a block that hold what people said about it. They are not part of
+  the text of a page."
+  #{":comment/threads" ":reactions"})
+
+
 (defn get-parent-eids
   "Return parent parent eids for `eid`."
   [db eid]
@@ -512,7 +465,8 @@
   '[:db/id :block/uid :block/string :block/open :block/order
     {:block/children ...} :block/refs :block/_refs
     {:block/key [:node/title]} {:block/_property-of ...}
-    {:block/create [{:event/time [:time/ts]}
+    {:block/create [:event/user
+                    {:event/time [:time/ts]}
                     {:event/auth [:presence/id]}]}
     {:block/edits [{:event/time [:time/ts]}
                    {:event/auth [:presence/id]}]}])
@@ -591,21 +545,64 @@
 
 
 (defn- rename-mentions
+  "The text with links and tags to a page changed to its new title."
   [text old-title new-title]
   (-> text
-      (string/replace (str "[[" old-title "]]") (str "[[" new-title "]]"))
+      (patterns/replace-text (str "[[" old-title "]]") (str "[[" new-title "]]"))
       (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
 
 
-(defn- unlink
-  "text with the mentions of a page or block replaced by its plain title or string."
-  [text {:keys [block/string node/title]}]
-  (if title
-    (-> text
-        (string/replace (str "#[[" title "]]") title)
-        (string/replace (str "[[" title "]]") title)
-        (replace-tags #(if (= title %) title (str "#" %))))
-    (string/replace text (str "((" string "))") string)))
+(defn rename-all-mentions
+  "The text with each page called by its new name. `names` has the new name of each, by
+  the old one. A name can be the old one of one page and the new one of another."
+  [text names]
+  ;; Longest first, as a title can have the mention of another page in it.
+  (let [renames (map-indexed (fn [i [from to]] [from (str "\u0000" i) to])
+                             (sort-by (comp - count key) names))]
+    (as-> text text
+          (reduce (fn [text [from between _]] (rename-mentions text from between)) text renames)
+          (reduce (fn [text [_ between to]] (rename-mentions text between to)) text renames))))
+
+
+(defn unlink-page
+  "Returns the text with the links to a page replaced by its title."
+  [text title]
+  (-> text
+      (patterns/replace-text (str "#[[" title "]]") title)
+      (patterns/replace-text (str "[[" title "]]") title)
+      (replace-tags #(if (= title %) title (str "#" %)))))
+
+
+(def ^:private MOST-NESTED
+  "How many texts `text-without` puts inside other texts that it puts in."
+  100)
+
+
+(defn text-without
+  "Returns the text of the block or page `uid` as it is when other blocks are gone: each
+  link to one of them is replaced by its text, and so are the links in that text.
+
+  - `gone?` gets the uid of a block, and tells whether it is gone.
+  - `text-of` gets the entity of a block or page, and returns its text.
+
+  A link back to a block that the text is already inside of becomes an empty text. After
+  100 texts inside other texts the rest stay links: 10 blocks that all link to each other
+  would give millions."
+  [db gone? text-of uid]
+  (let [left  (volatile! MOST-NESTED)
+        write (fn write
+                [text inside]
+                (string/replace text #"\(\(([^()]+)\)\)"
+                                (fn [[link uid]]
+                                  (let [block (when (gone? uid) (d/entity db [:block/uid uid]))]
+                                    (cond
+                                      (nil? (:block/string block)) link
+                                      (inside uid)                 ""
+                                      ;; What the text itself links to is always put in.
+                                      (or (empty? inside)
+                                          (<= 0 (vswap! left dec))) (write (text-of block) (conj inside uid))
+                                      :else                        link)))))]
+    (write (text-of (d/entity db [:block/uid uid])) #{})))
 
 
 (defn map-new-refs
@@ -620,24 +617,14 @@
        linked-refs))
 
 
-(defn replace-linked-refs-tx
-  "Tx-data that turns every [[link]], #[[tag]], #tag or ((ref)) to the given
-  pages and blocks into plain text."
-  [db refered-blocks]
-  (let [refering-blocks-ids (sequence (comp (mapcat #(:block/_refs %))
-                                            (map :db/id)
-                                            (distinct))
-                                      refered-blocks)
-        unlink-all          (fn [text]
-                              (when text
-                                (reduce unlink text refered-blocks)))]
-    (mapv (fn [refering-block]
-            (let [string (unlink-all (:block/string refering-block))
-                  title  (unlink-all (:node/title refering-block))]
-              (cond-> refering-block
-                (seq string) (assoc :block/string string)
-                (seq title)  (assoc :node/title title))))
-          (pull-many db [:db/id :block/string :node/title] refering-blocks-ids))))
+(defn unlink-page-tx
+  "Tx-data that turns every [[link]], #[[tag]] or #tag to a page into plain text."
+  [db uid]
+  (let [{:keys [node/title block/_refs]} (d/entity db [:block/uid uid])]
+    (for [{:keys [db/id block/string] in-title :node/title} _refs]
+      (cond-> {:db/id id}
+        string   (assoc :block/string (unlink-page string title))
+        in-title (assoc :node/title (unlink-page in-title title))))))
 
 
 (defn get-page-document
@@ -672,18 +659,6 @@
   know a block by this one only."
   [uid]
   (first (uid-and-embed-id uid)))
-
-
-(defn nth-child
-  "Find child that has order n in parent."
-  [db parent-uid order]
-  (d/q '[:find (pull ?child [*]) .
-         :in $ ?parent-uid ?order
-         :where
-         [?parent :block/uid ?parent-uid]
-         [?parent :block/children ?child]
-         [?child :block/order ?order]]
-       db parent-uid order))
 
 
 (defn get-page-title
@@ -721,76 +696,61 @@
     (= (count parents) 1)))
 
 
-(defn- uids-below
-  "Uids of all blocks and properties under uid, a parent before what it holds."
-  [db uid]
-  (let [held (fn [uid]
-               (->> (pull db '[{:block/children [:block/uid]} {:block/_property-of [:block/uid]}] [:block/uid uid])
-                    ((juxt :block/children :block/_property-of))
-                    (sequence (comp cat (map :block/uid)))))]
-    (loop [found (vec (held uid))
+(defn eids-below
+  "Entity ids of all blocks and properties under the entity `e`, a parent before what it
+  holds."
+  [db e]
+  (let [held (fn [found e]
+               (-> found
+                   (into (map :v) (d/datoms db :eavt e :block/children))
+                   (into (map :e) (d/datoms db :avet :block/property-of e))))]
+    ;; A loop, since a page can be deeper than the stack.
+    (loop [found (held [] e)
            next  0]
       (if (< next (count found))
-        (recur (into found (held (nth found next))) (inc next))
+        (recur (held found (nth found next)) (inc next))
         found))))
 
 
-;; TODO: support removing two string refs from the same block.
+(defn uids-below
+  "Uids of all blocks and properties under uid, a parent before what it holds."
+  [db uid]
+  (when-some [e (e-by-av db :block/uid uid)]
+    (mapv #(v-by-ea db % :block/uid) (eids-below db e))))
+
+
 (defn retract-uid-recursively-tx
   "Retract all blocks of a page, including the page.
   Replaces block string refs to removed entities by their ref text."
   [db event-ref uid]
-  (let [parent                (->> [:block/uid uid] (get-parent db))
-        descendants-uids      (uids-below db uid)
-        all-uids-to-remove    (conj (set descendants-uids) uid)
-        uid->refs             (->> all-uids-to-remove
-                                   (keep (fn [uid]
-                                           (when-some [refs (:block/_refs (pull db '[:block/_refs] [:block/uid uid]))]
-                                             [uid (set refs)])))
-                                   (into {}))
-        ref-eids              (mapcat second uid->refs)
-        eids->uids            (->> ref-eids
-                                   (map (fn [{id :db/id}]
-                                          [id (v-by-ea db id :block/uid)]))
-                                   (into {}))
-        removed-uid->uid-refs (->> uid->refs
-                                   (map (fn [[k refs]]
-                                          [k (set
-                                               (for [{eid :db/id} refs
-                                                     :let         [uid (eids->uids eid)]
-                                                     :when        (not (contains? all-uids-to-remove uid))]
-                                                 uid))]))
-                                   (remove #(empty? (second %)))
-                                   (into {}))
-        asserts               (->> removed-uid->uid-refs
-                                   (mapcat (fn [[removed-uid referenced-uids]]
-                                             (let [removed-string (v-by-ea db [:block/uid removed-uid] :block/string)
-                                                   from-string    (str "((" removed-uid "))")]
-                                               (map (fn [uid]
-                                                      (if-not removed-string
-                                                        {:block/uid uid}
-                                                        (let [string (get-block-string db uid)
-                                                              title  (get-page-title db uid)]
-                                                          (cond-> {:block/uid uid}
-                                                            string (merge {:block/string (string/replace string from-string removed-string)})
-                                                            title  (merge {:node/title (string/replace title from-string removed-string)})))))
-                                                    referenced-uids)))))
-        has-asserts?          (seq asserts)
-        retract-kids          (mapv (fn [uid]
-                                      [:db/retractEntity [:block/uid uid]])
-                                    (reverse descendants-uids))
-        edit-parent           (when parent
-                                (merge {:block/edits event-ref}
-                                       (if-let [title (:node/title parent)]
-                                         {:node/title title}
-                                         {:block/uid (:block/uid parent)})))
-        retract-entity        [:db/retractEntity [:block/uid uid]]
-        txs                   (cond-> []
-                                true         (into retract-kids)
-                                has-asserts? (into asserts)
-                                edit-parent  (conj edit-parent)
-                                true         (conj retract-entity))]
-    txs))
+  (let [parent           (->> [:block/uid uid] (get-parent db))
+        descendants-uids (uids-below db uid)
+        gone             (conj (set descendants-uids) uid)
+        text-of          (some-fn :block/string :node/title)
+        asserts          (for [linking (into #{}
+                                             (comp (map #(d/entity db [:block/uid %]))
+                                                   (filter :block/string)
+                                                   (mapcat :block/_refs))
+                                             gone)
+                               :let    [linking-uid (:block/uid linking)]
+                               :when   (and (text-of linking) (not (gone linking-uid)))]
+                           {:block/uid linking-uid
+                            (if (:block/string linking) :block/string :node/title)
+                            (text-without db gone text-of linking-uid)})
+        retract-kids     (mapv (fn [uid]
+                                 [:db/retractEntity [:block/uid uid]])
+                               (reverse descendants-uids))
+        edit-parent      (when parent
+                           (merge {:block/edits event-ref}
+                                  (if-let [title (:node/title parent)]
+                                    {:node/title title}
+                                    {:block/uid (:block/uid parent)})))
+        retract-entity   [:db/retractEntity [:block/uid uid]]]
+    (cond-> []
+      true        (into retract-kids)
+      true        (into asserts)
+      edit-parent (conj edit-parent)
+      true        (conj retract-entity))))
 
 
 (defn dissoc-on-match
@@ -833,20 +793,6 @@
          (mapv #(pull db '[:db/id :node/title :block/uid :block/string] %)))))
 
 
-(def all-pages-pull-vector
-  [:block/uid :node/title
-   {:block/edits [{:event/time [:time/ts]}]}
-   {:block/create [{:event/time [:time/ts]}]}
-   :block/_refs])
-
-
-(defn get-all-pages
-  [db]
-  (->> (d/datoms db :aevt :node/title)
-       (map first)
-       (pull-many db all-pages-pull-vector)))
-
-
 (defn compat-position
   "Build a position by coercing incompatible arguments into compatible ones.
   uid to a page will instead use that page's title.
@@ -863,7 +809,7 @@
                              (if (= relation 0)
                                [nil :first]
                                (let [parent-uid (or uid (get-page-uid db title))
-                                     prev-uid   (:block/uid (nth-child db parent-uid (dec relation)))]
+                                     prev-uid   (get (get-children-uids db [:block/uid parent-uid]) (dec relation))]
                                  (if prev-uid
                                    [prev-uid :after]
                                    ;; Can't find the previous block, just put it on last.
@@ -888,12 +834,13 @@
   Position will be athens.common-events.graph.schema/child-position for the first block,
   and athens.common-events.graph.schema/sibling-position or /property-position for others."
   [db block-uid]
-  (let [{:block/keys [order key]
-         :db/keys    [id]} (get-block db [:block/uid block-uid])
-        parent-uid         (->> id (get-parent db) :block/uid)
-        position           (compat-position db {:block/uid parent-uid
-                                                :relation  (or order {:page/title (:node/title key)})})]
-    position))
+  (let [parent-uid (:block/uid (get-parent db [:block/uid block-uid]))
+        key        (get-in (d/entity db [:block/uid block-uid]) [:block/key :node/title])
+        earlier    (take-while #(not= block-uid %) (get-children-uids db [:block/uid parent-uid]))]
+    (compat-position db (cond
+                          key           {:block/uid parent-uid :relation {:page/title key}}
+                          (seq earlier) {:block/uid (last earlier) :relation :after}
+                          :else         {:block/uid parent-uid :relation :first}))))
 
 
 (defn validate-position
@@ -916,6 +863,9 @@
 
                            (and uid (not (e-by-av db :block/uid uid)))
                            (str "Location uid does not exist:" uid)
+
+                           (and key (not (get-page-uid db key)))
+                           (str "Property has no page yet: " key)
 
                            ;; TODO: this could be idempotent and instead overwrite the name.
                            (and key (keys key))
@@ -977,19 +927,6 @@
 (defn descendants
   [{:block/keys [children properties]}]
   (concat children properties))
-
-
-(defn time-range
-  [db eid]
-  (let [all-times (->> (pull db '[{:block/edits [{:event/time [:time/ts]}]}
-                                  {:block/children ...}
-                                  {:block/_property-of ...}]
-                             eid)
-                       (tree-seq has-descendants? descendants)
-                       (mapcat :block/edits)
-                       (map (comp :time/ts :event/time))
-                       sort)]
-    [(first all-times) (last all-times)]))
 
 
 (defn extract-tag-values
@@ -1102,6 +1039,18 @@
       (update-refs-tx lookup-ref before after))))
 
 
+(defn- link-txs
+  "What to transact as well for the links to follow the texts that changed."
+  [{:keys [db-after tx-data]}]
+  (into []
+        (comp (keep parseable-string-datom)
+              ;; Use db-after for the before-refs to ensure retracted entities are
+              ;; already removed, otherwise we get entity-missing errors from trying
+              ;; to retract refs with lookup-refs to missing entities.
+              (mapcat (partial update-refs db-after)))
+        tx-data))
+
+
 (defn linkmaker
   "Maintains the linked nature of Knowledge Graph.
 
@@ -1114,96 +1063,23 @@
   Named after [Keymaker](https://en.wikipedia.org/wiki/Keymaker). "
   [db input-tx]
   (try
-    (let [{:keys [db-after
-                  tx-data]}  (d/with db input-tx)
-          linkmaker-txs      (into []
-                                   (comp (keep parseable-string-datom)
-                                         ;; Use db-after for the before-refs to ensure retracted
-                                         ;; entities are already removed, otherwise we get
-                                         ;; entity-missing errors from trying to retract refs
-                                         ;; with lookup-refs to missing entities.
-                                         (mapcat (partial update-refs db-after)))
-                                   tx-data)
-          with-linkmaker-txs (into (vec input-tx) linkmaker-txs)]
-      with-linkmaker-txs)
+    (into (vec input-tx) (link-txs (d/with db input-tx)))
     (catch #?(:cljs :default
               :clj Exception) e
       (linkmaker-error-handler e input-tx))))
 
 
-(defn fix-block-order
-  [{:block/keys [children]}]
-  (let [sorted-kids  (->> children
-                          (sort-by #(vector (:block/order %)
-                                            (:block/uid %))))
-        indexed-kids (map-indexed vector sorted-kids)
-        block-fixes  (keep (fn [[idx {:block/keys [uid order]}]]
-                             (when-not (= idx order)
-                               {:block/uid   uid
-                                :block/order idx}))
-                           indexed-kids)]
-    (when-not (empty? block-fixes)
-      (log/warn "Fixed the order of" (count block-fixes) "blocks"))
-    block-fixes))
-
-
-(defn keep-block-order
-  "Checks for `:block/order` violations and generates fixing TXs.
-
-  Arguments: whatever it takes"
-  [{:keys [db-before db-after tx-data]}]
-  (let [mod-eids       (->> tx-data
-                            (keep (fn [[eid attr]]
-                                    (when (= :block/order attr)
-                                      (eid->lookup-ref db-after eid))))
-                            set)
-        old-parents    (when db-before
-                         (->> mod-eids
-                              (map #(get-parent-eid db-before %))
-                              (remove #(string/blank? (v-by-ea db-after % :block/uid)))
-                              set))
-        new-parents    (->> mod-eids
-                            (map #(get-parent-eid db-after %))
-                            set)
-        both-parents   (set/union old-parents new-parents)
-        parents-blocks (->> both-parents
-                            (remove nil?)
-                            (map #(pull db-after '[:block/uid {:block/children [:block/uid :block/order]}] %)))
-        new-violations (doall
-                         (remove #(or (empty? %)
-                                      (nil? (:block/uid %)))
-                                 (mapcat fix-block-order parents-blocks)))]
-    new-violations))
-
-
-(defn orderkeeper-error
-  [ex input-tx]
-  (log/error "❌ Orderkeeper failure." (pr-str (type ex)))
-  input-tx)
-
-
-(defn orderkeeper
-  "Maintains the order in Knowledge Graph.
-
-  Returns Datascript transactions to be transacted in order to maintain order.
-
-  Arguments:
-  - `db`: Current Datascript DB value
-  - `input-tx`: Graph structure modifying TX, whose `:block/order` mistakes are corrected"
-  [db input-tx]
-  (try
-    (let [tx-report            (d/with db input-tx)
-          orderkeeper-txs      (into []
-                                     (keep-block-order tx-report))
-          with-orderkeeper-txs (into (vec input-tx) orderkeeper-txs)]
-      with-orderkeeper-txs)
-    (catch #?(:cljs :default
-              :clj Exception) e
-      (orderkeeper-error e input-tx)
-      input-tx)))
-
-
-(defn tx-with-middleware
-  [db tx-data]
-  (let [linkmaker-txs (tracing/span :athens.db/linkmaker (linkmaker db tx-data))]
-    (tracing/span :athens.db/orderkeeper (orderkeeper db linkmaker-txs))))
+(defn with-upkeep
+  "`d/with`, and then links that follow the texts. Returns the report of all of it. The
+  graph is worked out again only when there was something to put right."
+  [db tx]
+  (let [report (d/with db tx)
+        more   (tracing/span :athens.db/linkmaker
+                 (try (link-txs report)
+                      (catch #?(:cljs :default
+                                :clj Exception) e
+                        (linkmaker-error-handler e tx)
+                        nil)))]
+    (if (seq more)
+      (d/with db (into (vec tx) more))
+      report)))

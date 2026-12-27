@@ -71,11 +71,14 @@
 
 (defn make-page-new-op
   "Creates `:page/new` atomic op.
-   - `title` - Page title to be created "
-  [title]
-  {:op/type    :page/new
-   :op/atomic? true
-   :op/args    {:page/title title}})
+   - `title` - Page title to be created
+   - `uid` - only for a page that was there before and comes back as the same page "
+  ([title]
+   {:op/type    :page/new
+    :op/atomic? true
+    :op/args    {:page/title title}})
+  ([title uid]
+   (assoc-in (make-page-new-op title) [:op/args :page/uid] uid)))
 
 
 (defn make-page-rename-op

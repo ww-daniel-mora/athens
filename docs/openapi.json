@@ -1,0 +1,3847 @@
+{
+  "components" : {
+    "schemas" : {
+      "Account" : {
+        "properties" : {
+          "authMethod" : {
+            "description" : "How this person signs in.",
+            "enum" : [ "password", "oidc" ],
+            "type" : "string"
+          },
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "admin", "member" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "invited", "active", "revoked" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "email", "displayName", "role", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
+        "type" : "object"
+      },
+      "Asset" : {
+        "properties" : {
+          "contentType" : {
+            "description" : "What the bytes of the file show it to be.",
+            "type" : "string"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "hash" : {
+            "description" : "The SHA-256 of the file. Its address is `/api/v1/assets/{hash}`.",
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [ "hash", "filename", "contentType", "size" ],
+        "type" : "object"
+      },
+      "Change" : {
+        "properties" : {
+          "seq" : {
+            "description" : "Its place in the history of the graph.",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "time" : {
+            "description" : "Null for a change of which it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "user" : {
+            "description" : "The uid of who made it. Null when it is not known.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "seq", "time", "user" ],
+        "type" : "object"
+      },
+      "Document" : {
+        "properties" : {
+          "children" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Document"
+            },
+            "type" : "array"
+          },
+          "open" : {
+            "description" : "False for a block that is folded.",
+            "type" : "boolean"
+          },
+          "properties" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/Document"
+            },
+            "description" : "By the name of the property.",
+            "type" : "object"
+          },
+          "string" : {
+            "description" : "The text of a block.",
+            "type" : "string"
+          },
+          "title" : {
+            "description" : "Of a page only.",
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid" ],
+        "type" : "object"
+      },
+      "Features" : {
+        "description" : "Which parts of Athens are on, for everyone.",
+        "properties" : {
+          "comments" : {
+            "type" : "boolean"
+          },
+          "coverPhoto" : {
+            "type" : "boolean"
+          },
+          "notifications" : {
+            "type" : "boolean"
+          },
+          "properties" : {
+            "type" : "boolean"
+          },
+          "queries" : {
+            "type" : "boolean"
+          },
+          "reactions" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "queries", "reactions", "notifications", "properties", "coverPhoto", "comments" ],
+        "type" : "object"
+      },
+      "FoundBlock" : {
+        "properties" : {
+          "created" : {
+            "description" : "Null when it is not known.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "page" : {
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          },
+          "path" : {
+            "description" : "The blocks that it is under, from the top of the page.",
+            "items" : {
+              "properties" : {
+                "property" : {
+                  "description" : "The property of the one above that it is the value of.",
+                  "type" : "string"
+                },
+                "string" : {
+                  "type" : "string"
+                },
+                "uid" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "uid", "string" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "string" : {
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "string", "created", "page", "path" ],
+        "type" : "object"
+      },
+      "Instance" : {
+        "properties" : {
+          "assetsBackend" : {
+            "description" : "Where files are kept.",
+            "enum" : [ "disk", "s3" ],
+            "type" : "string"
+          },
+          "health" : {
+            "description" : "Which parts of the server work.",
+            "properties" : {
+              "datascript" : {
+                "description" : "The graph in memory.",
+                "type" : "boolean"
+              },
+              "opLog" : {
+                "description" : "The history of the graph, in Fluree.",
+                "type" : "boolean"
+              },
+              "secureStore" : {
+                "description" : "Accounts and tokens.",
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "datascript", "opLog", "secureStore" ],
+            "type" : "object"
+          },
+          "metricsEnabled" : {
+            "type" : "boolean"
+          },
+          "oidcEnabled" : {
+            "type" : "boolean"
+          },
+          "smtpEnabled" : {
+            "type" : "boolean"
+          },
+          "uploadLimitBytes" : {
+            "type" : "integer"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health" ],
+        "type" : "object"
+      },
+      "Invite" : {
+        "properties" : {
+          "consumedAt" : {
+            "description" : "When it was used.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "email" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveredAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveryAttempts" : {
+            "oneOf" : [ {
+              "type" : "integer"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveryStatus" : {
+            "oneOf" : [ {
+              "enum" : [ "pending", "sent", "failed" ],
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailFailedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailLastErrorCode" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "expiresAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "inviterUserUid" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "With a link that you pass on, or by an email that Athens sends.",
+            "enum" : [ "link", "email" ],
+            "type" : "string"
+          },
+          "reservedUserUid" : {
+            "description" : "The uid that the new user will have.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "admin", "member" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "kind", "role", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "type" : "object"
+      },
+      "Link" : {
+        "properties" : {
+          "blocks" : {
+            "description" : "How many blocks of the one page have the link.",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "The page that links.",
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          },
+          "to" : {
+            "description" : "The page that it links to.",
+            "properties" : {
+              "title" : {
+                "type" : "string"
+              },
+              "uid" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "uid", "title" ],
+            "type" : "object"
+          }
+        },
+        "required" : [ "from", "to", "blocks" ],
+        "type" : "object"
+      },
+      "NewInvite" : {
+        "properties" : {
+          "consumedAt" : {
+            "description" : "When it was used.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "email" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveredAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveryAttempts" : {
+            "oneOf" : [ {
+              "type" : "integer"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailDeliveryStatus" : {
+            "oneOf" : [ {
+              "enum" : [ "pending", "sent", "failed" ],
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailFailedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "emailLastErrorCode" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "expiresAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "inviterUserUid" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "With a link that you pass on, or by an email that Athens sends.",
+            "enum" : [ "link", "email" ],
+            "type" : "string"
+          },
+          "reservedUserUid" : {
+            "description" : "The uid that the new user will have.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "role" : {
+            "enum" : [ "admin", "member" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          },
+          "url" : {
+            "description" : "The link to pass on. Only this answer has it, and only for an invite with a link.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "kind", "role", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "type" : "object"
+      },
+      "NewToken" : {
+        "properties" : {
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "displayName" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "prefix" : {
+            "description" : "How the token begins, to tell it from others.",
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "active", "revoked" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "The token itself. Only this answer has it.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "prefix", "displayName", "status", "createdAt", "revokedAt", "value" ],
+        "type" : "object"
+      },
+      "NoSession" : {
+        "properties" : {
+          "bootstrapAvailable" : {
+            "description" : "Whether the first account is still to be made.",
+            "type" : "boolean"
+          },
+          "detail" : {
+            "description" : "What went wrong this time. For people.",
+            "type" : "string"
+          },
+          "errors" : {
+            "description" : "For a request that does not have the right form: what is wrong, by field."
+          },
+          "oidcEnabled" : {
+            "type" : "boolean"
+          },
+          "smtpEnabled" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "integer"
+          },
+          "title" : {
+            "description" : "The same in words.",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "title", "status", "detail", "bootstrapAvailable", "oidcEnabled", "smtpEnabled" ],
+        "type" : "object"
+      },
+      "Operation" : {
+        "oneOf" : [ {
+          "additionalProperties" : false,
+          "properties" : {
+            "position" : {
+              "anyOf" : [ {
+                "additionalProperties" : false,
+                "properties" : {
+                  "relation" : {
+                    "description" : "`first` and `last` put it under that block, the others beside it.",
+                    "enum" : [ "first", "last", "before", "after" ],
+                    "type" : "string"
+                  },
+                  "uid" : {
+                    "description" : "A block.",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "uid", "relation" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "relation" : {
+                    "enum" : [ "first", "last" ],
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "description" : "A page.",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "title", "relation" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "property" : {
+                    "description" : "Makes it the value of this property of the block. A property is named after a page, which has to exist.",
+                    "type" : "string"
+                  },
+                  "uid" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "uid", "property" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "property" : {
+                    "description" : "Makes it the value of this property of the page. A property is named after a page, which has to exist.",
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "title", "property" ],
+                "type" : "object"
+              } ]
+            },
+            "type" : {
+              "const" : "block/move"
+            },
+            "uid" : {
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [ "type", "uid", "position" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "position" : {
+              "anyOf" : [ {
+                "additionalProperties" : false,
+                "properties" : {
+                  "relation" : {
+                    "description" : "`first` and `last` put it under that block, the others beside it.",
+                    "enum" : [ "first", "last", "before", "after" ],
+                    "type" : "string"
+                  },
+                  "uid" : {
+                    "description" : "A block.",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "uid", "relation" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "relation" : {
+                    "enum" : [ "first", "last" ],
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "description" : "A page.",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "title", "relation" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "property" : {
+                    "description" : "Makes it the value of this property of the block. A property is named after a page, which has to exist.",
+                    "type" : "string"
+                  },
+                  "uid" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "uid", "property" ],
+                "type" : "object"
+              }, {
+                "additionalProperties" : false,
+                "properties" : {
+                  "property" : {
+                    "description" : "Makes it the value of this property of the page. A property is named after a page, which has to exist.",
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "title", "property" ],
+                "type" : "object"
+              } ]
+            },
+            "type" : {
+              "const" : "block/new"
+            },
+            "uid" : {
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [ "type", "uid", "position" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "open" : {
+              "type" : "boolean"
+            },
+            "type" : {
+              "const" : "block/open"
+            },
+            "uid" : {
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [ "type", "uid", "open" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "type" : {
+              "const" : "block/remove"
+            },
+            "uid" : {
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [ "type", "uid" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "string" : {
+              "description" : "The whole new text. A page that it links to is made when it is not there.",
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "block/save"
+            },
+            "uid" : {
+              "description" : "The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it.",
+              "minLength" : 1,
+              "type" : "string"
+            }
+          },
+          "required" : [ "type", "uid", "string" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "to" : {
+              "description" : "The page that gets the blocks and the links.",
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "page/merge"
+            }
+          },
+          "required" : [ "type", "title", "to" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "page/new"
+            }
+          },
+          "required" : [ "type", "title" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "page/remove"
+            }
+          },
+          "required" : [ "type", "title" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "to" : {
+              "description" : "The new title. Links to the page follow.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "page/rename"
+            }
+          },
+          "required" : [ "type", "title", "to" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "position" : {
+              "additionalProperties" : false,
+              "properties" : {
+                "relation" : {
+                  "enum" : [ "before", "after" ],
+                  "type" : "string"
+                },
+                "title" : {
+                  "description" : "Another shortcut.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "title", "relation" ],
+              "type" : "object"
+            },
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "shortcut/move"
+            }
+          },
+          "required" : [ "type", "title", "position" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "shortcut/new"
+            }
+          },
+          "required" : [ "type", "title" ],
+          "type" : "object"
+        }, {
+          "additionalProperties" : false,
+          "properties" : {
+            "title" : {
+              "description" : "The page.",
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "type" : {
+              "const" : "shortcut/remove"
+            }
+          },
+          "required" : [ "type", "title" ],
+          "type" : "object"
+        } ]
+      },
+      "Page" : {
+        "properties" : {
+          "createdAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "editedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "linkCount" : {
+            "description" : "How many blocks link to it.",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "title", "createdAt", "editedAt", "linkCount" ],
+        "type" : "object"
+      },
+      "Problem" : {
+        "properties" : {
+          "detail" : {
+            "description" : "What went wrong this time. For people.",
+            "type" : "string"
+          },
+          "errors" : {
+            "description" : "For a request that does not have the right form: what is wrong, by field."
+          },
+          "status" : {
+            "type" : "integer"
+          },
+          "title" : {
+            "description" : "The same in words.",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "title", "status", "detail" ],
+        "type" : "object"
+      },
+      "Session" : {
+        "properties" : {
+          "instanceFeatures" : {
+            "$ref" : "#/components/schemas/Features"
+          },
+          "oidcEnabled" : {
+            "description" : "Whether people can sign in with another service.",
+            "type" : "boolean"
+          },
+          "smtpEnabled" : {
+            "description" : "Whether Athens can send invites by email.",
+            "type" : "boolean"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/Account"
+          }
+        },
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled" ],
+        "type" : "object"
+      },
+      "Token" : {
+        "properties" : {
+          "createdAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "displayName" : {
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "prefix" : {
+            "description" : "How the token begins, to tell it from others.",
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "active", "revoked" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "prefix", "displayName", "status", "createdAt", "revokedAt" ],
+        "type" : "object"
+      },
+      "User" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "displayName" ],
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "session" : {
+        "description" : "Of a page in the browser.",
+        "in" : "cookie",
+        "name" : "ring-session",
+        "type" : "apiKey"
+      },
+      "token" : {
+        "description" : "A token from Settings, API access.",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "description" : "Everything that Athens can do with a graph, for any program.\n\n**Signing in.** Make a token in Athens, under Settings, API access, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.\n\n**Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.\n\n**Things.** Everything else answers the thing itself. What is made answers 201, and what is removed 204 without a body.\n\n**Changes.** All changes to pages and blocks are operations, sent to `/ops`.\n\n**Errors.** Every error is a `Problem`. Decide by its `status` and `type`, and show its `detail`.\n\n**Names and times.** Names are in camelCase. Times are text like `2026-01-31T12:00:00Z`.",
+    "license" : {
+      "identifier" : "EPL-1.0",
+      "name" : "EPL-1.0"
+    },
+    "title" : "Athens",
+    "version" : "1"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/v1/admin/features" : {
+      "patch" : {
+        "description" : "Which are on is part of the session.",
+        "operationId" : "updateFeatures",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "comments" : {
+                    "type" : "boolean"
+                  },
+                  "coverPhoto" : {
+                    "type" : "boolean"
+                  },
+                  "notifications" : {
+                    "type" : "boolean"
+                  },
+                  "properties" : {
+                    "type" : "boolean"
+                  },
+                  "queries" : {
+                    "type" : "boolean"
+                  },
+                  "reactions" : {
+                    "type" : "boolean"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Features"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Turn parts of Athens on or off, for everyone. For an admin",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/admin/instance" : {
+      "get" : {
+        "operationId" : "getInstance",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Instance"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "How this Athens is set up, and whether it works. For an admin",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/admin/invites" : {
+      "get" : {
+        "description" : "Also those that are used or revoked.",
+        "operationId" : "listInvites",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Invite"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Every invite, newest first. For an admin",
+        "tags" : [ "People" ]
+      },
+      "post" : {
+        "operationId" : "createInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "email" : {
+                    "description" : "Whom to send it to, for an invite by email.",
+                    "oneOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "kind" : {
+                    "enum" : [ "link", "email" ],
+                    "type" : "string"
+                  },
+                  "role" : {
+                    "enum" : [ "admin", "member" ],
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "kind", "role" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewInvite"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Invite someone. For an admin",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/admin/invites/{uid}" : {
+      "delete" : {
+        "operationId" : "revokeInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Revoke an invite. For an admin",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/admin/invites/{uid}/resend" : {
+      "post" : {
+        "description" : "Revokes it and makes a new one, which is the answer.",
+        "operationId" : "resendInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewInvite"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Send an invite by email again. For an admin",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/admin/users" : {
+      "get" : {
+        "operationId" : "listAccounts",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Account"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Every account, by email address. For an admin",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/assets" : {
+      "post" : {
+        "description" : "Show it in a block with `![](/api/v1/assets/{hash})`, or link to it.",
+        "operationId" : "uploadFile",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Asset"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The file is too large."
+          },
+          "415" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Files of this kind are not taken."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Upload a file",
+        "tags" : [ "Files" ]
+      }
+    },
+    "/api/v1/assets/{hash}" : {
+      "get" : {
+        "operationId" : "getFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "hash",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The file."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "A file",
+        "tags" : [ "Files" ]
+      }
+    },
+    "/api/v1/auth/bootstrap" : {
+      "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "createFirstAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "bootstrapToken" : {
+                    "description" : "The setup token from the log of the server.",
+                    "oneOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "displayName" : {
+                    "type" : "string"
+                  },
+                  "email" : {
+                    "type" : "string"
+                  },
+                  "password" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "email", "password", "displayName" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Make the first account of a new Athens, which is an admin, and sign in",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/auth/complete-invite" : {
+      "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "acceptInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "displayName" : {
+                    "type" : "string"
+                  },
+                  "email" : {
+                    "type" : "string"
+                  },
+                  "inviteToken" : {
+                    "description" : "The last part of the link in the invite.",
+                    "type" : "string"
+                  },
+                  "password" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "inviteToken", "email", "displayName", "password" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Make an account with an invite, and sign in",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "signIn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "email" : {
+                    "type" : "string"
+                  },
+                  "password" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "email", "password" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "Signed in. The session is in a cookie."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many tries. The `Retry-After` header says how many seconds to wait."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Sign in",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "signOut",
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Sign out",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/auth/session" : {
+      "get" : {
+        "description" : "A session is for a browser. The requests that change something need the header `X-Requested-With: XMLHttpRequest`.",
+        "operationId" : "getSession",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Session"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoSession"
+                }
+              }
+            },
+            "description" : "No one is signed in."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Who is signed in, and what this Athens can do",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/blocks" : {
+      "get" : {
+        "description" : "Without a filter this is every block. With several, those that fit all of them.",
+        "operationId" : "listBlocks",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Text that is in the block, in upper or lower case.",
+          "in" : "query",
+          "name" : "text",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The title of a page that the block links to.",
+          "in" : "query",
+          "name" : "linksTo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The uid of a block that the block refers to.",
+          "in" : "query",
+          "name" : "linksToBlock",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "A title that is in the block without a link.",
+          "in" : "query",
+          "name" : "mentions",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The name of a property that the block is the value of.",
+          "in" : "query",
+          "name" : "property",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Like `2026-01-31T12:00:00Z`.",
+          "in" : "query",
+          "name" : "editedFrom",
+          "required" : false,
+          "schema" : {
+            "allOf" : [ {
+              "type" : "string"
+            }, { } ],
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Like `2026-01-31T12:00:00Z`.",
+          "in" : "query",
+          "name" : "editedBefore",
+          "required" : false,
+          "schema" : {
+            "allOf" : [ {
+              "type" : "string"
+            }, { } ],
+            "format" : "date-time",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/FoundBlock"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Find blocks, the newest first",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/blocks/{uid}" : {
+      "get" : {
+        "operationId" : "getBlock",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Document"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "A block with all that is under it",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/comments" : {
+      "get" : {
+        "operationId" : "listComments",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Document"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Every comment",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/links" : {
+      "get" : {
+        "description" : "The map of the graph, without the blocks.",
+        "operationId" : "listLinks",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        }, {
+          "description" : "The title of a page. Gives the links between the pages that are near it.",
+          "in" : "query",
+          "name" : "near",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With `near`: how many links away, in any direction.",
+          "in" : "query",
+          "name" : "distance",
+          "required" : false,
+          "schema" : {
+            "default" : 1,
+            "maximum" : 5,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Link"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Which pages link to which",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/ops" : {
+      "post" : {
+        "description" : "Everyone who has the graph open sees the change at once.",
+        "operationId" : "change",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "id" : {
+                    "description" : "A UUID that you choose for this change. When it is sent again with the same id, for example because the answer got lost, it is made only once. Never use an id for another change: that one would not be made.",
+                    "format" : "uuid",
+                    "type" : "string"
+                  },
+                  "ops" : {
+                    "description" : "Made in this order, all or none.",
+                    "items" : {
+                      "$ref" : "#/components/schemas/Operation"
+                    },
+                    "maxItems" : 500,
+                    "minItems" : 1,
+                    "type" : "array"
+                  }
+                },
+                "required" : [ "ops" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "id" : {
+                      "description" : "The id of the change, chosen by the server when the request had none.",
+                      "format" : "uuid",
+                      "type" : "string"
+                    },
+                    "seq" : {
+                      "description" : "Its place in the history of the graph.",
+                      "minimum" : 1,
+                      "type" : "integer"
+                    }
+                  },
+                  "required" : [ "id", "seq" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Change pages and blocks",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/pages" : {
+      "get" : {
+        "operationId" : "listPages",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Page"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Every page, by title",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/pages/{title}" : {
+      "get" : {
+        "operationId" : "getPage",
+        "parameters" : [ {
+          "description" : "The title, encoded for an address.",
+          "in" : "path",
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Document"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "A page with all its blocks",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/pages/{title}/history" : {
+      "get" : {
+        "operationId" : "listPageChanges",
+        "parameters" : [ {
+          "description" : "The title, encoded for an address.",
+          "in" : "path",
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Change"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "The changes to a page, newest first",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/pages/{title}/history/{seq}" : {
+      "get" : {
+        "description" : "The change can be any one, also one to another page.",
+        "operationId" : "getPageAfterChange",
+        "parameters" : [ {
+          "description" : "The title, encoded for an address.",
+          "in" : "path",
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The `seq` of a change.",
+          "in" : "path",
+          "name" : "seq",
+          "required" : true,
+          "schema" : {
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Document"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "A page as it was after a change",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/telemetry" : {
+      "post" : {
+        "description" : "They go nowhere else.",
+        "operationId" : "sendLog",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "entries" : {
+                    "items" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "appVersion" : {
+                          "oneOf" : [ {
+                            "maxLength" : 100,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        },
+                        "breadcrumbs" : {
+                          "description" : "What was logged before it.",
+                          "items" : {
+                            "maxLength" : 300,
+                            "type" : "string"
+                          },
+                          "maxItems" : 30,
+                          "type" : "array"
+                        },
+                        "clientTime" : {
+                          "oneOf" : [ {
+                            "maxLength" : 64,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        },
+                        "eventId" : {
+                          "oneOf" : [ {
+                            "maxLength" : 100,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        },
+                        "level" : {
+                          "enum" : [ "warn", "error" ],
+                          "type" : "string"
+                        },
+                        "message" : {
+                          "maxLength" : 2000,
+                          "type" : "string"
+                        },
+                        "route" : {
+                          "oneOf" : [ {
+                            "maxLength" : 200,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        },
+                        "stack" : {
+                          "oneOf" : [ {
+                            "maxLength" : 8000,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        },
+                        "userAgent" : {
+                          "oneOf" : [ {
+                            "maxLength" : 300,
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "level", "message" ],
+                      "type" : "object"
+                    },
+                    "maxItems" : 20,
+                    "minItems" : 1,
+                    "type" : "array"
+                  }
+                },
+                "required" : [ "entries" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Put errors of a client in the log of the server",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/tokens" : {
+      "get" : {
+        "operationId" : "listTokens",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Token"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Your tokens, newest first",
+        "tags" : [ "Signing in" ]
+      },
+      "post" : {
+        "operationId" : "createToken",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "displayName" : {
+                    "oneOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewToken"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Make a token",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/tokens/{uid}" : {
+      "delete" : {
+        "operationId" : "revokeToken",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Revoke one of your tokens",
+        "tags" : [ "Signing in" ]
+      }
+    },
+    "/api/v1/types/{title}/blocks" : {
+      "get" : {
+        "description" : "Types are made by the users, like Task.",
+        "operationId" : "listBlocksOfType",
+        "parameters" : [ {
+          "description" : "The title, encoded for an address.",
+          "in" : "path",
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Document"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Every block of a type",
+        "tags" : [ "Graph" ]
+      }
+    },
+    "/api/v1/users" : {
+      "get" : {
+        "operationId" : "listUsers",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/User"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Everyone with an account, by name",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/users/{uid}" : {
+      "delete" : {
+        "description" : "Their tokens and sessions stop working at once. What they wrote stays. For an admin.",
+        "operationId" : "revokeUser",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Done. There is no body."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Take away an account",
+        "tags" : [ "People" ]
+      },
+      "patch" : {
+        "description" : "Everyone can change their own name. The rest is for an admin.",
+        "operationId" : "updateUser",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "displayName" : {
+                    "type" : "string"
+                  },
+                  "role" : {
+                    "description" : "Only an admin can change this.",
+                    "enum" : [ "admin", "member" ],
+                    "type" : "string"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Change an account",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/whoami" : {
+      "get" : {
+        "operationId" : "getMyAccount",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Your account",
+        "tags" : [ "Signing in" ]
+      }
+    }
+  },
+  "security" : [ {
+    "token" : [ ]
+  }, {
+    "session" : [ ]
+  } ],
+  "servers" : [ {
+    "description" : "Your Athens",
+    "url" : "/"
+  } ],
+  "tags" : [ {
+    "description" : "Pages, blocks and their history.",
+    "name" : "Graph"
+  }, {
+    "description" : "Pictures and other files.",
+    "name" : "Files"
+  }, {
+    "description" : "Who uses this Athens.",
+    "name" : "People"
+  }, {
+    "description" : "Sessions and tokens.",
+    "name" : "Signing in"
+  }, {
+    "description" : "This Athens itself. Mostly for an admin.",
+    "name" : "Server"
+  } ]
+}

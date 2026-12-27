@@ -88,13 +88,12 @@
 
 
 (defn well-formed?
-  "Every block is on a page, and the blocks under one parent are numbered from 0
-  without gaps."
+  "Every block is on a page, and no two under one parent have the same place."
   [db]
   (and (every? #(root db %) (block-uids db))
        (every? (fn [parent]
                  (let [orders (sort (map :block/order (:block/children (d/entity db parent))))]
-                   (= orders (range (count orders)))))
+                   (and (every? string? orders) (or (empty? orders) (apply distinct? orders)))))
                (d/q '[:find [?p ...] :where [?p :block/children]] db))))
 
 

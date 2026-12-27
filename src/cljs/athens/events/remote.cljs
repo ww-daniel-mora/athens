@@ -206,12 +206,15 @@
 
 (defn- rollforward!
   "Apply all events in the :memory stage of event-sync via resolve.
-  Should only be used preceded by rollback."
+  Should only be used preceded by rollback.
+  Undo compares the graph before an edit with the one after it. An edit of someone else
+  that now comes first is in both, or undoing ours would take it for a part of ours."
   [[db conn]]
   (tracing/span :athens.remote/rollforward!
     (let [in-memory-events       (-> db :remote/event-sync :stages :memory)
           count-in-memory-events (count in-memory-events)
-          reapplied-tx-data      (atom {})]
+          reapplied-tx-data      (atom {})
+          befores                (atom {})]
 
       (if (= count-in-memory-events 0)
         (do
@@ -223,13 +226,15 @@
           ;; Reapply the optimistic events.
           (doseq [[id event] in-memory-events]
             (log/debug "rollforward apply event id" (pr-str id))
+            (swap! befores assoc id [@conn event])
             (swap! reapplied-tx-data assoc
                    (utils/uuid->string id)
                    (reapply-event! conn event)))
 
           ;; Add new txs to rollback-tx-data.
           (let [db' (update db :remote/rollback-tx-data merge @reapplied-tx-data)]
-            [db' conn]))))))
+            [(reduce (fn [db [_ [_ event :as edit]]] (undo/update-edit db (:event/id event) edit)) db' @befores)
+             conn]))))))
 
 
 (defn add-memory-event!
@@ -292,20 +297,15 @@
 
 ;; Remote graph related events
 
-(defn- datom->tx-entry
-  [[e a v :as datom]]
-  (if (and (string/includes? (name a) "+")
-           (nil? (second v)))
-    (log/warn "Offending attribute entity (it has `nil` for `:block/key` value):" (pr-str datom))
-    [:db/add e a v]))
-
-
 (defn- replace-graph!
+  "Makes the graph that of the server. Its datoms are the graph already, so they are
+  indexed at once: transacting them takes several times as long."
   [datoms]
-  ;; Unwatched, because the watchers would process it all as one change.
-  (reactive/unwatch!)
-  (common-db/reset-conn! db/dsdb (d/db-with common-db/empty-db (into [] (keep datom->tx-entry) datoms)))
-  (reactive/watch!))
+  (let [datoms (mapv (fn [[e a v tx]] (d/datom e a v tx)) datoms)]
+    ;; Unwatched, because the watchers would process it all as one change.
+    (reactive/unwatch!)
+    (common-db/reset-conn! db/dsdb (d/init-db datoms (d/schema common-db/empty-db)))
+    (reactive/watch!)))
 
 
 ;; The whole graph, when connecting for the first time or after missing too much.

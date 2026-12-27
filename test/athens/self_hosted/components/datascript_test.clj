@@ -5,16 +5,18 @@
     [athens.common-events.graph.atomic             :as atomic-graph-ops]
     [athens.common-events.resolver.atomic          :as atomic]
     [athens.self-hosted.components.datascript      :as datascript]
+    [athens.self-hosted.components.metrics         :as metrics]
     [athens.self-hosted.components.op-log          :as op-log-component]
     [athens.self-hosted.fluree                     :as fluree]
-    [athens.self-hosted.history                    :as history]
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
+    [athens.self-hosted.replay                     :as replay]
     [athens.self-hosted.web.persistence            :as persistence]
     [clojure.java.io                               :as io]
     [clojure.test                                  :refer [deftest is testing]]
     [com.stuartsierra.component                    :as component]
-    [datascript.core                               :as d])
+    [datascript.core                               :as d]
+    [iapetos.core                                  :as prometheus])
   (:import
     (java.nio.file
       Files)
@@ -30,7 +32,7 @@
 (defn- log-of
   [& events]
   (let [op-log (op-log-helpers/new-op-log)]
-    (history/load! (:connection op-log) (map (juxt :event/id identity) events))
+    (replay/load! (:connection op-log) (map (juxt :event/id identity) events))
     op-log))
 
 
@@ -66,6 +68,20 @@
 
 (deftest graph-is-rebuilt-from-the-log
   (is (= #{"A" "B"} (titles (start (log-of (new-page "A") (new-page "B")) nil)))))
+
+
+(deftest size-metric-is-the-size-of-the-graph
+  (let [system  (component/start (metrics/new-metrics))
+        metric  #(prometheus/value (:registry system) :athens/datascript-conn-datoms)
+        started (datascript/map->Datascript {:config {} :op-log (log-of (new-page "A"))})
+        conn    (:conn (component/start started))]
+    (try
+      (is (pos? (count (:eavt @conn))))
+      (is (== (count (:eavt @conn)) (metric)) "after a start")
+      (atomic/resolve-transact! conn (new-page "B"))
+      (is (== (count (:eavt @conn)) (metric)) "after an edit")
+      (finally
+        (component/stop system)))))
 
 
 (deftest snapshot-is-continued-from-its-own-event
@@ -119,7 +135,7 @@
                          (event (atomic-graph-ops/make-block-new-op "zzz" {:page/title "P" :relation :last}))
                          (new-page "Later"))]
       (is (= {:only-in-graph 0 :only-in-ledger 0}
-             (history/differences (:connection op-log) (start op-log nil)))))))
+             (replay/differences (:connection op-log) (start op-log nil)))))))
 
 
 (deftest a-first-start-that-was-cut-off-is-done-again

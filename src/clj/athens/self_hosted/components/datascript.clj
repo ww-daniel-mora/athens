@@ -1,11 +1,12 @@
 (ns athens.self-hosted.components.datascript
   (:require
-    [athens.common-db                     :as common-db]
-    [athens.common.logging                :as log]
-    [athens.self-hosted.history           :as history]
-    [athens.self-hosted.op-log            :as op-log]
-    [athens.self-hosted.web.persistence   :as persistence]
-    [com.stuartsierra.component           :as component]))
+    [athens.common-db                      :as common-db]
+    [athens.common.logging                 :as log]
+    [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.op-log             :as op-log]
+    [athens.self-hosted.replay             :as replay]
+    [athens.self-hosted.web.persistence    :as persistence]
+    [com.stuartsierra.component            :as component]))
 
 
 (defn- usable-snapshot
@@ -20,6 +21,14 @@
     (if seq
       {:db db :seq seq}
       (persistence/clear! folder))))
+
+
+(defn- report-size!
+  "Keeps the size metric at the size of the graph, from now on."
+  [conn]
+  (let [report! #(metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt %)))]
+    (add-watch conn ::size (fn [_ _ _ db] (report! db)))
+    (report! @conn)))
 
 
 (defrecord Datascript
@@ -39,12 +48,14 @@
       (let [since   (or seq 0)
             last-id (atom nil)
             _       (op-log/follow! log since (fn [{:keys [id] :as entry}]
-                                                (history/apply-entry! conn entry)
+                                                (replay/apply-entry! conn entry)
                                                 (reset! last-id id)))
             total   (- (op-log/position log) since)]
         (when (and path (< persistence/frequency total))
           (persistence/save! path (op-log/id log) @conn @last-id))
         (log/info "✅ Replayed" total "events."))
+      ;; After the replay, which would report every step.
+      (report-size! conn)
       (assoc component :conn conn)))
 
 

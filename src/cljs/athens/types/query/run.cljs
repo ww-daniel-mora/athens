@@ -74,7 +74,7 @@
 
 (defn filter-rows
   [rows conds]
-  (let [me       @(rf/subscribe [:presence/current-username])
+  (let [me       @(rf/subscribe [:auth/current-user-display-name])
         matchers (into [] (comp (filter complete?) (map #(row-matcher % me))) conds)]
     (if (seq matchers)
       (filterv (fn [row] (every? #(% row) matchers)) rows)

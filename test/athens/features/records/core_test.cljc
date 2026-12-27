@@ -1,0 +1,162 @@
+(ns athens.features.records.core-test
+  (:require
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.generators      :as generators]
+    [athens.common-events.graph.atomic    :as atomic-ops]
+    [athens.common-events.resolver.atomic :as resolver]
+    [athens.common.utils                  :as common-utils]
+    [athens.features.records.core         :as records]
+    [clojure.test                         :refer [deftest is testing]]
+    [clojure.test.check.clojure-test      :refer [defspec]]
+    [clojure.test.check.generators        :as gen]
+    [clojure.test.check.properties        :as prop]
+    [datascript.core                      :as d]))
+
+
+(defn- by-uid
+  [db]
+  (into {} (map (juxt #(or (:page/uid %) (:block/uid %)) identity)) (records/all db)))
+
+
+(defn- change
+  "The graph after an op, and what changed. The same db and nothing when it cannot be done."
+  [db op user time]
+  (try
+    (let [event                    (assoc (common-events/build-atomic-event op)
+                                          :event/create-time time :event/user-uid user :event/presence-id (str "name of " user))
+          {after :db :keys [tx-data]} (resolver/apply-event db event)]
+      [after (records/changed db after tx-data)])
+    (catch #?(:clj Exception :cljs :default) _
+      [db {:put [] :remove []}])))
+
+
+(defn- graph
+  [& ops]
+  (reduce (fn [db [i op]] (first (change db op "u1" (* 1000 (inc i))))) common-db/empty-db (map-indexed vector ops)))
+
+
+(def ^:private db
+  (graph (atomic-ops/make-page-new-op "Work")
+         (atomic-ops/make-page-new-op "Status")
+         (atomic-ops/make-block-new-op "a" {:page/title "Work" :relation :last})
+         (atomic-ops/make-block-save-op "a" "about [[Status]]")
+         (atomic-ops/make-block-new-op "b" {:block/uid "a" :relation {:page/title "Status"}})
+         (atomic-ops/make-block-save-op "b" "done, see ((a))")))
+
+
+(def ^:private work (common-db/get-page-uid db "Work"))
+(def ^:private status (common-db/get-page-uid db "Status"))
+
+
+(defn- by
+  [time]
+  {:time time :user "u1" :name "name of u1"})
+
+
+(deftest a-record
+  (testing "of a block says where it is, what it says, and who made and edited it"
+    (is (= #:block{:uid "a" :page work :parent work :order "a0" :string "about [[Status]]" :open true
+                   :links [status] :created (by 3000) :edited (by 5000)}
+           (records/of db "a"))))
+  (testing "of the value of a property says which one, in place of an order"
+    (is (= [work "a" status nil] ((juxt :block/page :block/parent :block/property :block/order) (records/of db "b")))))
+  (testing "of a page says how many blocks link to it"
+    (is (= ["Status" 1] ((juxt :page/title :page/link-count) (records/of db status)))))
+  (testing "is there for what is in the graph only"
+    (is (nil? (records/of db "no such block")))
+    (is (= #{work status "a" "b"} (set (keys (by-uid db)))))))
+
+
+(deftest what-changed
+  (testing "is what has another record now, also a page that gets a link"
+    (let [[after {:keys [put remove]}] (change db (atomic-ops/make-block-save-op "a" "no link") "u2" 9000)]
+      (is (= [] remove))
+      (is (= #{(records/of after "a") (records/of after status)} (set put)))))
+  (testing "is all that goes along to another page"
+    (let [[_ {:keys [put]}] (change db (atomic-ops/make-block-move-op "a" {:page/title "Status" :relation :last}) "u2" 9000)]
+      (is (= [status status] (keep :block/page put)))))
+  (testing "is the uids of what is gone"
+    (is (= ["a" "b"] (:remove (second (change db (atomic-ops/make-block-remove-op "a") "u2" 9000)))))))
+
+
+(deftest a-part-of-the-graph
+  (let [only-b (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put [(records/of db "b")]})))]
+    (testing "has what was put, and no record of what that names"
+      (is (= "done, see ((a))" (:block/string (records/of only-b "b"))))
+      (is (nil? (records/of only-b "a"))))
+    (testing "is completed in any order"
+      (let [put (reverse (sort-by :block/uid (records/all db)))]
+        (is (= (by-uid db)
+               (by-uid (reduce (fn [db record] (:db-after (d/with db (records/tx db {:put [record]}))))
+                               only-b put))))))))
+
+
+(deftest what-is-removed-with-its-properties
+  (testing "when many blocks have the same property"
+    (dotimes [n 8]
+      (let [uids   (for [i (range 10)] [(str (mod (* 7 (+ i n)) 11) "task" i) (str (mod (* 3 (+ i n)) 13) "value" i)])
+            before (reduce (fn [db op] (first (change db op "u1" 1)))
+                           db
+                           (for [[task value] uids
+                                 op           [(atomic-ops/make-block-new-op task {:page/title "Work" :relation :last})
+                                               (atomic-ops/make-block-new-op value {:block/uid task :relation {:page/title "Status"}})]]
+                             op))
+            [after change] (change before (atomic-ops/make-page-remove-op "Work") "u2" 2)]
+        (is (= (by-uid after) (by-uid (:db-after (d/with before (records/tx before change))))))))))
+
+
+(deftest a-title-with-a-link
+  (let [db (graph (atomic-ops/make-page-new-op "Bob") (atomic-ops/make-page-new-op "about [[Bob]]"))]
+    (is (= [(common-db/get-page-uid db "Bob")] (:page/links (records/of db (common-db/get-page-uid db "about [[Bob]]")))))
+    (is (= (by-uid db)
+           (by-uid (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put (records/all db)}))))))))
+
+
+(deftest a-title-that-changes
+  (let [before (graph (atomic-ops/make-page-new-op "Bob") (atomic-ops/make-page-new-op "about [[Bob]]"))
+        uid    (common-db/get-page-uid before "about [[Bob]]")
+        [after change] (change before (atomic-ops/make-page-rename-op "about [[Bob]]" "nobody") "u2" 9000)
+        client (:db-after (d/with before (records/tx before change)))]
+    (is (nil? (:page/links (records/of client uid))) "links to nothing any more")
+    (is (= (by-uid after) (by-uid client)))))
+
+
+(deftest who-made-an-edit
+  (let [signs   (for [time [1 2] user ["u1" "u2"] name ["Ann" "Bob"]] {:time time :user user :name name})
+        ;; These two have the same hash.
+        signs   (concat signs (for [name ["Aa" "BB"]] {:time 3 :user "u1" :name name}))
+        put     (map-indexed (fn [i by] #:page{:uid (str "p" i) :title (str "P" i) :link-count 0 :created by}) signs)
+        client  (:db-after (d/with common-db/empty-db (records/tx common-db/empty-db {:put put})))]
+    (is (= (map :page/created put) (map #(:page/created (records/of client (:page/uid %))) put))
+        "is what its record says, also when another edit differs in one thing")))
+
+
+(deftest what-is-very-deep-goes-soon
+  (let [uids   (map #(str "b" %) (range 3000))
+        before (:db-after (d/with db (for [[parent uid] (map vector (cons status uids) uids)]
+                                       {:block/uid parent :block/children [{:block/uid uid :block/string "" :block/order "a0"}]})))
+        start  (common-utils/now-ms)
+        after  (:db-after (d/with before (records/tx before {:remove (vec uids)})))]
+    (is (nil? (records/of after "b2999")))
+    (is (> 3000 (- (common-utils/now-ms) start)))))
+
+
+(deftest several-changes-at-once
+  (let [title  (fn [uid title] (assoc (records/of db uid) :page/title title))
+        change {:put [(title work "Status") (title status "Work")]}
+        after  (:db-after (d/with db (records/tx db change)))]
+    (is (= ["Status" "Work"] (map #(:page/title (records/of after %)) [work status]))
+        "two pages can have each other's title")))
+
+
+;; A client that never sees an operation.
+(defspec a-client-that-gets-the-records-has-the-graph 200
+  (prop/for-all [steps (gen/vector (gen/tuple generators/step (gen/elements ["u1" "u2"])) 1 40)]
+                (loop [server common-db/empty-db, client common-db/empty-db, time 1, [[step user] & more] steps]
+                  (or (nil? step)
+                      (let [[server' change] (change server (generators/op server step) user time)
+                            client'          (:db-after (d/with client (records/tx client change)))]
+                        (and (= (by-uid server') (by-uid client'))
+                             (= (:pages (generators/content server')) (:pages (generators/content client')))
+                             (recur server' client' (inc time) more)))))))
