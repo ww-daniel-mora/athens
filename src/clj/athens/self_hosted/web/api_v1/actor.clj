@@ -8,9 +8,9 @@
   discipline). Every /api/v1 route authenticates through this one function,
   not a locally hand-copied wrap-require-user."
   (:require
+    [athens.lib.problem.core               :as problem]
     [athens.self-hosted.auth               :as auth]
-    [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.web.api-v1.problem :as problem]))
+    [athens.self-hosted.components.metrics :as metrics]))
 
 
 (def public-account-keys

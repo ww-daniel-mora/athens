@@ -5,7 +5,8 @@
   The reference is made from these, so a description here is read by everyone who
   uses the API."
   (:require
-    [athens.common.telemetry-limits :as telemetry-limits])
+    [athens.common.telemetry-limits :as telemetry-limits]
+    [athens.lib.problem.core        :as problem])
   (:import
     (java.time
       Instant)
@@ -38,20 +39,9 @@
 
 ;; Errors
 
-(def ^:private problem-fields
-  [:map
-   [:type {:description "Which problem this is, like `urn:athens:problem:not-found`. For programs."} :string]
-   [:title {:description "The same in words."} :string]
-   [:status :int]
-   [:detail {:description "What went wrong this time. For people."} :string]
-   [:errors {:optional    true
-             :description "For a request that does not have the right form: what is wrong, by field."}
-    :any]])
-
-
 (def problem
   "Every error. The form is that of RFC 9457."
-  (named "Problem" problem-fields))
+  (named "Problem" problem/fields))
 
 
 (def ^:private problem-descriptions
@@ -297,7 +287,7 @@
 (def session-missing
   "RFC 9457 lets a problem have more fields. These are what a page to sign in needs."
   (named "NoSession"
-         (conj problem-fields
+         (conj problem/fields
                [:bootstrapAvailable {:description "Whether the first account is still to be made."} :boolean]
                [:oidcEnabled :boolean]
                [:smtpEnabled :boolean])))

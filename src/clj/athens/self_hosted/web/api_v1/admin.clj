@@ -9,19 +9,20 @@
   the LIVE actor-uid inside its own transaction, the same 'ownership
   scoped in the domain layer, not check-then-act' discipline api-v1.tokens
   already follows - a non-admin actor gets a real 403
-  (:secure-store/error :admin-required, mapped by api-v1.problem) from
+  (:secure-store/error :admin-required, mapped by web.errors) from
   the first domain call, not a route-level gate guessing at the same
   answer ahead of time."
   (:require
+    [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
     [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.version                      :as version]
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.collection        :as collection]
-    [athens.self-hosted.web.api-v1.problem           :as problem]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
-    [athens.self-hosted.web.assets                   :as web.assets])
+    [athens.self-hosted.web.assets                   :as web.assets]
+    [athens.self-hosted.web.errors                   :as errors])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -34,7 +35,7 @@
   problem here rather than only the former, or callers below would need
   their own duplicate catch for mailer-specific failures."
   [^ExceptionInfo ex]
-  (or (problem/from-secure-store-exception ex)
+  (or (errors/from-secure-store-exception ex)
       (when-let [category (:invitation-mailer/error (ex-data ex))]
         (problem/problem 503 category (ex-message ex)))))
 

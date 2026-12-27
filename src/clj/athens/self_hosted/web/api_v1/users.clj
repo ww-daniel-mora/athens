@@ -7,8 +7,8 @@
     [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.actor   :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
-    [athens.self-hosted.web.api-v1.problem :as problem]
-    [athens.self-hosted.web.api-v1.schema  :as v1-schema])
+    [athens.self-hosted.web.api-v1.schema  :as v1-schema]
+    [athens.self-hosted.web.errors         :as errors])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -33,7 +33,7 @@
        :body   (actor/public-account
                  (secure-store/update-account! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters)))}
       (catch ExceptionInfo ex
-        (or (problem/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-secure-store-exception ex) (throw ex))))))
 
 
 (defn- revoke-handler
@@ -45,7 +45,7 @@
         (clients/disconnect-user! (:user/uid account))
         {:status 204})
       (catch ExceptionInfo ex
-        (or (problem/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-secure-store-exception ex) (throw ex))))))
 
 
 (defn routes
