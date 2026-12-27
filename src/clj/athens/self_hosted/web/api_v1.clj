@@ -34,6 +34,8 @@
     [reitit.ring.coercion                   :as rrc]
     [reitit.swagger-ui                      :as swagger-ui])
   (:import
+    (clojure.lang
+      ExceptionInfo)
     (java.time
       Instant)))
 
@@ -176,7 +178,8 @@
 
 (def ^:private blocks-query
   (into find-query
-        [near-page
+        [[:like {:optional true :description "Blocks that mean something close to this text, also in other words, the closest first. Goes with the filters, not with a centre. What is not close enough is left out, and without a filter the list ends after 1000 blocks."} [:string {:min 1 :max 1000}]]
+         near-page
          [:nearBlock {:optional true :description "The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title."} :string]
          (distance "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.")
          [:depth {:optional true :description "With a centre: how many levels to go down. All of them when you leave it out."} nat-int?]
@@ -188,19 +191,41 @@
           pos-int?]]))
 
 
+(defn- by-meaning
+  "What `answer` gives, or the problem that the search by meaning has."
+  [api {:keys [like near near-block at]} answer]
+  (cond
+    (or near near-block at)
+    (problem/validation-failed "`like` looks in the whole graph, without `near`, `nearBlock` or `at`.")
+
+    (string/blank? like)
+    (problem/validation-failed "`like` needs a text.")
+
+    (not (graph-api/finds-by-meaning? api))
+    (problem/problem 409 :no-search-by-meaning "This Athens has no search by meaning. Whoever runs it can turn that on.")
+
+    :else
+    (try
+      (answer)
+      (catch ExceptionInfo ex
+        (if (#{"meaning" "ai-service" "fluree"} (some-> ex ex-data :type namespace))
+          (problem/problem 503 :unavailable (str "The search by meaning cannot answer now. " (ex-message ex) "."))
+          (throw ex))))))
+
+
 (defn- blocks-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [{:keys [near near-block order at] :as query} query
+    (let [{:keys [like near near-block order at] :as query} query
           going-on? (some? (:cursor query))
           ms       #(some-> % Instant/parse .toEpochMilli)
           around   (select-keys query [:near :near-block :distance :depth :order])
-          filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order :at)
+          filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order :at :like)
                        (update :edited-from ms)
                        (update :edited-before ms))
           question (cond-> (select-keys around [:distance :depth]) order (assoc :order (keyword order)))
           centre   (if near [:node/title near] [:block/uid near-block])
-          list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at}))]
+          list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at :like like}))]
                     :position  (comp force :place)}
           answer   (fn [position-schema fetch]
                      (let [{:keys [status] :as response} (collection/answer query (assoc list :position-schema position-schema :fetch fetch))]
@@ -208,6 +233,10 @@
                          (= 200 status) (update-in [:body :data] (partial mapv #(dissoc % :place))))))]
       (or (wrong-centre api around)
           (cond
+            like
+            (by-meaning api query
+                        (fn [] (answer [:tuple :double :string] #(graph-api/blocks-like api like filters %1 %2))))
+
             (and at (or (not (or near (= :page (some->> near-block (graph-api/kind-of api)))))
                         (:distance query)
                         (some some? (vals filters))))
@@ -255,8 +284,8 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer]
-  (let [api (graph-api/new-graph-api datascript op-log config asset-store)]
+  [datascript op-log config asset-store secure-store invitation-mailer meaning]
+  (let [api (graph-api/new-graph-api datascript op-log config asset-store meaning)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
        ["/api/v1"
@@ -355,9 +384,9 @@
           {:get {:access :read
                  :openapi     {:operationId "listBlocks"}
                  :summary     "Find blocks, or read those around a page or a block"
-                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
+                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
                  :parameters  {:query blocks-query}
-                 :responses   (merge {200 {:body (collection/of v1-schema/found-block)}} (v1-schema/problems 404))
+                 :responses   (merge {200 {:body (collection/of v1-schema/found-block)}} (v1-schema/problems 404 409))
                  :handler     (blocks-handler api)}}]
 
          ["/blocks/:uid"
@@ -407,9 +436,11 @@
 
 
 (defn make-handler
-  [datascript op-log config asset-store secure-store invitation-mailer]
+  "`meaning` is what `athens.features.meaning.core/follow!` gives. Without it there is no
+  search by meaning."
+  [datascript op-log config asset-store secure-store invitation-mailer & [meaning]]
   (ring/ring-handler
-    (make-router datascript op-log config asset-store secure-store invitation-mailer)
+    (make-router datascript op-log config asset-store secure-store invitation-mailer meaning)
     (ring/create-default-handler
       {:not-found          (fn [{:keys [uri]}]
                              ;; Other addresses are not ours to answer.

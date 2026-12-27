@@ -29,7 +29,7 @@
 
 (defn- new-api
   [conn]
-  (graph-api/new-graph-api {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store)))
+  (graph-api/new-graph-api {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) nil))
 
 
 (deftest submit-op!-allows-content-ops-for-any-active-account

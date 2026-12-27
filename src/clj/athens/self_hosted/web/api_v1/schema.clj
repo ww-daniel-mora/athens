@@ -146,6 +146,7 @@
                [:path {:optional    true
                        :description "Without a centre: the blocks that it is under, from the top of the page."}
                 [:vector [:map [:uid :string] [:string :string] property-name]]]
+               [:score {:optional true :description "With `like`: how close it is to the text, from 0 to 1."} :double]
                [:distance {:optional true :description "With a centre: how many links it is away."} :int]
                [:depth {:optional    true
                         :description "With a centre: how many levels it is under its page, or under the block that is the centre."}

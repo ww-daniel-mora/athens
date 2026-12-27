@@ -74,6 +74,22 @@ centre.
 
 `GET /pages` and `GET /links` take `near` and `distance` as well.
 
+## Find blocks by what they mean
+
+`GET /blocks?like=heating+repair` finds blocks that mean something close to the text, also
+when they have none of its words, the closest first. `score`, from 0 to 1, says how close
+each is. All filters go with it, such as `linksTo` or `editedFrom`, but no centre. A block
+that has just been written is found some seconds later.
+
+The list ends where blocks are no longer close enough, which is a setting of the
+installation, and without a filter after 1000 blocks at the latest. A block that is edited
+while you read the list in parts can be missing or come twice, because it gets another
+score.
+
+An installation has this when whoever runs it has set it up. Without it the answer is a
+problem with the status 409 and the type `urn:athens:problem:no-search-by-meaning`. When
+the service that it needs is away, the status is 503.
+
 ## Change the graph
 
 All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of

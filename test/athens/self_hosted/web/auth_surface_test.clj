@@ -57,7 +57,8 @@
     (web/make-handler
       {:conn conn} (op-log-helpers/new-op-log) config {:registry (test-registry)} {}
       *secure-store* (mailer/map->SmtpInvitationMailer
-                       {:smtp-config {:enabled? false}}))))
+                       {:smtp-config {:enabled? false}})
+      nil)))
 
 
 (defn- unauthenticated-request

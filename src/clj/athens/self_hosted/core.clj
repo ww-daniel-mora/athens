@@ -37,7 +37,7 @@
     :meaning    (component/using (meaning/new-meaning)
                                  [:config :op-log :datascript])
     :webserver  (component/using (web/new-web-server)
-                                 [:config :datascript :op-log :metrics :oidc :secure-store :invitation-mailer])
+                                 [:config :datascript :op-log :meaning :metrics :oidc :secure-store :invitation-mailer])
     :nrepl      (component/using (nrepl/new-nrepl-server)
                                  [:config])))
 

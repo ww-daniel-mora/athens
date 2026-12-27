@@ -3,6 +3,7 @@
     [athens.common-db                  :as common-db]
     [athens.common-events.graph.schema :as graph-schema]
     [athens.common.utils               :as common.utils]
+    [athens.features.meaning.core      :as meaning]
     [athens.self-hosted.auth-surface   :as auth-surface]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.history        :as history]
@@ -123,6 +124,50 @@
       (is (= 401 (:status (request! handler :get "/api/v1/pages" {:token "not-a-real-token"}))))
       (is (= 401 (:status (request! handler :get "/api/v1/pages"
                                     {:token "athens_pat_garbage"})))))))
+
+
+(deftest blocks-by-meaning
+  (let [conn  (common-db/create-conn)
+        with  (fn [meaning]
+                (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                     (test-asset-store) *secure-store* (disabled-mailer) meaning))
+        token (new-token! conn "ann" :member)
+        get!  (fn [handler query]
+                (request! handler :get "/api/v1/blocks" {:token token :query-params query}))
+        on    (with ::meaning)
+        said  (atom nil)]
+    (request! on :post "/api/v1/ops"
+              {:token token :body-params (apply ops {:type "page/new" :title "House"}
+                                                (mapcat (fn [[uid text]]
+                                                          [{:type "block/new" :uid uid :position {:title "House" :relation "last"}}
+                                                           {:type "block/save" :uid uid :string text}])
+                                                        {"a" "The boiler man comes" "b" "Radiator is cold" "c" "Tomatoes"}))})
+    (with-redefs [meaning/like (fn [& args] (reset! said args) [["b" 0.8] ["a" 0.6]])]
+      (testing "come the closest first, each with its score"
+        (is (= [["b" 0.8] ["a" 0.6]] (map (juxt :uid :score) (get-in (get! on {"like" "heating"}) [:body :data]))))
+        (is (= [::meaning "heating"] (take 2 @said))))
+      (testing "come in parts"
+        (let [start  (get! on {"like" "heating" "limit" "1"})
+              cursor (get-in start [:body :meta :nextCursor])]
+          (is (= ["b"] (map :uid (get-in start [:body :data]))))
+          (is (= ["a"] (map :uid (get-in (get! on {"like" "heating" "cursor" cursor}) [:body :data]))))
+          (testing "of which each is for the same text"
+            (is (= 400 (:status (get! on {"like" "cooling" "cursor" cursor})))))))
+      (testing "can be filtered like all others"
+        (is (= ["a"] (map :uid (get-in (get! on {"like" "heating" "text" "boiler"}) [:body :data])))))
+      (testing "have no centre, and need a text"
+        (is (= [400 400 400 400] (map #(:status (get! on (merge {"like" "heating"} %)))
+                                      [{"near" "House"} {"nearBlock" "a"} {"at" "1" "near" "House"} {"like" " "}])))))
+    (testing "are not there when the installation has no such search"
+      (is (= [409 "urn:athens:problem:no-search-by-meaning"]
+             ((juxt :status (comp :type :body)) (get! (with nil) {"like" "heating"})))))
+    (testing "are away for a while when the service or the ledger is, and that names no address"
+      (doseq [type [:meaning/not-ready :meaning/other-dimensions :ai-service/unanswered :ai-service/refused :fluree/unanswered]]
+        (with-redefs [meaning/like (fn [& _] (throw (ex-info "The service did not answer" {:type type :url "http://secret"})))]
+          (let [{:keys [status body]} (get! on {"like" "heating"})]
+            (is (= 503 status) type)
+            (is (string/includes? (:detail body) "search by meaning") type)
+            (is (not (string/includes? (pr-str body) "secret")))))))))
 
 
 (deftest page-history

@@ -9,8 +9,10 @@
   token actually gates it."
   (:require
     [athens.common-db                  :as common-db]
+    [athens.features.meaning.core      :as meaning]
     [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.web :as web]
+    [athens.self-hosted.core           :as core]
     [athens.self-hosted.fluree         :as fluree]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store   :as secure-store]
@@ -63,10 +65,11 @@
   "A real, fully-wired WebServer component - the same record production
   boots, component/start/stop called directly rather than via a full
   system (oidc is safe as {} at construction time)."
-  [metrics-config http-port]
+  [metrics-config http-port & [meaning]]
   (component/start
     (web/map->WebServer
-      {:config     {:config {:in-memory? true
+      {:meaning    {:meaning meaning}
+       :config     {:config {:in-memory? true
                              :http       {:port http-port}
                              :metrics    metrics-config}}
        :datascript {:conn (common-db/create-conn)}
@@ -115,6 +118,20 @@
         request  (.build builder)
         response (.send http-client request (HttpResponse$BodyHandlers/ofString))]
     {:status (.statusCode response) :body (.body response)}))
+
+
+(deftest the-api-has-the-search-by-meaning-of-the-installation
+  (helpers/insert-account! *secure-store* {:uid "ann" :email "ann@example.com" :display-name "Ann" :role :member})
+  (let [auth   {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *secure-store* "ann" {:access :read})))}
+        asked  (atom nil)
+        server (test-webserver {:enabled? false :port 0 :token nil} 18395 ::running)]
+    (try
+      (with-redefs [meaning/like (fn [& args] (reset! asked args) [])]
+        (is (= 200 (:status (get-request 18395 "/api/v1/blocks?like=heating" auth))))
+        (is (= [::running "heating"] (take 2 @asked))))
+      (finally (component/stop server))))
+  (testing "which starts before it"
+    (is (contains? (component/dependencies (:webserver (core/new-system))) :meaning))))
 
 
 (deftest the-api-over-a-connection

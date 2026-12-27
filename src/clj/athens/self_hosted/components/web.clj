@@ -378,13 +378,13 @@
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [datascript op-log config metrics oidc secure-store invitation-mailer]
+  [datascript op-log config metrics oidc secure-store invitation-mailer meaning]
   (let [asset-store (web.assets/make-store (-> config :config :assets))]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
                           (web.oidc/make-routes secure-store config oidc)
                           (make-ws-route datascript op-log config secure-store)
-                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer))
+                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer meaning))
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
@@ -397,7 +397,7 @@
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit datascript op-log metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit datascript op-log meaning metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -417,7 +417,7 @@
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
-                       (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer)
+                       (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer (:meaning meaning))
                                         ;; An address holds the title of a page, or a place in a list.
                                         (merge {:max-line 65536} (-> config :config :http))))
           ;; A separate listener, only started at all when explicitly
