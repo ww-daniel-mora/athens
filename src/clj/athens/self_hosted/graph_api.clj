@@ -112,16 +112,16 @@
   "See `blocks-near`, for a centre with this entity id."
   [db centre question filters after n]
   (let [question (cond-> question
-                   (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))]
-    (let [;; The top of the first tree can be a block, deep in its page.
-          page-of (memoize (fn [top] (or (peek (common-db/get-parent-eids db top)) top)))]
-      (mapv (fn [{:keys [e top depth distance] :as found}]
-              (assoc (items/block db e (page-of top))
-                     :block/depth    depth
-                     :block/distance distance
-                     ;; Only that of the last one is needed.
-                     :place          (delay (near/place db found))))
-            (near/blocks db centre question after n)))))
+                   (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))
+        ;; The top of the first tree can be a block, deep in its page.
+        page-of  (memoize (fn [top] (or (peek (common-db/get-parent-eids db top)) top)))]
+    (mapv (fn [{:keys [e top depth distance] :as found}]
+            (assoc (items/block db e (page-of top))
+                   :block/depth    depth
+                   :block/distance distance
+                   ;; Only that of the last one is needed.
+                   :place          (delay (near/place db found))))
+          (near/blocks db centre question after n))))
 
 
 (def ^:private versions-kept 4)
