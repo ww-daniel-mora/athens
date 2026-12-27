@@ -5,6 +5,7 @@
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.clients       :as clients]
     [athens.self-hosted.secure-store  :as secure-store]
+    [athens.self-hosted.web.session   :as session]
     [clojure.data.json                :as json]
     [clojure.string                   :as str]
     [compojure.core                   :as compojure]
@@ -99,10 +100,21 @@
       (handler request))))
 
 
+(defn- wrap-browser-scheme
+  "The library builds the address that the provider sends the browser back to from the
+  scheme of the request. Behind a proxy that ends TLS that is http, and the provider
+  refuses an address that is not registered."
+  [handler]
+  (fn [request]
+    (handler (cond-> request
+               (session/https? request) (assoc :scheme :https)))))
+
+
 (defn wrap-oidc
   [handler oidc]
   (if-let [profile (:profile oidc)]
     (-> handler
         (oauth2/wrap-oauth2 {:oidc profile})
-        (wrap-require-state profile))
+        (wrap-require-state profile)
+        wrap-browser-scheme)
     handler))
