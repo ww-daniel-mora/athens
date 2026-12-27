@@ -55,6 +55,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 

@@ -44,6 +44,8 @@
                                :buckets     [0.0005 0.001 0.0025 0.005 0.01 0.025 0.05 0.1 0.5 1 5]})
         (prometheus/gauge :athens/datascript-conn-datoms
                           {:description "Number of datoms in the graph that the server holds"})
+        (prometheus/gauge :athens/meaning-blocks-waiting
+                          {:description "Blocks that the search by meaning has not looked at since they changed"})
         (prometheus/counter :athens/invitation-email-deliveries-total
                             {:description "Invitation email delivery outcomes by non-sensitive transport classification"
                              :labels      [:status :error]})

@@ -6,6 +6,7 @@
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.invitation-mailer :as invitation-mailer]
+    [athens.self-hosted.components.meaning    :as meaning]
     [athens.self-hosted.components.metrics    :as metrics]
     [athens.self-hosted.components.nrepl      :as nrepl]
     [athens.self-hosted.components.oidc       :as oidc]
@@ -33,6 +34,8 @@
                                  [:config])
     :datascript (component/using (datascript/new-datascript)
                                  [:config :op-log :metrics])
+    :meaning    (component/using (meaning/new-meaning)
+                                 [:config :op-log :datascript])
     :webserver  (component/using (web/new-web-server)
                                  [:config :datascript :op-log :metrics :oidc :secure-store :invitation-mailer])
     :nrepl      (component/using (nrepl/new-nrepl-server)
