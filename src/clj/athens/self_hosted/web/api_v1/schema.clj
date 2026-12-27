@@ -50,7 +50,7 @@
    403 "This account may not do that, or not with this token."
    404 "There is no such thing."
    409 "This does not go together with how things are now."
-   413 "The file is too large."
+   413 "What you sent is too large."
    415 "Files of this kind are not taken."
    429 "Too many tries. The `Retry-After` header says how many seconds to wait."
    503 "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."})
@@ -238,7 +238,7 @@
 ;; Tokens
 
 (def ^:private token-access
-  [:access {:description "What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens."}
+  [:access {:description "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings."}
    [:enum "read" "write"]])
 
 

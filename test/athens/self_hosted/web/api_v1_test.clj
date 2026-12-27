@@ -482,7 +482,7 @@
             [:get "/api/v1/pages/:title/history"] [:get "/api/v1/pages/:title/history/:seq"]
             [:get "/api/v1/blocks"] [:get "/api/v1/blocks/:uid"] [:get "/api/v1/links"]
             [:get "/api/v1/comments"] [:get "/api/v1/types/:title/blocks"]
-            [:get "/api/v1/users"] [:get "/api/v1/assets/:hash"] [:post "/api/v1/telemetry"]}
+            [:get "/api/v1/users"] [:get "/api/v1/assets/:hash"]}
    :write #{[:post "/api/v1/ops"] [:post "/api/v1/assets"]}})
 
 
@@ -503,6 +503,8 @@
            (set (remove #(refused? writer %) routes))))
     (is (= (:read open-to-tokens)
            (set (remove #(refused? reader %) routes))))
+    (testing "a session next to the token does not help"
+      (is (= 403 (:status (request! handler :get "/api/v1/tokens" {:token writer :session {:user/uid "admin-uid"}})))))
     (testing "a refused change is not made"
       (is (= 403 (:status (request! handler :post "/api/v1/ops" {:token reader :body-params (ops {:type "page/new" :title "No"})}))))
       (is (nil? (common-db/e-by-av @conn :node/title "No"))))))
@@ -997,6 +999,22 @@
     (is (= "two" (text)))
     (testing "nothing that came with it is made"
       (is (nil? (common-db/e-by-av @conn :node/title "Other"))))
+    (testing "it is the text before the request, whatever the request does first"
+      (is (= 200 (:status (send! {:type "block/save" :uid "a" :string "half" :was "two"}
+                                 {:type "block/save" :uid "a" :string "two" :was "two"})))))
+    (testing "the same request again is answered as before"
+      (let [again #(request! handler :post "/api/v1/ops"
+                             {:token token :body-params (assoc (ops {:type "block/save" :uid "a" :string "2" :was "two"})
+                                                               :id #uuid "0b9f6a5e-5f0a-4c39-9d39-6d5d7a0f6a01")})
+            first (again)]
+        (is (= 200 (:status first)))
+        (is (= (:body first) (:body (again))))
+        (is (= "2" (text)))))
+    (testing "a large text can be guarded, and one that is too large is said to be that"
+      (let [large (string/join (repeat 600000 "x"))]
+        (is (= 200 (:status (send! {:type "block/save" :uid "a" :string large :was "2"}))))
+        (is (= 200 (:status (send! {:type "block/save" :uid "a" :string (str large "y") :was large}))))
+        (is (= 413 (:status (send! {:type "block/save" :uid "a" :string (str large large)}))))))
     (testing "without `was` it is saved whatever is there"
       (is (= 200 (:status (send! {:type "block/save" :uid "a" :string "three"}))))
       (is (= "three" (text))))))
@@ -1016,7 +1034,9 @@
     (testing "in parts"
       (let [{{cursor :nextCursor} :meta :as part} (find! {"text" "bus" "limit" "2"})]
         (is (= ["Bus" "Red bus"] (titles part)))
-        (is (= ["The BUS stop"] (titles (find! {"text" "bus" "limit" "2" "cursor" cursor}))))))
+        (is (= ["The BUS stop"] (titles (find! {"text" "bus" "limit" "2" "cursor" cursor}))))
+        (testing "that are of this search only"
+          (is (= [:validation-failed] [(-> (find! {"text" "cat" "limit" "2" "cursor" cursor}) :type (string/split #":") last keyword)])))))
     (testing "around a page"
       (request! handler :post "/api/v1/ops"
                 {:token token :body-params (ops {:type "block/new" :uid "a" :position {:title "Cat" :relation "first"}}

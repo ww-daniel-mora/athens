@@ -83,9 +83,7 @@
    [:op/args
     [:map
      block-id
-     [:block/string string?]
-     ;; The text that the sender read. With another one now, the op is refused.
-     [:block/was {:optional true} string?]]]])
+     [:block/string string?]]]])
 
 
 (def op-block-open

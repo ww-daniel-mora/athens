@@ -771,7 +771,7 @@ export interface components {
         };
         NewToken: {
             /**
-             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.
              * @enum {string}
              */
             access: "read" | "write";
@@ -874,7 +874,7 @@ export interface components {
             type: "block/save";
             /** @description The block. For a new one, choose a uid that no other block has: `block/new` with the uid of one that is there moves it. */
             uid: string;
-            /** @description The text that you read. When the block has another text by now, nothing is changed and the answer is 409, so you never write over what someone else wrote. */
+            /** @description The text that you read. When the block had another text just before this request, nothing is changed and the answer is 409, so you never write over what someone else wrote. */
             was?: string;
         } | {
             /** @description The page. */
@@ -962,7 +962,7 @@ export interface components {
         };
         Token: {
             /**
-             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+             * @description What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.
              * @enum {string}
              */
             access: "read" | "write";
@@ -1594,7 +1594,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The file is too large. */
+            /** @description What you sent is too large. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2347,6 +2347,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description What you sent is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
             503: {
                 headers: {
@@ -2673,6 +2682,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
             503: {
                 headers: {
@@ -2762,7 +2780,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.
+                     * @description What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.
                      * @enum {string}
                      */
                     access: "read" | "write";

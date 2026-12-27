@@ -26,8 +26,9 @@
 
   (submit-op!
     [this sender op]
-    [this sender op id]
-    "`id` is the id of the change: with the same id it is made only once. sender is a resolved account map (at least :user/uid and :user/role -
+    [this sender op id texts-read]
+    "`id` is the id of the change: with the same id it is made only once. `texts-read` is
+    that of `web.datascript/exec!`. sender is a resolved account map (at least :user/uid and :user/role -
     see athens.self-hosted.auth/active-session-user and the Bearer-token
     equivalent). Rejects outright, before exec! ever runs, if sender's
     role doesn't permit op's type(s) - see
@@ -150,11 +151,11 @@
 
   (submit-op!
     [this sender op]
-    (submit-op! this sender op (utils/gen-event-id)))
+    (submit-op! this sender op (utils/gen-event-id) nil))
 
 
   (submit-op!
-    [_ sender op id]
+    [_ sender op id texts-read]
     (let [evt (-> op
                   common-events/build-atomic-event
                   (assoc :event/id id)
@@ -175,7 +176,7 @@
           (when-not (schema/valid-event? evt)
             (throw (ex-info "Invalid event" {:event   evt
                                              :explain (schema/explain-event evt)})))
-          (web.datascript/exec! datascript op-log config evt)))))
+          (web.datascript/exec! datascript op-log config evt texts-read)))))
 
 
   (read-page

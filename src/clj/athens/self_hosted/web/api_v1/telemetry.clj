@@ -4,8 +4,8 @@
   they land in the exact same stdout/docker-logs stream every other
   server log line already goes to (src/clj/logback.xml's single
   ConsoleAppender) - never a third-party sink of any kind, see
-  docs/adr/0006. :dual-auth, matching every other real /api/v1 data
-  route (see api_v1.clj's namespace docstring) - deliberately not :none
+  docs/adr/0006. It takes a session: a token is for the graph
+  (docs/adr/0017). Deliberately not :none
   despite errors sometimes happening around auth boundaries: this
   codebase has no rate-limiting or request-body-size middleware
   anywhere, so an unauthenticated sink would be a new, unbounded,
@@ -51,11 +51,11 @@
 (defn routes
   []
   ["/telemetry"
-   {:post {:access :read
-           :openapi     {:operationId "sendLog"}
+   {:post {:access      :session
+           :openapi     {:operationId "sendLog" :security [{:session []}]}
            :tags        ["Server"]
            :summary     "Put errors of a client in the log of the server"
            :description "They go nowhere else."
            :parameters  {:body v1-schema/telemetry-body}
-           :responses   {204 {}}
+           :responses   (merge {204 {}} (v1-schema/problems 403))
            :handler     telemetry-handler}}])

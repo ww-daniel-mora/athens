@@ -85,22 +85,11 @@
                                             :reason     :page-missing}))))
 
 
-(defn- assert-text-was!
-  "Throws when the block has another text than `was`, the one its sender read."
-  [db uid was op-type]
-  (when-not (= was (or (common-db/v-by-ea db [:block/uid uid] :block/string) ""))
-    (throw (ex-info "The block has another text now." {:block/uid uid
-                                                       :op/type   op-type
-                                                       :reason    :block-changed}))))
-
-
 ;; This is Atomic Graph Op, there is also composite version of it
 (defmethod resolve-atomic-op-to-tx :block/save
   [db {:op/keys [args]} event-ref]
-  (let [{:block/keys [uid string was]} args]
+  (let [{:block/keys [uid string]} args]
     (assert-block-exists! db uid :block/save)
-    (when was
-      (assert-text-was! db uid was :block/save))
     [{:block/uid    uid
       :block/string string
       :block/edits  event-ref}]))

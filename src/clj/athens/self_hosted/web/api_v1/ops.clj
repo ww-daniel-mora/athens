@@ -41,7 +41,7 @@
   {"block/new"       [uid [:position place]]
    "block/save"      [uid [:string {:description "The whole new text. A page that it links to is made when it is not there."} :string]
                       [:was {:optional    true
-                             :description "The text that you read. When the block has another text by now, nothing is changed and the answer is 409, so you never write over what someone else wrote."} :string]]
+                             :description "The text that you read. When the block had another text just before this request, nothing is changed and the answer is 409, so you never write over what someone else wrote."} :string]]
    "block/open"      [uid [:open :boolean]]
    "block/move"      [uid [:position place]]
    "block/remove"    [uid]
@@ -93,17 +93,16 @@
 
 (defn- save
   "A link is one only when its page is there. Making a page that is there does nothing."
-  [uid string was]
+  [uid string]
   (conj (mapv atomic/make-page-new-op (sort (common-db/find-page-links string)))
-        (cond-> (atomic/make-block-save-op uid string)
-          was (assoc-in [:op/args :block/was] was))))
+        (atomic/make-block-save-op uid string)))
 
 
 (defn- internal
   "The operations, inside, for one of the API."
   [{:keys [type uid title to position] :as op}]
   (case type
-    "block/save"      (save uid (:string op) (:was op))
+    "block/save"      (save uid (:string op))
     "block/new"       [(atomic/make-block-new-op uid (internal-place position))]
     "block/open"      [(atomic/make-block-open-op uid (:open op))]
     "block/move"      [(atomic/make-block-move-op uid (internal-place position))]
@@ -115,6 +114,12 @@
     "shortcut/new"    [(atomic/make-shortcut-new-op title)]
     "shortcut/remove" [(atomic/make-shortcut-remove-op title)]
     "shortcut/move"   [(atomic/make-shortcut-move-op title (internal-place position))]))
+
+
+(defn texts-read
+  "Pairs of a block's uid and the text that the sender of a request read there."
+  [{:keys [ops]}]
+  (for [{:keys [uid was]} ops :when was] [uid was]))
 
 
 (defn as-one

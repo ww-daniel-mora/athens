@@ -18,7 +18,6 @@ which read text that others wrote and can be led astray by it.
   invites, tokens or settings, whatever the role of the account. That takes a session.
 - Each route says in its `:access` what a token needs. A route that says nothing refuses
   every token, so a new one is closed until someone opens it.
-- `:read` and `:write` are the names for any other credential of a program, too.
 
 ## Consequences
 

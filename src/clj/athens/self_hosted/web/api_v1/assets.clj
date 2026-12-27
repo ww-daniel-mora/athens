@@ -1,6 +1,6 @@
 (ns athens.self-hosted.web.api-v1.assets
-  "Upload/serve under /api/v1 - session or PAT Bearer, either way
-  (docs/adr/0003), same capability as web/assets.clj (same size cap, same
+  "Upload/serve under /api/v1 - a session, or a token: one that can write for an
+  upload (docs/adr/0003, docs/adr/0017), same capability as web/assets.clj (same size cap, same
   magic-bytes content-type detection, same AssetStore - see that
   namespace for the storage design itself, not repeated here). The one
   deliberate behavior change from the port: upload now submits its

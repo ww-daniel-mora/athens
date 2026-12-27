@@ -11,8 +11,8 @@ your language from it. Your own Athens has the same for its version, at
 ## Start
 
 Make a token in Athens, under Settings, API access. Athens shows it once. You choose
-whether it can only read, or read and write. No token can do anything with accounts,
-invites or tokens: that takes signing in to Athens.
+whether it can only read, or read and write. No token can change accounts,
+invites, tokens or settings: that takes signing in to Athens.
 
 ```sh
 curl http://localhost:3010/api/v1/pages?limit=2 -H "Authorization: Bearer $ATHENS_TOKEN"
@@ -98,7 +98,7 @@ it you can send a change again when the answer got lost, and it is made only onc
 that after a 503, which means that Athens cannot tell whether the change was made.
 
 `block/save` writes over the text that is there. Send the text that you read as `was`, and
-Athens answers 409 when someone has changed the block since.
+Athens answers 409 when the block had another text just before your request.
 
 A page that a text links to, like Athens here, is made when it is not there.
 

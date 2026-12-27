@@ -551,7 +551,7 @@
       "NewToken" : {
         "properties" : {
           "access" : {
-            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.",
+            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
             "enum" : [ "read", "write" ],
             "type" : "string"
           },
@@ -819,7 +819,7 @@
               "type" : "string"
             },
             "was" : {
-              "description" : "The text that you read. When the block has another text by now, nothing is changed and the answer is 409, so you never write over what someone else wrote.",
+              "description" : "The text that you read. When the block had another text just before this request, nothing is changed and the answer is 409, so you never write over what someone else wrote.",
               "type" : "string"
             }
           },
@@ -1053,7 +1053,7 @@
       "Token" : {
         "properties" : {
           "access" : {
-            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.",
+            "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
             "enum" : [ "read", "write" ],
             "type" : "string"
           },
@@ -1991,7 +1991,7 @@
                 }
               }
             },
-            "description" : "The file is too large."
+            "description" : "What you sent is too large."
           },
           "415" : {
             "content" : {
@@ -3084,6 +3084,16 @@
             },
             "description" : "This does not go together with how things are now."
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "What you sent is too large."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -3610,6 +3620,16 @@
             },
             "description" : "Not signed in, or the token is not valid."
           },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -3621,6 +3641,9 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
+        "security" : [ {
+          "session" : [ ]
+        } ],
         "summary" : "Put errors of a client in the log of the server",
         "tags" : [ "Server" ]
       }
@@ -3741,7 +3764,7 @@
                 "additionalProperties" : false,
                 "properties" : {
                   "access" : {
-                    "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can do anything with accounts, invites or tokens.",
+                    "description" : "What it can do with pages, blocks and files. `write` includes `read`. No token can change accounts, invites, tokens or settings.",
                     "enum" : [ "read", "write" ],
                     "type" : "string"
                   },
