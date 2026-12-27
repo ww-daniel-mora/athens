@@ -33,33 +33,19 @@
 
 (defn ignore-serialized-event-validation?
   [event]
-  (-> event :event/type
-      ;; db-dump is sending the whole database and can (easily) go over max-event-size-in-bytes.
-      ;; Only real solution for this is to break down the db-dump into smaller pieces,
-      ;; possibly transitioning to partial loading by default in the future.
-      #{:datascript/db-dump}))
+  ;; These are as large as what they tell of: the whole graph, or all the blocks that a
+  ;; new name of a page is in.
+  (-> event :event/type #{:graph/loaded :graph/changed}))
 
 
 ;; serialization and limits
 
-;; Really shouldn't need these UUID and datom-reader, but we still send datoms via db-dump.
 #?(:cljs
    ;; see https://github.com/cognitect/transit-cljs/issues/41#issuecomment-503287258
    (extend-type ty/UUID IUUID))
 
 
-(def ^:private datom-reader
-  (transit/read-handler
-    (fn [[e a v tx added]]
-      {:e     e
-       :a     a
-       :v     v
-       :tx    tx
-       :added added})))
-
-
 (def serialization-type :json)
-(def serialization-opts {:handlers {:datom datom-reader}})
 
 
 (defn serialize
@@ -74,10 +60,10 @@
 
 (defn deserialize
   [serialized-event]
-  #?(:cljs (-> (transit/reader serialization-type serialization-opts)
+  #?(:cljs (-> (transit/reader serialization-type)
                (transit/read serialized-event))
      :clj  (let [in     (ByteArrayInputStream. (.getBytes serialized-event))
-                 reader (transit/reader in serialization-type serialization-opts)]
+                 reader (transit/reader in serialization-type)]
              (transit/read reader))))
 
 
@@ -104,21 +90,34 @@
    :reject/data   data})
 
 
-;; - datascript events
+;; - graph events
 
-(defn build-db-dump-event
-  "Builds `:datascript/db-dump` events with `datoms`: the graph as of entry
-  `seq` of the op log `log-id`."
-  [datoms log-id seq]
-  (let [event-id (utils/gen-event-id)]
-    {:event/id   event-id
-     :event/type :datascript/db-dump
-     :event/args {:datoms datoms
-                  :log-id log-id
-                  :seq    seq}}))
+(defn build-graph-loaded-event
+  "The whole graph as `records`, as of entry `seq` of the op log `log-id`."
+  [records log-id seq]
+  {:event/id   (utils/gen-event-id)
+   :event/type :graph/loaded
+   :event/args {:records records
+                :log-id  log-id
+                :seq     seq}})
+
+
+(defn build-graph-changed-event
+  "What the event `id`, entry `seq` of the op log, made of the graph: the records to
+  `:put`, and the uids to `:remove`."
+  [id seq {:keys [put remove]}]
+  {:event/id   id
+   :event/type :graph/changed
+   :event/args {:seq seq :put put :remove remove}})
 
 
 ;; - presence events
+
+(def protocol
+  "Goes up when a client from before the change cannot follow the graph any more. A tab
+  can stay open while the server gets a new version. 2: the graph comes as records."
+  2)
+
 
 (defn build-presence-hello-event
   "Builds `:presence/hello` event with `session-intro`. No password - the
@@ -132,7 +131,8 @@
   (let [event-id (utils/gen-event-id)]
     {:event/id   event-id
      :event/type :presence/hello
-     :event/args (cond-> {:session-intro session-intro}
+     :event/args (cond-> {:session-intro session-intro
+                          :protocol      protocol}
                    position (assoc :position position))}))
 
 

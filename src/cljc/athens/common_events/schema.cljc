@@ -23,7 +23,8 @@
 
 (def event-type-graph-server
   [:enum
-   :datascript/db-dump])
+   :graph/loaded
+   :graph/changed])
 
 
 (def event-type-users-server
@@ -47,8 +48,8 @@
    ;; Optional here for the same reason :event/presence-id is: this schema
    ;; validates the event as received over the wire, before the server has
    ;; stamped the sender's real identity onto it (see
-   ;; web.datascript/atomic-op-handler and graph-api/submit-op!) - a client
-   ;; never sets this itself. In practice it's always present on a
+   ;; web.datascript/atomic-op-handler and graph-api/submit-op!). What a client
+   ;; says here is not used: ours says it for its own copy of the graph. In practice it's always present on a
    ;; persisted/transacted :op/atomic event once accounts became mandatory
    ;; (see docs/AUTH_DESIGN.md), just not enforceable at this validation
    ;; point without also splitting wire-schema from persisted-schema, which
@@ -62,8 +63,7 @@
    [:event/type [:or
                  event-type-graph-server
                  event-type-presence-server
-                 event-type-users-server
-                 event-type-atomic]]])
+                 event-type-users-server]]])
 
 
 (defn dispatch
@@ -110,6 +110,8 @@
    [:event/args
     [:map
      [:session-intro session-intro]
+     ;; Old clients do not say it, and are refused with a reason.
+     [:protocol {:optional true} pos-int?]
      [:position {:optional true} position]]]])
 
 
@@ -146,11 +148,6 @@
 (def graph-ops-atomic
   [:map
    [:event/op graph-schema/atomic-op]])
-
-
-(def logged-atomic
-  "As the server sends it: with its place in the op log."
-  (mu/assoc graph-ops-atomic :event/seq pos-int?))
 
 
 (def event
@@ -202,19 +199,19 @@
   (m/validator event-response))
 
 
-(def datom
-  [:vector any?])
-
-
-(def db-dump
+(def graph-loaded
   [:map
    [:event/args
-    (mu/merge
-      position
-      [:map
-       [:datoms
-        ;; NOTE: this is because after serialization & deserialization data is represented differently
-        [:sequential datom]]])]])
+    (mu/merge position [:map [:records [:sequential map?]]])]])
+
+
+(def graph-changed
+  [:map
+   [:event/args
+    [:map
+     [:seq pos-int?]
+     [:put [:sequential map?]]
+     [:remove [:sequential string?]]]]])
 
 
 (def users-directory-updated
@@ -231,7 +228,8 @@
 (def server-event
   [:multi {:dispatch :event/type}
    ;; server specific graph events
-   (dispatch :datascript/db-dump db-dump true)
+   (dispatch :graph/loaded graph-loaded true)
+   (dispatch :graph/changed graph-changed true)
    ;; server specific presence events
    (dispatch :presence/session-id presence-session-id true)
    (dispatch :presence/online presence-online true)
@@ -239,10 +237,7 @@
    (dispatch :presence/offline presence-offline true)
    (dispatch :presence/update presence-update true)
    ;; server specific users events
-   (dispatch :users/directory-updated users-directory-updated true)
-
-   ;; ⚛️ Atomic Graph Ops
-   (dispatch :op/atomic logged-atomic true)])
+   (dispatch :users/directory-updated users-directory-updated true)])
 
 
 (def valid-server-event?

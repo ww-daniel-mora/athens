@@ -39,6 +39,16 @@ restore over a graph, load into another ledger (`:ledger` in step 4 below) and s
 
 ## Upgrade
 
+### To 3.0.0-beta.8
+
+1. Have everyone stop editing, and wait until all is saved. What is typed in an open page
+   during the upgrade is lost.
+2. Upgrade the release.
+3. Have everyone reload Athens. A page that stayed open is refused and shows the login
+   page. Its notice that changes are sent later is wrong, and to log in there does not help.
+
+After a rollback everyone has to reload, too: an open page would not show what others write.
+
 ### To 3.0.0-beta.6
 
 The ledger has another format. This version does not start with one of beta.4 or

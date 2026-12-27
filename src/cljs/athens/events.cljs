@@ -372,10 +372,10 @@
   (let [dsdb        @db/dsdb
         undo?       (undo-resolver/undo? event)
         presence-id (:username (presence.subs/current-user-value db))
-        user-uid    (:user/uid (:auth/current-user db))
+        user-uid    (get-in db [:auth/current-user :user/uid])
+        ;; The server finds out for itself who it is. These are for the graph here.
         event       (cond-> event
                       presence-id (common-events/add-presence presence-id)
-                      ;; The server writes who it is itself. This is for the graph here.
                       user-uid    (common-events/add-user-uid user-uid))
         failed      {:fx [[:dispatch [:fail-resolve-forward-transact event]]]}]
     (event-correlation/track! (:event/id event))
@@ -384,8 +384,7 @@
       (if-not (schema/valid-event? event)
         (do (log/warn "Not sending invalid event" (:event/id event) "Error:" (me/humanize (m/explain schema/event event)))
             failed)
-        ;; Events have to be managed via the synchronizer in events.remote.
-        (let [db' (first (events-remote/add-memory-event! [db db/dsdb] event))]
+        (let [db' (events-remote/make-edit! db event)]
           {:db                    (cond-> db'
                                     ;; `take-back` manages the lists for undos.
                                     (not undo?) (undo/record-edit (:event/id event) [dsdb event]))

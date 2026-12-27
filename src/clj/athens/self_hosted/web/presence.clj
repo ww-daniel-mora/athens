@@ -2,11 +2,12 @@
   (:require
     [athens.common-events       :as common-events]
     [athens.common.logging      :as log]
+    [athens.features.records.core :as records]
     [athens.self-hosted.auth     :as auth]
+    [athens.self-hosted.changes  :as changes]
     [athens.self-hosted.clients  :as clients]
     [athens.self-hosted.op-log   :as op-log]
-    [athens.self-hosted.web.datascript :as web.datascript]
-    [datascript.core             :as d]))
+    [athens.self-hosted.web.datascript :as web.datascript]))
 
 
 (def supported-event-types
@@ -37,45 +38,56 @@
   (select-keys session [:session-id :username :color :block-uid]))
 
 
-(def ^:private max-missed-events
-  "Past this, the whole graph is quicker for a client than what it missed."
-  1000)
+(defn- join!
+  "Brings the client up to date, from position if it has one, and adds it to those who
+  are sent every change. The graph is made and sent without the lock, as it can take
+  seconds, and after it what changed meanwhile. Returns whether the client was added.
+
+  `still-active?` says whether the account can still be here. Whoever takes an account
+  away then closes its connections that were added, so it is asked after that, and before
+  anything new is sent."
+  [conn log channel session position still-active?]
+  (let [snapshot (locking web.datascript/single-writer-guard
+                   (if-some [missed (when position (changes/since log position))]
+                     (do
+                       (clients/add-client! channel session)
+                       (if (still-active?)
+                         (do
+                           (log/debug "Sending" (count missed) "missed changes to authenticated client")
+                           (run! #(clients/send! channel %) missed)
+                           :added)
+                         (do
+                           (clients/remove-client! channel)
+                           nil)))
+                     {:db @conn :seq (op-log/position log)}))]
+    (if-some [{:keys [db seq]} (when (map? snapshot) snapshot)]
+      (let [records (records/all db)
+            log-id  (op-log/id log)]
+        (when (still-active?)
+          (log/debug "Sending" (count records) "records to authenticated client")
+          (clients/send! channel (common-events/build-graph-loaded-event records log-id seq))
+          (recur conn log channel session {:log-id log-id :seq seq} still-active?)))
+      (some? snapshot))))
 
 
-(defn- missed-events
-  "What the graph got after position, or nil if the client has to start over: it
-  knows another log, or has too much to catch up on."
-  [log {:keys [log-id seq]}]
-  (let [here (op-log/position log)]
-    (cond
-      (not (and (= log-id (op-log/id log))
-                (<= 0 (- here seq) max-missed-events)))
-      nil
-
-      (= seq here)
-      []
-
-      :else
-      (into []
-            (comp (take-while #(<= (:seq %) here))
-                  (map (fn [{:keys [seq event]}] (assoc event :event/seq seq))))
-            (op-log/entries log seq)))))
+(defn- unauthenticated
+  [id]
+  (log/warn "Rejected hello with no resolvable account")
+  (common-events/build-event-rejected id
+                                      "You shall not pass"
+                                      {:auth-error :not-authenticated}))
 
 
-(defn- send-graph!
-  "Brings the client up to date, from position if it has one."
-  [conn log channel position]
-  (if-some [events (when position (missed-events log position))]
-    (do
-      (log/debug "Sending" (count events) "missed events to authenticated client")
-      (run! #(clients/send! channel %) events))
-    (let [datoms (mapv (comp vec seq) (d/datoms @conn :eavt))]
-      (log/debug "Sending" (count datoms) "eavt datoms to authenticated client")
-      (clients/send! channel (common-events/build-db-dump-event datoms (op-log/id log) (op-log/position log))))))
+(defn- other-version
+  [id]
+  (log/warn "Rejected hello of a client from another version")
+  (common-events/build-event-rejected id
+                                      "Athens has a new version. Reload the page."
+                                      {:protocol-error :other-version}))
 
 
 (defn- valid-session
-  [conn log channel id {:keys [session-intro position]} session-user]
+  [conn log channel id {:keys [session-intro position]} session-user still-active?]
   (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
         session    (assoc (select-keys session-intro mutable-presence-fields)
@@ -85,26 +97,19 @@
     ;; Presence sessions carry durable account UIDs. Keep them out of logs;
     ;; operational visibility is the connection counter, not identity data.
     (log/info "Authenticated client joined")
-    ;; An edit made between joining the broadcasts and reading the graph would
-    ;; reach this client twice, or not at all.
-    (locking web.datascript/single-writer-guard
-      (clients/add-client! channel session)
-      (clients/send! channel (common-events/build-presence-session-id-event session-id))
-      (send-graph! conn log channel position))
-    (clients/send! channel
-                   (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
-    (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
+    (clients/send! channel (common-events/build-presence-session-id-event session-id))
+    (if (join! conn log channel session position still-active?)
+      (do
+        (clients/send! channel
+                       (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
+        (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
 
-    ;; confirm
-    (common-events/build-event-accepted id)))
-
-
-(defn- unauthenticated
-  [_channel id _args]
-  (log/warn "Rejected hello with no resolvable account")
-  (common-events/build-event-rejected id
-                                      "You shall not pass"
-                                      {:auth-error :not-authenticated}))
+        ;; confirm
+        (common-events/build-event-accepted id))
+      (do
+        ;; Someone who joined at the same moment can have been told that it is here.
+        (clients/broadcast! (common-events/build-presence-offline-event (public-session session)))
+        (unauthenticated id)))))
 
 
 (defn hello-handler
@@ -115,11 +120,15 @@
   previously duplicated here as a private resolve-session-user, now
   shared) before its :presence/hello is accepted. There is no
   shared-password or anonymous fallback; a client with no resolvable,
-  active account is rejected outright."
+  active account is rejected outright. So is a client that would not understand
+  what it is sent."
   [conn log secure-store channel http-session {:event/keys [id args]}]
-  (if-let [session-user (auth/active-session-user secure-store http-session)]
-    (valid-session conn log channel id args session-user)
-    (unauthenticated channel id args)))
+  (let [account #(auth/active-session-user secure-store http-session)]
+    (if-let [session-user (account)]
+      (if (= common-events/protocol (:protocol args))
+        (valid-session conn log channel id args session-user account)
+        (other-version id))
+      (unauthenticated id))))
 
 
 (defn update-handler

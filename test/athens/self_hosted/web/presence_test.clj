@@ -24,7 +24,8 @@
   [username]
   {:event/id   (random-uuid)
    :event/type :presence/hello
-   :event/args {:session-intro {:username username :color "red"}}})
+   :event/args {:session-intro {:username username :color "red"}
+                :protocol      common-events/protocol}})
 
 
 (deftest hello-requires-a-live-secure-store-account
@@ -54,6 +55,19 @@
               (is (= 4 (count @sent)))
               (is (not-any? #(re-find #"role|admin|forged" %) @sent)
                   "neither the role nor what the client sent reaches anyone"))))))))
+
+
+(deftest a-client-of-another-version-is-refused
+  (helpers/with-store
+    (fn [store]
+      (let [session {:user/uid (:user/uid (helpers/bootstrap-admin! store))}
+            log     (:connection (op-log-helpers/new-op-log))
+            hello!  #(presence/hello-handler (common-db/create-conn) log store :channel session %)]
+        (doseq [hello [(update (hello-event "Admin") :event/args dissoc :protocol)
+                       (update-in (hello-event "Admin") [:event/args :protocol] inc)]]
+          (is (= [:rejected :other-version]
+                 ((juxt :event/status (comp :protocol-error :reject/data)) (hello! hello))))
+          (is (empty? @clients/clients)))))))
 
 
 (deftest revoked-account-cannot-join

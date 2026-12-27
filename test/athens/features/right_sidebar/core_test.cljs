@@ -15,7 +15,6 @@
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
-    [event-sync.core                      :as event-sync]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
     [reagent.core                         :as r]))
@@ -61,7 +60,6 @@
     (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
     (reset! rf-db/app-db
             (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
-                         :remote/event-sync       (event-sync/create-state :athens [:memory :server])
                          :remote/rollback-tx-data {}}))
     (check)))
 

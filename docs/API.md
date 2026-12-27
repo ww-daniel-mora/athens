@@ -31,7 +31,7 @@ curl http://localhost:3010/api/v1/pages?limit=2 -H "Authorization: Bearer $ATHEN
 These hold for every route, so after two or three you can guess the rest.
 
 - **Lists** have this one form. `limit` says how many items you want, 50 when you leave
-  it out and 200 at most. For what follows, ask again with `cursor` set to
+  it out and 1000 at most. For what follows, ask again with `cursor` set to
   `nextCursor`. It is null at the end. A cursor marks a place, not a number of items:
   you miss nothing and see nothing twice when others are added or removed meanwhile.
   One that gets another name while you read a list by name can be missed or come twice.
