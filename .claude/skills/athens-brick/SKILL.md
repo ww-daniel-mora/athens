@@ -199,3 +199,6 @@ Read these. Each one was a real miss.
 | A strange piece of moved code got a comment that explained its bug | Take out what does nothing, and report the bug. Do not write it down in the code. |
 | A brick in `src/clj` got no page in the docs, and `lint:docs` never read its text | The docs are made from `src/cljc` and `src/cljs`. Code that needs nothing of the JVM goes in a `.cljc` file. See that `target/docs` has the page. |
 | A schema and a function were tested with one status and one short text | At least two values for each argument: a large one, a long one, a nested one |
+| A caller that needs only a title asked for the title and the text, so the toolbar drew again at each saved text | For each caller, compare what it reads with what the question holds. What it does not read can make it draw again. |
+| An order was promised by a number that is not in the answer | Promise an order only by what the caller can see, or say that there is none |
+| A lookup by name was tested with the right name and a very different one | Also test the start of the name, and another case |

@@ -21,7 +21,6 @@
   A switch is a map with `:id`, `:label` and `:on?`. The switch of a channel also
   has `:blocked?`, which is true when the browser forbids that channel."
   (:require
-    [athens.db :as db]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
     [re-frame.core :as rf]
@@ -51,7 +50,7 @@
 
 (defn- read-mine
   []
-  (inbox/mine @db/dsdb (inbox/my-name)))
+  (inbox/mine (inbox/my-name)))
 
 
 (defn my-notifications

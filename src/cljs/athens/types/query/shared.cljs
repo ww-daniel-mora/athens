@@ -3,9 +3,8 @@
   entity type or property schema: rows are flat maps of a block's own
   string plus every property it has, keyed by property name."
   (:require
-    [athens.common-db               :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.db                      :as db]
+    [athens.features.graph.core     :as graph]
     [clojure.string                 :as string]
     [re-frame.core                  :as rf]))
 
@@ -95,7 +94,7 @@
     (cond
       (re-find #"^\(\((.+)\)\)$" value)
       (let [uid (parse-for-uid value)]
-        (or (common-db/get-block-string @db/dsdb uid) value))
+        (or (:block/string (graph/heading uid)) value))
 
       (re-find #"^\[\[(.+)\]\]$" value)
       (parse-for-title value)

@@ -6,8 +6,8 @@
     ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
     [athens.common.logging :as log]
     [athens.common.utils :as utils]
-    [athens.db           :as db :refer [search-exact-node-title search-in-node-title]]
     [athens.features.find.core :as find]
+    [athens.features.graph.core :as graph]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.patterns     :as patterns]
     [athens.router       :as router]
@@ -55,7 +55,9 @@
       ;; that is chosen already stays where it is.
       (do (reset! state {:index   0
                          :query   query
-                         :results (into [(search-exact-node-title query)] (search-in-node-title query 20 true))})
+                         :results (into [(when-let [uid (graph/page-uid query)]
+                                           {:block/uid uid :node/title query})]
+                                        (graph/pages-matching query query))})
           (find/blocks! ::search {:text query}
                         {:limit    20
                          :on-found #(swap! state update :results into %)})))))

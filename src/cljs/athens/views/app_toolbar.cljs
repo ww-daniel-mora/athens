@@ -1,8 +1,7 @@
 (ns athens.views.app-toolbar
   (:require
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
-    [athens.common-db                    :as common-db]
-    [athens.db                           :as db]
+    [athens.features.graph.core          :as graph]
     [athens.features.help.core           :as help]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                       :as router]
@@ -51,11 +50,10 @@
         ;; The :page-by-title route (navigating via a [[title]] link) fills
         ;; current-page-title directly; the :page route (e.g. a freshly
         ;; created page, addressed by uid) leaves it nil, so the page's
-        ;; title has to come from the uid instead - via get-page-title
-        ;; (:node/title), not get-block-string (:block/string, which pages
-        ;; don't have; this always returned nil for uid-addressed pages).
+        ;; title has to come from the uid instead: its :node/title, as a
+        ;; page has no :block/string.
         resolved-page-title    (or @current-page-title
-                                   (common-db/get-page-title @db/dsdb @route-uid))
+                                   (graph/page-title @route-uid))
         current-page-in-sidebar? (right-sidebar/shows? [:page resolved-page-title])
         on-left-sidebar-toggle #(rf/dispatch [:left-sidebar/toggle])
         on-daily-pages         (fn [_]

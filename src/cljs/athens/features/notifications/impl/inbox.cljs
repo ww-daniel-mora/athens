@@ -314,7 +314,7 @@
   blank text, and a trigger block that no longer exists is reported as
   :deleted? instead of an empty body - both were previously invisible
   failures."
-  [db notification]
+  [notification]
   (let [{:block/keys [properties uid create]} notification
         type        (registry/from-stored (prop-string properties PROP-TYPE))
         trigger-uid (some-> (prop-string properties PROP-TRIGGER)
@@ -331,12 +331,9 @@
      :body          (prop-string properties PROP-BODY)
      :trigger-uid   trigger-uid
      :parent-uid    parent-uid
-     :parent-title  (some->> parent-uid
-                             (conj [:block/uid])
-                             (common-db/get-block db)
-                             :block/string)
+     :parent-title  (some-> parent-uid graph/heading :block/string)
      :deleted?      (or (nil? trigger-uid)
-                        (nil? (common-db/get-block db [:block/uid trigger-uid])))}))
+                        (not (graph/in-graph? trigger-uid)))}))
 
 
 ;; Reading (reactive)
@@ -345,26 +342,26 @@
 (defn- records
   "Every notification in `at-username`'s inbox, newest first, unfiltered, as
   typed records; reactive."
-  [db at-username]
+  [at-username]
   ;; The inbox is found through the person's page, so that a view updates when
   ;; the first notification creates both.
-  (let [userpage       (graph/page at-username)
-        inbox-uid      (get-in userpage [:block/properties INBOX-PROP :block/uid])
-        reactive-inbox (when inbox-uid
-                         (graph/block inbox-uid))]
-    (->> (:block/children reactive-inbox)
+  (let [userpage-uid (graph/page-uid at-username)
+        inbox-uid    (when userpage-uid
+                       (graph/property-uid userpage-uid INBOX-PROP))]
+    (->> (when inbox-uid
+           (:block/children (graph/block inbox-uid)))
          (map :block/uid)
          (map graph/block)
-         (mapv #(notification->record db %)))))
+         (mapv notification->record))))
 
 
 (defn mine
   "The records of the person called `display-name`; empty when that is nil,
   as when nobody is signed in. The popover, delivery and core all read through
   this."
-  [db display-name]
+  [display-name]
   (if display-name
-    (records db (page-title display-name))
+    (records (page-title display-name))
     []))
 
 

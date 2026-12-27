@@ -923,15 +923,6 @@
        db))
 
 
-(defn breadcrumb-string
-  [db uid]
-  (let [{:block/keys [key string]
-         :keys       [node/title]} (d/entity db [:block/uid uid])
-        prop                       (:node/title key)
-        prop-fragment              (when prop (str ": " prop " - "))]
-    (or title (str prop-fragment string))))
-
-
 (defn has-descendants?
   [{:block/keys [children properties]}]
   (or children properties))

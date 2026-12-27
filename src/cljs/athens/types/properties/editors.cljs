@@ -14,7 +14,6 @@
     [athens.common-events.bfs               :as bfs]
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common.utils                    :as common.utils]
-    [athens.db                              :as db]
     [athens.features.graph.core             :as graph]
     [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
@@ -55,17 +54,10 @@
 
 
 (defn raw-value
-  "Reactive raw stored value of `key` on `block-uid` (\"\" when unset)."
+  "Returns the stored value of `key` on `block-uid`, or \"\" when unset. A view that
+  calls this updates when it changes."
   [block-uid key]
   (or (-> (graph/block block-uid)
-          :block/properties (get key) :block/string)
-      ""))
-
-
-(defn raw-value-now
-  "Non-reactive raw-value, for event handlers."
-  [block-uid key]
-  (or (-> (common-db/get-block-document @db/dsdb [:block/uid block-uid])
           :block/properties (get key) :block/string)
       ""))
 
