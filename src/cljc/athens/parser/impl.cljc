@@ -130,8 +130,10 @@ hashtag-braced = <#'\\#\\[\\[(?!\\s)'>
                  <#'\\]\\](?!\\w)'>
 
 component = <#'\\{\\{(?!\\s)'>
-            (page-link / block-ref / #'.+?(?=\\}\\}(?!\\}))')
+            (page-link / block-ref / with-braces / #'.+?(?=\\}\\}(?!\\}))')
             <#'\\}\\}(?!\\w)'>
+
+<with-braces> = (#'[^\\{\\}\\r\\n]+' | '{' with-braces? '}')+
 
 title = <#'\\[(?!\\s)'>
         #'([^\\]]|\\\\\\])+(?=\\])'
@@ -371,20 +373,21 @@ newline = #'\\n'
 
 
 (defn- component-transform
-  [contents]
-  [:component (if (vector? contents)
-                (let [[tag text] contents]
-                  (cond
-                    (= :page-link tag)
-                    (str "[[" (nth contents 2) "]]")
+  [& parts]
+  (let [contents (if (string? (first parts)) (string/join parts) (first parts))]
+    [:component (if (vector? contents)
+                  (let [[tag text] contents]
+                    (cond
+                      (= :page-link tag)
+                      (str "[[" (nth contents 2) "]]")
 
-                    (= :block-ref tag)
-                    (str "((" (nth contents 2) "))")
+                      (= :block-ref tag)
+                      (str "((" (nth contents 2) "))")
 
-                    :else
-                    text))
-                contents)
-   contents])
+                      :else
+                      text))
+                  contents)
+     contents]))
 
 
 (def stage-2-internal-transformations

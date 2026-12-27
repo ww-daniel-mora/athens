@@ -72,12 +72,14 @@
   "What a link cannot be put into: links, whatever they are to, and code. As regular
   expressions. They cover the usual forms of the grammar in `athens.parser.impl`. The parser
   knows more: a name before `[[`, a line break or an escaped bracket in the text of a link,
-  a space in its address, braces inside a component, and spaces in a block ref."
+  a space in its address, more than three braces inside each other in a component, and spaces in a block ref."
   (let [text    "[^\\[\\]\\n]*"
         within  (fn [inner] (str "\\[\\[" text "(?:(?:" inner "\\[(?!\\[)|\\](?!\\]))" text "){0,20}\\]\\]"))
         ;; The title of a page can have links in it, and they can too. Not without limit:
         ;; Java's matcher goes one call deeper for each.
-        link    (-> "" within (str "|") within (str "|") within)]
+        link    (-> "" within (str "|") within (str "|") within)
+        no-brace "[^{}\\n]*"
+        braces  (fn [inner] (str no-brace "(?:\\{" inner "\\}" no-brace "){0,20}"))]
     ["```[\\s\\S]*?(?:```|$)"
      "`[^`]+(?:\\B`(?=\\s)[^`]*){0,20}`(?!\\w)"
      link
@@ -87,7 +89,7 @@
      ;; Not a scheme of any length: it would be tried from each letter of a long word.
      "[a-z][a-z0-9+.-]{0,20}://[^\\s\\[\\]]+"
      "<[^<>\\s]+>"
-     "\\{\\{[^{}\\n]*\\}\\}"
+     (str "\\{\\{" (-> no-brace braces braces braces) "\\}\\}")
      "\\$\\$[\\s\\S]+?\\$\\$"
      ;; What the parser takes for a tag.
      "#[^\\s+!@#$%^&*()?\";:\\[\\]]+"]))

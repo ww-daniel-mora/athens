@@ -674,7 +674,26 @@
                      "{{((abc))}}"
                      [:paragraph
                       [:component "((abc))" [:block-ref {:from "((abc))"}
-                                             "abc"]]]))
+                                             "abc"]]]
+
+                     ;; braces in a component
+                     "{{[[query]]: {and: [[a]] {or: [[b]] [[c]]}} }} text"
+                     [:paragraph
+                      [:component
+                       "[[query]]: {and: [[a]] {or: [[b]] [[c]]}} "
+                       "[[query]]: {and: [[a]] {or: [[b]] [[c]]}} "]
+                      [:text-run " text"]]
+
+                     "{{a {{b}} c}} and {{d}}"
+                     [:paragraph
+                      [:component "a {{b}} c" "a {{b}} c"]
+                      [:text-run " and "]
+                      [:component "d" "d"]]
+
+                     ;; a brace without the other one
+                     "{{a { b}}"
+                     [:paragraph
+                      [:component "a { b" "a { b"]]))
 
   (t/testing "LaTeX (Athens extension)"
     (utils/parses-to sut/inline-parser->ast

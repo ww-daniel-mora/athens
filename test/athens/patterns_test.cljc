@@ -34,7 +34,7 @@
   (testing "leaves alone what a link cannot be in"
     (doseq [text ["[[Dragon Lair]]" "#[[Red Dragon]]" "[[The [[Red Dragon]] and more]]" "#dragonfly"
                   "http://x/dragon.png" "((dragon))" "[dragon](http://x)" "![a dragon](/dragon.png)"
-                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "$$dragon$$" "#dragon-dragon" "`a\ndragon`"
+                  "`dragon`" "```\na dragon\n```" "{{dragon}}" "{{[[query]]: {and: [[a]] {or: dragon}} dragon }}" "$$dragon$$" "#dragon-dragon" "`a\ndragon`"
                   "$$a $ dragon$$" "[dragon](http://x/a_(b) \"dragon\")" "[a [dragon](x)" "[dragon]((abc))"
                   "bob@dragon.com" "www.dragon.com" "<dragon>"]]
       (is (not (patterns/contains-unlinked? "Dragon" text)))
