@@ -1,0 +1,77 @@
+suite: search by meaning
+set:
+  fluree.url: http://fluree:8090
+tests:
+  - it: is off by itself
+    template: templates/embeddings.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: is not in the configuration then
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':embeddings'}
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: EMBEDDINGS_API_KEY}, any: true}
+  - it: uses an outside service, with its key from a secret
+    template: templates/deployment.yaml
+    set: {embeddings.url: 'https://ai.example.com/v1', embeddings.model: m, embeddings.dimensions: 1024, embeddings.minScore: 0.3, embeddings.queryPrefix: 'query: ', embeddings.existingSecret: mine}
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :embeddings {:url "https://ai.example.com/v1" :model "m" :dimensions 1024 :min-score 0.3 :query-prefix "query: " :text-prefix ""}}'
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: EMBEDDINGS_API_KEY, valueFrom: {secretKeyRef: {name: mine, key: api-key}}}}
+  - it: uses its own service when that is on
+    template: templates/deployment.yaml
+    set: {embeddings.server.enabled: true}
+    asserts:
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':embeddings \{:url "http://RELEASE-NAME-athens-embeddings:8080/v1" :model "hotchpotch/bekko-embedding-v1-a25m" :dimensions 256 '}
+  - it: runs the model without root, and with a limit on its memory
+    template: templates/embeddings.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {embeddings.server.enabled: true, embeddings.model: other/model}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].args', content: --model-id=other/model}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: --max-batch-tokens=512}
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
+      - isNotEmpty: {path: 'spec.template.spec.containers[0].resources.limits.memory'}
+  - it: does not get what is meant for Athens
+    template: templates/embeddings.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {embeddings.server.enabled: true}
+    asserts:
+      - notEqual: {path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: athens}
+  - it: allows the model nothing that it does not need
+    template: templates/embeddings.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {embeddings.server.enabled: true}
+    asserts:
+      - equal: {path: spec.template.spec.enableServiceLinks, value: false}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation', value: false}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.capabilities.drop', value: [ALL]}
+  - it: is reached where Athens asks for it
+    template: templates/embeddings.yaml
+    documentSelector: {path: kind, value: Service}
+    set: {embeddings.server.enabled: true}
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-athens-embeddings}
+      - equal: {path: 'spec.ports[0].port', value: 8080}
+      - equal: {path: spec.selector, value: {app.kubernetes.io/name: athens-embeddings, app.kubernetes.io/instance: RELEASE-NAME}}
+  - it: labels the model with what its service looks for
+    template: templates/embeddings.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {embeddings.server.enabled: true}
+    asserts:
+      - isSubset: {path: spec.template.metadata.labels, content: {app.kubernetes.io/name: athens-embeddings, app.kubernetes.io/instance: RELEASE-NAME}}
+      - equal: {path: 'spec.template.spec.containers[0].ports[0].containerPort', value: 8080}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: --port=8080}
+  - it: can leave the dimensions to the service
+    template: templates/deployment.yaml
+    set: {embeddings.url: 'https://ai.example.com/v1', embeddings.dimensions: null, embeddings.minScore: 0}
+    asserts:
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':dimensions nil :min-score 0 :query'}
+  - it: runs no service when there is an outside one
+    template: templates/embeddings.yaml
+    set: {embeddings.server.enabled: true, embeddings.url: 'https://ai.example.com/v1'}
+    asserts:
+      - hasDocuments: {count: 0}

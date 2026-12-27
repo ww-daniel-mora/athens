@@ -1,0 +1,100 @@
+{{- if include "athens.embeddingsServer" . }}
+{{- $name := include "athens.embeddingsServer" . }}
+{{- $app := printf "%s-embeddings" (include "athens.name" . | trunc 52 | trimSuffix "-") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "athens.labels" . | nindent 4 }}
+    app.kubernetes.io/component: embeddings
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $app }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      # Not the name of Athens: its Service would send people here.
+      labels:
+        app.kubernetes.io/name: {{ $app }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: embeddings
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      # Kubernetes sets a variable for each Service, and this program reads its settings from some.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: embeddings
+          image: "{{ .Values.embeddings.server.image.repository }}:{{ .Values.embeddings.server.image.tag }}"
+          imagePullPolicy: {{ .Values.embeddings.server.image.pullPolicy }}
+          args:
+            - {{ printf "--model-id=%s" .Values.embeddings.model | quote }}
+            - --port=8080
+            # By itself it plans for much larger batches, and takes 6 GB.
+            - --max-batch-tokens={{ .Values.embeddings.server.maxBatchTokens | int64 }}
+            - --auto-truncate=true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          # The model is downloaded first.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 120
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 15
+            timeoutSeconds: 10
+          {{- with .Values.embeddings.server.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - {name: model, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: model
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.embeddings.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "athens.labels" . | nindent 4 }}
+    app.kubernetes.io/component: embeddings
+spec:
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+  selector:
+    app.kubernetes.io/name: {{ $app }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
