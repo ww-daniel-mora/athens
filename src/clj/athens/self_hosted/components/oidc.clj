@@ -5,7 +5,7 @@
   `:read-access-token` checks what a program got from the provider to use Athens, as
   `access-token/reader` says. It is nil when `:oidc` has no `:resource`."
   (:require
-    [athens.common.logging         :as log]
+    [athens.lib.logging.core    :as log]
     [athens.self-hosted.access-token :as access-token]
     [clojure.data.json          :as json]
     [com.stuartsierra.component :as component]

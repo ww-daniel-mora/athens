@@ -2,8 +2,8 @@
   "Checks the access tokens that an OIDC provider gives to programs for Athens: JWTs as
   RFC 9068 describes them. Athens gives out none of these."
   (:require
-    [athens.common.logging :as log]
-    [clojure.string        :as string])
+    [athens.lib.logging.core :as log]
+    [clojure.string          :as string])
   (:import
     (com.nimbusds.jose
       JOSEException

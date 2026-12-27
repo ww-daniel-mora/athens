@@ -1,7 +1,7 @@
 (ns athens.self-hosted.components.op-log
   (:require
     [athens.athens-datoms       :refer [welcome-event]]
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [athens.self-hosted.op-log  :as op-log]
     [athens.self-hosted.replay  :as replay]
     [com.stuartsierra.component :as component]))

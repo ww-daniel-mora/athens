@@ -4,7 +4,7 @@
   docs/AUTH_DESIGN.md and athens.boot for the pre-connect session check
   this namespace's :auth/check-session-then-boot backs."
   (:require
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [athens.lib.wire.core   :as wire]
     [re-frame.core          :as rf]))
 

@@ -51,7 +51,7 @@ correlation id for free.
 
 ## Client: an explicit tracker, not Telemere's own `*ctx*`
 
-Telemere (the library backing `athens.common.logging`'s CLJS
+Telemere (the library backing `athens.lib.logging.core`'s CLJS
 implementation, see ADR-0006) has an analogous per-signal context
 mechanism: `taoensso.telemere/*ctx*`, a dynamic var whose value is baked
 into every signal's `:ctx` field automatically. It was considered as a

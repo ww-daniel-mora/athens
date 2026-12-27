@@ -1,9 +1,9 @@
 (ns athens.telemetry-test
   (:require
-    [athens.common.logging    :as log]
     [athens.common.telemetry-limits :as limits]
     [athens.common.tracing    :as tracing]
     [athens.event-correlation :as event-correlation]
+    [athens.lib.logging.core  :as log]
     [athens.telemetry         :as telemetry]
     [cljs.test                :refer-macros [deftest is testing use-fixtures]]
     [taoensso.telemere        :as tel]))
@@ -98,3 +98,32 @@
   (testing "no event in flight - :event-id is absent, not an exception"
     (telemetry/http-telemetry-handler {:level :error :msg_ (delay "boom")})
     (is (nil? (:event-id (last @telemetry/pending))))))
+
+
+(deftest the-server-gets-the-text-of-an-exception-test
+  (tel/add-handler! ::sent telemetry/http-telemetry-handler {:async nil :min-level :warn})
+  (tel/add-handler! ::breadcrumbs telemetry/breadcrumb-handler {:async nil})
+  (log/error (ex-info "No such block" {:block/uid "a1b2c3"}) "Undo")
+  (log/warn (js/Error. "boom") "Redo" :now)
+  (log/error (ex-info "alone" {}))
+  (log/warn "Unexpected KaTeX error" (js/Error. "later"))
+  (tel/remove-handler! ::sent)
+  (tel/remove-handler! ::breadcrumbs)
+  (testing "as the start of the message"
+    (is (= ["#error {:message \"No such block\", :data {:block/uid \"a1b2c3\"}} Undo"
+            "#object[Error Error: boom] Redo :now"
+            "#error {:message \"alone\", :data {}}"
+            "Unexpected KaTeX error #object[Error Error: later]"]
+           (mapv :message @telemetry/pending))))
+  (testing "and of its breadcrumb"
+    (is (= ["error: #error {:message \"No such block\", :data {:block/uid \"a1b2c3\"}} Undo"
+            "warn: #object[Error Error: boom] Redo :now"
+            "error: #error {:message \"alone\", :data {}}"
+            "warn: Unexpected KaTeX error #object[Error Error: later]"]
+           @telemetry/breadcrumbs))))
+
+
+(deftest the-server-gets-no-exception-of-a-signal-that-nobody-logged-test
+  (testing "Telemere reports a failing handler with a signal of its own, and its message goes alone"
+    (telemetry/http-telemetry-handler {:kind :error :level :error :error (js/Error. "boom") :msg_ (delay "Handler failed")})
+    (is (= ["Handler failed"] (mapv :message @telemetry/pending)))))

@@ -3,7 +3,7 @@
   (:require
     [athens.common-events                  :as common-events]
     [athens.common-events.schema           :as schema]
-    [athens.common.logging                 :as log]
+    [athens.lib.logging.core               :as log]
     [athens.self-hosted.components.metrics :as metrics]
     [org.httpkit.server                    :as http]))
 

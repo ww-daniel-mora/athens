@@ -5,7 +5,7 @@
   timeout, and IMMEDIATE transactions; Flyway validation/migration completes
   synchronously before this component can be injected into the web server."
   (:require
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [athens.self-hosted.sqlite  :as sqlite]
     [clojure.string             :as str]
     [com.stuartsierra.component :as component]

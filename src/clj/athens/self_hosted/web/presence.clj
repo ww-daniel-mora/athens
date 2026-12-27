@@ -1,8 +1,8 @@
 (ns athens.self-hosted.web.presence
   (:require
     [athens.common-events       :as common-events]
-    [athens.common.logging      :as log]
     [athens.features.records.core :as records]
+    [athens.lib.logging.core    :as log]
     [athens.self-hosted.auth     :as auth]
     [athens.self-hosted.changes  :as changes]
     [athens.self-hosted.clients  :as clients]

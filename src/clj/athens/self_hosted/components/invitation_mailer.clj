@@ -4,7 +4,7 @@
   Configuration is environment-only so SMTP credentials never enter CONFIG_EDN.
   Startup validates configuration shape but deliberately makes no network call."
   (:require
-    [athens.common.logging                 :as log]
+    [athens.lib.logging.core               :as log]
     [athens.self-hosted.components.metrics :as metrics]
     [clojure.java.io                       :as io]
     [clojure.string                        :as str]

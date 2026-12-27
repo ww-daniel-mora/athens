@@ -6,7 +6,7 @@
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common-events.resolver.undo   :as undo]
-    [athens.common.logging                :as log]
+    [athens.lib.logging.core              :as log]
     [clojure.test                         :as t]
     [datascript.core                      :as d]))
 
