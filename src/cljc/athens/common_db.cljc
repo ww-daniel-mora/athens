@@ -133,13 +133,6 @@
   (d/pull db (unlimited (:schema db) pattern) eid))
 
 
-(defn pull-many
-  "`pull` for each of `eids`."
-  [db pattern eids]
-  #_{:clj-kondo/ignore [:discouraged-var]}
-  (d/pull-many db (unlimited (:schema db) pattern) eids))
-
-
 (defn migrate-v2-time-to-v3-time
   [conn]
   (->> (d/datoms @conn :eavt)
