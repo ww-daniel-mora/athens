@@ -148,6 +148,27 @@
       (let [uid (common-db/get-page-uid @@fixture/connection "A")]
         (t/is (refused? (atomic-graph-ops/make-block-save-op uid "text")))
         (t/is (refused? (atomic-graph-ops/make-block-remove-op uid)))))
+    (t/testing "a uid is of one page or block, whatever the ops before did"
+      (let [a      (common-db/get-page-uid @@fixture/connection "A")
+            page   atomic-graph-ops/make-page-new-op
+            block  #(atomic-graph-ops/make-block-new-op %1 {:page/title %2 :relation :last})
+            save   #(atomic-graph-ops/make-block-save-op % "text")
+            rename (atomic-graph-ops/make-page-rename-op "A" "D")
+            all    #(composite-ops/make-consequence-op {:op/type :test} %)]
+        (doseq [ops [[(page "D" "")]
+                     [(page "D" "u") (page "E" "u")]
+                     [(block "u" "B") (page "D" "u")]
+                     [(page "D" "u") (block "u" "B")]
+                     [(page "D" "u") (save "u")]
+                     [rename (page "A" a)]
+                     [(page "D" "u") (page "D" "v") (page "E" "u")]]]
+          (t/is (refused? (all ops)) (pr-str ops)))
+        (doseq [ops [[(page "D" "u") (page "D" "u")]
+                     [(page "D" "u") (block "w" "D") (save "w")]
+                     [(atomic-graph-ops/make-page-remove-op "A") (page "A" a)]
+                     [rename (page "A" "u")]
+                     [(page "D") (page "E") (block "w" "E")]]]
+          (t/is (not (refused? (all ops))) (pr-str ops)))))
     (t/testing "a shortcut is moved next to another one"
       (t/is (not (refused? (move "A" "B"))))
       (t/is (refused? (move "A" "C")))

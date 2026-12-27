@@ -39,7 +39,7 @@ restore over a graph, load into another ledger (`:ledger` in step 4 below) and s
 
 ## Upgrade
 
-### To 3.0.0-beta.5
+### To 3.0.0-beta.6
 
 The ledger has another format. This version does not start with one of beta.4, and says
 so in its log. Copy the graph into a new ledger. The old one stays as it is.

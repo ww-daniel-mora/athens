@@ -5,8 +5,9 @@ import { Box, Flex, IconButton, IconButtonProps } from '@chakra-ui/react';
 // checkbox, a count. The theme defines its two measures: --row-line, the height
 // of a line of text, and --row-height, the height of the row, which is larger
 // under a finger. Everything here takes its height from them, so a control and
-// the first line of the text always have the same middle. A control inside a
-// row has no say in where it goes.
+// a first line of plain text have the same middle. A first line with a height of
+// its own, such as a heading, a quote or code, is up to 6px off. A control
+// inside a row has no say in where it goes.
 
 const inRow = {
   display: 'flex',
@@ -27,7 +28,7 @@ interface RowSlotProps {
   children: React.ReactNode;
 }
 
-// Holds any control level with the first line of the row.
+// Holds any control level with a first line of plain text.
 export const RowSlot = ({ gridArea, children }: RowSlotProps) =>
   <Box css={{ ...inRow, gridArea }}>{children}</Box>;
 

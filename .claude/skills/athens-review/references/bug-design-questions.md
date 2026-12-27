@@ -228,3 +228,4 @@ A comment that explains a surprise is not a fix for it.
 | Each change is worked out from the text before all of them | A text with links to two blocks of one deleted page kept one link to nothing | Work out the new text of each block once, with all that goes |
 | A rule is a comment on one case of a list | One of the patterns had a repeat without a limit, and a block of 6 KB made the search for mentions fail | A test that goes through the whole list with long texts |
 | A choice hides in a list of facts | Bare addresses stood among what the parser reads as links, so a page called after one had no mentions | Keep apart what follows the grammar and what is our choice, and test the choice from both sides |
+| A check looks at the graph from before the event | One event could give two pages the same uid, or make one thing both a block and a page | Check each step against what the steps before it did |

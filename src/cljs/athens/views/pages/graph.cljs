@@ -106,8 +106,10 @@
   "The pages. Those of the whole graph are sized by how many blocks link to them."
   [{:keys [links pages]} {:keys [uid title]}]
   (if uid
-    (for [page (into #{{:uid uid :title title}} (mapcat (juxt :link/from :link/to)) links)]
-      {"id" (:uid page) "label" (:title page) "val" (if (= uid (:uid page)) 8 1)})
+    (for [[id label] (-> (into {} (comp (mapcat (juxt :link/from :link/to)) (map (juxt :uid :title))) links)
+                         ;; The links have the title from when they were loaded.
+                         (assoc uid title))]
+      {"id" id "label" label "val" (if (= uid id) 8 1)})
     (for [{:keys [uid title link-count]} pages]
       {"id" uid "label" title "val" (max 1 link-count)})))
 

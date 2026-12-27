@@ -70,8 +70,9 @@
 
 (def ^:private left-alone
   "What a link cannot be put into: links, whatever they are to, and code. As regular
-  expressions. They follow the grammar in `athens.parser.impl`, and the tests compare the
-  two."
+  expressions. They cover the usual forms of the grammar in `athens.parser.impl`. The parser
+  knows more: a name before `[[`, a line break or an escaped bracket in the text of a link,
+  a space in its address, braces inside a component, and spaces in a block ref."
   (let [text    "[^\\[\\]\\n]*"
         within  (fn [inner] (str "\\[\\[" text "(?:(?:" inner "\\[(?!\\[)|\\](?!\\]))" text "){0,20}\\]\\]"))
         ;; The title of a page can have links in it, and they can too. Not without limit:

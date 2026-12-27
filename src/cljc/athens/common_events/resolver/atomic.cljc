@@ -9,6 +9,7 @@
     [athens.common.utils                    :as utils]
     [athens.lib.dates.core :as dates]
     [clojure.pprint                         :as pp]
+    [clojure.string                         :as string]
     [datascript.core                        :as d]))
 
 
@@ -468,32 +469,59 @@
                 (throw (ex-info "This change is nested too deep" {:type :too-large} ex)))))))
 
 
-(defn- check-pages
-  "Throws when an op creates a page with a uid that another page or block has."
+(defn- check-uids
+  "Throws when an op creates a page with a uid that another page or block has, or when an
+  op for a block is for a page. Each op is checked against what the ones before it do."
   [db ops]
-  (doseq [{:op/keys [type args]} ops
-          :when                  (= :page/new type)
-          :let                   [title (:page/title args)
-                                  uid   (or (:page/uid args) (day-uid title))]]
-    (when (and uid
-               (not (common-db/e-by-av db :node/title title))
-               (common-db/e-by-av db :block/uid uid))
-      (throw (ex-info "Can't create the page: its uid belongs to another page or block."
-                      {:page/title title
-                       :block/uid  uid
-                       :op/type    :page/new
-                       :reason     :uid-taken})))))
+  (let [uid-of  (fn [{:keys [pages]} title]
+                  (if (contains? pages title) (pages title) (common-db/get-page-uid db title)))
+        kind-of (fn [{:keys [kinds]} uid]
+                  (cond
+                    (contains? kinds uid)                 (kinds uid)
+                    (common-db/get-page-title db uid)     :page
+                    (common-db/e-by-av db :block/uid uid) :block))
+        check   (fn [state {:op/keys [type args]}]
+                  (let [{:page/keys [title] :block/keys [uid] :keys [target]} args]
+                    (case type
+                      :page/new
+                      (let [uid (or (:page/uid args) (day-uid title))]
+                        (cond
+                          (uid-of state title)
+                          state
 
+                          (and uid (or (string/blank? uid) (kind-of state uid)))
+                          (throw (ex-info "Can't create the page: its uid belongs to another page or block."
+                                          {:page/title title
+                                           :block/uid  uid
+                                           :op/type    type
+                                           :reason     :uid-taken}))
 
-(defn- check-blocks
-  "Throws when an op for a block is for a page."
-  [db ops]
-  (doseq [{:op/keys [type args]} ops
-          :when                  (#{:block/new :block/save :block/open :block/move :block/remove} type)]
-    (when (common-db/get-page-title db (:block/uid args))
-      (throw (ex-info "This is a page, not a block." {:block/uid (:block/uid args)
-                                                      :op/type   type
-                                                      :reason    :page-not-block})))))
+                          ;; Without a uid it gets one from the event, which nothing has.
+                          :else
+                          (-> state
+                              (assoc-in [:pages title] (or uid ::from-event))
+                              (assoc-in [:kinds uid] :page))))
+
+                      :page/rename
+                      (-> state
+                          (assoc-in [:pages title] nil)
+                          (assoc-in [:pages (:page/title target)] (uid-of state title)))
+
+                      (:page/remove :page/merge)
+                      (-> state
+                          (assoc-in [:pages title] nil)
+                          (assoc-in [:kinds (uid-of state title)] nil))
+
+                      (:block/new :block/save :block/open :block/move :block/remove)
+                      (if (= :page (kind-of state uid))
+                        (throw (ex-info "This is a page, not a block." {:block/uid uid
+                                                                        :op/type   type
+                                                                        :reason    :page-not-block}))
+                        (cond-> state
+                          (= :block/new type) (assoc-in [:kinds uid] :block)))
+
+                      state)))]
+    (reduce check {:pages {} :kinds {}} ops)))
 
 
 (defn- check-shortcuts
@@ -523,8 +551,7 @@
   accepted, and the events after it count on what it did."
   [db event]
   (let [ops (graph-ops/extract-atomics event)]
-    (check-pages db ops)
-    (check-blocks db ops)
+    (check-uids db ops)
     (check-shortcuts db ops)
     nil))
 
