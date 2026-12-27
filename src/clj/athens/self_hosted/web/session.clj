@@ -41,7 +41,7 @@
     (write-token [_ _request response _token] response)))
 
 
-(defn- https?
+(defn https?
   "Whether the browser used HTTPS. Behind a proxy only this header tells. A
   forged one can do no more than keep the forger's own cookie off plain HTTP."
   [{:keys [scheme headers]}]
