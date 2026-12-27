@@ -54,7 +54,7 @@
   (fn [{:keys [db]} _]
     (cond-> {:fx [[:dispatch [:db/sync]]]}
       (:remote/outage db)
-      (assoc :db (dissoc db :remote/outage :remote/graphs-before)
+      (assoc :db (dissoc db :remote/outage)
              :remote/offline-notice false
              :remote/outage-over nil))))
 
@@ -74,8 +74,10 @@
 ;; The server has a newer version than this page and refused it.
 (rf/reg-event-fx
   :remote/other-version
-  (fn [_ _]
-    {:remote/offline-notice     false
+  (fn [{:keys [db]} _]
+    ;; No longer an outage, which would end by itself.
+    {:db                        (dissoc db :remote/outage)
+     :remote/offline-notice     false
      :remote/new-version-notice nil
      :dispatch                  [:conn-status :disconnected]}))
 
@@ -150,6 +152,23 @@
     (reactive/watch!)))
 
 
+(defn- keep-graphs-before
+  "The app's db, whose position is that of the graph that came just now, with the graphs
+  from before the edits that this graph may have already. `old` is the position until now.
+
+  Such a graph is right for undo only if nobody else's change went in between. The edit
+  is then the entry of the log that `:remote/graphs-before` has it under."
+  [{:remote/keys [position own-edits] :as db} old]
+  (if (= (:log-id old) (:log-id position))
+    (reduce (fn [db [n [_ event :as edit]]]
+              (let [seq (+ (:seq old) 1 n)]
+                (cond-> db
+                  (<= seq (:seq position)) (assoc-in [:remote/graphs-before (:event/id event) seq] edit))))
+            db
+            (map-indexed vector (own-edits/with-graph-before own-edits)))
+    (dissoc db :remote/graphs-before)))
+
+
 ;; The whole graph, when connecting for the first time or after missing too much.
 ;; Edits the server has not answered for go on top of it.
 (rf/reg-event-fx
@@ -157,10 +176,7 @@
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
     (replace-graph! records)
     {:db (-> (assoc db :remote/position {:log-id log-id :seq seq})
-             ;; For an edit that this graph turns out to have already.
-             (assoc :remote/graphs-before (merge (into {} (map (juxt (comp :event/id second) identity))
-                                                       (own-edits/with-graph-before (:remote/own-edits db)))
-                                                 (:remote/graphs-before db)))
+             (keep-graphs-before (:remote/position db))
              (with-own-edits (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb)))
      :fx [[:dispatch [:stage/success-db-load]]]}))
 
@@ -251,6 +267,8 @@
           ;; A rejection carries only the id; what was typed is in our own copy.
           own-event (own-edits/find edits id)
           db'       (-> db
+                        ;; Those have this edit in them.
+                        (dissoc :remote/graphs-before)
                         (with-own-edits (own-edits/forget! edits db/dsdb id))
                         (undo/forget-edit id))
           text      (when own-event (refused-text @db/dsdb own-event))]
@@ -265,15 +283,18 @@
 
 
 ;; Everyone receives an edit before its sender is told that it was accepted. Only
-;; an edit that was already part of the graph we received is still waiting here. Where
-;; that graph had it is not known, so undo gets the graph from before it that was here.
+;; an edit that was already part of the graph we received is still waiting here. The
+;; graph from before it is known only when nobody else's change came between: undo does
+;; nothing otherwise, as it could take back what someone else wrote.
 (rf/reg-event-fx
   :remote/event-accepted
   (fn [{:keys [db]} [_ {:event/keys [id seq]}]]
     (when (and (own-edits/find (:remote/own-edits db) id)
                (<= seq (get-in db [:remote/position :seq])))
-      (let [before (get-in db [:remote/graphs-before id])
-            db'    (cond-> (with-own-edits db (own-edits/forget! (:remote/own-edits db) db/dsdb id))
+      (let [before (get-in db [:remote/graphs-before id seq])
+            db'    (cond-> (-> db
+                               (update :remote/graphs-before dissoc id)
+                               (with-own-edits (own-edits/forget! (:remote/own-edits db) db/dsdb id)))
                      before (undo/update-edit id before))]
         {:db db'
          :fx [(all-answered-fx db')]}))))

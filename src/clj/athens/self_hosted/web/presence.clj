@@ -40,23 +40,34 @@
 
 (defn- join!
   "Brings the client up to date, from position if it has one, and adds it to those who
-  are sent every change. The graph is sent without the lock, as it can take seconds, and
-  after it what changed meanwhile."
-  [conn log channel session position]
+  are sent every change. The graph is made and sent without the lock, as it can take
+  seconds, and after it what changed meanwhile. Returns whether the client was added.
+
+  `still-active?` says whether the account can still be here. Whoever takes an account
+  away then closes its connections that were added, so it is asked after that, and before
+  anything new is sent."
+  [conn log channel session position still-active?]
   (let [snapshot (locking web.datascript/single-writer-guard
                    (if-some [missed (when position (changes/since log position))]
                      (do
-                       (log/debug "Sending" (count missed) "missed changes to authenticated client")
-                       (run! #(clients/send! channel %) missed)
                        (clients/add-client! channel session)
-                       nil)
+                       (if (still-active?)
+                         (do
+                           (log/debug "Sending" (count missed) "missed changes to authenticated client")
+                           (run! #(clients/send! channel %) missed)
+                           :added)
+                         (do
+                           (clients/remove-client! channel)
+                           nil)))
                      {:db @conn :seq (op-log/position log)}))]
-    (when-some [{:keys [db seq]} snapshot]
+    (if-some [{:keys [db seq]} (when (map? snapshot) snapshot)]
       (let [records (records/all db)
             log-id  (op-log/id log)]
-        (log/debug "Sending" (count records) "records to authenticated client")
-        (clients/send! channel (common-events/build-graph-loaded-event records log-id seq))
-        (recur conn log channel session {:log-id log-id :seq seq})))))
+        (when (still-active?)
+          (log/debug "Sending" (count records) "records to authenticated client")
+          (clients/send! channel (common-events/build-graph-loaded-event records log-id seq))
+          (recur conn log channel session {:log-id log-id :seq seq} still-active?)))
+      (some? snapshot))))
 
 
 (defn- unauthenticated
@@ -76,7 +87,6 @@
 
 
 (defn- valid-session
-  "`still-active?` says whether the account can still be here."
   [conn log channel id {:keys [session-intro position]} session-user still-active?]
   (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
@@ -88,20 +98,18 @@
     ;; operational visibility is the connection counter, not identity data.
     (log/info "Authenticated client joined")
     (clients/send! channel (common-events/build-presence-session-id-event session-id))
-    (join! conn log channel session position)
-    ;; Whoever takes an account away closes the connections that joined. This one had not
-    ;; while the graph was sent.
-    (if-not (still-active?)
-      (do
-        (clients/remove-client! channel)
-        (unauthenticated id))
+    (if (join! conn log channel session position still-active?)
       (do
         (clients/send! channel
                        (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
         (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
 
         ;; confirm
-        (common-events/build-event-accepted id)))))
+        (common-events/build-event-accepted id))
+      (do
+        ;; Someone who joined at the same moment can have been told that it is here.
+        (clients/broadcast! (common-events/build-presence-offline-event (public-session session)))
+        (unauthenticated id)))))
 
 
 (defn hello-handler

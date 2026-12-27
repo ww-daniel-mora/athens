@@ -234,16 +234,67 @@
     (is (= [large] (client/accept-edits! [small large])))))
 
 
+(defn- graph-from-server!
+  "The whole graph `db` of the server comes, as after a restart."
+  [db seq]
+  (rf/dispatch-sync [:remote/graph-received {:records (records/all db) :log-id "log" :seq seq}]))
+
+
+(defn- saved-by-server
+  [db event]
+  (:db (atomic-resolver/apply-event db event)))
+
+
+(defn- after-undo
+  "The text of the block once our last edit is undone."
+  []
+  (let [[[before event]] (undo/pop-undo @rf-db/app-db)
+        undo             (undo-resolver/build-undo-event @db/dsdb before event)]
+    (:block/string (d/entity (saved-by-server @db/dsdb undo) [:block/uid "b1"]))))
+
+
 (deftest undo-of-an-edit-that-was-saved-before-its-answer-came
   ;; The connection was lost in between, and the server sent the whole graph.
-  (let [{:event/keys [id] :as ours} (edit! (atomic-ops/make-block-save-op "b1" "ours"))
-        server  (:db (atomic-resolver/apply-event (ffirst (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))) ours))]
-    (rf/dispatch-sync [:remote/graph-received {:records (records/all server) :log-id "log" :seq 1}])
-    (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted id 1)])
-    (is (= "ours" (:block/string (d/entity @db/dsdb [:block/uid "b1"]))))
-    (let [[[before event]] (undo/pop-undo @rf-db/app-db)
-          undo             (undo-resolver/build-undo-event @db/dsdb before event)]
-      (is (= "original" (:block/string (d/entity (:db (atomic-resolver/apply-event @db/dsdb undo)) [:block/uid "b1"])))))))
+  (let [theirs (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "theirs"))
+        start  @db/dsdb
+        app-db @rf-db/app-db]
+    (doseq [[case graphs answer expected]
+            [["ours came next"
+              (fn [first-edit ours] [[(-> start (saved-by-server first-edit) (saved-by-server ours)) 2]])
+              2 "first"]
+             ["someone else's came before it, and we saw that"
+              (fn [first-edit ours]
+                [[(-> start (saved-by-server first-edit) (saved-by-server theirs)) 2]
+                 [(-> start (saved-by-server first-edit) (saved-by-server theirs) (saved-by-server ours)) 3]])
+              3 "theirs"]
+             ["someone else's came before it, and we did not see that"
+              (fn [first-edit ours]
+                [[(-> start (saved-by-server first-edit) (saved-by-server theirs) (saved-by-server ours)) 3]])
+              3 "ours"]]]
+      (testing case
+        (let [first-edit (edit! (atomic-ops/make-block-save-op "b1" "first"))
+              ours       (edit! (atomic-ops/make-block-save-op "b1" "ours"))
+              [graph & more] (graphs first-edit ours)]
+          (apply graph-from-server! graph)
+          (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted (:event/id first-edit) 1)])
+          (run! #(apply graph-from-server! %) more)
+          (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted (:event/id ours) answer)])
+          (is (= "ours" (block-string "b1")))
+          (is (= expected (after-undo)))
+          (is (empty? (:remote/graphs-before @rf-db/app-db)))))
+      (d/reset-conn! db/dsdb start)
+      (reset! rf-db/app-db app-db))))
+
+
+(deftest a-page-of-an-older-version-does-not-say-that-it-will-save
+  (let [shown (atom [])]
+    (with-redefs [util/toast         #(swap! shown conj (.-id %))
+                  util/dismiss-toast (fn [id] (swap! shown (partial filterv (complement #{id}))))]
+      (rf/dispatch-sync [:remote/connection-lost])
+      (let [outage (:remote/outage @rf-db/app-db)]
+        (rf/dispatch-sync [:remote/other-version])
+        (rf/dispatch-sync [:remote/still-offline outage]))
+      (is (= ["new-version"] @shown)))))
 
 
 (deftest undo-keeps-what-someone-else-wrote-before-our-edit-arrived
