@@ -320,8 +320,7 @@
 (defn- removals
   [{:keys [now] :as edit} rewritten]
   (let [going (removable edit rewritten)]
-    ;; The last ones first: those after a block that goes all get another number.
-    (for [uid   (sort-by (juxt #(- (:block/order (thing now %) 0)) identity) going)
+    (for [uid   (sort going)
           :when (not (going (first (where edit uid))))]
       (if-some [name (:node/title (thing now uid))]
         (atomic/make-page-remove-op name)

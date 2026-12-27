@@ -49,7 +49,7 @@
                            :node/title        "\"\""
                            :block/string      "\"\""
                            :block/open        "true"
-                           :block/order       "0"
+                           :block/order       "\"\""
                            :block/children    thing
                            :block/key         thing
                            :block/property-of thing

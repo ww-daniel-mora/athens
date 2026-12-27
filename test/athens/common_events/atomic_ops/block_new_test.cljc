@@ -25,11 +25,11 @@
                           :node/title     "test page 4"
                           :block/children [{:block/uid      block-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      block-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       ;; we want children to be:
@@ -45,10 +45,10 @@
               event-2 (atomic-graph-ops/make-block-new-op block-3-2-uid {:block/uid block-2-uid :relation :after})]
           (-> event-1 fixture/op-resolve-transact!)
           (-> event-2 fixture/op-resolve-transact!)
-          (t/is (= 1 (:block/order (common-db/get-block @@fixture/connection
-                                                        [:block/uid block-3-1-uid]))))
-          (t/is (= 3 (:block/order (common-db/get-block @@fixture/connection
-                                                        [:block/uid block-3-2-uid]))))))))
+          (t/is (= 1 (fixture/place-of (common-db/get-block @@fixture/connection
+                                                            [:block/uid block-3-1-uid]))))
+          (t/is (= 3 (fixture/place-of (common-db/get-block @@fixture/connection
+                                                            [:block/uid block-3-2-uid]))))))))
 
   (t/testing "just 2 events starting from the same point, but with new concurrency compatible model, wooh!"
     (let [page-1-uid         "page-5-uid"
@@ -61,11 +61,11 @@
                                :node/title     "test page 5"
                                :block/children [{:block/uid      block-1-uid
                                                  :block/string   ""
-                                                 :block/order    0
+                                                 :block/order    "a0"
                                                  :block/children []}
                                                 {:block/uid      block-2-uid
                                                  :block/string   ""
-                                                 :block/order    block-2-order-prev
+                                                 :block/order    "a1"
                                                  :block/children []}]}]]
       (fixture/transact-with-middleware setup-txs)
       ;; we want children to be at the end:
@@ -85,15 +85,15 @@
                                                [:block/uid block-2-uid])
                 block-3-2 (common-db/get-block @@fixture/connection
                                                [:block/uid block-3-2-uid])]
-            (t/is (= block-2-order-prev (:block/order block-2)))
-            (t/is (= 2 (:block/order block-3-2))))
+            (t/is (= block-2-order-prev (fixture/place-of block-2)))
+            (t/is (= 2 (fixture/place-of block-3-2))))
           (-> event-1 fixture/op-resolve-transact!)
           (let [block-3-1 (common-db/get-block @@fixture/connection
                                                [:block/uid block-3-1-uid])
                 block-3-2 (common-db/get-block @@fixture/connection
                                                [:block/uid block-3-2-uid])]
-            (t/is (= 1 (:block/order block-3-1)))
-            (t/is (= 3 (:block/order block-3-2)))))))))
+            (t/is (= 1 (fixture/place-of block-3-1)))
+            (t/is (= 3 (fixture/place-of block-3-2)))))))))
 
 
 (t/deftest block-new-v2-test
@@ -106,10 +106,10 @@
               block-2-uid      "1-before-test-block-2-uid"
               setup-txs        [{:block/uid      parent-block-uid
                                  :block/string   ""
-                                 :block/order    0
+                                 :block/order    "a0"
                                  :block/children [{:block/uid    block-1-uid
                                                    :block/string ""
-                                                   :block/order  0}]}]]
+                                                   :block/order  "a0"}]}]]
           (fixture/transact-with-middleware setup-txs)
           (-> (atomic-graph-ops/make-block-new-op block-2-uid {:block/uid block-1-uid :relation :before})
               fixture/op-resolve-transact!)
@@ -117,8 +117,8 @@
                 block-1 (common-db/get-block @@fixture/connection [:block/uid block-1-uid])
                 block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])]
             (t/is (= 2 (-> parent :block/children count)))
-            (t/is (= 0 (-> block-2 :block/order)))
-            (t/is (= 1 (-> block-1 :block/order))))))
+            (t/is (= 0 (fixture/place-of block-2)))
+            (t/is (= 1 (fixture/place-of block-1))))))
 
       (t/testing "inserts between 2 blocks"
         (let [parent-block-uid "2-before-test-parent-uid"
@@ -127,13 +127,13 @@
               block-3-uid      "2-before-test-block-3-uid"
               setup-txs        [{:block/uid      parent-block-uid
                                  :block/string   ""
-                                 :block/order    0
+                                 :block/order    "a0"
                                  :block/children [{:block/uid    block-1-uid
                                                    :block/string ""
-                                                   :block/order  0}
+                                                   :block/order  "a0"}
                                                   {:block/uid    block-2-uid
                                                    :block/string ""
-                                                   :block/order  1}]}]]
+                                                   :block/order  "a1"}]}]]
           (fixture/transact-with-middleware setup-txs)
           (-> (atomic-graph-ops/make-block-new-op block-3-uid {:block/uid block-2-uid :relation :before})
               fixture/op-resolve-transact!)
@@ -142,9 +142,9 @@
                 block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])
                 block-3 (common-db/get-block @@fixture/connection [:block/uid block-3-uid])]
             (t/is (= 3 (-> parent :block/children count)))
-            (t/is (= 0 (-> block-1 :block/order)))
-            (t/is (= 1 (-> block-3 :block/order)))
-            (t/is (= 2 (-> block-2 :block/order)))))))
+            (t/is (= 0 (fixture/place-of block-1)))
+            (t/is (= 1 (fixture/place-of block-3)))
+            (t/is (= 2 (fixture/place-of block-2)))))))
 
     (t/testing "rel `:after`"
       (t/testing "inserts at last position"
@@ -153,10 +153,10 @@
               block-2-uid      "1-after-test-block-2-uid"
               setup-txs        [{:block/uid      parent-block-uid
                                  :block/string   ""
-                                 :block/order    0
+                                 :block/order    "a0"
                                  :block/children [{:block/uid    block-1-uid
                                                    :block/string ""
-                                                   :block/order  0}]}]]
+                                                   :block/order  "a0"}]}]]
           (fixture/transact-with-middleware setup-txs)
           (-> (atomic-graph-ops/make-block-new-op block-2-uid {:block/uid block-1-uid :relation :after})
               fixture/op-resolve-transact!)
@@ -164,8 +164,8 @@
                 block-1 (common-db/get-block @@fixture/connection [:block/uid block-1-uid])
                 block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])]
             (t/is (= 2 (-> parent :block/children count)))
-            (t/is (= 0 (-> block-1 :block/order)))
-            (t/is (= 1 (-> block-2 :block/order))))))
+            (t/is (= 0 (fixture/place-of block-1)))
+            (t/is (= 1 (fixture/place-of block-2))))))
 
       (t/testing "inserts between 2 blocks"
         (let [parent-block-uid "2-after-test-parent-uid"
@@ -174,13 +174,13 @@
               block-3-uid      "2-after-test-block-3-uid"
               setup-txs        [{:block/uid      parent-block-uid
                                  :block/string   ""
-                                 :block/order    0
+                                 :block/order    "a0"
                                  :block/children [{:block/uid    block-1-uid
                                                    :block/string ""
-                                                   :block/order  0}
+                                                   :block/order  "a0"}
                                                   {:block/uid    block-2-uid
                                                    :block/string ""
-                                                   :block/order  1}]}]]
+                                                   :block/order  "a1"}]}]]
           (fixture/transact-with-middleware setup-txs)
           (-> (atomic-graph-ops/make-block-new-op block-3-uid {:block/uid block-1-uid :relation :after})
               fixture/op-resolve-transact!)
@@ -189,9 +189,9 @@
                 block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])
                 block-3 (common-db/get-block @@fixture/connection [:block/uid block-3-uid])]
             (t/is (= 3 (-> parent :block/children count)))
-            (t/is (= 0 (-> block-1 :block/order)))
-            (t/is (= 1 (-> block-3 :block/order)))
-            (t/is (= 2 (-> block-2 :block/order)))))))
+            (t/is (= 0 (fixture/place-of block-1)))
+            (t/is (= 1 (fixture/place-of block-3)))
+            (t/is (= 2 (fixture/place-of block-2)))))))
 
     (t/testing "rel `:first`"
       (let [parent-block-uid "1-first-test-parent-uid"
@@ -199,10 +199,10 @@
             block-2-uid      "1-first-test-block-2-uid"
             setup-txs        [{:block/uid      parent-block-uid
                                :block/string   ""
-                               :block/order    0
+                               :block/order    "a0"
                                :block/children [{:block/uid    block-1-uid
                                                  :block/string ""
-                                                 :block/order  0}]}]]
+                                                 :block/order  "a0"}]}]]
         (fixture/transact-with-middleware setup-txs)
         (-> (atomic-graph-ops/make-block-new-op block-2-uid {:block/uid parent-block-uid :relation :first})
             fixture/op-resolve-transact!)
@@ -210,8 +210,8 @@
               block-1 (common-db/get-block @@fixture/connection [:block/uid block-1-uid])
               block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])]
           (t/is (= 2 (-> parent :block/children count)))
-          (t/is (= 0 (-> block-2 :block/order)))
-          (t/is (= 1 (-> block-1 :block/order))))))
+          (t/is (= 0 (fixture/place-of block-2)))
+          (t/is (= 1 (fixture/place-of block-1))))))
 
     (t/testing "rel `:last`"
       (let [parent-block-uid "1-last-test-parent-uid"
@@ -219,10 +219,10 @@
             block-2-uid      "1-last-test-block-2-uid"
             setup-txs        [{:block/uid      parent-block-uid
                                :block/string   ""
-                               :block/order    0
+                               :block/order    "a0"
                                :block/children [{:block/uid    block-1-uid
                                                  :block/string ""
-                                                 :block/order  0}]}]]
+                                                 :block/order  "a0"}]}]]
         (fixture/transact-with-middleware setup-txs)
         (-> (atomic-graph-ops/make-block-new-op block-2-uid {:block/uid parent-block-uid :relation :last})
             fixture/op-resolve-transact!)
@@ -230,8 +230,8 @@
               block-1 (common-db/get-block @@fixture/connection [:block/uid block-1-uid])
               block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])]
           (t/is (= 2 (-> parent :block/children count)))
-          (t/is (= 0 (-> block-1 :block/order)))
-          (t/is (= 1 (-> block-2 :block/order))))))
+          (t/is (= 0 (fixture/place-of block-1)))
+          (t/is (= 1 (fixture/place-of block-2))))))
 
     (t/testing "rel absolute ordering, please don't use it"
       (let [parent-block-uid "1-abs-test-parent-uid"
@@ -240,13 +240,13 @@
             block-3-uid      "1-abs-test-block-3-uid"
             setup-txs        [{:block/uid      parent-block-uid
                                :block/string   ""
-                               :block/order    0
+                               :block/order    "a0"
                                :block/children [{:block/uid    block-1-uid
                                                  :block/string ""
-                                                 :block/order  0}
+                                                 :block/order  "a0"}
                                                 {:block/uid    block-2-uid
                                                  :block/string ""
-                                                 :block/order  1}]}]]
+                                                 :block/order  "a1"}]}]]
         (fixture/transact-with-middleware setup-txs)
         (let [position        (common-db/compat-position @@fixture/connection {:block/uid parent-block-uid :relation 1})
               block-new-v2-op (atomic-graph-ops/make-block-new-op block-3-uid position)]
@@ -256,9 +256,9 @@
                 block-2 (common-db/get-block @@fixture/connection [:block/uid block-2-uid])
                 block-3 (common-db/get-block @@fixture/connection [:block/uid block-3-uid])]
             (t/is (= 3 (-> parent :block/children count)))
-            (t/is (= 0 (-> block-1 :block/order)))
-            (t/is (= 1 (-> block-3 :block/order)))
-            (t/is (= 2 (-> block-2 :block/order)))))))
+            (t/is (= 0 (fixture/place-of block-1)))
+            (t/is (= 1 (fixture/place-of block-3)))
+            (t/is (= 2 (fixture/place-of block-2)))))))
 
 
     (t/testing "missing ref"
@@ -289,7 +289,7 @@
       (t/is (empty? (get-children)))
       (let [[event-db event] (new-child! new-test-uid)]
         (t/is (= [#:block{:uid   new-test-uid
-                          :order 0}] (get-children)))
+                          :order "a0"}] (get-children)))
         (let [undo-event (fixture/undo-resulting-ops event-db event)]
           (t/is (= #:op{:type         :composite/consequence,
                         :atomic?      false,
@@ -321,7 +321,7 @@
       (t/is (empty? (get-children)))
       (let [[event-db new-child-event] (new-child! new-test-uid)]
         (t/is (= [#:block{:uid   new-test-uid
-                          :order 0}] (get-children)))
+                          :order "a0"}] (get-children)))
         (let [[undo-event-db undo-event] (fixture/undo! event-db new-child-event)]
           (t/is (= #:op{:type         :composite/consequence,
                         :atomic?      false,
@@ -334,7 +334,7 @@
           (let [[_redo-event-db redo-event] (fixture/undo! undo-event-db undo-event)]
             (t/is (= {:op/undo (:event/id undo-event)} (-> redo-event :event/op :op/trigger)))
             (t/is (= [#:block{:uid   new-test-uid
-                              :order 0}] (get-children))))))
+                              :order "a0"}] (get-children))))))
       (fixture/teardown! setup-repr))))
 
 

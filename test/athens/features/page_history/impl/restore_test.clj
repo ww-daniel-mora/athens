@@ -10,6 +10,7 @@
     [athens.features.page-history.impl.film :as film]
     [athens.features.page-history.impl.restore :as restore]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
+    [clojure.string                       :as string]
     [clojure.test                           :refer [deftest is testing]]
     [datascript.core                        :as d]))
 
@@ -64,6 +65,15 @@
            (atomic-ops/make-block-save-op "c" "three")]))
 
 
+(defn- mentions-what-came-later?
+  "Whether a text of `then` links to a block that is on the page `now`, but was not at
+  that time. Real blocks have a time, and such a one is not deleted."
+  [then now]
+  (let [uids  (fn [document] (into #{} (keep :block/uid) (tree-seq map? #(concat (:block/children %) (vals (:block/properties %))) document)))
+        texts (pr-str then)]
+    (boolean (some #(string/includes? texts (str "((" % "))")) (remove (uids then) (uids now))))))
+
+
 (deftest random-pages-come-back-and-one-undo-takes-it-back
   (dotimes [_ 60]
     (let [seed   (System/nanoTime)
@@ -78,7 +88,9 @@
                       (take-while #(common-db/get-page-title % uid))
                       vec)
           now   (peek graphs)
-          then  (document (nth graphs (.nextInt random (count graphs))) uid)
+          then  (->> (repeatedly #(document (nth graphs (.nextInt random (count graphs))) uid))
+                     (remove #(mentions-what-came-later? % (document now uid)))
+                     first)
           event (restore-event now uid then)
           back  (after now event)]
       (is (= (plain then) (plain (document back uid))) (str "seed " seed))

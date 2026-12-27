@@ -26,26 +26,26 @@
             child-5-uid "child-1-5-uid"
             setup-tx    [{:block/uid      parent-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}
                                            {:block/uid      child-3-uid
                                             :block/string   ""
-                                            :block/order    2
+                                            :block/order    "a2"
                                             :block/children []}
                                            {:block/uid      child-4-uid
                                             :block/string   ""
-                                            :block/order    3
+                                            :block/order    "a3"
                                             :block/children []}
                                            {:block/uid      child-5-uid
                                             :block/string   ""
-                                            :block/order    4
+                                            :block/order    "a4"
                                             :block/children []}]}]]
         (fixture/transact-with-middleware setup-tx)
         (let [block-move-op (atomic-ops/make-block-move-op child-4-uid {:block/uid child-2-uid :relation :before})]
@@ -60,11 +60,11 @@
                                                    [:block/uid child-4-uid])
                 child-5-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-5-uid])]
-            (t/is (= 0 (:block/order child-1-block)))
-            (t/is (= 1 (:block/order child-4-block)))
-            (t/is (= 2 (:block/order child-2-block)))
-            (t/is (= 3 (:block/order child-3-block)))
-            (t/is (= 4 (:block/order child-5-block)))))))
+            (t/is (= 0 (fixture/place-of child-1-block)))
+            (t/is (= 1 (fixture/place-of child-4-block)))
+            (t/is (= 2 (fixture/place-of child-2-block)))
+            (t/is (= 3 (fixture/place-of child-3-block)))
+            (t/is (= 4 (fixture/place-of child-5-block)))))))
 
     (t/testing "using :after"
       (log/info "same parent move up :after")
@@ -76,26 +76,26 @@
             child-5-uid "child-11-5-uid"
             setup-tx    [{:block/uid      parent-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}
                                            {:block/uid      child-3-uid
                                             :block/string   ""
-                                            :block/order    2
+                                            :block/order    "a2"
                                             :block/children []}
                                            {:block/uid      child-4-uid
                                             :block/string   ""
-                                            :block/order    3
+                                            :block/order    "a3"
                                             :block/children []}
                                            {:block/uid      child-5-uid
                                             :block/string   ""
-                                            :block/order    4
+                                            :block/order    "a4"
                                             :block/children []}]}]]
         (fixture/transact-with-middleware setup-tx)
         (let [block-move-op (atomic-ops/make-block-move-op child-4-uid {:block/uid child-1-uid :relation :after})]
@@ -110,11 +110,11 @@
                                                    [:block/uid child-4-uid])
                 child-5-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-5-uid])]
-            (t/is (= 0 (:block/order child-1-block)))
-            (t/is (= 1 (:block/order child-4-block)))
-            (t/is (= 2 (:block/order child-2-block)))
-            (t/is (= 3 (:block/order child-3-block)))
-            (t/is (= 4 (:block/order child-5-block))))))))
+            (t/is (= 0 (fixture/place-of child-1-block)))
+            (t/is (= 1 (fixture/place-of child-4-block)))
+            (t/is (= 2 (fixture/place-of child-2-block)))
+            (t/is (= 3 (fixture/place-of child-3-block)))
+            (t/is (= 4 (fixture/place-of child-5-block))))))))
 
   (t/testing "Moving block down"
     (t/testing "using :after"
@@ -127,26 +127,26 @@
             child-5-uid "child-2-5-uid"
             setup-tx    [{:block/uid      parent-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}
                                            {:block/uid      child-3-uid
                                             :block/string   ""
-                                            :block/order    2
+                                            :block/order    "a2"
                                             :block/children []}
                                            {:block/uid      child-4-uid
                                             :block/string   ""
-                                            :block/order    3
+                                            :block/order    "a3"
                                             :block/children []}
                                            {:block/uid      child-5-uid
                                             :block/string   ""
-                                            :block/order    4
+                                            :block/order    "a4"
                                             :block/children []}]}]]
         (fixture/transact-with-middleware setup-tx)
         (let [block-move-op (atomic-ops/make-block-move-op child-2-uid {:block/uid child-4-uid :relation :after})]
@@ -161,11 +161,11 @@
                                                    [:block/uid child-4-uid])
                 child-5-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-5-uid])]
-            (t/is (= 0 (:block/order child-1-block)))
-            (t/is (= 1 (:block/order child-3-block)))
-            (t/is (= 2 (:block/order child-4-block)))
-            (t/is (= 3 (:block/order child-2-block)))
-            (t/is (= 4 (:block/order child-5-block)))))))
+            (t/is (= 0 (fixture/place-of child-1-block)))
+            (t/is (= 1 (fixture/place-of child-3-block)))
+            (t/is (= 2 (fixture/place-of child-4-block)))
+            (t/is (= 3 (fixture/place-of child-2-block)))
+            (t/is (= 4 (fixture/place-of child-5-block)))))))
 
     (t/testing "using :before"
       (log/info "same parent move down :before")
@@ -177,26 +177,26 @@
             child-5-uid "child-22-5-uid"
             setup-tx    [{:block/uid      parent-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}
                                            {:block/uid      child-3-uid
                                             :block/string   ""
-                                            :block/order    2
+                                            :block/order    "a2"
                                             :block/children []}
                                            {:block/uid      child-4-uid
                                             :block/string   ""
-                                            :block/order    3
+                                            :block/order    "a3"
                                             :block/children []}
                                            {:block/uid      child-5-uid
                                             :block/string   ""
-                                            :block/order    4
+                                            :block/order    "a4"
                                             :block/children []}]}]]
         (fixture/transact-with-middleware setup-tx)
         (let [block-move-op (atomic-ops/make-block-move-op child-2-uid {:block/uid child-5-uid :relation :before})]
@@ -211,11 +211,11 @@
                                                    [:block/uid child-4-uid])
                 child-5-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-5-uid])]
-            (t/is (= 0 (:block/order child-1-block)))
-            (t/is (= 1 (:block/order child-3-block)))
-            (t/is (= 2 (:block/order child-4-block)))
-            (t/is (= 3 (:block/order child-2-block)))
-            (t/is (= 4 (:block/order child-5-block)))))))))
+            (t/is (= 0 (fixture/place-of child-1-block)))
+            (t/is (= 1 (fixture/place-of child-3-block)))
+            (t/is (= 2 (fixture/place-of child-4-block)))
+            (t/is (= 3 (fixture/place-of child-2-block)))
+            (t/is (= 4 (fixture/place-of child-5-block)))))))))
 
 
 (t/deftest block-move-atomic-op-diff-parent-cases
@@ -228,25 +228,25 @@
           child-2-2-uid "child-2-2-uid"
           setup-tx      [{:block/uid      parent-1-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-1-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}]}
                          {:block/uid      parent-2-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-2-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}]}]]
       (fixture/transact-with-middleware setup-tx)
       ;; from:
@@ -260,10 +260,10 @@
                                                    [:block/uid child-2-1-uid])
               child-2-2-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-2-2-uid])]
-          (t/is (= 0 (:block/order child-2-2-block)))
-          (t/is (= 1 (:block/order child-1-1-block)))
-          (t/is (= 2 (:block/order child-1-2-block)))
-          (t/is (= 0 (:block/order child-2-1-block)))))))
+          (t/is (= 0 (fixture/place-of child-2-2-block)))
+          (t/is (= 1 (fixture/place-of child-1-1-block)))
+          (t/is (= 2 (fixture/place-of child-1-2-block)))
+          (t/is (= 0 (fixture/place-of child-2-1-block)))))))
 
   ;; (atomic-ops/make-block-move-op child-2-uid parent-uid :first)
 
@@ -274,14 +274,14 @@
           child-1-2-uid "child-11-2-uid"
           setup-tx      [{:block/uid      parent-1-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-1-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children []}]}]]
       (fixture/transact-with-middleware setup-tx)
       (let [block-move-op  (atomic-ops/make-block-move-op child-1-2-uid {:block/uid child-1-1-uid :relation :first})]
@@ -293,9 +293,9 @@
               child-1-2-block (common-db/get-block @@fixture/connection
                                                    [:block/uid child-1-2-uid])]
           (t/is (= 1 (-> parent-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-1-block)))
+          (t/is (= 0 (fixture/place-of child-1-1-block)))
           (t/is (= 1 (-> child-1-1-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-2-block))))))))
+          (t/is (= 0 (fixture/place-of child-1-2-block))))))))
 
 
 (t/deftest block-move-atomic-op-chains-aka-multi-cases
@@ -306,18 +306,18 @@
           child-3-uid  "child-1-3-uid"
           setup-tx     [{:block/uid      parent-1-uid
                          :block/string   ""
-                         :block/order    0
+                         :block/order    "a0"
                          :block/children [{:block/uid      child-1-uid
                                            :block/string   ""
-                                           :block/order    0
+                                           :block/order    "a0"
                                            :block/children []}
                                           {:block/uid      child-2-uid
                                            :block/string   ""
-                                           :block/order    1
+                                           :block/order    "a1"
                                            :block/children []}
                                           {:block/uid      child-3-uid
                                            :block/string   ""
-                                           :block/order    2
+                                           :block/order    "a2"
                                            :block/children []}]}]]
       (fixture/transact-with-middleware setup-tx)
       (let [chained-move (composite-ops/make-consequence-op {:op/type :block/move-chained}
@@ -334,9 +334,9 @@
                                                  [:block/uid child-3-uid])]
           (t/is (= 1 (-> parent-block :block/children count)))
           (t/is (= 2 (-> child-1-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-block)))
-          (t/is (= 0 (:block/order child-2-block)))
-          (t/is (= 1 (:block/order child-3-block)))))))
+          (t/is (= 0 (fixture/place-of child-1-block)))
+          (t/is (= 0 (fixture/place-of child-2-block)))
+          (t/is (= 1 (fixture/place-of child-3-block)))))))
 
   (t/testing "flat source, but has children"
     (let [parent-1-uid  "parent-2-uid"
@@ -346,21 +346,21 @@
           child-3-uid   "child-2-3-uid"
           setup-tx      [{:block/uid      parent-1-uid
                           :block/string   ""
-                          :block/order    0
+                          :block/order    "a0"
                           :block/children [{:block/uid      child-1-uid
                                             :block/string   ""
-                                            :block/order    0
+                                            :block/order    "a0"
                                             :block/children []}
                                            {:block/uid      child-2-uid
                                             :block/string   ""
-                                            :block/order    1
+                                            :block/order    "a1"
                                             :block/children [{:block/uid      child-2-1-uid
                                                               :block/string   ""
-                                                              :block/order    0
+                                                              :block/order    "a0"
                                                               :block/children []}]}
                                            {:block/uid      child-3-uid
                                             :block/string   ""
-                                            :block/order    2
+                                            :block/order    "a2"
                                             :block/children []}]}]]
       (fixture/transact-with-middleware setup-tx)
       (let [chained-move (composite-ops/make-consequence-op {:op/type :block/move-chained}
@@ -378,9 +378,9 @@
           (t/is (= 1 (-> parent-block :block/children count)))
           (t/is (= 2 (-> child-1-block :block/children count)))
           (t/is (= 1 (-> child-2-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-block)))
-          (t/is (= 0 (:block/order child-2-block)))
-          (t/is (= 1 (:block/order child-3-block)))))))
+          (t/is (= 0 (fixture/place-of child-1-block)))
+          (t/is (= 0 (fixture/place-of child-2-block)))
+          (t/is (= 1 (fixture/place-of child-3-block)))))))
 
   (t/testing "different parents selection"
     (let [parent-1-uid "parent-3-uid"
@@ -390,21 +390,21 @@
           child-4-uid  "child-3-4-uid"
           setup-tx     [{:block/uid      parent-1-uid
                          :block/string   ""
-                         :block/order    0
+                         :block/order    "a0"
                          :block/children [{:block/uid      child-1-uid
                                            :block/string   ""
-                                           :block/order    0
+                                           :block/order    "a0"
                                            :block/children [{:block/uid      child-2-uid ; <- selected
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}
                                           {:block/uid      child-3-uid                   ; <- selected
                                            :block/string   ""
-                                           :block/order    1
+                                           :block/order    "a1"
                                            :block/children []}
                                           {:block/uid      child-4-uid
                                            :block/string   ""
-                                           :block/order    2
+                                           :block/order    "a2"
                                            :block/children []}]}]]
       (fixture/transact-with-middleware setup-tx)
       (let [chained-move (composite-ops/make-consequence-op {:op/type :block/move-chained}
@@ -423,10 +423,10 @@
                                                  [:block/uid child-4-uid])]
           (t/is (= 4 (-> parent-block :block/children count)))
           (t/is (= 0 (-> child-1-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-block)))
-          (t/is (= 1 (:block/order child-4-block)))
-          (t/is (= 2 (:block/order child-2-block)))
-          (t/is (= 3 (:block/order child-3-block)))))))
+          (t/is (= 0 (fixture/place-of child-1-block)))
+          (t/is (= 1 (fixture/place-of child-4-block)))
+          (t/is (= 2 (fixture/place-of child-2-block)))
+          (t/is (= 3 (fixture/place-of child-3-block)))))))
 
   (t/testing "different parents selection"
     (let [parent-1-uid "parent-4-uid"
@@ -437,24 +437,24 @@
           child-5-uid  "child-4-5-uid"
           setup-tx     [{:block/uid      parent-1-uid
                          :block/string   ""
-                         :block/order    0
+                         :block/order    "a0"
                          :block/children [{:block/uid      child-1-uid
                                            :block/string   ""
-                                           :block/order    0
+                                           :block/order    "a0"
                                            :block/children [{:block/uid      child-2-uid ; <- selected
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}
                                           {:block/uid      child-3-uid                   ; <- selected
                                            :block/string   ""
-                                           :block/order    1
+                                           :block/order    "a1"
                                            :block/children []}
                                           {:block/uid      child-4-uid
                                            :block/string   ""
-                                           :block/order    2
+                                           :block/order    "a2"
                                            :block/children [{:block/uid      child-5-uid
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}]}]] ; <- move after this block
       (fixture/transact-with-middleware setup-tx)
       (let [chained-move (composite-ops/make-consequence-op {:op/type :block/move-chained}
@@ -476,11 +476,11 @@
           (t/is (= 2 (-> parent-block :block/children count)))
           (t/is (= 0 (-> child-1-block :block/children count)))
           (t/is (= 3 (-> child-4-block :block/children count)))
-          (t/is (= 0 (:block/order child-1-block)))
-          (t/is (= 1 (:block/order child-4-block)))
-          (t/is (= 0 (:block/order child-5-block)))
-          (t/is (= 1 (:block/order child-2-block)))
-          (t/is (= 2 (:block/order child-3-block))))))))
+          (t/is (= 0 (fixture/place-of child-1-block)))
+          (t/is (= 1 (fixture/place-of child-4-block)))
+          (t/is (= 0 (fixture/place-of child-5-block)))
+          (t/is (= 1 (fixture/place-of child-2-block)))
+          (t/is (= 2 (fixture/place-of child-3-block))))))))
 
 
 (t/deftest block-move-under-page
@@ -492,24 +492,22 @@
         setup-repr     [{:page/title     "test-page"
                          :block/children [{:block/uid    block-0-uid
                                            :block/string "zero"
-                                           :block/order  0}
+                                           :block/order  "a0"}
                                           {:block/uid    block-1-uid
                                            :block/string "one"
-                                           :block/order  1
+                                           :block/order  "a1"
                                            :block/children [{:block/uid      child-1-1-uid
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}
                                           {:block/uid    block-2-uid
                                            :block/string "two"
-                                           :block/order  2
+                                           :block/order  "a2"
                                            :block/children [{:block/uid      child-2-1-uid
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}]}]
-        get-block-order    #(->> [:block/uid %]
-                                 (common-db/get-block @@fixture/connection)
-                                 :block/order)
+        get-block-order    #(fixture/place-of {:block/uid %})
         move!              #(-> (atomic-ops/make-block-move-op %1 {:relation %2
                                                                    :page/title %3})
                                 fixture/op-resolve-transact!)]
@@ -533,24 +531,22 @@
         setup-repr     [{:page/title     "test-page"
                          :block/children [{:block/uid    block-0-uid
                                            :block/string "zero"
-                                           :block/order  0}
+                                           :block/order  "a0"}
                                           {:block/uid    block-1-uid
                                            :block/string "one"
-                                           :block/order  1
+                                           :block/order  "a1"
                                            :block/children [{:block/uid      child-1-1-uid
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}
                                           {:block/uid    block-2-uid
                                            :block/string "two"
-                                           :block/order  2
+                                           :block/order  "a2"
                                            :block/children [{:block/uid      child-2-1-uid
                                                              :block/string   ""
-                                                             :block/order    0
+                                                             :block/order    "a0"
                                                              :block/children []}]}]}]
-        get-block-order    #(->> [:block/uid %]
-                                 (common-db/get-block @@fixture/connection)
-                                 :block/order)
+        get-block-order    #(fixture/place-of {:block/uid %})
         get-children-count #(->> [:block/uid %]
                                  (common-db/get-block @@fixture/connection)
                                  :block/children
@@ -777,13 +773,13 @@
       :block/uid      "page-uid"
       :block/children [{:block/uid      "parent"
                         :block/string   ""
-                        :block/order    0
+                        :block/order    "a0"
                         :block/children [{:block/uid      "child"
                                           :block/string   ""
-                                          :block/order    0
+                                          :block/order    "a0"
                                           :block/children [{:block/uid    "grandchild"
                                                             :block/string ""
-                                                            :block/order  0}]}]}]}])
+                                                            :block/order  "a0"}]}]}]}])
   (doseq [position [{:block/uid "child" :relation :before}
                     {:block/uid "child" :relation :after}
                     {:block/uid "child" :relation :first}

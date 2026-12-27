@@ -30,13 +30,18 @@
 
 (defn transact-with-middleware
   [txs]
-  (let [processed-txs (->> txs
-                           (common-db/linkmaker @@connection)
-                           (common-db/orderkeeper @@connection))]
+  (let [processed-txs (common-db/linkmaker @@connection txs)]
     (log/debug "transact-with-middleware"
                "\nfrom:" (pr-str txs)
                "\nto:" (pr-str processed-txs))
     (d/transact! @connection processed-txs)))
+
+
+(defn place-of
+  "The place of a block among the children of its parent, from 0."
+  [{:block/keys [uid]}]
+  (let [db @@connection]
+    (.indexOf (common-db/get-children-uids db (common-db/get-parent-eid db [:block/uid uid])) uid)))
 
 
 (defn get-repr

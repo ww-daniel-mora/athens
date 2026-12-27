@@ -46,7 +46,7 @@
 (rf/reg-event-fx
   :left-sidebar/drop
   (fn [_ [_ source-order target-order relation]]
-    (let [[source-name target-name] (common-db/find-source-target-title @db/dsdb source-order target-order)
+    (let [[source-name target-name] (map (common-db/get-sidebar-titles @db/dsdb) [source-order target-order])
           drop-op                   (atomic-graph-ops/make-shortcut-move-op source-name
                                                                             {:page/title target-name
                                                                              :relation relation})

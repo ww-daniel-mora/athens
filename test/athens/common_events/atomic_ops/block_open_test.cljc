@@ -23,11 +23,11 @@
                       :node/title     "close opened block testing page"
                       :block/children [{:block/uid      block-1-uid
                                         :block/string   ""
-                                        :block/order    0
+                                        :block/order    "a0"
                                         :block/open     true
                                         :block/children [{:block/uid      child-1-uid
                                                           :block/string   ""
-                                                          :block/order    0
+                                                          :block/order    "a0"
                                                           :block/open     false
                                                           :block/children []}]}]}]]
     (fixture/transact-with-middleware setup-txs)
@@ -43,11 +43,11 @@
                       :node/title     "close opened block testing page"
                       :block/children [{:block/uid      block-1-uid
                                         :block/string   ""
-                                        :block/order    0
+                                        :block/order    "a0"
                                         :block/open     false
                                         :block/children [{:block/uid      child-1-uid
                                                           :block/string   ""
-                                                          :block/order    0
+                                                          :block/order    "a0"
                                                           :block/open     false
                                                           :block/children []}]}]}]]
     (fixture/transact-with-middleware setup-txs)
@@ -63,11 +63,11 @@
                       :node/title     "close opened block testing page"
                       :block/children [{:block/uid      block-1-uid
                                         :block/string   ""
-                                        :block/order    0
+                                        :block/order    "a0"
                                         :block/open     true
                                         :block/children [{:block/uid      child-1-uid
                                                           :block/string   ""
-                                                          :block/order    0
+                                                          :block/order    "a0"
                                                           :block/open     false
                                                           :block/children []}]}]}]]
     (fixture/transact-with-middleware setup-txs)
@@ -83,11 +83,11 @@
                       :node/title     "close opened block testing page"
                       :block/children [{:block/uid      block-1-uid
                                         :block/string   ""
-                                        :block/order    0
+                                        :block/order    "a0"
                                         :block/open     false
                                         :block/children [{:block/uid      child-1-uid
                                                           :block/string   ""
-                                                          :block/order    0
+                                                          :block/order    "a0"
                                                           :block/open     false
                                                           :block/children []}]}]}]]
     (fixture/transact-with-middleware setup-txs)

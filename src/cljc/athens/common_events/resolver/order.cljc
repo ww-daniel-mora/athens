@@ -1,18 +1,17 @@
 (ns athens.common-events.resolver.order
-  (:refer-clojure :exclude [get remove])
+  "The order of things in a list, such as the blocks of a page. Each has a key, a short
+  text, and the list is sorted by it. Something new gets a key between those of its
+  neighbours, so the others keep theirs."
+  (:refer-clojure :exclude [get])
   (:require
-    [clojure.core :as c]))
+    [clojure.core                    :as c]
+    [logseq.clj-fractional-indexing :as fractional-indexing]))
 
 
-(defn remove
-  "Remove x from v."
-  [v x]
-  (vec (c/remove #{x} v)))
-
-
-(defn- insert-at
-  [v x n]
-  (vec (concat (take n v) [x] (drop n v))))
+(def ^:private longest-key
+  "Keys get longer when much is put into the same gap, by one letter for about six
+  things. Past this the whole list gets new ones."
+  40)
 
 
 (defn- index-of
@@ -39,51 +38,39 @@
            (< n (dec (count v)))) (nth v (inc n)))))
 
 
-(defn insert
-  "Insert x in v, in a position defined by relation to target.
-  See athens.common-events.graph.schema for position values."
-  [v x relation target]
-  (let [n (when (and target (#{:before :after} relation))
-            (index-of v target))]
-    (cond
-      (= relation :first)  (into [x] v)
-      (= relation :last)   (into v [x])
-      (and n (= relation :before)) (insert-at v x n)
-      (and n (= relation :after))  (insert-at v x (inc n))
-      :else v)))
+(defn- least
+  [ks]
+  (when (seq ks) (reduce #(if (neg? (compare %2 %1)) %2 %1) ks)))
 
 
-(defn move-within
-  "Move x within v, to a position defined by relation to target.
-  See athens.common-events.graph.schema for position values.
-  Returns modified v."
-  [v x relation target]
-  (-> v
-      (remove x)
-      (insert x relation target)))
+(defn- greatest
+  [ks]
+  (when (seq ks) (reduce #(if (pos? (compare %2 %1)) %2 %1) ks)))
 
 
-(defn block-map-fn
-  [n x]
-  {:block/uid x
-   :block/order n})
+(defn- gap
+  "The keys that the new one goes between. Nil is the end of the list."
+  [ks relation target]
+  (case relation
+    :last   [(greatest ks) nil]
+    :before (if target [(greatest (filter #(neg? (compare % target)) ks)) target] [nil (least ks)])
+    :after  (if target [target (least (filter #(pos? (compare % target)) ks))] [nil (least ks)])
+    [nil (least ks)]))
 
 
-(defn shortcut-map-fn
-  [n x]
-  {:node/title x
-   :page/sidebar n})
-
-
-(defn reorder
-  "Maps each element in before and after using map-indexed over map-fn.
-  Returns all elements in after that are not in before.
-  Use with block-map-fn and shortcut-map-fn to obtain valid datascript
-  transactions that will reorder those elements using absolute positions."
-  [before after map-fn]
-  (let [before' (map-indexed map-fn before)
-        after'  (map-indexed map-fn after)]
-    (vec (c/remove (set before') after'))))
+(defn place
+  "The keys to write to put `x` into a list: a map from thing to key, most often of `x`
+  alone. `items` has the key of each thing in the list. `relation` is `:first`, `:last`,
+  or `:before` or `:after` the thing `target`. When that is not in the list, `x` is put
+  first."
+  [items x relation target]
+  (let [others  (dissoc items x)
+        [low high] (gap (vals others) relation (c/get others target))
+        k       (fractional-indexing/generate-key-between low high)]
+    (if (<= (count k) longest-key)
+      {x k}
+      (let [sorted (map key (sort-by val (assoc others x k)))]
+        (zipmap sorted (fractional-indexing/generate-n-keys-between nil nil (count sorted)))))))
 
 
 (defn longest-rising

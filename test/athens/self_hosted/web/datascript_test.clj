@@ -554,7 +554,7 @@
         resolve! #(reset! conn (:db-after (common-db/with-upkeep @conn %)))
         blocks   #(common-db/get-children-uids @conn [:node/title "Long"])]
     (resolve! [{:node/title "Long" :block/uid "long"
-                :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order %) (range 1500))}])
+                :block/children (mapv #(hash-map :block/uid (str "b" %) :block/string "[[Long]]" :block/order (format "a%04d" (inc %))) (range 1500))}])
     (testing "they keep their order"
       (is (= (map #(str "b" %) (range 1500)) (blocks)))
       (let [event (common-events/build-atomic-event (atomic-graph-ops/make-block-new-op "new" {:page/title "Long" :relation :first}))]
@@ -572,7 +572,7 @@
     (testing (str blocks " blocks with " children " in each")
       (let [block (fn block
                     [uid held]
-                    {:block/uid uid :block/string "" :block/open true :block/order 0
+                    {:block/uid uid :block/string "" :block/open true :block/order "a0"
                      :block/children (mapv #(block (str uid "-" %) 0) (range held))})
             db    (d/db-with @(common-db/create-conn)
                              [{:node/title "Large" :block/uid "large"

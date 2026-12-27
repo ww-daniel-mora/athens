@@ -23,11 +23,11 @@
   [{:block/uid    "df27e0c38",
     :block/string "((df27e0c38))"
     :block/open   true,
-    :block/order  0}
+    :block/order  "a0"}
    {:block/uid    "b6c3d65a7",
     :block/string "((b6c3d65a7))",,
     :block/open   true,
-    :block/order  1}])
+    :block/order  "a1"}])
 
 
 (def replace-uids-for-testing
@@ -36,24 +36,24 @@
 
 
 (deftest test-walk-tree-and-update-string-with-new-uids
-  (is (= [#:block{:uid "df27e0c38", :string "((111))", :open true, :order 0}
-          #:block{:uid "b6c3d65a7", :string "((222))", :open true, :order 1}]
+  (is (= [#:block{:uid "df27e0c38", :string "((111))", :open true, :order "a0"}
+          #:block{:uid "b6c3d65a7", :string "((222))", :open true, :order "a1"}]
          (internal-representation/walk-tree-to-replace blocks-for-testing
                                                        replace-uids-for-testing
                                                        :block/string))))
 
 
 (deftest test-walk-tree-and-update-uids-with-new-uids
-  (is (= [#:block{:uid "111", :string "((df27e0c38))", :open true, :order 0}
-          #:block{:uid "222", :string "((b6c3d65a7))", :open true, :order 1}]
+  (is (= [#:block{:uid "111", :string "((df27e0c38))", :open true, :order "a0"}
+          #:block{:uid "222", :string "((b6c3d65a7))", :open true, :order "a1"}]
          (internal-representation/walk-tree-to-replace blocks-for-testing
                                                        replace-uids-for-testing
                                                        :block/uid))))
 
 
 (deftest test-update-all-uids
-  (is (= [#:block{:uid "111", :string "((111))", :open true, :order 0}
-          #:block{:uid "222", :string "((222))", :open true, :order 1}]
+  (is (= [#:block{:uid "111", :string "((111))", :open true, :order "a0"}
+          #:block{:uid "222", :string "((222))", :open true, :order "a1"}]
          (internal-representation/update-uids blocks-for-testing
                                               replace-uids-for-testing))))
 
@@ -83,7 +83,7 @@
         paste-internal-repr [{:block/uid    paste-uid,
                               :block/string paste-string,
                               :block/open   true,
-                              :block/order  5}]
+                              :block/order  "a5"}]
         run!                #(->> (bfs/build-paste-op @@fixture/connection block-1-uid block-1-str paste-internal-repr)
                                   fixture/op-resolve-transact!)]
     (fixture/setup! setup-repr)
@@ -116,7 +116,7 @@
         paste-internal-repr [{:block/uid    paste-uid,
                               :block/string paste-string,
                               :block/open   true,
-                              :block/order  5}]
+                              :block/order  "a5"}]
         run!                #(->> (bfs/build-paste-op @@fixture/connection block-1-uid block-1-str paste-internal-repr)
                                   fixture/op-resolve-transact!)]
     (fixture/setup! setup-repr)
@@ -150,7 +150,7 @@
         paste-internal-repr [{:block/uid    paste-uid,
                               :block/string paste-string,
                               :block/open   true,
-                              :block/order  5}]
+                              :block/order  "a5"}]
         run!                #(->> (bfs/build-paste-op @@fixture/connection block-1-uid block-1-str-end paste-internal-repr)
                                   fixture/op-resolve-transact!)]
     (fixture/setup! setup-repr)

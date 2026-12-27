@@ -33,14 +33,14 @@
         block-1-uid "block-1-1-uid"
         block-1     {:block/uid      block-1-uid
                      :block/string   "abc123"
-                     :block/order    0
+                     :block/order    "a0"
                      :block/open     true
                      :block/children []}
         block-2-uid "block-1-2-uid"
         block-2-str (str "((" block-1-uid "))")
         block-2     {:block/uid      block-2-uid
                      :block/string   block-2-str
-                     :block/order    0
+                     :block/order    "a0"
                      :block/open     true
                      :block/children []}
         setup-txs   [{:block/uid      page-1-uid

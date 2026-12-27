@@ -65,7 +65,7 @@
     (case (pick kinds)
       :save            (when uid (graph-ops/build-block-save-op db uid (text)))
       :new             (all (make (place)))
-      :paste           (when (some-> uid (->> (vector :block/uid) (d/entity db)) :block/order) (bfs/build-paste-op db uid uid [#:block{:string (text) :children [#:block{:string (text)}]} #:block{:string (text)}]))
+      :paste           (when uid (bfs/build-paste-op db uid uid [#:block{:string (text) :children [#:block{:string (text)}]} #:block{:string (text)}]))
       :split           (when uid (all (cons (atomic/make-block-save-op uid word) (make {:block/uid uid :relation :first}))))
       :move            (when uid (atomic/make-block-move-op uid (place)))
       :move-many       (when uid (all (for [u (distinct [uid (pick uids) (pick uids)])] (atomic/make-block-move-op u (place)))))

@@ -60,7 +60,7 @@
                         :node/title     "test page 1"
                         :block/children {:block/uid      child-1-uid
                                          :block/string   empty-str
-                                         :block/order    0
+                                         :block/order    "a0"
                                          :block/children []}}]]
       (d/transact! @fixture/connection setup-txs)
       (let [child-1-eid    (common-db/e-by-av @@fixture/connection
@@ -83,7 +83,7 @@
                         :node/title     "test page 1"
                         :block/children {:block/uid      child-1-uid
                                          :block/string   empty-str
-                                         :block/order    0
+                                         :block/order    "a0"
                                          :block/children []}}]]
       (d/transact! @fixture/connection setup-txs)
       (let [child-1-eid        (common-db/e-by-av @@fixture/connection

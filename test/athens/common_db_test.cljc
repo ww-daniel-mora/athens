@@ -68,22 +68,22 @@
                     [:db/add 3 :create/time 1656950111341]
                     [:db/add 3 :edit/time 1656950111350]
                     [:db/add 3 :node/title "Welcome"]
-                    [:db/add 3 :page/sidebar 0]
+                    [:db/add 3 :page/sidebar "a0"]
                     [:db/add 4 :block/open true]
-                    [:db/add 4 :block/order 0]
+                    [:db/add 4 :block/order "a0"]
                     [:db/add 4 :block/string "Welcome to Athens, Open-Source Networked Thought!"]
                     [:db/add 4 :block/uid "ee770c334"]
                     [:db/add 4 :create/time 1656950111345]
                     [:db/add 4 :edit/time 1656950111356]
                     [:db/add 5 :block/children 6]
                     [:db/add 5 :block/open true]
-                    [:db/add 5 :block/order 1]
+                    [:db/add 5 :block/order "a1"]
                     [:db/add 5 :block/string "You can open and close blocks that have children."]
                     [:db/add 5 :block/uid "6aecd4172"]
                     [:db/add 5 :create/time 1656950111350]
                     [:db/add 5 :edit/time 1656950111358]
                     [:db/add 6 :block/open true]
-                    [:db/add 6 :block/order 0]
+                    [:db/add 6 :block/order "a0"]
                     [:db/add 6 :block/string "![](https://athens-assets-1.s3.us-east-2.amazonaws.com/welcome.gif)"]
                     [:db/add 6 :block/uid "5f82a48ef"]
                     [:db/add 6 :create/time 1656950111353]
@@ -140,7 +140,7 @@
 
     (t/testing "remove :block/order"
       (t/is (= (gir [{:block/uid   "1"
-                      :block/order 0}]
+                      :block/order "a0"}]
                     [:block/uid "1"])
                {:block/uid "1"})))
 
@@ -161,13 +161,13 @@
   (let [tx-data [{:node/title     "a page"
                   :block/uid      "page-uid"
                   :block/children [{:block/uid   "1"
-                                    :block/order 0}
+                                    :block/order "a0"}
                                    {:block/uid      "2"
-                                    :block/order    1
+                                    :block/order    "a1"
                                     :block/children [{:block/uid   "2-1"
-                                                      :block/order 0}
+                                                      :block/order "a0"}
                                                      {:block/uid   "2-2"
-                                                      :block/order 1}]}]}]
+                                                      :block/order "a1"}]}]}]
         db      (-> common-db/empty-db
                     (d/db-with tx-data))]
 
@@ -195,13 +195,13 @@
   (let [tx-data [{:node/title     "a page"
                   :block/uid      "page-uid"
                   :block/children [{:block/uid   "1"
-                                    :block/order 0}
+                                    :block/order "a0"}
                                    {:block/uid      "2"
-                                    :block/order    1
+                                    :block/order    "a1"
                                     :block/children [{:block/uid   "2-1"
-                                                      :block/order 0}
+                                                      :block/order "a0"}
                                                      {:block/uid   "2-2"
-                                                      :block/order 1}]}]}]
+                                                      :block/order "a1"}]}]}]
         db      (-> common-db/empty-db
                     (d/db-with tx-data))]
 
@@ -232,13 +232,13 @@
   (let [tx-data [{:node/title     "a page"
                   :block/uid      "page-uid"
                   :block/children [{:block/uid   "1"
-                                    :block/order 0}
+                                    :block/order "a0"}
                                    {:block/uid      "2"
-                                    :block/order    1
+                                    :block/order    "a1"
                                     :block/children [{:block/uid   "2-1"
-                                                      :block/order 0}
+                                                      :block/order "a0"}
                                                      {:block/uid   "2-2"
-                                                      :block/order 1}]}]}
+                                                      :block/order "a1"}]}]}
                  {:block/uid "no-parent"}]
         db      (-> common-db/empty-db
                     (d/db-with tx-data))]
@@ -300,17 +300,17 @@
         db-1 (-> common-db/empty-db
                  (d/db-with [{:node/title   "page 1"
                               :block/uid    "page-uid-1"
-                              :page/sidebar 0}]))
+                              :page/sidebar "a0"}]))
         db-3 (-> common-db/empty-db
                  (d/db-with [{:node/title   "page 1"
                               :block/uid    "page-uid-1"
-                              :page/sidebar 0}
+                              :page/sidebar "a0"}
                              {:node/title   "page 2"
                               :block/uid    "page-uid-2"
-                              :page/sidebar 1}
+                              :page/sidebar "a1"}
                              {:node/title   "page 3"
                               :block/uid    "page-uid-3"
-                              :page/sidebar 2}]))]
+                              :page/sidebar "a2"}]))]
 
     (t/testing "no shortcuts, no neighbhors"
       (t/is (= (common-db/get-shortcut-neighbors db-0 "page 1")
@@ -366,7 +366,7 @@
              {"key"
               {:block/children
                [{:block/open   true,
-                 :block/order  0,
+                 :block/order  "a0",
                  :block/string "two",
                  :block/uid    "uid2"}],
                :block/key    #:node{:title "key"},

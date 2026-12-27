@@ -46,12 +46,10 @@ test('athena create new page then click create page', async ({ page }) => {
 test('athena search block then enter on result', async ({ page }) => {
   const title = 'Welcome to Athens, Open-Source Networked Thought!';
   await waitForBoot(page);
-  await inputInAthena(page, 'welcome');
+  await inputInAthena(page, title);
 
-  // The blocks come after the pages.
+  // The one row after "Create page". Blocks are looked up on the server.
   await page.locator('.athena-modal').getByRole('button', { name: title }).waitFor();
-  // Press ArrowDown
-  await page.press(athenaInputFieldLocator, 'ArrowDown');
   // Press ArrowDown
   await page.press(athenaInputFieldLocator, 'ArrowDown');
   // Press Enter

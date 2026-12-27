@@ -274,33 +274,6 @@
        (mapv :node/title)))
 
 
-(defn find-title-from-order
-  [db order]
-  (->> (get-sidebar-elements db)
-       (filter (fn [el]
-                 (= (:page/sidebar el)
-                    order)))
-       (first)
-       (:node/title)))
-
-
-(defn find-source-target-title
-  [db source-order target-order]
-  (let [source-title (find-title-from-order db source-order)
-        target-title (find-title-from-order db target-order)]
-    [source-title target-title]))
-
-
-(defn find-order-from-title
-  [db title]
-  (->> (get-sidebar-elements db)
-       (filter (fn [el]
-                 (= (:node/title el)
-                    title)))
-       (first)
-       (:page/sidebar)))
-
-
 (defn sort-block-children
   "The block with its children in their order, and those of all that is below it, also
   below its properties."
@@ -672,18 +645,6 @@
   (first (uid-and-embed-id uid)))
 
 
-(defn nth-child
-  "Find child that has order n in parent."
-  [db parent-uid order]
-  (d/q '[:find (pull ?child [*]) .
-         :in $ ?parent-uid ?order
-         :where
-         [?parent :block/uid ?parent-uid]
-         [?parent :block/children ?child]
-         [?child :block/order ?order]]
-       db parent-uid order))
-
-
 (defn get-page-title
   [db uid]
   (-> db
@@ -861,7 +822,7 @@
                              (if (= relation 0)
                                [nil :first]
                                (let [parent-uid (or uid (get-page-uid db title))
-                                     prev-uid   (:block/uid (nth-child db parent-uid (dec relation)))]
+                                     prev-uid   (get (get-children-uids db [:block/uid parent-uid]) (dec relation))]
                                  (if prev-uid
                                    [prev-uid :after]
                                    ;; Can't find the previous block, just put it on last.
@@ -886,12 +847,13 @@
   Position will be athens.common-events.graph.schema/child-position for the first block,
   and athens.common-events.graph.schema/sibling-position or /property-position for others."
   [db block-uid]
-  (let [{:block/keys [order key]
-         :db/keys    [id]} (get-block db [:block/uid block-uid])
-        parent-uid         (->> id (get-parent db) :block/uid)
-        position           (compat-position db {:block/uid parent-uid
-                                                :relation  (or order {:page/title (:node/title key)})})]
-    position))
+  (let [parent-uid (:block/uid (get-parent db [:block/uid block-uid]))
+        key        (get-in (d/entity db [:block/uid block-uid]) [:block/key :node/title])
+        earlier    (take-while #(not= block-uid %) (get-children-uids db [:block/uid parent-uid]))]
+    (compat-position db (cond
+                          key           {:block/uid parent-uid :relation {:page/title key}}
+                          (seq earlier) {:block/uid (last earlier) :relation :after}
+                          :else         {:block/uid parent-uid :relation :first}))))
 
 
 (defn validate-position
@@ -1120,74 +1082,17 @@
       (linkmaker-error-handler e input-tx))))
 
 
-(defn fix-block-order
-  [{:block/keys [children]}]
-  (let [sorted-kids  (->> children
-                          (sort-by #(vector (:block/order %)
-                                            (:block/uid %))))
-        indexed-kids (map-indexed vector sorted-kids)
-        block-fixes  (keep (fn [[idx {:block/keys [uid order]}]]
-                             (when-not (= idx order)
-                               {:block/uid   uid
-                                :block/order idx}))
-                           indexed-kids)]
-    (when-not (empty? block-fixes)
-      (log/warn "Fixed the order of" (count block-fixes) "blocks"))
-    block-fixes))
-
-
-(defn- order-txs
-  "What to transact as well for the children of each block to be numbered from 0."
-  [{:keys [db-before db-after tx-data]}]
-  (let [there?  #(seq (d/datoms db-after :eavt % :block/uid))
-        moved   (into #{} (comp (filter #(= :block/order (:a %))) (map :e) (filter there?)) tx-data)
-        parent  (fn [db eid] (:e (first (d/datoms db :avet :block/children eid))))
-        parents (into #{} (comp (mapcat (fn [eid] [(parent db-before eid) (parent db-after eid)]))
-                                (filter some?)
-                                (filter there?))
-                      moved)]
-    (into [] (mapcat #(fix-block-order (pull db-after '[{:block/children [:block/uid :block/order]}] %))) parents)))
-
-
-(defn orderkeeper-error
-  [ex input-tx]
-  (log/error "❌ Orderkeeper failure." (pr-str (type ex)))
-  input-tx)
-
-
-(defn orderkeeper
-  "Maintains the order in Knowledge Graph.
-
-  Returns Datascript transactions to be transacted in order to maintain order.
-
-  Arguments:
-  - `db`: Current Datascript DB value
-  - `input-tx`: Graph structure modifying TX, whose `:block/order` mistakes are corrected"
-  [db input-tx]
-  (try
-    (into (vec input-tx) (order-txs (d/with db input-tx)))
-    (catch #?(:cljs :default
-              :clj Exception) e
-      (orderkeeper-error e input-tx)
-      input-tx)))
-
-
 (defn with-upkeep
-  "`d/with`, and then links that follow the texts and children numbered in order.
-  Returns the report of all of it. The graph is worked out again only when there was
-  something to put right."
+  "`d/with`, and then links that follow the texts. Returns the report of all of it. The
+  graph is worked out again only when there was something to put right."
   [db tx]
-  (let [follow (fn [[tx report] find-txs on-error]
-                 (let [more (try (find-txs report)
-                                 (catch #?(:cljs :default
-                                           :clj Exception) e
-                                   (on-error e tx)
-                                   nil))]
-                   (if (seq more)
-                     (let [tx (into (vec tx) more)]
-                       [tx (d/with db tx)])
-                     [tx report])))]
-    (-> [tx (d/with db tx)]
-        (as-> state (tracing/span :athens.db/linkmaker (follow state link-txs linkmaker-error-handler)))
-        (as-> state (tracing/span :athens.db/orderkeeper (follow state order-txs orderkeeper-error)))
-        second)))
+  (let [report (d/with db tx)
+        more   (tracing/span :athens.db/linkmaker
+                 (try (link-txs report)
+                      (catch #?(:cljs :default
+                                :clj Exception) e
+                        (linkmaker-error-handler e tx)
+                        nil)))]
+    (if (seq more)
+      (d/with db (into (vec tx) more))
+      report)))

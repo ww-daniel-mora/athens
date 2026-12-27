@@ -300,6 +300,7 @@
   [db {:op/keys [args]} event-ref]
   (let [from-name     (-> args :page/title)
         to-name       (-> args :target :page/title)
+        from-uid      (common-db/get-page-uid db from-name)
         ;; Whatever has a property of both names keeps the one it has under the
         ;; new name.
         name-property (fn [uid]
@@ -308,16 +309,9 @@
                             (if (get-in owner [:block/properties to-name])
                               ((remove-block-step uid event-ref) db)
                               [[:db/add [:block/uid uid] :block/key [:node/title to-name]]]))))
-        move-children (fn [db]
-                        (let [children  (common-db/get-children-uids db [:node/title to-name])
-                              children' (reduce #(order/insert %1 %2 :last nil)
-                                                children
-                                                (common-db/get-children-uids db [:node/title from-name]))]
-                          (order/reorder children children'
-                                         (fn [n uid]
-                                           {:block/uid       uid
-                                            :block/order     n
-                                            :block/_children [:node/title to-name]}))))
+        move-child    (fn [uid]
+                        #(concat (position/remove-child % uid from-uid event-ref)
+                                 (position/add-child % uid {:page/title to-name :relation :last} event-ref)))
         move-property (fn [[title {:block/keys [uid]}]]
                         (fn [db]
                           (if (get-in (common-db/get-page db [:node/title to-name]) [:block/properties title])
@@ -334,7 +328,8 @@
                 (common-db/map-new-refs (common-db/get-linked-refs-by-page-title db from-name) from-name to-name))
               (fn [db]
                 (apply in-order db (map name-property (property-uids-named db from-name))))
-              move-children
+              (fn [db]
+                (apply in-order db (map move-child (common-db/get-children-uids db [:node/title from-name]))))
               (fn [db]
                 (->> (common-db/get-page db [:node/title from-name])
                      :block/properties
@@ -360,50 +355,30 @@
       [])))
 
 
-(defn- shortcut-order-tx
-  "Gives the shortcuts this order. It looks at the numbers that they have: a page that
-  was deleted leaves a gap in them."
-  [db titles]
-  (for [[n title] (map-indexed vector titles)
-        :when     (not= n (common-db/v-by-ea db [:node/title title] :page/sidebar))]
-    (order/shortcut-map-fn n title)))
+(defn- place-shortcut-tx
+  [db title relation target]
+  (let [items (into {} (map (juxt :node/title :page/sidebar)) (common-db/get-sidebar-elements db))]
+    (for [[title k] (order/place items title relation target)]
+      {:node/title   title
+       :page/sidebar k})))
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/new
   [db {:op/keys [args]} _event-ref]
   (assert-page-exists! db (:page/title args) :shortcut/new)
-  (let [{:page/keys [title]} args
-        titles               (common-db/get-sidebar-titles db)
-        titles'              (order/insert titles title :last nil)
-        reorder              (shortcut-order-tx db titles')
-        tx-data              reorder]
-    tx-data))
+  (place-shortcut-tx db (:page/title args) :last nil))
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/remove
   [db {:op/keys [args]} _event-ref]
-  (let [{:page/keys [title]} args
-        titles               (common-db/get-sidebar-titles db)
-        titles'              (order/remove titles title)
-        reorder              (shortcut-order-tx db titles')
-        page-uid             (common-db/get-page-uid db title)
-        remove-shortcut-tx   [:db/retract [:block/uid page-uid] :page/sidebar]
-        tx-data              (cons remove-shortcut-tx reorder)]
-    tx-data))
+  [[:db/retract [:block/uid (common-db/get-page-uid db (:page/title args))] :page/sidebar]])
 
 
 (defmethod resolve-atomic-op-to-tx :shortcut/move
   [db {:op/keys [args]} _event-ref]
   (assert-page-exists! db (:page/title args) :shortcut/move)
-  (let [{title        :page/title
-         ref-position :shortcut/position} args
-        {relation  :relation
-         ref-title :page/title}           ref-position
-        titles                            (common-db/get-sidebar-titles db)
-        titles'                           (order/move-within titles title relation ref-title)
-        reorder                           (shortcut-order-tx db titles')
-        tx-data                           reorder]
-    tx-data))
+  (let [{:keys [relation] target :page/title} (:shortcut/position args)]
+    (place-shortcut-tx db (:page/title args) relation target)))
 
 
 (defmethod resolve-atomic-op-to-tx :asset/create
