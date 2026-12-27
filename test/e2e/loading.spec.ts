@@ -1,7 +1,7 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
 import { visitPage } from './state-utils';
-import { bootWithFeatures, createPage, saveLastBlock, waitForBoot, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, saveLastBlock, saveLastBlockAndEnter, waitForBoot, waitForRemoteIdle } from './utils';
 
 // The app starts with the names of the pages, and asks for blocks when they are looked at.
 // Here the questions wait until `answer` is called.
@@ -118,4 +118,42 @@ test('a mention on a page that was never open can be linked', async ({ page, con
   await waitForRemoteIdle(later);
   await visitPage(page, `about ${name}`);
   await expect(main(page).getByText(`all of [[${name}]] here`).or(main(page).getByRole('button', { name })).first()).toBeVisible();
+});
+
+// Of the page that a link is on, only the block with the link is here at first.
+test('a block in the list of links is moved between those beside it, and back', async ({ page, context }) => {
+  const name = `target${Date.now().toString(36)}`;
+  const from = `from ${name}`;
+  await bootWithFeatures(page);
+  await createPage(page, name);
+  await createPage(page, from);
+  await saveLastBlockAndEnter(page, 'first');
+  await saveLastBlockAndEnter(page, `second [[${name}]]`);
+  await saveLastBlock(page, 'third');
+  await waitForRemoteIdle(page);
+  const later = await context.newPage();
+  await waitForBoot(later);
+  await visitPage(later, name);
+  const outline = () => page.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
+    .map((p: any) => p.children.map((block: any) => [block.string, block.children.length])), from);
+  const before = [[['first', 0], [`second [[${name}]]`, 0], ['third', 0]]];
+  expect(await outline()).toEqual(before);
+
+  await expect(later.getByRole('button', { name: /Linked References 1/ })).toBeVisible();
+  await main(later).getByText('second').first().click();
+  await expect(main(later).locator('textarea:focus')).toHaveValue(`second [[${name}]]`);
+  await later.keyboard.press('Tab');
+  await expect.poll(outline).toEqual([[['first', 1], ['third', 0]]]);
+  await later.keyboard.press('ControlOrMeta+z');
+  await expect.poll(outline).toEqual(before);
+});
+
+test('the menu for "/" has the types of the person when they come after it was opened', async ({ page }) => {
+  const questions = await holdQuestions(page);
+  await bootWithFeatures(page);
+  await createPage(page, `menu ${Date.now().toString(36)}`);
+  await main(page).locator('textarea:focus').pressSequentially('/Task');
+  await expect(page.getByText('Your types', { exact: true })).toHaveCount(0);
+  questions.answer();
+  await expect(page.getByText('Your types', { exact: true })).toBeVisible();
 });

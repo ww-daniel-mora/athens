@@ -227,6 +227,16 @@
       (subs text start))))
 
 
+(defn- show-again!
+  "Shows the results of the open menu for the text as it is now."
+  [uid target]
+  (let [db    @rf-db/app-db
+        type  (inline-search.subs/type-value db uid)
+        query (when type (typed-query db uid (:head (destruct-target target))))]
+    (when query
+      (set-menu! uid type (inline-search.subs/start-value db uid) 0 query (search db type query)))))
+
+
 (defn- open-menu!
   "Opens the menu of `type`, whose trigger ends at the caret in `target`."
   [db uid type target]
@@ -234,7 +244,10 @@
              ;; No link is highlighted before something is typed.
              (when-not (#{:page :block} type) 0)
              ""
-             (if (= :slash type) (slash-options db) [])))
+             (if (= :slash type) (slash-options db) []))
+  (when (and (= :slash type) (types-db/types-loading?))
+    ;; They come while an event is handled, which another cannot interrupt.
+    (types-db/when-types-here! (fn [] (js/setTimeout #(show-again! uid target) 0)))))
 
 
 ;; https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
@@ -943,7 +956,8 @@
                         :hashtag (includes? query " ")
                         :page    (includes? query "]")
                         :block   (includes? query ")")
-                        :slash   (empty? results)
+                        ;; Not while the types of the person are on their way.
+                        :slash   (and (empty? results) (not (types-db/types-loading?)))
                         false))
                 (rf/dispatch-sync [::inline-search.events/close! uid])
                 (set-menu! uid type (inline-search.subs/start-value db uid) 0 query results))))))

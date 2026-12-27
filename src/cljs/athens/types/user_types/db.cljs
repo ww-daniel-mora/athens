@@ -77,3 +77,16 @@
   "Returns the title of each type page, sorted."
   []
   (graph/titles-with properties-key))
+
+
+(defn types-loading?
+  "Checks whether some of `all-types` are on their way."
+  []
+  (graph/loading? :titles-with properties-key))
+
+
+(defn when-types-here!
+  "Calls `f` when `all-types` has all of them. Does not when there is no connection to get
+  them. When they are here already, that is before this returns."
+  [f]
+  (graph/when-here! [[:titles-with properties-key]] f (constantly nil)))

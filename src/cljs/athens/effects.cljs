@@ -7,6 +7,7 @@
     [athens.editor-elements      :as editor-elements]
     [athens.features.graph.core :as graph]
     [athens.self-hosted.client   :as client]
+    [athens.types.user-types.db  :as types-db]
     [athens.util                 :as util]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
@@ -194,7 +195,9 @@
                          (when (client/ready?)
                            (rf/dispatch [:remote/read-part question])
                            true)))
-    (graph/connected! missed?)))
+    (graph/connected! missed?)
+    ;; The menu for "/" has them, and shows at the first key.
+    (types-db/when-types-here! (constantly nil))))
 
 
 (rf/reg-fx
