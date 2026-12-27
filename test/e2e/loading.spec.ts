@@ -68,6 +68,8 @@ test('the address of a block shows that it is loading, and then the block', asyn
 test('without a connection a page says that it is not on this device', async ({ page, context }) => {
   test.setTimeout(60_000);
   const title = await makePage(page, 'away');
+  // The block that someone else is in loads for everyone, so not one of this page.
+  await makePage(page, 'elsewhere');
   const later = await context.newPage();
   await waitForBoot(later);
   await context.setOffline(true);
@@ -140,7 +142,8 @@ test('a block in the list of links is moved between those beside it, and back', 
   expect(await outline()).toEqual(before);
 
   await expect(later.getByRole('button', { name: /Linked References 1/ })).toBeVisible();
-  await main(later).getByText('second').first().click();
+  // At the start: the link is further on.
+  await main(later).locator('.block-content').filter({ hasText: 'second' }).first().click({ position: { x: 8, y: 8 } });
   await expect(main(later).locator('textarea:focus')).toHaveValue(`second [[${name}]]`);
   await later.keyboard.press('Tab');
   await expect.poll(outline).toEqual([[['first', 1], ['third', 0]]]);

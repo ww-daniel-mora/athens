@@ -7,6 +7,7 @@
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
+    [athens.features.notifications.core   :as notifications]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
@@ -88,7 +89,8 @@
   :remote/forget-kept-edits
   (fn [{:keys [db]} [_ user-uid]]
     (when user-uid
-      {:remote/forget-kept-edits! (owner db user-uid)})))
+      {:remote/forget-kept-edits! (owner db user-uid)
+       :dispatch                  (notifications/forget-remembered user-uid)})))
 
 
 (rf/reg-event-fx
@@ -205,6 +207,7 @@
             [:dispatch-n (for [uids (partition-all 1000 (:remote/stale db))]
                            [:remote/read-part {:uids (vec uids)}])]
             [:dispatch [:conn-status :connected]]
+            [:dispatch notifications/notify-remembered]
             (when (empty? unanswered)
               [:dispatch [:remote/all-answered]])]})))
 
@@ -285,6 +288,28 @@
     (with-own-edits db edits)))
 
 
+(defn- editing-block
+  "Uid and saved text of the block being edited, or nil if it is not in the graph."
+  [app-db db]
+  (let [uid   (common-db/own-uid (:editing/uid app-db))
+        block (when uid (d/entity db [:block/uid uid]))]
+    (when-some [string (:block/string block)]
+      {:uid uid :string string})))
+
+
+(defn- note-gone-while-editing
+  "Remembers the block the user is typing in when someone else deletes it, or moves it to
+  where nothing is here.
+  The draft is in the editor, not here, and only reaches us when the editor
+  tries to save it, see :remote/block-gone. The user's own deletions do not
+  come this way: they are already applied when the server confirms them."
+  [app-db was-editing db {:keys [remove]}]
+  (let [{:keys [uid]} was-editing]
+    (if (and uid (not (common-db/known? db uid)))
+      (assoc app-db :remote/gone-while-editing (assoc was-editing :deleted? (boolean (some #{uid} remove))))
+      app-db)))
+
+
 ;; Parts of the graph
 ;;
 ;; The server sends all pages at the start, and blocks when they are asked for.
@@ -309,7 +334,9 @@
       (let [uids   (:uids question)
             change {:put    records
                     :remove (into [] (remove (into #{} (map :block/uid) records)) uids)}
+            was    (editing-block db @db/dsdb)
             db'    (-> (receive db change (if uids records/for-part (fn [_ change] change)))
+                       (note-gone-while-editing was @db/dsdb change)
                        (update :remote/reading dissoc id)
                        (update :remote/stale #(not-empty (reduce disj % uids))))]
         (cond
@@ -378,35 +405,13 @@
   "This block was deleted while you were typing")
 
 
-(defn- editing-block
-  "Uid and saved text of the block being edited, or nil if it is not in the graph."
-  [app-db db]
-  (let [uid   (common-db/own-uid (:editing/uid app-db))
-        block (when uid (d/entity db [:block/uid uid]))]
-    (when block
-      {:uid uid :string (:block/string block)})))
-
-
-(defn- note-gone-while-editing
-  "Remembers the block the user is typing in when someone else deletes it, or moves it to
-  where nothing is here.
-  The draft is in the editor, not here, and only reaches us when the editor
-  tries to save it, see :remote/block-gone. The user's own deletions do not
-  come this way: they are already applied when the server confirms them."
-  [app-db was-editing db {:keys [remove]}]
-  (let [{:keys [uid]} was-editing]
-    (if (and uid (nil? (d/entity db [:block/uid uid])))
-      (assoc app-db :remote/gone-while-editing (assoc was-editing :deleted? (boolean (some #{uid} remove))))
-      app-db)))
-
-
 (rf/reg-fx
   ::save-where-it-is-now
   (fn [{:keys [uid string]}]
     (let [offer! #(rf/dispatch [::offer-unsaved-text string])]
       (graph/when-here! [[:heading uid]]
                         ;; Someone can have deleted it since.
-                        #(if (d/entity @db/dsdb [:block/uid uid])
+                        #(if (common-db/known? @db/dsdb uid)
                            (rf/dispatch [:block/save {:uid uid :string string}])
                            (offer!))
                         offer!))))

@@ -346,6 +346,14 @@
   (d/entity db eid))
 
 
+(defn known?
+  "Whether `db` has the block or page with this uid. A browser that has a part of the graph
+  has only the uid of what is named there and is elsewhere."
+  [db uid]
+  (let [{:keys [block/string node/title]} (d/entity db [:block/uid uid])]
+    (some? (or string title))))
+
+
 (defn child-of-or-property-of
   [e]
   (if-let [p (:block/_children e)]

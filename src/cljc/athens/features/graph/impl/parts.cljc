@@ -12,10 +12,13 @@
   and only those are asked for. A count does not tell: when one block goes and another
   comes, it is what it was.
 
+  `:gone` has the uids of what the server said is gone, which need not be asked for.
+
       {:graph    db
        :told     {\"p1\" {:holds 5 :link-count 3 :uses 2}}
        :asked    {{:near \"b7\"} #{}}
-       :answered {{:links-to \"Work\"} #{\"b9\"}}}"
+       :answered {{:links-to \"Work\"} #{\"b9\"}}
+       :gone     #{\"b8\"}}"
   (:require
     [athens.common-db             :as common-db]
     [athens.features.records.core :as records]
@@ -24,7 +27,7 @@
 
 (def none
   "Of a client that has the whole graph, or nothing."
-  {:graph common-db/empty-db :told {} :asked {} :answered {}})
+  {:graph common-db/empty-db :told {} :asked {} :answered {} :gone #{}})
 
 
 (defn- uid-of
@@ -61,8 +64,7 @@
 
 (defn- here?
   [db uid]
-  (let [{:keys [block/string node/title]} (entity db uid)]
-    (some? (or string title))))
+  (common-db/known? db uid))
 
 
 (defn- page-uid
@@ -73,9 +75,11 @@
 (defn- unless-answered
   "The question, or what is left to ask when it was answered before, or nil."
   [parts question]
-  (if-some [since (get-in parts [:answered question])]
-    (when-some [uid (first since)] {:near uid})
-    question))
+  (let [since (get-in parts [:answered question])]
+    (cond
+      since                                      (when-some [uid (first since)] {:near uid})
+      (contains? (:gone parts) (:near question)) nil
+      :else                                      question)))
 
 
 (defn- under
@@ -286,14 +290,16 @@
   of that went into its graph, which is `db` now. See `records/for-part`."
   [{before :graph :keys [asked answered] :as parts} db change taken]
   (let [parts (-> (assoc parts :graph db)
-                  (update :told #(apply dissoc % (:remove taken)))
+                  (update :told #(apply dissoc % (concat (:remove taken) (:drop taken))))
+                  (update :gone into (:remove change))
+                  (update :gone #(reduce disj % (map uid-of (:put change))))
                   (update :told into (map (juxt uid-of counts)) (:put taken)))]
     (if (and (empty? asked) (empty? answered))
       parts
       (let [here     (into #{} (map uid-of) (:put taken))
             left-out (into {} (comp (remove (comp here uid-of)) (map (juxt uid-of identity))) (:put change))
             ;; What went only from here is there still, and is as it was unless the change says so.
-            gone     (into [] (comp (remove (set (:remove change))) (remove left-out) (keep #(records/of before %))) (:remove taken))
+            gone     (into [] (comp (remove left-out) (keep #(records/of before %))) (:drop taken))
             not-here (by-what-they-name (into gone (vals left-out)))
             ;; Another page can have the title now.
             titles   (into #{}
@@ -348,4 +354,4 @@
 (defn none-answered
   "When things changed that nobody told of."
   [parts]
-  (assoc parts :asked {} :answered {}))
+  (assoc parts :asked {} :answered {} :gone #{}))

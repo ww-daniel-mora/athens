@@ -46,6 +46,7 @@
   [properties exists?]
   {:open?  (contains? properties OPEN)
    :width  (or (parse-double (get-in properties [WIDTH :block/string] "")) DEFAULT-WIDTH)
+   :saved  (count (all-items properties))
    :items  (filterv #(listed? exists? %) (all-items properties))})
 
 

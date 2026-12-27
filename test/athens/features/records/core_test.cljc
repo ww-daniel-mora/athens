@@ -140,6 +140,29 @@
                          (records/pages (in-part server no-blocks (atomic-ops/make-page-new-op "New")))))))))
 
 
+(deftest what-goes-only-from-here
+  ;; "a" goes to a page of which nothing is here, and "b" links to it.
+  (let [server   (reduce #(first (change %1 %2 "u1" 8000)) db
+                         [(atomic-ops/make-block-new-op "l" {:page/title "Work" :relation :last})
+                          (atomic-ops/make-block-save-op "l" "at ((a))")
+                          (atomic-ops/make-block-new-op "c" {:page/title "Status" :relation :last})])
+        client   (records/graph (remove #(= "c" (:block/uid %)) (records/all server)))
+        move     (atomic-ops/make-block-move-op "a" {:block/uid "c" :relation :last})
+        [server' said] (change server move "u2" 9000)
+        part     (in-part server client move)]
+    (is (= ["a" "b"] (sort (:drop (records/for-part client said)))))
+    (is (= [nil nil] (map #(records/of part %) ["a" "b"])))
+    (testing "still has the links to it, now and when it is here again"
+      (is (= ["a"] (:block/links (records/of part "l"))))
+      (let [again (:db-after (d/with part (records/tx part {:put (map #(records/of server' %) ["c" "a" "b"])})))]
+        (is (= (by-uid server') (by-uid again)))))
+    (testing "goes with its links when it is deleted"
+      (let [[_ change] (change server' (atomic-ops/make-block-remove-op "a") "u2" 9001)
+            part       (:db-after (d/with part (records/tx part (records/for-part part change))))]
+        (is (nil? (d/entity part [:block/uid "a"])))
+        (is (= "at about [[Status]]" (:block/string (records/of part "l"))))))))
+
+
 (deftest what-is-removed-with-its-properties
   (testing "when many blocks have the same property"
     (dotimes [n 8]

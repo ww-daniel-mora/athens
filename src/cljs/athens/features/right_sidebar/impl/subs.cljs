@@ -23,4 +23,5 @@
 
 (rf/reg-sub ::open? :<- [::state] (fn [state _] (:open? state)))
 (rf/reg-sub ::items :<- [::state] (fn [state _] (:items state)))
+(rf/reg-sub ::saved :<- [::state] (fn [state _] (:saved state)))
 (rf/reg-sub ::width :<- [::state] (fn [state _] (:width state)))

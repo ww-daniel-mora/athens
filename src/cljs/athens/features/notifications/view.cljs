@@ -84,14 +84,12 @@
             ^{:key (:uid notification)}
             [notification-row notification on-open])])
 
-       (graph/loading? :page user-page)
-       [loading/lines :page user-page]
-
-       :else
+       (not (graph/loading? :page user-page))
        [:> Empty {:size "sm" :py 8}
         [:> EmptyIcon]
         [:> EmptyTitle "All caught up"]
-        [:> EmptyMessage "Unread notifications will appear here."]]))])
+        [:> EmptyMessage "Unread notifications will appear here."]]))
+   [loading/lines :page user-page]])
 
 
 (defn- my-inbox

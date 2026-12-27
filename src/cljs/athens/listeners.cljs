@@ -221,10 +221,7 @@
   (let [replacements (->> s
                           (re-seq #"\(\(([^\(\)]+)\)\)")
                           (map (fn [[orig-str match-str]]
-                                 (let [eid (db/e-by-av :block/uid match-str)]
-                                   (if eid
-                                     [orig-str (str "((" (db/v-by-ea eid :block/string) "))")]
-                                     [orig-str (str "((" match-str "))")])))))]
+                                 [orig-str (str "((" (or (common-db/get-block-string @db/dsdb match-str) match-str) "))")])))]
     (loop [replacements replacements
            s            s]
       (let [[orig-str replace-str] (first replacements)]

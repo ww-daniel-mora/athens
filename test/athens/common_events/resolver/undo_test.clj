@@ -8,6 +8,7 @@
     [athens.common-events.graph.ops         :as graph-ops]
     [athens.common-events.resolver.atomic   :as resolver]
     [athens.common-events.resolver.undo     :as undo]
+    [athens.features.records.core           :as records]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [clojure.test                           :refer [deftest is testing]]
     [datascript.core                        :as d]))
@@ -494,3 +495,34 @@
     (is (= (common-db/get-page-uid shared "P")
            (common-db/get-page-uid (:db (resolver/apply-event after undo)) "P")))
     (is (nil? (resolver/check-new-event after undo)))))
+
+
+(deftest in-a-part-of-the-graph
+  ;; What a text names goes to a page of which nothing is here.
+  (let [steps  [(atomic-ops/make-page-new-op "Work")
+                (atomic-ops/make-page-new-op "Far")
+                (atomic-ops/make-block-new-op "far" {:page/title "Far" :relation :last})
+                (atomic-ops/make-block-new-op "named" {:page/title "Work" :relation :last})
+                (atomic-ops/make-block-save-op "named" "its text")
+                (atomic-ops/make-block-new-op "b" {:page/title "Work" :relation :last})
+                (atomic-ops/make-block-save-op "b" "see ((named))")]
+        server (reduce edit common-db/empty-db steps)
+        client (records/graph (remove #(= "far" (:block/uid %)) (records/all server)))
+        told   (fn [client before event]
+                 (let [{:keys [db tx-data]} (resolver/apply-event before event)
+                       change               (records/for-part client (records/changed before db tx-data))]
+                   [(:db-after (d/with client (records/tx client change))) db]))
+        away   (common-events/build-atomic-event (atomic-ops/make-block-move-op "named" {:block/uid "far" :relation :last}))]
+    (doseq [[what op] {"a text"  (atomic-ops/make-block-save-op "b" "other")
+                       "a block" (atomic-ops/make-block-remove-op "b")}
+            :let [event            (common-events/build-atomic-event op)
+                  [client' server] (told client server event)
+                  [client' server] (told client' server away)
+                  undone           (:db (resolver/apply-event server (undo/build-undo-event client' client event)))]]
+      (testing what
+        (is (= "see ((named))" (common-db/get-block-string undone "b")))))
+    (testing "needs what it changed, what the text names, and all beside what it took away"
+      (let [work (common-db/get-page-uid client "Work")
+            of   #(set (undo/reads client (common-events/build-atomic-event %)))]
+        (is (= #{[:heading "b"] [:heading "named"]} (of (atomic-ops/make-block-save-op "b" "other"))))
+        (is (= #{[:heading "b"] [:heading "named"] [:block work]} (of (atomic-ops/make-block-remove-op "b"))))))))

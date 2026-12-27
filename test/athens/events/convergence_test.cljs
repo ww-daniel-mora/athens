@@ -34,10 +34,10 @@
 (defn- ask!
   "Returns whether there is a connection. Does what the event and the effect for it do, as
   the browser also asks inside of an event."
-  [question]
+  [question & [after]]
   (when @asked
     (let [id (random-uuid)]
-      (swap! asked conj {:id id :question question})
+      (swap! asked conj {:id id :question question :after after})
       (swap! rf-db/app-db assoc-in [:remote/reading id] question)
       true)))
 
@@ -46,7 +46,8 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn)})
              (graph/on-missing! ask!)
-             (rf/reg-fx :remote/read-part! (fn [{:keys [question]}] (ask! question))))
+             ;; `:browser-receives` does it.
+             (rf/reg-event-fx :remote/read-part (constantly nil)))
    :after  (fn []
              ((:restore @saved))
              (graph/forget!)
@@ -101,17 +102,27 @@
                      (common-events/build-event-rejected id (ex-message e) {})]]}))))
 
 
+(def ^:private most-at-once
+  "How many of the blocks that link to something are in one part of an answer."
+  2)
+
+
 (defn- answer
-  "What the server sends for a question."
-  [{:keys [db]} {:keys [id] {:keys [near uids links-to links-to-block]} :question}]
+  "What the server sends for a question. `after` is the `:next` of the part before."
+  [{:keys [db]} {:keys [id after] {:keys [near uids links-to links-to-block]} :question}]
   (let [above  (fn [uid] (take-while some? (iterate #(:block/parent (records/of db %)) uid)))
         linked (cond
                  links-to       [:node/title links-to]
                  links-to-block [:block/uid links-to-block])
-        blocks (if linked
-                 (map :block/uid (:block/_refs (d/entity db linked)))
-                 [near])]
+        found  (if linked
+                 (->> (:block/_refs (d/entity db linked))
+                      (map :block/uid)
+                      sort
+                      (drop-while #(and after (<= (compare % after) 0))))
+                 [near])
+        blocks (take most-at-once found)]
     [:remote/part-received {:id      id
+                            :next    (when (seq (drop most-at-once found)) (last blocks))
                             :records (into [] (comp (distinct) (keep #(records/of db %)))
                                            (or uids (mapcat #(concat (above %) (common-db/uids-below db %)) blocks)))}]))
 
@@ -182,13 +193,25 @@
     (cond-> state connected? (update :to-server into questions))))
 
 
+(defn- blocks-here
+  "The uids of the blocks that the browser has."
+  []
+  (sort (keep :block/uid (records/all @db/dsdb))))
+
+
 ;; Someone opens a page, or a list of what links to one, and the browser asks for what is
 ;; missing there.
 (defmethod act :look
   [state [_ n links?]]
   (let [titles (graph/titles)]
     (when-some [title (when (seq titles) (nth titles (mod n (count titles))))]
-      (graph/when-here! [(if links? [:links-to (graph/page-uid title)] [:page title])]
+      (graph/when-here! [(if links?
+                           ;; Every second time to a block.
+                           [:links-to (let [blocks (blocks-here)]
+                                        (if (and (odd? n) (seq blocks))
+                                          (nth blocks (mod n (count blocks)))
+                                          (graph/page-uid title)))]
+                           [:page title])]
                         (constantly nil)
                         (constantly nil)))
     (take-questions state)))
@@ -196,14 +219,16 @@
 
 (defmethod act :browser-receives
   [{:keys [to-browser] :as state} _]
-  (if-let [[message-type :as message] (peek to-browser)]
-    (do
+  (if-let [[message-type {:keys [id next]} :as message] (peek to-browser)]
+    (let [question (when (= :remote/part-received message-type) (get-in @rf-db/app-db [:remote/reading id]))]
       (when (= :remote/connected message-type)
         (reset! asked []))
       (rf/dispatch-sync message)
       ;; An event that another dispatches would be handled later than this returns.
       (when-some [stale (when (= :remote/connected message-type) (:remote/stale @rf-db/app-db))]
         (ask! {:uids (vec stale)}))
+      (when (and question next)
+        (ask! question next))
       (cond-> (update state :to-browser pop)
         (= :remote/connected message-type)
         (assoc :connected? true
@@ -233,14 +258,17 @@
 
 
 (defn- shown
-  "What is right on a page and what links to it, of each page of `db` for which `known?`
-  says that the browser has that."
+  "What is right on a page and what links to it, of each page of `db`, and what links to
+  each block that the browser has. Only those for which `known?` says that it has that."
   [db known?]
-  (into {}
-        (for [title (graph/titles)
-              :let  [{:block/keys [uid children _refs]} (d/entity db [:node/title title])]]
-          [title [(when (known? :page title) (set (map :block/uid children)))
-                  (when (known? :links-to uid) (set (map :block/uid _refs)))]])))
+  (let [links (fn [uid]
+                (when (known? :links-to uid)
+                  (set (map :block/uid (:block/_refs (d/entity db [:block/uid uid]))))))]
+    (into {}
+          (concat (for [title (graph/titles)
+                        :let  [{:block/keys [uid children]} (d/entity db [:node/title title])]]
+                    [title [(when (known? :page title) (set (map :block/uid children))) (links uid)]])
+                  (for [uid (blocks-here)] [uid (links uid)])))))
 
 
 (defn- known?

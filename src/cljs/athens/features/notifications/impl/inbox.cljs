@@ -267,6 +267,16 @@
        (composite/make-consequence-op {:op/type :new-notification})))
 
 
+(defn can-tell?
+  "Whether there is something to say to this recipient at all, whatever is in the graph."
+  [app-db type recipient]
+  (let [actor (events.auth/current-user-display-name app-db)]
+    (and (some? actor)
+         (enabled-value? app-db)
+         (registry/stored? type)
+         (not= actor (plain-name recipient)))))
+
+
 (defn notification-ops
   "The ONLY way a notification is ever created. Returns a seq of ops
   (possibly empty), never dispatches. The contract is in core; the four

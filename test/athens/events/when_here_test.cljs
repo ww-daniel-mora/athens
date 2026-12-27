@@ -64,3 +64,19 @@
                               (is (= ["No such page" "Page"] @handled))
                               (done))
                             50)))))
+
+
+(deftest an-event-that-others-wait-for
+  (async done
+         (let [told (atom [])]
+           (set! util/toast (constantly nil))
+           (rf/reg-event-fx ::gave-up (fn [_ [_ title]] (swap! told conj title) {}))
+           (rf/reg-event-fx ::edit
+                            [(when-here/needs (fn [_ [_ title]] [[:page title]])
+                                              (fn [[_ title]] [[::gave-up title]]))]
+                            (constantly {}))
+           (rf/dispatch-sync [::edit "Page"])
+           (js/setTimeout (fn []
+                            (is (= ["Page"] @told) "tells them when it is given up")
+                            (done))
+                          50))))

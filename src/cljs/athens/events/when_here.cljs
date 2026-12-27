@@ -26,32 +26,38 @@
 
 (defn do!
   "Calls `f` once the answers to these reads are here, which can be at once. Says so
-  when there is no connection to get them, and when it takes long. See `graph/when-here!`."
-  [reads f]
-  (let [waiting? (volatile! true)
-        ends     (fn [f] (fn [] (vreset! waiting? false) (f)))]
-    (graph/when-here! reads (ends f) (ends say-not-here!))
-    (when @waiting?
-      (js/setTimeout #(when @waiting? (say-loading!)) 1000))))
+  when there is no connection to get them, and calls `gave-up`. Says so too when it takes
+  long. See `graph/when-here!`."
+  ([reads f]
+   (do! reads f (constantly nil)))
+  ([reads f gave-up]
+   (let [waiting? (volatile! true)
+         ends     (fn [f] (fn [] (vreset! waiting? false) (f)))]
+     (graph/when-here! reads (ends f) (ends #(do (say-not-here!) (gave-up))))
+     (when @waiting?
+       (js/setTimeout #(when @waiting? (say-loading!)) 1000)))))
 
 
 (rf/reg-fx
   ::dispatch
-  (fn [{:keys [reads event]}]
-    (do! reads #(rf/dispatch event))))
+  (fn [{:keys [reads event gave-up]}]
+    (do! reads #(rf/dispatch event) #(run! rf/dispatch gave-up))))
 
 
 (defn needs
   "An interceptor for an event that works out an edit. `reads-of` gets the db of the app
   and the event, and returns what the edit reads. When some of that is not here, the event
-  is dispatched again once it is."
-  [reads-of]
-  (rf/->interceptor
-    :id     ::needs
-    :before (fn [context]
-              (let [event (rf/get-coeffect context :event)
-                    reads (reads-of (rf/get-coeffect context :db) event)]
-                (if (graph/all-here? reads)
-                  context
-                  (-> (assoc context :queue [])
-                      (rf/assoc-effect ::dispatch {:reads reads :event event})))))))
+  is dispatched again once it is. When it does not come, the events that `gave-up` returns
+  for the event are dispatched: who waits for the edit has to hear of that."
+  ([reads-of]
+   (needs reads-of (constantly nil)))
+  ([reads-of gave-up]
+   (rf/->interceptor
+     :id     ::needs
+     :before (fn [context]
+               (let [event (rf/get-coeffect context :event)
+                     reads (reads-of (rf/get-coeffect context :db) event)]
+                 (if (graph/all-here? reads)
+                   context
+                   (-> (assoc context :queue [])
+                       (rf/assoc-effect ::dispatch {:reads reads :event event :gave-up (gave-up event)}))))))))

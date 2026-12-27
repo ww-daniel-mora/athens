@@ -234,3 +234,18 @@
               (bring-the-rest!)
               (is (= done (:outline (after edit!)))))))
         (d/reset-conn! db/dsdb server)))))
+
+
+(deftest with-a-block-and-not-what-is-in-it
+  (let [textarea (js/document.createElement "textarea")
+        server   @db/dsdb]
+    (with-a-part ["one" "two"]
+      (fn [asked bring-the-rest!]
+        (let [enter! #(editing/enter! "one" {:value "one" :start 2 :target textarea})]
+          (testing "Enter in its text asks for that, and changes nothing yet"
+            (is (= [["one"] ["two"]] (:outline (after enter!))))
+            (is (= [{:near "one"}] (asked))))
+          (testing "and takes it along when it is here"
+            (bring-the-rest!)
+            (is (= [["on"] ["e" ["child"]] ["two"]] (:outline (after enter!))))))))
+    (d/reset-conn! db/dsdb server)))

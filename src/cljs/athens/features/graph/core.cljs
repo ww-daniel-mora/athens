@@ -415,17 +415,10 @@
 
 ;; What is there
 
-(defn- in-graph*
-  [database uid]
-  ;; One that is only named by another has its uid here and nothing else.
-  (let [{:keys [block/string node/title]} (d/entity database [:block/uid uid])]
-    (some? (or string title))))
-
-
 (defn in-graph?
   "Checks whether a block or a page has this uid. Returns false for a nil uid."
   [uid]
-  (ask :in-graph in-graph* uid))
+  (ask :in-graph common-db/known? uid))
 
 
 (defn- property-uid*

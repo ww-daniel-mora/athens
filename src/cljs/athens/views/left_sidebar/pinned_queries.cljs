@@ -51,7 +51,7 @@
   (let [query-doc  (graph/block query-uid)
         spec       (run/spec query-doc)
         rows       (run/rows spec)
-        loading?   (and (empty? rows) (run/loading? spec))
+        loading?   (run/loading? spec)
         title      (section-title query-uid (:block/string query-doc))
         widget-key (str "pinned-query-" query-uid)
         open?      (left-sidebar-subs/get-widget-open? widget-key)]
@@ -65,10 +65,13 @@
      [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}
       (cond
         (seq rows)
-        (doall
-          (for [row (take max-rows rows)]
-            ^{:key (get row ":block/uid")}
-            [result-row row]))
+        [:<>
+         (doall
+           (for [row (take max-rows rows)]
+             ^{:key (get row ":block/uid")}
+             [result-row row]))
+         (when (< (count rows) max-rows)
+           [loading/lines :blocks-with ":entity/type" (:select spec)])]
 
         loading?
         [loading/lines :blocks-with ":entity/type" (:select spec)]

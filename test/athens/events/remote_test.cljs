@@ -510,3 +510,34 @@
       (graph/when-here! [[:page "Page"]] (constantly nil) (constantly nil))
       (is (= 2 (count @asked))))
     (graph/on-missing! (constantly false))))
+
+
+(deftest undo-of-an-edit-of-a-block-that-went-elsewhere
+  (async done
+         (let [server  (reduce saved-by-server @db/dsdb
+                               (map common-events/build-atomic-event
+                                    [(atomic-ops/make-page-new-op "Far")
+                                     (atomic-ops/make-block-new-op "f1" {:page/title "Far" :relation :last})]))
+               asked   (atom [])
+               was     (block-string "b1")
+               restore (rf/make-restore-fn)]
+           (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+           (answer! {:near (common-db/get-page-uid server "Page")} server ["b1" "b2"])
+           (graph/on-missing! #(swap! asked conj %))
+           (let [ours   (edit! (atomic-ops/make-block-save-op "b1" "ours"))
+                 server (saved-by-server server ours)
+                 after  (saved-by-server server (common-events/build-atomic-event
+                                                  (atomic-ops/make-block-move-op "b1" {:block/uid "f1" :relation :last})))]
+             (rf/dispatch-sync [:remote/apply-change {:put [(records/of server "b1")] :remove [] :id (:event/id ours) :seq 2}])
+             (rf/dispatch-sync [:remote/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 3}])
+             (rf/dispatch-sync [:undo])
+             (is (= [{:near "b1"}] @asked) "asks for the block")
+             (is (= 1 (undo/count-undo @rf-db/app-db)))
+             (answer! {:near "b1"} after ["f1" "b1"])
+             (js/setTimeout (fn []
+                              (is (= was (block-string "b1")) "and is made where it is now")
+                              (is (zero? (undo/count-undo @rf-db/app-db)))
+                              (graph/on-missing! (constantly false))
+                              (restore)
+                              (done))
+                            50)))))

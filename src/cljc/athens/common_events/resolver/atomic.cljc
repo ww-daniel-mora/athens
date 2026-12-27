@@ -64,12 +64,12 @@
 
 
 (defn- assert-block-exists!
-  "Throws unless uid is in db.
+  "Throws unless uid is in db. A browser with a part of the graph has only the uid of some.
   DataScript creates an entity when a map with an unknown unique id is
   transacted, so without this an edit to a block that someone else has just
   deleted would bring it back with no parent, where nobody can see it."
   [db uid op-type]
-  (when-not (common-db/e-by-av db :block/uid uid)
+  (when-not (common-db/known? db uid)
     (throw (ex-info "Block does not exist." {:block/uid uid
                                              :op/type   op-type
                                              :reason    :block-missing}))))

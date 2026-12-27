@@ -186,8 +186,8 @@
 
 (defn for-part
   "What of a change is about the part of the graph that `db` has: all pages, the blocks that
-  are here, and those that go beside or under them. A block that goes where nothing is
-  here is removed."
+  are here, and those that go beside or under them. The uid of a block that goes where
+  nothing is here is in `:drop`: it is still in the graph, but no longer in this part."
   [db {:keys [put remove] :as change}]
   (let [blocks (filterv :block/uid put)
         kept   (with-a-place db blocks)
@@ -198,7 +198,7 @@
                  uid)]
     (assoc change
            :put    (filterv #(or (:page/uid %) (kept (:block/uid %))) put)
-           :remove (into [] (distinct) (concat remove gone)))))
+           :drop   (into [] (comp (distinct) (clojure.core/remove (set remove))) gone))))
 
 
 (defn- event-uid
@@ -282,8 +282,8 @@
 (defn tx
   "Transaction data that makes `db` have what is in `:put`, and not have what is in
   `:remove`. A block or page that a record names and that `db` does not have is made
-  with a uid only."
-  [db {:keys [put remove]}]
+  with a uid only. Of what is in `:drop` the uid stays, as others can link to it."
+  [db {:keys [put remove drop]}]
   (let [here?   #(d/entity db [:block/uid %])
         ;; What a page or block has goes before it does. Two values of one property
         ;; cannot be without a parent at the same time.
@@ -293,6 +293,11 @@
     (concat
       ;; First, so that a title or a place is free for who gets it.
       (mapcat #(retractions db %) put)
+      (for [uid   drop
+            :let  [e (:db/id (here? uid))]
+            :when e
+            datom (concat (retractions db {:block/uid uid}) [[:db/retract e :block/string]])]
+        datom)
       (for [entity (deepest-first (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
       (for [uid (disj uids nil) :when (not (here? uid))] {:block/uid uid})
       (mapcat additions put))))

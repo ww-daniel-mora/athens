@@ -86,6 +86,31 @@
          (reduce disj (set wanted)))))
 
 
+;; What it takes to undo in a part of the graph
+
+(defn reads
+  "What has to be here to undo `event`, which changed the graph `before`. Each is a read as
+  for `athens.features.graph.core/when-here!`: of what the edit changed, of what those
+  texts name, and of all in what the edit took something from. Without that, what is only
+  not here looks like something that is gone, or that someone changed."
+  [before event]
+  (let [{left :db :keys [tx-data]} (atomic-resolver/apply-event before event)
+        changed (changed-uids before left tx-data)
+        uid-of  (fn [e] (:block/uid (d/entity before e)))
+        from    (into #{}
+                      (keep (fn [{:keys [e a v added]}]
+                              (when-not added
+                                (case a
+                                  :block/children    (uid-of e)
+                                  :block/property-of (uid-of v)
+                                  nil))))
+                      tx-data)
+        named   (for [db [before left], uid changed, ref (:block/refs (thing db uid))]
+                  (:block/uid ref))]
+    (concat (map #(vector :block %) (sort from))
+            (map #(vector :heading %) (sort (remove from (into changed named)))))))
+
+
 ;; What the edit did and is still so
 
 (defn- find-page

@@ -1,9 +1,9 @@
 (ns athens.self-hosted.presence.subs
   (:require
-    [athens.db             :as db]
-    [athens.events.auth    :as auth]
-    [athens.lib.dates.core :as dates]
-    [re-frame.core         :as rf]))
+    [athens.events.auth         :as auth]
+    [athens.features.graph.core :as graph]
+    [athens.lib.dates.core      :as dates]
+    [re-frame.core              :as rf]))
 
 
 (defn users-value
@@ -31,32 +31,30 @@
     (session-id-value db)))
 
 
-;; "From :block/uid, derive :page/uid and :page/title. If no :block/uid, give nil"
-(defn users-with-page-data-value
-  [db]
-  (into {} (mapv (fn [[session-id {:keys [block-uid] :as user}]]
-                   (let [{page-title :node/title page-uid :block/uid} (db/get-root-parent-page block-uid)]
-                     [session-id (assoc user :page/uid page-uid :page/title page-title :block/uid block-uid)]))
-                 (users-value db))))
+(defn- with-page
+  "The user with the page that they are on, also one of which nothing was here yet. Without
+  a `:block/uid` both are nil."
+  [{:keys [block-uid] :as user}]
+  (let [{:keys [node/title block/uid]} (when block-uid
+                                         (or (first (graph/path block-uid)) (graph/heading block-uid)))]
+    (assoc user
+           :block/uid  block-uid
+           :page/uid   (when title uid)
+           :page/title title)))
 
 
 (rf/reg-sub
   :presence/users-with-page-data
   :<- [:presence/users]
   (fn [users _]
-    (into {} (mapv (fn [[session-id {:keys [block-uid] :as user}]]
-                     (let [{page-title :node/title page-uid :block/uid} (db/get-root-parent-page block-uid)]
-                       [session-id (assoc user :page/uid page-uid :page/title page-title :block/uid block-uid)]))
-                   users))))
+    (update-vals users with-page)))
 
 
 (defn current-user-value
   [db]
-  (-> (filter (fn [[_ user]]
-                (= (session-id-value db) (:session-id user)))
-              (users-with-page-data-value db))
-      first
-      second))
+  (some (fn [[_ user]]
+          (when (= (session-id-value db) (:session-id user)) (with-page user)))
+        (users-value db)))
 
 
 (rf/reg-sub

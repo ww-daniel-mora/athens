@@ -273,3 +273,10 @@
                        (atomic-ops/make-block-save-op "y" "[[Work]]")])
         uid    (common-db/get-page-uid (second client) "Work")]
     (is (= {:links-to "Work"} (missing client :links-to uid)))))
+
+
+(deftest what-the-server-took-away
+  (let [client (after (with-blocks start "e") [(atomic-ops/make-block-remove-op "x")])]
+    (is (nil? (missing client :heading "x")) "is not asked for")
+    (is (= {:near "x"} (missing [(parts/none-answered (first client)) (second client)] :heading "x"))
+        "unless something was missed")))

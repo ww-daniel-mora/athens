@@ -271,12 +271,13 @@
         _     (new-page! bob "Work")
         _     (new-block! bob "w1" "Work" "one")
         alice (join! "alice" nil :pages-only? true)
+        work  (some #(when (= "Work" (:page/title %)) (:page/uid %)) (:records (first (graphs alice))))
         uids  parts/uids]
     (with-redefs [parts/uids (fn [& args]
                                (let [found (apply uids args)]
                                  (new-block! bob "w2" "Work" "two")
                                  found))]
-      (let [{:keys [seq records]} (read! alice {:text "o"} 10)]
+      (let [{:keys [seq records]} (read! alice {:near work} 10)]
         (is (= ["w1"] (map :block/uid records)))
         (is (= [seq] (seqs alice)) "what came while it was looked up is told before, as of the part")))))
 

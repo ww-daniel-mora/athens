@@ -8,7 +8,6 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.events.users :as users]
-    [athens.events.when-here :as when-here]
     [athens.features.notifications.core :as notifications]
     [re-frame.core :as rf]))
 
@@ -613,12 +612,6 @@
   ;; compose-box the user is typing into) decides which thread-uid to
   ;; send; this function no longer resolves "the" thread implicitly,
   ;; since a block can have more than one now.
-  [(when-here/needs (fn [app-db [_ uid thread-uid comment-string author]]
-                      (let [db @db/dsdb]
-                        (cons [:block uid]
-                              (notifications/reads
-                                (comment-notification-recipients db app-db thread-uid author comment-string
-                                                                 (block-author db uid) (thread-entity? db thread-uid)))))))]
   (fn [{app-db :db} [_ uid thread-uid comment-string author]]
     (let [;; thread-uid is always a real, client-generated uid now (the
           ;; UI picks it up front, before this thread necessarily exists -
@@ -654,12 +647,16 @@
                                                        (concat []
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (str "[[@" block-author "]]"))
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (str "[[@" block-author "]]"))))
+          ;; The comment does not wait for the pages of those who hear about it. Who is
+          ;; not here is told apart from it.
+          {recipients true later false}              (group-by notifications/all-here?
+                                                               (comment-notification-recipients @db/dsdb app-db thread-uid author
+                                                                                                comment-string block-author thread-exists?))
           notification-op                            (notifications/notification-ops
                                                        {:db          @db/dsdb
                                                         :app-db      app-db
                                                         :type        :comment
-                                                        :recipients  (comment-notification-recipients @db/dsdb app-db thread-uid author
-                                                                                                      comment-string block-author thread-exists?)
+                                                        :recipients  recipients
                                                         :trigger-uid comment-uid
                                                         :parent-uid  uid
                                                         :body        comment-string})
@@ -673,4 +670,9 @@
           comment-notif-op                           (composite/make-consequence-op {:op/type :comment-notif-op}
                                                                                     ops)
           event                                     (common-events/build-atomic-event comment-notif-op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]
+            (when (seq later)
+              [:dispatch (notifications/notify {:type        :comment
+                                                :recipients  later
+                                                :trigger-uid comment-uid
+                                                :parent-uid  uid})])]})))

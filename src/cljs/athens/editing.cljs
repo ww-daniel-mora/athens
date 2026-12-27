@@ -186,7 +186,7 @@
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
                                             (map common-db/own-uid)
-                                            (filter #(db/e-by-av :block/uid %))
+                                            (filter #(common-db/known? @db/dsdb %))
                                             first)
                                        draft]]))]
       (rf/dispatch [:check-for-mentions block-uid string]))))
@@ -469,18 +469,20 @@
   "Does what Enter does in the block at `uid`. `key-down` holds the editor's
   `:target`, its `:value` and the caret `:start`."
   [uid {:keys [value] :as key-down}]
-  (let [edit! #(apply-edit! [uid value] (fn [] (enter-edit uid key-down)))]
-    ;; An empty block can move out.
-    (if (empty? value)
-      (once-here! [[:siblings (common-db/own-uid uid)]] [uid value] edit!)
-      (edit!))))
+  (let [own-uid (common-db/own-uid uid)]
+    ;; What is in the block goes along when it is split. An empty one can move out.
+    (once-here! (cond-> [[:block own-uid]]
+                  (empty? value) (conj [:siblings own-uid]))
+                [uid value]
+                (fn [] (apply-edit! [uid value] #(enter-edit uid key-down))))))
 
 
 (defn split-block!
   "Splits `value` at `index` into the block at `uid` and a new one at
   `relation` to it."
   [{:keys [uid value] :as split}]
-  (apply-edit! [uid value] #(split-block-edit split)))
+  (once-here! [[:block (common-db/own-uid uid)]] [uid value]
+              (fn [] (apply-edit! [uid value] #(split-block-edit split)))))
 
 
 (defn add-child!
