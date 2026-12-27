@@ -18,6 +18,7 @@
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
@@ -399,10 +400,38 @@
         (event-correlation/untrack! (:event/id event))))))
 
 
+;; A client can have a part of the graph. To undo an edit it needs all that the edit
+;; changes: what goes with a block or page, and the texts that name it.
+(rf/reg-fx
+  :graph/when-here!
+  (fn [{:keys [uids then]}]
+    (graph/when-here! uids
+                      #(rf/dispatch then)
+                      #(util/toast (clj->js {:id          "not-here"
+                                             :status      "warning"
+                                             :title       "Not changed: a part of this is not on this device"
+                                             :description "Try again when there is a connection."})))))
+
+
+(defn- goes-or-is-renamed
+  "The uids of the blocks and pages that an event takes away or gives another name."
+  [event]
+  (into []
+        (keep (fn [{:op/keys [type args]}]
+                (case type
+                  :block/remove                            (:block/uid args)
+                  (:page/remove :page/rename :page/merge) (common-db/get-page-uid @db/dsdb (:page/title args))
+                  nil)))
+        (graph-ops/extract-atomics (:event/op event))))
+
+
 (reg-event-fx
   :resolve-transact-forward
-  (fn [{:keys [db]} [_ event]]
-    (transact db event)))
+  (fn [{:keys [db]} [_ event :as this]]
+    (let [uids (goes-or-is-renamed event)]
+      (if (graph/all-here? uids)
+        (transact db event)
+        {:graph/when-here! {:uids uids :then this}}))))
 
 
 (reg-event-fx
@@ -417,8 +446,9 @@
   "Undoes the newest edit of a list, and keeps the edit that does so in the other one.
   `pop` and `push` are those of the lists, and `title` says that it did not work.
   It is made at once: with a dispatch, a second undo that follows quickly would be
-  worked out for the graph from before the first."
-  [db pop push title]
+  worked out for the graph from before the first. `this` is the event that asks for it,
+  which is dispatched again when something had to be loaded first."
+  [db this pop push title]
   (if-some [[[before event] db'] (pop db)]
     (let [now    @db/dsdb
           ;; Without this edit, so that those before it can still be undone.
@@ -429,8 +459,14 @@
                    (undo-resolver/build-undo-event now before event)
                    (catch :default ex
                      (log/error ex title)))]
-      (if (and undo (undo-resolver/nothing? undo))
+      (cond
+        (and undo (undo-resolver/nothing? undo))
         (failed "info" "Someone changed this since, and that stays.")
+
+        (and undo (not (graph/all-here? (goes-or-is-renamed undo))))
+        {:graph/when-here! {:uids (goes-or-is-renamed undo) :then this}}
+
+        :else
         (let [done (some->> undo (transact db'))]
           (if (:db done)
             (-> done
@@ -442,14 +478,14 @@
 
 (reg-event-fx
   :undo
-  (fn [{:keys [db]} _]
-    (take-back db undo/pop-undo undo/push-redo "Couldn't undo")))
+  (fn [{:keys [db]} this]
+    (take-back db this undo/pop-undo undo/push-redo "Couldn't undo")))
 
 
 (reg-event-fx
   :redo
-  (fn [{:keys [db]} _]
-    (take-back db undo/pop-redo undo/push-undo "Couldn't redo")))
+  (fn [{:keys [db]} this]
+    (take-back db this undo/pop-redo undo/push-undo "Couldn't redo")))
 
 
 (reg-event-fx

@@ -1,0 +1,102 @@
+import { test } from './web-test';
+import { expect, type Page } from '@playwright/test';
+import { visitPage } from './state-utils';
+import { bootWithFeatures, createPage, saveLastBlock, waitForBoot, waitForRemoteIdle } from './utils';
+
+// The app starts with the names of the pages, and asks for blocks when they are looked at.
+// Here the questions wait until `answer` is called.
+const holdQuestions = async (page: Page) => {
+  let holding = true;
+  let waiting: (() => void)[] = [];
+  await page.routeWebSocket(/.*/, ws => {
+    const server = ws.connectToServer();
+    ws.onMessage(message => {
+      if (holding && String(message).includes('graph/read')) waiting.push(() => server.send(message));
+      else server.send(message);
+    });
+  });
+  return {
+    answer: () => {
+      holding = false;
+      waiting.forEach(send => send());
+      waiting = [];
+    },
+  };
+};
+
+const main = (page: Page) => page.locator('main');
+const lines = (page: Page) => main(page).locator('.loading-lines').first();
+
+const makePage = async (page: Page, name: string) => {
+  await bootWithFeatures(page);
+  const title = `${name} ${Date.now().toString(36)}`;
+  await createPage(page, title);
+  await saveLastBlock(page, 'what is on it');
+  await waitForRemoteIdle(page);
+  return title;
+};
+
+test('a page has its title and grey lines until its blocks are here', async ({ page, context }) => {
+  const title = await makePage(page, 'slow');
+  const later = await context.newPage();
+  const questions = await holdQuestions(later);
+  await waitForBoot(later);
+  await later.goto(`/#/page-t/${encodeURIComponent(title)}`);
+  await expect(main(later).getByText(title).first()).toBeVisible();
+  await expect(lines(later)).toBeVisible();
+  await expect(main(later).getByText('Type to begin...')).toHaveCount(0);
+
+  questions.answer();
+  await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible();
+  await expect(main(later).locator('.loading-lines')).toHaveCount(0);
+});
+
+test('the address of a block shows that it is loading, and then the block', async ({ page, context }) => {
+  await makePage(page, 'zoomed');
+  const uid = await page.locator('main .block-container').first().getAttribute('data-uid');
+  const later = await context.newPage();
+  const questions = await holdQuestions(later);
+  await waitForBoot(later);
+  await later.goto(`/#/page/${uid}`);
+  await expect(lines(later)).toBeVisible();
+  questions.answer();
+  await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible();
+  await later.goto('/#/page/no-such-block');
+  await expect(later.getByText(/not found|doesn't exist|couldn't find/i).first()).toBeVisible();
+});
+
+test('without a connection a page says that it is not on this device', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const title = await makePage(page, 'away');
+  const later = await context.newPage();
+  await waitForBoot(later);
+  await context.setOffline(true);
+  await later.evaluate(() => (window as any).__ATHENS_BEHAVIOR__.dropConnection());
+  await later.evaluate(title => { location.hash = `#/page-t/${encodeURIComponent(title)}`; }, title);
+  await expect(main(later).getByText('It loads when there is a connection.').first()).toBeVisible({ timeout: 20_000 });
+  await context.setOffline(false);
+  await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible({ timeout: 40_000 });
+});
+
+// Undo needs all that went away, also what was never on this device.
+test('a page that is deleted before its blocks are here comes back whole', async ({ page, context }) => {
+  const title = await makePage(page, 'deleted');
+  const later = await context.newPage();
+  const questions = await holdQuestions(later);
+  await waitForBoot(later);
+  await later.goto(`/#/page-t/${encodeURIComponent(title)}`);
+  await expect(lines(later)).toBeVisible();
+  await later.getByRole('button', { name: 'Page menu' }).first().click();
+  await later.getByRole('menuitem', { name: 'Delete Page' }).click();
+  const pages = () => later.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
+    .map((p: any) => p.children.map((block: any) => block.string)), title);
+  expect(await pages()).toHaveLength(1);
+
+  questions.answer();
+  await expect.poll(pages).toEqual([]);
+  await later.keyboard.press('ControlOrMeta+z');
+  await expect.poll(pages).toEqual([['what is on it']]);
+  await waitForRemoteIdle(later);
+  await visitPage(page, title);
+  await expect(main(page).getByText('what is on it', { exact: true }).first()).toBeVisible();
+});

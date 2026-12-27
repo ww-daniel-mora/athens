@@ -21,7 +21,9 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editor-elements               :as editor-elements]
+    [athens.features.graph.core           :as graph]
     [athens.lib.undo.core                 :as undo]
+    [athens.router                        :as router]
     [athens.screen                        :as screen]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
@@ -75,7 +77,29 @@
       (if (and (opens-to-be-read?) (not made?))
         {:db (assoc db ::new-block nil :editing/uid nil)}
         (cond-> {:db (assoc db ::new-block nil)}
-          first-uid (assoc :dispatch [:editing/uid first-uid]))))))
+          first-uid                        (assoc :dispatch [:editing/uid first-uid])
+          (and page-uid (not first-uid)) (assoc ::when-loaded! page-uid))))))
+
+
+;; For a page whose blocks were not here when it opened.
+(rf/reg-fx
+  ::when-loaded!
+  (fn [page-uid]
+    (when (graph/loading? :block page-uid)
+      (let [look (atom nil)]
+        (reset! look (r/track! (fn []
+                                 (when-not (graph/loading? :block page-uid)
+                                   (r/dispose! @look)
+                                   (rf/dispatch [::page-loaded page-uid])))))))))
+
+
+(rf/reg-event-fx
+  ::page-loaded
+  (fn [{:keys [db]} [_ page-uid]]
+    (when (and (nil? (:editing/uid db))
+               (or (= page-uid (router/current-route-uid-compat-value db))
+                   (= :home (router/current-route-name-value db))))
+      {:dispatch [:editing/page-opened page-uid]})))
 
 
 (defn edit!
@@ -401,6 +425,10 @@
       (:block/key block)
       {:op  (graph-ops/build-block-save-move-op db uid (:block/uid parent) :first value)
        :uid uid}
+
+      ;; What is in it goes along to the block before, so all of that has to be here.
+      (not (graph/all-here? [uid]))
+      (graph/when-here! [uid] (constantly nil) (constantly nil))
 
       :else
       {:op    (graph-ops/build-block-remove-merge-op db uid prev-block-uid value)

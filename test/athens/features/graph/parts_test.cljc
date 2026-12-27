@@ -68,7 +68,7 @@
 
 (defn- answered
   [[parts db] question]
-  [(parts/answered (parts/ask parts db question) question) db])
+  [(parts/answered (parts/ask parts question) question) db])
 
 
 (deftest with-the-pages-only
@@ -112,12 +112,51 @@
     (is (nil? (missing (with-blocks start "a" "b" "x") :links-to "b")))))
 
 
+(deftest own-edits-do-not-count
+  (let [own     (fn [client op] (update client 1 #(first (change % op 50000))))
+        around  (fn [[parts db] uid] (parts/missing-around parts db uid))
+        all     (with-blocks start "a" "b" "s" "e" "x")]
+    (testing "what one took away is not missing"
+      (is (nil? (missing (own all (atomic-ops/make-block-remove-op "e")) :page "Work")))
+      (is (nil? (missing (own all (atomic-ops/make-block-remove-op "b")) :block "b")))
+      (is (nil? (missing (own all (atomic-ops/make-block-save-op "x" "")) :links-to "b"))))
+    (testing "what one put in does not hide what is missing"
+      (is (= work (missing (own (with-blocks start "a" "b" "s") (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))
+                           :page "Work"))))
+    (testing "what one made is not missing"
+      (let [client (own all (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))]
+        (is (nil? (missing client :block "new")))
+        (is (= [] (around client "new")))))
+    (testing "the server is asked with the name that it knows"
+      (is (= {:links-to "Work"}
+             (missing (own start (atomic-ops/make-page-rename-op "Work" "Job")) :links-to (uid "Work")))))))
+
+
+(deftest all-that-changes-when-something-goes
+  (let [around (fn [[parts db] uid] (set (parts/missing-around parts db uid)))]
+    (testing "is what is under it"
+      (is (= #{{:near "a"}} (around (with-blocks start "a" "e" "x") "a")))
+      (is (= #{{:near "a"}} (around start "a"))))
+    (testing "and what names that, however deep it is"
+      (is (= #{{:links-to-block "b"}} (around (with-blocks start "a" "b" "s") "a")))
+      (is (= #{{:links-to "Work"} {:links-to-block "b"}} (around (with-blocks start "a" "b" "s" "e") (uid "Work")))))
+    (testing "and the values of a property with its name"
+      (is (= #{{:property "Status"}} (around start (uid "Status")))))
+    (testing "and nothing else"
+      (is (= #{} (around (with-blocks start "a" "b" "s" "e" "x") (uid "Work"))))
+      (is (= #{} (around start (uid "Empty"))))
+      (is (= #{} (set (parts/missing-around parts/none server "a")))))
+    (testing "and what a page with its name in the title has around it"
+      (let [server (reduce #(first (change %1 %2 60000)) server
+                           [(atomic-ops/make-page-new-op "On [[Empty]]")
+                            (atomic-ops/make-block-new-op "o" {:page/title "On [[Empty]]" :relation :last})])
+            client (receive [parts/none common-db/empty-db] {:put (records/pages server) :remove []})]
+        (is (= #{{:near (common-db/get-page-uid server "On [[Empty]]")}} (around client (uid "Empty"))))))))
+
+
 (deftest is-not-asked-again
   (testing "for what is not there at all"
     (is (nil? (missing (answered start {:near "gone"}) :block "gone"))))
-  (testing "for what an own edit took away"
-    (let [client (answered (with-blocks start "a" "b" "s" "e") work)]
-      (is (nil? (missing (update client 1 #(d/db-with % [[:db.fn/retractEntity [:block/uid "e"]]])) :page "Work")))))
   (testing "for the values that a property has"
     (is (nil? (missing (answered start {:property "Status" :value "x"}) :blocks-with "Status" "x")))))
 
@@ -142,7 +181,7 @@
     (testing "that came while the answer was on its way"
       (doseq [[question op & read] [[work (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}) :page "Work"]
                                     [{:property "Status" :value "open"} (atomic-ops/make-block-save-op "s" "open") :blocks-with "Status" "open"]]]
-        (let [[parts db] (after (update start 0 parts/ask (second start) question) op)]
+        (let [[parts db] (after (update start 0 parts/ask question) op)]
           (is (= question (apply missing [(parts/answered parts question) db] read))))))
     (testing "but not when the change came along"
       (is (nil? (missing (after (with-blocks start "a" "b" "s" "e") (atomic-ops/make-block-new-op "new" {:page/title "Work" :relation :last}))

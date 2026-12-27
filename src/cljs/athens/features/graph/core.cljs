@@ -53,12 +53,16 @@
 (defonce ^:private wanted (atom #{}))
 
 
+;; Of each `when-here!` that has no answer yet, its uids and what to call.
+(defonce ^:private waiting (atom []))
+
+
 (defn- ask-for-wanted!
   []
   (let [[questions] (reset-vals! wanted #{})]
     (doseq [question questions
             :when    (and (not (parts/asked? @known question)) (@send-question! question))]
-      (swap! known parts/ask @db/dsdb question))))
+      (swap! known parts/ask question))))
 
 
 (defn- want!
@@ -88,6 +92,50 @@
   this updates when that changes."
   [question f & args]
   @(r/track followed question f args))
+
+
+;; A graph that is not all here
+
+(defn- missing-around
+  [uids]
+  (distinct (mapcat #(parts/missing-around @known @db/dsdb %) uids)))
+
+
+(defn all-here?
+  "Checks whether all is here that changes when these blocks and pages are deleted or get
+  another name: what is under them, and each text and property that names one of those. An
+  edit that is made without it cannot be undone as a whole."
+  [uids]
+  (empty? (missing-around uids)))
+
+
+(defn- give-up!
+  "Calls `else` of each one that waits."
+  []
+  (let [[those] (reset-vals! waiting [])]
+    (run! #((:else %)) those)))
+
+
+(defn when-here!
+  "Asks the server for what `all-here?` is about, and then calls `then`. Calls `else` when
+  there is no connection. Calls `then` at once when all is here."
+  [uids then else]
+  (let [questions (missing-around uids)]
+    (if (empty? questions)
+      (then)
+      (do (swap! waiting conj {:uids uids :then then :else else})
+          (doseq [question questions
+                  :when    (not (parts/asked? @known question))]
+            (if (@send-question! question)
+              (swap! known parts/ask question)
+              (give-up!)))))))
+
+
+(defn- look-again!
+  "For when something came: some that wait may have it all now, or can ask for more."
+  []
+  (let [[those] (reset-vals! waiting [])]
+    (run! (fn [{:keys [uids then else]}] (when-here! uids then else)) those)))
 
 
 ;; Following the graph
@@ -136,17 +184,18 @@
 
 
 (defn told!
-  "Call this after what the server said went into the graph. `change` is what it said, and
-  `taken` is what went in. Both have `:put` and `:remove`, as in
-  `athens.features.records.core`."
-  [change taken]
-  (swap! known parts/told @db/dsdb change taken))
+  "Call this after what the server said went into the graph. `server-graph` is that without
+  the own edits. `change` is what the server said, and `taken` is what went in. Both have
+  `:put` and `:remove`, as in `athens.features.records.core`."
+  [server-graph change taken]
+  (swap! known parts/told server-graph change taken))
 
 
 (defn answered!
   "Call this after the whole answer to a question went into the graph."
   [question]
-  (swap! known parts/answered question))
+  (swap! known parts/answered question)
+  (look-again!))
 
 
 (defn connected!
@@ -154,13 +203,23 @@
   asked on another gets no answer. With `missed?`, changes were made that the server did not
   tell of, so earlier answers do not count either."
   [missed?]
-  (swap! known (if missed? parts/none-answered parts/none-asked)))
+  (swap! known (if missed? parts/none-answered parts/none-asked))
+  ;; Views look again, also when nothing was asked before.
+  (swap! changes inc))
+
+
+(defn connection-lost!
+  "What waits for an answer gets none."
+  []
+  (swap! known parts/none-asked)
+  (give-up!))
 
 
 (defn forget!
   "Forgets what is known of the graph of a server. Call this when that is another one."
   []
-  (reset! known parts/none))
+  (reset! known parts/none)
+  (give-up!))
 
 
 ;; One block or page

@@ -78,6 +78,7 @@
     [athens.views.comments.core                :as comments]
     [athens.views.comments.inline              :as inline-comments]
     [athens.views.comments.rail                :as comments-rail]
+    [athens.views.loading                      :as loading]
     [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -786,11 +787,13 @@
           ;; Children
           (for [child children]
             (let [{:block/keys [uid]} child]
-              ^{:key uid} [:f> block-el child]))]
+              ^{:key uid} [:f> block-el child]))
+          [loading/lines :block uid]]
 
          ;; Refs
          [:> PageFooter
-          [linked-refs-el uid]]]))))
+          [linked-refs-el uid]
+          [loading/lines :links-to uid]]]))))
 
 
 (defn page

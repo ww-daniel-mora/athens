@@ -131,6 +131,7 @@
     (let [outage (or (:remote/outage db) (random-uuid))]
       (cond-> {:db         (-> (assoc db :remote/outage outage)
                                (dissoc :remote/reading))
+               :remote/no-answers nil
                :dispatch-n [[:presence/clear]
                             [:conn-status :reconnecting]]}
         (not (:remote/outage db))
@@ -252,7 +253,7 @@
     (graph/pause!)
     (common-db/reset-conn! db/dsdb graph)
     (graph/forget!)
-    (graph/told! {:put records} {:put records})
+    (graph/told! graph {:put records} {:put records})
     (graph/follow!)))
 
 
@@ -280,7 +281,7 @@
   (let [taken (volatile! nil)
         edits (own-edits/receive! (:remote/own-edits db own-edits/none) db/dsdb change
                                   (fn [graph change] (vreset! taken (narrow graph change))))]
-    (graph/told! change @taken)
+    (graph/told! (own-edits/server-graph edits @db/dsdb) change @taken)
     (with-own-edits db edits)))
 
 
@@ -321,6 +322,12 @@
   :remote/part-answered
   (fn [question]
     (graph/answered! question)))
+
+
+(rf/reg-fx
+  :remote/no-answers
+  (fn [_]
+    (graph/connection-lost!)))
 
 
 (defn- catch-up

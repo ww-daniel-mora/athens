@@ -44,6 +44,12 @@
   (mapv (juxt :before :event) edits))
 
 
+(defn server-graph
+  "The graph without the edits, when `db` is the graph with them."
+  [edits db]
+  (if-some [[oldest] (seq edits)] (:before oldest) db))
+
+
 (defn make!
   "Makes an edit in the graph. Throws, having changed nothing, when it cannot be made."
   [edits conn event]
@@ -90,11 +96,19 @@
     edits))
 
 
-(defn- says-the-same?
-  "Whether `db` has all that a change says."
-  [db {:keys [put remove]}]
+(defn- uids
+  [{:keys [put remove]}]
+  (into (set remove) (map #(or (:page/uid %) (:block/uid %))) put))
+
+
+(defn- did-the-same?
+  "Whether an edit did what a change of the server says, no less and no more. `db` is the
+  graph after it. It does more when the graph here does not have something that the server
+  has, which was left out as it is about another part: the edit made it again here."
+  [{:keys [before written]} db {:keys [put remove] :as change}]
   (and (every? #(records/in? db %) put)
-       (not-any? #(records/of db %) remove)))
+       (not-any? #(records/of db %) remove)
+       (every? (uids change) (uids (records/changed before db written)))))
 
 
 (defn receive!
@@ -108,7 +122,7 @@
   (let [[oldest next] edits]
     (if (and oldest
              (= id (:event/id (:event oldest)))
-             (says-the-same? (if next (:before next) @conn) change))
+             (did-the-same? oldest (if next (:before next) @conn) change))
       (do (narrow @conn change)
           (into [] (rest edits)))
       (do (take-back! edits conn)

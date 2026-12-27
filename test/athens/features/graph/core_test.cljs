@@ -524,7 +524,7 @@
   [server & uids]
   (let [change {:put (mapv #(records/of server %) uids)}]
     (d/transact! db/dsdb (records/tx @db/dsdb change))
-    (graph/told! change change)))
+    (graph/told! @db/dsdb change change)))
 
 
 (defn- pages-only!
@@ -533,7 +533,7 @@
   (let [server @db/dsdb
         change {:put (records/pages server)}]
     (d/reset-conn! db/dsdb (records/graph (:put change)))
-    (graph/told! change change)
+    (graph/told! @db/dsdb change change)
     server))
 
 
@@ -564,6 +564,8 @@
   (async done
          (let [asked (atom [])
                view  (do (pages-only!)
+                         ;; One that brought no answers.
+                         (graph/connected! false)
                          (r/track! #(graph/page "Trip")))
                later (fn [f] (js/setTimeout (fn [] (r/flush) (f)) 20))]
            (later (fn []
@@ -579,3 +581,34 @@
                                       (is (= 1 (count @asked)))
                                       (r/dispose! view)
                                       (done))))))))))
+
+
+(deftest what-changes-when-something-goes
+  (testing "is all here with the whole graph"
+    (is (graph/all-here? ["trip00001" "plan00001"])))
+  (let [server (pages-only!)
+        asked  (atom [])
+        said   (atom [])
+        when!  #(graph/when-here! ["sock00001"] (fn [] (swap! said conj :here)) (fn [] (swap! said conj :not-here)))]
+    (testing "is not here without a connection"
+      (is (not (graph/all-here? ["sock00001"])))
+      (when!)
+      (is (= [:not-here] @said)))
+    (testing "is asked for, and then all is here"
+      (graph/on-missing! (fn [question] (swap! asked conj question) true))
+      (reset! said [])
+      (when!)
+      (is (= [[] [{:near "sock00001"}]] [@said @asked]))
+      (receive! server "trip00001")
+      (receive! server "plan00001")
+      (receive! server "sock00001")
+      (graph/answered! {:near "sock00001"})
+      (is (= [:here] @said))
+      (when!)
+      (is (= [:here :here] @said) "at once"))
+    (testing "is not here when the connection is lost before the answer"
+      (reset! said [])
+      (graph/when-here! ["note00001"] #(swap! said conj :here) #(swap! said conj :not-here))
+      (is (= [] @said))
+      (graph/connection-lost!)
+      (is (= [:not-here] @said)))))

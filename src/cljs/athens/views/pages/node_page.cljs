@@ -28,6 +28,7 @@
     [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
+    [athens.views.loading :as loading]
     [clojure.string :as str]
     [datascript.core :as d]
     [re-frame.core :as rf :refer [dispatch subscribe]]
@@ -349,7 +350,9 @@
 (defn linked-ref-el
   [uid]
   (let [linked-refs (graph/links-to uid)]
-    (linked-blocks "Linked References" linked-refs false)))
+    [:<>
+     (linked-blocks "Linked References" linked-refs false)
+     [loading/lines :links-to uid]]))
 
 
 (defn linked-prop-el
@@ -515,7 +518,7 @@
           (when (types-db/type-page-reactive? title)
             [type-schema/type-schema-el title])
 
-          (when (empty? children)
+          (when (and (empty? children) (not (graph/loading? :page title)))
             [placeholder-block-el uid])
 
           ;; Properties
@@ -531,7 +534,8 @@
           [:<>
            (for [{:block/keys [uid] :as child} children]
              ^{:key uid}
-             [:f> blocks/block-el child])]]
+             [:f> blocks/block-el child])]
+          [loading/lines :page title]]
 
          ;; References
          [:> PageFooter

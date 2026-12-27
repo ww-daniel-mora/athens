@@ -3,11 +3,12 @@
 
   The server says with each block and page how much there is of it: how many blocks it
   holds, how many link to it, how many are the value of the property with its name. When
-  the client has fewer, it asks. `parts` keeps those counts, and which questions are asked
-  and answered, for the count that it was when they were asked: an own edit can take away
-  what is still in the count, and that is no reason to ask again.
+  the client has fewer, it asks. `parts` keeps those counts, and the graph that they are
+  about, which is without the own edits: one of those can take away what is still in the
+  count. It also keeps which questions are asked and answered, and for what count.
 
-      {:told     {\"p1\" {:holds 5 :link-count 3 :uses 2}}
+      {:graph    db
+       :told     {\"p1\" {:holds 5 :link-count 3 :uses 2}}
        :asked    {{:near \"b7\"} 1}
        :answered {{:near \"p1\"} 5}}"
   (:require
@@ -17,7 +18,7 @@
 
 (def none
   "Of a client that has the whole graph, or nothing."
-  {:told {} :asked {} :answered {}})
+  {:graph common-db/empty-db :told {} :asked {} :answered {}})
 
 
 (defn- uid-of
@@ -55,60 +56,104 @@
     (some? (or string title))))
 
 
-(defn- of-property
-  "The uid of the page that has the name of a property."
-  [db property]
-  (:block/uid (d/entity db [:node/title property])))
+(defn- page-uid
+  [db title]
+  (:block/uid (d/entity db [:node/title title])))
 
 
 (defn- number-for
   "The count that an answer to the question goes with."
-  [{:keys [told]} db {:keys [near links-to links-to-block property]}]
+  [{:keys [graph told]} {:keys [near links-to links-to-block property]}]
   (cond
     near           (get-in told [near :holds] 0)
-    links-to       (get-in told [(:block/uid (d/entity db [:node/title links-to])) :link-count] 0)
+    links-to       (get-in told [(page-uid graph links-to) :link-count] 0)
     links-to-block (get-in told [links-to-block :link-count] 0)
-    property       (get-in told [(of-property db property) :uses] 0)
+    property       (get-in told [(page-uid graph property) :uses] 0)
     :else          0))
 
 
 (defn- unless-answered
-  [parts db question]
-  (when-not (= (number-for parts db question) (get-in parts [:answered question]))
+  [parts question]
+  (when-not (= (number-for parts question) (get-in parts [:answered question]))
     question))
+
+
+(defn- under
+  "The uids of what is right under a block or page: its properties, and its children when
+  `children?`."
+  [db uid children?]
+  (let [thing (entity db uid)]
+    (map :block/uid (concat (:block/_property-of thing) (when children? (:block/children thing))))))
+
+
+(defn- all-under
+  "The uid of a block or page, and those of all under it."
+  [db uid]
+  (tree-seq (constantly true) #(under db % true) uid))
 
 
 (defn- all-that-is-shown
   "The block or page, and what is in its properties: a view shows those with it."
   [db uid]
-  (loop [found [uid], [uid & more] [uid], inside? false]
-    (if (nil? uid)
-      found
-      (let [thing (entity db uid)
-            below (map :block/uid (concat (:block/_property-of thing) (when inside? (:block/children thing))))]
-        (recur (into found below) (concat more below) true)))))
+  (cons uid (mapcat #(all-under db %) (under db uid false))))
+
+
+(defn- fewer?
+  "Whether what `here` counts is less than the server told."
+  [told uid counted here]
+  (let [there (get-in told [uid counted] 0)]
+    (and (pos? there) (< (here) there))))
+
+
+(defn- whole
+  "Asks for what is right under a block or page when some of it is not here."
+  [{:keys [graph told] :as parts} uid]
+  (when (fewer? told uid :holds #(held graph uid))
+    (unless-answered parts {:near uid})))
+
+
+(defn- somewhere?
+  "Whether a block or page is in the graph of the server, or in `db`, with the own edits.
+  One of those can have made it, or have taken it away."
+  [{:keys [graph]} db uid]
+  (or (here? graph uid) (here? db uid)))
 
 
 (defn- what-is-under
   "Asks for all under a block or page when something of it is not here."
-  [{:keys [told] :as parts} db uid]
+  [parts db uid]
   (when uid
-    (if (here? db uid)
-      (when-some [short (some #(when (< (held db %) (get-in told [% :holds] 0)) %) (all-that-is-shown db uid))]
-        (unless-answered parts db {:near short}))
-      (unless-answered parts db {:near uid}))))
+    (if (somewhere? parts db uid)
+      (some #(whole parts %) (all-that-is-shown db uid))
+      (unless-answered parts {:near uid}))))
 
 
-(defn- what-points-at
-  [{:keys [told] :as parts} db uid attribute counted question]
-  (when (< (pointing-at db attribute uid) (get-in told [uid counted] 0))
-    (unless-answered parts db question)))
+(defn- links-to
+  [{:keys [graph told] :as parts} uid]
+  (when (fewer? told uid :link-count #(pointing-at graph :block/refs uid))
+    (unless-answered parts (if-some [title (:node/title (entity graph uid))]
+                             {:links-to title}
+                             {:links-to-block uid}))))
 
 
 (defn- uses
-  [parts db property more]
-  (when-some [uid (of-property db property)]
-    (what-points-at parts db uid :block/key :uses (merge {:property property} more))))
+  "Asks for the values of the property that page `uid` names, or only for those that are
+  `value`."
+  [{:keys [graph told] :as parts} uid value]
+  (when (fewer? told uid :uses #(pointing-at graph :block/key uid))
+    (unless-answered parts (cond-> {:property (:node/title (entity graph uid))}
+                             value (assoc :value value)))))
+
+
+(defn- pages-named-after
+  "A page, and those with its name in their title: they get another name when it does."
+  [db uid]
+  (loop [found #{uid}, [uid & more] [uid]]
+    (if (nil? uid)
+      found
+      (let [others (into [] (comp (filter :node/title) (map :block/uid) (remove found))
+                         (:block/_refs (entity db uid)))]
+        (recur (into found others) (into others more))))))
 
 
 (defn missing
@@ -119,18 +164,29 @@
   (let [[a b] args]
     (when (seq told)
       (case read
-        (:block :block-type) (what-is-under parts db a)
-        (:page :has-property) (what-is-under parts db (:block/uid (d/entity db [:node/title a])))
-        (:heading :path)     (when-not (here? db a) (unless-answered parts db {:near a}))
-        :siblings            (what-is-under parts db (or (:block/uid (common-db/child-of-or-property-of (entity db a))) a))
-        :links-to            (when (here? db a)
-                               (what-points-at parts db a :block/refs :link-count
-                                               (if-some [title (:node/title (entity db a))] {:links-to title} {:links-to-block a})))
-        :uses-of-property    (when-some [title (:node/title (entity db a))] (uses parts db title nil))
-        :blocks-with         (uses parts db a {:value b})
-        :values-of           (uses parts db a nil)
-        :edited-between      (unless-answered parts db {:edited-from a :edited-before b})
+        (:block :block-type)  (what-is-under parts db a)
+        (:page :has-property) (what-is-under parts db (page-uid db a))
+        (:heading :path)      (when-not (somewhere? parts db a) (unless-answered parts {:near a}))
+        :siblings             (what-is-under parts db (or (:block/uid (common-db/child-of-or-property-of (entity db a))) a))
+        :links-to             (links-to parts a)
+        :uses-of-property     (uses parts a nil)
+        :blocks-with          (uses parts (page-uid db a) b)
+        :values-of            (uses parts (page-uid db a) nil)
+        :edited-between       (unless-answered parts {:edited-from a :edited-before b})
         nil))))
+
+
+(defn missing-around
+  "What to ask the server before all is here that changes when a block or page goes or gets
+  another name: all under it, and each text and property that names one of those."
+  [{:keys [told] :as parts} db uid]
+  (when (seq told)
+    (if (somewhere? parts db uid)
+      (->> (pages-named-after db uid)
+           (mapcat #(all-under db %))
+           (mapcat (fn [uid] [(whole parts uid) (links-to parts uid) (uses parts uid nil)]))
+           (into [] (comp (filter some?) (distinct))))
+      (filterv some? [(unless-answered parts {:near uid})]))))
 
 
 (defn- could-be-in?
@@ -139,19 +195,19 @@
   (let [{:keys [near edited-from edited-before]} question]
     (cond
       near                (= near uid)
-      (:property question) (= property (of-property db (:property question)))
+      (:property question) (= property (page-uid db (:property question)))
       edited-from         (let [{:keys [time]} edited] (and time (<= edited-from time) (< time edited-before))))))
 
 
 (defn told
   "After a change, or a part that came: `change` is what the server said, and `taken` what
-  of that went into the graph `db`. See `records/for-part`."
+  of that went into its graph, which is `db` now. See `records/for-part`."
   [parts db change taken]
   (let [left-out (remove (into #{} (map uid-of) (:put taken)) (map uid-of (:put change)))
         left-out (filter (comp (set left-out) uid-of) (:put change))
         without  (fn [questions]
                    (into {} (remove (fn [[question _]] (some #(could-be-in? db % question) left-out))) questions))]
-    (-> parts
+    (-> (assoc parts :graph db)
         (update :told #(apply dissoc % (:remove taken)))
         (update :told into (map (juxt uid-of counts)) (:put taken))
         (update :asked without)
@@ -166,8 +222,8 @@
 
 (defn ask
   "When a question is sent."
-  [parts db question]
-  (assoc-in parts [:asked question] (number-for parts db question)))
+  [parts question]
+  (assoc-in parts [:asked question] (number-for parts question)))
 
 
 (defn answered

@@ -61,6 +61,8 @@
     (is (= mine (own-edits/find edits (:event/id mine))))
     (is (nil? (own-edits/find edits (random-uuid))))
     (is (= [[start mine]] (own-edits/with-graph-before edits)))
+    (is (= start (own-edits/server-graph edits @conn)))
+    (is (= start (own-edits/server-graph own-edits/none start)))
     (testing "and one that cannot be made changes nothing"
       (is (thrown? #?(:clj Exception :cljs :default) (own-edits/make! edits conn (save "no such block" "x"))))
       (is (= "mine" (text conn "a"))))))
@@ -99,6 +101,17 @@
       (let [[_ answer] (accepted now two)]
         (own-edits/receive! edits conn (assoc-in answer [:put 0 :block/string] "other") all)
         (is (= "other" (text conn "a")))))))
+
+
+(deftest the-answer-says-that-the-server-had-it-already
+  (testing "and someone else's text in it was left out here"
+    (let [again        (event (atomic-ops/make-block-new-op "new" {:page/title "Page" :relation :last}))
+          theirs       (reduce (fn [db event] (first (accepted db event))) start [again (save "new" "theirs")])
+          [conn edits] (made again)
+          [_ answer]   (accepted theirs again)
+          edits        (own-edits/receive! edits conn answer all)]
+      (is (= [] edits))
+      (is (nil? (records/of @conn "new")) "so that it is seen to be missing, and asked for"))))
 
 
 (deftest a-refused-edit-goes-away
