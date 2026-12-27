@@ -1,6 +1,7 @@
 import { test } from './web-test';
 import { expect, type Page } from '@playwright/test';
 import { visitPage } from './state-utils';
+import { showSidebar } from './types-utils';
 import { bootWithFeatures, createPage, saveLastBlock, saveLastBlockAndEnter, waitForBoot, waitForRemoteIdle } from './utils';
 
 // The app starts with the names of the pages, and asks for blocks when they are looked at.
@@ -180,6 +181,7 @@ test('nothing loads for ever', async ({ page }) => {
   await bootWithFeatures(page, { queries: true, properties: true });
   await page.goto('/#/pages');
   await waitForRemoteIdle(page);
+  await showSidebar(page);
+  await expect(page.locator('.pinned-query').first()).toBeVisible();
   await expect(page.locator('.loading-lines')).toHaveCount(0);
-  await expect(page.locator('.pinned-query').first()).toBeAttached();
 });
