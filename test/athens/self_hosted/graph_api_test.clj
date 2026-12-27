@@ -44,9 +44,8 @@
       (is (some? (common-db/e-by-av @conn :node/title "A New Page"))))))
 
 
-(deftest read-and-list-reuse-common-db-directly
-  (testing "read-page/read-block/list-pages are thin wrappers over already-existing,
-            already-proven common-db functions - no new query logic"
+(deftest pages-and-blocks-are-read-flat
+  (testing "read-page, read-block and list-pages give what is there without what is under it"
     (let [conn   (common-db/create-conn)
           api    (new-api conn)
           admin  {:user/uid "admin-uid" :user/role :admin}
@@ -56,16 +55,18 @@
                                                                     {:relation :last :page/title "Readable Page"}))
       (graph-api/submit-op! api admin (graph-ops/build-block-save-op @conn block-uid "hello"))
 
-      (testing "read-page returns the page's internal representation"
+      (testing "read-page returns the page and how much is on it"
         (let [page (graph-api/read-page api "Readable Page")]
           (is (= "Readable Page" (:page/title page)))
-          (is (= "hello" (-> page :block/children first :block/string)))))
+          (is (= 1 (:page/child-count page)))
+          (is (nil? (:block/children page)))))
 
-      (testing "read-block returns the block's internal representation"
-        (is (= "hello" (:block/string (graph-api/read-block api block-uid)))))
+      (testing "read-block returns the block and where it is"
+        (is (= ["hello" "Readable Page"]
+               ((juxt :block/string (comp :page/title :block/page)) (graph-api/read-block api block-uid)))))
 
       (testing "list-pages includes the new page"
-        (is (some #(= "Readable Page" (:page/title %)) (graph-api/list-pages api nil 10))))
+        (is (some #(= "Readable Page" (:page/title %)) (graph-api/list-pages api {} nil 10))))
 
       (testing "reading a nonexistent page/block returns nil, not an error"
         (is (nil? (graph-api/read-page api "Does Not Exist")))

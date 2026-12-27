@@ -281,8 +281,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find blocks, the newest first
-         * @description Without a filter this is every block. With several, those that fit all of them.
+         * Find blocks, or read those around a page or a block
+         * @description Without a filter this is every block, and with several those that fit all of them, the newest first.
+         *
+         *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once, says what it is under with `parent`, and comes after that, so you can put the tree together again. Where `depth` cut something off, `childCount` is more than what you got: ask again with that block as the centre.
          */
         get: operations["listBlocks"];
         put?: never;
@@ -300,7 +302,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A block with all that is under it */
+        /**
+         * A block, without what is under it
+         * @description `GET /blocks` with the uid as `nearBlock` has that too.
+         */
         get: operations["getBlock"];
         put?: never;
         post?: never;
@@ -374,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every page, by title */
+        /** Every page, or those around one, by title */
         get: operations["listPages"];
         put?: never;
         post?: never;
@@ -391,7 +396,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page with all its blocks */
+        /**
+         * A page, without its blocks
+         * @description `GET /blocks` with the title as `near` has its blocks.
+         */
         get: operations["getPage"];
         put?: never;
         post?: never;
@@ -501,7 +509,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every block of a type
+         * Every page and block of a type
          * @description Types are made by the users, like Task.
          */
         get: operations["listBlocksOfType"];
@@ -602,6 +610,27 @@ export interface components {
             hash: string;
             size: number;
         };
+        Block: {
+            /** @description How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them. */
+            childCount: number;
+            /** @description Null when it is not known. */
+            created: string | null;
+            /** @description The last time. Null when it is not known. */
+            edited: string | null;
+            /** @description False for a block that is folded. */
+            open: boolean;
+            page: {
+                title: string;
+                uid: string;
+            };
+            /** @description The uid of the block or page that it is right under. */
+            parent: string;
+            /** @description The property of the one above that it is the value of. */
+            property?: string;
+            /** @description Its text. */
+            string: string;
+            uid: string;
+        };
         Change: {
             /** @description Its place in the history of the graph. */
             seq: number;
@@ -634,19 +663,34 @@ export interface components {
             reactions: boolean;
         };
         FoundBlock: {
+            /** @description How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them. */
+            childCount: number;
             /** @description Null when it is not known. */
             created: string | null;
+            /** @description With a centre: how many levels it is under its page, or under the block that is the centre. */
+            depth?: number;
+            /** @description With a centre: how many links it is away. */
+            distance?: number;
+            /** @description The last time. Null when it is not known. */
+            edited: string | null;
+            /** @description False for a block that is folded. */
+            open: boolean;
             page: {
                 title: string;
                 uid: string;
             };
-            /** @description The blocks that it is under, from the top of the page. */
-            path: {
+            /** @description The uid of the block or page that it is right under. */
+            parent: string;
+            /** @description Without a centre: the blocks that it is under, from the top of the page. */
+            path?: {
                 /** @description The property of the one above that it is the value of. */
                 property?: string;
                 string: string;
                 uid: string;
             }[];
+            /** @description The property of the one above that it is the value of. */
+            property?: string;
+            /** @description Its text. */
             string: string;
             uid: string;
         };
@@ -886,7 +930,11 @@ export interface components {
             type: "shortcut/remove";
         };
         Page: {
+            /** @description How many blocks are right under it, the values of its properties too. `GET /blocks` with a centre finds them. */
+            childCount: number;
             createdAt: string | null;
+            /** @description With `near`: how many links it is away. */
+            distance?: number;
             editedAt: string | null;
             /** @description How many blocks link to it. */
             linkCount: number;
@@ -1882,6 +1930,16 @@ export interface operations {
                 editedFrom?: string & (string & unknown);
                 /** @description Like `2026-01-31T12:00:00Z`. */
                 editedBefore?: string & (string & unknown);
+                /** @description The title of a page: only what is around it. */
+                near?: string;
+                /** @description The uid of a block: only what is around it, and the block itself. */
+                nearBlock?: string;
+                /** @description With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out. */
+                distance?: number;
+                /** @description With a centre: how many levels to go down. All of them when you leave it out. */
+                depth?: number;
+                /** @description With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first. */
+                order?: "reading" | "nearest";
             };
             header?: never;
             path?: never;
@@ -1922,6 +1980,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
             503: {
                 headers: {
@@ -1950,7 +2017,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Document"];
+                    "application/json": components["schemas"]["Block"];
                 };
             };
             /** @description The request does not have the right form. */
@@ -2012,7 +2079,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Document"][];
+                        data: (components["schemas"]["Page"] | components["schemas"]["Block"])[];
                         meta: {
                             /** @description Asks for what follows. Null at the end of the list. */
                             nextCursor: string | null;
@@ -2056,9 +2123,9 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the answer before this one. */
                 cursor?: string;
-                /** @description The title of a page. Gives the links between the pages that are near it. */
+                /** @description The title of a page: only what is around it. */
                 near?: string;
-                /** @description With `near`: how many links away, in any direction. */
+                /** @description With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out. */
                 distance?: number;
             };
             header?: never;
@@ -2212,6 +2279,10 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the answer before this one. */
                 cursor?: string;
+                /** @description The title of a page: only what is around it. */
+                near?: string;
+                /** @description With `near`: how many links away, in any direction. 1 when you leave it out. */
+                distance?: number;
             };
             header?: never;
             path?: never;
@@ -2252,6 +2323,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
             503: {
                 headers: {
@@ -2281,7 +2361,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Document"];
+                    "application/json": components["schemas"]["Page"];
                 };
             };
             /** @description The request does not have the right form. */
@@ -2707,7 +2787,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Document"][];
+                        data: (components["schemas"]["Page"] | components["schemas"]["Block"])[];
                         meta: {
                             /** @description Asks for what follows. Null at the end of the list. */
                             nextCursor: string | null;

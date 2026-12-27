@@ -4,7 +4,7 @@
   (:require
     [athens.common-db        :as common-db]
     [athens.patterns         :as patterns]
-    [athens.self-hosted.time :as time]
+    [athens.self-hosted.items :as items]
     [clojure.string          :as string]
     [datascript.core         :as d]))
 
@@ -30,8 +30,8 @@
     (into #{} (map :e) (d/datoms db :avet attribute e))))
 
 
-(defn- matching
-  "The blocks that fit all that is asked for. Links are looked up, and only what is left
+(defn matching
+  "The entity ids of the blocks that fit all that `filters` asks for, see `blocks`. Links are looked up, and only what is left
   of the graph after that is read."
   [db {:keys [text links-to links-to-block property mentions edited-from edited-before]}]
   (let [linked  (cond-> []
@@ -50,25 +50,6 @@
                     datom)
                   (d/datoms db :aevt :block/string))]
     (into [] (comp (map (juxt :e :v)) (filter fits?) (map first)) strings)))
-
-
-(defn- found
-  "A block with where it is: its page, and the blocks that it is under."
-  [db e]
-  (let [{:block/keys [uid string]} (d/entity db e)
-        above    (mapv #(d/entity db %) (common-db/get-parent-eids db [:block/uid uid]))
-        page     (peek above)
-        created  (created db e)]
-    (when (:node/title page)
-      {:block/uid     uid
-       :block/string  string
-       :block/created (when (pos? created) (time/text created))
-       :block/page    #:page{:uid (:block/uid page) :title (:node/title page)}
-       :block/path    (mapv (fn [block]
-                              (let [property (-> block :block/key :node/title)]
-                                (cond-> {:block/uid (:block/uid block) :block/string (or (:block/string block) "")}
-                                  property (assoc :block/property property))))
-                            (rseq (pop above)))})))
 
 
 (defn newer
@@ -92,5 +73,5 @@
        (map (fn [e] [[(created db e) (common-db/v-by-ea db e :block/uid)] e]))
        (filter (fn [[place _]] (or (nil? after) (neg? (newer after place)))))
        (sort-by first newer)
-       (sequence (comp (keep (fn [[place e]] (some-> (found db e) (assoc :place place))))
+       (sequence (comp (keep (fn [[place e]] (some-> (items/block db e) (assoc :block/path (items/path db e) :place place))))
                        (take n)))))

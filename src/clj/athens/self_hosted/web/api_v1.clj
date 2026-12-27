@@ -9,6 +9,7 @@
   (:require
     [athens.common.utils :as utils]
     [athens.self-hosted.graph-api           :as graph-api]
+    [athens.self-hosted.near                :as near]
     [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
@@ -52,19 +53,58 @@
       (problem/validation-failed "The texts have too many links for one request. Send them in several."))))
 
 
-(defn- pages-list-handler
-  [api]
-  (fn [{:keys [parameters]}]
-    (collection/answer (:query parameters)
-                       {:list-name       "pages"
-                        :position        :page/title
-                        :position-schema :string
-                        :fetch           #(graph-api/list-pages api %1 %2)})))
-
-
 (defn- no-page
   [title]
   (problem/not-found (str "No page titled \"" title "\".")))
+
+
+(defn- no-block
+  [uid]
+  (problem/not-found (str "No block with uid \"" uid "\".")))
+
+
+(def ^:private near-page
+  [:near {:optional true :description "The title of a page: only what is around it."} :string])
+
+
+(defn- distance
+  [description]
+  [:distance {:optional true :description description} [:int {:min 0 :max 5}]])
+
+
+(defn- wrong-centre
+  "The problem with what a request says about the centre of a list, or nil."
+  [api {:keys [near near-block] :as query}]
+  (cond
+    (and near near-block)
+    (problem/validation-failed "A list has one centre: `near` or `nearBlock`.")
+
+    (and (not (or near near-block)) (some query [:distance :depth :order]))
+    (problem/validation-failed "`distance`, `depth` and `order` need a centre: `near` or `nearBlock`.")
+
+    (and near (nil? (graph-api/page-uid api near)))
+    (no-page near)
+
+    (and near-block (nil? (graph-api/read-block api near-block)))
+    (no-block near-block)))
+
+
+(def ^:private pages-query
+  (into collection/query
+        [near-page
+         (distance "With `near`: how many links away, in any direction. 1 when you leave it out.")]))
+
+
+(defn- pages-list-handler
+  [api]
+  (fn [{{:keys [query]} :parameters}]
+    (let [around (select-keys query [:near :distance])]
+      (or (wrong-centre api around)
+          (collection/answer query
+                             {:list-name       ["pages" (into (sorted-map) around)]
+                              :position        :page/title
+                              :position-schema :string
+                              :fetch           #(graph-api/list-pages api around %1 %2)})))))
 
 
 (defn- page-read-handler
@@ -103,7 +143,7 @@
     (let [uid (get-in parameters [:path :uid])]
       (if-let [block (graph-api/read-block api uid)]
         {:status 200 :body block}
-        (problem/not-found (str "No block with uid \"" uid "\"."))))))
+        (no-block uid)))))
 
 
 (def ^:private find-query
@@ -117,38 +157,58 @@
          [:editedBefore {:optional true :description "With `editedFrom`: and before this time."} v1-schema/time-asked]]))
 
 
-(defn- find-handler
+(def ^:private blocks-query
+  (into find-query
+        [near-page
+         [:nearBlock {:optional true :description "The uid of a block: only what is around it, and the block itself."} :string]
+         (distance "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.")
+         [:depth {:optional true :description "With a centre: how many levels to go down. All of them when you leave it out."} nat-int?]
+         [:order {:optional    true
+                  :description "With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first."}
+          [:enum "reading" "nearest"]]]))
+
+
+(defn- blocks-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [ms      #(some-> % Instant/parse .toEpochMilli)
-          filters (-> (dissoc query :limit :cursor)
-                      (update :edited-from ms)
-                      (update :edited-before ms))]
-      (update-in (collection/answer query
-                                    {:list-name       ["blocks" (into (sorted-map) (remove (comp nil? val)) filters)]
-                                     :position        :place
-                                     :position-schema [:tuple nat-int? :string]
-                                     :fetch           #(graph-api/find-blocks api filters %1 %2)})
-                 [:body :data] (partial mapv #(dissoc % :place))))))
+    (let [{:keys [near near-block order] :as query} query
+          ms       #(some-> % Instant/parse .toEpochMilli)
+          around   (select-keys query [:near :near-block :distance :depth :order])
+          filters  (-> (dissoc query :limit :cursor :near :near-block :distance :depth :order)
+                       (update :edited-from ms)
+                       (update :edited-before ms))
+          question (cond-> (select-keys around [:distance :depth]) order (assoc :order (keyword order)))
+          centre   (if near [:node/title near] [:block/uid near-block])
+          list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around))]
+                    :position  :place}]
+      (or (wrong-centre api around)
+          (update-in (collection/answer query
+                                        (if (or near near-block)
+                                          (assoc list
+                                                 :position-schema near/place-schema
+                                                 :fetch           #(graph-api/blocks-near api centre question filters %1 %2))
+                                          (assoc list
+                                                 :position-schema [:tuple nat-int? :string]
+                                                 :fetch           #(graph-api/find-blocks api filters %1 %2))))
+                     [:body :data] (partial mapv #(dissoc % :place)))))))
 
 
 (def ^:private links-query
   (into collection/query
-        [[:near {:optional true :description "The title of a page. Gives the links between the pages that are near it."} :string]
-         [:distance {:optional true :description "With `near`: how many links away, in any direction."} [:int {:min 1 :max 5 :default 1}]]]))
+        [near-page
+         (distance "With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out.")]))
 
 
 (defn- links-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [{:keys [near] :as filters} (select-keys query [:near :distance])]
-      (if (and near (nil? (graph-api/page-uid api near)))
-        (no-page near)
-        (collection/answer query
-                           {:list-name       ["links" (into (sorted-map) filters)]
-                            :position        (fn [{:link/keys [from to]}] [(:page/uid from) (:page/uid to)])
-                            :position-schema [:tuple :string :string]
-                            :fetch           #(graph-api/list-links api filters %1 %2)})))))
+    (let [filters (select-keys query [:near :distance])]
+      (or (wrong-centre api filters)
+          (collection/answer query
+                             {:list-name       ["links" (into (sorted-map) filters)]
+                              :position        (fn [{:link/keys [from to]}] [(:page/uid from) (:page/uid to)])
+                              :position-schema [:tuple :string :string]
+                              :fetch           #(graph-api/list-links api filters %1 %2)})))))
 
 
 (defn- blocks-of-type
@@ -158,7 +218,7 @@
     (let [title (title-of parameters)]
       (collection/answer (:query parameters)
                          {:list-name       ["type" title]
-                          :position        :block/uid
+                          :position        (some-fn :page/uid :block/uid)
                           :position-schema :string
                           :fetch           #(graph-api/list-blocks-by-property api ":entity/type" (str "[[" title "]]") %1 %2)}))))
 
@@ -225,16 +285,17 @@
 
          ["/pages"
           {:get {:openapi    {:operationId "listPages"}
-                 :summary    "Every page, by title"
-                 :parameters {:query collection/query}
-                 :responses  {200 {:body (collection/of v1-schema/page-summary)}}
+                 :summary    "Every page, or those around one, by title"
+                 :parameters {:query pages-query}
+                 :responses  (merge {200 {:body (collection/of v1-schema/page-summary)}} (v1-schema/problems 404))
                  :handler    (pages-list-handler api)}}]
 
          ["/pages/:title"
           {:get {:openapi    {:operationId "getPage"}
-                 :summary    "A page with all its blocks"
+                 :summary    "A page, without its blocks"
+                 :description "`GET /blocks` with the title as `near` has its blocks."
                  :parameters {:path v1-schema/title-path}
-                 :responses  (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :responses  (merge {200 {:body v1-schema/page-summary}} (v1-schema/problems 404))
                  :handler    (page-read-handler api)}}]
 
          ["/pages/:title/history"
@@ -254,17 +315,18 @@
 
          ["/blocks"
           {:get {:openapi     {:operationId "listBlocks"}
-                 :summary     "Find blocks, the newest first"
-                 :description "Without a filter this is every block. With several, those that fit all of them."
-                 :parameters  {:query find-query}
-                 :responses   {200 {:body (collection/of v1-schema/found-block)}}
-                 :handler     (find-handler api)}}]
+                 :summary     "Find blocks, or read those around a page or a block"
+                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once, says what it is under with `parent`, and comes after that, so you can put the tree together again. Where `depth` cut something off, `childCount` is more than what you got: ask again with that block as the centre."
+                 :parameters  {:query blocks-query}
+                 :responses   (merge {200 {:body (collection/of v1-schema/found-block)}} (v1-schema/problems 404))
+                 :handler     (blocks-handler api)}}]
 
          ["/blocks/:uid"
           {:get {:openapi    {:operationId "getBlock"}
-                 :summary    "A block with all that is under it"
+                 :summary    "A block, without what is under it"
+                 :description "`GET /blocks` with the uid as `nearBlock` has that too."
                  :parameters {:path v1-schema/uid-path}
-                 :responses  (merge {200 {:body v1-schema/document}} (v1-schema/problems 404))
+                 :responses  (merge {200 {:body v1-schema/block}} (v1-schema/problems 404))
                  :handler    (block-read-handler api)}}]
 
          ["/links"
@@ -279,15 +341,15 @@
           {:get {:openapi    {:operationId "listComments"}
                  :summary    "Every comment"
                  :parameters {:query collection/query}
-                 :responses  {200 {:body (collection/of v1-schema/document)}}
+                 :responses  {200 {:body (collection/of v1-schema/page-or-block)}}
                  :handler    (blocks-of-type api (constantly "athens/comment"))}}]
 
          ["/types/:title/blocks"
           {:get {:openapi     {:operationId "listBlocksOfType"}
-                 :summary     "Every block of a type"
+                 :summary     "Every page and block of a type"
                  :description "Types are made by the users, like Task."
                  :parameters  {:path v1-schema/title-path :query collection/query}
-                 :responses   {200 {:body (collection/of v1-schema/document)}}
+                 :responses   {200 {:body (collection/of v1-schema/page-or-block)}}
                  :handler     (blocks-of-type api #(get-in % [:path :title]))}}]]
 
         (v1-tokens/routes secure-store)

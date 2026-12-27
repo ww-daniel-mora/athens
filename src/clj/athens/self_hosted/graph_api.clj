@@ -12,8 +12,9 @@
     [athens.common.utils                 :as utils]
     [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
+    [athens.self-hosted.items            :as items]
     [athens.self-hosted.links            :as links]
-    [athens.self-hosted.time             :as time]
+    [athens.self-hosted.near             :as near]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
@@ -33,7 +34,7 @@
 
   (read-page
     [this title]
-    "Internal-representation map for the page titled `title`, or nil.")
+    "The page titled `title`, see `items/page`, or nil.")
 
   (page-uid
     [this title]
@@ -49,21 +50,27 @@
 
   (read-block
     [this uid]
-    "Internal-representation map for the block `uid`, or nil.")
+    "The block `uid`, see `items/block`, or nil.")
 
   (find-blocks
     [this filters after n]
     "Blocks from the whole graph. See `find/blocks`.")
+
+  (blocks-near
+    [this centre question filters after n]
+    "Blocks around `centre`, which is `[:node/title ..]` or `[:block/uid ..]`, that fit the
+    filters of `find/blocks`. See `near/blocks` for the question. Each has its `:place`,
+    `:block/depth` and `:block/distance`. Nil when there is no such centre.")
 
   (list-links
     [this filters after n]
     "Which pages link to which. See `links/links`.")
 
   (list-pages
-    [this after n]
-    "Up to `n` pages in order of title, from the start or `after` a title. Each has
-    its `:page/uid`, `:page/title`, `:page/created-at`, `:page/edited-at` and
-    `:page/link-count`.")
+    [this question after n]
+    "Up to `n` pages in order of title, from the start or `after` a title. See
+    `items/page`. With the title of a page as `:near`, only that page and those at most
+    `:distance` links away from it, 1 when left out, each with its `:page/distance`.")
 
   (list-blocks-by-property
     [this prop-key prop-value after n]
@@ -90,28 +97,6 @@
                 (and (web.assets/valid-hash? (:asset/hash args))
                      (web.assets/exists? asset-store (:asset/hash args)))))
           (graph-ops/extract-atomics op)))
-
-
-(defn- page-summary
-  [db title]
-  (let [{:block/keys [uid create edits _refs]}
-        (common-db/pull db [:block/uid :block/_refs
-                            {:block/edits [{:event/time [:time/ts]}]}
-                            {:block/create [{:event/time [:time/ts]}]}]
-                        [:node/title title])
-        ts (comp :time/ts :event/time)]
-    #:page{:uid        uid
-           :title      title
-           :created-at (some-> (ts create) time/text)
-           :edited-at  (some->> (seq (keep ts edits)) (apply max) time/text)
-           :link-count (count _refs)}))
-
-
-(defn- document
-  "The page or block with all that is under it, a page with its uid too."
-  [db eid]
-  (some-> (common-db/get-internal-representation db eid)
-          (assoc :block/uid (common-db/get-block-uid db eid))))
 
 
 (defrecord DatascriptGraphApi
@@ -151,7 +136,8 @@
 
   (read-page
     [_ title]
-    (document @(:conn datascript) [:node/title title]))
+    (let [db @(:conn datascript)]
+      (some->> (d/entity db [:node/title title]) :db/id (items/page db))))
 
 
   (page-uid
@@ -172,12 +158,26 @@
 
   (read-block
     [_ uid]
-    (document @(:conn datascript) [:block/uid uid]))
+    (let [db @(:conn datascript)]
+      (some->> (d/entity db [:block/uid uid]) :db/id (items/block db))))
 
 
   (find-blocks
     [_ filters after n]
     (find/blocks @(:conn datascript) filters after n))
+
+
+  (blocks-near
+    [_ centre question filters after n]
+    (let [db @(:conn datascript)]
+      (when-some [e (:db/id (d/entity db centre))]
+        (let [question (cond-> question
+                         (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))]
+          (mapv (fn [{:keys [e top depth distance place]}]
+                  ;; The top of the first tree can be a block.
+                  (let [page (if (common-db/v-by-ea db top :node/title) top (peek (common-db/get-parent-eids db top)))]
+                    (assoc (items/block db e page) :block/depth depth :block/distance distance :place place)))
+                (near/blocks db e question after n))))))
 
 
   (list-links
@@ -186,10 +186,17 @@
 
 
   (list-pages
-    [_ after n]
-    (let [db @(:conn datascript)]
+    [_ {:keys [near distance]} after n]
+    (let [db     @(:conn datascript)
+          centre (when near (:db/id (d/entity db [:node/title near])))
+          away   (when near
+                   (into {} (for [[distance pages] (map-indexed vector (links/near db centre (or distance 1))), page pages]
+                              [page distance])))]
       (into []
-            (comp (map :v) (remove #{after}) (take n) (map #(page-summary db %)))
+            (comp (remove #(= after (:v %)))
+                  (filter #(or (nil? near) (contains? away (:e %))))
+                  (take n)
+                  (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))
             (d/index-range db :node/title (or after "") nil))))
 
 
@@ -208,7 +215,9 @@
            sort
            (drop-while #(and after (not (pos? (compare % after)))))
            (take n)
-           (mapv #(document db [:block/uid %]))))))
+           (mapv (fn [uid]
+                   (let [{e :db/id title :node/title} (d/entity db [:block/uid uid])]
+                     (if title (items/page db e) (items/block db e)))))))))
 
 
 (defn new-graph-api
