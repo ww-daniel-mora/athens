@@ -270,34 +270,42 @@
           (near parent)))))
 
 
-(defn- rename-pages
-  "Has to be first: it changes the graph, because a new name also changes texts."
-  [{:keys [before left changed] :as edit}]
-  (reduce (fn [{:keys [now] :as edit} uid]
-            (let [was  (:node/title (thing before uid))
-                  is   (:node/title (thing left uid))
-                  page (when (and was is (not= was is)) (thing now uid))]
-              (if (and page (= is (:node/title page)) (not (d/entity now [:node/title was])))
-                (let [op (atomic/make-page-rename-op is was)]
-                  (-> edit
-                      (update :ops conj op)
-                      (assoc :now (:db (atomic-resolver/apply-event now (common-events/build-atomic-event op))))))
-                edit)))
-          edit
-          (sort changed)))
+(defn- page-op
+  "The op that makes a page again or gives it back its name. Nil when it needs none, or
+  when another page has the name now."
+  [{:keys [now before left] :as edit} uid]
+  (let [was (:node/title (thing before uid))
+        is  (:node/title (thing left uid))]
+    (cond
+      (nil? was)
+      nil
+
+      (not (thing left uid))
+      (when-not (find-page edit uid)
+        (atomic/make-page-new-op was uid))
+
+      (and is (not= was is) (= is (:node/title (thing now uid))) (not (d/entity now [:node/title was])))
+      (atomic/make-page-rename-op is was))))
 
 
-(defn- make-pages
-  [{:keys [before left changed] :as edit}]
-  (reduce (fn [edit uid]
-            (let [name (:node/title (thing before uid))]
-              (if (and name (not (thing left uid)) (not (find-page edit uid)))
-                (-> edit
-                    (update :ops conj (atomic/make-page-new-op name uid))
-                    (update :made conj uid))
-                edit)))
-          edit
-          (sort changed)))
+(defn- put-pages-back
+  "Has to be first: it changes the graph, because a new name also changes texts. A title
+  can link to pages, and a link is made only to what is there, so those pages go first.
+  Else the one goes first whose name is free: another may wait for the name it has."
+  [{:keys [before changed] :as edit}]
+  (loop [edit edit
+         todo (into (sorted-set) (filter #(:node/title (thing before %))) changed)]
+    (let [links (fn [uid] (map :block/uid (:block/refs (thing before uid))))
+          ready (keep (fn [uid] (when-some [op (page-op edit uid)] [uid op])) todo)
+          [uid op] (or (first (remove (fn [[uid]] (some todo (links uid))) ready))
+                       (first ready))]
+      (if (nil? op)
+        edit
+        (recur (-> edit
+                   (update :ops conj op)
+                   (update :now #(:db (atomic-resolver/apply-event % (common-events/build-atomic-event op))))
+                   (cond-> (= :page/new (:op/type op)) (update :made conj uid)))
+               (disj todo uid))))))
 
 
 (defn- put-blocks-back
@@ -386,11 +394,13 @@
 
 (defn- removals
   [{:keys [now] :as edit} rewritten]
-  (let [going (removable edit rewritten)]
-    (for [uid   (sort going)
+  (let [going (removable edit rewritten)
+        name  #(:node/title (thing now %))]
+    ;; A title that names something is longer, and changes when that goes. So it goes first.
+    (for [uid   (sort-by (juxt (comp - count name) identity) going)
           :when (not (going (first (where edit uid))))]
-      (if-some [name (:node/title (thing now uid))]
-        (atomic/make-page-remove-op name)
+      (if-some [title (name uid)]
+        (atomic/make-page-remove-op title)
         (atomic/make-block-remove-op uid)))))
 
 
@@ -449,8 +459,7 @@
                       (assoc :unchanged-now (into #{}
                                                   (filter #((if (thing before %) still-says? still-made?) edit %))
                                                   changed))
-                      rename-pages
-                      make-pages
+                      put-pages-back
                       put-blocks-back)
         texts     (texts edit)]
     (concat (:ops edit)

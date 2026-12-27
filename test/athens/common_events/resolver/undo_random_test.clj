@@ -31,13 +31,26 @@
    :shortcuts (common-db/get-sidebar-titles db)})
 
 
+(defn- same?
+  "Whether `back` is `before` again. A page that was made before the one that its title
+  names has no link to it, and gets one when both are made again."
+  [before back]
+  (let [[was is] (map state [before back])
+        added    (remove (:links was) (:links is))]
+    (and (= (dissoc was :links) (dissoc is :links))
+         (every? (:links is) (:links was))
+         (every? (fn [[from to]]
+                   (some-> (:node/title (d/entity back [:block/uid from])) (string/includes? (str "[[" to "]]"))))
+                 added))))
+
+
 (defn- event
   "`op` as an event, with ids from the one seed."
   [^Random random op]
   (assoc (common-events/build-atomic-event op) :event/id (java.util.UUID. (.nextLong random) (.nextLong random))))
 
 
-(def ^:private titles ["A" "B" "C" "K1" "K2" "New"])
+(def ^:private titles ["A" "on [[A]]" "B" "C" "K1" "K2" "New"])
 
 
 (defn- random-edit
@@ -73,7 +86,8 @@
       :open            (when uid (atomic/make-block-open-op uid (.nextBoolean random)))
       :page-new        (atomic/make-page-new-op (pick ["New" "Newer"]))
       :page-rename     (when title (graph-ops/build-page-rename-op db title (pick ["R1" "R2"])))
-      :page-merge      (when title (atomic/make-page-merge-op title (pick pages)))
+      ;; Not into a page that has the title in its own: that one would name itself.
+      :page-merge      (when title (atomic/make-page-merge-op title (pick (remove #(string/includes? % (str "[[" title "]]")) pages))))
       :page-remove     (when title (atomic/make-page-remove-op title))
       :shortcut-new    (when-some [title (pick (remove (set bar) pages))] (atomic/make-shortcut-new-op title))
       :shortcut-remove (when-some [title (pick bar)] (atomic/make-shortcut-remove-op title))
@@ -124,15 +138,15 @@
                          (reduce (fn [[db others] [before _ :as edit]]
                                    (let [undo (undone random db edit)
                                          back (after db undo)]
-                                     (when-not (= (state before) (state back))
+                                     (when-not (same? before back)
                                        (is (= [nil nil] (take 2 (data/diff (state before) (state back))))
                                            (str "seed " seed " " (pr-str (:event/op (second edit)) (graph-ops/extract-atomics (:event/op undo))))))
                                      [back (cons [db undo] others)]))
                                  [db ()]
                                  stack))
           [back redos] (walk end (reverse done))]
-      (is (= (state start) (state back)) (str "seed " seed))
-      (is (= (state end) (state (first (walk back redos)))) (str "seed " seed)))))
+      (is (same? start back) (str "seed " seed))
+      (is (same? end (first (walk back redos))) (str "seed " seed)))))
 
 
 (defn- words

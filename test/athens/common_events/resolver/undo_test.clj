@@ -76,6 +76,55 @@
         (is (= (pages db) back))))))
 
 
+(deftest a-title-with-a-link-has-it-again
+  (let [links #(d/q '[:find ?from ?to :where [?a :block/refs ?b] [?a :node/title ?from] [?b :node/title ?to]] %)]
+    ;; Pages get a random uid, and the order of those must not matter.
+    (dotimes [_ 10]
+      (let [db (reduce edit common-db/empty-db (map atomic-ops/make-page-new-op ["A" "B" "on [[A]]" "over [[on [[A]]]]"]))]
+        (doseq [op [(atomic-ops/make-page-rename-op "A" "Z")
+                    (atomic-ops/make-page-remove-op "A")
+                    (atomic-ops/make-page-merge-op "A" "B")
+                    (composite/make-consequence-op {:op/type :test} [(atomic-ops/make-page-remove-op "A")
+                                                                     (atomic-ops/make-page-rename-op "B" "A")])]
+                :let [event (common-events/build-atomic-event op)
+                      after (:db (resolver/apply-event db event))
+                      back  (:db (resolver/apply-event after (undo/build-undo-event after db event)))]]
+          (testing (pr-str op)
+            (is (not= (pages db) (pages after)))
+            (is (= (pages db) (pages back)))
+            (is (= (links db) (links back)))))))))
+
+
+(deftest new-pages-that-name-each-other-go
+  (dotimes [_ 10]
+    (let [db    (edit common-db/empty-db (atomic-ops/make-page-new-op "Page"))
+          event (common-events/build-atomic-event
+                  (composite/make-consequence-op {:op/type :test} (map atomic-ops/make-page-new-op ["A" "on [[A]]" "over [[on [[A]]]]"])))
+          after (:db (resolver/apply-event db event))]
+      (is (= (pages db) (pages (:db (resolver/apply-event after (undo/build-undo-event after db event)))))))))
+
+
+(deftest what-links-to-something-that-goes
+  (let [db (reduce edit common-db/empty-db
+                   [(atomic-ops/make-page-new-op "A")
+                    (atomic-ops/make-page-new-op "on [[A]]")
+                    (atomic-ops/make-block-new-op "b" {:page/title "A" :relation :last})
+                    (atomic-ops/make-block-save-op "b" "text")
+                    (atomic-ops/make-page-new-op "about ((b))")
+                    (atomic-ops/make-block-new-op "c" {:page/title "on [[A]]" :relation :last})
+                    (atomic-ops/make-block-save-op "c" "see [[on [[A]]]]")])]
+    (testing "can be a title"
+      (is (= #{"on A" "about text"} (set (keys (pages (edit db (atomic-ops/make-page-remove-op "A")))))))
+      (is (= #{"A" "on [[A]]" "about text"} (set (keys (pages (edit db (atomic-ops/make-block-remove-op "b"))))))))
+    (testing "can be a title and a text around it"
+      (let [event (common-events/build-atomic-event (atomic-ops/make-block-save-op "c" "other"))
+            db    (edit db (atomic-ops/make-block-move-op "c" {:page/title "about ((b))" :relation :last}))
+            now   (reduce edit (:db (resolver/apply-event db event))
+                          [(atomic-ops/make-page-remove-op "on [[A]]") (atomic-ops/make-page-remove-op "A")])
+            back  (:db (resolver/apply-event now (undo/build-undo-event now db event)))]
+        (is (= "see on A" (common-db/get-block-string back "c")))))))
+
+
 (deftest what-others-wrote-since-stays
   (let [db     (reduce edit common-db/empty-db
                        [(atomic-ops/make-page-new-op "Page")
