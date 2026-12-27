@@ -4,8 +4,8 @@
     [athens.common-events :as common-events]
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.common.logging :as log]
     [athens.db :as db]
+    [athens.lib.logging.core :as log]
     [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.left-sidebar.shared :as shared]
     [re-frame.core :as rf]))

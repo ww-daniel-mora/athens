@@ -1,6 +1,6 @@
 (ns athens.self-hosted.presence.events
   (:require
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [re-frame.core :as rf]))
 
 

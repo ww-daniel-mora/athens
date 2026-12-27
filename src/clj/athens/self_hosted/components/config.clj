@@ -1,7 +1,7 @@
 (ns athens.self-hosted.components.config
   "Athens Self-Hosted Configuration management"
   (:require
-    [athens.common.logging      :as log]
+    [athens.lib.logging.core    :as log]
     [clojure.edn                :as edn]
     [clojure.java.io            :as io]
     [com.stuartsierra.component :as component]

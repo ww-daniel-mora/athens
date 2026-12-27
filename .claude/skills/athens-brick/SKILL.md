@@ -204,3 +204,6 @@ Read these. Each one was a real miss.
 | A lookup by name was tested with the right name and a very different one | Also test the start of the name, and another case |
 | "These places do not count" was true for the usual forms and not for four rare ones, which only a private comment knew | Try each exclusion on input that nearly fits. What stays wrong is said in the docstring and has a test |
 | Three conditions inside moved code could be broken unseen, though each promise had a break | When the code has regular expressions or nested conditions, also make one break per branch |
+| The published page listed every macro twice | Open the page of the brick in `target/docs`: each name is there once |
+| A list, a map and nil as parts of a message were not tested, and the server and the browser print them differently | For a `.cljc` brick, test nil and nested values on both platforms, and say where the answers differ |
+| "Never holds what people wrote" was said of the message, but an exception's data is written too | A promise about privacy covers every argument that is written or sent |

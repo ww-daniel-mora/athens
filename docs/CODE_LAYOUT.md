@@ -47,7 +47,7 @@ exists. For the others, the last column says where that code is.
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `mentions`, asking a service that runs a model (`ai_service`, on the server) (all in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `mentions`, `logging` (all in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `events/remote.cljs`, `util` |
 
 ## Shared and server
 
@@ -55,6 +55,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 
 ## What this is based on

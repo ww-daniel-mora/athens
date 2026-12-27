@@ -4,7 +4,7 @@
     [athens.common-events.fixture         :as fixture]
     [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.graph.ops       :as graph-ops]
-    [athens.common.logging :as log]
+    [athens.lib.logging.core :as log]
     [clojure.pprint :as pp]
     [clojure.test                         :as t]))
 

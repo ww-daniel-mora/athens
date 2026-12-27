@@ -4,7 +4,7 @@
     [athens.common-events                  :as common-events]
     [athens.common-events.graph.ops        :as graph-ops]
     [athens.common-events.resolver.atomic  :as atomic-resolver]
-    [athens.common.logging                 :as log]
+    [athens.lib.logging.core               :as log]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.changes            :as changes]
     [athens.self-hosted.clients            :as clients]
