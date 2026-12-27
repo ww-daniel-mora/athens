@@ -86,5 +86,5 @@ Density variants:
 
 Feature design sources live in `designs/<feature>/`. Each redesign keeps its
 Pencil source, review exports, historical inputs, and a short decision log.
-Controlled TSX components expose the reviewed state matrix in Ladle. The running
+Controlled TSX components expose the reviewed state matrix in Storybook. The running
 app and Playwright tests remain the behavioral proof.

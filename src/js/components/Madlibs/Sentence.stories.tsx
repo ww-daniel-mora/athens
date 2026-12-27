@@ -1,12 +1,10 @@
+import preview from '../../../../.storybook/preview';
 import * as React from 'react';
-import { ChakraProvider, Badge } from '@chakra-ui/react';
-import { theme } from '../../theme/theme';
+import { Badge } from '@chakra-ui/react';
 import { Sentence } from './Sentence';
 import { FieldSlot } from './FieldSlot';
 
-const withChakra = (children: React.ReactNode) => (
-  <ChakraProvider value={theme}>{children}</ChakraProvider>
-);
+const meta = preview.meta({ component: Sentence });
 
 // A plain, static picker stand-in for stories - the real consumer
 // (Board's config row) wires each blank to a real EnumPicker; these
@@ -19,9 +17,7 @@ const blank = (label: string, active = false) => (
   </FieldSlot>
 );
 
-export const Populated = () =>
-  withChakra(
-    <Sentence
+export const Populated = meta.story({ render: () => <Sentence
       items={[
         'Show',
         blank('[[athens/task]]'),
@@ -34,39 +30,30 @@ export const Populated = () =>
         blank('task/status'),
         '.',
       ]}
-    />
-  );
+    /> });
 
-export const Empty = () =>
-  withChakra(
-    <Sentence
+export const Empty = meta.story({ render: () => <Sentence
       items={[
         'Show',
         blank('Pick a type…'),
         'as a',
         blank('table'),
       ]}
-    />
-  );
+    /> });
 
-export const FocusedField = () =>
-  withChakra(
-    <Sentence
+export const FocusedField = meta.story({ render: () => <Sentence
       items={[
         'Show',
         blank('[[athens/task]]', true),
         'as a',
         blank('board'),
       ]}
-    />
-  );
+    /> });
 
 // Local wrapping under width pressure - matches
 // ATHENS_DESIGN_LANGUAGE.md's "rows align to the text baseline and wrap
 // locally" foundation.
-export const Narrow = () =>
-  withChakra(
-    <div style={{ width: 220 }}>
+export const Narrow = meta.story({ render: () => <div style={{ width: 220 }}>
       <Sentence
         items={[
           'Show',
@@ -81,5 +68,4 @@ export const Narrow = () =>
           '.',
         ]}
       />
-    </div>
-  );
+    </div> });

@@ -53,7 +53,7 @@ Mobile means Android: Firefox first, then Chrome.
 ## Evidence
 
 - Repository-owned Pencil source and exported review image
-- Ladle stories covering the state matrix
+- Storybook stories covering the state matrix
 - Targeted Playwright behavior test with no fixed delays
 - Mobile-device Playwright pass (`playwright.mobile.config.ts`, projects
   `mobile-chrome`, `android-tablet` and `firefox-touch`) for any surface with

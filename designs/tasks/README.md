@@ -27,7 +27,7 @@ are left untouched and hidden.
 
 The reviewed grammar is implemented by the controlled `TaskSurface` TSX
 component and thin CLJS adapters for inline, reference, sidebar, query-table,
-and board densities. Its state matrix is executable in Ladle.
+and board densities. Its state matrix is executable in Storybook.
 
 The status control keeps a compact 16px visual square inside a 24px pointer and
 keyboard target. The shared surface centers that target against the task's

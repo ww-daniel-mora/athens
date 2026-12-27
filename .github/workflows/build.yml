@@ -130,6 +130,9 @@ jobs:
        - name: Run Karma tests
          run: yarn client:test
 
+       - name: Test the stories of the components
+         run: yarn storybook:test
+
 
    e2e:
      runs-on: ubuntu-latest

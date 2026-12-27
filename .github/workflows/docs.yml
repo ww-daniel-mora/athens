@@ -10,6 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/custom-actions/clojure-env
+      - uses: ./.github/custom-actions/node-env
 
       - name: Generate the documentation
         run: clojure -X:docs
@@ -23,6 +24,9 @@ jobs:
 
       - name: Generate the reference of the API
         run: npx --yes @redocly/cli@2.99.0 build-docs docs/openapi.json --output target/docs/api.html
+
+      - name: Build the components
+        run: yarn storybook:build --output-dir target/docs/storybook
 
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5

@@ -121,7 +121,7 @@
    :exec-args  {:name         "Athens"
                 :language     :clojurescript
                 :source-paths ["src/cljc/athens/lib" "src/cljs/athens/lib" "src/cljs/athens/features"]
-                :doc-paths    []
+                :doc-paths    ["docs/site"]
                 :metadata     {:doc/format :markdown}
                 :source-uri   "https://github.com/ww-daniel-mora/athens/blob/main/{filepath}#L{line}"
                 :output-path  "target/docs"}}

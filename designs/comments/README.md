@@ -85,5 +85,5 @@ pass keeps it and leaves span anchoring as its own decision.
 
 Reviewed design; implementation follows in phases — thread state (shipped),
 then rail and indicator, then composer and keyboard path, then craft cleanup.
-The state matrix is executable in Ladle; the running app and Playwright remain
+The state matrix is executable in Storybook; the running app and Playwright remain
 the behavioural proof.

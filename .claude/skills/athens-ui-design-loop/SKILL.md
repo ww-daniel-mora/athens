@@ -1,6 +1,6 @@
 ---
 name: athens-ui-design-loop
-description: Design, implement, and verify user-interface changes in Athens. Use for new or redesigned ClojureScript/Reagent and React/TSX surfaces, interaction polish, accessibility work, visual regressions, Ladle stories, Pencil (pen.dev) design artifacts, Agentation feedback, or Playwright browser verification.
+description: Design, implement, and verify user-interface changes in Athens. Use for new or redesigned ClojureScript/Reagent and React/TSX surfaces, interaction polish, accessibility work, visual regressions, Storybook stories, Pencil (pen.dev) design artifacts, Agentation feedback, or Playwright browser verification.
 ---
 
 # Athens UI Design Loop
@@ -33,7 +33,7 @@ pen --in designs/<feature>/<feature>.pen --out designs/<feature>/<feature>.pen \
   --prompt "..." --agent claude --export designs/<feature>/<feature>-review.png
 ```
 
-Prefer the Pencil MCP when connected (`pen interactive` also works as an ad hoc agent shell). The headless `pen`/`pencil` CLI is acceptable for deterministic export and validation. If neither is available (not authenticated, no MCP), stop at a valid HTML/Ladle exploration and report the missing design tool; do not fabricate an unvalidated `.pen` file.
+Prefer the Pencil MCP when connected (`pen interactive` also works as an ad hoc agent shell). The headless `pen`/`pencil` CLI is acceptable for deterministic export and validation. If neither is available (not authenticated, no MCP), stop at a valid HTML/Storybook exploration and report the missing design tool; do not fabricate an unvalidated `.pen` file.
 
 ## 3. Build a controlled presentation model
 
@@ -43,11 +43,11 @@ Prefer the Pencil MCP when connected (`pen interactive` also works as an ad hoc 
 4. Prefer semantic HTML and accessible names. Preserve focus visibly, keep targets usable, and make every pointer action available by keyboard.
 5. Motion must communicate a state change, remain interruptible, avoid fixed coordination delays, and honor `prefers-reduced-motion`.
 
-## 4. Make states reviewable in Ladle
+## 4. Make states reviewable in Storybook
 
-Create colocated `*.stories.tsx` stories before wiring the component through every CLJS surface. Include the state matrix and realistic long-content cases. Stories must use the real Athens theme provider and semantic tokens.
+Create colocated `*.stories.tsx` stories before wiring the component through every CLJS surface. Include the state matrix and realistic long-content cases. `.storybook/preview.tsx` gives every story the Athens theme. Each story is a test: it must render, pass the accessibility checks and run its `play` function.
 
-Use interaction callbacks and controlled story state so editing, menus, validation, and keyboard traversal can be reviewed without a backend. Build Ladle before application integration; a story that only renders the happy path is incomplete.
+Use interaction callbacks and controlled story state so editing, menus, validation, and keyboard traversal can be reviewed without a backend. Run `yarn storybook:test` before application integration; a story that only renders the happy path is incomplete.
 
 ## 5. Integrate through CLJS adapters
 
@@ -75,7 +75,7 @@ For browser-reachable work, run in this order:
 4. `scripts/isolated-backend.sh start`.
 5. `scripts/playwright-boot-check.mjs http://localhost:3013 3`.
 6. Targeted Playwright interaction tests, then cross-browser coverage for changed interactions, and a mobile-device pass (`npm run client:e2e:mobile`: `mobile-chrome`, `android-tablet`, `firefox-touch`) for any surface with new or changed interaction, not pure layout.
-7. Ladle build, visual snapshots (light **and dark**), accessibility assertions, narrow viewport, dark theme, and reduced motion. Run `test/e2e/a11y.spec.ts` (axe-core over every top-level surface, both themes) for any change to shared chrome, theme recipes, or tokens; a recipe gap that only shows in dark mode compiles cleanly and looks fine in light.
+7. `yarn storybook:test`, visual snapshots (light **and dark**), accessibility assertions, narrow viewport, dark theme, and reduced motion. Run `test/e2e/a11y.spec.ts` (axe-core over every top-level surface, both themes) for any change to shared chrome, theme recipes, or tokens; a recipe gap that only shows in dark mode compiles cleanly and looks fine in light.
 8. `scripts/isolated-backend.sh stop`.
 
 Assert observable state rather than sleeping. A single timeout on this machine is suspect; reproduce it alone before classifying it. Compile success is never browser-runtime proof.

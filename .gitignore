@@ -73,11 +73,12 @@ vercel-release/*
 scripts/.explore-auth.json
 scripts/.explore-screenshots/
 
-# Ladle's static build output (yarn ladle:build) - regenerated, never committed
-/build/
-
 # Styles that `vale sync` downloads
 /.vale/styles/Google/
 
 # Plans and working notes. They stay on this machine.
 /plans/
+
+# What `yarn storybook:build` makes
+/storybook-static/
+*storybook.log
