@@ -284,7 +284,7 @@ export interface paths {
          * Find blocks, or read those around a page or a block
          * @description Without a filter this is every block, and with several those that fit all of them, the newest first.
          *
-         *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once, says what it is under with `parent`, and comes after that, so you can put the tree together again. Where `depth` cut something off, `childCount` is more than what you got: ask again with that block as the centre.
+         *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.
          */
         get: operations["listBlocks"];
         put?: never;
@@ -1925,7 +1925,7 @@ export interface operations {
                 editedBefore?: string & (string & unknown);
                 /** @description The title of a page: only what is around it. */
                 near?: string;
-                /** @description The uid of a block: only what is around it, and the block itself. */
+                /** @description The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title. */
                 nearBlock?: string;
                 /** @description With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out. */
                 distance?: number;
@@ -1933,7 +1933,7 @@ export interface operations {
                 depth?: number;
                 /** @description With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first. */
                 order?: "reading" | "nearest";
-                /** @description With `near`: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times. */
+                /** @description With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times. */
                 at?: number;
             };
             header?: never;

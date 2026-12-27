@@ -24,12 +24,18 @@
 
 (defn- pages-to
   "The pages that link to this page or block."
-  [db page]
-  (into #{}
-        (keep (fn [ref]
-                (let [top (:db/id (d/entity db (peek (common-db/get-parent-eids db (:e ref)))))]
-                  (when (and top (page? db top)) top))))
-        (d/datoms db :avet :block/refs page)))
+  [db e]
+  ;; Blocks under one another share the way up, which is gone only once. A link in the title
+  ;; of a page does not count.
+  (loop [pages #{} seen #{} [e & more :as todo] (remove #(page? db %) (map :e (d/datoms db :avet :block/refs e)))]
+    (cond
+      (empty? todo) pages
+      (seen e)      (recur pages seen more)
+      :else         (let [parent (:db/id (common-db/child-of-or-property-of (d/entity db e)))]
+                      (cond
+                        parent       (recur pages (conj seen e) (cons parent more))
+                        (page? db e) (recur (conj pages e) (conj seen e) more)
+                        :else        (recur pages (conj seen e) more))))))
 
 
 (defn near

@@ -19,17 +19,18 @@ as much of it as fits.
   go (`distance`), and how many levels down (`depth`). What is under a block is what is
   no link away from it. So reading a tree and exploring the graph is one question, and one
   function answers it (`athens.self-hosted.near`).
-- A tree is a list, depth first or breadth first. A place in it is the keys for the order
-  of the blocks (ADR 12) from the top down, so a cursor stays good when blocks are added
-  or removed, also when it is the one that was read last.
+- A tree is a list, depth first or breadth first. A place in it is the block that was read
+  last, and what follows is what comes after that block now. So it does not matter when
+  the blocks beside it get other keys (ADR 12). A cursor has some of the blocks above it
+  too, each with its key. When the block itself is gone, that finds the gap.
 
 ## Consequences
 
 Clients put the tree together themselves, with `parent`.
 
-A block that is moved while someone reads can be missed or come twice.
+A block that is moved while someone reads can be missed or come twice. So can others when
+the block that was read last is removed and those beside it get other keys before the next
+part. When everything that a cursor knows is gone, its tree starts over.
 
 A list of what has a type, such as tasks, comes without the properties of each.
 `GET /blocks` with `property` has all values of one, each with its `parent`.
-
-A place in a page that is thousands of levels deep is long, as it has a key for each level.

@@ -92,7 +92,7 @@
    (loop [db db, after nil, found []]
      (let [part (near/blocks db centre question after n)]
        (if (seq part)
-         (recur (change db) (:place (peek part)) (into found part))
+         (recur (change db) (near/place db (peek part)) (into found part))
          found)))))
 
 
@@ -127,7 +127,7 @@
                           (let [whole (near/blocks db centre question nil 10000)]
                             (and (= whole (in-parts db centre question n))
                                  (or (empty? whole) (apply distinct? (map :e whole)))
-                                 (every? #(m/validate near/place-schema (:place %)) whole)
+                                 (every? #(m/validate near/place-schema (near/place db %)) whole)
                                  (= (sort-by :distance whole) whole))))
                         (d/datoms db :aevt :block/uid))))
 
@@ -154,6 +154,83 @@
                       (after-ops % (block "a0" {:page/title "A" :relation :first} "new"))
                       %)]
         (is (= ["a1" "a4" "a3" "a5" "a2"] (map (comp uid :e) (in-parts db centre {} 2 add))))))))
+
+
+(defn- numbered
+  [n]
+  (after-ops common-db/empty-db
+             (cons (atomic-ops/make-page-new-op "Long")
+                   (mapcat #(block (str "b" %) {:page/title "Long" :relation :last} (str %)) (range n)))))
+
+
+(defn- once
+  [change]
+  (let [changed? (atom false)]
+    #(if (compare-and-set! changed? false true) (after-ops % change) %)))
+
+
+(deftest a-long-list-is-pasted-while-it-is-read
+  ;; So many between two blocks that all blocks of the page get new keys.
+  (let [db     (numbered 20)
+        centre (:db/id (d/entity db [:node/title "Long"]))
+        paste  (mapcat (fn [i] (block (str "n" i) {:block/uid (if (zero? i) "b9" (str "n" (dec i))) :relation :after} "new")) (range 200))
+        keys   (fn [db] (map #(:block/order (d/entity db [:block/uid (str "b" %)])) (range 20)))
+        all    (map #(str "b" %) (range 20))]
+    (is (not= (keys db) (keys (after-ops db paste))))
+    (doseq [order [:reading :nearest]
+            n     [1 5 12 19]]
+      (let [found (atom [])]
+        (loop [db db, after nil, change (once paste)]
+          (let [part (near/blocks db centre {:order order} after n)]
+            (when (seq part)
+              (swap! found into (map #(:block/uid (d/entity db (:e %))) part))
+              (recur (change db) (near/place db (peek part)) change))))
+        (is (= all (filter (set all) @found)))
+        (is (apply distinct? @found))))))
+
+
+(deftest what-is-read-changes-meanwhile
+  (let [read (fn [db centre n change]
+               (loop [db db, after nil, found []]
+                 (let [part (near/blocks db centre {:distance 1} after n)]
+                   (if (seq part)
+                     (recur (change db) (near/place db (peek part)) (into found (map #(:block/uid (d/entity db (:e %)))) part))
+                     found))))]
+    (testing "a property gets a name that comes earlier, or later"
+      (doseq [[from to] [["Y" "A"] ["X" "Zz"]]]
+        (let [db (after-ops common-db/empty-db
+                            (concat (map atomic-ops/make-page-new-op ["P" "X" "Y" "Z"])
+                                    (block "a" {:page/title "P" :relation :last} "a")
+                                    (mapcat #(block % {:block/uid "a" :relation {:page/title %}} "value") ["X" "Y" "Z"])))]
+          (is (= #{"a" "X" "Y" "Z"}
+                 (set (read db (:db/id (d/entity db [:node/title "P"])) 1 (once [(atomic-ops/make-page-rename-op from to)]))))))))
+    (testing "the block read last goes, and another one gets its key"
+      (let [db (numbered 3)]
+        (is (= ["b0" "b1" "b2" "new"]
+               (read db (:db/id (d/entity db [:node/title "Long"])) 3
+                     (once (cons (atomic-ops/make-block-remove-op "b2") (block "new" {:page/title "Long" :relation :last} "new"))))))))
+    (testing "a block goes with the one that it is under"
+      (is (= ["a1" "a4" "a3" "a2"] (take 4 (read db (page "A") 3 (once [(atomic-ops/make-block-remove-op "a1")]))))))
+    (testing "a whole page goes, and the next one follows"
+      (let [db   (after-ops common-db/empty-db
+                            (concat (map atomic-ops/make-page-new-op ["P" "Q" "R" "S"])
+                                    (block "p" {:page/title "P" :relation :last} "[[Q]] [[R]] [[S]]")
+                                    (mapcat #(block (str "in" %) {:page/title % :relation :last} "text") ["Q" "R" "S"])))
+            all  (read db (:db/id (d/entity db [:node/title "P"])) 10 identity)
+            gone (subs (second all) 2)]
+        (is (= all (read db (:db/id (d/entity db [:node/title "P"])) 2 (once [(atomic-ops/make-page-remove-op gone)]))))))))
+
+
+(deftest pages-that-are-as-far-away
+  (let [db     (after-ops common-db/empty-db
+                          (concat (map atomic-ops/make-page-new-op ["P" "X" "Y"])
+                                  (block "p" {:page/title "P" :relation :last} "[[X]] [[Y]]")
+                                  (for [page ["X" "Y"], i (range 3), op (block (str page i) {:page/title page :relation :last} "text")] op)))
+        centre (:db/id (d/entity db [:node/title "P"]))]
+    (doseq [order [:reading :nearest]
+            n     (range 1 8)]
+      (is (= #{"p" "X0" "X1" "X2" "Y0" "Y1" "Y2"}
+             (set (map #(:block/uid (d/entity db (:e %))) (in-parts db centre {:distance 1 :order order} n))))))))
 
 
 (deftest a-very-deep-page

@@ -334,7 +334,7 @@
         (apply-op! (atomic-ops/make-page-new-op "Plan"))
         (apply-op! (atomic-ops/make-block-new-op "other" {:page/title "Plan" :relation :first}))
         (page-history/go-to! 3)
-        (is (= "Archive" (:near (:query (last @requests)))))
+        (is (= (common-db/get-page-uid @db/dsdb "Archive") (:near-block (:query (last @requests)))))
         (page-history/restore!)
         (is (= [""] (page-now)))
         (is (= ["Buy paint" "Ask Sam"]

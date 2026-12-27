@@ -142,7 +142,21 @@
       (is (= [] (get-in (get! "/api/v1/blocks" {"near" "Plan" "at" "1"}) [:body :data])))
       (is (= [404 404 400 400 400]
              (map #(:status (get! "/api/v1/blocks" %)) [{"near" "Plan" "at" "99"} {"near" "None" "at" "1"} {"at" "1"}
-                                                        {"near" "Plan" "at" "3" "text" "one"} {"near" "Plan" "at" "3" "distance" "1"}]))))
+                                                        {"near" "Plan" "at" "3" "text" "one"} {"near" "Plan" "at" "3" "distance" "1"}])))
+      (post! {:type "block/new" :uid "b" :position {:uid "a" :relation "first"}})
+      (post! {:type "block/save" :uid "b" :string "under it"})
+      (post! {:type "block/new" :uid "c" :position {:title "Plan" :relation "last"}})
+      (post! {:type "page/rename" :title "Plan" :to "Later"})
+      (let [uid   (get-in (get! "/api/v1/pages/Later") [:body :uid])
+            uids  #(map :uid (get-in (get! "/api/v1/blocks" %) [:body :data]))
+            start (get! "/api/v1/blocks" {"near" "Later" "at" "7" "limit" "1"})
+            next  {"near" "Later" "cursor" (get-in start [:body :meta :nextCursor])}]
+        (is (= "Plan" (get-in (get! "/api/v1/pages/Later/history/3") [:body :title])) "with the title that it had")
+        (is (= ["a" "b" "c"] (uids {"nearBlock" uid "at" "7"}) (uids {"near" "Later" "at" "7"})))
+        (is (= ["a" "c"] (uids {"near" "Later" "at" "7" "depth" "1"})))
+        (is (= ["a" "c" "b"] (uids {"near" "Later" "at" "7" "order" "nearest"})))
+        (is (= ["b" "c"] (uids (assoc next "at" "7"))))
+        (is (= [400 400 400] (map #(:status (get! "/api/v1/blocks" %)) [next (assoc next "at" "6") {"nearBlock" "a" "at" "7"}])))))
     (testing "what is not there"
       (is (= [404 404 400] (map (comp :status get!) ["/api/v1/pages/None/history" "/api/v1/pages/Plan/history/99" "/api/v1/pages/Plan/history/x"]))))
     (testing "not without an account"
@@ -268,6 +282,12 @@
         (is (= ["t1" "t3" "t2"] (uids {"nearBlock" "t1"})))
         (is (= ["t1" "t3" "t2" "t4" block-uid] (uids {"near" "Trip" "distance" "1"})))
         (is (= ["t2"] (uids {"near" "Trip" "text" "BUS"})))
+        (is (= ["t3"] (uids {"near" "Trip" "property" "Book"})))
+        (is (= ["t1"] (uids {"near" "Trip" "linksTo" "Read Me"})))
+        (is (= [] (uids {"near" "Trip" "editedBefore" "2020-01-01T00:00:00Z" "editedFrom" "2019-01-01T00:00:00Z"})))
+        (is (= ["t1" "t3" "t2" "t4"] (uids {"nearBlock" trip})))
+        (is (= [["Trip" "t1"]] (map (juxt (comp :title :page) :parent) (get-in (get! {"nearBlock" "t2"}) [:body :data])))
+            "a block that is under another one is on the page of that")
         (is (= ["t1" "t3" "t2" "t4" block-uid] (map :uid (parts {"near" "Trip" "distance" "1"}))))
         (testing "and refuses what makes no sense, also a place in another list"
           (is (= [400 400 400 400 404 404]
@@ -276,11 +296,15 @@
           (let [cursor (get-in (get! {"near" "Trip" "limit" "1"}) [:body :meta :nextCursor])]
             (is (= [200 400 400] (map (comp :status get!) [{"near" "Trip" "cursor" cursor}
                                                            {"near" "Trip" "cursor" cursor "depth" "1"}
-                                                           {"cursor" cursor}])))))))
+                                                           {"cursor" cursor}])))
+            (is (= 400 (:status (get! {"near" "Trip" "cursor" cursor "text" "bus"}))))))))
 
     (testing "GET /api/v1/pages has only those around a page when asked"
       (let [get! #(request! handler :get "/api/v1/pages" {:token admin-tok :query-params %})]
         (is (= [["Read Me" 1] ["Trip" 0]] (map (juxt :title :distance) (get-in (get! {"near" "Trip"}) [:body :data]))))
+        (is (= ["B1" "Book"] (map :title (get-in (get! {"near" "B1"}) [:body :data]))))
+        (is (= ["B1" "B2" "B3" "Book"] (map :title (get-in (get! {"near" "B1" "distance" "2"}) [:body :data]))))
+        (is (every? :editedAt (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data])))
         (is (= [["Trip" 0]] (map (juxt :title :distance) (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data]))))
         (is (= [400 404] (map (comp :status get!) [{"distance" "1"} {"near" "None"}])))))
 

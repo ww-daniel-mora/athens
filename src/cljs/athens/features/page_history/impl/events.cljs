@@ -34,7 +34,7 @@
     {:db (assoc db ::history history)
      :fx (for [[n seq] asks]
            [:api {:path       "/blocks"
-                  :query      {:near (title-now history) :at seq}
+                  :query      {:near-block (:uid history) :at seq}
                   :all?       true
                   :on-success [::blocks-received id n seq]
                   :on-failure [::page-failed id n]}])}))

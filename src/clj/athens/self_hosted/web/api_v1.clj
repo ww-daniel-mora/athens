@@ -85,7 +85,7 @@
     (and near (nil? (graph-api/page-uid api near)))
     (no-page near)
 
-    (and near-block (nil? (graph-api/read-block api near-block)))
+    (and near-block (nil? (graph-api/kind-of api near-block)))
     (no-block near-block)))
 
 
@@ -129,20 +129,20 @@
 
 
 (defn- page-then
-  "What `read` makes of the page with this title as it was after a change, or the problem
-  that it was not there."
-  [api title seq read]
-  (if-some [uid (graph-api/page-uid api title)]
-    (if-some [version (graph-api/read-page-version api uid seq)]
-      (read version)
-      (problem/not-found (str "The page \"" title "\" has no version " seq ".")))
-    (no-page title)))
+  "What `read` makes of a page as it was after a change, or the problem that it was not
+  there."
+  [api uid seq read]
+  (if-some [version (graph-api/read-page-version api uid seq)]
+    (read version)
+    (problem/not-found (str "This page has no version " seq "."))))
 
 
 (defn- page-version-handler
   [api]
   (fn [{{{:keys [title seq]} :path} :parameters}]
-    (page-then api title seq (fn [{:keys [page]}] {:status 200 :body page}))))
+    (if-some [uid (graph-api/page-uid api title)]
+      (page-then api uid seq (fn [{:keys [page]}] {:status 200 :body page}))
+      (no-page title))))
 
 
 (defn- block-read-handler
@@ -168,14 +168,14 @@
 (def ^:private blocks-query
   (into find-query
         [near-page
-         [:nearBlock {:optional true :description "The uid of a block: only what is around it, and the block itself."} :string]
+         [:nearBlock {:optional true :description "The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title."} :string]
          (distance "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.")
          [:depth {:optional true :description "With a centre: how many levels to go down. All of them when you leave it out."} nat-int?]
          [:order {:optional    true
                   :description "With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first."}
           [:enum "reading" "nearest"]]
          [:at {:optional    true
-               :description "With `near`: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times."}
+               :description "With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times."}
           pos-int?]]))
 
 
@@ -191,23 +191,25 @@
           question (cond-> (select-keys around [:distance :depth]) order (assoc :order (keyword order)))
           centre   (if near [:node/title near] [:block/uid near-block])
           list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at}))]
-                    :position  :place}
+                    :position  (comp force :place)}
           answer   (fn [position-schema fetch]
                      (update-in (collection/answer query (assoc list :position-schema position-schema :fetch fetch))
                                 [:body :data] (partial mapv #(dissoc % :place))))]
-      (cond
-        (and at (or (nil? near) (:distance query) (some some? (vals filters))))
-        (problem/validation-failed "`at` goes with `near`, `depth` and `order` only.")
+      (or (wrong-centre api around)
+          (cond
+            (and at (or (not (or near (= :page (some->> near-block (graph-api/kind-of api)))))
+                        (:distance query)
+                        (some some? (vals filters))))
+            (problem/validation-failed "`at` needs a page as the centre, and goes with `depth` and `order` only.")
 
-        at
-        (page-then api near at (fn [{:keys [blocks]}] (answer near/place-schema #(blocks question %1 %2))))
+            at
+            (page-then api (or near-block (graph-api/page-uid api near)) at
+                       (fn [{:keys [blocks]}] (answer near/place-schema #(blocks question %1 %2))))
 
-        (or near near-block)
-        (or (wrong-centre api around)
-            (answer near/place-schema #(graph-api/blocks-near api centre question filters %1 %2)))
+            (or near near-block)
+            (answer near/place-schema #(graph-api/blocks-near api centre question filters %1 %2))
 
-        :else
-        (or (wrong-centre api around)
+            :else
             (answer [:tuple nat-int? :string] #(graph-api/find-blocks api filters %1 %2)))))))
 
 
@@ -334,7 +336,7 @@
          ["/blocks"
           {:get {:openapi     {:operationId "listBlocks"}
                  :summary     "Find blocks, or read those around a page or a block"
-                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once, says what it is under with `parent`, and comes after that, so you can put the tree together again. Where `depth` cut something off, `childCount` is more than what you got: ask again with that block as the centre."
+                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
                  :parameters  {:query blocks-query}
                  :responses   (merge {200 {:body (collection/of v1-schema/found-block)}} (v1-schema/problems 404))
                  :handler     (blocks-handler api)}}]

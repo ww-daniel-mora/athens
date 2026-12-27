@@ -15,6 +15,7 @@
     [athens.self-hosted.items            :as items]
     [athens.self-hosted.links            :as links]
     [athens.self-hosted.near             :as near]
+    [athens.self-hosted.op-log           :as op-log]
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [datascript.core                     :as d]))
@@ -40,6 +41,10 @@
     [this title]
     "The uid of the page that now has this title, or nil. It never changes.")
 
+  (kind-of
+    [this uid]
+    "What has this uid: `:page`, `:block` or nil.")
+
   (page-versions
     [this uid opts]
     "The changes to the page with this uid. See `history/versions`.")
@@ -62,8 +67,9 @@
   (blocks-near
     [this centre question filters after n]
     "Blocks around `centre`, which is `[:node/title ..]` or `[:block/uid ..]`, that fit the
-    filters of `find/blocks`. See `near/blocks` for the question. Each has its `:place`,
-    `:block/depth` and `:block/distance`. Nil when there is no such centre.")
+    filters of `find/blocks`. See `near/blocks` for the question. Each has its
+    `:block/depth` and `:block/distance`, and its `:place` as a delay. Nil when there is no
+    such centre.")
 
   (list-links
     [this filters after n]
@@ -107,15 +113,34 @@
   [db centre question filters after n]
   (let [question (cond-> question
                    (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))]
-    (mapv (fn [{:keys [e top depth distance place]}]
-            ;; The top of the first tree can be a block.
-            (let [page (if (common-db/v-by-ea db top :node/title) top (peek (common-db/get-parent-eids db top)))]
-              (assoc (items/block db e page) :block/depth depth :block/distance distance :place place)))
-          (near/blocks db centre question after n))))
+    (let [;; The top of the first tree can be a block, deep in its page.
+          page-of (memoize (fn [top] (or (peek (common-db/get-parent-eids db top)) top)))]
+      (mapv (fn [{:keys [e top depth distance] :as found}]
+              (assoc (items/block db e (page-of top))
+                     :block/depth    depth
+                     :block/distance distance
+                     ;; Only that of the last one is needed.
+                     :place          (delay (near/place db found))))
+            (near/blocks db centre question after n)))))
+
+
+(def ^:private versions-kept 4)
+
+
+(defn- page-then
+  "`history/page`, which takes long for a large page. Someone who reads it in parts asks
+  for the same one again."
+  [kept log uid seq]
+  (let [;; A version calls other pages what they are called now.
+        asked [(op-log/id log) (op-log/position log) uid seq]]
+    (or (some (fn [[is db]] (when (= asked is) db)) @kept)
+        (when-some [db (history/page log uid seq)]
+          (swap! kept #(take versions-kept (cons [asked db] %)))
+          db))))
 
 
 (defrecord DatascriptGraphApi
-  [datascript op-log config asset-store]
+  [datascript op-log config asset-store versions]
 
   GraphApi
 
@@ -160,6 +185,12 @@
     (common-db/get-page-uid @(:conn datascript) title))
 
 
+  (kind-of
+    [_ uid]
+    (when-some [{:node/keys [title]} (d/entity @(:conn datascript) [:block/uid uid])]
+      (if title :page :block)))
+
+
   (page-versions
     [_ uid opts]
     (history/versions (:connection op-log) uid opts))
@@ -167,7 +198,7 @@
 
   (read-page-version
     [_ uid seq]
-    (when-some [db (history/page (:connection op-log) uid seq)]
+    (when-some [db (page-then versions (:connection op-log) uid seq)]
       (let [e (:db/id (d/entity db [:block/uid uid]))]
         {:page   (select-keys (items/page db e) [:page/uid :page/title :page/child-count])
          :blocks #(around db e %1 {} %2 %3)})))
@@ -233,4 +264,4 @@
 
 (defn new-graph-api
   [datascript op-log config asset-store]
-  (->DatascriptGraphApi datascript op-log config asset-store))
+  (->DatascriptGraphApi datascript op-log config asset-store (atom ())))

@@ -35,7 +35,8 @@ These hold for every route, so after two or three you can guess the rest.
   `nextCursor`. It is null at the end. A cursor marks a place, not a number of items:
   you miss nothing and see nothing twice when others are added or removed meanwhile.
   One that gets another name while you read a list by name can be missed or come twice,
-  and so can a block that is moved while you read what is around a centre.
+  and so can a block that is moved while you read what is around a centre, or a page that
+  gets a link or loses one.
   A cursor is good for the list that it came from only. What is in it can change at any
   time.
 - **Single things** are the answer itself, with the same fields wherever they appear.
@@ -50,8 +51,8 @@ These hold for every route, so after two or three you can guess the rest.
 
 ## Read what is around a page or a block
 
-`GET /blocks` with `near`, the title of a page, or `nearBlock`, the uid of a block, reads
-what is around that centre. It is a list like all others.
+`GET /blocks` with `near`, the title of a page, or `nearBlock`, the uid of a block or a
+page, reads what is around that centre. It is a list like all others.
 
 | What you want | Ask for `/api/v1/blocks` with |
 |---|---|
@@ -63,10 +64,11 @@ what is around that centre. It is a list like all others.
 | Only the blocks on a page that have a word | `near=Athens&text=bus` |
 | A page as it was after a change | `near=Athens&at=17`, with a `seq` from its history |
 
-Each block comes once, after the one that it is under. `parent` is the uid of that one, and
-`property` the name of the property that it is the value of, so you can put the tree
-together again. When `childCount` is more than the blocks that you got, `depth` cut them
-off: ask again with that block as the centre.
+Each block comes once. `parent` is the uid of what it is under, which comes before it in a
+page or a block with all that is under it, and `property` the name of the property that it
+is the value of. So you can put the tree together again. When `childCount` is more than the
+blocks that you got, `depth` or a filter left them out: ask again with that block as the
+centre.
 
 `GET /pages` and `GET /links` take `near` and `distance` as well.
 
