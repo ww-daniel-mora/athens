@@ -2,11 +2,11 @@
   "Finds blocks in the whole graph: by text, by what they link to, by when they were
   edited. `blocks` is all of it."
   (:require
-    [athens.common-db        :as common-db]
-    [athens.patterns         :as patterns]
+    [athens.common-db         :as common-db]
+    [athens.lib.mentions.core :as mentions]
     [athens.self-hosted.items :as items]
-    [clojure.string          :as string]
-    [datascript.core         :as d]))
+    [clojure.string           :as string]
+    [datascript.core          :as d]))
 
 
 (defn- created
@@ -41,7 +41,7 @@
         text    (some-> text string/lower-case)
         fits?   (every-pred
                   (fn [[_ string]] (or (nil? text) (string/includes? (string/lower-case string) text)))
-                  (fn [[_ string]] (or (nil? mentions) (patterns/contains-unlinked? mentions string)))
+                  (fn [[_ string]] (or (nil? mentions) (mentions/mentions? mentions string)))
                   (fn [[e _]] (or (nil? (or edited-from edited-before)) (edited-between? db edited-from edited-before e))))
         strings (if (seq linked)
                   (for [e     (first linked)

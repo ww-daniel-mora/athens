@@ -8,17 +8,61 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.db                            :as db]
     [athens.lib.dates.core                :as dates]
-    [athens.patterns                      :as patterns]
     [clojure.data                         :as data]
     [clojure.edn                          :as edn]
+    [clojure.string                       :as string]
     [clojure.walk                         :as walk]
     [datascript.core                      :as d]
     [re-frame.core                        :refer [dispatch]]
     [reagent.core                         :as r]))
 
 
+(defn- date-block-string
+  [str]
+  (re-find #"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:st|nd|rd|th),\s\d{4}\b" str))
+
+
+(def ^:private ordinal->number
+  {"1st"  "1"
+   "2nd"  "2"
+   "3rd"  "3"
+   "4th"  "4"
+   "5th"  "5"
+   "6th"  "6"
+   "7th"  "7"
+   "8th"  "8"
+   "9th"  "9"
+   "10th" "10"
+   "11th" "11"
+   "12th" "12"
+   "13th" "13"
+   "14th" "14"
+   "15th" "15"
+   "16th" "16"
+   "17th" "17"
+   "18th" "18"
+   "19th" "19"
+   "20th" "20"
+   "21st" "21"
+   "22nd" "22"
+   "23rd" "23"
+   "24th" "24"
+   "25th" "25"
+   "26th" "26"
+   "27th" "27"
+   "28th" "28"
+   "29th" "29"
+   "30th" "30"
+   "31st" "31"})
+
+
+(defn- replace-roam-date
+  [string]
+  (string/replace string #"\d?\d(?:st|nd|rd|th)" #(or (ordinal->number %) %)))
+
+
 (defn update-roam-db-dates
-  "Strips the ordinal suffixes of Roam dates from block strings and dates.
+  "Strips the ordinal suffixes of Roam dates from block strings and page titles.
   e.g. January 18th, 2021 -> January 18, 2021"
   [db]
   (let [date-pages         (d/q '[:find ?t ?u
@@ -29,7 +73,7 @@
                                   [(?date ?t)]
                                   [?e :block/uid ?u]]
                                 db
-                                patterns/date-block-string)
+                                date-block-string)
         date-block-strings (d/q '[:find ?s ?u
                                   :keys block/string block/uid
                                   :in $ ?date
@@ -38,12 +82,12 @@
                                   [(?date ?s)]
                                   [?e :block/uid ?u]]
                                 db
-                                patterns/date-block-string)
+                                date-block-string)
         date-concat        (concat date-pages date-block-strings)
         tx-data            (map (fn [{:keys [block/string node/title block/uid]}]
                                   (cond-> {:db/id [:block/uid uid]}
-                                    string (assoc :block/string (patterns/replace-roam-date string))
-                                    title (assoc :node/title (patterns/replace-roam-date title))))
+                                    string (assoc :block/string (replace-roam-date string))
+                                    title (assoc :node/title (replace-roam-date title))))
                                 date-concat)]
     ;; tx-data))
     (d/db-with db tx-data)))
