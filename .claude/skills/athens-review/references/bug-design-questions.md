@@ -242,3 +242,6 @@ A comment that explains a surprise is not a fix for it.
 | A state ends, and what was started for it goes on | A page that was refused said "your changes are sent as soon as that works again" | End the older state where the new one starts, with a test that runs its timer |
 | A value from the past is kept without its place in the log | Undo took back what someone else wrote while we were away | Keep the entry number that it is right for, and use it for no other |
 | A value is made without what says its form | Each new client migrated its graph from the first version, which took 8 s | A function that makes a whole db gives it its version too, and a test times or counts the work |
+| A place is described by something that others may renew | A page read in parts skipped 80 blocks, because a long paste gave the blocks beside it new keys for their order | Say which thing it is, and look up where that is now |
+| The way up is gone again for each thing | A link from every block of a deep page took 6 s | Remember what was visited, with a test on a deep page |
+| `(sequence (mapcat f) ..)` looks lazy | One block of a page of 50,000 cost as much as all of them | `mapcat` without a transducer, or a transducer that is reduced until enough is there |

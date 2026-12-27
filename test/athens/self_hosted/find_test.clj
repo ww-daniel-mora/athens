@@ -61,12 +61,17 @@
 
 
 (deftest says-where-a-block-is
-  (is (= [{:block/uid     "c"
-           :block/string  "see ((a))"
-           :block/created "1970-01-01T00:00:08Z"
-           :block/page    #:page{:uid (common-db/get-page-uid db "Work") :title "Work"}
-           :block/path    [#:block{:uid "a" :string "Read [[C++ (book)]] now"} #:block{:uid "b" :string "c++ (book) is long"}]
-           :place         [8000 "c"]}]
+  (is (= [{:block/uid         "c"
+           :block/string      "see ((a))"
+           :block/open        true
+           :block/created     "1970-01-01T00:00:08Z"
+           :block/edited      "1970-01-01T00:00:09Z"
+           :block/page        #:page{:uid (common-db/get-page-uid db "Work") :title "Work"}
+           :block/parent      "b"
+           :block/property    "Status"
+           :block/child-count 0
+           :block/path        [#:block{:uid "a" :string "Read [[C++ (book)]] now"} #:block{:uid "b" :string "c++ (book) is long"}]
+           :place             [8000 "c"]}]
          (find/blocks db {:text "see"} nil 10))))
 
 

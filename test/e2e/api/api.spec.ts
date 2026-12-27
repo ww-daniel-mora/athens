@@ -39,8 +39,8 @@ test('a program can write and read a graph', async ({ page, baseURL }) => {
     expect(first.data!.seq).toBeGreaterThan(0);
     expect(again.data).toEqual(first.data);
 
-    const { data: read } = await api.GET('/api/v1/pages/{title}', { params: { path: { title } } });
-    expect(read!.children!.map(block => block.string)).toEqual(['Hello']);
+    const { data: read } = await api.GET('/api/v1/blocks', { params: { query: { near: title } } });
+    expect(read!.data.map(block => block.string)).toEqual(['Hello']);
 
     // Whoever has the graph open sees it.
     await page.goto(`/#/page-t/${encodeURIComponent(title)}`);

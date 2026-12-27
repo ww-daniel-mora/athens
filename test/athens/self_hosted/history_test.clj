@@ -13,6 +13,12 @@
     [datascript.core                        :as d]))
 
 
+(defn- document
+  "The page with all that is under it, as it was after entry `seq`, or nil."
+  [log uid seq]
+  (some-> (history/page log uid seq) (common-db/get-internal-representation [:block/uid uid])))
+
+
 (defn- new-graph
   "A graph with the page P. `:dbs` has the graph after each entry."
   []
@@ -66,7 +72,7 @@
 
 (deftest a-page-is-shown-as-it-was
   (let [{:keys [log conn exec! p]} (new-graph)
-        text #(->> (history/document log p %) :block/children (map :block/string))]
+        text #(->> (document log p %) :block/children (map :block/string))]
     (exec! (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first}))
     (let [one  (exec! (graph-ops/build-block-save-op @conn "a" "one"))
           two  (exec! (graph-ops/build-block-save-op @conn "a" "two"))
@@ -76,13 +82,13 @@
       (is (= [] (text gone))))
     (testing "under the name that it had"
       (exec! (atomic-graph-ops/make-page-rename-op "P" "New"))
-      (is (= "P" (:page/title (history/document log p 1)))))
+      (is (= "P" (:page/title (document log p 1)))))
     (testing "nothing before it was made, and nothing for an entry that is not there"
       (let [seq (exec! (atomic-graph-ops/make-page-new-op "Late"))
             uid (common-db/get-page-uid @conn "Late")]
-        (is (some? (history/document log uid seq)))
-        (is (nil? (history/document log uid (dec seq))))
-        (is (nil? (history/document log uid (inc seq))))))))
+        (is (some? (document log uid seq)))
+        (is (nil? (document log uid (dec seq))))
+        (is (nil? (document log uid (inc seq))))))))
 
 
 (deftest what-does-not-change-the-text-is-no-version
@@ -106,7 +112,7 @@
                  (atomic-graph-ops/make-block-new-op "s" {:page/title "P" :relation {:page/title "Status"}})
                  (atomic-graph-ops/make-block-new-op "a" {:page/title "P" :relation :first})])
     (let [seq  (exec! (graph-ops/build-block-save-op @conn "a" "[[Status]] #Status #[[Other]] and Status"))
-          seen #(let [{:block/keys [properties children]} (history/document log p seq)]
+          seen #(let [{:block/keys [properties children]} (document log p seq)]
                   [(keys properties) (:block/string (first children))])]
       (rename! "Status" "The state")
       (is (= [["The state"] "[[The state]] #[[The state]] #[[Other]] and Status"] (seen)))
@@ -126,7 +132,7 @@
       (rename! "C" "Gone")
       (rename! "D" "C")
       (is (= "[[New]] [[Gone]] [[C]] [[D]]"
-             (-> (history/document log p seq) :block/children first :block/string))))))
+             (-> (document log p seq) :block/children first :block/string))))))
 
 
 (deftest what-is-gone-now-was-there
@@ -143,7 +149,7 @@
               :block/children [#:block{:uid "a" :string ""
                                        :children [#:block{:uid "c" :string "[[R]]"
                                                           :properties {"R" #:block{:uid "s" :string ""}}}]}]}
-             (history/document log p seq))))))
+             (document log p seq))))))
 
 
 (defn- linked-titles
@@ -158,7 +164,7 @@
 
 
 (defn- as-shown
-  "What `history/document` is to give for the page of this graph, when the graph now is
+  "What `document` is to give for the page of this graph, when the graph now is
   `now`."
   [db now uid]
   (let [called (for [[page title] (linked-titles db uid)]
@@ -185,12 +191,12 @@
     (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)
             seq (keys @dbs)
             :let [expected (when (common-db/e-by-av (@dbs seq) :block/uid uid) (as-shown (@dbs seq) @conn uid))]]
-      (when-not (= expected (history/document log uid seq))
-        (is (= expected (history/document log uid seq)) (str "seed " seed " entry " seq))))
+      (when-not (= expected (document log uid seq))
+        (is (= expected (document log uid seq)) (str "seed " seed " entry " seq))))
     (testing "and each entry that changed a page is one of its versions"
       (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)]
-        (let [document #(walk/postwalk (fn [x] (cond-> x (map? x) (dissoc :block/open?)))
-                                       (common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid]))
-              changed  (into #{} (filter #(not= (document %) (document (dec %)))) (keys @dbs))]
+        (let [shown #(walk/postwalk (fn [x] (cond-> x (map? x) (dissoc :block/open?)))
+                                    (common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid]))
+              changed  (into #{} (filter #(not= (shown %) (shown (dec %)))) (keys @dbs))]
           (is (empty? (remove (set (seqs log uid :limit 1000)) changed)) (str "seed " seed)))))
     (is (< 50 (op-log/last-seq log)))))
