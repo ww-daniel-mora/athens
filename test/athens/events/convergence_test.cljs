@@ -33,6 +33,20 @@
              (reset! rf-db/app-db (:app-db @saved)))})
 
 
+(defn- told?
+  "Whether a client is told of facts with this attribute. It gets who edited last with the
+  record of a block or a page, and nothing of the edits before that."
+  [attribute]
+  (not (or (= :block/edits attribute) (#{"event" "time"} (namespace attribute)))))
+
+
+(defn- content
+  [db]
+  (-> (generators/content db)
+      (update :facts #(into {} (filter (comp told? key)) %))
+      (assoc :records (set (records/all db)))))
+
+
 (defn- step->event
   [db step]
   (common-events/build-atomic-event (generators/op db step)))
@@ -168,7 +182,7 @@
   "By edit in the undo list, the graph that undo takes for the one before it."
   []
   (into {} (for [[before {:event/keys [id]}] (undo/recent-undos @rf-db/app-db 20)]
-             [id (generators/content before)])))
+             [id (content before)])))
 
 
 (defn- before
@@ -176,15 +190,15 @@
   [{:keys [log]}]
   (loop [db @(common-db/create-conn), found {}, [{:event/keys [id] :as event} & more] log]
     (if event
-      (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (generators/content db)) more)
+      (recur (:db (atomic-resolver/apply-event db event)) (assoc found id (content db)) more)
       found)))
 
 
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
                 (let [server (run actions)]
-                  (and (= (generators/content (:db server))
-                          (generators/content @db/dsdb))
+                  (and (= (content (:db server))
+                          (content @db/dsdb))
                        ;; Someone who gets the whole graph can have an edit in it already,
                        ;; and then does not know where it was.
                        (or (some #{[:connection-lost true]} actions)

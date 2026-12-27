@@ -359,9 +359,21 @@
 
 
 (defn edited-on-el
-  [title]
-  (let [edited-blocks (reactive/get-reactive-edited-on-day-blocks title)]
-    (linked-blocks "Edited on this day" edited-blocks true)))
+  "The blocks that were edited on the day of a daily note. The server is asked for them
+  once, as the graph here has only the last edit of a block. New edits show at once."
+  [day-uid]
+  (r/with-let [date   (dates/uid-to-date day-uid)
+               from   (inst-ms (:inst (dates/get-day date 0)))
+               before (inst-ms (:inst (dates/get-day date -1)))
+               time   #(.toISOString (js/Date. %))
+               also   (r/atom [])
+               asker  [::edited-on day-uid]
+               _      (find/blocks! asker
+                                    {:edited-from (time from) :edited-before (time before)}
+                                    {:on-found #(reset! also (mapv :block/uid %))})]
+              (linked-blocks "Edited on this day" (reactive/get-reactive-edited-between from before @also) true)
+              (finally
+                (find/forget! asker))))
 
 
 (defn unlinked-ref-el
@@ -528,7 +540,7 @@
            [linked-prop-el title]
            (when (and daily-note?
                       (not on-daily-notes?))
-             [edited-on-el title])
+             ^{:key uid} [edited-on-el uid])
            (when-not on-daily-notes?
              [unlinked-ref-el unlinked-refs title])]]]))))
 

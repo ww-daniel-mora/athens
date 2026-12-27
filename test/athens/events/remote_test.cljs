@@ -60,14 +60,19 @@
                        (common-events/build-event-rejected (:event/id event) "Not allowed" {})])))
 
 
-(defn- from-server!
-  "The server, which has the graph without our edits, accepts an event."
+(defn- change-of
+  "What the server, which has the graph without our edits, says when it accepts an event."
   [event]
   (let [next   (inc (get-in @rf-db/app-db [:remote/position :seq]))
         ours   (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))
         before (if (seq ours) (ffirst ours) @db/dsdb)
         {:keys [db tx-data]} (atomic-resolver/apply-event before event)]
-    (rf/dispatch-sync [:remote/apply-change (assoc (records/changed before db tx-data) :id (:event/id event) :seq next)])))
+    [:remote/apply-change (assoc (records/changed before db tx-data) :id (:event/id event) :seq next)]))
+
+
+(defn- from-server!
+  [event]
+  (rf/dispatch-sync (change-of event)))
 
 
 (defn- late-save!
@@ -109,7 +114,7 @@
                  (run-test-sync
                    (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! opened conj to) nil))
                    (rf/reg-event-fx :alert/js (fn [_ _] nil))
-                   (from-server! (common-events/build-atomic-event (atomic-ops/make-page-remove-op "Page"))))
+                   (rf/dispatch (change-of (common-events/build-atomic-event (atomic-ops/make-page-remove-op "Page")))))
                  @opened)
         start  @db/dsdb
         app-db @rf-db/app-db]
@@ -211,7 +216,7 @@
             (is (= [true] @notices)))
           (testing "the answer does"
             (rf/dispatch [:remote/connected])
-            (from-server! event)
+            (rf/dispatch (change-of event))
             (is (nil? (outage)))
             (is (= [true false] @notices)))
           (testing "and a short one says nothing"
