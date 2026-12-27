@@ -3,6 +3,7 @@
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
     [athens.common-db                    :as common-db]
     [athens.db                           :as db]
+    [athens.features.help.core           :as help]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                       :as router]
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
@@ -41,7 +42,7 @@
   (let [current-page-title     (rf/subscribe [:current-route/page-title])
         left-open?             (rf/subscribe [:left-sidebar/open])
         right-open?            (right-sidebar/open?)
-        help-open?             (rf/subscribe [:help/open?])
+        help-open?             (help/open?)
         athena-open?           (rf/subscribe [:athena/open])
         show-comments?         (rf/subscribe [:comment/show-comments?])
         route-name             (rf/subscribe [:current-route/name])
@@ -66,7 +67,7 @@
         on-settings            (fn [_]
                                  (rf/dispatch [:settings/toggle-open]))
         on-athena              #(rf/dispatch [:athena/toggle])
-        on-help                #(rf/dispatch [:help/toggle])
+        on-help                help/toggle!
         on-theme               #(rf/dispatch [:theme/toggle])
         on-right-sidebar       right-sidebar/toggle!]
 
@@ -74,7 +75,7 @@
      (merge
        {:currentLocationName       (or resolved-page-title
                                        (name-from-route @route-name))
-        :isHelpOpen                @help-open?
+        :isHelpOpen                help-open?
         :isThemeDark               @theme-dark
         :isLeftSidebarOpen         @left-open?
         :isRightSidebarOpen        right-open?

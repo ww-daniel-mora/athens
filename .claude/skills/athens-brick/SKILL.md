@@ -182,3 +182,7 @@ Read these. Each one was a real miss.
 | "Restored, not run again" after breaking the code on purpose | Run the tests once more after restoring. That run is the result that counts. |
 | Each test was seen to fail once, but five promises inside those tests could be broken unseen: the redo half was never tested like the undo half | One break per promise. See the word list in step 3. |
 | "Newest" was false for a db that was never reset; the test passed because the ids 0 to 24 happen to sort | Start from what the docstring allows, with real-looking ids |
+| A command worked from an empty app state only, or threw the rest of the app state away, and every test passed | Test a command from a state that has other keys too, and look at those keys afterwards. This goes for events behind a command as well as for functions that take the state. |
+| "Stays still when something else changes" was tested only while the answer was no | Test it for both answers |
+| A moved comment said something about a library that was not true | Check it in the library's source, or delete it |
+| `client:test` ended early on a busy machine, with "SUCCESS" and exit code 0 | The result counts only when it reads "Executed N of N" |

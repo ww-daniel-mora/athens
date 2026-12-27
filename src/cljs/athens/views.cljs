@@ -9,6 +9,7 @@
     [athens.config]
     [athens.events.auth]
     [athens.features.bottom-bar.view :as bottom-bar.view]
+    [athens.features.help.view :as help.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.page-history.core :as page-history]
     [athens.features.page-history.view :as page-history.view]
@@ -20,7 +21,6 @@
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
     [athens.views.comments.rail :as comments-rail]
-    [athens.views.help :refer [help-popup]]
     [athens.views.left-sidebar.core :as left-sidebar]
     [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
@@ -79,7 +79,7 @@
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
                                :rightSidebarItemCount (count (right-sidebar/items))
                                :isGraphLoading (boolean @loading)}
-            [help-popup]
+            [help.view/popup]
             [athena-component]
             [type-dialogs/make-type-dialog]
             (cond

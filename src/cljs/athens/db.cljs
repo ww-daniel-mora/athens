@@ -144,7 +144,6 @@
                :mouse-down          false
                :daily-notes/items   []
                :selection           {:items []}
-               :help/open?          false
                :fs/watcher          nil
                :presence            {}
                :connection-status   :disconnected})

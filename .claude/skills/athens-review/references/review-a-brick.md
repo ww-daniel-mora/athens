@@ -41,3 +41,5 @@ with one line: what in the instructions would have prevented each finding?
 |---|---|
 | Functions of `core` that only pass on to a function of the same name in `impl` | Step 6: is `impl` needed at all in a small library? |
 | Two fields of a record swapped, and the tests passed: the test data used one value for both | Step 5: swap two fields. Look for expected values that are the same or empty. |
+| Tests that start from an empty app state only | Step 5: let a command throw away everything else in the app state |
+| A comment about a library that came along with moved code and was wrong | Check it in the source of the library |

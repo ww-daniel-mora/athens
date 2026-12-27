@@ -99,12 +99,6 @@
                (update db :athena/recent-items conj selected-page))))
 
 
-(reg-event-fx
-  :help/toggle
-  (fn [{:keys [db]} _]
-    {:db (update db :help/open? not)}))
-
-
 (reg-event-db
   :mouse-down/set
   (fn [db _]
