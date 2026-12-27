@@ -127,6 +127,44 @@
      :remove (into [] (filter #(and (of before %) (not (of after %)))) uids)}))
 
 
+(defn- with-a-place
+  "The uids of those of the block records whose blocks have a place in the part that `db`
+  has, see `for-part`."
+  [db whole? records]
+  (let [by-uid (into {} (map (juxt :block/uid identity)) records)
+        here?  (fn [uid] (some? (:block/string (d/entity db [:block/uid uid]))))
+        ;; Of a block and all that it is under, the highest that changed says it for all.
+        place? (fn [{:block/keys [uid page parent]}]
+                 (or (whole? page) (here? (if (= page parent) uid parent))))]
+    (into #{}
+          (keep (fn [[uid found]] (when found uid)))
+          (reduce (fn [known record]
+                    (let [path (into [] (take-while #(and % (not (contains? known (:block/uid %)))))
+                                     (iterate (comp by-uid :block/parent) record))
+                          top  (some-> (peek path) :block/parent)
+                          has? (when (seq path) (if (contains? known top) (known top) (place? (peek path))))]
+                      (into known (map (fn [{:block/keys [uid]}] [uid (boolean has?)])) path)))
+                  {}
+                  records))))
+
+
+(defn for-part
+  "What of a change is about the part of the graph that `db` has: all pages, all blocks of
+  the pages that `whole?` is true of, by uid, and of other pages the blocks that are here,
+  with what gets under them. A block that goes where nothing is here is removed."
+  [db whole? {:keys [put remove] :as change}]
+  (let [blocks (filterv :block/uid put)
+        kept   (with-a-place db whole? blocks)
+        gone   (for [{:block/keys [uid]} blocks
+                     :when (not (kept uid))
+                     uid   (cons uid (common-db/uids-below db uid))
+                     :when (and (not (kept uid)) (of db uid))]
+                 uid)]
+    (assoc change
+           :put    (filterv #(or (:page/uid %) (kept (:block/uid %))) put)
+           :remove (into [] (distinct) (concat remove gone)))))
+
+
 (defn- event-uid
   [{:keys [time user name]}]
   (str time " " user " " name))

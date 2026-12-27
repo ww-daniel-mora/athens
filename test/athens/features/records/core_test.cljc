@@ -101,6 +101,37 @@
                                only-b put))))))))
 
 
+(deftest the-pages
+  (is (= #{(records/of db work) (records/of db status)} (set (records/pages db)))))
+
+
+(defn- in-part
+  "The part `db` after an operation on the whole graph `server`."
+  [server db whole? op]
+  (let [[_ change] (change server op "u2" 9000)]
+    (:db-after (d/with db (records/tx db (records/for-part db whole? change))))))
+
+
+(deftest a-change-to-a-part
+  (let [[server _] (change db (atomic-ops/make-block-new-op "c" {:page/title "Work" :relation :last}) "u1" 8000)
+        no-blocks  (records/graph (records/pages server))
+        only-a     (:db-after (d/with no-blocks (records/tx no-blocks {:put [(records/of server "a") (records/of server "b")]})))
+        blocks     (fn [db] (set (keep :block/uid (records/all db))))
+        new-under  (fn [position] (atomic-ops/make-block-new-op "new" position))]
+    (testing "has a new block on a page that is whole"
+      (is (= #{"new"} (blocks (in-part server no-blocks #{work} (new-under {:page/title "Work" :relation :last}))))))
+    (testing "does not have one on another page"
+      (is (= #{} (blocks (in-part server no-blocks #{status} (new-under {:page/title "Work" :relation :last})))))
+      (is (= #{} (blocks (in-part server no-blocks #{} (new-under {:block/uid "a" :relation :last}))))))
+    (testing "has one under a block that is here"
+      (is (= #{"a" "b" "new"} (blocks (in-part server only-a #{} (new-under {:block/uid "b" :relation :last}))))))
+    (testing "takes away what goes under a block that is not here, with all under it"
+      (is (= #{} (blocks (in-part server only-a #{} (atomic-ops/make-block-move-op "a" {:block/uid "c" :relation :last}))))))
+    (testing "has a new page"
+      (is (= "New" (some #(when (= "New" (:page/title %)) (:page/title %))
+                         (records/pages (in-part server no-blocks #{} (atomic-ops/make-page-new-op "New")))))))))
+
+
 (deftest what-is-removed-with-its-properties
   (testing "when many blocks have the same property"
     (dotimes [n 8]
@@ -169,6 +200,34 @@
                         (and (= (by-uid server') (by-uid client'))
                              (= (:pages (generators/content server')) (:pages (generators/content client')))
                              (recur server' client' (inc time) more)))))))
+
+
+;; It has some pages, and of the others a block here and there with what that is under.
+(defspec a-client-with-a-part-has-that-part-as-it-is 200
+  (prop/for-all [before (gen/vector generators/step 1 40)
+                 after  (gen/vector generators/step 1 20)
+                 salt   gen/nat]
+                (let [some-of (fn [n uid] (zero? (mod (hash [salt uid]) n)))
+                      whole?  (partial some-of 2)
+                      server  (reduce (fn [db step] (first (change db (generators/op db step) "u1" 1))) common-db/empty-db before)
+                      ;; How many link to a page can be counted in the whole graph only.
+                      known   (fn [db] (into {} (map (fn [[uid record]] [uid (dissoc record :page/link-count)])) (by-uid db)))
+                      all     (by-uid server)
+                      picked  (into #{} (mapcat (fn [uid] (take-while some? (iterate (comp :block/parent all) uid))))
+                                    (filter (partial some-of 5) (keys all)))
+                      client  (records/graph (filter #(or (:page/uid %) (whole? (:block/page %)) (picked (:block/uid %))) (vals all)))]
+                  (loop [server server, client client, time 2, [step & more] after]
+                    (let [here (known client)
+                          all  (known server)]
+                      (and (= here (select-keys all (keys here)))
+                           (every? #(contains? here %) (keep :block/parent (vals here)))
+                           (every? (fn [[uid record]] (or (contains? here uid) (not (or (:page/uid record) (whole? (:block/page record)))))) all)
+                           (or (nil? step)
+                               (let [[server change] (change server (generators/op server step) "u2" time)]
+                                 (recur server
+                                        (:db-after (d/with client (records/tx client (records/for-part client whole? change))))
+                                        (inc time)
+                                        more)))))))))
 
 
 (deftest the-graph-of-records-needs-no-migration
