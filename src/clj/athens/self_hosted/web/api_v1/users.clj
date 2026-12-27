@@ -7,11 +7,9 @@
   straight into SecureStore's existing transactional domain functions -
   update-profile!/update-role!/revoke-account! - each already re-checking
   authorization live against the actor-uid inside its own transaction.
-  The one check that's new here rather than inherited from those
-  functions: PATCH /:uid takes an arbitrary target uid (unlike the old
-  self-only POST /profile), so a non-admin naming someone else's uid for
-  a display-name change is rejected before any domain call - see
-  update-account-handler."
+  The one check that is made here: only an admin gets to the account of
+  someone else, whatever the request asks for, because the answer is the
+  whole account."
   (:require
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.secure-store       :as secure-store]
@@ -38,8 +36,9 @@
           self?        (= target-uid (:user/uid actor))
           admin?       (= :admin (:user/role actor))]
       (cond
-        (and (some? display-name) (not (or self? admin?)))
-        (problem/forbidden "You can only update your own display name.")
+        ;; Whatever is asked for, as the answer is the whole account.
+        (not (or self? admin?))
+        (problem/forbidden "You can only change your own account.")
 
         (and (some? role) (not admin?))
         (problem/forbidden "Only an administrator can change roles.")

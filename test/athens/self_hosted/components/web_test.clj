@@ -25,7 +25,8 @@
   (:import
     (java.io
       ByteArrayInputStream
-      ByteArrayOutputStream)
+      ByteArrayOutputStream
+      PrintStream)
     (java.net
       ConnectException
       Socket
@@ -128,6 +129,25 @@
 (defn- transit-decode
   [s]
   (transit/read (transit/reader (ByteArrayInputStream. (.getBytes ^String s "UTF-8")) :json)))
+
+
+(deftest never-logs-the-credentials-of-a-body-that-is-not-json
+  (let [server   (test-webserver {:enabled? false} 18399)
+        err      System/err
+        captured (ByteArrayOutputStream.)]
+    (try
+      ;; http-kit writes the errors that nobody caught to stderr.
+      (System/setErr (PrintStream. captured true))
+      (let [{:keys [status body]} (post-request 18399 "/api/v1/ops" "{\"ops\": ["
+                                                {"Authorization" "Bearer the-token"
+                                                 "Cookie"        "ring-session=the-cookie"})]
+        (System/setErr err)
+        (is (= 400 status))
+        (is (re-find #"urn:athens:problem:validation-failed" body))
+        (is (not (re-find #"the-token|the-cookie" (str captured)))))
+      (finally
+        (System/setErr err)
+        (component/stop server)))))
 
 
 (deftest ops-round-trips-over-transit-and-json
