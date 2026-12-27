@@ -35,3 +35,11 @@ opentelemetry:
   endpoint: http://collector.example.com:4318
 mcp:
   enabled: true
+transcription:
+  url: https://speech.example.com/v1
+  model: whisper-1
+  existingSecret: athens-speech
+  server:
+    enabled: true
+    nodeSelector: {fast: "yes"}
+    tolerations: [{key: fast, operator: Exists}]

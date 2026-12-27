@@ -84,6 +84,38 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+The speech server of this chart
+*/}}
+{{- define "athens.transcriptionName" -}}
+{{- printf "%s-transcription" (include "athens.fullname" . | trunc 49 | trimSuffix "-") }}
+{{- end }}
+
+{{- define "athens.transcriptionSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "athens.name" . | trunc 49 | trimSuffix "-" }}-transcription
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/*
+Where Athens sends recordings: nothing when dictation is off. The speech server of
+this chart takes any name for its model.
+*/}}
+{{- define "athens.transcriptionUrl" -}}
+{{- if .Values.transcription.url }}
+{{- .Values.transcription.url }}
+{{- else if .Values.transcription.server.enabled }}
+{{- printf "http://%s:8080/v1" (include "athens.transcriptionName" .) }}
+{{- end }}
+{{- end }}
+
+{{- define "athens.transcriptionModel" -}}
+{{- if .Values.transcription.url }}
+{{- required "transcription.model is required when transcription.url is set" .Values.transcription.model }}
+{{- else }}
+{{- .Values.transcription.model | default "whisper" }}
+{{- end }}
+{{- end }}
+
+{{/*
 CONFIG_EDN, merged by the server over its built-in defaults. Credentials are
 never part of it; they are passed as environment variables from Secrets.
 */}}
@@ -93,6 +125,7 @@ never part of it; they are passed as environment variables from Secrets.
 {{- else -}}
 {:http {:port {{ .Values.service.port }}} :fluree {:url {{ required "fluree.url is required" .Values.fluree.url | quote }} :ledger {{ .Values.fluree.ledger | quote }}}
 {{- if eq .Values.assets.backend "s3" }} :assets {:backend :s3 :s3 {:endpoint {{ .Values.assets.s3.endpoint | quote }} :region {{ .Values.assets.s3.region | quote }} :bucket {{ .Values.assets.s3.bucket | quote }}}}{{ end }}
+{{- with include "athens.transcriptionUrl" . }} :transcription {:url {{ . | quote }} :model {{ include "athens.transcriptionModel" $ | quote }} :timeout-ms {{ int64 $.Values.transcription.timeoutMs }}}{{ end }}
 {{- if .Values.metrics.enabled }} :metrics {:enabled? true :port {{ .Values.metrics.port }}}{{ end }}}
 {{- end -}}
 {{- end }}

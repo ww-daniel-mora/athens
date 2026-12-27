@@ -30,6 +30,7 @@
                                   :session {:type "apiKey" :in "cookie" :name "ring-session" :description "Of a page in the browser."}}}
    :tags       [{:name "Graph" :description "Pages, blocks and their history."}
                 {:name "Files" :description "Pictures and other files."}
+                {:name "Dictation" :description "Speech as text."}
                 {:name "People" :description "Who uses this Athens."}
                 {:name "Signing in" :description "Sessions and tokens."}
                 {:name "Server" :description "This Athens itself. Mostly for an admin."}]})

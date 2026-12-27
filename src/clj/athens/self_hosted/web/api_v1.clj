@@ -8,6 +8,7 @@
   does for all of the server."
   (:require
     [athens.common.utils :as utils]
+    [athens.lib.ai-service.core             :as ai-service]
     [athens.lib.problem.core                :as problem]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.near                :as near]
@@ -24,6 +25,7 @@
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
+    [athens.self-hosted.web.api-v1.transcriptions :as v1-transcriptions]
     [athens.self-hosted.web.api-v1.users    :as v1-users]
     [athens.self-hosted.web.assets          :as web.assets]
     [athens.self-hosted.web.errors          :as errors]
@@ -400,7 +402,8 @@
         (v1-telemetry/routes)
         (v1-assets/routes datascript asset-store api
                           (or (-> config :config :assets :max-upload-bytes)
-                              web.assets/default-max-upload-bytes))]])))
+                              web.assets/default-max-upload-bytes))
+        (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 
 
 (defn make-handler

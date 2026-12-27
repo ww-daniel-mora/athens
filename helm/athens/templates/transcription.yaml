@@ -1,0 +1,136 @@
+{{- if .Values.transcription.server.enabled }}
+{{- with .Values.transcription.server }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "athens.transcriptionName" $ }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.transcriptionSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "athens.transcriptionSelectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.transcriptionSelectorLabels" $ | nindent 8 }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: models
+          image: "{{ .image.repository }}:{{ .image.tag }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: [curl, --fail, --location, --silent, --show-error, --retry, "5", --retry-all-errors]
+          args:
+            - --output
+            - /models/whisper.bin
+            - {{ .modelUrl | quote }}
+            - --output
+            - /models/speech-detector.bin
+            - {{ .speechDetectorUrl | quote }}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      containers:
+        - name: whisper
+          image: "{{ .image.repository }}:{{ .image.tag }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: [/app/build/bin/whisper-server]
+          args:
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - --model
+            - /models/whisper.bin
+            - --threads
+            - {{ .threads | quote }}
+            - --language
+            - auto
+            - --inference-path
+            - /v1/audio/transcriptions
+            # Browsers record in formats that Whisper does not read.
+            - --convert
+            - --tmp-dir
+            - /tmp
+            # Whisper makes up words where nobody speaks.
+            - --vad
+            - --vad-model
+            - /models/speech-detector.bin
+          securityContext: *locked
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          # It answers this while it works on a recording, too.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      {{- with .nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "athens.transcriptionName" $ }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.transcriptionSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  ports:
+    - port: 8080
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "athens.transcriptionSelectorLabels" $ | nindent 4 }}
+{{- end }}
+{{- end }}

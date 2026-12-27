@@ -66,6 +66,13 @@ spec:
                   name: {{ .Values.fluree.existingSecret }}
                   key: {{ .Values.fluree.tokenKey }}
             {{- end }}
+            {{- if .Values.transcription.existingSecret }}
+            - name: TRANSCRIPTION_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.transcription.existingSecret }}
+                  key: {{ .Values.transcription.apiKeyKey }}
+            {{- end }}
             {{- if and .Values.metrics.enabled .Values.metrics.existingSecret }}
             - name: METRICS_TOKEN
               valueFrom:

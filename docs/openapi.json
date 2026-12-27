@@ -1092,11 +1092,15 @@
             "description" : "Whether Athens can send invites by email.",
             "type" : "boolean"
           },
+          "transcriptionEnabled" : {
+            "description" : "Whether Athens can turn speech into text.",
+            "type" : "boolean"
+          },
           "user" : {
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled" ],
         "type" : "object"
       },
       "Token" : {
@@ -1138,6 +1142,16 @@
           }
         },
         "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt" ],
+        "type" : "object"
+      },
+      "Transcription" : {
+        "properties" : {
+          "text" : {
+            "description" : "What was said, on one line. Empty when nobody spoke.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ],
         "type" : "object"
       },
       "User" : {
@@ -3963,6 +3977,124 @@
         "tags" : [ "Signing in" ]
       }
     },
+    "/api/v1/transcriptions" : {
+      "post" : {
+        "description" : "Athens keeps neither. Answers when all of the recording is done, which can take minutes. Whether there is a speech service is part of the session.",
+        "operationId" : "transcribe",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Transcription"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "415" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Files of this kind are not taken."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A service that Athens uses did not take what Athens sent."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Turn a recording into text",
+        "tags" : [ "Dictation" ]
+      }
+    },
     "/api/v1/types/{title}/blocks" : {
       "get" : {
         "description" : "Types are made by the users, like Task.",
@@ -4466,6 +4598,9 @@
   }, {
     "description" : "Pictures and other files.",
     "name" : "Files"
+  }, {
+    "description" : "Speech as text.",
+    "name" : "Dictation"
   }, {
     "description" : "Who uses this Athens.",
     "name" : "People"
