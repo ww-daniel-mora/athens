@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.13 (2026-12-27)
+
+### Feat
+
+- turn a recording into text
+
 ## v3.0.0-beta.12 (2026-12-27)
 
 ### Feat
