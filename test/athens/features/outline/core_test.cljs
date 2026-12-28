@@ -218,7 +218,7 @@
                               (is (not (re-find #"hidden text" text)))))))
                  (.then (fn []
                           (let [block (first (second (first (graph/links-to (graph/page-uid "Target")))))]
-                            (drawn [outline/reference outline/tree block]
+                            (drawn [outline/reference block]
                                    (fn [el]
                                      (testing "a reference has the block and the path to it"
                                        (is (re-find #"see" (.-textContent el)))

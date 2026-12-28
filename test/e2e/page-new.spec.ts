@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, inputInAthena, waitForRemoteIdle } from './utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, inputInAthena, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // A day page's uid comes from its title. A renamed day page keeps it, so a page
 // with the day's title cannot be made again.
@@ -37,4 +37,23 @@ test('making a page whose day uid is taken says so and renames nothing', async (
   await expect(page.getByText("Can't create the page: its uid belongs to another page or block.")).toBeVisible();
   expect(await titles(page, day)).toEqual([]);
   expect(await titles(page, renamed)).toEqual([renamed]);
+});
+
+test('the page of a block that is referred to shows who refers to it', async ({ page }) => {
+  await bootWithFeatures(page);
+  const run = Date.now();
+  await createPage(page, `referred ${run}`);
+  await page.locator('.block-container').first().click();
+  await saveLastBlockAndEnter(page, `target ${run}`);
+  const uid = await page.locator('main .block-container').first().getAttribute('data-uid');
+  await createPage(page, `referring ${run}`);
+  await page.locator('.block-container').first().click();
+  await saveLastBlockAndEnter(page, `look at ((${uid})) ${run}`);
+  await page.keyboard.press('Escape');
+  await waitForRemoteIdle(page);
+
+  await page.goto(`/#/page/${uid}`);
+  await page.locator('main').getByRole('button', { name: /Linked References/ }).click();
+
+  await expect(page.locator('main').getByText('look at')).toBeVisible();
 });

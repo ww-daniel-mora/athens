@@ -45,10 +45,11 @@
   tree-view/block-el)
 
 
-(def reference
+(defn reference
   "Draws a block that refers to something, with the path to it, in a list of
-  references: `[reference tree block]`."
-  tree-view/ref-comp)
+  references: `[reference block]`."
+  [block]
+  [tree-view/ref-comp tree-view/block-el block])
 
 
 (defn selected
