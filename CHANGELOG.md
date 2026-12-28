@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.28 (2026-12-28)
+
+### Fix
+
+- the ways to open a page are named in its menu
+
 ## v3.0.0-beta.27 (2026-12-28)
 
 ### Fix
