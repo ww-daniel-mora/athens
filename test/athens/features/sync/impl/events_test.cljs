@@ -1,4 +1,6 @@
-(ns athens.events.remote-test
+(ns athens.features.sync.impl.events-test
+  "What the events of the connection do with what they are given. Each test hands them
+  an answer of the server, as the socket does."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -6,13 +8,14 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.db                            :as db]
-    [athens.events.remote                 :as remote]
+    [athens.events]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.features.sync.core            :as sync]
+    [athens.features.sync.impl.client     :as client]
     [athens.lib.undo.core                 :as undo]
-    [athens.self-hosted.client            :as client]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -50,7 +53,7 @@
   [op]
   (let [event  (common-events/build-atomic-event op)
         before @db/dsdb]
-    (swap! rf-db/app-db #(-> (remote/make-edit! % event)
+    (swap! rf-db/app-db #(-> (:db (sync/make-edit % event))
                              (undo/push-undo (:event/id event) [before event])))
     event))
 
@@ -59,7 +62,7 @@
   [event]
   (reset! toasts [])
   (with-redefs [util/toast #(swap! toasts conj (.-description %))]
-    (rf/dispatch-sync [:remote/edit-refused
+    (rf/dispatch-sync [:athens.features.sync.impl.events/edit-refused
                        (common-events/build-event-rejected (:event/id event) "Not allowed" {})])))
 
 
@@ -70,7 +73,7 @@
         ours   (own-edits/with-graph-before (:remote/own-edits @rf-db/app-db))
         before (if (seq ours) (ffirst ours) @db/dsdb)
         {:keys [db tx-data]} (atomic-resolver/apply-event before event)]
-    [:remote/apply-change (assoc (records/changed before db tx-data) :id (:event/id event) :seq next)]))
+    [:athens.features.sync.impl.events/apply-change (assoc (records/changed before db tx-data) :id (:event/id event) :seq next)]))
 
 
 (defn- from-server!
@@ -83,7 +86,7 @@
   [uid text]
   (reset! toasts [])
   (with-redefs [util/toast #(swap! toasts conj (.-description %))]
-    (rf/dispatch-sync [:remote/block-gone {:uid uid :string text}])))
+    (rf/dispatch-sync (sync/late-save uid text))))
 
 
 (defn- block-string
@@ -104,7 +107,7 @@
                         (atomic-ops/make-block-save-op "a" "to [[Other]]")])
         sent   (-> (common-events/build-graph-loaded-event (records/all server) "another log" 5)
                    common-events/serialize common-events/deserialize :event/args)]
-    (rf/dispatch-sync [:remote/graph-received sent])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received sent])
     (is (= (records/all server) (records/all @db/dsdb)))
     (is (= {:log-id "another log" :seq 5} (:remote/position @rf-db/app-db)))))
 
@@ -113,8 +116,8 @@
   "What the server says to a question: a part of its graph `db`."
   [question db uids & [next]]
   (let [id (random-uuid)]
-    (rf/dispatch-sync [:remote/reading id question])
-    (rf/dispatch-sync [:remote/part-received {:id id :seq 1 :records (into [] (keep #(records/of db %)) uids) :next next}])))
+    (rf/dispatch-sync [:athens.features.sync.impl.events/reading id question])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/part-received {:id id :seq 1 :records (into [] (keep #(records/of db %)) uids) :next next}])))
 
 
 (deftest a-client-that-has-a-part-of-the-graph
@@ -122,15 +125,15 @@
         page    (common-db/get-page-uid server "Page")
         whole   {:near page}
         missing #(graph/loading? :page "Page")]
-    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
     (testing "has no blocks at the start, and knows that some are missing"
       (is (nil? (block-string "b1")))
       (is (missing)))
     (testing "leaves out what others change there"
-      (rf/dispatch-sync [:remote/apply-change (assoc (records/changed server
-                                                                      (:db (atomic-resolver/apply-event server (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "theirs"))))
-                                                                      [])
-                                                     :put [(records/of server "b1")] :id (random-uuid) :seq 2)])
+      (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change (assoc (records/changed server
+                                                                                                (:db (atomic-resolver/apply-event server (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "theirs"))))
+                                                                                                [])
+                                                                               :put [(records/of server "b1")] :id (random-uuid) :seq 2)])
       (is (nil? (block-string "b1")))
       (is (= 2 (get-in @rf-db/app-db [:remote/position :seq]))))
     (testing "has the blocks that it asked for, and nothing is missing"
@@ -139,7 +142,7 @@
       (is (not (missing)))
       (is (empty? (:remote/reading @rf-db/app-db))))
     (testing "does nothing with an answer to a connection that is gone"
-      (rf/dispatch-sync [:remote/part-received {:id (random-uuid) :seq 1 :records [(assoc (records/of server "b1") :block/string "old")]}])
+      (rf/dispatch-sync [:athens.features.sync.impl.events/part-received {:id (random-uuid) :seq 1 :records [(assoc (records/of server "b1") :block/string "old")]}])
       (is (= "original" (block-string "b1"))))))
 
 
@@ -164,7 +167,7 @@
                         (atomic-ops/make-page-remove-op "Gone")
                         (atomic-ops/make-page-new-op "New"))]
     (d/reset-conn! db/dsdb start)
-    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "log" :seq 9}])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "log" :seq 9}])
     (testing "the pages at once, and nothing that is on screen goes away meanwhile"
       (is (= ["New" "Page"] (sort (keep :page/title (records/pages @db/dsdb)))))
       (is (= "original" (block-string "b1"))))
@@ -176,20 +179,20 @@
       (is (nil? (:remote/stale @rf-db/app-db))))))
 
 
-(deftest a-page-that-goes-away-is-left
+(deftest a-page-that-goes-away-is-told
   (let [opened (atom [])
         page!  (fn [title]
                  (swap! rf-db/app-db assoc :current-route {:template "/page-t/:title" :path-params {:title title}})
                  (reset! opened [])
                  (run-test-sync
-                   (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! opened conj to) nil))
-                   (rf/reg-event-fx :alert/js (fn [_ _] nil))
+                   (rf/reg-event-fx ::told (fn [_ [_ title]] (swap! opened conj title) nil))
                    (rf/dispatch (change-of (common-events/build-atomic-event (atomic-ops/make-page-remove-op "Page")))))
                  @opened)
         start  @db/dsdb
         app-db @rf-db/app-db]
+    (sync/on-change! :page-gone (fn [{:keys [title]}] [[::told title]]))
     (testing "when someone else deletes it"
-      (is (= [:home] (page! "Page"))))
+      (is (= ["Page"] (page! "Page"))))
     (d/reset-conn! db/dsdb start)
     (reset! rf-db/app-db app-db)
     (testing "not when another one is on screen"
@@ -247,7 +250,16 @@
       (late-save! "b1" "original and more")
       (is (= ["original and more"] @toasts))
       (late-save! "b1" "original and more")
-      (is (= [] @toasts) "offered once"))))
+      (is (= [] @toasts) "offered once"))
+    (testing "not when what the editor has is blank"
+      (d/reset-conn! db/dsdb (:db (atomic-resolver/apply-event @db/dsdb (common-events/build-atomic-event (atomic-ops/make-block-new-op "b7" {:page/title "Page" :relation :last})))))
+      (swap! rf-db/app-db assoc :editing/uid "b7")
+      (from-server! (common-events/build-atomic-event (atomic-ops/make-block-remove-op "b7")))
+      (late-save! "b7" "  ")
+      (is (= [] @toasts)))
+    (testing "not for a block that was not being edited"
+      (late-save! "b8" "from nowhere")
+      (is (= [] @toasts)))))
 
 
 (deftest deleting-a-block-without-unsaved-text-says-nothing
@@ -268,32 +280,33 @@
 
 (deftest an-outage-lasts-until-every-edit-is-answered
   (let [notices (atom [])
-        lose!   #(rf/dispatch [:remote/connection-lost])
+        lose!   #(rf/dispatch [:athens.features.sync.impl.events/connection-lost])
         outage  #(:remote/outage @rf-db/app-db)]
     (run-test-sync
-      (rf/reg-fx :remote/offline-notice #(swap! notices conj %))
-      (rf/reg-fx :remote/accept-edits! identity)
-      (rf/reg-fx :remote/outage-over identity)
+      (rf/reg-fx :athens.features.sync.impl.events/offline-notice #(swap! notices conj %))
+      (rf/reg-fx :athens.features.sync.impl.effects/accept-edits! identity)
+      (rf/reg-fx :athens.features.sync.impl.effects/ask-for-parts! identity)
+      (rf/reg-fx :athens.features.sync.impl.effects/outage-over! identity)
       (rf/reg-fx :dispatch-later identity)
       (let [event (edit! (atomic-ops/make-block-save-op "b1" "typed"))]
         (lose!)
         (let [first-outage (outage)]
           (testing "connecting again does not end it while an edit is not saved"
-            (rf/dispatch [:remote/connected])
+            (rf/dispatch [:athens.features.sync.impl.events/connected])
             (lose!)
             (is (= first-outage (outage)))
-            (rf/dispatch [:remote/still-offline first-outage])
+            (rf/dispatch [:athens.features.sync.impl.events/still-offline first-outage])
             (is (= [true] @notices)))
           (testing "the answer does"
-            (rf/dispatch [:remote/connected])
+            (rf/dispatch [:athens.features.sync.impl.events/connected])
             (rf/dispatch (change-of event))
             (is (nil? (outage)))
             (is (= [true false] @notices)))
           (testing "and a short one says nothing"
             (lose!)
             (let [short-outage (outage)]
-              (rf/dispatch [:remote/connected])
-              (rf/dispatch [:remote/still-offline short-outage])
+              (rf/dispatch [:athens.features.sync.impl.events/connected])
+              (rf/dispatch [:athens.features.sync.impl.events/still-offline short-outage])
               (is (= [true false false] @notices)))))))))
 
 
@@ -307,7 +320,7 @@
 (defn- graph-from-server!
   "The whole graph `db` of the server comes, as after a restart."
   [db seq]
-  (rf/dispatch-sync [:remote/graph-received {:records (records/all db) :log-id "log" :seq seq}]))
+  (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/all db) :log-id "log" :seq seq}]))
 
 
 (deftest edits-from-before-the-page-was-loaded
@@ -316,23 +329,23 @@
     (d/reset-conn! db/dsdb common-db/empty-db)
     (swap! rf-db/app-db dissoc :remote/position)
     (run-test-sync
-      (rf/reg-event-fx :remote/connect! (fn [_ _] nil))
-      (rf/dispatch [:remote/kept-edits-read {} [event]])
+      (rf/reg-event-fx :athens.features.sync.impl.events/connect (fn [_ _] nil))
+      (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read {} [event]])
       (graph-from-server! server 7)
       (testing "are on the graph that comes, and wait for their answer"
         (is (= "written before" (block-string "b1")))
         (is (= 1 (pending-count))))
       (testing "and wait no more when the server had them already"
-        (rf/dispatch [:remote/event-accepted (common-events/build-event-accepted (:event/id event) 5)])
+        (rf/dispatch [:athens.features.sync.impl.events/event-accepted (common-events/build-event-accepted (:event/id event) 5)])
         (is (= 0 (pending-count)))))))
 
 
 (deftest edits-from-before-have-no-name-of-their-author
   ;; The server refuses one with another name than the account has now.
   (run-test-sync
-    (rf/reg-event-fx :remote/connect! (fn [_ _] nil))
-    (rf/dispatch [:remote/kept-edits-read {} [(-> (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
-                                                  (common-events/add-presence "Old name"))]])
+    (rf/reg-event-fx :athens.features.sync.impl.events/connect (fn [_ _] nil))
+    (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read {} [(-> (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
+                                                                            (common-events/add-presence "Old name"))]])
     (is (= [nil] (map :event/presence-id (own-edits/events (:remote/own-edits @rf-db/app-db)))))))
 
 
@@ -345,7 +358,7 @@
                confirm js/window.confirm
                ask     (fn [answer]
                          (set! js/window.confirm #(do (swap! asked conj %) answer))
-                         (rf/dispatch-sync [:remote/ask-to-lose-edits [::went]])
+                         (rf/dispatch-sync (sync/log-out [::went]))
                          (js/Promise. (fn [resolve] (js/setTimeout resolve 100))))]
            (rf/reg-event-fx ::went (fn [_ _] (swap! went inc) nil))
            (swap! rf-db/app-db assoc :auth/current-user {:user/uid "ann"} :selected-db {:url "http://here"})
@@ -357,6 +370,7 @@
                            (kept-edits/let-go!)
                            (ask false)))
                (.then #(do (is (= [1 1] [(count @asked) @went]))
+                           (is (re-find #"\(1\)" (first @asked)) "says how many")
                            (ask true)))
                (.then #(is (= [2 2] [(count @asked) @went])))
                (.then #(kept-edits/forget-all! owner))
@@ -400,9 +414,9 @@
               ours       (edit! (atomic-ops/make-block-save-op "b1" "ours"))
               [graph & more] (graphs first-edit ours)]
           (apply graph-from-server! graph)
-          (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted (:event/id first-edit) 1)])
+          (rf/dispatch-sync [:athens.features.sync.impl.events/event-accepted (common-events/build-event-accepted (:event/id first-edit) 1)])
           (run! #(apply graph-from-server! %) more)
-          (rf/dispatch-sync [:remote/event-accepted (common-events/build-event-accepted (:event/id ours) answer)])
+          (rf/dispatch-sync [:athens.features.sync.impl.events/event-accepted (common-events/build-event-accepted (:event/id ours) answer)])
           (is (= "ours" (block-string "b1")))
           (is (= expected (after-undo)))
           (is (empty? (:remote/graphs-before @rf-db/app-db)))))
@@ -424,10 +438,10 @@
   (let [shown (atom [])]
     (with-redefs [util/toast         #(swap! shown conj (.-id %))
                   util/dismiss-toast (fn [id] (swap! shown (partial filterv (complement #{id}))))]
-      (rf/dispatch-sync [:remote/connection-lost])
+      (rf/dispatch-sync [:athens.features.sync.impl.events/connection-lost])
       (let [outage (:remote/outage @rf-db/app-db)]
-        (rf/dispatch-sync [:remote/other-version])
-        (rf/dispatch-sync [:remote/still-offline outage]))
+        (rf/dispatch-sync [:athens.features.sync.impl.events/other-version])
+        (rf/dispatch-sync [:athens.features.sync.impl.events/still-offline outage]))
       (is (= ["new-version"] @shown)))))
 
 
@@ -455,7 +469,7 @@
                server  @db/dsdb
                asked   (atom [])
                near    {:near "b1" :distance 1 :order :nearest}]
-           (rf/reg-fx :remote/read-part! #(swap! asked conj %))
+           (rf/reg-fx :athens.features.sync.impl.effects/read-part! #(swap! asked conj %))
            (answer! {:near "b1"} server ["b1"] "more")
            (answer! near server ["b1"] "more")
            (js/setTimeout (fn []
@@ -469,8 +483,8 @@
 (deftest a-page-that-was-deleted-here-while-missing-too-much
   (let [event  (edit! (atomic-ops/make-page-remove-op "Page"))
         server @db/dsdb]
-    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "log" :seq 9}])
-    (rf/dispatch-sync [:remote/event-accepted (assoc event :event/seq 1)])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "log" :seq 9}])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/event-accepted (assoc event :event/seq 1)])
     (is (nil? (common-db/get-page-uid @db/dsdb "Page")) "does not come back")))
 
 
@@ -484,12 +498,12 @@
                asked   (atom [])
                offered (atom [])
                restore (rf/make-restore-fn)]
-           (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+           (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
            (answer! {:near (common-db/get-page-uid server "Page")} server ["b1"])
            (graph/on-missing! #(swap! asked conj %))
-           (rf/reg-fx :remote/offer-unsaved-text! #(swap! offered conj %))
+           (rf/reg-fx :athens.features.sync.impl.events/show-unsaved-text! #(swap! offered conj %))
            (swap! rf-db/app-db assoc :editing/uid "b1")
-           (rf/dispatch-sync [:remote/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 2}])
+           (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 2}])
            (is (nil? (block-string "b1")))
            (rf/dispatch-sync [:block/save {:uid "b1" :string "typed meanwhile"}])
            (js/setTimeout
@@ -509,11 +523,11 @@
   (let [id    (random-uuid)
         asked (atom [])
         said  (atom [])]
-    (rf/dispatch-sync [:remote/graph-received {:records (records/pages @db/dsdb) :log-id "another log" :seq 1}])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages @db/dsdb) :log-id "another log" :seq 1}])
     (graph/on-missing! #(do (swap! asked conj %) true))
     (graph/when-here! [[:page "Page"]] #(swap! said conj :here) #(swap! said conj :not-here))
-    (rf/dispatch-sync [:remote/reading id (first @asked)])
-    (rf/dispatch-sync [:remote/edit-refused (common-events/build-event-rejected id "No" {})])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/reading id (first @asked)])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/edit-refused (common-events/build-event-rejected id "No" {})])
     (testing "is not waited for, and can be asked again"
       (is (= [:not-here] @said))
       (is (empty? (:remote/reading @rf-db/app-db)))
@@ -531,15 +545,15 @@
                asked   (atom [])
                was     (block-string "b1")
                restore (rf/make-restore-fn)]
-           (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+           (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
            (answer! {:near (common-db/get-page-uid server "Page")} server ["b1" "b2"])
            (graph/on-missing! #(swap! asked conj %))
            (let [ours   (edit! (atomic-ops/make-block-save-op "b1" "ours"))
                  server (saved-by-server server ours)
                  after  (saved-by-server server (common-events/build-atomic-event
                                                   (atomic-ops/make-block-move-op "b1" {:block/uid "f1" :relation :last})))]
-             (rf/dispatch-sync [:remote/apply-change {:put [(records/of server "b1")] :remove [] :id (:event/id ours) :seq 2}])
-             (rf/dispatch-sync [:remote/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 3}])
+             (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change {:put [(records/of server "b1")] :remove [] :id (:event/id ours) :seq 2}])
+             (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change {:put (mapv #(records/of after %) ["b1" "f1"]) :remove [] :id (random-uuid) :seq 3}])
              (rf/dispatch-sync [:undo])
              (is (= [{:near "b1"}] @asked) "asks for the block")
              (is (= 1 (undo/count-undo @rf-db/app-db)))
@@ -560,7 +574,7 @@
 
 (deftest two-people-on-one-empty-page
   (let [server (server-with (atomic-ops/make-page-new-op "Empty"))]
-    (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
+    (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id "another log" :seq 1}])
     (let [mine (edit! (atomic-ops/make-block-new-op "mine" {:page/title "Empty" :relation :first}))]
       (from-server! (common-events/build-atomic-event (atomic-ops/make-block-new-op "theirs" {:page/title "Empty" :relation :first})))
       (from-server! mine)
@@ -574,9 +588,9 @@
                         (map #(atomic-ops/make-block-new-op % {:page/title "Long" :relation :last}) uids))
         question {:near (common-db/get-page-uid server "Long")}
         here     #(count (filter (fn [uid] (records/of @db/dsdb uid)) uids))
-        start!   #(rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id (str "log " (random-uuid)) :seq 1}])
+        start!   #(rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id (str "log " (random-uuid)) :seq 1}])
         restore  (rf/make-restore-fn)]
-    (rf/reg-event-db :remote/read-part (fn [db _] db))
+    (rf/reg-event-db :athens.features.sync.impl.events/read-part (fn [db _] db))
     (testing "goes into the graph in fewer and larger pieces than it comes in"
       (start!)
       (is (= [1 2 2 4 4 4 4 8]
@@ -589,18 +603,18 @@
       (doseq [uid (take 3 uids)]
         (answer! question server [uid] uid))
       (is (= 2 (here)))
-      (rf/dispatch-sync [:remote/apply-change (assoc (records/changed server
-                                                                      (:db (atomic-resolver/apply-event server (common-events/build-atomic-event (atomic-ops/make-block-save-op "n2" "theirs"))))
-                                                                      [])
-                                                     :put [(assoc (records/of server "n2") :block/string "theirs")] :id (random-uuid) :seq 2)])
+      (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change (assoc (records/changed server
+                                                                                                (:db (atomic-resolver/apply-event server (common-events/build-atomic-event (atomic-ops/make-block-save-op "n2" "theirs"))))
+                                                                                                [])
+                                                                               :put [(assoc (records/of server "n2") :block/string "theirs")] :id (random-uuid) :seq 2)])
       (is (= [3 "theirs"] [(here) (block-string "n2")])))
     (testing "of which the rest is refused is in the graph as far as it came"
       (start!)
       (doseq [uid (take 3 uids)]
         (answer! question server [uid] uid))
       (let [id (random-uuid)]
-        (rf/dispatch-sync [:remote/reading id question])
-        (rf/dispatch-sync [:remote/edit-refused (common-events/build-event-rejected id "Not now" {})]))
+        (rf/dispatch-sync [:athens.features.sync.impl.events/reading id question])
+        (rf/dispatch-sync [:athens.features.sync.impl.events/edit-refused (common-events/build-event-rejected id "Not now" {})]))
       (is (= [3 nil] [(here) (get-in @rf-db/app-db [:remote/waiting question])])))
     (restore)))
 
@@ -612,10 +626,10 @@
                restore (rf/make-restore-fn)
                comes!  (fn [server text]
                          (swap! rf-db/app-db assoc :editing/uid "b1")
-                         (rf/dispatch-sync [:remote/graph-received {:records (records/pages server) :log-id (str (random-uuid)) :seq 1}])
-                         (rf/dispatch-sync [:remote/block-gone {:uid "b1" :string text}])
+                         (rf/dispatch-sync [:athens.features.sync.impl.events/graph-received {:records (records/pages server) :log-id (str (random-uuid)) :seq 1}])
+                         (rf/dispatch-sync (sync/late-save "b1" text))
                          (answer! {:near "b1"} server ["b1"]))]
-           (rf/reg-fx :remote/offer-unsaved-text! #(swap! offered conj (:text %)))
+           (rf/reg-fx :athens.features.sync.impl.events/show-unsaved-text! #(swap! offered conj (:text %)))
            (graph/on-missing! (constantly true))
            (comes! server "typed meanwhile")
            (js/setTimeout

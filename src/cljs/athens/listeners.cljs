@@ -11,9 +11,9 @@
     [athens.features.copy-text.core :as copy-text]
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
-    [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core :as shortcuts]
+    [athens.features.sync.core :as sync]
     [athens.lib.embeds.core         :as embeds]
     [athens.router :as router]
     [athens.subs :as subs]
@@ -22,8 +22,7 @@
     [athens.views.comments.core :as comments]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
-    [re-frame.db :as rf-db]
-    [re-frame.router :as rf-router])
+    [re-frame.db :as rf-db])
   (:import
     (goog.events
       EventType
@@ -288,17 +287,12 @@
       ;; Plain deref, not rf/subscribe - see multi-block-selection above.
       (let [typed-is          (editing/save-typed!)
             db                @rf-db/app-db
-            ;; What is on this device is sent when the page is loaded again.
-            kept?             #(and (not= :refused typed-is)
-                                    (kept-edits/all-kept?)
-                                    (empty? (.-queue ^js rf-router/event-queue)))
-            ;; Text that was saved just now does not count for `synced` yet.
-            synced?           (and (nil? typed-is) (subs/synced-value db) (empty? (:remote/own-edits db)))
+            ;; Text that was saved just now does not count for the server yet.
+            safe?             (and (not= :refused typed-is) (sync/safe-to-leave? db (some? typed-is)))
             ;; See test/e2e/web-test.ts for details about this flag.
             e2e-ignore-save? (= (js/localStorage.getItem "E2E_IGNORE_SAVE") "true")]
         (cond
-          (and (not synced?)
-               (not (kept?))
+          (and (not safe?)
                (not @force-leave)
                (not e2e-ignore-save?))
           (do
@@ -307,7 +301,8 @@
             ;; that allows closing the window. A moment later, since the changes are
             ;; mostly on the device by then, and there is nothing to ask.
             (js/setTimeout
-              #(when-not (kept?)
+              ;; What is on this device is sent when the page is loaded again.
+              #(when-not (and (not= :refused typed-is) (sync/safe-to-leave? @rf-db/app-db true))
                  (dispatch [:confirm/js
                             (str "Athens hasn't finished saving yet. Athens is finished saving when the sync dot is green. "
                                  "Try refreshing or quitting again once the sync is complete. "
@@ -322,7 +317,7 @@
             "Returning a string also prevents exit on other browsers.")
 
           :else
-          (dispatch-sync [:remote/disconnect!]))))))
+          (dispatch-sync (sync/disconnect)))))))
 
 
 (defn- save-when-hidden

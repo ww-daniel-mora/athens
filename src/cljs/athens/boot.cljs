@@ -7,6 +7,8 @@
     [athens.db            :as db]
     [athens.events.auth]
     [athens.events.users]
+    [athens.features.notifications.core :as notifications]
+    [athens.features.sync.core          :as sync]
     [athens.router        :as router]
     [athens.web-utils     :as web-utils]
     [re-frame.core        :as rf]))
@@ -29,6 +31,19 @@
 (defn selected-db
   [db]
   (:selected-db db))
+
+
+;; What boot waits for, and whom Athens tells once the server takes edits. Boot asks who
+;; is signed in first: the server can fail the health check because of the login.
+(sync/on-change! :graph-received (constantly [[:stage/success-db-load]]))
+
+
+(sync/on-change! :unreachable (fn [{:keys [then]}]
+                                [[:auth/verify-session-or-redirect then]
+                                 [:stage/fail-db-load]]))
+
+
+(sync/on-change! :connected (constantly [notifications/notify-remembered]))
 
 
 (rf/reg-sub
@@ -57,8 +72,7 @@
                     :rules          [;; if nth time, remember dark/light theme
                                      {:when       :seen?
                                       :events     :stage/success-db-load
-                                      :dispatch-n [[:db/sync]
-                                                   [:reset-undo-redo]
+                                      :dispatch-n [[:reset-undo-redo]
                                                    ;; Only init the router after the db
                                                    ;; is loaded, otherwise we can't check
                                                    ;; if titles/uids in the URL exist.
@@ -71,8 +85,7 @@
                                                      [:navigate :home])
                                                    [:loading/unset]]}
                                      {:when     :seen-all-of?
-                                      :events   [[:db/sync]
-                                                 [:reset-undo-redo]
+                                      :events   [[:reset-undo-redo]
                                                  [:loading/unset]]
                                       :dispatch-n [[:boot/ready]]
                                       :halt?    true}

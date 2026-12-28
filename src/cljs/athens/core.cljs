@@ -8,7 +8,6 @@
     [athens.db :refer [dsdb]]
     [athens.effects]
     [athens.events]
-    [athens.events.remote :as remote]
     [athens.events.telemetry]
     [athens.features.install.core :as install]
     [athens.interceptors]
@@ -80,7 +79,6 @@
   (when config/debug?
     (datalog-console/enable! {:conn dsdb})
     (behavior-harness/init!))
-  (remote/keep-own-edits!)
   (rf/dispatch-sync [:boot true])
   (dev-setup)
   (mount-root true))

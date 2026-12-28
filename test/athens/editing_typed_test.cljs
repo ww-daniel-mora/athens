@@ -9,7 +9,6 @@
     [athens.db :as db]
     [athens.editing :as editing]
     [athens.events]
-    [athens.events.remote]
     [athens.features.graph.core :as graph]
     [athens.features.records.core :as records]
     [athens.lib.undo.core :as undo]
@@ -41,7 +40,7 @@
   (let [ev (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" string))
         {:keys [db tx-data]} (atomic-resolver/apply-event @db/dsdb ev)
         sq (inc (get-in @rf-db/app-db [:remote/position :seq]))]
-    (rf/dispatch-sync [:remote/apply-change (assoc (records/changed @db/dsdb db tx-data) :id (:event/id ev) :seq sq)])))
+    (rf/dispatch-sync [:athens.features.sync.impl.events/apply-change (assoc (records/changed @db/dsdb db tx-data) :id (:event/id ev) :seq sq)])))
 
 
 (deftest text-is-saved-when-the-page-is-hidden

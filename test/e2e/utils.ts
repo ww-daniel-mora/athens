@@ -114,7 +114,7 @@ export const unindentLastBlock = async (page: Page) => {
 // The password-login feature (see docs/AUTH_DESIGN.md) means a fresh
 // self-hosted instance shows a login/bootstrap page instead of the app
 // until a session cookie exists - athens.boot dispatches
-// :auth/check-session-then-boot before :remote/connect!, so without this
+// :auth/check-session-then-boot before it connects, so without this
 // the nav never appears and every spec times out on waitForBoot. This is
 // test setup, not the thing under test, so it goes through the API
 // (POST /api/v1/auth/bootstrap on a fresh backend, or /api/v1/auth/login

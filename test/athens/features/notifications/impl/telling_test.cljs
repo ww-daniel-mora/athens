@@ -47,7 +47,7 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn) :toast util/toast :store util/local-storage-set!})
              (set! util/local-storage-set! (constantly nil))
-             (rf/reg-fx :remote/send-event-fx! (constantly nil))
+             (rf/reg-fx :athens.features.sync.impl.effects/send! (constantly nil))
              (reset! rf-db/app-db {:auth/instance-features {:notifications true :comments true}
                                    :selected-db            {:url "here"}
                                    :auth/current-user      {:user/uid "u1" :user/display-name "alice"}

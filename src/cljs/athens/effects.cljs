@@ -1,17 +1,10 @@
 (ns athens.effects
   (:require
     [athens.api]
-    [athens.async                :as async]
     [athens.editor-elements      :as editor-elements]
-    [athens.features.graph.core  :as graph]
     [athens.lib.embeds.core      :as embeds]
     [athens.lib.logging.core     :as log]
-    [athens.self-hosted.client   :as client]
-    [athens.types.user-types.db  :as types-db]
     [athens.util                 :as util]
-    [cljs.core.async             :refer [go <!]]
-    [cljs.core.async.interop     :refer [<p!]]
-    [com.stuartsierra.component  :as component]
     [day8.re-frame.async-flow-fx]
     [goog.dom.selection          :refer [setCursorPosition]]
     [re-frame.core               :as rf]))
@@ -108,110 +101,6 @@
     (if (js/window.confirm message)
       (true-cb)
       (false-cb))))
-
-
-;; TODO: temporary, and limits to one client opened.
-(def self-hosted-client (atom nil))
-
-
-(defn self-hosted-health-check
-  [http-url success-cb failure-cb]
-  (go (let [ch  (go (<p! (.. (js/fetch (str http-url "/health-check"))
-                             (then (fn [response]
-                                     (if (.-ok response)
-                                       :success
-                                       :failure)))
-                             (catch (fn [_] :failure)))))]
-        (condp = (<! (athens.async/with-timeout ch 5000 :timed-out))
-          :success   (success-cb)
-          :timed-out (failure-cb)
-          :failure   (failure-cb)))))
-
-
-(rf/reg-fx
-  :remote/client-connect!
-  (fn [{:keys [url http-url ws-url]}]
-    (log/debug ":remote/client-connect!" (pr-str url))
-    (when @self-hosted-client
-      (log/info ":remote/client-connect! already connected, restarting")
-      (component/stop @self-hosted-client))
-    (log/info ":remote/client-connect! health-check")
-    (self-hosted-health-check
-      http-url
-      (fn []
-        (log/info ":remote/client-connect! health-check success")
-        (log/info ":remote/client-connect! connecting")
-        (reset! self-hosted-client (-> ws-url
-                                       client/new-ws-client
-                                       component/start)))
-      (fn []
-        (log/warn ":remote/client-connect! health-check failure")
-        (rf/dispatch [:auth/verify-session-or-redirect [:remote/connection-failed]])
-        (rf/dispatch [:stage/fail-db-load])))))
-
-
-(rf/reg-fx
-  :remote/client-disconnect!
-  (fn []
-    (log/debug ":remote/client-disconnect!")
-    (when @self-hosted-client
-      (component/stop @self-hosted-client)
-      (reset! self-hosted-client nil))))
-
-
-(defn- refuse!
-  "For an edit that can never be sent."
-  [event]
-  (rf/dispatch [:remote/edit-refused event]))
-
-
-;; events: those the server has not answered for, oldest first.
-(rf/reg-fx
-  :remote/accept-edits!
-  (fn [events]
-    (run! refuse! (client/accept-edits! events))))
-
-
-(rf/reg-fx
-  :remote/outage-over
-  (fn [_]
-    (client/reset-reconnect-delay!)))
-
-
-(def ^:private blocks-at-once 500)
-
-
-(rf/reg-fx
-  :remote/read-part!
-  (fn [{:keys [question after]}]
-    (when-some [id (client/read-part! question (max blocks-at-once (count (:uids question))) after)]
-      (rf/dispatch [:remote/reading id question]))))
-
-
-;; From now on, what a view misses in the graph is asked of the server.
-(rf/reg-fx
-  :remote/ask-for-parts!
-  (fn [{:keys [missed?]}]
-    (graph/on-missing! (fn [question]
-                         (when (client/ready?)
-                           (rf/dispatch [:remote/read-part question])
-                           true)))
-    (graph/connected! missed?)
-    ;; The menu for "/" has them, and shows at the first key.
-    (types-db/when-types-here! (constantly nil))))
-
-
-(rf/reg-fx
-  :remote/reconnect!
-  (fn [_]
-    (client/reconnect!)))
-
-
-(rf/reg-fx
-  :remote/send-event-fx!
-  (fn [event]
-    (when (= :rejected (:result (client/send-edit! event)))
-      (refuse! event))))
 
 
 (rf/reg-fx

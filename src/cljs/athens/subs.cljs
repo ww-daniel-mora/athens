@@ -1,6 +1,5 @@
 (ns athens.subs
   (:require
-    [athens.events.auth    :as events.auth]
     [day8.re-frame.tracing :refer-macros [fn-traced]]
     [re-frame.core         :as rf]))
 
@@ -14,17 +13,6 @@
   :color
   (fn [db _]
     (color-value db)))
-
-
-(defn synced-value
-  [db]
-  (:db/synced db))
-
-
-(rf/reg-sub
-  :db/synced
-  (fn [db _]
-    (synced-value db)))
 
 
 (rf/reg-sub
@@ -144,7 +132,7 @@
   computation for the imperative case only."
   [db]
   (merge (get (settings-value db) :feature-flags {})
-         (events.auth/instance-features-value db)))
+         (:auth/instance-features db)))
 
 
 (rf/reg-sub
@@ -164,9 +152,3 @@
   be circular."
   [db flag]
   (get (feature-flags-value db) flag))
-
-
-(rf/reg-sub
-  :connection-status
-  (fn [db _]
-    (:connection-status db)))

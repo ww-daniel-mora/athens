@@ -57,7 +57,7 @@
   (run-test-sync
     ;; The one thing outside the browser: sending the edit to the server.
     (reset! sent [])
-    (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
+    (rf/reg-fx :athens.features.sync.impl.effects/send! #(swap! sent conj %))
     (reset! rf-db/app-db
             (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
                          :remote/rollback-tx-data {}}))
