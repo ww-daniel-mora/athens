@@ -9,7 +9,7 @@
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
-    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [reagent.core                         :as r]))
 
@@ -91,6 +91,8 @@
              (fill!))
    :after  (fn []
              (graph/pause!)
+             (graph/forget!)
+             (graph/on-missing! (constantly false))
              (d/reset-conn! db/dsdb @saved))})
 
 
@@ -198,8 +200,6 @@
       (let [times (set (map #(get-in % [:event/time :time/ts]) (:block/edits (graph/block "plan00001"))))]
         (is (contains? times 5000))
         (is (contains? times 2000))))
-    (testing "has the number of each block that links to it"
-      (is (= [{:db/id (:db/id (graph/heading "note00001"))}] (:block/_refs block))))
     (testing "has the uids of its children in order"
       (is (= ["sock00001" "coat00001"] (uids (:block/children block))))))
   (testing "is nil when there is none"
@@ -515,6 +515,155 @@
   (testing "leaves a view still when the value changes"
     (is (still? #(graph/has-property? "Trip" "status")
                 #(property! 4100 "trip00001" "status" "done")))))
+
+
+(defn- receive!
+  "Puts the records of these uids of the graph `server` in the graph here."
+  [server & uids]
+  (let [change {:put (mapv #(records/of server %) uids)}]
+    (d/transact! db/dsdb (records/tx @db/dsdb change))
+    (graph/told! @db/dsdb change change)))
+
+
+(defn- pages-only!
+  "Leaves the pages, and returns the graph as it was."
+  []
+  (let [server @db/dsdb
+        change {:put (records/pages server)}]
+    (d/reset-conn! db/dsdb (records/graph (:put change)))
+    (graph/told! @db/dsdb change change)
+    server))
+
+
+(deftest what-is-missing-in-a-part-of-the-graph
+  (testing "is nothing with the whole graph"
+    (is (false? (graph/loading? :page "Trip"))))
+  (let [server (pages-only!)]
+    (testing "is loading, until it is here"
+      (is (= [true false]
+             (following #(graph/loading? :page "Trip")
+                        #(receive! server "plan00001")))))
+    (testing "is not loading any more when the server has answered, whatever that was"
+      (async done
+             (graph/on-missing! (constantly true))
+             (graph/links-to "maps00001")
+             (js/setTimeout (fn []
+                              (is (graph/loading? :links-to "maps00001"))
+                              (graph/answered! {:links-to "Maps"})
+                              (is (not (graph/loading? :links-to "maps00001")))
+                              (testing "but is when changes were missed"
+                                (graph/connected! true)
+                                (is (graph/loading? :links-to "maps00001")))
+                              (done))
+                            20)))))
+
+
+(deftest a-question-that-could-not-be-sent
+  (async done
+         (let [asked (atom [])
+               view  (do (pages-only!)
+                         ;; One that brought no answers.
+                         (graph/connected! false)
+                         (r/track! #(graph/page "Trip")))
+               later (fn [f] (js/setTimeout (fn [] (r/flush) (f)) 20))]
+           (later (fn []
+                    (graph/on-missing! (fn [question] (swap! asked conj question) true))
+                    (is (= [] @asked))
+                    (graph/connected! false)
+                    (r/flush)
+                    (later (fn []
+                             (testing "is asked at the next connection, once"
+                               (is (= [{:near "trip00001"}] @asked)))
+                             (graph/page "Trip")
+                             (later (fn []
+                                      (is (= 1 (count @asked)))
+                                      (r/dispose! view)
+                                      (done))))))))))
+
+
+(deftest what-changes-when-something-goes
+  (testing "is all here with the whole graph"
+    (is (graph/all-here? [[:around "trip00001"] [:tree "plan00001"] [:page "Trip"]])))
+  (let [server (pages-only!)
+        asked  (atom [])
+        said   (atom [])
+        when!  #(graph/when-here! [[:around "sock00001"]] (fn [] (swap! said conj :here)) (fn [] (swap! said conj :not-here)))]
+    (testing "is not here without a connection"
+      (is (not (graph/all-here? [[:around "sock00001"]])))
+      (when!)
+      (is (= [:not-here] @said)))
+    (testing "is asked for, and then all is here"
+      (graph/on-missing! (fn [question] (swap! asked conj question) true))
+      (reset! said [])
+      (when!)
+      (is (= [[] [{:near "sock00001"}]] [@said @asked]))
+      (receive! server "trip00001")
+      (receive! server "plan00001")
+      (receive! server "sock00001")
+      (graph/answered! {:near "sock00001"})
+      (is (= [[] {:near "plan00001"}] [@said (last @asked)]) "what is beside it too")
+      (apply receive! server (common-db/uids-below server "plan00001"))
+      (graph/answered! {:near "plan00001"})
+      (is (= [:here] @said))
+      (when!)
+      (is (= [:here :here] @said) "at once"))
+    (testing "is not here when the connection is lost before the answer"
+      (reset! said [])
+      (graph/when-here! [[:block "note00001"]] #(swap! said conj :here) #(swap! said conj :not-here))
+      (is (= [] @said))
+      (graph/connection-lost!)
+      (is (= [:not-here] @said)))
+    (testing "is not here when the server refuses to answer"
+      (reset! said [])
+      (graph/when-here! [[:block "note00001"]] #(swap! said conj :here) #(swap! said conj :not-here))
+      (graph/refused! {:near "note00001"})
+      (is (= [:not-here] @said)))))
+
+
+(deftest a-page-of-which-all-is-here
+  (let [server (pages-only!)
+        trip   (graph/page-uid "Trip")]
+    (is (not (graph/whole-page? trip)))
+    (apply receive! server (map :block/uid (records/all server)))
+    (is (graph/whole-page? trip))))
+
+
+(deftest how-many-there-are
+  (testing "with the whole graph"
+    (is (= [2 1 0 0] (map graph/link-count ["maps00001" "plan00001" "sock00001" "gone00001"])))
+    (is (pos? (graph/use-count (graph/page-uid "status")))))
+  (let [uses   (graph/use-count (graph/page-uid "status"))
+        server (pages-only!)]
+    (testing "is known without them, and nothing is asked"
+      (is (= [2 uses] [(graph/link-count "maps00001") (graph/use-count (graph/page-uid "status"))])))
+    (testing "is the same when they come"
+      (apply receive! server (map :block/uid (records/all server)))
+      (is (= 2 (graph/link-count "maps00001"))))
+    (testing "follows what is written here"
+      (is (= [2 3] (following #(graph/link-count "maps00001") #(block! 4000 "todo00001" (on "Trip") "[[Maps]] again")))))))
+
+
+(deftest what-is-near-a-page
+  (async done
+         (let [server (pages-only!)
+               asked  (atom [])]
+           (graph/on-missing! (fn [question] (swap! asked conj question) true))
+           (graph/load-neighbours! "trip00001")
+           (js/setTimeout (fn []
+                            (testing "waits for the page itself"
+                              (is (= [] @asked)))
+                            (receive! server "plan00001" "sock00001" "coat00001")
+                            (graph/answered! {:near "trip00001"})
+                            (is (not (graph/loading? :block "trip00001")))
+                            (graph/load-neighbours! "trip00001")
+                            (graph/load-neighbours! "trip00001")
+                            (js/setTimeout (fn []
+                                             (testing "is asked for once"
+                                               (graph/load-neighbours! "trip00001")
+                                               (is (= [{:near "trip00001" :distance 1 :order :nearest}] @asked)))
+                                             (done))
+                                           300))
+                          300))))
 
 
 (deftest whether-something-is-in-the-graph

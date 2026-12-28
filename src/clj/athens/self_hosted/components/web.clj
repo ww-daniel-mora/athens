@@ -13,6 +13,7 @@
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.errors         :as web.errors]
+    [athens.self-hosted.web.graph-read     :as graph-read]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [athens.self-hosted.web.session        :as session]
@@ -53,7 +54,7 @@
 (defn- valid-event-handler
   "Processes valid event received from the client. http-session is the
   Ring session established at WS upgrade time (see make-websocket-handler)
-  - :presence/hello and :op/atomic both need it, to resolve a trusted
+  - :presence/hello, :graph/read and :op/atomic need it, to resolve a trusted
   identity live against the db instead of a client-supplied or cached
   one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
   [datascript op-log config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
@@ -83,6 +84,9 @@
     (if-let [result (cond
                       (contains? presence/supported-event-types type)
                       (presence/presence-handler (:conn datascript) (:connection op-log) secure-store channel http-session data)
+
+                      (= :graph/read type)
+                      (graph-read/handler datascript op-log secure-store channel http-session data)
 
                       (= :op/atomic type)
                       (datascript/atomic-op-handler datascript op-log config secure-store channel http-session data)

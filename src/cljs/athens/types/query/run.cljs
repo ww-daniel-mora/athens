@@ -93,11 +93,29 @@
     rows))
 
 
+(defn- unknown-property
+  "A property of the conditions whose kind is not here yet, so nobody can tell what they
+  match."
+  [conditions]
+  (some (fn [{:keys [prop]}] (when (and prop (kinds/loading? prop)) prop)) conditions))
+
+
 (defn rows
   "Every matching entity as a flat row, filtered and sorted. Reactive."
   [{:keys [select conditions sort-by sort-direction]}]
-  (when select
+  (when (and select (not (unknown-property conditions)))
     (-> (->> (graph/blocks-with ":entity/type" select)
              (map shared/block-to-flat-map))
         (filter-rows conditions)
         (sort-rows sort-by sort-direction))))
+
+
+(defn on-its-way
+  "What of the answer to `rows` is not here yet, as the arguments of `graph/loading?`, or
+  nil. Reactive."
+  [{:keys [select conditions]}]
+  (when select
+    (if-some [prop (unknown-property conditions)]
+      [:page prop]
+      (when (graph/loading? :blocks-with ":entity/type" select)
+        [:blocks-with ":entity/type" select]))))

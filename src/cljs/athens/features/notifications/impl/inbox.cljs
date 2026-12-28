@@ -96,6 +96,12 @@
   (str "@" display-name))
 
 
+(defn page-of
+  "The page of a recipient, who is given as `\"[[@Ada]]\"`."
+  [recipient]
+  (common-db/strip-markup recipient "[[" "]]"))
+
+
 (defn- plain-name
   "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
   [s]
@@ -165,7 +171,7 @@
   ;; Someone can be notified without ever having used Athens, so the
   ;; page and/or inbox may need creating first.
   [db userpage]
-  (let [at-username          (common-db/strip-markup userpage "[[" "]]")
+  (let [at-username          (page-of userpage)
         user-exists?         (common-db/get-page-uid db at-username)
         [new-userpage-op
          comments-inbox-uid] (when (not user-exists?)
@@ -261,6 +267,16 @@
        (composite/make-consequence-op {:op/type :new-notification})))
 
 
+(defn can-tell?
+  "Whether there is something to say to this recipient at all, whatever is in the graph."
+  [app-db type recipient]
+  (let [actor (events.auth/current-user-display-name app-db)]
+    (and (some? actor)
+         (enabled-value? app-db)
+         (registry/stored? type)
+         (not= actor (plain-name recipient)))))
+
+
 (defn notification-ops
   "The ONLY way a notification is ever created. Returns a seq of ops
   (possibly empty), never dispatches. The contract is in core; the four
@@ -333,7 +349,8 @@
      :parent-uid    parent-uid
      :parent-title  (some-> parent-uid graph/heading :block/string)
      :deleted?      (or (nil? trigger-uid)
-                        (not (graph/in-graph? trigger-uid)))}))
+                        (not (or (graph/in-graph? trigger-uid)
+                                 (graph/loading? :in-graph trigger-uid))))}))
 
 
 ;; Reading (reactive)

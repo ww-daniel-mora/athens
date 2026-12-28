@@ -60,6 +60,14 @@
    :complete? (= "true" (some-> child :block/properties (get complete-key) :block/string str/trim))})
 
 
+(defn loading?
+  "Whether the kind of property `key` is still on its way. It reads as text until then."
+  [key]
+  ;; To read it asks for it: who waits need not have done that.
+  (graph/page key)
+  (graph/loading? :page key))
+
+
 (defn property-kind-reactive
   [key]
   (-> (graph/page key)

@@ -44,6 +44,12 @@
   (mapv (juxt :before :event) edits))
 
 
+(defn server-graph
+  "The graph without the edits, when `db` is the graph with them."
+  [edits db]
+  (if-some [[oldest] (seq edits)] (:before oldest) db))
+
+
 (defn make!
   "Makes an edit in the graph. Throws, having changed nothing, when it cannot be made."
   [edits conn event]
@@ -90,23 +96,36 @@
     edits))
 
 
-(defn- says-the-same?
-  "Whether `db` has all that a change says."
-  [db {:keys [put remove]}]
-  (and (every? #(= % (records/of db (or (:page/uid %) (:block/uid %)))) put)
-       (not-any? #(records/of db %) remove)))
+(defn- uids
+  [{:keys [put remove]}]
+  (into (set remove) (map #(or (:page/uid %) (:block/uid %))) put))
+
+
+(defn- did-the-same?
+  "Whether an edit did what a change of the server says, no less and no more. `db` is the
+  graph after it. It does more when the graph here does not have something that the server
+  has, which was left out as it is about another part: the edit made it again here."
+  [{:keys [before written]} db {:keys [put remove] :as change}]
+  (and (every? #(records/in? db %) put)
+       (not-any? #(records/of db %) remove)
+       (every? (uids change) (uids (records/changed before db written)))))
 
 
 (defn receive!
   "Gives the graph a change of the server: `:put` and `:remove`, see `records`, and the
   `:id` of the event that made it. When that is the oldest edit here and it did the same,
-  the graph is right already and nothing in it is touched."
-  [edits conn {:keys [id] :as change}]
-  (let [[oldest next] edits]
+  the graph is right already and nothing in it is touched.
+
+  `narrow` gets the graph of the server, without the edits, and the change. It returns
+  what of that goes into the graph."
+  [edits conn {:keys [id] :as change} narrow]
+  (let [[oldest next] edits
+        after-oldest  (if next (:before next) @conn)]
     (if (and oldest
              (= id (:event/id (:event oldest)))
-             (says-the-same? (if next (:before next) @conn) change))
-      (into [] (rest edits))
+             (did-the-same? oldest after-oldest change))
+      (do (narrow after-oldest change)
+          (into [] (rest edits)))
       (do (take-back! edits conn)
-          (d/transact! conn (records/tx @conn change))
+          (d/transact! conn (records/tx @conn (narrow @conn change)))
           (make-again! (without edits id) conn)))))

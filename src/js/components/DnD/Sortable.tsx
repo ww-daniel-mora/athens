@@ -40,6 +40,7 @@ export function Sortable(props) {
     isDragging
   } = useSortable({
     id: props.id,
+    disabled: props.disabled,
     transition: reduceMotion
       ? { duration: 0, easing: "linear" }
       : props.transition

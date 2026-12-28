@@ -18,6 +18,7 @@
   deliver, so it need not wake the watcher."
   (:require
     [athens.events.auth                 :as events.auth]
+    [athens.features.graph.core         :as graph]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
@@ -47,7 +48,10 @@
 (defn- my-current-notifications
   []
   (when-let [username (current-username)]
-    (inbox/mine username)))
+    (let [records (inbox/mine username)]
+      ;; What comes in after the start is not news.
+      (when-not (graph/loading? :page (inbox/page-title username))
+        records))))
 
 
 (defn- viewing?

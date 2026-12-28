@@ -78,8 +78,9 @@
                                ;; added: whoever opens one need not know the width
                                ;; of the screen.
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
-                               :rightSidebarItemCount (count (right-sidebar/items))
-                               :isGraphLoading (boolean @loading)}
+                               :rightSidebarItemCount (right-sidebar/saved-count)
+                               ;; What was saved before is not opened now.
+                               :isGraphLoading (or (boolean @loading) (right-sidebar/loading?))}
             [help.view/popup]
             [athena-component]
             [type-dialogs/make-type-dialog]

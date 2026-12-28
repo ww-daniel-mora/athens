@@ -502,6 +502,8 @@ for (const width of [undefined, 330, 300, 270]) {
     await runTypeCommand(page, 'Task');
     await page.keyboard.type('Pack');
     await expect(page.locator('main .typed-rail')).toContainText('Task');
+    // It comes with the page that says what a status is.
+    await expect(page.locator('main [data-task-status-indicator]').first()).toBeVisible();
     if (width) await page.setViewportSize({ width, height: 800 });
     // The slots move in.
     await expect.poll(async () => Object.entries(await strays(page)).filter(([, by]) => Math.abs(by) >= 1)).toEqual([]);

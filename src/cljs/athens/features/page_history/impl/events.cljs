@@ -2,6 +2,7 @@
   (:require
     [athens.common-db :as common-db]
     [athens.db :as db]
+    [athens.events.when-here :as when-here]
     [athens.features.page-history.impl.film :as film]
     [athens.features.page-history.impl.restore :as restore]
     [athens.features.page-history.impl.state :as state]
@@ -171,6 +172,9 @@
 
 (rf/reg-event-fx
   ::restore
+  [(when-here/needs (fn [db _]
+                      (when-some [{:keys [uid pages at]} (::history db)]
+                        (restore/reads uid (get-in pages [at :document])))))]
   (fn [{:keys [db]} _]
     (let [{:keys [uid pages versions at] :as history} (some-> (::history db) state/pause)
           document (when history (get-in pages [at :document]))]

@@ -4,8 +4,10 @@
     [athens.async                :as async]
     [athens.common-db            :as common-db]
     [athens.editor-elements      :as editor-elements]
+    [athens.features.graph.core  :as graph]
     [athens.lib.logging.core     :as log]
     [athens.self-hosted.client   :as client]
+    [athens.types.user-types.db  :as types-db]
     [athens.util                 :as util]
     [cljs.core.async             :refer [go <!]]
     [cljs.core.async.interop     :refer [<p!]]
@@ -173,6 +175,29 @@
   :remote/outage-over
   (fn [_]
     (client/reset-reconnect-delay!)))
+
+
+(def ^:private blocks-at-once 500)
+
+
+(rf/reg-fx
+  :remote/read-part!
+  (fn [{:keys [question after]}]
+    (when-some [id (client/read-part! question (max blocks-at-once (count (:uids question))) after)]
+      (rf/dispatch [:remote/reading id question]))))
+
+
+;; From now on, what a view misses in the graph is asked of the server.
+(rf/reg-fx
+  :remote/ask-for-parts!
+  (fn [{:keys [missed?]}]
+    (graph/on-missing! (fn [question]
+                         (when (client/ready?)
+                           (rf/dispatch [:remote/read-part question])
+                           true)))
+    (graph/connected! missed?)
+    ;; The menu for "/" has them, and shows at the first key.
+    (types-db/when-types-here! (constantly nil))))
 
 
 (rf/reg-fx

@@ -119,6 +119,13 @@
         (is (= [] (restore/ops renamed uid then 0)))))))
 
 
+(deftest where-each-block-is-now
+  (let [db  (new-page)
+        uid (page-uid db)]
+    (is (= [[:tree uid] [:heading "a"] [:heading "b"] [:heading "c"]] (restore/reads uid (document db uid)))
+        "has to be known before a restore, which would take a block from a page that is not here")))
+
+
 (defn- edit-at
   [db time op]
   (after db (assoc (common-events/build-atomic-event op) :event/create-time time)))

@@ -10,7 +10,10 @@
     [athens.db                            :as db]
     [athens.editor-elements               :as editor-elements]
     [athens.features.dictation.core       :as dictation]
-    [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
+    [athens.features.graph.core           :as graph]
+    [athens.features.records.core         :as records]
+    [athens.util                          :as util]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
     [re-frame.core                        :as rf]
@@ -144,6 +147,12 @@
       (finally
         (gone!)
         (.remove textarea)))))
+
+
+(defn- soon
+  "A promise for when the events that are under way are handled."
+  []
+  (js/Promise. #(js/setTimeout % 50)))
 
 
 (deftest whether-the-user-can-dictate
@@ -376,3 +385,39 @@
     (testing "yes for the bar and what is in it, no for anything else"
       (is (= [true true false]
              (map #(dictation/in-bar? (.querySelector page %)) [".dictation-bar" "button" "p"]))))))
+
+
+(deftest when-the-block-is-not-here-any-more-but-on-the-server
+  (async done
+         (let [server  @db/dsdb
+               restore (rf/make-restore-fn)
+               state   @rf-db/app-db
+               toast   util/toast
+               here!   (fn [change]
+                         (d/transact! db/dsdb (records/tx @db/dsdb change))
+                         (graph/told! @db/dsdb change change))]
+           (outside!)
+           (set! util/toast (constantly nil))
+           (d/reset-conn! db/dsdb (records/graph (records/pages server)))
+           (graph/forget!)
+           (graph/told! @db/dsdb {:put (records/pages server)} {:put (records/pages server)})
+           (graph/on-missing! (constantly true))
+           (dictation/start! note "Call Ann today.")
+           (-> (soon)
+               (.then #(do (allow!) (soon)))
+               (.then #(do (dictation/stop!) (soon)))
+               (.then #(do (answer! :on-success {:text "Then Bob."}) (soon)))
+               (.then (fn []
+                        (is (= [] (:offered @world)) "nobody is told that the block is gone")
+                        (here! {:put [(records/of server note)]})
+                        (graph/answered! {:near note})
+                        (soon)))
+               (.then #(is (= "Call Ann today. Then Bob." (text-of note)) "the text goes into it once it is here"))
+               (.catch #(is (nil? %)))
+               (.finally (fn []
+                           (graph/on-missing! (constantly false))
+                           (graph/forget!)
+                           (set! util/toast toast)
+                           (restore)
+                           (reset! rf-db/app-db state)
+                           (done)))))))

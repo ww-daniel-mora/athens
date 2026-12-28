@@ -4,6 +4,7 @@
     [athens.features.graph.core   :as graph]
     [athens.router                :as    router]
     [athens.views.blocks.core     :as    blocks]
+    [athens.views.loading         :as    loading]
     [athens.views.pages.node-page :as    node-page]
     [re-frame.core                :as    rf]))
 
@@ -25,4 +26,5 @@
     (cond
       title [node-page/page title {:pt "1.75rem"}]
       string [blocks/page @uid]
+      (graph/loading? :heading @uid) [loading/lines :heading @uid]
       :else [:> PageNotFound {:onClickHome #(router/navigate :pages)}])))

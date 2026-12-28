@@ -14,6 +14,7 @@
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [day8.re-frame.test                   :refer-macros [run-test-sync]]
+    [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]
     [reagent.core                         :as r]))
 
@@ -120,6 +121,29 @@
     (is (= 2 (tell! :recipients ["[[@bob]]" "[[@carol]]" "[[@bob]]"])))
     (doseq [who ["bob" "carol"]]
       (is (= [["alice" mention]] (map (juxt :author :trigger-uid) (inbox-of who)))))))
+
+
+;; Without a connection, see impl/telling_test.
+(deftest telling-someone-by-event
+  (run-test-sync
+    (rf/reg-fx :remote/send-event-fx! (constantly nil))
+    (reset! rf-db/app-db (assoc (signed-in "alice") :remote/position {:log-id "log" :seq 0}))
+    (is (true? (notifications/all-here? "[[@bob]]")) "as the browser has the whole graph")
+    (rf/dispatch (notifications/notify {:type        :mention
+                                        :recipients  ["[[@bob]]" "[[@alice]]"]
+                                        :trigger-uid other
+                                        :parent-uid  other}))
+    (is (empty? (inbox-of "bob")) "not of a mention that is not in the text")
+    (rf/dispatch (notifications/notify {:type        :assigned
+                                        :recipients  ["[[@bob]]" "[[@alice]]"]
+                                        :trigger-uid other
+                                        :parent-uid  other}))
+    (is (= ["another thought"] (map :body (inbox-of "bob"))) "has the text of the block")
+    (is (empty? (inbox-of "alice")))
+    (testing "leaves nobody to tell later"
+      (rf/dispatch notifications/notify-remembered)
+      (rf/dispatch (notifications/forget-remembered "u1"))
+      (is (= 1 (count (inbox-of "bob")))))))
 
 
 (deftest nobody-to-tell

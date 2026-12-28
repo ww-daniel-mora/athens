@@ -12,6 +12,7 @@
   unknown id or another kind of target. The event log names a command
   `:right-sidebar/` plus the function name without the `!`."
   (:require
+    [athens.features.graph.core :as graph]
     [athens.features.right-sidebar.impl.events :as events]
     [athens.features.right-sidebar.impl.subs :as subs]
     [re-frame.core :as rf]))
@@ -36,6 +37,22 @@
   A view that calls this updates when the answer changes."
   []
   @(rf/subscribe [::subs/items]))
+
+
+(defn saved-count
+  "Returns how many items the user has, also those that `items` leaves out or that are
+  not in the browser yet. It rises when someone opens an item, and not when one loads.
+  A view that calls this updates when the answer changes."
+  []
+  @(rf/subscribe [::subs/saved]))
+
+
+(defn loading?
+  "Checks whether the browser still waits for what the user saved. Until then the
+  sidebar looks closed and empty.
+  A view that calls this updates when the answer changes."
+  []
+  (graph/loading? :page @(rf/subscribe [:presence/user-page])))
 
 
 (defn shows?

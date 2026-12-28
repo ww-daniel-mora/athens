@@ -15,6 +15,7 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editing                       :as editing]
+    [athens.features.graph.core           :as graph]
     [athens.lib.in-flight.core            :as in-flight]
     [athens.types.property-ops            :as property-ops]
     [re-frame.core                        :as rf]))
@@ -115,9 +116,10 @@
 
 
 (defn can-delete?
-  "Is nothing but properties under the block `block-uid`?"
+  "Is nothing but properties under the block `block-uid`? Not when that is not known yet."
   [block-uid]
-  (empty? (common-db/get-children-uids @db/dsdb [:block/uid block-uid])))
+  (and (graph/all-here? [[:block block-uid]])
+       (empty? (common-db/get-children-uids @db/dsdb [:block/uid block-uid]))))
 
 
 (defn delete-block!

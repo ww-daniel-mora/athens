@@ -134,7 +134,8 @@
 
 
 (defn- plain-editor
-  "Text and number. Saves on blur and on Enter; Enter also commits."
+  "Text and number. Saves on blur and on Enter; Enter also commits. Takes no text until the
+  kind of the property is known, as that would be saved in the wrong form."
   [{:keys [block-uid key id placeholder on-commit! kind]}]
   (let [raw (raw-value block-uid key)]
     ^{:key raw}
@@ -144,6 +145,7 @@
                :inputMode    (when (= kind "number") "decimal")
                :enterKeyHint "done"
                :defaultValue raw
+               :readOnly     (kinds/loading? key)
                :placeholder  placeholder
                :onBlur       (fn [e]
                                (let [v (.. e -target -value)]

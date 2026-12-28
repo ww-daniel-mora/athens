@@ -585,6 +585,11 @@
     (conj (str "[[@" block-author "]]"))))
 
 
+(defn- block-author
+  [db uid]
+  (-> (common-db/get-block-document db [:block/uid uid]) :block/create :event/auth :presence/id))
+
+
 (rf/reg-event-fx
   :comment/write-comment
   ;; There is a sequence for how the operations are to be executed because for some ops, information
@@ -620,10 +625,7 @@
           thread-exists?                             (thread-entity? @db/dsdb thread-uid)
           [container-uid container-ops]              (when-not thread-exists?
                                                        (resolve-thread-container-ops @db/dsdb uid))
-          block-author                               (-> (common-db/get-block-document @db/dsdb [:block/uid uid])
-                                                         :block/create
-                                                         :event/auth
-                                                         :presence/id)
+          block-author                               (block-author @db/dsdb uid)
           {thread-members-uid :members-prop-uid
            thread-subs-uid    :subscribers-prop-uid
            new-thread-op      :new-thread-op}        (when (not thread-exists?)
@@ -645,12 +647,16 @@
                                                        (concat []
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (str "[[@" block-author "]]"))
                                                                (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (str "[[@" block-author "]]"))))
+          ;; The comment does not wait for the pages of those who hear about it. Who is
+          ;; not here is told apart from it.
+          {recipients true later false}              (group-by notifications/all-here?
+                                                               (comment-notification-recipients @db/dsdb app-db thread-uid author
+                                                                                                comment-string block-author thread-exists?))
           notification-op                            (notifications/notification-ops
                                                        {:db          @db/dsdb
                                                         :app-db      app-db
                                                         :type        :comment
-                                                        :recipients  (comment-notification-recipients @db/dsdb app-db thread-uid author
-                                                                                                      comment-string block-author thread-exists?)
+                                                        :recipients  recipients
                                                         :trigger-uid comment-uid
                                                         :parent-uid  uid
                                                         :body        comment-string})
@@ -664,4 +670,9 @@
           comment-notif-op                           (composite/make-consequence-op {:op/type :comment-notif-op}
                                                                                     ops)
           event                                     (common-events/build-atomic-event comment-notif-op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
+      {:fx [[:dispatch [:resolve-transact-forward event]]
+            (when (seq later)
+              [:dispatch (notifications/notify {:type        :comment
+                                                :recipients  later
+                                                :trigger-uid comment-uid
+                                                :parent-uid  uid})])]})))

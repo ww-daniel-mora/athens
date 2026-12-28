@@ -3,7 +3,7 @@
 
   There is one dictation at a time. It stays until its text is in the block or
   `cancel!` drops it. Nothing keeps the recording after that. If the block is gone
-  when the text comes, a message offers the text to copy.
+  or cannot be loaded when the text comes, a message offers the text to copy.
 
   `current` returns it as a map:
 
@@ -13,6 +13,8 @@
   - `:longest`: the milliseconds after which it stops listening.
   - `:problem`: what to tell the user, when `:failed`."
   (:require
+    [athens.common-db                        :as common-db]
+    [athens.events.when-here                 :as when-here]
     [athens.features.dictation.impl.recorder :as recorder]
     [athens.features.dictation.impl.writer   :as writer]
     [clojure.string                          :as str]
@@ -29,10 +31,13 @@
 
 (rf/reg-fx
   ::write!
-  (fn [[{:keys [id] :as dictation} text]]
+  (fn [[{:keys [id uid] :as dictation} text]]
     (rf/dispatch [::drop id])
-    (when-not (writer/write! dictation text)
-      (rf/dispatch [::no-block text]))))
+    (let [write! #(writer/write! dictation text)
+          offer! #(rf/dispatch [::no-block text])]
+      ;; A block that is not in the graph can be one that did not come yet.
+      (when-not (write!)
+        (when-here/do! [[:heading (common-db/own-uid uid)]] #(when-not (write!) (offer!)) offer!)))))
 
 
 (defn- at
@@ -139,7 +144,7 @@
 (rf/reg-event-fx
   ::no-block
   (fn [_ [_ text]]
-    {:remote/offer-unsaved-text! {:title "The block you dictated for is gone. This is the text:"
+    {:remote/offer-unsaved-text! {:title "Athens cannot reach the block you dictated for. This is the text:"
                                   :text  text}}))
 
 

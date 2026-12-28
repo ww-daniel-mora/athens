@@ -21,9 +21,15 @@
    :presence/update])
 
 
+(def event-type-graph-client
+  [:enum
+   :graph/read])
+
+
 (def event-type-graph-server
   [:enum
    :graph/loaded
+   :graph/part
    :graph/changed])
 
 
@@ -42,6 +48,7 @@
    [:event/id uuid?]
    [:event/type [:or
                  event-type-presence-client
+                 event-type-graph-client
                  event-type-atomic]]
    [:event/create-time {:optional true} int?]
    [:event/presence-id {:optional true} string?]
@@ -112,7 +119,9 @@
      [:session-intro session-intro]
      ;; Old clients do not say it, and are refused with a reason.
      [:protocol {:optional true} pos-int?]
-     [:position {:optional true} position]]]])
+     [:position {:optional true} position]
+     ;; For who asks for the blocks with `:graph/read`.
+     [:pages-only? {:optional true} boolean?]]]])
 
 
 (def presence-session-id
@@ -150,8 +159,36 @@
    [:event/op graph-schema/atomic-op]])
 
 
+(def question
+  "Which blocks a client asks for, see `athens.self-hosted.parts`. Closed: one that the
+  server does not know would get blocks that nobody asked for."
+  [:map {:closed true}
+   [:uids {:optional true} [:sequential {:max 1000} string?]]
+   [:near {:optional true} string?]
+   [:distance {:optional true} [:int {:min 0 :max 5}]]
+   [:depth {:optional true} nat-int?]
+   [:order {:optional true} [:enum :reading :nearest]]
+   [:links-to {:optional true} string?]
+   [:links-to-block {:optional true} string?]
+   [:property {:optional true} string?]
+   [:value {:optional true} string?]
+   [:edited-from {:optional true} int?]
+   [:edited-before {:optional true} int?]])
+
+
+(def graph-read
+  [:map
+   [:event/args
+    [:map
+     [:question question]
+     [:limit [:int {:min 1 :max 1000}]]
+     ;; What the answer before this one had as `:next`.
+     [:after {:optional true} any?]]]])
+
+
 (def event
   [:multi {:dispatch :event/type}
+   (dispatch :graph/read graph-read)
    (dispatch :presence/hello presence-hello)
    (dispatch :presence/update presence-update)
    (dispatch :op/atomic graph-ops-atomic)])
@@ -205,6 +242,16 @@
     (mu/merge position [:map [:records [:sequential map?]]])]])
 
 
+(def graph-part
+  "`:next` is there when there is more: what to go on after."
+  [:map
+   [:event/args
+    [:map
+     [:seq nat-int?]
+     [:records [:sequential map?]]
+     [:next {:optional true} any?]]]])
+
+
 (def graph-changed
   [:map
    [:event/args
@@ -230,6 +277,7 @@
    ;; server specific graph events
    (dispatch :graph/loaded graph-loaded true)
    (dispatch :graph/changed graph-changed true)
+   (dispatch :graph/part graph-part true)
    ;; server specific presence events
    (dispatch :presence/session-id presence-session-id true)
    (dispatch :presence/online presence-online true)

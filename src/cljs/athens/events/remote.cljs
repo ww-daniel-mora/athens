@@ -6,6 +6,7 @@
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
+    [athens.features.notifications.core   :as notifications]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
     [athens.lib.logging.core              :as log]
@@ -88,7 +89,8 @@
   :remote/forget-kept-edits
   (fn [{:keys [db]} [_ user-uid]]
     (when user-uid
-      {:remote/forget-kept-edits! (owner db user-uid)})))
+      {:remote/forget-kept-edits! (owner db user-uid)
+       :dispatch                  (notifications/forget-remembered user-uid)})))
 
 
 (rf/reg-event-fx
@@ -129,7 +131,9 @@
   :remote/connection-lost
   (fn [{:keys [db]} _]
     (let [outage (or (:remote/outage db) (random-uuid))]
-      (cond-> {:db         (assoc db :remote/outage outage)
+      (cond-> {:db         (-> (assoc db :remote/outage outage)
+                               (dissoc :remote/reading :remote/waiting))
+               :remote/no-answers nil
                :dispatch-n [[:presence/clear]
                             [:conn-status :reconnecting]]}
         (not (:remote/outage db))
@@ -199,7 +203,11 @@
     (let [unanswered (own-edits/events (:remote/own-edits db))]
       (log/info ":remote/connected")
       {:fx [[:remote/accept-edits! unanswered]
+            [:remote/ask-for-parts! {:missed? (some? (:remote/stale db))}]
+            [:dispatch-n (for [uids (partition-all 1000 (:remote/stale db))]
+                           [:remote/read-part {:uids (vec uids)}])]
             [:dispatch [:conn-status :connected]]
+            [:dispatch notifications/notify-remembered]
             (when (empty? unanswered)
               [:dispatch [:remote/all-answered]])]})))
 
@@ -247,6 +255,8 @@
     ;; Paused, because the views would process it all as one change.
     (graph/pause!)
     (common-db/reset-conn! db/dsdb graph)
+    (graph/forget!)
+    (graph/told! graph {:put records} {:put records})
     (graph/follow!)))
 
 
@@ -267,22 +277,161 @@
     (dissoc db :remote/graphs-before)))
 
 
-;; The whole graph, when connecting for the first time or after missing too much.
+(defn- receive
+  "The app's db after something that the server said, of which `narrow` tells what is about
+  the part of the graph that is here."
+  [db change narrow]
+  (let [taken (volatile! nil)
+        edits (own-edits/receive! (:remote/own-edits db own-edits/none) db/dsdb change
+                                  (fn [graph change] (vreset! taken (narrow graph change))))]
+    (graph/told! (own-edits/server-graph edits @db/dsdb) change @taken)
+    (with-own-edits db edits)))
+
+
+(defn- editing-block
+  "Uid and saved text of the block being edited, or nil if it is not in the graph."
+  [app-db db]
+  (let [uid   (common-db/own-uid (:editing/uid app-db))
+        block (when uid (d/entity db [:block/uid uid]))]
+    (when-some [string (:block/string block)]
+      {:uid uid :string string})))
+
+
+(defn- note-gone-while-editing
+  "Remembers the block the user is typing in when someone else deletes it, or moves it to
+  where nothing is here.
+  The draft is in the editor, not here, and only reaches us when the editor
+  tries to save it, see :remote/block-gone. The user's own deletions do not
+  come this way: they are already applied when the server confirms them."
+  [app-db was-editing db {:keys [remove]}]
+  (let [{:keys [uid]} was-editing]
+    (if (and uid (not (common-db/known? db uid)))
+      (assoc app-db :remote/gone-while-editing (assoc was-editing :deleted? (boolean (some #{uid} remove))))
+      app-db)))
+
+
+;; Parts of the graph
+;;
+;; The server sends all pages at the start, and blocks when they are asked for.
+
+(rf/reg-event-fx
+  :remote/read-part
+  (fn [_ [_ question after]]
+    {:remote/read-part! {:question question :after after}}))
+
+
+(rf/reg-event-db
+  :remote/reading
+  (fn [db [_ id question]]
+    (assoc-in db [:remote/reading id] question)))
+
+
+(defn- for-part
+  "What of a change goes into the graph here."
+  [graph change]
+  (records/for-part graph change graph/whole-page?))
+
+
+;; A long answer comes in many parts, and all that is on the screen is drawn again for each
+;; that goes into the graph. So most of them wait until there is as much as went in before.
+;; `:remote/waiting` has by question the records that wait, and how many went in.
+
+(defn- let-in
+  "The app's db after the records that wait went into the graph. They are of the graph
+  before the next change, so this comes before each of those."
+  [db]
+  (reduce-kv (fn [db question {:keys [records]}]
+               (cond-> (assoc-in db [:remote/waiting question :records] [])
+                 (seq records) (-> (receive {:put records :remove []} (fn [_ change] change))
+                                   (update-in [:remote/waiting question :went-in] + (count records)))))
+             db
+             (:remote/waiting db)))
+
+
+(defn- part-of-many
+  "The app's db after a part of an answer, which goes into the graph now or later."
+  [db question records next]
+  (let [db (update-in db [:remote/waiting question]
+                      (fn [{waiting :records :keys [went-in]}]
+                        {:records (into (or waiting []) records) :went-in (or went-in 0)}))
+        {waiting :records :keys [went-in]} (get-in db [:remote/waiting question])]
+    (cond-> db
+      (or (nil? next) (<= went-in (count waiting))) let-in
+      (nil? next)                                   (update :remote/waiting dissoc question))))
+
+
+(rf/reg-event-fx
+  :remote/part-received
+  (fn [{:keys [db]} [_ {:keys [id records next]}]]
+    ;; One that was asked for on another connection is asked for again.
+    (when-some [question (get-in db [:remote/reading id])]
+      (let [uids   (:uids question)
+            change {:put    records
+                    :remove (into [] (remove (into #{} (map :block/uid) records)) uids)}
+            was    (editing-block db @db/dsdb)
+            ;; Of what is near, the first part is enough.
+            next   (when-not (:distance question) next)
+            db'    (-> (if uids
+                         (receive (let-in db) change for-part)
+                         (part-of-many db question records next))
+                       (note-gone-while-editing was @db/dsdb change)
+                       (update :remote/reading dissoc id)
+                       (update :remote/stale #(not-empty (reduce disj % uids))))]
+        (cond
+          next
+          {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
+          uids       {:db db'}
+          :else      {:db db' :remote/part-answered question})))))
+
+
+(rf/reg-fx
+  :remote/part-answered
+  (fn [question]
+    (graph/answered! question)))
+
+
+(rf/reg-fx
+  :remote/no-answers
+  (fn [_]
+    (graph/connection-lost!)))
+
+
+(defn- catch-up
+  "The app's db after missing too much. `records` has all pages as they are now. The
+  blocks that are here can be old, and are asked for again: `:remote/stale`."
+  [db records]
+  (let [pages  (into #{} (map :page/uid) records)
+        ;; Without the own edits: a page that one of those took away is in this.
+        graph  (own-edits/server-graph (:remote/own-edits db) @db/dsdb)
+        here   (map :v (d/datoms graph :aevt :block/uid))
+        {blocks false gone true} (group-by #(some? (:node/title (d/entity graph [:block/uid %]))) (remove pages here))]
+    (-> (receive db {:put records :remove (vec gone)} (fn [_ change] change))
+        (assoc :remote/stale (set blocks)))))
+
+
+;; All pages, when connecting for the first time or after missing too much.
 ;; Edits the server has not answered for go on top of it.
 (rf/reg-event-fx
   :remote/graph-received
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
-    (replace-graph! records)
-    {:db (-> (assoc db :remote/position {:log-id log-id :seq seq})
-             (keep-graphs-before (:remote/position db))
-             (with-own-edits (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb)))
-     :fx [[:dispatch [:stage/success-db-load]]]}))
+    (let [old (:remote/position db)
+          was (editing-block db @db/dsdb)
+          db  (-> (assoc db :remote/position {:log-id log-id :seq seq})
+                  (keep-graphs-before old))]
+      {:db (if (= log-id (:log-id old))
+             (catch-up db records)
+             (do (replace-graph! records)
+                 (-> (with-own-edits (dissoc db :remote/stale)
+                       (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb))
+                     ;; Only pages came. The block can be in the new graph too.
+                     (note-gone-while-editing was @db/dsdb {:remove []}))))
+       :fx [[:dispatch [:stage/success-db-load]]]})))
 
 
 (rf/reg-event-db
   :remote/forget-graph
   (fn [db _]
-    (dissoc db :remote/own-edits :remote/position :remote/graphs-before)))
+    (dissoc db :remote/own-edits :remote/position :remote/graphs-before :remote/stale :remote/reading :remote/waiting)))
 
 
 (defn- all-answered-fx
@@ -296,38 +445,36 @@
   "This block was deleted while you were typing")
 
 
-(defn- editing-block
-  "Uid and saved text of the block being edited, or nil if it is not in the graph."
-  [app-db db]
-  (let [uid   (common-db/own-uid (:editing/uid app-db))
-        block (when uid (d/entity db [:block/uid uid]))]
-    (when block
-      {:uid uid :string (:block/string block)})))
-
-
-(defn- note-deleted-while-editing
-  "Remembers the block the user is typing in when someone else deletes it.
-  The draft is in the editor, not here, and only reaches us when the editor
-  tries to save it, see :remote/block-gone. The user's own deletions do not
-  come this way: they are already applied when the server confirms them."
-  [app-db was-editing db]
-  (if (and was-editing
-           (nil? (d/entity db [:block/uid (:uid was-editing)])))
-    (assoc app-db :remote/deleted-while-editing was-editing)
-    app-db))
+(rf/reg-fx
+  ::save-where-it-is-now
+  (fn [{:keys [uid string]}]
+    (let [offer! #(rf/dispatch [::offer-unsaved-text string])]
+      (graph/when-here! [[:heading uid]]
+                        ;; Someone can have deleted it since.
+                        #(if (common-db/known? @db/dsdb uid)
+                           (rf/dispatch [:block/save {:uid uid :string string}])
+                           (offer!))
+                        offer!))))
 
 
 ;; An editor tried to save text to a block that is not in the graph.
 (rf/reg-event-fx
   :remote/block-gone
   (fn [{:keys [db]} [_ {:keys [uid string]}]]
-    (let [deleted (:remote/deleted-while-editing db)]
-      (when (= uid (:uid deleted))
-        (cond-> {:db (dissoc db :remote/deleted-while-editing)}
-          (not (or (string/blank? string)
-                   (= string (:string deleted))))
-          (assoc :fx [[:remote/offer-unsaved-text! {:title block-deleted-title
-                                                    :text  string}]]))))))
+    (let [gone     (:remote/gone-while-editing db)
+          changed? (not (or (string/blank? string) (= string (:string gone))))]
+      (when (= uid (:uid gone))
+        {:db (dissoc db :remote/gone-while-editing)
+         :fx [(when changed?
+                (if (:deleted? gone)
+                  [:remote/offer-unsaved-text! {:title block-deleted-title :text string}]
+                  [::save-where-it-is-now {:uid uid :string string}]))]}))))
+
+
+(rf/reg-event-fx
+  ::offer-unsaved-text
+  (fn [_ [_ string]]
+    {:remote/offer-unsaved-text! {:title "Your edit wasn't saved" :text string}}))
 
 
 (defn- refused-text
@@ -356,28 +503,45 @@
                                         :onClick #(util/copy-to-clipboard! text)}}))))
 
 
+(defn- edit-refused
+  [db event]
+  (let [id        (:event/id event)
+        edits     (:remote/own-edits db)
+        ;; A rejection carries only the id; what was typed is in our own copy.
+        own-event (own-edits/find edits id)
+        db'       (-> db
+                      ;; Those have this edit in them.
+                      (dissoc :remote/graphs-before)
+                      (with-own-edits (own-edits/forget! edits db/dsdb id))
+                      (undo/forget-edit id))
+        text      (when own-event (refused-text @db/dsdb own-event))]
+    {:db db'
+     :fx [(all-answered-fx db')
+          (when-not (string/blank? text)
+            [:remote/offer-unsaved-text!
+             {:title (if (= :block-missing (get-in event [:reject/data :reason]))
+                       block-deleted-title
+                       "Your edit wasn't saved")
+              :text  text}])]}))
+
+
+(rf/reg-fx
+  :remote/part-refused
+  (fn [question]
+    (graph/refused! question)))
+
+
+;; The answer to an edit or to a question.
 (rf/reg-event-fx
   :remote/edit-refused
   (fn [{db :db} [_ event]]
     (log/debug ":remote/edit-refused event:" (pr-str event))
-    (let [id        (:event/id event)
-          edits     (:remote/own-edits db)
-          ;; A rejection carries only the id; what was typed is in our own copy.
-          own-event (own-edits/find edits id)
-          db'       (-> db
-                        ;; Those have this edit in them.
-                        (dissoc :remote/graphs-before)
-                        (with-own-edits (own-edits/forget! edits db/dsdb id))
-                        (undo/forget-edit id))
-          text      (when own-event (refused-text @db/dsdb own-event))]
-      {:db db'
-       :fx [(all-answered-fx db')
-            (when-not (string/blank? text)
-              [:remote/offer-unsaved-text!
-               {:title (if (= :block-missing (get-in event [:reject/data :reason]))
-                         block-deleted-title
-                         "Your edit wasn't saved")
-                :text  text}])]})))
+    (if-some [question (get-in db [:remote/reading (:event/id event)])]
+      {:db                  (-> (let-in db)
+                                (update :remote/waiting dissoc question)
+                                (update :remote/reading dissoc (:event/id event)))
+       :remote/part-refused question}
+      (edit-refused db event))))
 
 
 ;; Everyone receives an edit before its sender is told that it was accepted. Only
@@ -417,9 +581,9 @@
   (let [on-screen   (current-page db @db/dsdb)
         own?        (own-edits/find (:remote/own-edits db) (:id change))
         was-editing (editing-block db @db/dsdb)
-        db'         (-> db
-                        (with-own-edits (own-edits/receive! (:remote/own-edits db own-edits/none) db/dsdb change))
-                        (note-deleted-while-editing was-editing @db/dsdb)
+        db'         (-> (let-in db)
+                        (receive change for-part)
+                        (note-gone-while-editing was-editing @db/dsdb change)
                         (assoc-in [:remote/position :seq] seq))]
     {:db db'
      :fx [(all-answered-fx db')

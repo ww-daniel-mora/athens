@@ -97,9 +97,10 @@
                                (let [title (:node/title item)]
                                  (dispatch [:athena/close])
                                  (if title
+                                   ;; The caret goes to its first block, when that is here.
                                    (router/navigate-page title)
-                                   (router/navigate-uid navigate-uid))
-                                 (dispatch [:editing/block-opened navigate-uid])))
+                                   (do (router/navigate-uid navigate-uid)
+                                       (dispatch [:editing/block-opened navigate-uid])))))
 
       (= key KeyCodes.UP)
       (do

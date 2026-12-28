@@ -6,6 +6,8 @@
     ["@chakra-ui/react" :refer [AvatarGroup]]
     [athens.boot :as boot]
     [athens.common-db :as common-db]
+    [athens.db :as db]
+    [athens.events.when-here :as when-here]
     [athens.router :as router]
     [athens.self-hosted.presence.events]
     [athens.self-hosted.presence.fx]
@@ -53,14 +55,16 @@
 
 (defn go-to-user-block
   [all-users js-person]
-  (let [{_block-uid :block/uid
-         page-uid  :page/uid}
+  (let [{block-uid :block/uid}
         (->> (js->clj js-person :keywordize-keys true)
              :personId
              (get all-users))]
-    (if page-uid
+    (if block-uid
       ;; TODO: if we support navigating to a block, it should be added here.
-      (rf/dispatch [:navigate :page {:id page-uid}])
+      (when-here/do! [[:path block-uid]]
+                     (fn []
+                       (when-some [page-uid (:block/uid (db/get-root-parent-page block-uid))]
+                         (rf/dispatch [:navigate :page {:id page-uid}]))))
       (util/toast (clj->js {:title "User is not on any page"
                             :position "top-right"
                             :status "warning"})))))

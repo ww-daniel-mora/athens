@@ -12,6 +12,7 @@
     [athens.common.utils             :as common.utils]
     [athens.db                       :as db]
     [athens.editing                  :as editing]
+    [athens.events.when-here         :as when-here]
     [athens.features.graph.core      :as graph]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
@@ -95,7 +96,7 @@
       ;; The draft follows the comment until someone starts to edit it.
       (when-not @is-editing
         (reset! value-atom string))
-      (let [linked-refs-count       (count (graph/links-to uid))
+      (let [linked-refs-count       (graph/link-count uid)
             human-timestamp         (timeAgo time)
             current-user-is-author? (comments.core/mine? @current-user item)
             reactions-enabled?      (:reactions @feature-flags)
@@ -437,7 +438,7 @@
                                                 (not (seq @value-atom)))
                                        (rf/dispatch [:comment/hide-editor]))
                   update-fn         #(reset! value-atom %)
-                  submit!           (fn []
+                  send!             (fn []
                                       (when (not (str/blank? @value-atom))
                                         ;; Passing username because we need the username for other ops before the block is created.
                                         (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
@@ -447,6 +448,8 @@
                                         ;; phone keeps its keyboard up.
                                         (reset! compose-uid (common.utils/gen-block-uid))
                                         (editing/edit! @compose-uid)))
+                  ;; Until the block is here the text stays in the composer.
+                  submit!           #(when-here/do! [[:block block-uid]] send!)
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
                                       (submit!))

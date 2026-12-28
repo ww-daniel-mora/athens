@@ -6,7 +6,7 @@
     ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon TemplateIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator VStack]]
+    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
@@ -27,6 +27,7 @@
     [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
+    [athens.views.loading :as loading]
     [clojure.string :as str]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [re-frame.db :as rf-db]
@@ -133,7 +134,8 @@
           (dispatch [:page/rename {:page-uid page-uid
                                    :old-name initial
                                    :new-name local
-                                   :callback #(swap! state assoc :title/initial local)}])
+                                   :callback #(swap! state assoc :title/initial local)
+                                   :gave-up  #(swap! state assoc :title/local initial)}])
 
           (let [cancel-fn  #(swap! state merge init-state)
                 confirm-fn (fn []
@@ -321,13 +323,12 @@
            {:block-embed? true}]]]))))
 
 
-(defn linked-blocks
-  [header groups start-closed?]
-  (when (not-empty groups)
-    [:> PageReferences {:count (count groups)
-                        :title header
-                        :defaultIsOpen (and (> 10 (count groups))
-                                            (not start-closed?))}
+(defn- grouped-blocks
+  "The blocks that a function of `graph` returns by page. `question` is its name, as for
+  `graph/loading?`."
+  [question f & args]
+  (let [groups (apply f args)]
+    [:<>
      (doall
        (for [[group-title group] groups]
          [:> ReferenceGroup {:key (str "group-" group-title)
@@ -338,22 +339,38 @@
           (doall
             (for [block group]
               [:> ReferenceBlock {:key (str "ref-" (:block/uid block))}
-               [ref-comp block]]))]))]))
+               [ref-comp block]]))]))
+     (if (apply graph/loading? question args)
+       (into [loading/lines question] args)
+       (when (empty? groups)
+         [:> Text {:color "foreground.secondary" :py 2} "Nothing here."]))]))
+
+
+;; A list with more than this starts closed. What is in it is loaded when it opens.
+(def ^:private most-to-open 20)
+
+
+(defn- linked-blocks
+  "A list with its number, which is known before the blocks are here."
+  [title n & list-of]
+  (when (pos? n)
+    [:> PageReferences {:count n
+                        :title title
+                        :defaultIsOpen (<= n most-to-open)}
+     (into [grouped-blocks] list-of)]))
 
 
 (defn linked-ref-el
   [uid]
-  (let [linked-refs (graph/links-to uid)]
-    (linked-blocks "Linked References" linked-refs false)))
+  (linked-blocks "Linked References" (graph/link-count uid) :links-to graph/links-to uid))
 
 
 (defn linked-prop-el
   [uid]
-  (let [linked-props (graph/uses-of-property uid)]
-    (linked-blocks "Linked Properties" linked-props false)))
+  (linked-blocks "Linked Properties" (graph/use-count uid) :uses-of-property graph/uses-of-property uid))
 
 
-(defn edited-on-el
+(defn- edited-on
   "The blocks that were edited on the day of a daily note. The server is asked for them
   once, as the graph here has only the last edit of a block. New edits show at once."
   [day-uid]
@@ -366,9 +383,16 @@
                _      (find/blocks! asker
                                     {:edited-from (time from) :edited-before (time before)}
                                     {:on-found #(reset! also (mapv :block/uid %))})]
-              (linked-blocks "Edited on this day" (graph/edited-between from before @also) true)
+              [grouped-blocks :edited-between graph/edited-between from before @also]
               (finally
                 (find/forget! asker))))
+
+
+(defn edited-on-el
+  "Starts closed, as a day can have many. They are looked for when it opens."
+  [day-uid]
+  [:> PageReferences {:defaultIsOpen false :showIfEmpty true :title "Edited on this day"}
+   [edited-on day-uid]])
 
 
 (defn unlinked-ref-el
@@ -510,7 +534,7 @@
           (when (types-db/type-page-reactive? title)
             [type-schema/type-schema-el title])
 
-          (when (empty? children)
+          (when (and (empty? children) (not (graph/loading? :page title)))
             [placeholder-block-el uid])
 
           ;; Properties
@@ -526,7 +550,8 @@
           [:<>
            (for [{:block/keys [uid] :as child} children]
              ^{:key uid}
-             [:f> blocks/block-el child])]]
+             [:f> blocks/block-el child])]
+          [loading/lines :page title]]
 
          ;; References
          [:> PageFooter
@@ -543,6 +568,7 @@
 (defn page
   [title opts]
   (let [node (graph/page title)]
+    (graph/load-neighbours! (:block/uid node))
     ;; The key gives every page its own component. Without it a page took over
     ;; the open panels, half-typed fields and menu state of the one before it.
     ^{:key (:block/uid node)}
