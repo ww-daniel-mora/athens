@@ -449,6 +449,37 @@
         "required" : [ "from", "to", "blocks" ],
         "type" : "object"
       },
+      "Mentions" : {
+        "properties" : {
+          "mentions" : {
+            "items" : {
+              "properties" : {
+                "end" : {
+                  "description" : "Where that ends.",
+                  "type" : "integer"
+                },
+                "start" : {
+                  "description" : "Where the text says it, counted in UTF-16 code units, as in JavaScript.",
+                  "type" : "integer"
+                },
+                "sure" : {
+                  "description" : "Whether the text has the title, or words that a link in the graph shows for the page. If not, it says something close in other words.",
+                  "type" : "boolean"
+                },
+                "title" : {
+                  "description" : "The title of the page.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "title", "start", "end", "sure" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "mentions" ],
+        "type" : "object"
+      },
       "MyAccount" : {
         "properties" : {
           "access" : {
@@ -3093,6 +3124,96 @@
         "tags" : [ "Graph" ]
       }
     },
+    "/api/v1/mentions" : {
+      "post" : {
+        "description" : "For a text without links. Changes nothing in the graph. Pages that the text names in other words are found only when Athens can search by meaning, and the first answer after a start can take long then.",
+        "operationId" : "findMentions",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "text" : {
+                    "description" : "For example what someone has dictated.",
+                    "maxLength" : 20000,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "text" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Mentions"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Find the pages that a text mentions",
+        "tags" : [ "Links" ]
+      }
+    },
     "/api/v1/ops" : {
       "post" : {
         "description" : "Everyone who has the graph open sees the change at once.",
@@ -4762,6 +4883,9 @@
   }, {
     "description" : "Speech as text.",
     "name" : "Dictation"
+  }, {
+    "description" : "Pages that a text could link to.",
+    "name" : "Links"
   }, {
     "description" : "Texts, made better or shorter.",
     "name" : "Writing"

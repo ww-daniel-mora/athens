@@ -78,6 +78,26 @@
       [(subs (.-id element) (count prefix)) (draft element)])))
 
 
+(defn replace!
+  "Puts `text` in place of what the editor `element` has from `start` to `end`. The caret
+  stays with the words that it is at. Focus stays where it is."
+  [element start end text]
+  (let [moved       (fn [at]
+                      (cond
+                        (< at start) at
+                        (<= end at)  (+ at (- (count text) (- end start)))
+                        :else        (+ start (count text))))
+        caret-start (moved (.-selectionStart element))
+        caret-end   (moved (.-selectionEnd element))]
+    (if (identical? element (.-activeElement js/document))
+      ;; This way the browser's own undo knows about it.
+      (do (.setSelectionRange element start end)
+          (.execCommand js/document "insertText" false text))
+      (do (.setRangeText element text start end)
+          (.dispatchEvent element (js/InputEvent. "input" #js {:bubbles true :inputType "insertText"}))))
+    (.setSelectionRange element caret-start caret-end)))
+
+
 (defn register!
   "Notes that the textarea `element` with `id` is on the page. Returns a function
   that notes that it is gone."

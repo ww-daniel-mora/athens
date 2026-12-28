@@ -12,6 +12,7 @@
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
+    [athens.features.link-offers.core :as link-offers]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.embeds.core         :as embeds]
@@ -106,7 +107,8 @@
         closest-editing-bar  (bottom-bar/in-editing-bar? (.-target e))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
                                  closest-editing-bar closest-picker
-                                 (dictation/in-controls? (.-target e)))]
+                                 (dictation/in-controls? (.-target e))
+                                 (link-offers/in-card? (.-target e)))]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))

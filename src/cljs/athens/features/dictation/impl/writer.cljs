@@ -10,6 +10,7 @@
     [athens.db                            :as db]
     [athens.editing                       :as editing]
     [athens.editor-elements               :as editor-elements]
+    [athens.features.link-offers.core     :as link-offers]
     [athens.lib.dates.core                :as dates]
     [athens.lib.embeds.core               :as embeds]
     [athens.router                        :as router]
@@ -33,41 +34,23 @@
                 (when (re-find #"^[^\s.,;:!?)\]}\"'”’]" right) " "))]))
 
 
-(defn- after-insert
-  "Where the caret or an end of the selection at `at` goes."
-  [at place length]
-  (if (< at place) at (+ at length)))
-
-
-(defn- write-in-editor!
-  [textarea before text]
-  (let [[place text] (fit (.-value textarea) before text)
-        start        (after-insert (.-selectionStart textarea) place (count text))
-        end          (after-insert (.-selectionEnd textarea) place (count text))]
-    (if (identical? textarea (.-activeElement js/document))
-      ;; This way the browser's own undo knows about it.
-      (do (.setSelectionRange textarea place place)
-          (.execCommand js/document "insertText" false text))
-      (do (.setRangeText textarea text place place)
-          (.dispatchEvent textarea (js/InputEvent. "input" #js {:bubbles true :inputType "insertText"}))))
-    (.setSelectionRange textarea start end)))
-
-
 (defn write!
-  "Puts `text` into the block `uid`, after the text `before`. Returns false when
-  the block is gone."
+  "Puts `text` into the block `uid`, after the text `before`, and looks for pages that it
+  mentions. Returns false when the block is gone."
   [{:keys [uid before]} text]
   (let [saved-uid (embeds/own-uid uid)
         editor    (or (editor-elements/editor uid) (editor-elements/editor saved-uid))
         saved     (common-db/get-block-string @db/dsdb saved-uid)]
-    (cond
-      editor (do (write-in-editor! editor before text) true)
-      saved  (let [[place text] (fit saved before text)]
-               (db/transact-state-for-uid saved-uid
-                                          (str (subs saved 0 place) text (subs saved place))
-                                          :dictation)
-               true)
-      :else  false)))
+    (if-let [value (or (some-> editor .-value) saved)]
+      (let [[place text] (fit value before text)]
+        (if editor
+          (editor-elements/replace! editor place place text)
+          (db/transact-state-for-uid saved-uid
+                                     (str (subs value 0 place) text (subs value place))
+                                     :dictation))
+        (link-offers/look-for! saved-uid place text)
+        true)
+      false)))
 
 
 (defn- parent
@@ -186,4 +169,5 @@
                            (graph-ops/build-block-save-op db new-uid text)]))])
         (rf/dispatch [:check-for-mentions new-uid text])
         (rf/dispatch [::added new-uid place (count text)])
+        (link-offers/look-for! new-uid 0 text)
         true))))

@@ -663,6 +663,20 @@ const config = defineConfig({
     ':root:has(.dictation-bar)': {
       '--dictation-room': '4rem',
     },
+    // LinkOffers writes its height. It is never there together with the bar.
+    ':root:has(.link-offers)': {
+      '--dictation-room': 'calc(var(--link-offers-height, 0px) + 0.75rem)',
+    },
+    // So that the last block of a page can be scrolled above the card.
+    ':root:has(.link-offers) #main-layout': {
+      paddingBottom: 'var(--dictation-room)',
+    },
+    '::highlight(link-offer-picked)': {
+      textDecoration: 'underline 2px var(--link-offer-line)',
+    },
+    '::highlight(link-offer-other)': {
+      textDecoration: 'underline dashed 2px var(--link-offer-line)',
+    },
     ':root': {
       '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
       // On top of a keyboard it is not at the edge of the screen.
@@ -674,7 +688,8 @@ const config = defineConfig({
       // The height of the bar in the document; the rules above set it. Nothing
       // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
-      // What the messages leave free over that for the dictation bar.
+      '--link-offer-line': 'var(--chakra-colors-highlight)',
+      // What the messages leave free over that for the dictation bar or the offered links.
       '--dictation-room': '0px',
       '--touch-target': '44px',
       // A line of a block's text, and the row that it and its controls are in

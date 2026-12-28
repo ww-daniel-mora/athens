@@ -11,6 +11,7 @@
     [athens.editor-elements               :as editor-elements]
     [athens.features.dictation.core       :as dictation]
     [athens.features.graph.core           :as graph]
+    [athens.features.link-offers.core     :as link-offers]
     [athens.features.records.core         :as records]
     [athens.lib.dates.core                :as dates]
     [athens.lib.embeds.core               :as embeds]
@@ -220,6 +221,8 @@
         (stages)
         (answer! :on-success {:text "Hello."})
         (is (nil? (dictation/current)))
+        ;; No page to link to.
+        (answer! :on-success {:mentions []})
         (is (= {:something "else"} @rf-db/app-db))
         (is (= [nil :asking :listening :writing :failed :writing nil] (stages))))
       (r/dispose! follower)
@@ -243,6 +246,19 @@
     (testing "is needed for a retry"
       (dictation/retry!)
       (is (= 2 (count (:asked @world)))))))
+
+
+(deftest links-to-pages
+  (run-test-sync
+    (outside!)
+    (testing "are offered for the new text, where it is in the block"
+      (hear! note "Call Ann" "about Backup")
+      (is (= ["/mentions" {:text " about Backup"}] ((juxt :path :body) (peek (:asked @world)))))
+      (answer! :on-success {:mentions [{:title "Backup" :start 7 :end 13 :sure true}]})
+      (is (= {:uid note :offers [{:title "Backup" :said "Backup" :at 15 :picked true}]} (link-offers/current))))
+    (testing "make room for the next dictation"
+      (start! note "")
+      (is (nil? (link-offers/current))))))
 
 
 (deftest stopping

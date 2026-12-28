@@ -48,6 +48,22 @@ The dictation bar shows where the text goes:
 
 If the service fails, the browser keeps the recording, and you can select **Try again**.
 
+## Link to your pages
+
+When a dictated text mentions pages that you already have, Athens marks the words and lists the pages
+below the text:
+
+1. Select the pages that are right. Those that you said by name are already selected.
+2. Select **Link**.
+
+The words stay as you said them. If you said "the box in the basement" and chose the page *Home server*,
+the text still reads "the box in the basement" and leads to *Home server*. From then on, Athens knows
+that name for the page. To take the links back, select **Undo** in the message that appears.
+
+Without search by meaning, Athens finds only the pages that you said by name. To find pages that you
+described in other words, configure the `embeddings` section of the Helm chart. Athens then sends the
+titles of your pages and each dictated text to that service.
+
 ## See also
 
 - [Dictation settings](/athens/configuration/dictation/)

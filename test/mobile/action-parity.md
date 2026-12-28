@@ -13,6 +13,7 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Dictate | Alt+M | Navigation bar, Dictate; Editing bar, Dictate; from `md` up the toolbar, Dictate | `dictation.spec.ts`: "the microphone in the editing bar dictates, and the keyboard stays" |
 | Finish dictating | Alt+M | The same button, or the dictation bar, Done | same |
 | Give up a dictation | Escape outside a block | Dictation bar, Cancel | `dictation.spec.ts`: "a recording that failed is sent again, and can be dropped" |
+| Link the pages that a dictation mentions | Tab to the card, Space, Enter | tap the pages and then Link | `link-offers.spec.ts`: "picked words become links that read as they were said, and Undo takes them back" |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
 | Search | Ctrl/Cmd+K | Navigation bar, Search; from `md` up the left sidebar, Find or Create a Page | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu; from `md` up the toolbar, Show navigation | same |

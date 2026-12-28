@@ -38,6 +38,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/js/components/Comments/Comments.tsx` | `:hover` | Darkens the anchor button in a comment row | styling only | |
 | `src/js/components/Comments/Comments.tsx` | `revealOnHover` | A comment's actions | reveals action | under a coarse pointer they always show |
 | `src/js/components/Layout/RightSidebar.tsx` | `tooltip` | "Open in main view" and "Remove from sidebar" labels on two icon buttons | reveals information | hold the button |
+| `src/js/components/LinkOffers/LinkOffers.tsx` | `_hover` | Background highlight on an offered link | styling only | |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `_hover` | Makes the invisible sidebar resize handle visible; resizing is mouse events only | reveals action | none: the handle resizes with mouse events only |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `onMouseMove` | Tracks an ongoing resize drag; does nothing on plain hover | styling only | |
 | `src/js/components/Notifications/NotificationItem.tsx` | `_hover` | Background highlight and pointer cursor | styling only | |

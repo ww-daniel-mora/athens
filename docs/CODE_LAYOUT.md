@@ -45,6 +45,7 @@ exists. For the others, the last column says where that code is.
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
+| `features/link_offers/` | links to the pages that a new text mentions: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |
@@ -64,6 +65,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
 | `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
+| `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 
