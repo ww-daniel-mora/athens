@@ -11,6 +11,7 @@
     [athens.features.graph.core         :as graph]
     [athens.features.link-offers.core   :as link-offers]
     [athens.features.outline.core       :as outline]
+    [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core     :as shortcuts]
     [athens.features.sync.core          :as sync]
@@ -166,8 +167,7 @@
         window-uid            (or (router/current-route-uid-compat-value db)
                                   (when (= (router/current-route-name-value db) :home)
                                     ;; On daily notes, assume you're on the first note.
-                                    (-> (subs/daily-notes-items-value db)
-                                        first)))
+                                    (pages/first-day db)))
         shortcut              (shortcuts/pressed destruct-keys)]
     (cond
       (and (nil? editing-uid)
@@ -217,7 +217,7 @@
         :settings              (router/navigate :settings)
         :developer-tools       (util/toggle-10x)
         :daily-notes           (do
-                                 (router/nav-daily-notes)
+                                 (pages/open-days! (router/current-route-uid-value db))
                                  (.. e preventDefault))
         :graph                 (router/navigate :graph)
         :all-pages             (router/navigate :pages)

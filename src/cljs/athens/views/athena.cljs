@@ -4,9 +4,9 @@
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
-    [athens.common.utils :as utils]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
+    [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.logging.core :as log]
     [athens.lib.text.core :as text]
@@ -102,14 +102,9 @@
 
                                ;; if page doesn't exist, create and open
                                (and (zero? index) (nil? item))
-                               (let [block-uid (utils/gen-block-uid)]
-                                 (dispatch [:athena/close])
-                                 (log/debug "athena key down" (pr-str {:block-uid block-uid
-                                                                       :title     query}))
-                                 (dispatch [:page/new {:title     query
-                                                       :block-uid block-uid
-                                                       :shift?    shift?
-                                                       :source    :athena}]))
+                               (do (dispatch [:athena/close])
+                                   (log/debug "athena key down" (pr-str {:title query}))
+                                   (pages/create! query shift?))
                                ;; if shift: open in right-sidebar
                                shift?
                                (do (dispatch [:athena/close])
@@ -277,11 +272,8 @@
                     :active?  (= i index)
                     :on-hover #(on-hover i)
                     :on-click (fn [_e]
-                                (let [block-uid (utils/gen-block-uid)]
-                                  (dispatch [:athena/close])
-                                  (dispatch [:page/new {:title     query
-                                                        :block-uid block-uid
-                                                        :source    :athena}])))}]
+                                (dispatch [:athena/close])
+                                (pages/create! query false))}]
         [result-el {:key i
                     :title title
                     :query query

@@ -1,4 +1,4 @@
-(ns athens.views.pages.all-pages
+(ns ^:no-doc athens.features.pages.impl.all-pages
   (:require
     ["/components/AllPagesTable/AllPagesTable" :refer [AllPagesTable]]
     [athens.lib.dates.core                     :as dates]

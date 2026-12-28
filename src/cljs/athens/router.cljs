@@ -10,7 +10,6 @@
     [athens.lib.logging.core            :as log]
     [day8.re-frame.tracing              :refer-macros [fn-traced]]
     [re-frame.core                      :as rf :refer [reg-sub]]
-    [re-frame.db                        :as rf-db]
     [reitit.coercion.spec               :as rss]
     [reitit.frontend                    :as rfe]
     [reitit.frontend.controllers        :as rfc]
@@ -108,10 +107,7 @@
               html-title (str page-title " | Athens")]
           (set! (.-title js/document) html-title)
           {:db         (-> db
-                           (assoc :current-route (assoc new-match :controllers controllers))
-                           (dissoc :merge-prompt))
-           :timeout    {:action :clear
-                        :id     :merge-prompt}
+                           (assoc :current-route (assoc new-match :controllers controllers)))
            :dispatch-n [[:editing/page-opened (:block/uid page-block)]]})
         (let [uid               (-> new-match :path-params :id)
               ;; TODO make the page title query work when zoomed in on a block
@@ -129,10 +125,7 @@
               today             (dates/get-day)]
           (set! (.-title js/document) html-title)
           {:db         (-> db
-                           (assoc :current-route (assoc new-match :controllers controllers))
-                           (dissoc :merge-prompt))
-           :timeout    {:action :clear
-                        :id     :merge-prompt}
+                           (assoc :current-route (assoc new-match :controllers controllers)))
            :dispatch-n [(when home?
                           [:daily-note/ensure-day today])
                         (when-not loading?
@@ -209,28 +202,6 @@
   [page]
   (log/debug "navigate:" (pr-str page))
   (rf/dispatch [:navigate page]))
-
-
-(defn- open-feed
-  "Goes to the feed of daily notes, which starts at the `day-uids`, or at today
-  without any."
-  [day-uids]
-  (rf/dispatch [:daily-note/reset day-uids])
-  (navigate :home))
-
-
-(defn nav-today
-  "Goes to the feed, at today."
-  []
-  (open-feed []))
-
-
-(defn nav-daily-notes
-  "Goes to the feed. From the page of a day it starts at that day, else at today."
-  []
-  ;; A deref, not a subscription: click handlers call this, outside a render.
-  (let [route-uid (current-route-uid-value @rf-db/app-db)]
-    (open-feed (if (dates/is-daily-note route-uid) [route-uid] []))))
 
 
 (defn navigate-page

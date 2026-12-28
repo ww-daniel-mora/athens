@@ -1,12 +1,13 @@
-(ns athens.views.pages.daily-notes
+(ns ^:no-doc athens.features.pages.impl.daily-notes
   (:require
     ["/components/Page/Page"       :refer [Page PageHeader PageOverline TitleContainer]]
     ["@chakra-ui/react"            :refer [Box VStack]]
     ["react"                       :as react]
     ["react-intersection-observer" :refer [useInView]]
     [athens.features.graph.core    :as graph]
+    [athens.features.pages.impl.events     :as events]
+    [athens.features.pages.impl.node-page  :as node-page]
     [athens.lib.dates.core         :as dates]
-    [athens.views.pages.node-page  :as node-page]
     [re-frame.core                 :refer [dispatch subscribe]]))
 
 
@@ -15,11 +16,11 @@
 
 (defn page
   []
-  (let [note-refs (subscribe [:daily-notes/items])
-        get-another-note #(dispatch [:daily-note/next (dates/get-day (dates/uid-to-date %) 1)])]
+  (let [note-refs (subscribe [::events/days])
+        get-another-note #(dispatch [::events/next-day (dates/get-day (dates/uid-to-date %) 1)])]
     (fn []
       (when (empty? @note-refs)
-        (dispatch [:daily-note/next (dates/get-day)]))
+        (dispatch [::events/next-day (dates/get-day)]))
       (let [;; A day is asked for before its page is made.
             notes (keep graph/heading @note-refs)
             [ref in-view?] (useInView {:delay 250})

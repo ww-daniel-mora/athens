@@ -1,4 +1,4 @@
-(ns athens.views.pages.block-page
+(ns ^:no-doc athens.features.pages.impl.block-page
   "The page of one block."
   (:require
     ["/components/Page/Page" :refer [Page PageHeader PageBody PageFooter TitleContainer]]

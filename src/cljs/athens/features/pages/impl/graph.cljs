@@ -4,7 +4,7 @@
       Graph and controls are designed to work with local and global graph
       global graphs vs local graphs -- local graphs have an explicit root node
       and customizations are based on that where as global doesn't have an explicit root"}
- athens.views.pages.graph
+ ^:no-doc athens.features.pages.impl.graph
   (:require
    ["/components/Icons/Icons" :refer [ChevronDownIcon]]
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]

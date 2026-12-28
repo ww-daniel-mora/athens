@@ -38,7 +38,7 @@ exists. For the others, the last column says where that code is.
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/copy_text/` | blocks written as text to copy | in place |
-| `features/outline/` | blocks in their tree, selection, drag, the moves of blocks, the block menu (a feature adds its entries with `add-menu-items!`), and when the editor of a plain block saves and takes a change. The page of one block is in `views/pages/block_page.cljs` | in place |
+| `features/outline/` | blocks in their tree, selection, drag, the moves of blocks, the block menu (a feature adds its entries with `add-menu-items!`), and when the editor of a plain block saves and takes a change. The page of one block is in `features/pages` | in place |
 | `features/block_types/` | how each type of block is drawn: each way registers itself, with the switch that can turn it off | in place |
 | `features/reactions/` | the emoji on a block or comment | in place |
 | `features/editor/` | the field that is typed in and what each key does there, the "/" menu (a feature adds its entries with `add-command!`), autocomplete, paste, and the edits that move a block | in place |
@@ -50,7 +50,7 @@ exists. For the others, the last column says where that code is.
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/link_offers/` | links to the pages that a new text mentions, and to new ones: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
-| `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
+| `features/pages/` | the page of a title and of a block, the daily notes and the day that they start at, all pages, the graph view, and making, renaming, merging and deleting pages | in place |
 | `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
@@ -102,8 +102,7 @@ Measured here:
 - `views/comments` (now `features/comments`) and `js/components/Comments` change together in 56% of the
   commits that touch the less often changed of the two; `types` and
   `js/components/Query` in 47% (last 400 commits, small samples: 9 and 7).
-- Some areas need each other both ways, such as `events` with `subs` and
-  the drawing of blocks (now `features/outline`) with `views.pages`.
+- Some areas need each other both ways, such as `events` with `subs`.
 
 **Not adopted: Polylith.** It is made for building several programs from shared
 parts. Athens is one server and one browser client.

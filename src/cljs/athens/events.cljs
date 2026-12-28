@@ -4,13 +4,11 @@
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.bfs             :as bfs]
-    [athens.common-events.graph.atomic    :as atomic-graph-ops]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.undo   :as undo-resolver]
     [athens.common-events.schema          :as schema]
     [athens.common.tracing                :as tracing]
-    [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.event-correlation             :as event-correlation]
     [athens.events.when-here              :as when-here]
@@ -18,18 +16,13 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.people.core          :as people]
     [athens.features.properties.core      :as properties]
-    [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.features.sync.core            :as sync]
-    [athens.lib.dates.core                :as dates]
     [athens.lib.logging.core              :as log]
-    [athens.lib.mentions.core             :as mentions]
     [athens.lib.undo.core                 :as undo]
     [athens.self-hosted.presence.subs     :as presence.subs]
-    [athens.subs                          :as subs]
     [athens.util                          :as util]
     [day8.re-frame.async-flow-fx]
     [day8.re-frame.tracing                :refer-macros [fn-traced]]
-    [goog.dom                             :refer [getElement]]
     [malli.core                           :as m]
     [malli.error                          :as me]
     [re-frame.core                        :as rf :refer [reg-event-db reg-event-fx]]))
@@ -123,79 +116,6 @@
     (assoc db :tooltip/uid uid)))
 
 
-;; Daily Notes
-
-(reg-event-db
-  :daily-note/reset
-  (fn [db [_ uids]]
-    (assoc db :daily-notes/items uids)))
-
-
-;; The feed goes back in time, so a day that is added is older than the rest.
-(reg-event-db
-  :daily-note/add
-  (fn [db [_ uid]]
-    (update db :daily-notes/items (comp vec distinct conj) uid)))
-
-
-;; On boot the router and the daily notes view both ask for today, the second
-;; one before the first's page exists. Without :daily-note/pending each would
-;; add its own empty block. :page/new-followup clears it.
-(reg-event-fx
-  :daily-note/ensure-day
-  (fn [{:keys [db]} [_ {:keys [uid title]}]]
-    (when-not (or (db/e-by-av :block/uid uid)
-                  (contains? (:daily-note/pending db) title))
-      {:db       (update db :daily-note/pending (fnil conj #{}) title)
-       :dispatch [:page/new {:title     title
-                             :block-uid (common.utils/gen-block-uid)
-                             :source    :auto-make-daily-note}]})))
-
-
-(reg-event-fx
-  :daily-note/prev
-  (fn [{:keys [db]} [_ {:keys [uid] :as day}]]
-    (let [new-db (update db :daily-notes/items (fn [items]
-                                                 (into [uid] items)))]
-      {:db       new-db
-       :dispatch [:daily-note/ensure-day day]})))
-
-
-(reg-event-fx
-  :daily-note/next
-  (fn [_ [_ {:keys [uid] :as day}]]
-    {:dispatch-n [[:daily-note/ensure-day day]
-                  [:daily-note/add uid]]}))
-
-
-(reg-event-fx
-  :daily-note/delete
-  (fn [{:keys [db]} [_ uid title]]
-    (let [filtered-dn        (filterv #(not= % uid) (:daily-notes/items db)) ; Filter current date from daily note vec
-          new-db (assoc db :daily-notes/items filtered-dn)]
-      {:fx [[:dispatch [:page/delete title]]]
-       :db new-db})))
-
-
-(reg-event-fx
-  :daily-note/scroll
-  (fn [{:keys [db]} [_]]
-    (let [daily-notes (subs/daily-notes-items-value db)
-          el          (getElement "daily-notes")]
-      (when el
-        (let [offset-top   (.. el -offsetTop)
-              rect         (.. el getBoundingClientRect)
-              from-bottom  (.. rect -bottom)
-              from-top     (.. rect -top)
-              doc-height   (.. js/document -documentElement -scrollHeight)
-              top-delta    (- offset-top from-top)
-              bottom-delta (- from-bottom doc-height)]
-          ;; Don't allow user to scroll up for now.
-          (cond
-            (< top-delta 1) nil #_(dispatch [:daily-note/prev (get-day (uid-to-date (first daily-notes)) -1)])
-            (< bottom-delta 1) {:fx [[:dispatch [:daily-note/next (dates/get-day (dates/uid-to-date (last daily-notes)) 1)]]]}))))))
-
-
 ;; -- event-fx and Datascript Transactions -------------------------------
 
 (reg-event-fx
@@ -278,14 +198,6 @@
                     (fn [[_ event]] [[:fail-resolve-forward-transact event]]))]
   (fn [{:keys [db]} [_ event {:keys [undo?] :or {undo? true}}]]
     (transact db event undo?)))
-
-
-(reg-event-fx
-  :page/delete
-  (fn [_ [_ title]]
-    (log/debug ":page/delete:" title)
-    (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-remove-op title))]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 
 (defn- take-back
@@ -452,89 +364,7 @@
                                               [:check-for-mentions uid string]]]]}))))
 
 
-(reg-event-fx
-  :page/new
-  (fn [_ [_ {:keys [title block-uid shift? source]
-             :or   {shift? false}
-             :as   args}]]
-    (log/debug ":page/new args" (pr-str args))
-    (let [new-page-op (graph-ops/build-page-new-op @db/dsdb
-                                                   title
-                                                   block-uid)
-          event       (common-events/build-atomic-event new-page-op)]
-      {:fx [[:dispatch-n [[:resolve-transact-forward event]
-                          [:page/new-followup title shift?]
-                          ;; Nobody asked for today's note, so it is not
-                          ;; opened for typing.
-                          (if (= :auto-make-daily-note source)
-                            [:editing/block-opened block-uid]
-                            [:editing/page-made block-uid])]]]})))
-
-
-(reg-event-fx
-  :page/rename
-  [(when-here/needs (fn [_ [_ {:keys [old-name]}]] [[:renamed (common-db/get-page-uid @db/dsdb old-name)]])
-                    (fn [[_ args]] [[:page/not-renamed args]]))]
-  (fn [_ [_ {:keys [old-name new-name callback] :as args}]]
-    (log/debug ":page/rename args:" (pr-str (select-keys args [:old-name :new-name])))
-    (let [event (common-events/build-atomic-event (graph-ops/build-page-rename-op @db/dsdb old-name new-name))]
-      {:fx [[:dispatch [:resolve-transact-forward event]]
-            [:invoke-callback callback]]})))
-
-
-(reg-event-fx
-  :page/not-renamed
-  (fn [_ [_ {:keys [gave-up]}]]
-    {:fx [(when gave-up [:invoke-callback gave-up])]}))
-
-
-(reg-event-fx
-  :page/merge
-  [(when-here/needs (fn [_ [_ {:keys [from-name to-name]}]]
-                      (undo-resolver/reads-to-make
-                        @db/dsdb (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name)))))]
-  (fn [_ [_ {:keys [from-name to-name callback] :as args}]]
-    (log/debug ":page/merge args:" (pr-str (select-keys args [:from-name :to-name])))
-    (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name))]
-      {:fx [[:dispatch [:resolve-transact-forward event]]
-            [:invoke-callback callback]]})))
-
-
-(reg-event-fx
-  :page/new-followup
-  (fn [{:keys [db]} [_ title shift?]]
-    (log/debug ":page/new-followup title" title "shift?" shift?)
-    (let [page-uid (common-db/get-page-uid @db/dsdb title)]
-      {:db (update db :daily-note/pending disj title)
-       :fx [[:dispatch-n [(cond
-                            ;; The page was refused.
-                            (not page-uid)
-                            nil
-
-                            shift?
-                            (right-sidebar/open-item [:page title])
-
-                            (not (dates/is-daily-note page-uid))
-                            [:navigate :page {:id page-uid}])]]]})))
-
-
 ;; Atomic events end ==========
-
-
-(reg-event-fx
-  :unlinked-references/link
-  [(when-here/needs (fn [_ [_ uids]] (map #(vector :heading %) uids)))]
-  (fn [_ [_ uids title]]
-    (let [db    @db/dsdb
-          saves (for [uid uids
-                      ;; The text as it is now: it can have changed since it was found.
-                      :let [string (common-db/get-block-string db uid)]
-                      :when string]
-                  (graph-ops/build-block-save-op db uid (mentions/link-mentions title string)))]
-      (when (seq saves)
-        {:fx [[:dispatch [:resolve-transact-forward
-                          (common-events/build-atomic-event
-                            (composite-ops/make-consequence-op {:op/type :block/unlinked-refs-link-all} saves))]]]}))))
 
 
 ;; Works like clojure's update-in.
