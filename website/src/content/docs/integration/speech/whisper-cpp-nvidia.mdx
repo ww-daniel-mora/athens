@@ -10,7 +10,9 @@ hardware. The Helm chart can run it as a speech server alongside Athens, so that
 the cluster. A GPU makes the largest and most accurate Whisper model practical.
 
 :::note
-The images on this page have been tested without a GPU. Follow step 5 to check that yours is used.
+The configuration for driver 535 to 575 has been tested on a GeForce RTX 2060 with driver 535 and the
+compressed model. The one for driver 580 or later has been tested only without a GPU. Follow step 5 to
+check that yours is used.
 :::
 
 ## Before you begin
@@ -37,7 +39,7 @@ keeps sending recordings to that service.
 | Model | Download | Graphics memory | Description |
 |---|---|---|---|
 | `ggml-large-v3.bin` | 3.1 GB | about 4 GB | the most accurate model |
-| `ggml-large-v3-q5_0.bin` | 1.1 GB | about 2 GB | the same model, compressed |
+| `ggml-large-v3-q5_0.bin` | 1.1 GB | about 1.9 GB | the same model, compressed |
 
 Use the compressed model if other programs share the GPU. The examples on this page use the full model.
 To use the compressed one, replace the filename at the end of `modelUrl` and lower the memory limit
@@ -71,8 +73,9 @@ to 3Gi.
    </TabItem>
    <TabItem label="Driver 535 to 575">
 
-   This is the last image with CUDA 12, from August 2025. It contains a library that takes precedence
-   over the one from the driver. The variable `LD_LIBRARY_PATH` prevents that.
+   This is the last image with CUDA 12, from August 2025. It contains its own version of
+   the CUDA driver library, `libcuda.so`, which GeForce GPUs refuse. The variable `LD_PRELOAD` loads
+   the one from the driver instead. Replace `535.247.01` with the version that `nvidia-smi` shows.
 
    ```yaml title="values.yaml"
    transcription:
@@ -82,14 +85,19 @@ to 3Gi.
        image:
          tag: main-cuda-5527454cdb3e15d7e2b8a6e2afcb58cb61651fd2
        extraEnv:
-         - name: LD_LIBRARY_PATH
-           value: /usr/local/nvidia/lib:/usr/local/nvidia/lib64
+         - name: LD_PRELOAD
+           value: /usr/lib/x86_64-linux-gnu/libcuda.so.535.247.01
        modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin
        resources:
          limits:
            memory: 5Gi
            nvidia.com/gpu: 1
    ```
+
+   :::caution
+   Change the version in `LD_PRELOAD` whenever you update the driver. Otherwise, the speech server
+   runs on the CPU.
+   :::
 
    </TabItem>
    </Tabs>
@@ -119,10 +127,10 @@ to 3Gi.
 5. Check that the speech server uses the GPU:
 
    ```sh
-   kubectl --namespace athens logs deploy/athens-transcription | grep -i -e cuda -e gpu
+   kubectl --namespace athens logs deploy/athens-transcription | grep -i cuda
    ```
 
-   The output contains the name of your GPU.
+   The output contains `using CUDA0 backend`.
 
 6. Reload Athens, type `/Dictate` in a block, and
    [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
@@ -132,8 +140,15 @@ to 3Gi.
 
 :::caution
 If the speech server cannot use the GPU, it still starts, but it runs on the CPU and is much slower. Its
-log then contains `no GPU found`. Always check the log after the first start.
+log then does not contain `using CUDA0 backend`. Always check the log after the first start. If it
+contains `failed to initialize CUDA`, see
+[Dictation troubleshooting](/athens/reference/dictation-troubleshooting/#failed-to-initialize-cuda).
 :::
+
+## Speed
+
+On a GeForce RTX 2060 with the compressed model, transcribing an 11-second recording took 1.2 seconds.
+The first recording after each start of the speech server took 24 seconds.
 
 ## Share the GPU
 
