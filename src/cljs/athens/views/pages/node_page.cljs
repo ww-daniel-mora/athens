@@ -3,10 +3,10 @@
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
     ["/components/Confirmation/Confirmation" :refer [Confirmation]]
-    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon ArrowLeftOnBoxIcon EllipsisHorizontalIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon TemplateIcon]]
+    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon EllipsisHorizontalIcon ExpandIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon TemplateIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [ButtonGroup Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
+    ["@chakra-ui/react" :refer [Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
     [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
@@ -200,8 +200,8 @@
 
 
 (defn menu-dropdown
-  [_node _daily-note?]
-  (fn [node daily-note?]
+  [_node _daily-note? _on-daily-notes?]
+  (fn [node daily-note? on-daily-notes?]
     (let [{:block/keys [uid]
            sidebar :page/sidebar
            title :node/title} node
@@ -224,7 +224,17 @@
        [:> Portal
         [:> (.-Positioner Menu)
          [:> (.-Content Menu)
-          [:<>
+          [:<> {}
+           (when on-daily-notes?
+             [:> MenuItem {:value   "open-page"
+                           :onClick #(router/navigate-page title %)}
+              [:> ExpandIcon]
+              "Open page"])
+           [:> MenuItem {:value    "open-in-sidebar"
+                         :onClick  #(right-sidebar/open-item! [:page title])
+                         :disabled contains-item?}
+            [:> ArrowRightOnBoxIcon]
+            "Open in Sidebar"]
            (if sidebar
              [:> MenuItem {:value "remove-shortcut" :onClick #(dispatch [:left-sidebar/remove-shortcut title])}
               [:> BookmarkFillIcon]
@@ -242,11 +252,6 @@
            [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
             [:> GraphIcon]
             "Show Local Graph"]
-           [:> MenuItem {:value    "open-in-sidebar"
-                         :onClick  #(right-sidebar/open-item! [:page title])
-                         :disabled contains-item?}
-            [:> ArrowRightOnBoxIcon]
-            "Open in Sidebar"]
            [:> MenuItem {:value "page-history"
                          :onClick #(page-history/open! title)}
             [:> TimeNowIcon]
@@ -499,21 +504,14 @@
                [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
-             [menu-dropdown node daily-note?]]]
+             [menu-dropdown node daily-note? on-daily-notes?]]]
 
-           [:> ButtonGroup {:size "sm"
-                            :colorPalette "subtle"
-                            :variant "ghost"}
-            (when @properties-enabled?
-              [:> Button {:onClick #(swap! properties-open? not)} "Properties"])
-            (when on-daily-notes?
-              [:> IconButton {:aria-label "Open in Main View"
-                              :onClick (fn [e] (router/navigate-page title e))}
-               [:> ArrowLeftOnBoxIcon]])
-            (when-not (right-sidebar/shows? [:page title])
-              [:> IconButton {:aria-label "Open in Right sidebar"
-                              :onClick #(right-sidebar/open-item! [:page title])}
-               [:> ArrowRightOnBoxIcon]])]]
+           (when @properties-enabled?
+             [:> Button {:size "sm"
+                         :colorPalette "subtle"
+                         :variant "ghost"
+                         :onClick #(swap! properties-open? not)}
+              "Properties"])]
 
           (when @properties-open?
             [:> VStack {:align "stretch"}
