@@ -5,8 +5,8 @@
   (:require
     [athens.common-db :as common-db]
     [athens.db       :as db]
-    [athens.events.auth :as events.auth]
     [athens.features.notifications.core :as notifications]
+    [athens.features.people.core :as people]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.undo.core :as undo]
     [athens.self-hosted.client :as self-hosted-client]
@@ -97,8 +97,8 @@
   guessing which of those steps is wrong."
   []
   (let [app-db       @rf-db/app-db
-        display-name (events.auth/current-user-display-name app-db)
-        at-username  (when display-name (str "@" display-name))
+        display-name (people/me app-db)
+        at-username  (when display-name (people/page display-name))
         db-value     @db/dsdb
         page-uid     (when at-username (common-db/get-page-uid db-value at-username))
         inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))]

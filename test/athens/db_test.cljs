@@ -11,11 +11,9 @@
   (let [expected   (assoc db/default-athens-persist
                           :theme/dark true
                           :graph-conf {:hlt-link-levels 4}
-                          :settings   {:email    "id@example.com"
-                                       :username "foo"
-                                       :color    (:color db/default-settings)})]
+                          :settings   {:email "id@example.com"
+                                       :color (:color db/default-settings)})]
     (js/localStorage.setItem "auth/email" "id@example.com")
-    (js/localStorage.setItem "user/name" "foo")
     (js/localStorage.setItem "theme/dark" "true")
     (js/localStorage.setItem "graph-conf" "{:hlt-link-levels 4}")
     (is (= (db/update-legacy-to-latest db/default-athens-persist) expected))))

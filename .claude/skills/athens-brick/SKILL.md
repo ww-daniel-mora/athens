@@ -233,3 +233,6 @@ Read these. Each one was a real miss.
 | What `put` promises was tested for a new property only, and `clear` only for one with text | A command with two ways through it has each promise tested on both, and a removal is tested on an empty value too |
 | One more place still built the same operations by hand, with other calls | Search for the calls that the brick wraps, not only for the old names |
 | Twelve callers wrapped the answer of the brick in the same three lines | When callers repeat the lines around a call, give those lines one name too |
+| "All accounts" was tested with two, so keeping only two passed | For "all" and "every", use at least five, two of them alike |
+| The last reader of a saved setting went, and the code that writes it stayed | Then take out what writes it too |
+| The docstring of another file still named the old users of what moved | After changing the callers, search the docstrings for their names |

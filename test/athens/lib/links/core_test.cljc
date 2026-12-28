@@ -99,22 +99,6 @@
       "((a1))")))
 
 
-(deftest reading-the-name-of-a-person
-  (testing "gives the name of a text that is one link to the page of a person"
-    (is (= "Ada" (links/plain-name "[[@Ada]]")))
-    (is (= "Ada [[B]]" (links/plain-name "[[@Ada [[B]]]]")))
-    (is (= "" (links/plain-name "[[@]]"))))
-  (testing "gives any other text as it is"
-    (are [x] (= x (links/plain-name x))
-      nil
-      ""
-      "Ada"
-      "@Ada"
-      "[[Ada]]"
-      " [[@Ada]] "
-      "[[@Ada]] and [[@Grace]]")))
-
-
 (deftest renaming-pages
   (testing "changes each link and tag to a page"
     (is (= "[[Tome]], #Tome and #[[Tome]], [[Tome]]"

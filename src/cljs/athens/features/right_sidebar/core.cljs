@@ -13,6 +13,7 @@
   `:right-sidebar/` plus the function name without the `!`."
   (:require
     [athens.features.graph.core :as graph]
+    [athens.features.people.core :as people]
     [athens.features.right-sidebar.impl.events :as events]
     [athens.features.right-sidebar.impl.subs :as subs]
     [re-frame.core :as rf]))
@@ -52,7 +53,7 @@
   sidebar looks closed and empty.
   A view that calls this updates when the answer changes."
   []
-  (graph/loading? :page @(rf/subscribe [:presence/user-page])))
+  (graph/loading? :page (people/page (people/me))))
 
 
 (defn shows?

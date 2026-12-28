@@ -5,8 +5,8 @@
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.db :as db]
+    [athens.features.people.core :as people]
     [athens.lib.logging.core :as log]
-    [athens.self-hosted.presence.subs :as presence.subs]
     [athens.views.left-sidebar.shared :as shared]
     [re-frame.core :as rf]))
 
@@ -16,7 +16,7 @@
 (rf/reg-event-fx
   :left-sidebar/toggle
   (fn [{app-db :db} _]
-    (let [user-page (presence.subs/user-page-value app-db)]
+    (let [user-page (people/page (people/me app-db))]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/closed?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]
@@ -59,7 +59,7 @@
 (rf/reg-event-fx
   :left-sidebar.widgets/toggle-widget
   (fn [{app-db :db} [_ widget-id]]
-    (let [user-page (presence.subs/user-page-value app-db)]
+    (let [user-page (people/page (people/me app-db))]
       {:fx [[:dispatch [:graph/update-in [:node/title user-page] [(shared/ns-str "/widgets/" widget-id "/closed?")]
                         (fn [db uid]
                           (let [exists? (common-db/block-exists? db [:block/uid uid])]

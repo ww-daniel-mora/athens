@@ -17,11 +17,11 @@
   the moment something arrives: a preference change alone has nothing to
   deliver, so it need not wake the watcher."
   (:require
-    [athens.events.auth                 :as events.auth]
     [athens.features.graph.core         :as graph]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
+    [athens.features.people.core        :as people]
     [athens.router                      :as router]
     [athens.subs                        :as subs]
     [athens.util                        :as util]
@@ -40,17 +40,12 @@
 (defonce ^:private seen-uids (atom nil))
 
 
-(defn- current-username
-  []
-  (events.auth/current-user-display-name @rf-db/app-db))
-
-
 (defn- my-current-notifications
   []
-  (when-let [username (current-username)]
+  (when-let [username (people/me @rf-db/app-db)]
     (let [records (inbox/mine username)]
       ;; What comes in after the start is not news.
-      (when-not (graph/loading? :page (inbox/page-title username))
+      (when-not (graph/loading? :page (people/page username))
         records))))
 
 

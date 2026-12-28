@@ -9,11 +9,11 @@
   athens/query/where/prop, .../op and .../value properties."
   (:require
     [athens.features.graph.core    :as graph]
+    [athens.features.people.core   :as people]
     [athens.types.properties.kinds :as kinds]
     [athens.types.query.handlers   :as handlers]
     [athens.types.query.shared     :as shared]
-    [clojure.string                :as str]
-    [re-frame.core                 :as rf]))
+    [clojure.string                :as str]))
 
 
 (def where-key (str handlers/prefix "where"))
@@ -74,7 +74,7 @@
 
 (defn filter-rows
   [rows conds]
-  (let [me       @(rf/subscribe [:auth/current-user-display-name])
+  (let [me       (people/me)
         matchers (into [] (comp (filter complete?) (map #(row-matcher % me))) conds)]
     (if (seq matchers)
       (filterv (fn [row] (every? #(% row) matchers)) rows)

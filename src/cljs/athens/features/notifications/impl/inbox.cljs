@@ -10,10 +10,10 @@
     [athens.common-events.graph.composite :as composite]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
-    [athens.events.auth                   :as events.auth]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
+    [athens.features.people.core          :as people]
     [athens.lib.links.core                :as links]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
@@ -76,25 +76,6 @@
 (defn- prop-string
   [properties k]
   (:block/string (get properties k)))
-
-
-(defn- at-name
-  "\"Ada\" -> \"[[@Ada]]\""
-  [display-name]
-  (links/page-link (str "@" display-name)))
-
-
-(defn my-name
-  "The name that the signed in person's inbox goes by: that of the account, not
-  the :username of the browser. For a view."
-  []
-  @(rf/subscribe [:auth/current-user-display-name]))
-
-
-(defn page-title
-  "The page that holds this person's inbox."
-  [display-name]
-  (str "@" display-name))
 
 
 (defn page-of
@@ -254,7 +235,7 @@
                                #:block{:string (links/block-ref parent-uid)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-AUTHOR
-                               #:block{:string (at-name actor)
+                               #:block{:string (people/link actor)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-BODY
                                #:block{:string (or body "")
@@ -276,11 +257,11 @@
 (defn can-tell?
   "Whether there is something to say to this recipient at all, whatever is in the graph."
   [app-db type recipient]
-  (let [actor (events.auth/current-user-display-name app-db)]
+  (let [actor (people/me app-db)]
     (and (some? actor)
          (enabled-value? app-db)
          (registry/stored? type)
-         (not= actor (links/plain-name recipient)))))
+         (not= actor (or (people/name-in recipient) recipient)))))
 
 
 (defn notification-ops
@@ -292,13 +273,13 @@
   2. Nobody is notified about their own action. The actor is the
      authenticated account, because recipients come from the account
      directory and the comparison has to be like-for-like (see
-     events.auth/current-user-display-name).
+     people/me).
   3. A recipient who already holds a non-archived notification for the same
      event gets no second one: the debounced autosave re-fires
      :check-for-mentions on every idle pause.
   4. Content comes from the registry, so a type can't be half-added."
   [{:keys [db app-db type recipients trigger-uid parent-uid body]}]
-  (let [actor (events.auth/current-user-display-name app-db)]
+  (let [actor (people/me app-db)]
     (when (and (some? actor)
                (enabled-value? app-db)
                (registry/stored? type)
@@ -307,7 +288,7 @@
         (into []
               (comp
                 (distinct)
-                (remove #(= actor (links/plain-name %)))
+                (remove #(= actor (or (people/name-in %) %)))
                 (keep (fn [recipient]
                         (let [{:keys [inbox-uid userpage-inbox-op]} (get-userpage-data db recipient)]
                           (when (and inbox-uid
@@ -340,14 +321,15 @@
   (let [{:block/keys [properties uid create]} notification
         type        (registry/from-stored (prop-string properties PROP-TYPE))
         trigger-uid (referenced-uid (prop-string properties PROP-TRIGGER))
-        parent-uid  (referenced-uid (prop-string properties PROP-PARENT))]
+        parent-uid  (referenced-uid (prop-string properties PROP-PARENT))
+        author      (prop-string properties PROP-AUTHOR)]
     {:uid           uid
      :type          type
      :unknown-type? (nil? type)
      :read?         (->bool (prop-string properties PROP-IS-READ))
      :archived?     (->bool (prop-string properties PROP-IS-ARCHIVED))
      :created-ts    (-> create :event/time :time/ts)
-     :author        (links/plain-name (prop-string properties PROP-AUTHOR))
+     :author        (or (people/name-in author) author)
      :body          (prop-string properties PROP-BODY)
      :trigger-uid   trigger-uid
      :parent-uid    parent-uid
@@ -382,7 +364,7 @@
   this."
   [display-name]
   (if display-name
-    (records (page-title display-name))
+    (records (people/page display-name))
     []))
 
 

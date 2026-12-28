@@ -228,8 +228,8 @@
   ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (let [app-db                 @rf-db/app-db
-        session-intro          {:username (subs/username-value app-db)
-                                :color    (subs/color-value app-db)}
+        ;; The server names the connection after its account.
+        session-intro          {:color (subs/color-value app-db)}
         {event-id :event/id
          :as      hello-event} (common-events/build-presence-hello-event session-intro (:remote/position app-db) :pages-only? true)]
     (reset! await-open-event-id event-id)

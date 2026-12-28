@@ -199,14 +199,9 @@ test('a comment is attributed to the real account, not the legacy browser name',
   await expect(commentContent(page, 'attribution check')).toBeVisible();
   await waitForRemoteIdle(page);
 
-  // A thread records its members/subscribers by display name, and
-  // notifying a name creates that user's page. Authorship used to be
-  // taken from :username - the legacy per-browser localStorage name,
-  // randomly assigned from the greek pantheon and never synced to the
-  // real account - so commenting recorded, notified, and thereby created
-  // pages for people who do not exist. Asserting on the set of @pages in
-  // the graph catches that directly: the signed-in account's page must be
-  // there, and commenting must not have added any other.
+  // A thread records its members and subscribers by the name of their account, and
+  // notifying a name creates that person's page. So the signed-in account's page must
+  // be there, and commenting must not have added any other.
   const after = await userPageTitles(page);
   expect(after).toContain('@E2E Test');
   expect(after.filter(title => !before.includes(title) && title !== '@E2E Test')).toEqual([]);
