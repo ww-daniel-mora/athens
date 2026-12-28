@@ -384,7 +384,9 @@
                           (make-health-check-route datascript op-log secure-store)
                           (web.oidc/make-routes secure-store config oidc)
                           (make-ws-route datascript op-log config secure-store)
-                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer meaning))
+                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
+                                               {:read-access-token (:read-access-token oidc)
+                                                :meaning           meaning}))
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))

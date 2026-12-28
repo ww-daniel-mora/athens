@@ -41,6 +41,7 @@ exists. For the others, the last column says where that code is.
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
+| `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
 | `features/comments/` | threads, composer, rail | `views/comments` |
 | `features/notifications/` | inbox, delivery, toasts | in place |
@@ -55,6 +56,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |

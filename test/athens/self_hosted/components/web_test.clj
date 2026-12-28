@@ -65,7 +65,7 @@
   "A real, fully-wired WebServer component - the same record production
   boots, component/start/stop called directly rather than via a full
   system (oidc is safe as {} at construction time)."
-  [metrics-config http-port & [meaning]]
+  [metrics-config http-port & [{:keys [meaning oidc]}]]
   (component/start
     (web/map->WebServer
       {:meaning    {:meaning meaning}
@@ -75,7 +75,7 @@
        :datascript {:conn (common-db/create-conn)}
        :op-log     (op-log-helpers/new-op-log)
        :metrics    {:registry (test-registry)}
-       :oidc       {}
+       :oidc       (or oidc {})
        :secure-store *secure-store*})))
 
 
@@ -124,7 +124,7 @@
   (helpers/insert-account! *secure-store* {:uid "ann" :email "ann@example.com" :display-name "Ann" :role :member})
   (let [auth   {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *secure-store* "ann" {:access :read})))}
         asked  (atom nil)
-        server (test-webserver {:enabled? false :port 0 :token nil} 18395 ::running)]
+        server (test-webserver {:enabled? false :port 0 :token nil} 18395 {:meaning ::running})]
     (try
       (with-redefs [meaning/like (fn [& args] (reset! asked args) [])]
         (is (= 200 (:status (get-request 18395 "/api/v1/blocks?like=heating" auth))))
@@ -171,6 +171,18 @@
       (testing "says that an address or a method does not exist"
         (is (re-find #"not-found" (:body (get-request 18394 "/api/v1/nothing" auth))))
         (is (= 405 (:status (post-request 18394 "/api/v1/pages" "{}" auth)))))
+      (finally (component/stop server)))))
+
+
+(deftest a-program-gets-in-with-a-token-of-the-provider
+  (helpers/insert-account! *secure-store*
+                           {:uid "ann-uid" :email "ann@example.com" :display-name "Ann" :role :member})
+  (secure-store/connect-oidc! *secure-store* "ann-uid" {:issuer "https://idp.example.com" :subject "ann"})
+  (let [read   (fn [token] (when (= "good" token) {:issuer "https://idp.example.com" :subject "ann" :access :read}))
+        server (test-webserver {:enabled? false :port 0 :token nil} 18395 {:oidc {:read-access-token read}})
+        status (fn [token] (:status (get-request 18395 "/api/v1/whoami" {"Authorization" (str "Bearer " token)})))]
+    (try
+      (is (= [200 401] (map status ["good" "bad"])))
       (finally (component/stop server)))))
 
 

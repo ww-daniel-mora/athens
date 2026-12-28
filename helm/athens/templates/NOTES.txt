@@ -7,6 +7,18 @@ Open Athens:
   kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "athens.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
   http://localhost:{{ .Values.service.port }}/
 {{- end }}
+{{- if .Values.mcp.enabled }}
+
+AI agents reach the MCP server with a token that you make in the settings of Athens:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}/mcp
+{{- end }}
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "athens.mcpFullname" . }} {{ .Values.mcp.service.port }}:{{ .Values.mcp.service.port }}
+  http://localhost:{{ .Values.mcp.service.port }}/mcp
+{{- end }}
+{{- end }}
 
 On a new installation the first administrator is created with this token:
   kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }} -o jsonpath='{.data.{{ .Values.bootstrap.tokenKey }}}' | base64 -d; echo

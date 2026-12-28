@@ -69,6 +69,11 @@ jobs:
            file: athens.dockerfile
            load: true
            tags: ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}
+       - uses: docker/build-push-action@v7
+         with:
+           context: mcp
+           load: true
+           tags: ghcr.io/ww-daniel-mora/athens-mcp:${{ steps.chart.outputs.version }}
 
        - uses: azure/setup-helm@v5
        - uses: actions/setup-python@v6
@@ -80,6 +85,7 @@ jobs:
        - name: Install the chart
          run: |
            kind load docker-image "ghcr.io/ww-daniel-mora/athens:${{ steps.chart.outputs.version }}" --name chart-testing
+           kind load docker-image "ghcr.io/ww-daniel-mora/athens-mcp:${{ steps.chart.outputs.version }}" --name chart-testing
            kubectl create deployment fluree --image="$(scripts/fluree.sh --image)"
            kubectl expose deployment fluree --port 8090
            kubectl rollout status deployment fluree --timeout 3m

@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.15 (2026-12-28)
+
+### Feat
+
+- speak a text into a block
+
+## v3.0.0-beta.14 (2026-12-27)
+
+### Feat
+
+- agents without a token get in through the OIDC provider
+- let AI agents read and write the graph, over MCP
+
+### Fix
+
+- a token that the provider did not give is refused, not called unanswered
+- an agent learns when it is not known whether its change was made
+- an older version of a page opens when several of its blocks have the same property
+
 ## v3.0.0-beta.13 (2026-12-27)
 
 ### Feat

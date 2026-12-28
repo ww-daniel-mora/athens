@@ -11,6 +11,7 @@
     [athens.lib.problem.core               :as problem]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema]))
 
 
@@ -41,12 +42,17 @@
   "Bearer first (if the header is present at all, that's the credential -
   never falls back to a session just because the token turns out to be
   invalid, which would silently let a forged/expired bearer request ride
-  on an unrelated ambient cookie), otherwise the session cookie. Returns
+  on an unrelated ambient cookie), otherwise the session cookie. A token is one of
+  Athens, or one of the OIDC provider for the account that is connected to it: see
+  `access-token/reader` for `read-access-token`, which can be nil. Returns
   nil if neither resolves to a live, active account."
-  [secure-store request]
+  [store read-access-token request]
   (if-let [token (bearer-token request)]
-    (auth/active-api-token-account secure-store token)
-    (auth/active-session-user secure-store (:session request))))
+    (or (auth/active-api-token-account store token)
+        (when-some [{:keys [issuer subject access]} (when read-access-token (read-access-token token))]
+          (some-> (secure-store/active-account-by-oidc store issuer subject)
+                  (assoc :token/access access))))
+    (auth/active-session-user store (:session request))))
 
 
 (defn wrap-actor
@@ -54,10 +60,10 @@
   Attaches the narrowed, safe account map under :actor, never the raw
   SecureStore row (see public-account). What a token may do is `:access`, for
   `wrap-access`. A session has none, as it may do all that the account may."
-  [handler secure-store]
+  [handler store read-access-token]
   (fn [request]
     (let [path (if (bearer-token request) "pat" "session")]
-      (if-let [account (resolve-actor secure-store request)]
+      (if-let [account (resolve-actor store read-access-token request)]
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
             (handler (assoc request :actor (public-account account) :access (:token/access account))))
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "failure"})

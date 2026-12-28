@@ -5,6 +5,7 @@ import {
   ArrowAngleUpRightIcon,
   ChevronDownIcon,
   IndentIcon,
+  MicrophoneIcon,
   OutdentIcon,
 } from '@/Icons/Icons';
 import { insetPress } from '@/utils/insetPress';
@@ -15,12 +16,15 @@ export interface EditingBarProps {
   canIndent?: boolean;
   canUndo?: boolean;
   canRedo?: boolean;
+  canDictate?: boolean;
   onOutdent: () => void;
   onIndent: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onPageLink: () => void;
   onCommand: () => void;
+  /** Leave out when there is no dictation. */
+  onDictate?: (() => void) | null;
   onHideKeyboard: () => void;
 }
 
@@ -112,6 +116,11 @@ export const EditingBar = (props: EditingBarProps) => {
       <BarButton label="Commands" onClick={props.onCommand}>
         <Glyph>/</Glyph>
       </BarButton>
+      {props.onDictate && (
+        <BarButton label="Dictate" disabled={!props.canDictate} onClick={props.onDictate}>
+          <MicrophoneIcon boxSize={6} />
+        </BarButton>
+      )}
       <Divider />
       <BarButton label="Hide keyboard" onClick={props.onHideKeyboard}>
         <ChevronDownIcon boxSize={6} />

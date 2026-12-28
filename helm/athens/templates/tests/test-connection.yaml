@@ -12,4 +12,10 @@ spec:
       image: busybox:1.37
       command: ['wget']
       args: ['-qO-', '{{ include "athens.fullname" . }}:{{ .Values.service.port }}/health-check']
+    {{- if .Values.mcp.enabled }}
+    - name: mcp
+      image: busybox:1.37
+      command: ['wget']
+      args: ['-qO-', '{{ include "athens.mcpFullname" . }}:{{ .Values.mcp.service.port }}/health']
+    {{- end }}
   restartPolicy: Never

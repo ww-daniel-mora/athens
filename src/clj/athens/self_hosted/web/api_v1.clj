@@ -41,8 +41,8 @@
 
 
 (defn- whoami-handler
-  [{:keys [actor]}]
-  {:status 200 :body actor})
+  [{:keys [actor access]}]
+  {:status 200 :body (cond-> actor access (assoc :access access))})
 
 
 (def ^:private too-large
@@ -284,7 +284,7 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer meaning]
+  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning]}]
   (let [api (graph-api/new-graph-api datascript op-log config asset-store meaning)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
@@ -316,9 +316,9 @@
         ;; instead, an unauthenticated POST /api/v1/ops with an empty body
         ;; got 400, not 401.
         {:middleware [tracing/wrap-route
-                      [actor/wrap-actor secure-store]
-                      actor/wrap-access
                       errors/wrap-unavailable
+                      [actor/wrap-actor secure-store read-access-token]
+                      actor/wrap-access
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
@@ -332,7 +332,7 @@
                 :openapi   {:operationId "getMyAccount"}
                 :tags      ["Signing in"]
                 :summary   "Your account"
-                :responses {200 {:body v1-schema/account}}
+                :responses {200 {:body v1-schema/my-account}}
                 :handler   whoami-handler}}]
 
         [""
@@ -436,11 +436,12 @@
 
 
 (defn make-handler
-  "`meaning` is what `athens.features.meaning.core/follow!` gives. Without it there is no
-  search by meaning."
-  [datascript op-log config asset-store secure-store invitation-mailer & [meaning]]
+  "What an installation can do without: `:read-access-token` is that of `components.oidc`,
+  and nil when no provider gives programs access. `:meaning` is what
+  `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning."
+  [datascript op-log config asset-store secure-store invitation-mailer & [optional]]
   (ring/ring-handler
-    (make-router datascript op-log config asset-store secure-store invitation-mailer meaning)
+    (make-router datascript op-log config asset-store secure-store invitation-mailer optional)
     (ring/create-default-handler
       {:not-found          (fn [{:keys [uri]}]
                              ;; Other addresses are not ours to answer.

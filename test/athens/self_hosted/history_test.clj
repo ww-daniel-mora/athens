@@ -121,6 +121,19 @@
         (is (= [["The state"] "[[The state]] #[[The state]] #[[Status]] and Status"] (seen)))))))
 
 
+(deftest one-property-on-several-blocks
+  (let [{:keys [log exec! p]} (new-graph)]
+    (exec! (atomic-graph-ops/make-page-new-op "Status"))
+    (doseq [uid ["a" "b" "c" "d" "e"]]
+      (exec! (atomic-graph-ops/make-block-new-op uid {:page/title "P" :relation :last}))
+      (exec! (atomic-graph-ops/make-block-new-op (str uid "-status") {:block/uid uid :relation {:page/title "Status"}})))
+    (let [seq (exec! (atomic-graph-ops/make-block-new-op "own" {:page/title "P" :relation {:page/title "Status"}}))
+          {:block/keys [properties children]} (document log p seq)]
+      (is (= [["Status"]] (distinct (map (comp keys :block/properties) children))))
+      (is (= 5 (count children)))
+      (is (= ["Status"] (keys properties))))))
+
+
 (deftest a-name-that-two-pages-would-have-changes-nothing-else
   (let [{:keys [log conn exec! p]} (new-graph)
         rename! #(exec! (atomic-graph-ops/make-page-rename-op %1 %2))]
