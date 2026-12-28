@@ -35,10 +35,10 @@
 
 
 (defn- toggle!
-  "Adds the reaction of this person to the block `id`, or removes it, together with
+  "Adds the reaction of this person to the block `uid`, or removes it, together with
   what is empty after that."
-  [id reaction user-id]
-  (rf/dispatch [:graph/update-in id [":reactions" reaction user-id]
+  [uid reaction user-id]
+  (rf/dispatch [:graph/update-in [:block/uid uid] [":reactions" reaction user-id]
                 (fn [db user-reaction-uid]
                   (let [user-reacted?       (common-db/block-exists? db [:block/uid user-reaction-uid])
                         reaction            (when user-reacted?
@@ -103,7 +103,7 @@
   (when (:reactions @(rf/subscribe [:feature-flags]))
     [:> Reactions {:reactions        (clj->js (reactions-of properties))
                    :currentUser      (signed-in)
-                   :onToggleReaction (partial toggle! [:block/uid uid])}]))
+                   :onToggleReaction (partial toggle! uid)}]))
 
 
 (defn- choice

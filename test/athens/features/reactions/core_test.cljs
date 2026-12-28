@@ -16,7 +16,9 @@
     [athens.events.users]
     [athens.features.graph.core           :as graph]
     [athens.features.reactions.core       :as reactions]
+    [athens.features.records.core         :as records]
     [athens.subs]
+    [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [clojure.string                       :as str]
     [datascript.core                      :as d]
@@ -331,3 +333,32 @@
         (testing "draws it also when this Athens has reactions off"
           (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions false}))
           (is (= 8 (count (choices)))))))))
+
+
+(defn- with-a-part-of-the-graph!
+  "Leaves this browser with the page and the block `uid` only, and no connection."
+  [uid]
+  (let [server @db/dsdb
+        change {:put (conj (vec (records/pages server)) (records/of server uid))}]
+    (d/reset-conn! db/dsdb (records/graph (records/pages server)))
+    (d/transact! db/dsdb (records/tx @db/dsdb change))
+    (graph/told! @db/dsdb change change)))
+
+
+(deftest choosing-a-reaction-without-a-connection
+  (run-test-sync
+    (signed-in! ada)
+    (with-a-part-of-the-graph! note)
+    (let [toast util/toast
+          said  (atom 0)]
+      (set! util/toast (fn [_] (swap! said inc)))
+      (try
+        (on-screen
+          (fn [draw! _]
+            (menu-on-screen draw! note)
+            (testing "a choice in the menu needs only its block to be here"
+              (choose! "👍")
+              (is (= [{"👍" #{ada}} 0] [(reacted note) @said])))))
+        (finally
+          (set! util/toast toast)
+          (graph/forget!))))))
