@@ -21,7 +21,7 @@ export const connect = (url: string, token: string): Athens =>
     createClient<paths>({
         baseUrl: url,
         headers: { Authorization: `Bearer ${token}` },
-        fetch: request => fetch(request, { signal: AbortSignal.timeout(patience) }),
+        fetch: request => fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(patience)]) }),
     });
 
 /** The body of an answer. Throws `Refused` when it is a problem. */
