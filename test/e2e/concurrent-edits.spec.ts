@@ -42,6 +42,8 @@ test('text typed in a block that another client deletes can still be copied', as
 });
 
 test('two people who write on one page at the same time see the same page', async ({ page, browser }) => {
+  // Athens starts three times in it, which takes more than 30 seconds on a slow machine.
+  test.setTimeout(90_000);
   await bootWithFeatures(page);
   const title = `together ${Date.now().toString(36)}`;
   await createPage(page, title);
