@@ -395,6 +395,8 @@
                    (.then #(do (testing "for the login, tells whoever hears that, and does not try again"
                                  (is (= [:login-invalid] @told))
                                  (is (= 1 (count (:sockets @net)))))
+                               (testing "and has no connection"
+                                 (is (= :disconnected (sync/state @rf-db/app-db))))
                                (rf/dispatch (sync/connect server))
                                (until "a socket" (fn [] (= 2 (count (:sockets @net)))))))
                    (.then #(do ((:open! (socket))) (reject {:protocol-error :other-version}) (soon)))
@@ -753,6 +755,70 @@
                    (.then #(is (= [] (:toasts @net))))))))))
 
 
+(deftest a-login-that-ends-while-the-connection-is-lost
+  (async done
+         (with-server done
+           (fn []
+             (reconnect-at-once!)
+             (-> (connect!)
+                 (.then #(do (sync/drop-connection!)
+                             (sockets 2)))
+                 (.then #(do ((:open! (socket)))
+                             (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" {}))
+                             (soon)))
+                 (.then #(testing "leaves no connection"
+                           (is (= :disconnected (sync/state @rf-db/app-db))))))))))
+
+
+(defn- slow-health-check!
+  "Makes the health check wait. Returns an atom with a function per check, which lets
+  it answer with whether the server is well."
+  []
+  (let [answers (atom [])]
+    (set! js/fetch (fn [_]
+                     (js/Promise. (fn [resolve] (swap! answers conj #(resolve #js {:ok %}))))))
+    answers))
+
+
+(deftest ending-the-connection-during-the-health-check
+  (async done
+         (with-server done
+           (fn []
+             (let [answers (slow-health-check!)
+                   told    (atom [])
+                   connect (fn [n]
+                             (rf/dispatch (sync/connect server))
+                             (until "the health check" #(= n (count @answers))))]
+               (rf/reg-event-fx ::told-slow (fn [_ [_ what]] (swap! told conj what) nil))
+               (sync/on-change! :unreachable (constantly [[::told-slow :unreachable]]))
+               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (-> (connect 1)
+                   (.then #(do (testing "is connecting while the check waits"
+                                 (is (= :connecting (sync/state @rf-db/app-db))))
+                               (rf/dispatch (sync/disconnect))
+                               (soon)))
+                   (.then #(do (testing "has no connection"
+                                 (is (= :disconnected (sync/state @rf-db/app-db))))
+                               ((first @answers) true)
+                               (soon)))
+                   (.then #(do (testing "opens none when the server answers"
+                                 (is (= [] (:sockets @net)))
+                                 (is (= :disconnected (sync/state @rf-db/app-db))))
+                               (connect 2)))
+                   (.then #(do (rf/dispatch (sync/disconnect))
+                               (soon)))
+                   (.then #(do ((second @answers) false)
+                               (soon)))
+                   (.then #(do (testing "tells nobody when the check fails"
+                                 (is (= [] @told)))
+                               (connect 3)))
+                   (.then #(connect 4))
+                   (.then #(do (run! (fn [answer] (answer true)) (drop 2 @answers))
+                               (soon)))
+                   (.then #(testing "and a new connect takes the place of one that still checks"
+                             (is (= 1 (count (:sockets @net))))))))))))
+
+
 (deftest logged-out
   (async done
          (with-server done
@@ -773,14 +839,17 @@
                                (rf/dispatch (sync/connect server))
                                (sockets 2)))
                    (.then #(do ((:open! (socket)))
+                               (is (not (sync/saved? @rf-db/app-db)))
                                (rf/dispatch (sync/logged-out (get-in @rf-db/app-db [:auth/current-user :user/uid])))
                                (soon)))
                    (.then #(do (testing "for a user, ends the connection"
                                  (is (= :disconnected (sync/state @rf-db/app-db)))
                                  (is (= 3 (.-readyState (:socket (socket))))))
                                (kept-edits/kept-ids @owner)))
-                   (.then #(testing "and takes their edits off this device"
-                             (is (= #{} %))))))))))
+                   (.then #(do (testing "and takes their edits off this device"
+                                 (is (= #{} %)))
+                               (testing "which leaving does not wait for"
+                                 (is (sync/safe-to-leave? @rf-db/app-db false)))))))))))
 
 
 (deftest an-edit-that-can-never-be-sent

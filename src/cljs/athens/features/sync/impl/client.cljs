@@ -261,7 +261,8 @@
       ;; page like every other app", not a dialog to dismiss.
       (if (= :other-version (:protocol-error data))
         (rf/dispatch [::events/other-version])
-        (run! rf/dispatch (hooks/changed :login-invalid nil))))))
+        (do (rf/dispatch [::events/status :disconnected])
+            (run! rf/dispatch (hooks/changed :login-invalid nil)))))))
 
 
 (defn- awaited-response-handler

@@ -95,10 +95,12 @@
 
 
 ;; For who logged out: their edits go off this device, and then the connection ends.
+;; They chose to lose what the server does not have, so leaving does not wait for it.
 (rf/reg-event-fx
   ::logged-out
-  (fn [_ [_ user-uid]]
-    {:fx [[:dispatch [::forget-kept-edits user-uid]]
+  (fn [{:keys [db]} [_ user-uid]]
+    {:db (dissoc db :remote/unsaved?)
+     :fx [[:dispatch [::forget-kept-edits user-uid]]
           [:dispatch [::disconnect]]]}))
 
 
@@ -238,7 +240,8 @@
 (rf/reg-event-fx
   ::disconnect
   (fn [{:keys [db]} _]
-    {:db                   (dissoc db :remote/outage)
+    {:db                   (-> (dissoc db :remote/outage)
+                               (assoc :remote/status :disconnected))
      ::effects/disconnect! nil
      ::offline-notice false
      :dispatch-n           (into [[::forget-graph]] (hooks/changed :disconnected nil))}))

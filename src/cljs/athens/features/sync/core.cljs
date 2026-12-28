@@ -25,7 +25,10 @@
 
   When the connection is lost, the browser tries again by itself and never gives
   up. It does give up when the server does not accept the login, when the server
-  has a newer version, and when the first health check fails."
+  has a newer version, and when the first health check fails. `state` is then
+  `:disconnected`.
+
+  A `disconnect`, or another `connect`, during the health check ends this one."
   [server]
   [::events/connect-with-kept-edits server])
 
@@ -107,8 +110,9 @@
 
 (defn logged-out
   "Returns the event that takes the edits of the user `user-uid` off this device, and
-  then ends the connection like `disconnect`. With nil for `user-uid`, it only ends
-  the connection.
+  then ends the connection like `disconnect`. With nil for `user-uid`, it leaves the
+  edits on the device. `safe-to-leave?` does not wait for edits without an answer
+  after it.
 
   Dispatch this after the session has ended, when `log-out` has let the user go.
   Dispatch `disconnect` to keep the edits on the device."

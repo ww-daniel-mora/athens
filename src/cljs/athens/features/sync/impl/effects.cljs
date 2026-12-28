@@ -18,6 +18,11 @@
 (def ^:private self-hosted-client (atom nil))
 
 
+;; One more at each call that starts or ends a connection. A health check does nothing
+;; when the number is another one by the time that the server answers.
+(defonce ^:private attempt (atom 0))
+
+
 (defn- health-check
   [http-url success-cb failure-cb]
   (go (let [ch  (go (<p! (.. (js/fetch (str http-url "/health-check"))
@@ -40,22 +45,25 @@
       (log/info "Already connected, restarting")
       (component/stop @self-hosted-client))
     (log/info "Health check")
-    (health-check
-      http-url
-      (fn []
-        (log/info "Health check succeeded, connecting")
-        (reset! self-hosted-client (-> ws-url
-                                       client/new-ws-client
-                                       component/start)))
-      (fn []
-        (log/warn "Health check failed")
-        (run! rf/dispatch (hooks/changed :unreachable {:then [::events/connection-failed]}))))))
+    (let [this     (swap! attempt inc)
+          if-still (fn [f] #(when (= this @attempt) (f)))]
+      (health-check
+        http-url
+        (if-still (fn []
+                    (log/info "Health check succeeded, connecting")
+                    (reset! self-hosted-client (-> ws-url
+                                                   client/new-ws-client
+                                                   component/start))))
+        (if-still (fn []
+                    (log/warn "Health check failed")
+                    (run! rf/dispatch (hooks/changed :unreachable {:then [::events/connection-failed]}))))))))
 
 
 (rf/reg-fx
   ::disconnect!
   (fn []
     (log/debug "Disconnecting")
+    (swap! attempt inc)
     (when @self-hosted-client
       (component/stop @self-hosted-client)
       (reset! self-hosted-client nil))))
