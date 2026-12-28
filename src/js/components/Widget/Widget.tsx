@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Flex, Heading, VStack, IconButton, Box, Collapsible, useDisclosure } from '@chakra-ui/react';
 import { forwardRef } from 'react';
-import { ChevronDownVariableIcon } from '@/Icons/Icons';
+import { ChevronDownIcon } from '@/Icons/Icons';
 
 const WidgetContext = React.createContext(null)
 
@@ -85,7 +85,7 @@ export const WidgetToggle = forwardRef((props, ref) => {
       }}
       {...rest}
     >
-      <ChevronDownVariableIcon />
+      <ChevronDownIcon />
     </IconButton>
   )
 })

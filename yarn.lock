@@ -2440,6 +2440,18 @@
   dependencies:
     tslib "^2.8.0"
 
+"@tabler/icons-react@3.62.0":
+  version "3.62.0"
+  resolved "https://registry.yarnpkg.com/@tabler/icons-react/-/icons-react-3.62.0.tgz#3ed0a843f3080f0fb95da989214bad4827029664"
+  integrity sha512-dUnf3UBlla14pFLC6m+Z7ar3ybIRV0bS3XQVmtTORXX63vR5LF2Dy4146ONomirARg+A9ejUUwotosfs/kCczg==
+  dependencies:
+    "@tabler/icons" "3.62.0"
+
+"@tabler/icons@3.62.0":
+  version "3.62.0"
+  resolved "https://registry.yarnpkg.com/@tabler/icons/-/icons-3.62.0.tgz#34435b12d918f183235c4b9d5ca6642e6aa7bd7a"
+  integrity sha512-GAnd989Zdn/Vsdddi2qTyMYrAjCcdkU2+Wmct2YCU4VOJEbYO0f4jbK2GnuQLsCFCezcTV/IHe3o8WteVNgSSg==
+
 "@tweenjs/tween.js@18 - 25":
   version "25.0.0"
   resolved "https://registry.npmjs.org/@tweenjs/tween.js/-/tween.js-25.0.0.tgz"

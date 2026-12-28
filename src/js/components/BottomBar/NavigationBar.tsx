@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { Box, Flex, Text } from '@chakra-ui/react';
-import { BellIcon, CalendarNowIcon, MenuIcon, SearchIcon } from '@/Icons/Icons';
+import { BellIcon, CalendarNowIcon, ChevronDownIcon, EllipsisHorizontalIcon, MenuIcon, SearchIcon } from '@/Icons/Icons';
 import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { LayoutContext } from '@/Layout/useLayoutState';
 import { insetPress } from '@/utils/insetPress';
+import { useWords } from './useWords';
 
 export interface NavigationBarProps {
   /** Whether the screen shows today. */
@@ -31,10 +32,21 @@ interface ItemProps {
   badge?: string | null;
   disabled?: boolean;
   iconColor?: string;
+  /** Whether the label is on screen. It is always in the name. */
+  word: boolean;
   onClick?: () => void;
 }
 
-const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, disabled = false, iconColor, onClick }: ItemProps) => (
+// The gray of a label is black or white that lets half of the bar through, so strokes that
+// cross would show a darker dot. The whole icon lets it through instead.
+const evenStrokes = {
+  '@supports (color: rgb(from currentcolor r g b / 1))': {
+    stroke: 'rgb(from currentcolor r g b / 1)',
+    opacity: 0.55,
+  },
+};
+
+const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, disabled = false, iconColor, word, onClick }: ItemProps) => (
   <Box
     as="button"
     // @ts-ignore: Box does not type the props of the element it renders
@@ -53,7 +65,7 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
     display="flex"
     flexDirection="column"
     alignItems="center"
-    paddingTop="8px"
+    paddingTop={word ? '6px' : '12px'}
     color={disabled ? 'foreground.tertiary' : active ? 'foreground.primary' : 'foreground.secondary'}
     outline="none"
     _active={{ color: 'foreground.primary' }}
@@ -63,33 +75,37 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
       <Box
         aria-hidden
         position="absolute"
-        top="4px"
-        left="calc(50% - 28px)"
-        width="56px"
-        height="28px"
+        top={word ? '4px' : '6px'}
+        left="50%"
+        transform="translateX(-50%)"
+        width="min(56px, 100% - 8px)"
+        height={word ? '28px' : '36px'}
         borderRadius="md"
         bg="interaction.surface.hover"
         zIndex={-1}
       />
     )}
-    <Glyph boxSize={5} color={iconColor} />
-    <Text
-      as="span"
-      aria-hidden
-      marginTop="6px"
-      fontSize="xs"
-      lineHeight="16px"
-      fontWeight={active ? 'bold' : 'medium'}
-    >
-      {label}
-    </Text>
+    <Glyph boxSize={6} color={iconColor} css={!active && !iconColor && !disabled ? evenStrokes : undefined} />
+    {word && (
+      <Text
+        as="span"
+        aria-hidden
+        marginTop="4px"
+        fontSize="xs"
+        lineHeight="16px"
+        whiteSpace="nowrap"
+        fontWeight={active ? 'bold' : 'medium'}
+      >
+        {label}
+      </Text>
+    )}
     {badge && (
       <Box
         as="span"
         aria-hidden
         position="absolute"
-        top="2px"
-        left="calc(50% + 3px)"
+        top={word ? '2px' : '7px'}
+        left="calc(50% + 4px)"
         height="16px"
         minWidth="16px"
         paddingX="4px"
@@ -107,16 +123,19 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
 );
 
 /**
- * The bar at the bottom of a narrow screen. See --bottom-bar-height in the theme
+ * The bar at the bottom of a narrow screen: icons, and their words when asked for. See --bottom-bar-height in the theme
  * for how the page makes room for it.
  */
 export const NavigationBar = (props: NavigationBarProps) => {
   const dictation = props.dictation && dictationButton(props.dictation);
+  const { bar, word, stay, toggle, handlers } = useWords();
   return (
     <Flex
+      ref={bar}
+      {...handlers}
       as="nav"
       // The theme and useVisualViewport find the bar by these.
-      className="bottom-bar navigation-bar"
+      className={`bottom-bar navigation-bar${stay ? ' has-words' : ''}`}
       aria-label="Main"
       position="fixed"
       left={0}
@@ -124,7 +143,9 @@ export const NavigationBar = (props: NavigationBarProps) => {
       bottom={0}
       // Over the page; the drawers, which come earlier with 2, stay over it.
       zIndex={1}
-      height="var(--navigation-bar-height)"
+      // With words it is taller. Words that stay get room from the theme, and others cover a
+      // little of the page, which does not move.
+      height={word && !stay ? 'calc(var(--navigation-bar-height) + 8px)' : 'var(--navigation-bar-height)'}
       paddingBottom="var(--safe-area-inset-bottom)"
       paddingLeft="var(--safe-area-inset-left)"
       paddingRight="var(--safe-area-inset-right)"
@@ -133,12 +154,14 @@ export const NavigationBar = (props: NavigationBarProps) => {
       borderTopStyle="solid"
       borderTopColor="separator.divider"
       userSelect="none"
+      touchAction="none"
       animation="fade-in 150ms ease-out"
     >
-      <Item id="today" label="Today" icon={CalendarNowIcon} active={props.isToday} onClick={props.onToday} />
-      <Item id="search" label="Search" icon={SearchIcon} onClick={props.onSearch} />
+      <Item word={word} id="today" label="Today" icon={CalendarNowIcon} active={props.isToday} onClick={props.onToday} />
+      <Item word={word} id="search" label="Search" icon={SearchIcon} onClick={props.onSearch} />
       {dictation && (
         <Item
+          word={word}
           id="dictate"
           label={dictation.label}
           name={dictation.name}
@@ -150,6 +173,7 @@ export const NavigationBar = (props: NavigationBarProps) => {
       )}
       {props.onNotifications && (
         <Item
+          word={word}
           id="notifications"
           label="Notifications"
           name={props.notificationsName}
@@ -158,7 +182,26 @@ export const NavigationBar = (props: NavigationBarProps) => {
           onClick={props.onNotifications}
         />
       )}
-      <Item id="menu" label="Menu" icon={MenuIcon} onClick={props.onMenu} />
+      <Item word={word} id="menu" label="Menu" icon={MenuIcon} onClick={props.onMenu} />
+      <Box
+        as="button"
+        // @ts-ignore: Box does not type the props of the element it renders
+        type="button"
+        aria-label="Show words"
+        aria-expanded={word}
+        onClick={toggle}
+        position="relative"
+        zIndex={0}
+        flex="0 0 48px"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        color="foreground.secondary"
+        outline="none"
+        css={insetPress('3px 4px 4px')}
+      >
+        {word ? <ChevronDownIcon boxSize={6} /> : <EllipsisHorizontalIcon boxSize={6} />}
+      </Box>
     </Flex>
   );
 };

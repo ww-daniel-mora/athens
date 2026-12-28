@@ -5,6 +5,11 @@ How the editing bar and the navigation bar look.
 `mobile-bars.pen` is the review source. Every PNG here is exported from it,
 in light and dark (`-light` / `-dark`).
 
+Built differently since: the navigation bar shows icons of 24 px in a bar of 48 px. The button
+at its end or a swipe up shows the words, in a bar of 56 px that covers the page a little. On a
+device that is new to Athens they are there until someone closes them. The icons are those of
+[Tabler](https://tabler.io/icons).
+
 ## What is real and what is drawn
 
 - The page behind the bars is a real phone screenshot from

@@ -35,7 +35,7 @@ accurate results in your own cluster, use a GPU, which makes the largest Whisper
 Once a service is configured, dictate as follows:
 
 1. Select the microphone at the top right, or press <kbd>Alt</kbd>+<kbd>M</kbd>. On a phone, tap
-   **Dictate** at the bottom of the screen, or the microphone in the bar over the keyboard.
+   the microphone at the bottom of the screen, or the one in the bar over the keyboard.
 2. Allow the browser to use the microphone.
 3. Speak for up to 5 minutes. The bars in the dictation bar move when Athens hears you.
 4. Select **Done**, or use the button or keys from step 1 again.

@@ -114,6 +114,59 @@ test.describe('on a narrow screen', () => {
             })).toEqual([false, false]);
         });
 
+        test('the bar shows icons, and their words when asked', async ({ page }) => {
+            await open(page, 'nav words');
+            await stopEditing(page);
+            const word = nav(page).getByText('Search', { exact: true });
+            const toggle = item(page, /^Show words$/);
+            const height = () => nav(page).evaluate(bar => bar.getBoundingClientRect().height);
+            const swipe = (from: number, to: number) => nav(page).evaluate((bar, [from, to]) => {
+                const target = bar.querySelector('[data-item="search"]')!;
+                const { left, top } = target.getBoundingClientRect();
+                const send = (type: string, y: number) => target.dispatchEvent(
+                    new PointerEvent(type, { bubbles: true, clientX: left + 5, clientY: top + y, pointerType: 'touch' }));
+                send('pointerdown', from);
+                send('pointermove', to);
+                send('pointerup', to);
+            }, [from, to]);
+
+            // A new device has the words, until someone closes them.
+            await expect(word).toBeVisible();
+            await page.locator('.block-container').first().tap();
+            await stopEditing(page);
+            await expect(word).toBeVisible();
+            await toggle.tap();
+            await expect(word).toHaveCount(0);
+            expect(await height()).toBe(48);
+            await expect(item(page, /^Search$/)).toBeVisible();
+
+            await page.reload();
+            await waitForBoot(page);
+            await expect(nav(page)).toBeVisible();
+            await expect(word).toHaveCount(0);
+
+            // The page does not move when they open.
+            const before = await title(page).boundingBox();
+            await toggle.tap();
+            await expect(word).toBeVisible();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            expect(await title(page).boundingBox()).toEqual(before);
+            await page.locator('.block-container').first().tap({ position: { x: 1, y: 1 } });
+            await expect(word).toHaveCount(0);
+            await stopEditing(page);
+
+            await swipe(20, -10);
+            await expect(word).toBeVisible();
+            await swipe(5, 30);
+            await expect(word).toHaveCount(0);
+
+            await toggle.tap();
+            await item(page, /^Search$/).tap();
+            await expect(search(page)).toBeVisible();
+            await search(page).getByRole('button', { name: 'Close search' }).tap();
+            await expect(word).toHaveCount(0);
+        });
+
         test('a page opens to be read, not edited', async ({ page }) => {
             const pageName = await open(page, 'nav reading');
             await page.locator('.block-container').first().tap();

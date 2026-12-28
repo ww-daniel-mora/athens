@@ -29,6 +29,8 @@ export const WithDictation = meta.story({
 
 export const WhileDictating = meta.story({ render: () => bar({ isToday: true, dictation: 'listening' }) });
 
+export const WhileAsking = meta.story({ render: () => bar({ dictation: 'asking' }) });
+
 export const WhileWriting = meta.story({ render: () => bar({ dictation: 'writing' }) });
 
 export const NotificationsOff = meta.story({ render: () => bar({ onNotifications: null }) });

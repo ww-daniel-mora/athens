@@ -2,7 +2,7 @@ import React from 'react';
 import { chipInset } from '@/Chip/Chip';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { Button, Flex, FlexProps, IconButton, Menu, MenuItemGroup, MenuRadioItem, MenuRadioItemGroup, Portal } from '@chakra-ui/react';
-import { ArrowRightVariableIcon, CheckmarkVariableIcon, ChevronDownVariableIcon, PauseVariableIcon, SquareIcon, XmarkVariableIcon } from '@/Icons/Icons';
+import { ArrowRightIcon, CheckmarkIcon, ChevronDownIcon, PauseIcon, SquareIcon, XmarkIcon } from '@/Icons/Icons';
 import { AnimatePresence, HTMLMotionProps, motion } from 'framer-motion';
 
 interface TaskboxProps {
@@ -70,25 +70,25 @@ const STATUS = {
     isDone: false,
   },
   "Doing": {
-    icon: <ArrowRightVariableIcon />,
+    icon: <ArrowRightIcon />,
     color: "warning",
     text: "Doing",
     isDone: false,
   },
   "Blocked": {
-    icon: <PauseVariableIcon />,
+    icon: <PauseIcon />,
     color: "error",
     text: "Blocked",
     isDone: false,
   },
   "Done": {
-    icon: <CheckmarkVariableIcon />,
+    icon: <CheckmarkIcon />,
     color: "success",
     text: "Done",
     isDone: true,
   },
   "Cancelled": {
-    icon: <XmarkVariableIcon />,
+    icon: <XmarkIcon />,
     color: "foreground.secondary",
     text: "Cancelled",
     isDone: true,
@@ -124,7 +124,7 @@ export const Taskbox = (props: TaskboxProps) => {
   }, [initialStatus, fallbackStatus]);
 
   const info = isDone(status) && completeValue !== undefined
-    ? { ...statusInfo(status), isDone: true, color: STATUS[status]?.color ?? 'success', icon: STATUS[status]?.icon ?? <CheckmarkVariableIcon /> }
+    ? { ...statusInfo(status), isDone: true, color: STATUS[status]?.color ?? 'success', icon: STATUS[status]?.icon ?? <CheckmarkIcon /> }
     : { ...statusInfo(status), isDone: isDone(status) };
 
   const isEditable = options?.length > 1;
@@ -261,7 +261,7 @@ export const Taskbox = (props: TaskboxProps) => {
             borderRadius="sm"
             aria-label="Edit status"
           >
-            <ChevronDownVariableIcon
+            <ChevronDownIcon
               boxSize={3}
               color="foreground.secondary"
               css={{
