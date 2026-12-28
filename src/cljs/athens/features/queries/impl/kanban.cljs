@@ -1,10 +1,10 @@
-(ns athens.types.query.kanban
+(ns ^:no-doc athens.features.queries.impl.kanban
   "Kanban layout for the query block - reuses KanbanBoard.tsx's
   presentation components (pure children+visual-props, no task
   awareness) for an arbitrary group-by property:
   - columns are the distinct values the chosen group-by property
     actually has in the current result set (computed client-side, see
-    athens.types.query.view), not a fixed :property/enum list;
+    athens.features.queries.impl.view), not a fixed :property/enum list;
   - one swimlane only - no subgroup-by yet;
   - dragging a card writes whichever property was chosen as group-by to
     the dragged block, not a hardcoded key."
@@ -26,11 +26,11 @@
                                  verticalListSortingStrategy]]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
+    [athens.features.queries.impl.card-shell :as card-shell]
+    [athens.features.queries.impl.handlers :as handlers]
+    [athens.features.queries.impl.shared :as shared]
     [athens.features.types.core :as types]
     [athens.lib.in-flight.core :as in-flight]
-    [athens.types.card-shell :as card-shell]
-    [athens.types.query.handlers :as handlers]
-    [athens.types.query.shared :as shared]
     [clojure.string :as str]
     [re-frame.core :as rf]
     [reagent.core :as r]))

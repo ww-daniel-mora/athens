@@ -54,7 +54,7 @@ exists. For the others, the last column says where that code is.
 | `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
-| `features/queries/` | query blocks | `types/query/`, `types/card_shell.cljs` |
+| `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the left sidebar | in place, the pinned section in `views/left_sidebar` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |

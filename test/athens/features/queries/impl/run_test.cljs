@@ -1,4 +1,4 @@
-(ns athens.types.query.run-test
+(ns athens.features.queries.impl.run-test
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -6,8 +6,8 @@
     [athens.common-events.resolver.atomic :as resolver]
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
+    [athens.features.queries.impl.run     :as run]
     [athens.features.records.core         :as records]
-    [athens.types.query.run               :as run]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [re-frame.core                        :as rf]
@@ -104,6 +104,22 @@
     (is (= ["a" "b" "c"] (left [{:prop "Size" :op ">" :value "  "}])))
     (is (= ["a" "b" "c"] (left [{:prop "Size" :op nil :value "9"}])))
     (is (= ["a" "b" "c"] (left [{:prop nil :op ">" :value "9"}])))))
+
+
+(deftest the-conditions-of-a-query
+  (comes! (records/pages server))
+  (comes! (map #(records/of server %) ["kind" "kind2"]))
+  (testing "must all hold"
+    (is (= ["b"] (left [{:prop "Size" :op ">" :value "4"} {:prop "Size" :op "<" :value "9"}])))
+    (is (= [] (left [{:prop "Size" :op ">" :value "9"} {:prop "Size" :op "<" :value "9"}]))))
+  (testing "are read in their order"
+    (let [child (fn [uid order prop]
+                  {:block/uid uid :block/order order
+                   :block/properties {"athens/query/where/prop" {:block/string prop}}})]
+      (is (= ["Owner" "Size"]
+             (map :prop (run/conditions {:block/properties
+                                         {"athens/query/where"
+                                          {:block/children [(child "c1" "b0" "Size") (child "c2" "a0" "Owner")]}}})))))))
 
 
 (deftest a-condition-on-me

@@ -1,4 +1,4 @@
-(ns athens.types.query.view
+(ns ^:no-doc athens.features.queries.impl.view
   "Views for the query block. Nothing here is hardcoded to one entity
   type or a fixed property schema: the entity-type picker is populated
   from whatever :entity/type values exist in the graph right now
@@ -23,16 +23,17 @@
                                 Input
                                 Text
                                 VStack]]
+    [athens.editing :as editing]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
+    [athens.features.queries.impl.handlers :as handlers]
+    [athens.features.queries.impl.kanban :refer [DragAndDropBoard]]
+    [athens.features.queries.impl.run :as run]
+    [athens.features.queries.impl.shared :as shared]
     [athens.features.types.core :as types]
     [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
     [athens.screen :as screen]
-    [athens.types.query.handlers :as handlers]
-    [athens.types.query.kanban :refer [DragAndDropBoard]]
-    [athens.types.query.run :as run]
-    [athens.types.query.shared :as shared]
     [athens.views.loading :as loading]
     [clojure.string :as string]
     [re-frame.core :as rf]
@@ -53,7 +54,7 @@
 (def DEFAULT-PROPS
   "Only genuinely nullable properties. Layout/sort-by/sort-direction are
   written as real properties at creation
-  (athens.types.query.handlers/convert-block-to-query!), so the config
+  (`athens.features.queries.core/make!`), so the config
   sentence never shows a value nobody picked. There is no default
   entity type: the picker is populated from the graph, and
   invalid-query? surfaces an explicit prompt instead of an empty render."
@@ -70,7 +71,7 @@
 
 (defn update-query-property
   [uid key new-value]
-  (shared/update-namespaced-property handlers/prefix uid key new-value))
+  (rf/dispatch [:graph/put-property uid (str handlers/prefix key) new-value]))
 
 
 (defn order-children
@@ -97,20 +98,6 @@
        (merge DEFAULT-PROPS)))
 
 
-(defn- sort-dir-fn
-  [sort-direction]
-  (if (= sort-direction "asc")
-    compare
-    (comp - compare)))
-
-
-(defn sort-data
-  [query-data sort-key sort-direction]
-  (->> query-data
-       (sort-by #(get % sort-key)
-                (sort-dir-fn sort-direction))))
-
-
 (defn group-by-options
   "Every property key present anywhere in the live result set, computed
   client-side from data already fetched for the query, so it
@@ -129,7 +116,7 @@
   query block can't assume any property has a curated enum page.
 
   `custom-order` is the user's own drag-reordered column-value sequence
-  (see athens.types.query.handlers/update-query-column-order!), or
+  (see athens.features.queries.impl.handlers/update-query-column-order!), or
   nil/empty before anyone's ever reordered. When present: values already
   in custom-order keep that relative order (any value that's dropped out
   of the live data just drops out, no gap left behind); any value that's
@@ -244,7 +231,7 @@
                                   ;; left to hand off to, so the next Backspace
                                   ;; deletes the query block itself (real-children
                                   ;; guarded).
-                                  :on-backspace-exhausted #(handlers/delete-query-via-backspace! uid)})]
+                                  :on-backspace-exhausted #(editing/delete-block-via-backspace! :query/backspace-delete uid)})]
                      (fn [e]
                        (when-not (= "Tab" (.-key e))
                          (drive e)))))
@@ -367,8 +354,7 @@
 
 (defn board-el
   [{:keys [query-data parsed-properties uid loading?]}]
-  (let [[layout s-by s-direction g-by] (get* parsed-properties ["layout" "sort/by" "sort/direction" "group/by"])
-        query-data (sort-data query-data s-by s-direction)
+  (let [[layout g-by] (get* parsed-properties ["layout" "group/by"])
         group-options (group-by-options query-data)]
     [:> VStack {:className "board-el" :key uid :align "stretch"}
      (cond
@@ -496,8 +482,8 @@
         all-rows          (when select
                             (->> (graph/blocks-with ":entity/type" select)
                                  (map types/values)))
-        query-data        (run/rows spec)
-        on-its-way        (run/on-its-way spec)
+        {query-data :rows
+         on-its-way :on-its-way} (run/evaluate block-data)
         loading?          (some? on-its-way)]
     [:<>
      [options-el {:uid               block-uid
@@ -568,8 +554,3 @@
     [_this _uid _context]
     ;; A query on a board has an empty card.
     [:<>]))
-
-
-(block-types/register! handlers/entity-type
-                       {:switch   :queries
-                        :renderer (fn [_] (QueryView.))})

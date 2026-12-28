@@ -1,9 +1,5 @@
-(ns athens.types.query.handlers
-  "What the query block does to the graph.
-
-  Must not require `athens.views.blocks.textarea-keydown` or the view of the
-  query: both require this one.
-"
+(ns ^:no-doc athens.features.queries.impl.handlers
+  "What a query block writes to the graph, and the names that it writes."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -12,7 +8,6 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
     [athens.features.properties.core      :as properties]
     [athens.lib.in-flight.core            :as in-flight]
     [re-frame.core                        :as rf]))
@@ -24,43 +19,12 @@
 (def prefix "athens/query/")
 
 
-(defn already-a-query?
-  [db uid]
-  (= entity-type (common-db/get-entity-type db [:block/uid uid])))
-
-
-(def ^:private INITIAL-CONFIG-PROPS
-  "Layout/sort-by/sort-direction starting values, written as real
-  properties the moment a query block is created, so the config
-  sentence is never in a state where one of these fields holds a value
-  nobody actually wrote - athens.lib.stepper's Backspace
-  never needs to treat them differently from a field the user picked.
-  Plain literals rather than imported from view.cljs, which requires this
-  namespace."
-  {(str prefix "layout")         "table"
-   (str prefix "sort/by")        ":create/time"
-   (str prefix "sort/direction") "desc"})
-
-
-(defn convert-block-to-query!
-  "Turns any block into a query block in place - the /query slash
-  command (`athens.views.blocks.textarea-keydown/complete!`). Writes :entity/type plus every INITIAL-CONFIG-PROPS key in one
-  atomic event, applied synchronously (an input-mode transition: the
-  next keystroke must not land in the obsolete plain-block editor). The
-  entity-type picker itself has no default - it is populated from
-  whatever :entity/type values exist in the graph. No-ops if the block
-  is already a query."
-  [{:block/keys [uid]}]
-  (let [snapshot @db/dsdb]
-    (when-not (already-a-query? snapshot uid)
-      (let [ops   (into (properties/put snapshot uid ":entity/type" entity-type)
-                        (mapcat (fn [[prop-name value]]
-                                  (properties/put snapshot uid prop-name value)))
-                        INITIAL-CONFIG-PROPS)
-            event (->> ops
-                       (composite-ops/make-consequence-op {:op/type :query/convert})
-                       common-events/build-atomic-event)]
-        (rf/dispatch-sync [:resolve-transact-forward event])))))
+;; The names of the properties that a query block has.
+(def where-key (str prefix "where"))
+(def cond-prop-key (str prefix "where/prop"))
+(def cond-op-key (str prefix "where/op"))
+(def cond-value-key (str prefix "where/value"))
+(def pinned-key (str prefix "pinned"))
 
 
 (defn update-query-column-order!
@@ -93,25 +57,6 @@
                                        {:block/uid order-uid :relation :last}))]
                  (vec (concat remove-ops create-ops))))
              {:on-success complete :on-failure complete}]))))))
-
-
-(defn delete-query-via-backspace!
-  "The query sentence has no outer field to hand off to - entity-type is
-  already the first field, so once it's also empty, the next Backspace
-  deletes the block itself (real-children guarded)."
-  [query-uid]
-  (editing/delete-block-via-backspace! :query/backspace-delete query-uid))
-
-
-;; Conditions and pinning (ADR-0008). Keys mirror athens.types.query.run,
-;; which can't be required here (it reads reactively).
-
-
-(def ^:private where-key (str prefix "where"))
-(def ^:private cond-prop-key (str prefix "where/prop"))
-(def ^:private cond-op-key (str prefix "where/op"))
-(def ^:private cond-value-key (str prefix "where/value"))
-(def ^:private pinned-key (str prefix "pinned"))
 
 
 (defn add-condition!

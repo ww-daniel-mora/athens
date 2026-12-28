@@ -7,14 +7,11 @@
     ["/components/Block/Toggle"                :refer [Toggle]]
     ["/components/Icons/Icons"                 :refer [ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
-                                                       BookmarkFillIcon
-                                                       BookmarkIcon
                                                        ChatBubbleIcon
                                                        CleanUpIcon
                                                        ExpandIcon
                                                        SummarizeIcon
-                                                       TextIcon
-                                                       TrashIcon]]
+                                                       TextIcon]]
     ["/components/Page/Page"                   :refer [Page
                                                        PageHeader
                                                        PageBody
@@ -49,6 +46,7 @@
     [athens.features.comments.core             :as comments]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
+    [athens.features.queries.core              :as queries]
     [athens.features.reactions.core            :as reactions]
     [athens.features.rewriting.core            :as rewriting]
     [athens.features.right-sidebar.core :as right-sidebar]
@@ -62,14 +60,11 @@
     [athens.subs.inline-refs                   :as inline-refs.subs]
     [athens.subs.linked-refs                   :as linked-ref.subs]
     [athens.subs.selection                     :as select-subs]
-    [athens.types.query.handlers               :as query-handlers]
-    ;; `athens.types.query.view` and `athens.views.blocks.plain` are required to
-    ;; be loaded: each registers how it draws blocks.
-    [athens.types.query.view]
     [athens.util                               :as util]
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
     [athens.views.blocks.drop-area-indicator   :as drop-area-indicator]
+    ;; Required to be loaded: it registers how it draws blocks.
     [athens.views.blocks.plain]
     [athens.views.loading                      :as loading]
     [re-frame.core                             :as rf]
@@ -350,7 +345,7 @@
 
 
 (defn block-menu
-  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? show-debug-details? rewriting?]
+  [selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details? rewriting?]
   [:> MenuItemGroup
    [:> MenuItemGroupLabel "Block"]
    (when (< (count @selected-items) 2)
@@ -364,20 +359,7 @@
                              (right-sidebar/open-item! [:block uid]))}
     [:> ArrowRightOnBoxIcon]
     "Open in right sidebar"]
-   (when (= block-type query-handlers/entity-type)
-     (let [pinned? (= "true" (-> block-o :block/properties (get (str query-handlers/prefix "pinned")) :block/string))]
-       [:> MenuItem {:value   (if pinned? "unpin-query" "pin-query")
-                     :onClick #(query-handlers/set-pinned! uid (not pinned?))}
-        [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
-        (if pinned? "Unpin from sidebar" "Pin to sidebar")]))
-   ;; A query block has no text to empty with Backspace on a touch screen,
-   ;; so the menu is its way out while nothing is under it.
-   (when (and (= block-type query-handlers/entity-type)
-              (editing/can-delete? uid))
-     [:> MenuItem {:value   "delete-query"
-                   :onClick #(editing/delete-block! :query/menu-delete uid)}
-      [:> TrashIcon]
-      "Delete query"])
+   (queries/menu-items uid)
    (types/menu-items :block uid)
    [:> MenuItem {:value    "copy-block-ref"
                  :onClick  #(ctx-menu/handle-copy-refs nil uid)}
@@ -389,7 +371,7 @@
                  :onClick  #(ctx-menu/handle-copy-unformatted uid)}
     [:> TextIcon]
     "Copy unformatted text"]
-   (when (and rewriting? (< (count @selected-items) 2) (not= block-type query-handlers/entity-type))
+   (when (and rewriting? (< (count @selected-items) 2) (not (queries/menu-items uid)))
      [:<>
       [:> MenuItem {:value   "clean-up"
                     :onClick #(rewriting/clean-up! uid)}
@@ -471,7 +453,7 @@
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? show-debug-details? rewriting?])
+             menu-component #(r/as-element [block-menu selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details? rewriting?])
              [ref in-view?] (useInView {:delay 250})
              link-count     (if (and in-view? (not= :block-embed? opts)) (graph/link-count block-uid) 0)
              _              (react/useEffect (fn []

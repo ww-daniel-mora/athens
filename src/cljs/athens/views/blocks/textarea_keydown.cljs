@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon CleanUpIcon SummarizeIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon CleanUpIcon SummarizeIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
@@ -21,7 +21,6 @@
     [athens.subs :as app-subs]
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
-    [athens.types.query.handlers :as query-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
     [athens.views.blocks.slash-commands :as slash-commands]
@@ -144,34 +143,25 @@
     ;; /todo inserts the plain {{[[TODO]]}} checkbox markup (cmd-enter
     ;; cycles it). Structured tasks are an ordinary user type now
     ;; (ADR-0008), listed with the other types below.
-    [["Todo"          CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]]
-
-    ;; A query block is a direct conversion - its config properties are
-    ;; written at creation (see
-    ;; athens.types.query.handlers/convert-block-to-query!), so there's
-    ;; no tab-through creation mode to enter.
-    (:queries (app-subs/feature-flags-value db))
-    (conj ["Query" FilterIcon :create-query nil nil])
-
-    true
-    (into [["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
-           ["Today"         CalendarNowIcon (fn [] (str (links/page-link (:title (dates/get-day 0))) " ")) nil nil]
-           ["Tomorrow"      CalendarTomorrowIcon (fn [] (links/page-link (:title (dates/get-day -1)))) nil nil]
-           ["Yesterday"     CalendarYesterdayIcon (fn [] (links/page-link (:title (dates/get-day 1)))) nil nil]
-           ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
-           ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
-           ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
-           ["Template"      TemplateIcon ";;" nil nil]
-           ["Property"      TemplateIcon "::" nil nil]
-           (let [username (people/me db)]
-             [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
-           ;; :upload-attachment is a sentinel, not a string/fn expansion
-           ;; like every other entry - handled as a special case in
-           ;; complete-slash!, since a file upload is inherently async
-           ;; (opens a native file picker, then a network round-trip) and
-           ;; can't produce a string synchronously the way every other
-           ;; slash command does.
-           ["Attachment" LinkIcon :upload-attachment nil nil]])
+    [["Todo"          CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]
+     ["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
+     ["Today"         CalendarNowIcon (fn [] (str (links/page-link (:title (dates/get-day 0))) " ")) nil nil]
+     ["Tomorrow"      CalendarTomorrowIcon (fn [] (links/page-link (:title (dates/get-day -1)))) nil nil]
+     ["Yesterday"     CalendarYesterdayIcon (fn [] (links/page-link (:title (dates/get-day 1)))) nil nil]
+     ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
+     ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
+     ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
+     ["Template"      TemplateIcon ";;" nil nil]
+     ["Property"      TemplateIcon "::" nil nil]
+     (let [username (people/me db)]
+       [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
+     ;; :upload-attachment is a sentinel, not a string/fn expansion
+     ;; like every other entry - handled as a special case in
+     ;; complete-slash!, since a file upload is inherently async
+     ;; (opens a native file picker, then a network round-trip) and
+     ;; can't produce a string synchronously the way every other
+     ;; slash command does.
+     ["Attachment" LinkIcon :upload-attachment nil nil]]
 
     (rewriting/enabled? db)
     (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
@@ -335,11 +325,6 @@
                                     :text   @(:read-value state-hooks)
                                     :before (subs value 0 from)}
                                    caption))
-
-    (= expansion :create-query)
-    (do
-      (replace-range! state-hooks target value from end "" from)
-      (query-handlers/convert-block-to-query! {:block/uid block-uid}))
 
     :else
     (let [expand (if (fn? expansion) (expansion) expansion)]

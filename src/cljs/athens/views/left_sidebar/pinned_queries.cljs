@@ -1,20 +1,15 @@
 (ns athens.views.left-sidebar.pinned-queries
-  "Pinned queries (ADR-0008): every query block pinned to the sidebar
-  gets a section here listing its current results, with a count and an
-  empty state. The section is a view of the query block, which stays
-  where it is; its rows come from athens.types.query.run, so they always
-  match the block itself. Replaces the old hardcoded \"Assigned to Me\"
-  task list - a new graph gets an ordinary pinned \"My tasks\" query
-  instead."
+  "Pinned queries (ADR-0008): every query pinned to the sidebar gets a section
+  here with its rows, a count and an empty state."
   (:require
     ["/components/Empty/Empty"   :refer [Empty EmptyMessage EmptyTitle]]
     ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
     [athens.features.graph.core  :as graph]
-    [athens.features.types.core :as types]
+    [athens.features.queries.core :as queries]
+    [athens.features.types.core  :as types]
     [athens.parse-renderer       :as parse-renderer]
     [athens.router               :as router]
-    [athens.types.query.run      :as run]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
     [athens.views.loading        :as loading]
     [clojure.string              :as str]
@@ -48,11 +43,8 @@
 
 (defn- pinned-query-section
   [query-uid]
-  (let [query-doc  (graph/block query-uid)
-        spec       (run/spec query-doc)
-        rows       (run/rows spec)
-        on-its-way (run/on-its-way spec)
-        title      (section-title query-uid (:block/string query-doc))
+  (let [{:keys [rows on-its-way]} (queries/results query-uid)
+        title      (section-title query-uid (:block/string (graph/block query-uid)))
         widget-key (str "pinned-query-" query-uid)
         open?      (left-sidebar-subs/get-widget-open? widget-key)]
     [:> Widget {:defaultIsOpen open? :className "pinned-query"}
@@ -84,10 +76,10 @@
 
 (defn pinned-queries
   []
-  (let [pinned (graph/blocks-with run/pinned-key "true")]
+  (let [pinned (queries/pinned)]
     (when (seq pinned)
       [:> VStack {:align "stretch" :gap 4}
        (doall
-         (for [{:block/keys [uid]} pinned]
+         (for [uid pinned]
            ^{:key uid}
            [pinned-query-section uid]))])))
