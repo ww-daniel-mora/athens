@@ -141,7 +141,11 @@
     (property! "ask000001" "athens/query/layout" "board")
     (queries/make! "ask000001")
     (is (= "board" (get (settings "ask000001") "athens/query/layout")))
-    (is (= [:query/convert] @sent))))
+    (is (= [:query/convert] @sent)))
+  (testing "turns a block of another type into a query"
+    (queries/make! "best00001")
+    (is (= "[[athens/query]]" (get (settings "best00001") ":entity/type")))
+    (is (= [:query/convert :query/convert] @sent))))
 
 
 (deftest making-a-query-after-a-write-that-threw
@@ -181,20 +185,24 @@
 
 
 (deftest the-results-of-a-query-in-a-part-of-the-graph
-  (testing "say that more is on its way"
-    (ask! "ask000001")
-    (let [server @db/dsdb]
-      (d/reset-conn! db/dsdb common-db/empty-db)
-      (graph/forget!)
-      (graph/on-missing! (constantly true))
-      (let [query  (common-db/get-block-document server [:block/uid "ask000001"])
-            own    (cons "ask000001" (map :block/uid (vals (:block/properties query))))
-            change {:put (concat (records/pages server) (map #(records/of server %) own))}]
-        (d/transact! db/dsdb (records/tx @db/dsdb change))
-        (graph/told! @db/dsdb change change))
+  (ask! "ask000001")
+  (let [server @db/dsdb
+        come!  (fn [records]
+                 (d/transact! db/dsdb (records/tx @db/dsdb {:put records}))
+                 (graph/told! @db/dsdb {:put records} {:put records}))]
+    (d/reset-conn! db/dsdb common-db/empty-db)
+    (graph/forget!)
+    (graph/on-missing! (constantly true))
+    (come! (records/pages server))
+    (testing "wait for the query block itself"
+      (is (= {:rows [] :on-its-way [:block "ask000001"]} (queries/results "ask000001"))))
+    (testing "say that more is on its way"
+      (let [query (common-db/get-block-document server [:block/uid "ask000001"])
+            own   (cons "ask000001" (map :block/uid (vals (:block/properties query))))]
+        (come! (map #(records/of server %) own)))
       (let [{:keys [rows on-its-way]} (queries/results "ask000001")]
         (is (= [] rows))
-        (is (some? on-its-way))
+        (is (= [:blocks-with ":entity/type" "[[Zine]]"] on-its-way))
         (is (true? (apply graph/loading? on-its-way)))))))
 
 
@@ -213,7 +221,15 @@
       (property! "ask000001" "athens/query/pinned" "false")
       (r/flush)
       (is (= #{"other0001"} @seen))
-      (r/dispose! view))))
+      (r/dispose! view)))
+  (testing "are all of them"
+    (doseq [uid ["third0001" "fourth001" "fifth0001"]]
+      (block! uid (str "Zines " uid))
+      (ask! uid)
+      (property! uid "athens/query/pinned" "true"))
+    (property! "ask000001" "athens/query/pinned" "true")
+    (is (= #{"ask000001" "other0001" "third0001" "fourth001" "fifth0001"} (set (queries/pinned))))
+    (is (= 5 (count (queries/pinned))))))
 
 
 (defn- entries
@@ -221,6 +237,12 @@
   (->> (queries/menu-items uid)
        (tree-seq coll? seq)
        (filter #(and (map? %) (:value %)))))
+
+
+(defn- captions-of
+  [uid]
+  (map last (filter #(and (vector? %) (:value (nth % 2 nil)))
+                    (tree-seq coll? seq (queries/menu-items uid)))))
 
 
 (defn- click!
@@ -240,8 +262,10 @@
     (is (nil? (queries/menu-items "other0001"))))
   (testing "pins and unpins it"
     (is (= ["pin-query" "delete-query"] (map :value (entries "ask000001"))))
+    (is (= ["Pin to sidebar" "Delete query"] (captions-of "ask000001")))
     (click! "ask000001" "pin-query")
     (is (= ["unpin-query" "delete-query"] (map :value (entries "ask000001"))))
+    (is (= ["Unpin from sidebar" "Delete query"] (captions-of "ask000001")))
     (click! "ask000001" "unpin-query")
     (is (= [:query/pin :query/unpin] @sent)))
   (testing "does not delete a query with a block under it"

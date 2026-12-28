@@ -258,3 +258,4 @@ Read these. Each one was a real miss.
 | One component took the place of another, and a value with no text was drawn filled where it had been empty | When one component replaces another, compare what each draws, also for an empty value |
 | A new function had options that only tests used | No option without a caller |
 | A test of a menu entry clicked it and looked at once, while the event that it sends was still in the queue | Redefine `rf/dispatch` as `rf/dispatch-sync` around the click |
+| "Nil when all is here" was also nil while the thing that was asked about was not here | Try each "is nil" on a part of the graph that lacks the thing itself |

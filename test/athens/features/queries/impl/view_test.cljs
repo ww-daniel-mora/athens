@@ -204,6 +204,10 @@
       (with-drawn [view/query-block query]
         (fn [el]
           (is (not (re-find #"Nothing matches" (.-textContent el)))))))
+    (testing "shows loading lines"
+      (with-drawn [view/query-block query]
+        (fn [el]
+          (is (some? (.querySelector el ".loading-lines"))))))
     (graph/on-missing! (constantly false))))
 
 

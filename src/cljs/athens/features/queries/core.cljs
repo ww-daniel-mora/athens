@@ -57,7 +57,10 @@
 
   A view follows the answer."
   [uid]
-  (run/evaluate (graph/block uid)))
+  (let [query (graph/block uid)]
+    (if (graph/loading? :block uid)
+      {:rows [] :on-its-way [:block uid]}
+      (run/evaluate query))))
 
 
 (defn pinned

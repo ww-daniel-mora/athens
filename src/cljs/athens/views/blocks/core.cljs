@@ -346,54 +346,55 @@
 
 (defn block-menu
   [selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details? rewriting?]
-  [:> MenuItemGroup
-   [:> MenuItemGroupLabel "Block"]
-   (when (< (count @selected-items) 2)
-     [:> MenuItem {:value    "open-block"
-                   :onClick  (fn [e]
-                               (router/navigate-uid uid e))}
-      [:> ExpandIcon]
-      "Open block"])
-   [:> MenuItem {:value    "open-in-right-sidebar"
-                 :onClick  (fn [_]
-                             (right-sidebar/open-item! [:block uid]))}
-    [:> ArrowRightOnBoxIcon]
-    "Open in right sidebar"]
-   (queries/menu-items uid)
-   (types/menu-items :block uid)
-   [:> MenuItem {:value    "copy-block-ref"
-                 :onClick  #(ctx-menu/handle-copy-refs nil uid)}
-    [:> BlockEmbedIcon]
-    (if (> (count @selected-items) 1)
-      "Copy selected block refs"
-      "Copy block ref")]
-   [:> MenuItem {:value    "copy-unformatted-text"
-                 :onClick  #(ctx-menu/handle-copy-unformatted uid)}
-    [:> TextIcon]
-    "Copy unformatted text"]
-   (when (and rewriting? (< (count @selected-items) 2) (not (queries/menu-items uid)))
-     [:<>
-      [:> MenuItem {:value   "clean-up"
-                    :onClick #(rewriting/clean-up! uid)}
-       [:> CleanUpIcon]
-       "Clean up"]
-      [:> MenuItem {:value   "summarize"
-                    :onClick #(rewriting/summarize! uid)}
-       [:> SummarizeIcon]
-       "Summarize"]])
-   (when comments-enabled?
-     [:> MenuItem {:value    "add-comment"
-                   :onClick  (fn [e]
-                               (comments/compose! uid)
-                               (.. e preventDefault))}
-      [:> ChatBubbleIcon]
-      "Add comment"])
-   (when reactions-enabled?
-     [:<>
-      [:> MenuSeparator]
-      [reactions/menu uid]])
-   (when show-debug-details?
-     [block-debug-properties uid-sanitized-block])])
+  (let [query-entries (queries/menu-items uid)]
+    [:> MenuItemGroup
+     [:> MenuItemGroupLabel "Block"]
+     (when (< (count @selected-items) 2)
+       [:> MenuItem {:value    "open-block"
+                     :onClick  (fn [e]
+                                 (router/navigate-uid uid e))}
+        [:> ExpandIcon]
+        "Open block"])
+     [:> MenuItem {:value    "open-in-right-sidebar"
+                   :onClick  (fn [_]
+                               (right-sidebar/open-item! [:block uid]))}
+      [:> ArrowRightOnBoxIcon]
+      "Open in right sidebar"]
+     query-entries
+     (types/menu-items :block uid)
+     [:> MenuItem {:value    "copy-block-ref"
+                   :onClick  #(ctx-menu/handle-copy-refs nil uid)}
+      [:> BlockEmbedIcon]
+      (if (> (count @selected-items) 1)
+        "Copy selected block refs"
+        "Copy block ref")]
+     [:> MenuItem {:value    "copy-unformatted-text"
+                   :onClick  #(ctx-menu/handle-copy-unformatted uid)}
+      [:> TextIcon]
+      "Copy unformatted text"]
+     (when (and rewriting? (< (count @selected-items) 2) (not query-entries))
+       [:<>
+        [:> MenuItem {:value   "clean-up"
+                      :onClick #(rewriting/clean-up! uid)}
+         [:> CleanUpIcon]
+         "Clean up"]
+        [:> MenuItem {:value   "summarize"
+                      :onClick #(rewriting/summarize! uid)}
+         [:> SummarizeIcon]
+         "Summarize"]])
+     (when comments-enabled?
+       [:> MenuItem {:value    "add-comment"
+                     :onClick  (fn [e]
+                                 (comments/compose! uid)
+                                 (.. e preventDefault))}
+        [:> ChatBubbleIcon]
+        "Add comment"])
+     (when reactions-enabled?
+       [:<>
+        [:> MenuSeparator]
+        [reactions/menu uid]])
+     (when show-debug-details?
+       [block-debug-properties uid-sanitized-block])]))
 
 
 (def CONTAINER_CONTEXT_MENU_FILTERED_TAGS

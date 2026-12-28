@@ -40,8 +40,7 @@
    :sort-by        (prop-string query-doc (str handlers/prefix "sort/by"))
    :sort-direction (prop-string query-doc (str handlers/prefix "sort/direction"))
    :group-by       (prop-string query-doc (str handlers/prefix "group/by"))
-   :conditions     (conditions query-doc)
-   :pinned?        (= "true" (prop-string query-doc handlers/pinned-key))})
+   :conditions     (conditions query-doc)})
 
 
 (defn complete?

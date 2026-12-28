@@ -11,6 +11,7 @@
     [athens.common-events.resolver.atomic      :as resolver]
     [athens.db                                 :as db]
     [athens.features.graph.core                :as graph]
+    [athens.features.records.core              :as records]
     [athens.views.left-sidebar.pinned-queries  :as pinned-queries]
     [cljs.test                                 :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                           :as d]
@@ -71,5 +72,32 @@
         (is (= ["a zine about maps"]
                (map #(.-textContent %) (array-seq (.querySelectorAll el ".pinned-query-row"))))))
       (finally
+        (rdom/unmount root)
+        (.remove el)))))
+
+
+(deftest the-section-of-a-pinned-query-that-waits-for-its-rows
+  (let [server @db/dsdb
+        query  (common-db/get-block-document server [:block/uid "ask000001"])
+        own    (cons "ask000001" (map :block/uid (vals (:block/properties query))))
+        change {:put (concat (records/pages server) (map #(records/of server %) own))}
+        el     (js/document.createElement "div")
+        _      (js/document.body.appendChild el)
+        root   (rdom/create-root el)]
+    (try
+      (d/reset-conn! db/dsdb common-db/empty-db)
+      (graph/forget!)
+      (graph/on-missing! (constantly true))
+      (d/transact! db/dsdb (records/tx @db/dsdb change))
+      (graph/told! @db/dsdb change change)
+      (flushSync #(rdom/render root [:> ChakraProvider {:value theme}
+                                     [:> ContextMenuProvider [pinned-queries/pinned-queries]]]))
+      (testing "shows loading lines"
+        (is (some? (.querySelector el ".pinned-query .loading-lines"))))
+      (testing "does not say that nothing matches"
+        (is (some? (.querySelector el ".pinned-query")))
+        (is (not (re-find #"All caught up" (.-textContent el)))))
+      (finally
+        (graph/on-missing! (constantly false))
         (rdom/unmount root)
         (.remove el)))))
