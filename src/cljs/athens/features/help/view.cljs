@@ -5,6 +5,7 @@
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
     [athens.features.help.core :as help]
+    [athens.features.shortcuts.core :as shortcuts]
     [athens.screen :as screen]
     [athens.util :as util]
     [clojure.string :as str]
@@ -129,86 +130,28 @@
              :example     [example "######$space$text" "Athens"]}]}])
 
 
+(def ^:private examples
+  "What a formatting shortcut looks like, by its id."
+  {:bold          [:strong "Athens"]
+   :italic        [:i "Athens"]
+   :strikethrough [:> Text {:as "span" :textDecoration "line-through"} "Athens"]
+   :highlight     [:> Text {:as "span"
+                            :background "highlight"
+                            :color "highlightContrast"
+                            :borderRadius "xs"
+                            :padding "0 0.125em"}
+                   "Athens"]})
+
+
 (def ^:private shortcut-groups
-  [{:name  "App"
-    :items [{:description "Toggle Search"
-             :shortcut    "mod+k"}
-            {:description "Toggle Left Sidebar"
-             :shortcut    "mod+\\"}
-            {:description "Toggle Right Sidebar"
-             :shortcut    "mod+shift+\\"}
-            {:description "Increase Text Size"
-             :shortcut    "mod+plus"}
-            {:description "Decrease Text Size"
-             :shortcut    "mod+minus"}
-            {:description "Reset Text Size"
-             :shortcut    "mod+0"}]}
-   {:name  "Input"
-    :items [{:description "Autocomplete Menu"
-             :shortcut    "/"}
-            {:description "Indent selected block"
-             :shortcut    "tab"}
-            {:description "Unindent selected block"
-             :shortcut    "shift+tab"}
-            {:description "Undo"
-             :shortcut    "mod+z"}
-            {:description "Redo"
-             :shortcut    "mod+shift+z"}
-            {:description "Copy"
-             :shortcut    "mod+c"}
-            {:description "Paste"
-             :shortcut    "mod+v"}
-            {:description "Paste without formatting"
-             :shortcut    "mod+shift+v"}
-            {:description "Convert to checkbox"
-             :shortcut    "mod+enter"}]}
-   {:name  "Navigation"
-    :items [{:description "Zoom into current block"
-             :shortcut    "mod+o"}
-            {:description "Zoom out of current block"
-             :shortcut    "mod+alt+o"}
-            {:description "Open page or block link"
-             :shortcut    "mod+o"}
-            {:description "Fold block"
-             :shortcut    "mod+up"}
-            {:description "Unfold block"
-             :shortcut    "mod+down"}]}
-   {:name  "Selection"
-    :items [{:description "Select previous block"
-             :shortcut    "shift+up"}
-            {:description "Select next block"
-             :shortcut    "shift+down"}
-            {:description "Select all blocks"
-             :shortcut    "mod+a"}]}
-   {:name  "Formatting"
-    :items [{:description "Bold"
-             :example     [:strong "Athens"]
-             :shortcut    "mod+b"}
-            {:description "Italics"
-             :example     [:i "Athens"]
-             :shortcut    "mod+i"}
-            ;; Underline is currently not working. Uncomment when it does.
-            ;; {:description "Underline"
-            ;; :example     [:span (use-style {:text-decoration "underline"}) "Athens"]
-            ;; :shortcut    "mod+u"}
-            {:description "Strikethrough"
-             :example     [:> Text {:as "span" :textDecoration "line-through"} "Athens"]
-             :shortcut    "mod+y"}
-            {:description "Highlight"
-             :example     [:> Text {:as "span"
-                                    :background "highlight"
-                                    :color "highlightContrast"
-                                    :borderRadius "xs"
-                                    :padding "0 0.125em"}
-                           "Athens"]
-             :shortcut    "mod+h"}]}
-   {:name  "Graph"
-    :items [{:description "Open Node in Sidebar"
-             :shortcut    "shift+click"}
-            {:description "Move Node"
-             :shortcut    "click+drag"}
-            {:description "Zoom in/out"
-             :shortcut    "scroll up/down"}]}])
+  (vec (for [group (distinct (keep :group (shortcuts/shortcuts)))]
+         {:name  group
+          :items (vec (for [shortcut (shortcuts/shortcuts)
+                            :when    (= group (:group shortcut))
+                            :let     [example (examples (:id shortcut))]]
+                        (cond-> {:description (:name shortcut)
+                                 :shortcut    (:keys shortcut)}
+                          example (assoc :example example))))})))
 
 
 (def ^:private content
@@ -235,6 +178,7 @@
                              (str/replace #"mod" mod-key)
                              (str/replace #"alt" alt-key)
                              (str/replace #"shift" "⇧")
+                             (str/replace #"comma" ",")
                              (str/replace #"minus" "-")
                              (str/replace #"plus" "+")))
         keys           (as-> shortcut-str s
