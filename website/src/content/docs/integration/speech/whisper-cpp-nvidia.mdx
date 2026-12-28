@@ -10,9 +10,9 @@ hardware. The Helm chart can run it as a speech server alongside Athens, so that
 the cluster. A GPU makes the largest and most accurate Whisper model practical.
 
 :::note
-The configuration for driver 535 to 575 has been tested on a GeForce RTX 2060 with driver 535 and the
-compressed model. The one for driver 580 or later has been tested only without a GPU. Follow step 5 to
-check that yours is used.
+Both images have been tested on a GeForce RTX 2060 with the compressed model. The one for driver 535 to
+575 ran as a speech server with driver 535. Of the one for driver 580 or later, only the command-line
+program has been tested, with driver 580. Follow step 5 to check that your GPU is used.
 :::
 
 ## Before you begin
@@ -96,7 +96,8 @@ to 3Gi.
 
    :::caution
    Change the version in `LD_PRELOAD` whenever you update the driver. Otherwise, the speech server
-   runs on the CPU.
+   runs on the CPU. When you update to driver 580 or later, use the other configuration instead, and
+   remove `LD_PRELOAD`. With driver 580, this one makes the speech server crash on every recording.
    :::
 
    </TabItem>
@@ -148,7 +149,18 @@ contains `failed to initialize CUDA`, see
 ## Speed
 
 On a GeForce RTX 2060 with the compressed model, transcribing an 11-second recording took 1.2 seconds.
-The first recording after each start of the speech server took 24 seconds.
+With the image for driver 535 to 575, the first recording after each start of the speech server took 24
+seconds. With the image for driver 580 or later, the first run of its command-line program took 1.5
+seconds.
+
+## After a driver update
+
+The driver belongs to the node, and the speech server must use the driver libraries of the node, not the
+copies in its image. After each driver update:
+
+1. Check that your configuration still matches the driver version.
+2. Dictate a sentence. The health check of the speech server and `nvidia-smi` can both succeed when
+   transcription does not work.
 
 ## Share the GPU
 

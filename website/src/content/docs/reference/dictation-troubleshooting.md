@@ -126,3 +126,16 @@ transcription:
 ```
 
 If `LD_PRELOAD` is already set, check that its version matches the driver.
+
+## The speech server restarts on every recording
+
+Dictation fails, and the pod of the speech server restarts each time. Its last state shows exit code 139:
+
+```sh
+kubectl --namespace athens describe pods --selector app.kubernetes.io/name=athens-transcription
+```
+
+This happens when the image for driver 535 to 575 runs with driver 580. The image contains older driver
+libraries, which do not work with the new driver. Use the
+[configuration for driver 580 or later](/athens/integration/speech/whisper-cpp-nvidia/#configuration), and
+remove `LD_PRELOAD`.
