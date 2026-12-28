@@ -693,11 +693,12 @@
                                                     {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))]
                     (-> (request! handler :get "/api/v1/auth/session" {:session session})
                         :body
-                        ((juxt :transcriptionEnabled :textCleanupEnabled)))))]
-    (is (= [true false] (enabled {:transcription {:url "http://whisper/v1" :model "small"}})))
-    (is (= [false true] (enabled {:text-cleanup {:url "http://llama/v1" :model "small"}})))
-    (is (= [false false] (enabled nil)))
-    (is (= [false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""}})))))
+                        ((juxt :transcriptionEnabled :textCleanupEnabled :searchByMeaningEnabled)))))]
+    (is (= [true false false] (enabled {:transcription {:url "http://whisper/v1" :model "small"}})))
+    (is (= [false true false] (enabled {:text-cleanup {:url "http://llama/v1" :model "small"}})))
+    (is (= [false false true] (enabled {:embeddings {:url "http://embeddings/v1" :model "small"}})))
+    (is (= [false false false] (enabled nil)))
+    (is (= [false false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""} :embeddings {:url "" :model ""}})))))
 
 
 (deftest v1-auth-session-discovery-advertises-smtp-capability

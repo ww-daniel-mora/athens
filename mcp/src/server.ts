@@ -65,28 +65,55 @@ const checkDay = (title: string) => {
     if (daily !== title) throw wrong(`The page of a day has a title like "${daily}".`);
 };
 
+/**
+ * The blocks that mean something close to a text, or why there are none. Undefined when this Athens has no such
+ * search. It is not waited for long, as the rest of what is found does not need the service behind it.
+ */
+const byMeaning = async (athens: Athens, text: string, limit: number) => {
+    if (text.trim() === '') return undefined;
+    try {
+        return (await body(athens.GET('/api/v1/blocks', {
+            params: { query: { like: text, limit } },
+            signal: AbortSignal.timeout(5000),
+        }))).data;
+    } catch (error) {
+        if (error instanceof Refused) return error.status === 409 ? undefined : error.message;
+        console.error(error);
+        return 'The search by meaning did not answer.';
+    }
+};
+
 const reads = { readOnlyHint: true, openWorldHint: false };
 
 const addReadingTools = (server: McpServer, athens: Athens) => {
     server.registerTool('find', {
         title: 'Find pages and blocks',
-        description: 'Finds pages by a part of their title and blocks by a part of their text, in upper or lower case. Looks for the text as it is, so try one word before several.',
+        description: 'Finds pages by a part of their title and blocks by a part of their text, in upper or lower case. Looks for the text as it is, so try one word before several. Some installations also find blocks that mean something close in other words. When an answer has a part for those, a whole question works too.',
         inputSchema: z.object({
             text: z.string().min(1).max(1000),
-            limit: limit(20).describe('How many pages and how many blocks to answer with, at most.'),
+            limit: limit(20).describe('How many to answer with of each kind, at most.'),
         }),
         annotations: reads,
     }, ({ text, limit }) => answer((async () => {
         const query = { params: { query: { text, limit } } };
-        const [pages, blocks] = await Promise.all([
+        const [pages, blocks, close] = await Promise.all([
             body(athens.GET('/api/v1/pages', query)),
             body(athens.GET('/api/v1/blocks', query)),
+            // Some of them are found by their words as well.
+            byMeaning(athens, text, Math.min(2 * limit, 500)),
         ]);
         const part = (name: string, items: string, cursor: string | null) =>
             `${name}:\n${items || 'none'}${cursor === null ? '' : '\nThere are more. Look for a longer text.'}`;
+        const found = new Set(blocks.data.map(({ uid }) => uid));
+        const others = typeof close === 'string' ? [close] : close === undefined ? [] : [part(
+            'Other blocks that mean something close, the closest first',
+            places(close.filter(({ uid }) => !found.has(uid)).slice(0, limit)),
+            null,
+        )];
         return [
             part('Pages', pages.data.map(({ title }) => `- ${title}`).join('\n'), pages.meta.nextCursor),
             part('Blocks, the newest first', places(blocks.data), blocks.meta.nextCursor),
+            ...others,
         ].join('\n\n');
     })()));
 

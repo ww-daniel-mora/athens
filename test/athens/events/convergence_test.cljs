@@ -15,7 +15,7 @@
     [athens.features.records.core         :as records]
     [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
-    [cljs.test                            :refer-macros [async deftest is use-fixtures]]
+    [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [clojure.test.check                   :as tc]
     [clojure.test.check.generators        :as gen]
     [clojure.test.check.properties        :as prop]
@@ -46,6 +46,8 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn)})
              (graph/on-missing! ask!)
+             ;; As in `athens.effects`, but it goes on to ask with `ask!`.
+             (rf/reg-fx :remote/ask-for-parts! (fn [{:keys [missed?]}] (graph/connected! missed?)))
              ;; `:browser-receives` does it.
              (rf/reg-event-fx :remote/read-part (constantly nil)))
    :after  (fn []
@@ -155,9 +157,20 @@
 (defmulti ^:private act (fn [_state [action]] action))
 
 
+(defn- taken?
+  "Whether a new block would get the uid of one that is not here, but on the server. The
+  uids of the app are random, so that does not happen."
+  [{:keys [server]} step]
+  (let [{:op/keys [type args]} (:event/op (step->event @db/dsdb step))
+        uid                    (:block/uid args)]
+    (and (= :block/new type)
+         (common-db/known? (:db server) uid)
+         (not (common-db/known? @db/dsdb uid)))))
+
+
 (defmethod act :edit
   [{:keys [connected?] :as state} [_ step]]
-  (let [event (edit! step)]
+  (let [event (when-not (taken? state step) (edit! step))]
     (cond-> state (and event connected?) (update :to-server conj event))))
 
 
@@ -353,17 +366,38 @@
       found)))
 
 
+(defn- end-up-the-same?
+  [actions]
+  (let [{:keys [server same?]} (run actions)]
+    (and same?
+         (= (content (:db server))
+            (content @db/dsdb))
+         ;; Someone who missed too much can have an edit in what comes
+         ;; already, and then does not know where it was.
+         (or (some? (some #{[:connection-lost true]} actions))
+             (let [before (before server)]
+               (every? (fn [[id known]] (every? #(contains? (before id) %) known)) (known-before)))))))
+
+
 (def ^:private delivered-in-any-order
   (prop/for-all [actions actions]
-                (let [{:keys [server same?]} (run actions)]
-                  (and same?
-                       (= (content (:db server))
-                          (content @db/dsdb))
-                       ;; Someone who missed too much can have an edit in what comes
-                       ;; already, and then does not know where it was.
-                       (or (some #{[:connection-lost true]} actions)
-                           (let [before (before server)]
-                             (every? (fn [[id known]] (every? #(contains? (before id) %) known)) (known-before))))))))
+                (end-up-the-same? actions)))
+
+
+(deftest what-went-wrong-once
+  (let [toast util/toast]
+    (set! util/toast (constantly nil))
+    (testing "own deletes take blocks along that were never here"
+      (is (end-up-the-same? [[:look 0 false] [:edit [:page/remove 0 0 0]] [:edit [:page/remove 2 0 0]]])))
+    (testing "the news of a refused edit is lost, and the next edit was accepted"
+      ;; The page has the property already, which the browser does not know.
+      (is (end-up-the-same? [[:look 0 false] [:server-handles] [:browser-receives]
+                             [:edit [:block/move 0 4 4]] [:edit [:page/new 0 0 0]]
+                             [:server-handles] [:server-handles] [:connection-lost false]])))
+    (testing "a block comes to a page while the connection is lost"
+      (is (end-up-the-same? [[:look 0 false] [:server-handles] [:other-person [:page/merge 1 0 0]]
+                             [:browser-receives] [:connection-lost true] [:browser-receives]])))
+    (set! util/toast toast)))
 
 
 (deftest browser-and-server-end-up-with-the-same-graph

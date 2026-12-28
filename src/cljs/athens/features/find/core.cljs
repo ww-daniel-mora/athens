@@ -45,7 +45,7 @@
 
 (rf/reg-event-fx
   ::ask
-  (fn [_ [_ asker question filters {:keys [limit on-found]}]]
+  (fn [_ [_ asker question filters {:keys [limit on-found silent?]}]]
     ;; Someone who types asks for the last thing typed only.
     (when (= question (get @questions asker))
       {:api {:path       "/blocks"
@@ -53,7 +53,7 @@
              :all?       (nil? limit)
              :read       (if limit #(mapv read-block (:data %)) read-block)
              :on-success [::found asker question on-found]
-             :on-failure [::failed asker question]}})))
+             :on-failure [::failed asker question silent?]}})))
 
 
 (rf/reg-event-fx
@@ -66,8 +66,8 @@
 
 (rf/reg-event-fx
   ::failed
-  (fn [_ [_ asker question _error]]
-    (when (= question (get @questions asker))
+  (fn [_ [_ asker question silent? _error]]
+    (when (and (not silent?) (= question (get @questions asker)))
       {:toast (clj->js {:status "error" :title "Couldn't search the blocks" :description "Athens does not answer."})})))
 
 
@@ -90,3 +90,23 @@
     (if limit
       (js/setTimeout #(rf/dispatch [::ask asker question filters options]) typing-pause-ms)
       (rf/dispatch [::ask asker question filters options]))))
+
+
+(rf/reg-event-fx
+  ::ask-by-meaning
+  (fn [{:keys [db]} [_ & question]]
+    (when (:auth/search-by-meaning-enabled? db)
+      {:dispatch (into [::ask] question)})))
+
+
+(defn blocks-like!
+  "Calls `on-found` with up to `limit` blocks that mean something close to `text`, also
+  in other words, the closest first. It asks once nobody types.
+
+  It never calls it when the server cannot search by meaning, and shows no message
+  then, as this only adds to a search for words. `asker` is as for `blocks!`."
+  [asker text {:keys [limit on-found]}]
+  (let [question (random-uuid)]
+    (swap! questions assoc asker question)
+    (js/setTimeout #(rf/dispatch [::ask-by-meaning asker question {:like text} {:limit limit :on-found on-found :silent? true}])
+                   typing-pause-ms)))

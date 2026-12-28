@@ -133,7 +133,7 @@ fluree:
 
 # embeddings: the search by meaning; off without a service
 embeddings:
-  # -- where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block
+  # -- where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search
   url: ""
   # -- name of the model; the vectors of all blocks are made again when this, `dimensions` or `textPrefix` changes
   model: hotchpotch/bekko-embedding-v1-a25m

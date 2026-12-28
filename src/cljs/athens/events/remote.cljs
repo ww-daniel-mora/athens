@@ -581,10 +581,14 @@
   (let [on-screen   (current-page db @db/dsdb)
         own?        (own-edits/find (:remote/own-edits db) (:id change))
         was-editing (editing-block db @db/dsdb)
-        db'         (-> (let-in db)
-                        (receive change for-part)
-                        (note-gone-while-editing was-editing @db/dsdb change)
-                        (assoc-in [:remote/position :seq] seq))]
+        db'         (let-in db)
+        ;; For undo. An older edit that has no answer yet is not in it: the server went by.
+        before      (own-edits/server-graph (:remote/own-edits db') @db/dsdb)
+        db'         (cond-> (-> db'
+                                (receive change for-part)
+                                (note-gone-while-editing was-editing @db/dsdb change)
+                                (assoc-in [:remote/position :seq] seq))
+                      own? (undo/update-edit (:id change) [before own?]))]
     {:db db'
      :fx [(all-answered-fx db')
           (when (and (not own?) (some #{(:uid on-screen)} remove))

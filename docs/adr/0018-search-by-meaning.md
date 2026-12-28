@@ -32,12 +32,16 @@ people want to use an outside service while others must not send their notes any
   this cannot be made over HTTP yet.
 - The text that is sent for a block has the title of its page and the block above it. What
   Athens keeps in properties for itself is not sent, and neither are notifications.
+- The search box shows what is found this way in a group of its own, *Related*, under the
+  results of the search for words. It comes when that has answered, so no row moves, and
+  has only what those results do not. The server says in the session whether it can search
+  by meaning, so a client does not ask in vain.
 - An edit never waits for any of this. Without the service, all but this search works.
 
 ## Consequences
 
 An installation that turns this on sends the text of all its blocks to the service that
-it names. What is found can be some seconds behind the graph, or longer after a change of
+it names, and what people type in the search box. What is found can be some seconds behind the graph, or longer after a change of
 the model: a small server makes about 150 vectors in a second.
 
 With 100,000 blocks and 256 dimensions a question takes Fluree about 0.15 s. Fluree, which
