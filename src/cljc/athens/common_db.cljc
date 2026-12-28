@@ -5,8 +5,8 @@
   (:require
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
+    [athens.lib.links.core    :as links]
     [athens.lib.logging.core  :as log]
-    [athens.lib.text.core     :as text]
     [athens.parser            :as parser]
     [clojure.data             :as data]
     [clojure.set              :as set]
@@ -430,7 +430,7 @@
   ":type/properties")
 
 
-(declare get-entity-type strip-markup)
+(declare get-entity-type)
 
 
 (defn typed-slot-keys
@@ -438,14 +438,15 @@
   property keys shown in its slot rail rather than as outline children -
   the type's properties plus :entity/type. nil for any other block."
   [db eid]
-  (when-let [[_ title] (some->> (get-entity-type db eid) string/trim (re-matches #"^\[\[(.+)\]\]$"))]
-    (when-not (string/starts-with? title "athens/")
+  (when-let [title (some-> (get-entity-type db eid) links/linked-title not-empty)]
+    ;; A title is on one line.
+    (when-not (or (re-find #"[\r\n]" title) (string/starts-with? title "athens/"))
       (when-let [props-uid (-> (pull db '[{:block/_property-of [:block/uid {:block/key [:node/title]}]}] [:node/title title])
                                :block/_property-of
                                (->> (some #(when (= type-properties-key (-> % :block/key :node/title)) (:block/uid %)))))]
         (into #{":entity/type"}
               (keep (fn [{:block/keys [string]}]
-                      (some-> string string/trim (strip-markup "[[" "]]"))))
+                      (some-> string links/linked-title)))
               (:block/children (pull db '[{:block/children [:block/string]}] [:block/uid props-uid])))))))
 
 
@@ -549,51 +550,6 @@
       :block/uid))
 
 
-(defn- replace-tags
-  "Replaces each #tag in text with what f gives for its name. A name ends where
-  the parser says it does (hashtag-naked in athens.parser.impl), so #a is not
-  found inside #apple."
-  [text f]
-  (string/replace text #"#([^ +!@#$%^&*()?\";:\]\[]+)" (fn [[_ title]] (f title))))
-
-
-(defn- tag
-  "The shortest way to write `title` as a tag that the parser reads back whole."
-  [title]
-  (if (re-matches #"[^ +!@#$%^&*()?\";:\]\[]+" title)
-    (str "#" title)
-    (str "#[[" title "]]")))
-
-
-(defn- rename-mentions
-  "The text with links and tags to a page changed to its new title."
-  [text old-title new-title]
-  (-> text
-      (text/replace-text (str "[[" old-title "]]") (str "[[" new-title "]]"))
-      (replace-tags #(if (= old-title %) (tag new-title) (str "#" %)))))
-
-
-(defn rename-all-mentions
-  "The text with each page called by its new name. `names` has the new name of each, by
-  the old one. A name can be the old one of one page and the new one of another."
-  [text names]
-  ;; Longest first, as a title can have the mention of another page in it.
-  (let [renames (map-indexed (fn [i [from to]] [from (str "\u0000" i) to])
-                             (sort-by (comp - count key) names))]
-    (as-> text text
-          (reduce (fn [text [from between _]] (rename-mentions text from between)) text renames)
-          (reduce (fn [text [_ between to]] (rename-mentions text between to)) text renames))))
-
-
-(defn unlink-page
-  "Returns the text with the links to a page replaced by its title."
-  [text title]
-  (-> text
-      (text/replace-text (str "#[[" title "]]") title)
-      (text/replace-text (str "[[" title "]]") title)
-      (replace-tags #(if (= title %) title (str "#" %)))))
-
-
 (def ^:private MOST-NESTED
   "How many texts `text-without` puts inside other texts that it puts in."
   100)
@@ -613,16 +569,18 @@
   (let [left  (volatile! MOST-NESTED)
         write (fn write
                 [text inside]
-                (string/replace text #"\(\(([^()]+)\)\)"
-                                (fn [[link uid]]
-                                  (let [block (when (gone? uid) (d/entity db [:block/uid uid]))]
-                                    (cond
-                                      (nil? (:block/string block)) link
-                                      (inside uid)                 ""
-                                      ;; What the text itself links to is always put in.
-                                      (or (empty? inside)
-                                          (<= 0 (vswap! left dec))) (write (text-of block) (conj inside uid))
-                                      :else                        link)))))]
+                (links/replace-block-refs
+                  text
+                  (fn [uid]
+                    (let [block (when (gone? uid) (d/entity db [:block/uid uid]))
+                          link  (links/block-ref uid)]
+                      (cond
+                        (nil? (:block/string block)) link
+                        (inside uid)                 ""
+                        ;; What the text itself links to is always put in.
+                        (or (empty? inside)
+                            (<= 0 (vswap! left dec))) (write (text-of block) (conj inside uid))
+                        :else                        link)))))]
     (write (text-of (d/entity db [:block/uid uid])) #{})))
 
 
@@ -634,7 +592,7 @@
                            [title :node/title]
                            [string :block/string])]
            {:db/id [:block/uid uid]
-            kw     (rename-mentions text old-title new-title)}))
+            kw     (links/rename-pages text {old-title new-title})}))
        linked-refs))
 
 
@@ -644,8 +602,8 @@
   (let [{:keys [node/title block/_refs]} (d/entity db [:block/uid uid])]
     (for [{:keys [db/id block/string] in-title :node/title} _refs]
       (cond-> {:db/id id}
-        string   (assoc :block/string (unlink-page string title))
-        in-title (assoc :node/title (unlink-page in-title title))))))
+        string   (assoc :block/string (links/unlink string title))
+        in-title (assoc :node/title (links/unlink in-title title))))))
 
 
 (defn get-page-document
@@ -953,16 +911,6 @@
        (keep #(when (tag-selector (first %))
                 (extractor-fn %)))
        set))
-
-
-(defn strip-markup
-  "Remove `start` and `end` from s if present.
-   Returns nil if markup was not present."
-  [s start end]
-  (when (and (string? s)
-             (string/starts-with? s start)
-             (string/ends-with? s end))
-    (subs s (count start) (- (count s) (count end)))))
 
 
 (defn string->lookup-refs

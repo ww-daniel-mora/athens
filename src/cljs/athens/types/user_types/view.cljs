@@ -18,6 +18,7 @@
     ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
     [athens.features.graph.core     :as graph]
+    [athens.lib.links.core           :as links]
     [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.router                  :as router]
@@ -88,10 +89,10 @@
   "Flips a checkbox property between its complete value and the first
   other value."
   [block-uid {:keys [key choices]}]
-  (let [current  (kinds/choice-uid (editors/raw-value block-uid key))
+  (let [current  (links/linked-uid (editors/raw-value block-uid key))
         done-uid (kinds/complete-uid choices)
         not-done (or (some #(when-not (:complete? %) (:uid %)) choices) done-uid)]
-    (editors/save-property! block-uid key (kinds/choice-ref (if (= current done-uid) not-done done-uid)))))
+    (editors/save-property! block-uid key (links/block-ref (if (= current done-uid) not-done done-uid)))))
 
 
 (defn- checkbox-el
@@ -108,7 +109,7 @@
                  :incompleteValue (:label not-done)
                  :onClick         #(.stopPropagation %)
                  :onChange        #(when-let [uid (label->uid %)]
-                                     (editors/save-property! block-uid key (kinds/choice-ref uid)))}]))
+                                     (editors/save-property! block-uid key (links/block-ref uid)))}]))
 
 
 (defn block-checkbox

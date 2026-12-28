@@ -1,6 +1,7 @@
 (ns athens.lib.mentions.core
   "Finds where a text names a page without a link to it, and links those places."
   (:require
+    [athens.lib.links.core :as links]
     [athens.lib.text.core :as text]
     [clojure.string :as string]))
 
@@ -113,7 +114,7 @@
   case. The rest of the text stays as it was."
   [title text]
   (let [hidden-text (hide-braces text)
-        linked      (string/replace hidden-text (link-or-mention title) (fn [[found mention]] (if mention (str "[[" title "]]") found)))]
+        linked      (string/replace hidden-text (link-or-mention title) (fn [[found mention]] (if mention (links/page-link title) found)))]
     (if (= hidden-text text)
       linked
       (reduce-kv #(string/replace %1 %3 %2) linked hidden))))

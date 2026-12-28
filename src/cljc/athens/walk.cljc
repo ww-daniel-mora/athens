@@ -1,5 +1,6 @@
 (ns athens.walk
   (:require
+    [athens.lib.links.core   :as links]
     [athens.lib.logging.core :as log]
     [athens.parser :as parser]
     [clojure.string :as str]
@@ -20,7 +21,7 @@
                     (let [inner-title (str/join "" title)]
                       (swap! data update :node/titles #(conj % inner-title))
                       (swap! data update :page/refs #(conj % [:node/title inner-title]))
-                      (str "[[" inner-title "]]")))
+                      (links/page-link inner-title)))
        :hashtag   (fn [{_from :from} & title]
                     (let [inner-title (str/join "" title)]
                       (swap! data update :node/titles #(conj % inner-title))

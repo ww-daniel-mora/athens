@@ -18,7 +18,7 @@
   has that uid. A page is not a block."
   (:require
     [athens.features.graph.core :as graph]
-    [athens.lib.text.core       :as text]
+    [athens.lib.links.core      :as links]
     [clojure.string             :as string]))
 
 
@@ -35,12 +35,10 @@
 (defn- with-referenced-texts
   "The text with the text of each referenced block in place of its uid."
   [s]
-  (reduce (fn [s [reference uid]]
-            (if-let [referenced (graph/heading uid)]
-              (text/replace-text s reference (str "((" (:block/string referenced) "))"))
-              s))
-          s
-          (re-seq #"\(\(([^\(\)]+)\)\)" s)))
+  (links/replace-block-refs s (fn [uid]
+                                (links/block-ref (if-let [referenced (graph/heading uid)]
+                                                   (:block/string referenced)
+                                                   uid)))))
 
 
 (defn- lines

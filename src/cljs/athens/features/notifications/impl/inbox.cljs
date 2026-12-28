@@ -14,6 +14,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.registry :as registry]
+    [athens.lib.links.core                :as links]
     [athens.subs                          :as subs]
     [clojure.string                       :as string]
     [re-frame.core                        :as rf]))
@@ -80,7 +81,7 @@
 (defn- at-name
   "\"Ada\" -> \"[[@Ada]]\""
   [display-name]
-  (str "[[@" display-name "]]"))
+  (links/page-link (str "@" display-name)))
 
 
 (defn my-name
@@ -97,15 +98,20 @@
 
 
 (defn page-of
-  "The page of a recipient, who is given as `\"[[@Ada]]\"`."
+  "The page of a recipient, who is given as `\"[[@Ada]]\"`. Nil when the text is not
+  exactly one link to a page."
   [recipient]
-  (common-db/strip-markup recipient "[[" "]]"))
+  (let [title (links/linked-title recipient)]
+    (when (= recipient (links/page-link title))
+      title)))
 
 
-(defn- plain-name
-  "\"[[@Ada]]\" -> \"Ada\". Tolerates an already-plain name."
+(defn- referenced-uid
+  "The uid, when the stored text is one reference and nothing else."
   [s]
-  (or (common-db/strip-markup s "[[@" "]]") s))
+  (let [uid (links/linked-uid s)]
+    (when (= s (links/block-ref uid))
+      uid)))
 
 
 (defn- enabled-value?
@@ -171,24 +177,24 @@
   ;; Someone can be notified without ever having used Athens, so the
   ;; page and/or inbox may need creating first.
   [db userpage]
-  (let [at-username          (page-of userpage)
-        user-exists?         (common-db/get-page-uid db at-username)
-        [new-userpage-op
-         comments-inbox-uid] (when (not user-exists?)
-                               (create-userpage db at-username))
-        ;; inbox-uid being nil means user page exists but inbox does not
-        inbox-uid            (or (get-inbox-uid-for-user db at-username)
-                                 comments-inbox-uid)
-        [new-inbox-op
-         inbox-uid]          (if (not inbox-uid)
-                               (create-comments-inbox db at-username)
-                               [[] inbox-uid])
-        userpage-inbox-op    (concat []
-                                     new-userpage-op
-                                     new-inbox-op)]
-    {:inbox-uid         inbox-uid
-     :userpage          userpage
-     :userpage-inbox-op userpage-inbox-op}))
+  (when-let [at-username (page-of userpage)]
+    (let [user-exists?         (common-db/get-page-uid db at-username)
+          [new-userpage-op
+           comments-inbox-uid] (when (not user-exists?)
+                                 (create-userpage db at-username))
+          ;; inbox-uid being nil means user page exists but inbox does not
+          inbox-uid            (or (get-inbox-uid-for-user db at-username)
+                                   comments-inbox-uid)
+          [new-inbox-op
+           inbox-uid]          (if (not inbox-uid)
+                                 (create-comments-inbox db at-username)
+                                 [[] inbox-uid])
+          userpage-inbox-op    (concat []
+                                       new-userpage-op
+                                       new-inbox-op)]
+      {:inbox-uid         inbox-uid
+       :userpage          userpage
+       :userpage-inbox-op userpage-inbox-op})))
 
 
 ;; Creation
@@ -242,10 +248,10 @@
                                #:block{:string (registry/->stored type)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-TRIGGER
-                               #:block{:string (str "((" trigger-uid "))")
+                               #:block{:string (links/block-ref trigger-uid)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-PARENT
-                               #:block{:string (str "((" parent-uid "))")
+                               #:block{:string (links/block-ref parent-uid)
                                        :uid    (common.utils/gen-block-uid)}
                                PROP-AUTHOR
                                #:block{:string (at-name actor)
@@ -274,7 +280,7 @@
     (and (some? actor)
          (enabled-value? app-db)
          (registry/stored? type)
-         (not= actor (plain-name recipient)))))
+         (not= actor (links/plain-name recipient)))))
 
 
 (defn notification-ops
@@ -301,7 +307,7 @@
         (into []
               (comp
                 (distinct)
-                (remove #(= actor (plain-name %)))
+                (remove #(= actor (links/plain-name %)))
                 (keep (fn [recipient]
                         (let [{:keys [inbox-uid userpage-inbox-op]} (get-userpage-data db recipient)]
                           (when (and inbox-uid
@@ -333,17 +339,15 @@
   [notification]
   (let [{:block/keys [properties uid create]} notification
         type        (registry/from-stored (prop-string properties PROP-TYPE))
-        trigger-uid (some-> (prop-string properties PROP-TRIGGER)
-                            (common-db/strip-markup "((" "))"))
-        parent-uid  (some-> (prop-string properties PROP-PARENT)
-                            (common-db/strip-markup "((" "))"))]
+        trigger-uid (referenced-uid (prop-string properties PROP-TRIGGER))
+        parent-uid  (referenced-uid (prop-string properties PROP-PARENT))]
     {:uid           uid
      :type          type
      :unknown-type? (nil? type)
      :read?         (->bool (prop-string properties PROP-IS-READ))
      :archived?     (->bool (prop-string properties PROP-IS-ARCHIVED))
      :created-ts    (-> create :event/time :time/ts)
-     :author        (plain-name (prop-string properties PROP-AUTHOR))
+     :author        (links/plain-name (prop-string properties PROP-AUTHOR))
      :body          (prop-string properties PROP-BODY)
      :trigger-uid   trigger-uid
      :parent-uid    parent-uid

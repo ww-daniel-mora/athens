@@ -4,6 +4,7 @@
     [athens.common-events                   :as common-events]
     [athens.common-events.graph.atomic      :as atomic-graph-ops]
     [athens.common-events.graph.ops         :as graph-ops]
+    [athens.lib.links.core                  :as links]
     [athens.self-hosted.history             :as history]
     [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
@@ -190,7 +191,7 @@
                     (count called))]
     (walk/postwalk (fn [x]
                      (cond-> x
-                       (:block/string x)     (update :block/string common-db/rename-all-mentions names)
+                       (:block/string x)     (update :block/string links/rename-pages names)
                        (:block/properties x) (update :block/properties update-keys #(names % %))))
                    (common-db/get-internal-representation db [:block/uid uid]))))
 

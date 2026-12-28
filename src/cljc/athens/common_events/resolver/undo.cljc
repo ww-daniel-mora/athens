@@ -14,6 +14,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.common-events.resolver.order  :as order]
+    [athens.lib.links.core                :as links]
     [datascript.core                      :as d]))
 
 
@@ -180,7 +181,7 @@
                                               :let  [name (:node/title (thing now uid))]
                                               :when (and name (not= title name))]
                                           [title name]))]
-                    (common-db/rename-all-mentions (reduce common-db/unlink-page string unlinked) new-names)))]
+                    (links/rename-pages (reduce links/unlink string unlinked) new-names)))]
     (when (:block/string (thing db uid))
       (common-db/text-without db gone? text-of uid))))
 

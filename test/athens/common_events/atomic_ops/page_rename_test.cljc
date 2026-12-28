@@ -292,3 +292,17 @@
                  :block/properties
                  {"another-key" #:block{:uid    "uid"
                                         :string ""}}}}))
+
+
+(t/deftest page-rename-to-a-title-with-a-tag-of-the-old-one
+  (let [block-uid  "rename-tag-block-uid"
+        setup-repr [{:page/title     "a"
+                     :block/children []}
+                    {:page/title     "notes"
+                     :block/children [{:block/uid    block-uid
+                                       :block/string "[[a]] and #a"}]}]]
+    (fixture/setup! setup-repr)
+    (fixture/op-resolve-transact! (graph-ops/build-page-rename-op @@fixture/connection "a" "about #a"))
+    (t/is (= "[[about #a]] and #[[about #a]]"
+             (common-db/get-block-string @@fixture/connection block-uid)))
+    (fixture/teardown! setup-repr)))

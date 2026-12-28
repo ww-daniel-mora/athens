@@ -6,6 +6,7 @@
    ["katex/contrib/mhchem"]
    [athens.config           :as config]
    [athens.features.graph.core :as graph]
+    [athens.lib.links.core  :as links]
    [athens.lib.logging.core :as log]
    [athens.parser.impl      :as parser-impl]
    [athens.router           :as router]
@@ -78,7 +79,7 @@
   (->> (map (fn [el]
               (if (string? el)
                 el
-                (str "[[" (str/join (get-in el [2 2])) "]]"))) title-coll)
+                (links/page-link (str/join (get-in el [2 2]))))) title-coll)
        (str/join "")))
 
 
@@ -348,7 +349,7 @@
                              (let [content (first contents)]
                                (str "{{" content ":" (str/join (rest contents)) "}}")))
      :page-link            (fn [_ & title-coll]
-                             (str "[[" (str/join title-coll) "]]"))
+                             (links/page-link (str/join title-coll)))
      :hashtag              (fn [{_from :from} & title-coll]
                              (str "#" (str/join title-coll)))
      :block-ref            (fn [{_from :from :as attr} ref-uid]
@@ -357,7 +358,7 @@
                                    ff         @(rf/subscribe [:feature-flags])
                                    renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
                                    renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
-                               (str "((" (types/text-view renderer block attr) "))")))
+                               (links/block-ref (types/text-view renderer block attr))))
      :url-image            (fn [{url :src alt :alt}]
                              (str "![" alt "](" url ")"))
      :url-link             (fn [{url :url} text]

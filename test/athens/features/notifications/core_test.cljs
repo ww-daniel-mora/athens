@@ -150,6 +150,9 @@
   (testing "makes nothing without recipients"
     (is (empty? (ops {:recipients []})))
     (is (empty? (ops {:recipients nil}))))
+  (testing "makes nothing for a recipient that is not one link"
+    (is (empty? (ops {:recipients ["[[@bob]] and [[@carol]]"]})))
+    (is (empty? (ops {:recipients ["bob"]}))))
   (testing "makes nothing about your own action"
     (is (empty? (ops {:recipients ["[[@alice]]"]})))
     (is (empty? (ops {:recipients ["alice"]}))))
@@ -229,6 +232,19 @@
     (save! "athens/notification/is-read" "true")
     (is (= [true false] (map :archived? (inbox-of "bob"))))
     (is (= [true false] (map :read? (inbox-of "bob"))))))
+
+
+(deftest a-notification-with-two-links-in-a-property
+  (tell!)
+  (save! "athens/notification/trigger/author" "[[@alice]] and [[@carol]]")
+  (save! "athens/notification/trigger" "((a1f3c9e20)) and ((c05e8b6d4))")
+  (save! "athens/notification/trigger/parent" "((b7d240a18)) ((c05e8b6d4))")
+  (testing "shows the author as written and reads no block out of the two"
+    (let [record (first (inbox-of "bob"))]
+      (is (= "[[@alice]] and [[@carol]]" (:author record)))
+      (is (nil? (:trigger-uid record)))
+      (is (nil? (:parent-uid record)))
+      (is (true? (:deleted? record))))))
 
 
 (deftest a-notification-about-a-deleted-block

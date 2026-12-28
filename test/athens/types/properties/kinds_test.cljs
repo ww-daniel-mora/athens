@@ -28,6 +28,11 @@
   (t/is (nil? (kinds/display-value "text" "" nil))))
 
 
+(t/deftest display-value-with-white-space-test
+  (t/is (= "Ada" (kinds/display-value "person" " [[@Ada]] " nil)))
+  (t/is (= "Roadmap" (kinds/display-value "page" " [[Roadmap]]\n" nil))))
+
+
 (t/deftest empty-conditions-test
   (t/is (kinds/matches? "text" "is empty" nil "" ctx))
   (t/is (kinds/matches? "date" "is not empty" nil "2026-11-22" ctx))
@@ -73,3 +78,8 @@
   (t/is (= :days (kinds/operand-type "date" "is within next")))
   (t/is (nil? (kinds/operand-type "choice" "is complete")))
   (t/is (= ["contains" "is empty" "is not empty"] (kinds/ops-for-kind "text"))))
+
+
+(t/deftest a-value-with-two-links-test
+  (t/is (= "[[Roadmap]] and [[Budget]]" (kinds/display-value "page" "[[Roadmap]] and [[Budget]]" nil)))
+  (t/is (= "[[@Ada]] and [[@Grace]]" (kinds/display-value "person" "[[@Ada]] and [[@Grace]]" nil))))

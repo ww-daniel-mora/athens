@@ -13,6 +13,7 @@
     [athens.db                            :as db]
     [athens.events.when-here              :as when-here]
     [athens.features.notifications.core   :as notifications]
+    [athens.lib.links.core                :as links]
     [athens.types.property-ops            :as property-ops]
     [athens.types.user-types.db           :as types-db]
     [clojure.string                       :as str]
@@ -25,13 +26,17 @@
   [db props-uid keys]
   (let [existing (->> (common-db/get-block-document db [:block/uid props-uid])
                       :block/children
-                      (keep #(some-> (:block/string %) (common-db/strip-markup "[[" "]]")))
+                      (keep (fn [{:block/keys [string]}]
+                              ;; Only a link with nothing around it.
+                              (let [title (links/linked-title string)]
+                                (when (= string (links/page-link title))
+                                  title))))
                       set)
         new-keys (remove existing (distinct keys))]
     (when (seq new-keys)
       (bfs/internal-representation->atomic-ops
         db
-        (mapv (fn [k] {:block/string (str "[[" k "]]") :block/uid (common.utils/gen-block-uid)}) new-keys)
+        (mapv (fn [k] {:block/string (links/page-link k) :block/uid (common.utils/gen-block-uid)}) new-keys)
         {:block/uid props-uid :relation :last}))))
 
 
@@ -48,7 +53,7 @@
                                (when (seq keys)
                                  (bfs/internal-representation->atomic-ops
                                    db
-                                   (mapv (fn [k] {:block/string (str "[[" k "]]") :block/uid (common.utils/gen-block-uid)})
+                                   (mapv (fn [k] {:block/string (links/page-link k) :block/uid (common.utils/gen-block-uid)})
                                          (distinct keys))
                                    {:block/uid props-uid :relation :last})))]
     (cond-> (vec path-ops)
@@ -142,7 +147,7 @@
   ;; editor's blur) may not have reached `db` yet, so comparing against
   ;; `db` can wrongly conclude there's nothing to write.
   (let [ops (cond-> (property-ops/set-property-ops db block-uid types-db/entity-type-key
-                                                   (types-db/entity-type-for title))
+                                                   (links/page-link title))
               (some? string) (conj (graph-ops/build-block-save-op db block-uid string)))]
     (->> ops
          (composite-ops/make-consequence-op {:op/type :type/convert-block})
@@ -169,7 +174,7 @@
                         (transact! :type/make-from-block
                                    (into (type-properties-path-ops db title keys)
                                          (property-ops/set-property-ops db block-uid types-db/entity-type-key
-                                                                        (types-db/entity-type-for title)))))))))
+                                                                        (links/page-link title)))))))))
 
 
 (defn remove-type-from-block!
