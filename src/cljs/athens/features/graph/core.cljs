@@ -328,6 +328,20 @@
   (in-order (ask :block block* uid)))
 
 
+(defn- subtree*
+  [database uid]
+  (common-db/pull database '[:block/uid :block/string :block/order {:block/children ...}] [:block/uid uid]))
+
+
+(defn subtree
+  "Returns the block with this uid with all that is inside it. Each block has its uid,
+  its text and, when it has any, its `:block/children` in order.
+  No block has its properties. Returns nil when there is none. The uid of a page
+  gives the page without its title."
+  [uid]
+  (common-db/sort-block-children (ask :subtree subtree* uid)))
+
+
 (defn- page*
   [database title]
   (common-db/pull database page-pattern [:node/title title]))

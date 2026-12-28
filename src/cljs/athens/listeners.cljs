@@ -6,17 +6,16 @@
     [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.copy-text.core :as copy-text]
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.lib.text.core :as text]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
     [athens.util :as util]
     [athens.views.comments.core :as comments]
-    [clojure.string :as string]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
     [re-frame.db :as rf-db]
@@ -205,54 +204,6 @@
 
 ;; -- Clipboard ----------------------------------------------------------
 
-(defn unformat-double-brackets
-  "https://github.com/ryanguill/roam-tools/blob/eda72040622555b52e40f7a28a14744bce0496e5/src/index.js#L336-L345"
-  [s]
-  (-> s
-      (string/replace #"\[([^\[\]]+)\]\((\[\[|\(\()([^\[\]]+)(\]\]|\)\))\)" "$1")
-      (string/replace #"\[\[([^\[\]]+)\]\]" "$1")))
-
-
-(defn block-refs-to-plain-text
-  "If there is a valid ((uid)), find the original block's string.
-  If invalid ((uid)), no-op.
-  TODO: If deep block ref, convert deep block ref to plain-text.
-
-  Want to put this in athens.util, but circular dependency from athens.db"
-  [s]
-  (let [replacements (->> s
-                          (re-seq #"\(\(([^\(\)]+)\)\)")
-                          (map (fn [[orig-str match-str]]
-                                 [orig-str (str "((" (or (common-db/get-block-string @db/dsdb match-str) match-str) "))")])))]
-    (loop [replacements replacements
-           s            s]
-      (let [[orig-str replace-str] (first replacements)]
-        (if (empty? replacements)
-          s
-          (recur (rest replacements)
-                 (text/replace-text s orig-str replace-str)))))))
-
-
-(defn blocks-to-clipboard-data
-  "Four spaces per depth level."
-  ([depth node]
-   (blocks-to-clipboard-data depth node false))
-  ([depth node unformat?]
-   (let [{:block/keys [string
-                       children
-                       _header]} node
-         left-offset             (apply str (repeat depth "    "))
-         walk-children           (apply str (map #(blocks-to-clipboard-data (inc depth) % unformat?)
-                                                 children))
-         string                  (if unformat?
-                                   (-> string
-                                       unformat-double-brackets
-                                       block-refs-to-plain-text)
-                                   (block-refs-to-plain-text string))
-         dash                    (if unformat? "" "- ")]
-     (str left-offset dash string "\n" walk-children))))
-
-
 (defn- all-here?
   "Whether all of these blocks is here. Says so when it is not: the clipboard can be
   filled only now, and would get a part."
@@ -273,10 +224,7 @@
   (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (and (not-empty uids) (all-here? uids))
       (let [uids           (mapv common-db/own-uid uids)
-            copy-data      (->> uids
-                                (map #(common-db/get-block-document @db/dsdb [:block/uid %]))
-                                (map #(blocks-to-clipboard-data 0 %))
-                                (apply str))
+            copy-data      (copy-text/markdown uids)
             clipboard-data (.. e -event_ -clipboardData)
             copied-blocks  (mapv
                              #(common-db/get-internal-representation  @db/dsdb [:block/uid %])
