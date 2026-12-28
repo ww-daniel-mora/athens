@@ -46,6 +46,8 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn)})
              (graph/on-missing! ask!)
+             ;; As in `athens.effects`, but it goes on to ask with `ask!`.
+             (rf/reg-fx :remote/ask-for-parts! (fn [{:keys [missed?]}] (graph/connected! missed?)))
              ;; `:browser-receives` does it.
              (rf/reg-event-fx :remote/read-part (constantly nil)))
    :after  (fn []
