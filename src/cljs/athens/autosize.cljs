@@ -1,12 +1,12 @@
 (ns athens.autosize
   "The npm react-textarea-autosize component, for props in kebab-case. Each one
-  is known to `athens.editor-elements` by its :id while it is mounted.
+  is known to `athens.lib.editor-elements.core` by its :id while it is mounted.
 
   `:element`, an atom, holds the textarea while it is mounted, for whoever rendered
   it: a block that is open in two places has two with the same :id."
   (:require
     ["react-textarea-autosize$default" :as TextareaAutosize]
-    [athens.editor-elements :as editor-elements]
+    [athens.lib.editor-elements.core :as editor-elements]
     [clojure.set :as set]))
 
 

@@ -3,12 +3,12 @@
   (:require
     ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
     ["/components/utils/isTextField" :refer [isTextField]]
-    [athens.editor-elements :as editor-elements]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.dictation.core      :as dictation]
     [athens.features.notifications.core  :as notifications]
     [athens.lib.dates.core               :as dates]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.router                       :as router]
     [athens.screen :as screen]
     [re-frame.core                       :as rf]

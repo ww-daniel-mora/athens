@@ -72,7 +72,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   // The admin's own in-memory user directory (athens.events.users) used
   // to be fetched only at that session's own login/profile-update, never
   // when a DIFFERENT account joined mid-session - without this,
-  // get-all-mentions would silently find no match for a brand new
+  // people/mentioned would silently find no match for a brand new
   // account's real display name. Fixed at the source: complete-invite
   // now broadcasts :users/directory-updated over the already-open WS
   // connection (see web/api-v1/auth.clj's broadcast-directory-update!),

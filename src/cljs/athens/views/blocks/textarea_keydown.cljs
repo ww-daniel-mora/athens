@@ -5,7 +5,6 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.editing :as editing]
-    [athens.editor-elements :as editor-elements]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
@@ -15,6 +14,7 @@
     [athens.features.rewriting.core :as rewriting]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core    :as embeds]
     [athens.lib.links.core     :as links]
     [athens.router :as router]
@@ -27,7 +27,6 @@
     [athens.types.user-types.handlers :as type-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
-    [athens.views.pages.settings :as settings]
     [clojure.string :refer [replace-first blank? ends-with? includes? lower-case]]
     [goog.dom :refer [getElement]]
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
@@ -959,7 +958,7 @@
               (typed? :hashtag)  :hashtag
               (typed? :template) :template
               (and (typed? :property)
-                   (settings/feature-flag-enabled? db :properties)) :property)))
+                   (app-subs/feature-flag-enabled? db :properties)) :property)))
       nil)))
 
 

@@ -1,8 +1,9 @@
-(ns athens.editor-elements
-  "The textareas that edit blocks and pages: their ids, and which are on the page.
+(ns athens.lib.editor-elements.core
+  "The `textarea` elements that edit blocks and pages: their ids, and which are on
+  the page.
 
-  A textarea mounts some frames after the event that asks for it, and a click can
-  replace one. Whoever needs an editor asks here for the one that is mounted now."
+  A `textarea` comes some frames after the event that asks for it, and a click can
+  replace one. Code that needs an editor asks here for the one that is mounted now."
   (:require
     [athens.lib.embeds.core :as embeds]
     [clojure.string :as str]
@@ -20,58 +21,66 @@
 
 
 (defn editor-id
-  "The :id of the editor of the block or page at `uid`. A block in an embed goes
-  by the uid of `athens.lib.embeds.core/inside`."
+  "Returns the `:id` of the editor of the block or page at `uid`. For a block in an
+  embed, give the uid that `athens.lib.embeds.core/inside` returns."
   [uid]
   (str prefix uid))
 
 
 (defn editor?
-  "Is `element` the editor of a block or page?"
+  "Checks whether `element` is the editor of a block or page."
   [element]
   (str/starts-with? (.-id element) prefix))
 
 
-;; The editor of a page's title is not one of these.
-(def block-editor-class "block-input-textarea")
+(def block-editor-class
+  "The class of the editor of a block, and of a composer, which works like one.
+  The editor of the title of a page does not have it."
+  "block-input-textarea")
 
 
 (defn block-editor?
-  "Is `element` the editor of a block, or a composer, which works like one?"
+  "Checks whether `element` has `block-editor-class`."
   [element]
   (.. element -classList (contains block-editor-class)))
 
 
-;; Set on an editor where Tab does something of its own.
-(def own-tab-attribute :data-custom-tab)
+(def own-tab-attribute
+  "The attribute of an editor where Tab does something of its own."
+  :data-custom-tab)
 
 
 (defn moves-with-tab?
-  "Does Tab move the block that `element` edits in and out?"
+  "Checks whether Tab moves the block of the editor `element` in and out, which it
+  does unless the editor has `own-tab-attribute`."
   [element]
   (not (.hasAttribute element (name own-tab-attribute))))
 
 
-;; Set on an editor that changes a saved text only when it is submitted.
-(def cancellable-attribute :data-cancellable)
+(def cancellable-attribute
+  "The attribute of an editor that changes a saved text only when the person
+  submits it."
+  :data-cancellable)
 
 
 (defn cancellable?
-  "Does leaving `element` give up what was changed in it? So for a comment that is
-  edited. A new comment is not in the graph yet, and its composer keeps the text."
+  "Checks whether leaving the editor `element` drops what the person changed in it,
+  which is so when it has `cancellable-attribute`. An editor of a saved comment
+  has it. The composer of a new comment does not, and keeps the text."
   [element]
   (.hasAttribute element (name cancellable-attribute)))
 
 
 (defn draft
-  "The text that the editor `element` holds, or nil when it is `cancellable?`."
+  "Returns the text in the editor `element`, or nil when it is `cancellable?`."
   [element]
   (when-not (cancellable? element)
     (.-value element)))
 
 
 (defn focused
-  "The editor that has focus as `[uid draft]`, if any."
+  "Returns `[uid draft]` of the editor that has focus, or nil when no editor has
+  it. The draft is what `draft` returns."
   []
   (let [element (.-activeElement js/document)]
     (when (some-> element editor?)
@@ -99,8 +108,8 @@
 
 
 (defn register!
-  "Notes that the textarea `element` with `id` is on the page. Returns a function
-  that notes that it is gone."
+  "Notes that the `textarea` `element` with `id` is on the page. Returns a function
+  that notes that it is gone, and leaves the other elements of that id."
   [id element]
   (swap! mounted update id (fnil conj []) element)
   (fn []
@@ -119,14 +128,17 @@
 
 
 (defn editor
-  "The mounted editor of the block or page at `uid`, if any. Of a block that is
-  open in two places, the one with focus, or else the one that mounted last."
+  "Returns the mounted editor of the block or page at `uid`, or nil. For a block
+  that is open in two places, returns the one with focus, or else the one that
+  mounted last. A view that reads this through `reagent.core/track` follows
+  editors that come and go."
   [uid]
   (one-of (get @mounted (editor-id uid))))
 
 
 (defn embedded-editor
-  "The mounted editor of the block `uid` in whichever embed shows it, if any."
+  "Returns the mounted editor of the block `uid` in an embed, whichever embed shows
+  it, or nil. An editor of the block outside an embed does not count."
   [uid]
   (some (fn [[id elements]]
           (let [shown (when (str/starts-with? id prefix) (subs id (count prefix)))]

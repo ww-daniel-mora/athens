@@ -514,29 +514,25 @@
   (map :block/string (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))))
 
 
-(defn get-all-mentions
-  [app-db block-string exclude]
-  (filter
-    #(when (and (clojure.string/includes? block-string %)
-                (not= % (people/link exclude)))
-       %)
-    (mapv people/link (people/everyone app-db))))
+(defn- mention-links
+  "The links to the people that `text` names, without `author`."
+  [app-db text author]
+  (map people/link (people/mentioned app-db text author)))
 
 
 (defn add-mentioned-users-as-member-and-subscriber
   "db here is the DataScript value (as everywhere else in this file);
-  app-db is re-frame's app-db, threaded in separately for
-  get-all-mentions - see its own docstring for why."
+  app-db is re-frame's app-db, which has the accounts."
   [db app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author]
   (if thread-exists?
     (mapcat
       #(add-user-as-member-or-subscriber? @db/dsdb thread-uid %)
-      (get-all-mentions app-db comment-string author))
+      (mention-links app-db comment-string author))
     (mapcat
       #(concat []
                (add-new-member-or-subscriber-to-prop-uid db thread-members-uid %)
                (add-new-member-or-subscriber-to-prop-uid db thread-subs-uid %))
-      (get-all-mentions app-db comment-string author))))
+      (mention-links app-db comment-string author))))
 
 
 (defn comment-notification-recipients
@@ -552,7 +548,7 @@
   making one call removes that by construction."
   [db app-db thread-uid author comment-string block-author thread-exists?]
   (cond-> (set (concat (get-subscribers-for-notifying db thread-uid)
-                       (get-all-mentions app-db comment-string author)))
+                       (mention-links app-db comment-string author)))
     (and (not thread-exists?)
          (not= author block-author))
     (conj (people/link block-author))))

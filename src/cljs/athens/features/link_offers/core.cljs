@@ -17,8 +17,8 @@
     ["/components/LinkOffers/placeOf" :refer [placeOf]]
     [athens.common-db        :as common-db]
     [athens.db               :as db]
-    [athens.editor-elements  :as editor-elements]
     [athens.events.when-here :as when-here]
+    [athens.lib.editor-elements.core  :as editor-elements]
     [athens.lib.links.core   :as links]
     [clojure.string          :as str]
     [re-frame.core           :as rf]))

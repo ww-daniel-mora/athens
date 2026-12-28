@@ -71,3 +71,15 @@
   (let [title (links/title-or-text text)]
     (when (and (not= title text) (str/starts-with? title "@"))
       (not-empty (subs title 1)))))
+
+
+(defn mentioned
+  "Returns the names of the people that a text names. A text names a person where it
+  has the link to their page, such as `[[@Ada]]`, anywhere in it. `db` is the app
+  state, which has the accounts. Leaves out `except`, such as the author of the
+  text. The names are in the order of `everyone`, one for each account. Returns an
+  empty vector when the text names nobody."
+  [db text except]
+  (filterv #(and (str/includes? text (link %))
+                 (not= % except))
+           (everyone db)))

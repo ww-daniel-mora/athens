@@ -5,7 +5,7 @@
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.editing :as editing]
-    [athens.editor-elements :as editor-elements]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.copy-text.core :as copy-text]
