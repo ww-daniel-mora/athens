@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.17 (2026-12-28)
+
+### Feat
+
+- the API finds blocks by meaning
+
 ## v3.0.0-beta.16 (2026-12-28)
 
 ### Feat
