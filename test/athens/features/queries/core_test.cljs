@@ -11,6 +11,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.queries.core         :as queries]
     [athens.features.records.core         :as records]
+    [athens.lib.embeds.core               :as embeds]
     [athens.views.blocks.slash-commands   :as slash-commands]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
@@ -148,6 +149,18 @@
     (is (= [:query/convert :query/convert] @sent))))
 
 
+(deftest making-a-query-of-a-block-in-an-embed
+  (testing "makes the block a query"
+    (queries/make! (embeds/inside "ask000001" "5e1"))
+    (is (= "[[athens/query]]" (get (settings "ask000001") ":entity/type"))))
+  (testing "does so in an embed inside an embed"
+    (queries/make! (embeds/inside (embeds/inside "other0001" "5e1") "6f2"))
+    (is (= "[[athens/query]]" (get (settings "other0001") ":entity/type"))))
+  (testing "does nothing when it is one"
+    (queries/make! (embeds/inside "ask000001" "5e1"))
+    (is (= [:query/convert :query/convert] @sent))))
+
+
 (deftest making-a-query-after-a-write-that-threw
   (testing "works"
     (with-redefs [rf/dispatch-sync (fn [_] (throw (js/Error. "broken")))]
@@ -230,6 +243,26 @@
     (property! "ask000001" "athens/query/pinned" "true")
     (is (= #{"ask000001" "other0001" "third0001" "fourth001" "fifth0001"} (set (queries/pinned))))
     (is (= 5 (count (queries/pinned))))))
+
+
+(deftest a-pinned-block-that-is-no-query
+  (ask! "ask000001")
+  (property! "ask000001" "athens/query/pinned" "true")
+  (property! "best00001" "athens/query/pinned" "true")
+  (property! "other0001" ":entity/type" "[[athens/queryx]]")
+  (property! "other0001" "athens/query/pinned" "true")
+  (testing "does not count"
+    (is (= ["ask000001"] (queries/pinned))))
+  (testing "counts from when it is a query, and stops when it is none again, as a view follows"
+    (let [seen (atom nil)
+          view (r/track! #(reset! seen (set (queries/pinned))))]
+      (property! "best00001" ":entity/type" "[[athens/query]]")
+      (r/flush)
+      (is (= #{"ask000001" "best00001"} @seen))
+      (property! "ask000001" ":entity/type" "[[Zine]]")
+      (r/flush)
+      (is (= #{"best00001"} @seen))
+      (r/dispose! view))))
 
 
 (defn- entries

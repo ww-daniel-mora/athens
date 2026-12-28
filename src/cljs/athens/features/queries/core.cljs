@@ -17,6 +17,7 @@
     [athens.features.queries.impl.handlers :as handlers]
     [athens.features.queries.impl.run      :as run]
     [athens.features.queries.impl.view     :as view]
+    [athens.lib.embeds.core                :as embeds]
     [athens.subs                           :as subs]
     [athens.views.blocks.slash-commands    :as slash-commands]
     [re-frame.core                         :as rf]))
@@ -32,9 +33,11 @@
 (defn make!
   "Turns the block `uid` into a query: a table, newest first. Does nothing when it is
   one. The block is one before this returns, so the next key goes to the query. It is
-  one step to undo. Call this from a DOM event handler only."
+  one step to undo. `uid` can be the one that the block goes by inside an embed. Call
+  this from a DOM event handler only."
   [uid]
-  (let [snapshot @db/dsdb]
+  (let [uid      (embeds/own-uid uid)
+        snapshot @db/dsdb]
     (when-not (= handlers/entity-type (common-db/get-entity-type snapshot [:block/uid uid]))
       (let [ops (into (properties/put snapshot uid ":entity/type" handlers/entity-type)
                       (mapcat (fn [[prop-name value]]
@@ -64,10 +67,15 @@
 
 
 (defn pinned
-  "Returns the UIDs of the queries that are pinned in the left sidebar, or an empty
-  vector. A view follows the answer."
+  "Returns the `uid` of each query that is pinned in the left sidebar, or an empty
+  vector. A block that is pinned and is no query does not count. A view follows the
+  answer."
   []
-  (mapv :block/uid (graph/blocks-with handlers/pinned-key "true")))
+  (into []
+        (comp (filter #(= handlers/entity-type
+                          (-> % :block/properties (get ":entity/type") :block/string)))
+              (map :block/uid))
+        (graph/blocks-with handlers/pinned-key "true")))
 
 
 (defn menu-items
