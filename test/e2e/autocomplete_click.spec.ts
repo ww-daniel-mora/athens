@@ -23,7 +23,7 @@ test.afterEach(async ({ page }) => {
 test('clicking a slash command option replaces the trigger text', async ({ page }) => {
   await page.locator('.block-body').first().click();
   // /todo inserts the plain {{[[TODO]]}} checkbox markup - see
-  // slash-options in textarea_keydown.cljs.
+  // slash-options in features/editor/impl/keydown.cljs.
   await page.keyboard.type('/todo', { delay: 15 });
   await expect(page.locator('[id^="dropdown-item-"]').first()).toBeVisible();
 

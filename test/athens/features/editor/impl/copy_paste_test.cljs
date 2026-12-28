@@ -1,8 +1,8 @@
-(ns athens.copy-paste-test
+(ns athens.features.editor.impl.copy-paste-test
   (:require
     [athens.common-events.bfs :as bfs]
     [athens.common-events.fixture :as fixture]
-    [athens.views.blocks.internal-representation :as internal-representation]
+    [athens.features.editor.impl.internal-representation :as internal-representation]
     [clojure.test :refer [deftest is use-fixtures]]))
 
 

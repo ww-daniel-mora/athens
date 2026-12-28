@@ -10,7 +10,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as resolver]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
+    [athens.features.editor.core          :as editor]
     [athens.features.graph.core           :as graph]
     [athens.features.queries.impl.handlers :as handlers]
     [athens.features.queries.impl.kanban  :as kanban]
@@ -245,7 +245,7 @@
 (deftest backspace-past-the-first-field
   (testing "deletes the query"
     (let [deleted (atom nil)]
-      (with-redefs [editing/delete-block-via-backspace! (fn [op uid] (reset! deleted [op uid]))
+      (with-redefs [editor/delete-block-via-backspace! (fn [op uid] (reset! deleted [op uid]))
                     screen/coarse-pointer?              (constantly false)]
         (let [sentence (view/options-el {:uid "empty0001" :parsed-properties {} :group-options []})]
           ((:onKeyDown (nth sentence 2)) #js {:key            "Backspace"

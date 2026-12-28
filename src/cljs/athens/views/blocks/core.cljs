@@ -37,13 +37,13 @@
     ["react"                                   :as react]
     ["react-intersection-observer"             :refer [useInView]]
     [athens.common-db                          :as common-db]
-    [athens.editing                            :as editing]
     [athens.events.dragging                    :as drag.events]
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
     [athens.features.block-types.core          :as block-types]
     [athens.features.comments.core             :as comments]
+    [athens.features.editor.core               :as editor]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
     [athens.features.queries.core              :as queries]
@@ -86,7 +86,7 @@
   ;; A plain, one-off deref, not rf/subscribe - block-drag-over is wired
   ;; as a single imperative :onDragOver handler prop, never a Reagent
   ;; render pass, so there's no reaction for subscribe to attach to. See
-  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (let [app-db               @rf-db/app-db
         {:block/keys [children
@@ -696,7 +696,7 @@
                                          (.. e preventDefault)
                                          (if (.. e -shiftKey)
                                            (router/navigate-uid uid e)
-                                           (editing/edit! uid)))}
+                                           (editor/edit! uid)))}
            ^{:key (str renderer-k uid)}
            [block-types/zoomed-in-view renderer block {}]]]
 

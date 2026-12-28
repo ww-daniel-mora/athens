@@ -4,7 +4,7 @@ import { Box } from '@chakra-ui/react';
 // tag (no polymorphic `as` prop, unlike v1/v2's chakra() factory) - a real
 // <input> is a void element and throws if given children, which this
 // component always does (its whole purpose is wrapping a nested
-// editor/block-editor textarea, not being a real input itself). Render a
+// editor/field textarea, not being a real input itself). Render a
 // plain Box carrying just enough input-like chrome instead of trying to
 // coerce Input/Textarea into hosting children.
 export const BlockFormInput = ({ children, isMultiline, ...inputProps }) => {

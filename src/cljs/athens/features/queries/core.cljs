@@ -10,8 +10,8 @@
     [athens.common-events                  :as common-events]
     [athens.common-events.graph.composite  :as composite-ops]
     [athens.db                             :as db]
-    [athens.editing                        :as editing]
     [athens.features.block-types.core      :as block-types]
+    [athens.features.editor.core           :as editor]
     [athens.features.graph.core            :as graph]
     [athens.features.properties.core       :as properties]
     [athens.features.queries.impl.handlers :as handlers]
@@ -19,7 +19,6 @@
     [athens.features.queries.impl.view     :as view]
     [athens.lib.embeds.core                :as embeds]
     [athens.subs                           :as subs]
-    [athens.views.blocks.slash-commands    :as slash-commands]
     [re-frame.core                         :as rf]))
 
 
@@ -92,9 +91,9 @@
         (if pinned? "Unpin from sidebar" "Pin to sidebar")]
        ;; A query block has no text to empty with Backspace on a touch screen,
        ;; so the menu is its way out while nothing is under it.
-       (when (editing/can-delete? uid)
+       (when (editor/can-delete? uid)
          [:> MenuItem {:value   "delete-query"
-                       :onClick #(editing/delete-block! :query/menu-delete uid)}
+                       :onClick #(editor/delete-block! :query/menu-delete uid)}
           [:> TrashIcon]
           "Delete query"])])))
 
@@ -104,7 +103,8 @@
                         :renderer (fn [_] (view/->QueryView))})
 
 
-(slash-commands/add-command!
+(def ^:private command
+  "What the \"/\" menu offers: a new query."
   {:id      ::query
    :after   "Todo"
    :entries (fn [db]
@@ -112,3 +112,6 @@
                 [{:caption "Query" :icon FilterIcon}]))
    :run!    (fn [{:keys [uid]} _caption]
               (make! uid))})
+
+
+(editor/add-command! command)

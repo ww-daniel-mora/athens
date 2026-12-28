@@ -7,10 +7,9 @@
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
     ["@chakra-ui/react" :refer [Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
-    [athens.autosize :as autosize]
     [athens.common-db :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.editing :as editing]
+    [athens.features.editor.core :as editor]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.page-history.core :as page-history]
@@ -20,11 +19,11 @@
     [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core  :as embeds]
     [athens.lib.logging.core :as log]
+    [athens.lib.text-field.core :as text-field]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.router :as router]
     [athens.util :refer [get-caret-position]]
     [athens.views.blocks.core :as blocks]
-    [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.loading :as loading]
     [clojure.string :as str]
     [re-frame.core :as rf :refer [dispatch subscribe]]
@@ -38,27 +37,31 @@
 ;; Helpers
 
 
+(def ^:private arrow-keys
+  #{KeyCodes.UP KeyCodes.DOWN KeyCodes.LEFT KeyCodes.RIGHT})
+
+
 (defn handle-enter
   [e uid _state children]
   (.. e preventDefault)
   (let [node-page             (.. e -target (closest ".node-page"))
         block-page            (.. e -target (closest ".block-page"))
-        {:keys [start value]} (textarea-keydown/destruct-key-down e)]
+        {:keys [start value]} (text-field/key-down e)]
     (cond
-      block-page (editing/split-block! {:uid      uid
-                                        :value    value
-                                        :index    start
-                                        :relation :first})
+      block-page (editor/split! {:uid      uid
+                                 :value    value
+                                 :index    start
+                                 :relation :first})
       node-page (if (empty? children)
-                  (editing/add-child! uid)
+                  (editor/add-child! uid)
                   (dispatch [:down uid])))))
 
 
 (defn handle-page-arrow-key
   [e uid state]
-  (let [{:keys [key-code target]} (textarea-keydown/destruct-key-down e)
-        start?          (textarea-keydown/block-start? e)
-        end?            (textarea-keydown/block-end? e)
+  (let [{:keys [key-code target start value] selection-end :end} (text-field/key-down e)
+        start?          (zero? start)
+        end?            (= selection-end (count value))
         {caret-position :caret-position} @state
         textarea-height (.. target -offsetHeight)
         {:keys [top height]} caret-position
@@ -82,11 +85,11 @@
 
 (defn handle-key-down
   [e uid state children]
-  (let [{:keys [key-code shift]} (textarea-keydown/destruct-key-down e)
+  (let [{:keys [key-code shift]} (text-field/key-down e)
         caret-position (get-caret-position (.. e -target))]
     (swap! state assoc :caret-position caret-position)
     (cond
-      (textarea-keydown/arrow-key-direction e) (handle-page-arrow-key e uid state)
+      (arrow-keys key-code) (handle-page-arrow-key e uid state)
       (and (not shift) (= key-code KeyCodes.ENTER)) (handle-enter e uid state children))))
 
 
@@ -168,7 +171,7 @@
                 :justifyContent "flex-start"
                 :cursor "text"
                 :fontWeight "normal"
-                :onClick #(editing/add-child! parent-uid)}
+                :onClick #(editor/add-child! parent-uid)}
      "Type to begin..."]]])
 
 
@@ -255,7 +258,7 @@
                                    ;; plain, one-off deref, not rf/subscribe - this onClick
                                    ;; handler only fires later, imperatively, outside any
                                    ;; Reagent render pass - see
-                                   ;; athens.views.blocks.textarea-keydown/textarea-key-down's
+                                   ;; athens.features.editor.impl.keydown/textarea-key-down's
                                    ;; own docstring for the full reasoning (first fixed
                                    ;; there).
                                    (let [app-db @rf-db/app-db]
@@ -474,7 +477,7 @@
             ;; Don't allow title editing from daily notes, right sidebar, or node-page itself.
 
             (when-not daily-note?
-              [autosize/textarea
+              [text-field/growing
                {:value       (:title/local @state)
                 :enterKeyHint "enter"
                 :aria-label  "Page title"

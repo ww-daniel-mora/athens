@@ -3,12 +3,12 @@
     ["/components/utils/isTextField" :refer [isTextField]]
     [athens.common-db :as common-db]
     [athens.db :as db]
-    [athens.editing :as editing]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.comments.core :as comments]
     [athens.features.copy-text.core :as copy-text]
     [athens.features.dictation.core :as dictation]
+    [athens.features.editor.core    :as editor]
     [athens.features.graph.core :as graph]
     [athens.features.link-offers.core :as link-offers]
     [athens.features.right-sidebar.core :as right-sidebar]
@@ -41,7 +41,7 @@
   ;; A plain, one-off deref, not rf/subscribe - every handler in this
   ;; file is a goog.events/listen registration (see init below), never a
   ;; Reagent render pass, so there's no reaction for subscribe to attach
-  ;; to. See athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; to. See athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (let [selected-items (select-subs/items-value @rf-db/app-db)]
     (when (not-empty selected-items)
@@ -90,7 +90,7 @@
         ;; search menu share this one Portal-rendered popover
         ;; (components/Block/Autocomplete.tsx) - #dropdown-menu was a stale
         ;; id nothing renders anymore (confirmed by grep: the only other
-        ;; reference, textarea_keydown.cljs's own dropdown-item lookup, is
+        ;; reference, features/editor/impl/keydown.cljs's own dropdown-item lookup, is
         ;; itself dead for the same reason), so a mouse click inside the
         ;; menu was being treated as "outside the block" and force-blurring
         ;; whatever had just been focused - confirmed live, selecting
@@ -203,7 +203,7 @@
                                  ;; Dispatch our custom undo/redo.
                                  (if (= :redo shortcut)
                                    (dispatch [:redo])
-                                   (editing/undo!)))
+                                   (editor/move! :undo)))
         (:open-link :zoom-out) (do
                                  ;; Disable the default "Open file..." behaviour.
                                  ;; We use this for navigation instead.
@@ -284,7 +284,7 @@
     EventType.BEFOREUNLOAD
     (fn [e]
       ;; Plain deref, not rf/subscribe - see multi-block-selection above.
-      (let [typed-is          (editing/save-typed!)
+      (let [typed-is          (editor/save-typed!)
             db                @rf-db/app-db
             ;; Text that was saved just now does not count for the server yet.
             safe?             (and (not= :refused typed-is) (sync/safe-to-leave? db (some? typed-is)))
@@ -323,7 +323,7 @@
   "A phone closes a page that is not on screen without a word."
   []
   (when (= "hidden" (.-visibilityState js/document))
-    (editing/save-typed!)))
+    (editor/save-typed!)))
 
 
 (defn init

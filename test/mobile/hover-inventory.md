@@ -14,8 +14,8 @@ file + signal pair in source has no row here, or a row matches nothing.
 
 | File | Signal | What hover does | Classification | Tap equivalent |
 |---|---|---|---|---|
-| `src/cljs/athens/autosize.cljs` | `on-mouse-enter` | Passes the block editor's drag-select handler through to the textarea (see the `editor.cljs` row) | reveals action | none: selecting several blocks by touch is not supported |
-| `src/cljs/athens/autosize.cljs` | `onMouseEnter` | Same pass-through, React prop name | reveals action | none: selecting several blocks by touch is not supported |
+| `src/cljs/athens/lib/text_field/core.cljs` | `on-mouse-enter` | Passes the block editor's drag-select handler through to the textarea (see the `field.cljs` row) | reveals action | none: selecting several blocks by touch is not supported |
+| `src/cljs/athens/lib/text_field/core.cljs` | `onMouseEnter` | Same pass-through, React prop name | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/parse_renderer.cljs` | `_hover` | Keeps a hashtag from being underlined | styling only | |
 | `src/cljs/athens/self_hosted/presence/views.cljs` | `tooltip` | Names everyone on a block; the avatar stack shows only one | reveals information | tap the avatars (below md they are hidden, and the toolbar's avatar menu lists the people) |
 | `src/cljs/athens/views/blocks/plain.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
@@ -24,7 +24,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/views/blocks/core.cljs` | `onMouseOver` | Shows the collapse toggle of the hovered block | reveals action | tap the block's text to edit it, which shows the toggle, then tap the toggle |
 | `src/cljs/athens/views/blocks/core.cljs` | `onMouseOver` | Mounts the hovered block's textarea so a click lands in it | reveals action | tap the block's text, which starts editing |
 | `src/cljs/athens/views/blocks/core.cljs` | `onMouseLeave` | Hides the toggle and textarea again | styling only | |
-| `src/cljs/athens/views/blocks/editor.cljs` | `on-mouse-enter` | With the mouse button held, extends a multi-block selection to this block | reveals action | none: selecting several blocks by touch is not supported |
+| `src/cljs/athens/features/editor/impl/field.cljs` | `on-mouse-enter` | With the mouse button held, extends a multi-block selection to this block | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/features/reactions/core.cljs` | `tooltip` | "React with X" on each quick-reaction menu item; no shortcut text is passed | reveals information | the menu item itself shows the emoji; the tooltip adds nothing else |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |

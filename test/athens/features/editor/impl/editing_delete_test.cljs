@@ -1,4 +1,4 @@
-(ns athens.editing-delete-test
+(ns athens.features.editor.impl.editing-delete-test
   "Deleting a block that has no text to empty, such as a query or a typed block."
   (:require
     [athens.common-db                     :as common-db]
@@ -7,7 +7,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as resolver]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
+    [athens.features.editor.impl.editing  :as editing]
     [athens.features.graph.core           :as graph]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]

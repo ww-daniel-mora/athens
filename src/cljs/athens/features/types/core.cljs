@@ -7,6 +7,7 @@
   (:require
     ["/components/Icons/Icons"                  :refer [TemplateIcon]]
     ["@chakra-ui/react"                         :refer [MenuItem]]
+    [athens.features.editor.core                :as editor]
     [athens.features.graph.core                 :as graph]
     [athens.features.people.core                :as people]
     [athens.features.types.impl.creation        :as creation]
@@ -19,7 +20,6 @@
     [athens.features.types.impl.typed-block     :as typed-block]
     [athens.lib.embeds.core                     :as embeds]
     [athens.lib.links.core                      :as links]
-    [athens.views.blocks.slash-commands         :as slash-commands]
     [clojure.string                             :as str]
     [re-frame.core                              :as rf]
     [reagent.core                               :as r]))
@@ -186,8 +186,8 @@
     nil))
 
 
-;; The "/" menu: each type is a command, under its own label.
-(slash-commands/add-command!
+(def ^:private command
+  "What the \"/\" menu offers: each type, under its own label."
   {:id         ::types
    :entries    (fn [_db]
                  (for [title (:names (all))]
@@ -196,3 +196,6 @@
                  (make! uid title text))
    :waiting?   (fn [] (:loading? (all)))
    :when-here! all})
+
+
+(editor/add-command! command)

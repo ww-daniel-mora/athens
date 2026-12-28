@@ -19,7 +19,7 @@ and a few files own most of the application.
    and `views.cljs` suit a small feature. In a large one they become two new
    files that hold everything.
 
-Rule 5 comes from this repository: `events.cljs` and `textarea_keydown.cljs`
+Rule 5 comes from this repository: `events.cljs` and `features/editor/impl/keydown.cljs`
 have more than a thousand lines each.
 
 `npm run -s lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
@@ -38,10 +38,10 @@ exists. For the others, the last column says where that code is.
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/copy_text/` | blocks written as text to copy | in place |
-| `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
+| `features/outline/` | blocks, selection, drag, block menu, and when the editor of a plain block saves and takes a change | `views/blocks` (`plain.cljs`, `draft.cljs` among them), part of `events.cljs` |
 | `features/block_types/` | how each type of block is drawn: each way registers itself, with the switch that can turn it off | in place |
 | `features/reactions/` | the emoji on a block or comment | in place |
-| `features/editor/` | what each key does (a feature adds its "/" entries with `views/blocks/slash_commands.cljs`), autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `views/blocks/plain.cljs` (the plain block: saving) and `draft.cljs` (taking a change), `autosize.cljs`, the focus effect in `effects.cljs` |
+| `features/editor/` | the field that is typed in and what each key does there, the "/" menu (a feature adds its entries with `add-command!`), autocomplete, paste, and the edits that move a block | in place |
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
 | `features/install/` | Athens as an app: installing it, and the page that shows when its server cannot be reached (`resources/public/service-worker.js`) | in place |
 | `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
@@ -58,7 +58,7 @@ exists. For the others, the last column says where that code is.
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
 ## Shared and server
 

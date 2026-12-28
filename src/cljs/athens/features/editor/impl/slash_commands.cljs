@@ -1,26 +1,6 @@
-(ns athens.views.blocks.slash-commands
-  "The commands that a feature adds to the \"/\" menu of the editor. A feature adds
-  them when it loads, so something in the app has to require it.
-
-  A command is a map:
-
-  - `:id`: its name. A command with the same id replaces it.
-  - `:entries`: a function of the state of the app that returns the entries to show
-    now, none when the command does not apply. An entry is a map with `:caption`,
-    `:icon` and optionally `:section`, the label above it.
-  - `:run!`: what a picked entry does. It gets a map and the caption. The map has the
-    `:uid` of the block, the `:text` of the block without what was typed for the
-    menu, and `:before`, the text before that.
-  - `:after`: the caption of a built-in entry that the entries follow. Optional.
-  - `:rank`: the order among commands in one place, lowest first. Optional, default 0.
-  - `:waiting?` and `:when-here!`: for entries that can be on their way. The first
-    checks whether some are. The second calls the function that it gets when all are
-    here. Optional.
-
-  The built-in entries keep their order. The entries of a command with `:after`
-  come right after that entry. All others come at the end, as do those whose
-  `:after` entry is not in the menu now. In one place, commands go by `:rank` and
-  then by `:id`, and each keeps the order of its own entries.")
+(ns ^:no-doc athens.features.editor.impl.slash-commands
+  "The commands that features add to the \"/\" menu. For what a command is, see
+  `athens.features.editor.core/add-command!`.")
 
 
 (defonce ^:private commands (atom {}))
@@ -43,7 +23,7 @@
   a vector of the caption, the icon, what it writes or does, its keys, how far back
   the cursor goes and the label above it."
   [built-in db]
-  (let [in-order  (sort-by (juxt #(:rank % 0) (comp str :id)) (vals @commands))
+  (let [in-order  (sort-by (comp str :id) (vals @commands))
         captions  (set (map first built-in))
         entries   (fn [commands]
                     (for [{:keys [id] :as command} commands

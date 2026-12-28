@@ -1,4 +1,4 @@
-(ns athens.editing-test
+(ns athens.features.editor.impl.editing-test
   "What the moves of the editor promise. Each one changes the graph and names the
   editor that takes the next key before it returns."
   (:require
@@ -8,8 +8,8 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
     [athens.events]
+    [athens.features.editor.impl.editing  :as editing]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
     [athens.lib.embeds.core               :as embeds]
@@ -250,3 +250,54 @@
             (bring-the-rest!)
             (is (= [["on"] ["e" ["child"]] ["two"]] (:outline (after enter!))))))))
     (d/reset-conn! db/dsdb server)))
+
+
+(defn- remove*
+  [all type g]
+  (remove (fn [[t h]] (and (= t type) (identical? h g))) all))
+
+
+(defn- listeners-left
+  "Calls `f`, then `use!`, and returns the types of the document listeners that `f`
+  added and that are still there."
+  [f use!]
+  (let [add    (.-addEventListener js/document)
+        remove (.-removeEventListener js/document)
+        left   (atom [])]
+    (set! (.-addEventListener js/document)
+          (fn [type g capture]
+            (swap! left conj [type g])
+            (.call add js/document type g capture)))
+    (set! (.-removeEventListener js/document)
+          (fn [type g capture]
+            (swap! left (fn [all] (vec (remove* all type g))))
+            (.call remove js/document type g capture)))
+    (try
+      (f)
+      (use!)
+      (finally
+        (set! (.-addEventListener js/document) add)
+        (set! (.-removeEventListener js/document) remove)))
+    (map first @left)))
+
+
+(defn- press-a-key!
+  []
+  (js/document.dispatchEvent (js/KeyboardEvent. "keydown" #js {:key "a"})))
+
+
+(deftest the-listeners-for-the-caret
+  (testing "of a page that opened are taken away when the caret is used"
+    (run-test-sync
+      (is (empty? (listeners-left #(rf/dispatch [:editing/page-opened (common-db/get-page-uid @db/dsdb "Notes")])
+                                  press-a-key!))))))
+
+
+(deftest the-listeners-for-a-page-that-loads
+  (testing "are taken away when someone does something"
+    (with-a-part []
+      (fn [_ _]
+        (let [page (common-db/get-page-uid @db/dsdb "Notes")]
+          (run-test-sync
+            (is (empty? (listeners-left #(rf/dispatch [:editing/page-opened page])
+                                        press-a-key!)))))))))

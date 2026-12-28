@@ -1,4 +1,4 @@
-(ns athens.views.blocks.internal-representation
+(ns ^:no-doc athens.features.editor.impl.internal-representation
   (:refer-clojure :exclude [descendants])
   (:require
     [athens.common-db :as common-db]

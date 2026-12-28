@@ -1,13 +1,16 @@
-(ns athens.views.blocks.textarea-keydown
+(ns ^:no-doc athens.features.editor.impl.keydown
   (:require
     ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
-    [athens.editing :as editing]
-    [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
+    [athens.features.editor.impl.editing :as editing]
+    [athens.features.editor.impl.inline-search-events :as inline-search.events]
+    [athens.features.editor.impl.inline-search-subs :as inline-search.subs]
+    [athens.features.editor.impl.internal-representation :as internal-representation]
+    [athens.features.editor.impl.slash-commands :as slash-commands]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.people.core :as people]
@@ -16,16 +19,14 @@
     [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core    :as embeds]
     [athens.lib.links.core     :as links]
+    [athens.lib.text-field.core :as text-field]
     [athens.router :as router]
     [athens.subs :as app-subs]
-    [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
-    [athens.views.blocks.internal-representation :as internal-representation]
-    [athens.views.blocks.slash-commands :as slash-commands]
     [clojure.string :refer [replace-first blank? ends-with? includes? lower-case]]
     [goog.dom :refer [getElement]]
-    [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
+    [goog.dom.selection :refer [setStart setEnd setCursorPosition]]
     [re-frame.core :as rf]
     [re-frame.db :as rf-db]
     [reagent.core :as r])
@@ -37,56 +38,9 @@
 ;; Event Helpers
 
 
-(defn modifier-keys
-  [e]
-  (let [shift (.. e -shiftKey)
-        meta (.. e -metaKey)
-        ctrl (.. e -ctrlKey)
-        alt (.. e -altKey)]
-    {:shift shift :meta meta :ctrl ctrl :alt alt}))
-
-
-(defn get-end-points
-  [target]
-  (js->clj (getEndPoints target)))
-
-
 (defn set-cursor-position
   [target idx]
   (setCursorPosition target idx))
-
-
-(defn destruct-target
-  "Get the current value of a textarea (`:value`) and
-   the start (`:start`) and end (`:end`) index of the selection.
-   Furthermore, split the selection into three parts:
-   text before the selection (`:head`),
-   the selection itself (`:selection`),
-   and text after the selection (`:tail`)."
-  [target]
-  (let [value (.. target -value)
-        [start end] (get-end-points target)
-        selection (getText target)
-        head (subs value 0 start)
-        tail (subs value end)]
-    (merge {:value value}
-           {:start start :end end}
-           {:head head :tail tail}
-           {:selection selection})))
-
-
-(defn destruct-key-down
-  [e]
-  (let [key (.. e -key)
-        key-code (.. e -keyCode)
-        target (.. e -target)
-        value (.. target -value)
-        event {:key key :key-code key-code :target target :value value}
-        modifiers (modifier-keys e)
-        target-data (destruct-target target)]
-    (merge modifiers
-           event
-           target-data)))
 
 
 (def ARROW-KEYS
@@ -164,7 +118,7 @@
 
 (defn slash-options
   "The commands of the slash menu, with those that features added
-  (`athens.views.blocks.slash-commands`). Takes the app db and not a subscription: this
+  (`athens.features.editor.impl.slash-commands`). Takes the app db and not a subscription: this
   runs in DOM event handlers, outside a render."
   [db]
   (slash-commands/with-added (built-in-commands db) db))
@@ -221,7 +175,7 @@
   [uid target]
   (let [db    @rf-db/app-db
         type  (inline-search.subs/type-value db uid)
-        query (when type (typed-query db uid (:head (destruct-target target))))]
+        query (when type (typed-query db uid (:head (text-field/selected target))))]
     (when query
       (set-menu! uid type (inline-search.subs/start-value db uid) 0 query (search db type query)))))
 
@@ -229,7 +183,7 @@
 (defn- open-menu!
   "Opens the menu of `type`, whose trigger ends at the caret in `target`."
   [db uid type target]
-  (set-menu! uid type (:start (destruct-target target))
+  (set-menu! uid type (:start (text-field/selected target))
              ;; No link is highlighted before something is typed.
              (when-not (#{:page :block} type) 0)
              ""
@@ -309,8 +263,7 @@
       (replace-range! state-hooks target value from end "" from)
       (slash-commands/run-command! expansion
                                    {:uid    block-uid
-                                    :text   @(:read-value state-hooks)
-                                    :before (subs value 0 from)}
+                                    :text   @(:read-value state-hooks)}
                                    caption))
 
     :else
@@ -390,7 +343,7 @@
   (let [db    @rf-db/app-db
         type  (inline-search.subs/type-value db uid)
         start (inline-search.subs/start-value db uid)
-        {:keys [end value]} (destruct-target target)
+        {:keys [end value]} (text-field/selected target)
         query (typed-query db uid (subs value 0 end))
         ;; `from` is where the trigger begins, `start` where the query does.
         text  {:from  (- start (count (TRIGGERS type)))
@@ -436,6 +389,18 @@
                                                              :cancelable true})))
 
 
+(defn leave!
+  "Closes the open menu of the editor of `uid` and leaves the editor, if it is on
+  screen. A cancellable one only loses focus: Escape would drop the change."
+  [uid]
+  (rf/dispatch-sync [::inline-search.events/close! uid])
+  (when-let [textarea (editor-elements/editor uid)]
+    (.focus textarea)
+    (if (editor-elements/cancellable? textarea)
+      (.blur textarea)
+      (press-key! textarea "Escape" 27 false))))
+
+
 (defn type-char!
   "Types one character into the focused `textarea`: the keydown, then the
   insertion, which pairs brackets and opens the menus."
@@ -452,13 +417,13 @@
 
 (defn block-start?
   [e]
-  (let [[start _] (get-end-points (.. e -target))]
+  (let [[start _] ((juxt :start :end) (text-field/selected (.. e -target)))]
     (zero? start)))
 
 
 (defn block-end?
   [e]
-  (let [{:keys [value end]} (destruct-key-down e)]
+  (let [{:keys [value end]} (text-field/key-down e)]
     (= end (count value))))
 
 
@@ -515,7 +480,7 @@
                 meta
                 ctrl
                 target
-                selection]} (destruct-key-down e)
+                selection]} (text-field/key-down e)
         selection?          (not (blank? selection))
         start?              (block-start? e)
         end?                (block-end? e)
@@ -527,8 +492,8 @@
         down?                (= key-code KeyCodes.DOWN)
         left?                (= key-code KeyCodes.LEFT)
         right?               (= key-code KeyCodes.RIGHT)
-        shortcut             (shortcuts/pressed (destruct-key-down e))
-        [char-offset _]      (get-end-points target)]
+        shortcut             (shortcuts/pressed (text-field/key-down e))
+        [char-offset _]      ((juxt :start :end) (text-field/selected target))]
 
     (cond
       ;; Shift: select block if leaving block content boundaries (top or bottom rows). Otherwise select textarea text (default)
@@ -607,7 +572,7 @@
   `tab-handler` takes the key instead."
   [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
-  (let [d-key-down       (destruct-key-down e)
+  (let [d-key-down       (text-field/key-down e)
         selected-items   (select-subs/items-value db)
         current-root-uid (router/current-route-uid-value db)]
     (when (empty? selected-items)
@@ -637,7 +602,7 @@
                 value
                 start
                 target]
-         :as   d-key-down} (destruct-key-down e)
+         :as   d-key-down} (text-field/key-down e)
         checkbox?          (= :checkbox (shortcuts/pressed d-key-down))
         type               (inline-search.subs/type-value db uid)]
     (.. e preventDefault)
@@ -706,7 +671,7 @@
   ([e surround-text]
    (surround-and-set e surround-text 2))
   ([e surround-text n]
-   (let [{:keys [selection start end target]} (destruct-key-down e)
+   (let [{:keys [selection start end target]} (text-field/key-down e)
          selection?       (not= start end)]
      (.preventDefault e)
      (.stopPropagation e)
@@ -727,7 +692,7 @@
 (defn handle-shortcuts
   [db e uid {:keys [save-fn] :as _state-hooks}]
   (let [{:keys [head tail selection target value shift]
-         :as   d-key-down} (destruct-key-down e)
+         :as   d-key-down} (text-field/key-down e)
         pressed            (shortcuts/pressed d-key-down)]
     (cond
       (and (= :select-all pressed) (= selection value)) (let [closest-node-page  (.. target (closest ".node-page"))
@@ -820,7 +785,7 @@
   auto-close-typed-pair! adds its other half afterwards: a character that the
   browser inserts keeps the caret and the next key in order."
   [e]
-  (let [{:keys [key start end value]} (destruct-key-down e)
+  (let [{:keys [key start end value]} (text-field/key-down e)
         close-chars (-> PAIR-CHARS vals set)]
     (and (contains? (-> PAIR-CHARS seq flatten set) key)
          (or (not= start end)
@@ -858,7 +823,7 @@
 
 (defn handle-pair-char
   [e uid {:keys [update-fn]}]
-  (let [{:keys [key target start end selection value]} (destruct-key-down e)]
+  (let [{:keys [key target start end selection value]} (text-field/key-down e)]
     (.. e preventDefault)
 
     (cond
@@ -896,7 +861,7 @@
   The caret is put back before this returns: writing .value moves it to the
   end, and the next key can arrive before any later frame."
   [e target update-fn]
-  (let [{:keys [start end head tail]} (destruct-target target)]
+  (let [{:keys [start end head tail]} (text-field/selected target)]
     (when (and (= "insertText" (.. e -nativeEvent -inputType))
                (pos? start)
                (= start end))
@@ -940,7 +905,7 @@
   (let [db         @rf-db/app-db
         input-type (.. e -nativeEvent -inputType)
         data       (or (.. e -nativeEvent -data) "")
-        {:keys [head start end] :as text} (destruct-target target)
+        {:keys [head start end] :as text} (text-field/selected target)
         type       (inline-search.subs/type-value db uid)
         opens      (when (and (= start end)
                               (seq data)
@@ -970,7 +935,7 @@
   in front of it. `before` is the text from before. For a keyboard that does not
   name its keys: handle-backspace does the same for the others."
   [e target update-fn before]
-  (let [{:keys [start head tail]} (destruct-target target)
+  (let [{:keys [start head tail]} (text-field/selected target)
         pair (subs (str before) start (+ start 2))]
     (when (and (= "deleteContentBackward" (.. e -nativeEvent -inputType))
                (EMPTY-PAIRS pair)
@@ -994,7 +959,7 @@
 
 (defn handle-backspace
   [e uid {:keys [backspace-handler] :as _state-hooks}]
-  (let [{:keys [start value target end]} (destruct-key-down e)
+  (let [{:keys [start value target end]} (text-field/key-down e)
         no-selection? (= start end)
         sub-str (subs value (dec start) (inc start))
         possible-pair (EMPTY-PAIRS sub-str)]
@@ -1018,7 +983,7 @@
 (defn handle-delete
   "At the end of a block, does what Backspace does at the start of the next."
   [e uid {:keys [read-value delete-handler]}]
-  (let [{:keys [start end value] :as d-key-down} (destruct-key-down e)]
+  (let [{:keys [start end value] :as d-key-down} (text-field/key-down e)]
     (if (fn? delete-handler)
       (delete-handler uid d-key-down)
       (let [no-selection?             (= start end)
@@ -1041,10 +1006,10 @@
   ;; The focused DOM textarea is the sole owner of its native key event.
   ;; A second, asynchronously-maintained editing flag can legitimately lag
   ;; a React mount/unmount boundary and must not veto an event the browser
-  ;; delivered to the active element. editor/block-editor synchronizes that
+  ;; delivered to the active element. `athens.features.editor.impl.field/block-editor` synchronizes that
   ;; app state on focus for navigation and presence consumers.
   (when (identical? (.-target e) (.-activeElement js/document))
-    (let [d-event (destruct-key-down e)
+    (let [d-event (text-field/key-down e)
           {:keys [meta ctrl shift key-code]} d-event
           ;; A plain, one-off deref of the whole app-db value - not
           ;; rf/subscribe. This whole function (and everything it calls)

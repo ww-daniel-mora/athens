@@ -1,6 +1,6 @@
-(ns athens.views.blocks.slash-commands-test
+(ns athens.features.editor.impl.slash-commands-test
   (:require
-    [athens.views.blocks.slash-commands :as slash-commands]
+    [athens.features.editor.impl.slash-commands :as slash-commands]
     [cljs.test                          :refer-macros [deftest is testing]]))
 
 
@@ -36,21 +36,22 @@
         waits (atom true)
         later (atom [])
         ran   (atom [])]
-    (slash-commands/add-command! (command ::zz ["Zz1" "Zz2"] :rank 1))
-    (slash-commands/add-command! (command ::aa ["Aa"] :rank 2))
+    (slash-commands/add-command! (command ::zz ["Zz2" "Bb"]))
+    (slash-commands/add-command! (command ::aa ["Yak"]))
     (slash-commands/add-command! (command ::mid ["Query"] :after "Todo"))
-    (slash-commands/add-command! (command ::gone ["Gone"] :after "Not there" :rank 3))
-    (slash-commands/add-command! (command ::wait ["Late"] :rank 4
+    (slash-commands/add-command! (command ::gone ["Gone"] :after "Not there"))
+    (slash-commands/add-command! (command ::wait ["Late"]
                                           :waiting? #(deref waits)
                                           :when-here! #(swap! later conj %)
                                           :run! (fn [context caption] (swap! ran conj [context caption]))))
     (try
-      (testing "are in the menu when they apply, after their entry or at the end, lowest rank first"
-        (is (= ["Todo" "Query" "Time" "Zz1" "Zz2" "Aa" "Gone" "Late"]
+      (testing "are in the menu when they apply, after their entry or at the end, by id"
+        (is (= ["Todo" "Query" "Time" "Yak" "Gone" "Late" "Zz2" "Bb"]
                (remove #{"Atlas" "Zine"} (menu {:on? true}))))
         (is (= ["Todo" "Time"] (remove #{"Atlas" "Zine"} (menu {})))))
       (testing "run with what they get"
-        (let [expansion (nth (last (slash-commands/with-added built-in {:on? true})) 2)]
+        (let [expansion (some (fn [[caption _ expansion]] (when (= "Late" caption) expansion))
+                              (slash-commands/with-added built-in {:on? true}))]
           (slash-commands/run-command! expansion {:uid "u"} "Late")
           (is (= [[{:uid "u"} "Late"]] @ran))
           (is (slash-commands/added? expansion))

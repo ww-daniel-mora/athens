@@ -26,7 +26,7 @@
   viewport width — see
   `doc/adr/0028-mobile-responsive-web.md`
 - Enter, Backspace, Delete and Tab in a block render and focus inside the key's
-  own handler, so that the next key is not lost: go through `athens.editing`.
+  own handler, so that the next key is not lost: go through `athens.features.editor.core`.
 
 ## Mobile principles
 

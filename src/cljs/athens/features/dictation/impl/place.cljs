@@ -10,7 +10,7 @@
   (:require
     [athens.common-db       :as common-db]
     [athens.db              :as db]
-    [athens.editing         :as editing]
+    [athens.features.editor.core :as editor]
     [athens.lib.dates.core  :as dates]
     [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core :as embeds]
@@ -59,7 +59,7 @@
         [uid]   (editor-elements/focused)]
     (when (and uid
                (editor-elements/block-editor? element)
-               (not (editing/put-by-athens? uid)))
+               (not (editor/put-by-athens? uid)))
       (in-block uid (subs (.-value element) 0 (.-selectionStart element))))))
 
 

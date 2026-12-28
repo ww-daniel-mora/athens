@@ -12,8 +12,6 @@
     [athens.features.queries.core         :as queries]
     [athens.features.records.core         :as records]
     [athens.lib.embeds.core               :as embeds]
-    [athens.views.blocks.slash-commands   :as slash-commands]
-    [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [re-frame.core                        :as rf]
@@ -328,17 +326,16 @@
   {:athens/persist {:settings {:feature-flags {:queries true}}}})
 
 
-(defn- captions
-  [app]
-  (map first (textarea-keydown/slash-options app)))
+(def ^:private command @#'queries/command)
 
 
 (deftest the-query-command
-  (testing "comes after Todo while queries are on"
-    (is (= ["Todo" "Query" "Current Time"] (take 3 (captions with-queries)))))
-  (testing "is not there while they are off"
-    (is (= ["Todo" "Current Time"] (take 2 (captions {})))))
+  (testing "comes after Todo"
+    (is (= "Todo" (:after command))))
+  (testing "is offered while queries are on"
+    (is (= ["Query"] (map :caption ((:entries command) with-queries)))))
+  (testing "is not offered while they are off"
+    (is (empty? ((:entries command) {}))))
   (testing "makes the block a query"
-    (let [[_ _ expansion] (second (textarea-keydown/slash-options with-queries))]
-      (slash-commands/run-command! expansion {:uid "ask000001" :text "" :before ""} "Query")
-      (is (= "[[athens/query]]" (get (settings "ask000001") ":entity/type"))))))
+    ((:run! command) {:uid "ask000001" :text ""} "Query")
+    (is (= "[[athens/query]]" (get (settings "ask000001") ":entity/type")))))

@@ -216,7 +216,7 @@ test('cmd+enter commits a comment instead of injecting TODO markup', async ({ pa
   await waitForRemoteIdle(page);
 
   // Without a :cmd-enter-handler the composer fell through to
-  // textarea_keydown's generic cmd-enter behaviour, which cycles
+  // the editor's generic cmd-enter behaviour, which cycles
   // {{[[TODO]]}}/{{[[DONE]]}} text prefixes - so cmd+enter wrote literal
   // markup into the comment body instead of sending it. Confirmed live
   // before the fix: the box read "{{[[TODO]]}} committed with the

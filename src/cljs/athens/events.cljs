@@ -12,9 +12,9 @@
     [athens.common.tracing                :as tracing]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
     [athens.event-correlation             :as event-correlation]
     [athens.events.when-here              :as when-here]
+    [athens.features.editor.core          :as editor]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.people.core          :as people]
@@ -32,8 +32,6 @@
     [athens.self-hosted.presence.subs     :as presence.subs]
     [athens.subs                          :as subs]
     [athens.util                          :as util]
-    [athens.views.blocks.textarea-keydown :as textarea-keydown]
-    [clojure.string                       :as string]
     [day8.re-frame.async-flow-fx]
     [day8.re-frame.tracing                :refer-macros [fn-traced]]
     [goog.dom                             :refer [getElement]]
@@ -110,30 +108,6 @@
     {}))
 
 
-(reg-event-fx
-  :editing/uid
-  (fn [{:keys [db]} [_ uid index]]
-    {:db            (assoc db :editing/uid uid)
-     :editing/focus [uid index]
-     ::editing/load-beside uid
-     :dispatch-n    [(when uid
-                       [:presence/send-update {:block-uid (embeds/own-uid uid)}])]}))
-
-
-(reg-event-fx
-  :editing/first-child
-  (fn [_ [_ uid]]
-    (when-let [first-block-uid (db/get-first-child-uid uid @db/dsdb)]
-      {:dispatch [:editing/uid first-block-uid]})))
-
-
-(reg-event-fx
-  :editing/last-child
-  (fn [_ [_ uid]]
-    (when-let [last-block-uid (db/get-last-child-uid uid @db/dsdb)]
-      {:dispatch [:editing/uid last-block-uid]})))
-
-
 (defn select-up
   "db is threaded in from :selected/up's own reg-event-db cofx below - its
   sole caller - rather than subscribed here directly. rf/subscribe is
@@ -141,7 +115,7 @@
   fn like this one has no reaction for it to attach to, so calling it here
   used to warn (\"Subscribe was called outside of a reactive context\") and
   leak - see the fuller writeup on
-  athens.views.blocks.textarea-keydown/textarea-key-down, fixed the same
+  athens.features.editor.impl.keydown/textarea-key-down, fixed the same
   way first."
   [app-db selected-items]
   (let [first-item       (first selected-items)
@@ -676,7 +650,7 @@
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
           {target-uid :block/uid
-           relation   :relation}   (editing/indent-target f-uid)
+           relation   :relation}   (editor/indent-target f-uid)
           same-parent?             (common-db/same-parent? dsdb sanitized-selected-uids)]
       (log/debug ":indent/multi same-parent?" same-parent? ", target" target-uid)
       (when (and same-parent? target-uid)
@@ -696,7 +670,7 @@
           uid                     (embeds/own-uid editor-uid)
           sanitized-selected-uids (mapv embeds/own-uid uids)
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
-                                    (editing/unindent-parent
+                                    (editor/unindent-parent
                                       {:uid              uid
                                        ;; Selected blocks have no focus to tell which one it
                                        ;; is, when it is open twice. The first in the document
@@ -756,130 +730,6 @@
     (let [rel-position drag-target
           atomic-op    (graph-ops/block-move-chain @db/dsdb target-uid source-uids rel-position)
           event        (common-events/build-atomic-event atomic-op)]
-      {:fx [[:dispatch [:resolve-transact-forward event]]]})))
-
-
-(reg-event-fx
-  :paste-internal
-  ;; It goes into the block when that has something in it, and in its place when not.
-  [(when-here/needs (fn [_ [_ uid]] [[:block (embeds/own-uid uid)]]))]
-  (fn [_ [_ uid local-str internal-representation]]
-    (when (seq internal-representation)
-      (let [uid        (embeds/own-uid uid)
-            op         (bfs/build-paste-op @db/dsdb
-                                           uid
-                                           local-str
-                                           internal-representation)
-            event      (common-events/build-atomic-event op)
-            focus-uid  (-> (graph-ops/contains-op? op :block/new)
-                           first
-                           :op/args
-                           :block/uid)]
-        (log/debug "paste internal event is" (pr-str event))
-        {:fx [[:async-flow {:id             :paste-internal-async-flow
-                            :db-path        [:async-flow :paste-internal]
-                            :first-dispatch [:resolve-transact-forward event]
-                            :rules          [{:when   :seen?
-                                              :events :fail-resolve-forward-transact
-                                              :halt?  true}
-                                             {:when       :seen?
-                                              :events     :success-resolve-forward-transact
-                                              :dispatch-n [(when focus-uid
-                                                             [:editing/uid focus-uid])]
-                                              :halt?      true}]}]]}))))
-
-
-(def ^:private image-mime-type-regex
-  "Same match editor.cljs's textarea-paste already used to decide whether
-  to dispatch :paste-image at all - kept here too since that's a local
-  let-binding there, not a shared def."
-  #"(?i)^image/(p?jpeg|gif|png)$")
-
-
-(reg-event-fx
-  :paste-image
-  (fn [_ [_ items head tail callback]]
-    (if-let [file (some-> (first (filter #(re-find image-mime-type-regex (.-type %)) items))
-                          .getAsFile)]
-      {:api {:method     :post
-             :path       "/assets"
-             :file       file
-             :on-success [:paste-image/success head tail callback]
-             :on-failure [:paste-image/failure]}}
-      {:toast (clj->js {:status "error"
-                        :title "Couldn't paste"
-                        :description "No image found in clipboard data."})})))
-
-
-(reg-event-fx
-  :paste-image/success
-  (fn [_ [_ head tail callback {:keys [hash]}]]
-    (callback (str head "![](/api/v1/assets/" hash ")" tail))
-    {}))
-
-
-(reg-event-fx
-  :paste-image/failure
-  (fn [_ _]
-    {:toast (clj->js {:status "error"
-                      :title "Couldn't paste"
-                      :description "Image upload failed - check your connection and try again."})}))
-
-
-(reg-event-fx
-  :upload-attachment
-  (fn [_ [_ file target idx]]
-    {:api {:method     :post
-           :path       "/assets"
-           :file       file
-           :on-success [:upload-attachment/success target idx]
-           :on-failure [:upload-attachment/failure]}}))
-
-
-(reg-event-fx
-  :upload-attachment/success
-  (fn [_ [_ target idx {:keys [hash filename content-type]}]]
-    ;; execCommand("insertText", ...) (textarea-keydown/replace-selection-with)
-    ;; operates on whatever element currently has DOM focus/selection - the
-    ;; file picker's own dialog took that away, so it has to be explicitly
-    ;; restored to `target` (still a live, valid element - the block wasn't
-    ;; unmounted just because a native dialog was open over it) before
-    ;; inserting, unlike the paste-image path above, which never loses focus.
-    (.focus target)
-    (textarea-keydown/set-selection target idx idx)
-    (textarea-keydown/replace-selection-with
-      (if (string/starts-with? content-type "image/")
-        (str "![](/api/v1/assets/" hash ")")
-        (str "[" filename "](/api/v1/assets/" hash ")")))
-    {}))
-
-
-(reg-event-fx
-  :upload-attachment/failure
-  (fn [_ _]
-    {:toast (clj->js {:status "error"
-                      :title "Couldn't upload"
-                      :description "File upload failed - check your connection and try again."})}))
-
-
-(reg-event-fx
-  :paste-verbatim
-  (fn [_ [_ uid text]]
-    ;; NOTE: use of `value` is questionable, it's the DOM so it's what users sees,
-    ;; but what users sees should taken from DB. How would `value` behave with multiple editors?
-    (let [{:keys [start
-                  value]} (textarea-keydown/destruct-target js/document.activeElement)
-          block-empty?    (string/blank? value)
-          block-start?    (zero? start)
-          new-string      (cond
-                            block-empty?       text
-                            (and (not block-empty?)
-                                 block-start?) (str text value)
-                            :else              (str (subs value 0 start)
-                                                    text
-                                                    (subs value start)))
-          op              (graph-ops/build-block-save-op @db/dsdb uid new-string)
-          event           (common-events/build-atomic-event op)]
       {:fx [[:dispatch [:resolve-transact-forward event]]]})))
 
 

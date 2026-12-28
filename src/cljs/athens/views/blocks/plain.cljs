@@ -4,8 +4,8 @@
     ["/components/Icons/Icons"  :refer [PencilIcon]]
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton]]
     [athens.db                  :as    db]
-    [athens.editing             :as    editing]
     [athens.features.block-types.core :as block-types]
+    [athens.features.editor.core :as editor]
     [athens.features.graph.core :as graph]
     [athens.lib.embeds.core     :as embeds]
     [athens.lib.links.core      :as links]
@@ -13,7 +13,6 @@
     [athens.parse-renderer      :as    parser]
     [athens.router              :as    router]
     [athens.views.blocks.draft  :as    draft]
-    [athens.views.blocks.editor :as    editor]
     [clojure.string             :as    str]
     [re-frame.core              :as    rf]
     [reagent.core               :as    r])
@@ -150,19 +149,19 @@
                    (when (not= (.-value node) string)
                      (set! (.-value node) string))))))
 
-           ;; block-editor is a Form-2 component: Reagent skips re-invoking its
+           ;; The field is a Form-2 component: Reagent skips re-invoking its
            ;; render fn when this component's own argv is = to last time's,
            ;; regardless of whether local-value/read-value (a plain, deliberately
            ;; non-reactive atom - see initial-value above) changed underneath it.
-           ;; That's invisible for ordinary typing (block-editor's own on-change
+           ;; That's invisible for ordinary typing (its own on-change
            ;; handler drives the DOM directly), but an external graph change
            ;; landing here - undo/redo, or another user's concurrent edit -
-           ;; updates local-value from outside block-editor's own render, so
+           ;; updates local-value from outside its own render, so
            ;; Reagent needs a real argv change to notice. string is already the
            ;; correct, freshly-reactive value computed above; folding it into
            ;; the block map passed down costs nothing when it hasn't changed and
            ;; is exactly the signal Reagent's diff needs when it has.
-           [editor/block-editor (assoc block :block/string string) (merge hooks state-hooks)]))})))
+           [editor/field (assoc block :block/string string) (merge hooks state-hooks)]))})))
 
 
 (defn zoomed-in-view-el
@@ -170,10 +169,10 @@
   (let [show-edit-atom? (r/atom true)
         enter-handler   (fn [uid d-key-down]
                           (let [{:keys [start value]} d-key-down]
-                            (editing/split-block! {:uid      uid
-                                                   :value    value
-                                                   :index    start
-                                                   :relation :first})))]
+                            (editor/split! {:uid      uid
+                                            :value    value
+                                            :index    start
+                                            :relation :first})))]
     [block-string-editor block-data (merge callbacks
                                            {:show-edit?    show-edit-atom?
                                             :enter-handler enter-handler})]))

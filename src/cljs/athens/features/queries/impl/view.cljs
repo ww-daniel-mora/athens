@@ -23,8 +23,8 @@
                                 Input
                                 Text
                                 VStack]]
-    [athens.editing :as editing]
     [athens.features.block-types.core :as block-types]
+    [athens.features.editor.core        :as editor]
     [athens.features.graph.core :as graph]
     [athens.features.queries.impl.handlers :as handlers]
     [athens.features.queries.impl.kanban :refer [DragAndDropBoard]]
@@ -231,7 +231,7 @@
                                   ;; left to hand off to, so the next Backspace
                                   ;; deletes the query block itself (real-children
                                   ;; guarded).
-                                  :on-backspace-exhausted #(editing/delete-block-via-backspace! :query/backspace-delete uid)})]
+                                  :on-backspace-exhausted #(editor/delete-block-via-backspace! :query/backspace-delete uid)})]
                      (fn [e]
                        (when-not (= "Tab" (.-key e))
                          (drive e)))))

@@ -14,7 +14,7 @@
   "Plain deref, not rf/subscribe - this is wired as a single imperative
   :onClick handler (block-menu in blocks/core.cljs), never a Reagent
   render pass, so there's no reaction for subscribe to attach to. See
-  athens.views.blocks.textarea-keydown/textarea-key-down's own docstring
+  athens.features.editor.impl.keydown/textarea-key-down's own docstring
   for the full reasoning (first fixed there)."
   [_ uid]
   (let [selected-items (select-subs/items-value @rf-db/app-db)

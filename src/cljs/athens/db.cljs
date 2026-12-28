@@ -200,7 +200,7 @@
   ;; A plain, one-off deref, not rf/subscribe - callers of this fn are
   ;; imperative (never a Reagent render pass), so there's no reaction for
   ;; subscribe to attach to. See
-  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there). Hoisted outside
   ;; the loop below too - the flag can't change mid-recursion.
   (let [db     @dsdb
