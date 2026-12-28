@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.16 (2026-12-28)
+
+### Feat
+
+- an edit waits for the page that it reads
+- the pages one link away are here before a person goes there
+- grey lines while blocks load, and nothing goes that is not all here
+- the app loads blocks when they are looked at
+- what is missing in a part of the graph
+- records say how much there is of a block or page
+- what of a change is about the part of the graph that a client has
+- a client can ask for parts of the graph
+
+### Fix
+
+- the image of the MCP server is built without an emulator
+- dictation loads its block before it says that the block is gone
+- a query asks for the kinds of properties that it waits for
+- the grey lines of what loads have a role for screen readers
+- an edit that waited for its blocks is made when they come
+- what comes late does not undo what was typed
+- an edit in a part of the graph loads all that it changes
+- what is not here is not taken for deleted
+- the menu for / waits for the types of the person
+- what is missing is known when a count is what it was
+
 ## v3.0.0-beta.15 (2026-12-28)
 
 ### Feat
