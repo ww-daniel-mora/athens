@@ -1,28 +1,27 @@
 (ns athens.listeners
   (:require
     ["/components/utils/isTextField" :refer [isTextField]]
-    [athens.common-db :as common-db]
-    [athens.db :as db]
-    [athens.events.selection :as select-events]
-    [athens.features.bottom-bar.core :as bottom-bar]
-    [athens.features.comments.core :as comments]
-    [athens.features.copy-text.core :as copy-text]
-    [athens.features.dictation.core :as dictation]
-    [athens.features.editor.core    :as editor]
-    [athens.features.graph.core :as graph]
-    [athens.features.link-offers.core :as link-offers]
+    [athens.common-db                   :as common-db]
+    [athens.db                          :as db]
+    [athens.features.bottom-bar.core    :as bottom-bar]
+    [athens.features.comments.core      :as comments]
+    [athens.features.copy-text.core     :as copy-text]
+    [athens.features.dictation.core     :as dictation]
+    [athens.features.editor.core        :as editor]
+    [athens.features.graph.core         :as graph]
+    [athens.features.link-offers.core   :as link-offers]
+    [athens.features.outline.core       :as outline]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.features.shortcuts.core :as shortcuts]
-    [athens.features.sync.core :as sync]
-    [athens.lib.editor-elements.core :as editor-elements]
-    [athens.lib.embeds.core         :as embeds]
-    [athens.router :as router]
-    [athens.subs :as subs]
-    [athens.subs.selection :as select-subs]
-    [athens.util :as util]
-    [goog.events :as events]
-    [re-frame.core :as rf :refer [dispatch dispatch-sync]]
-    [re-frame.db :as rf-db])
+    [athens.features.shortcuts.core     :as shortcuts]
+    [athens.features.sync.core          :as sync]
+    [athens.lib.editor-elements.core    :as editor-elements]
+    [athens.lib.embeds.core             :as embeds]
+    [athens.router                      :as router]
+    [athens.subs                        :as subs]
+    [athens.util                        :as util]
+    [goog.events                        :as events]
+    [re-frame.core                      :as rf :refer [dispatch dispatch-sync]]
+    [re-frame.db                        :as rf-db])
   (:import
     (goog.events
       EventType
@@ -43,7 +42,7 @@
   ;; Reagent render pass, so there's no reaction for subscribe to attach
   ;; to. See athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
-  (let [selected-items (select-subs/items-value @rf-db/app-db)]
+  (let [selected-items (outline/selected @rf-db/app-db)]
     (when (not-empty selected-items)
       (let [shift    (.. e -shiftKey)
             key-code (.. e -keyCode)
@@ -56,20 +55,20 @@
         (cond
           enter? (do
                    (dispatch [:editing/uid (first selected-items)])
-                   (dispatch [::select-events/clear]))
+                   (outline/clear-selection!))
           (or bksp? delete?)  (do
-                                (dispatch [::select-events/delete])
-                                (dispatch [::select-events/clear]))
+                                (outline/delete-selected!)
+                                (outline/clear-selection!))
           tab? (do
                  (.preventDefault e)
                  (if shift
-                   (dispatch [:unindent/multi {:uids selected-items}])
-                   (dispatch [:indent/multi {:uids selected-items}])))
+                   (outline/unindent! selected-items)
+                   (outline/indent! selected-items)))
           (and shift up?) (dispatch [:selected/up selected-items])
           (and shift down?) (dispatch [:selected/down selected-items])
           (or up? down?) (do
                            (.preventDefault e)
-                           (dispatch [::select-events/clear])
+                           (outline/clear-selection!)
                            (if up?
                              (dispatch [:up (first selected-items) e])
                              (dispatch [:down (last selected-items) e]))))))))
@@ -81,7 +80,7 @@
   [e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [db                   @rf-db/app-db
-        selected-items?      (not-empty (select-subs/items-value db))
+        selected-items?      (not-empty (outline/selected db))
         editing-uid          (subs/editing-uid-value db)
         closest-block        (.. e -target (closest ".block-content"))
         closest-page-header  (.. e -target (closest ".page-header"))
@@ -109,7 +108,7 @@
                                  (link-offers/in-card? (.-target e)))]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
-      (dispatch [::select-events/clear]))
+      (outline/clear-selection!))
     (when (and (not closest)
                editing-uid)
       ;; Before this returns: a tap's mousedown and click arrive together, and
@@ -153,7 +152,7 @@
     (and (= KeyCodes.ESC (.-keyCode e))
          (#{:asking :listening} (dictation/stage db))
          (not (isTextField (.-target e)))
-         (empty? (select-subs/items-value db))
+         (empty? (outline/selected db))
          (not (covered?)))))
 
 
@@ -245,7 +244,7 @@
   Use -event_ because goog events quirk "
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
-  (let [uids (select-subs/items-value @rf-db/app-db)]
+  (let [uids (outline/selected @rf-db/app-db)]
     (when (and (not-empty uids) (all-here? uids))
       (let [uids           (mapv embeds/own-uid uids)
             copy-data      (copy-text/markdown uids)
@@ -265,10 +264,10 @@
   "Cut is essentially copy AND delete selected blocks"
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
-  (let [uids (select-subs/items-value @rf-db/app-db)]
+  (let [uids (outline/selected @rf-db/app-db)]
     (when (and (not-empty uids) (all-here? uids))
       (copy e)
-      (dispatch [::select-events/delete]))))
+      (outline/delete-selected!))))
 
 
 (def force-leave (atom false))

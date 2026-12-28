@@ -370,14 +370,19 @@
     [(last item) (:onClick (nth item 2))]))
 
 
+(def block-menu-items
+  "What the entry that the library adds to the menu of a block draws."
+  @#'types/block-menu-items)
+
+
 (deftest the-entries-of-the-menu-of-a-page
   (testing "make a page a type"
-    (let [[text pick!] (entry (types/menu-items :page "Home"))]
+    (let [[text pick!] (entry (types/page-menu-items "Home"))]
       (is (= "Make this page a type" text))
       (pick!)
       (is (= ["Atlas" "Home" "Zine"] (:names (types/all))))))
   (testing "stop it from being one"
-    (let [[text pick!] (entry (types/menu-items :page "Home"))]
+    (let [[text pick!] (entry (types/page-menu-items "Home"))]
       (is (= "Stop being a type" text))
       (pick!)
       (is (= ["Atlas" "Zine"] (:names (types/all)))))))
@@ -385,7 +390,7 @@
 
 (deftest the-entry-of-the-menu-of-a-block
   (testing "makes a type from the properties of the block"
-    (let [[text pick!] (entry (types/menu-items :block "keyed0001"))]
+    (let [[text pick!] (entry (block-menu-items "keyed0001"))]
       (is (= "Make a type from these properties" text))
       (let [dispatched (atom [])]
         (with-redefs [rf/dispatch #(swap! dispatched conj %)]
@@ -394,15 +399,13 @@
   (testing "takes the uid of a block inside an embed inside an embed"
     (let [dispatched (atom [])]
       (with-redefs [rf/dispatch #(swap! dispatched conj %)]
-        ((second (entry (types/menu-items :block (embeds/inside (embeds/inside "keyed0001" "outer1") "inner2"))))))
+        ((second (entry (block-menu-items (embeds/inside (embeds/inside "keyed0001" "outer1") "inner2"))))))
       (is (= ["keyed0001"] (map second @dispatched)))))
   (testing "is not there for a block that has a type, or no property for one"
-    (is (nil? (types/menu-items :block "book00001")))
-    (is (nil? (types/menu-items :block "plain0001")))
-    (is (nil? (types/menu-items :block "inner0001")))
-    (is (nil? (types/menu-items :block "nowhere01"))))
-  (testing "is nil for another kind"
-    (is (nil? (types/menu-items :thread "keyed0001")))))
+    (is (nil? (block-menu-items "book00001")))
+    (is (nil? (block-menu-items "plain0001")))
+    (is (nil? (block-menu-items "inner0001")))
+    (is (nil? (block-menu-items "nowhere01")))))
 
 
 (deftest loading-the-library

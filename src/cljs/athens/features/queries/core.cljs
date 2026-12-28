@@ -13,6 +13,7 @@
     [athens.features.block-types.core      :as block-types]
     [athens.features.editor.core           :as editor]
     [athens.features.graph.core            :as graph]
+    [athens.features.outline.core          :as outline]
     [athens.features.properties.core       :as properties]
     [athens.features.queries.impl.handlers :as handlers]
     [athens.features.queries.impl.run      :as run]
@@ -48,6 +49,12 @@
                                 common-events/build-atomic-event)])))))
 
 
+(defn query?
+  "Checks whether the block `uid` is a query."
+  [uid]
+  (= handlers/entity-type (graph/block-type uid)))
+
+
 (defn results
   "Returns what the query `uid` finds now, as a map:
 
@@ -77,27 +84,6 @@
         (graph/blocks-with handlers/pinned-key "true")))
 
 
-(defn menu-items
-  "Returns what a query adds to the menu of its block `uid`, or nil when the block is
-  not a query. That is the entry that pins or unpins it. A query with nothing but
-  properties under it also gets the entry that deletes it."
-  [uid]
-  (when (= handlers/entity-type (graph/block-type uid))
-    (let [pinned? (= "true" (-> (graph/block uid) :block/properties (get handlers/pinned-key) :block/string))]
-      [:<>
-       [:> MenuItem {:value   (if pinned? "unpin-query" "pin-query")
-                     :onClick #(handlers/set-pinned! uid (not pinned?))}
-        [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
-        (if pinned? "Unpin from sidebar" "Pin to sidebar")]
-       ;; A query block has no text to empty with Backspace on a touch screen,
-       ;; so the menu is its way out while nothing is under it.
-       (when (editor/can-delete? uid)
-         [:> MenuItem {:value   "delete-query"
-                       :onClick #(editor/delete-block! :query/menu-delete uid)}
-          [:> TrashIcon]
-          "Delete query"])])))
-
-
 (block-types/register! handlers/entity-type
                        {:switch   :queries
                         :renderer (fn [_] (view/->QueryView))})
@@ -115,3 +101,32 @@
 
 
 (editor/add-command! command)
+
+
+;; The menu of a block
+
+(defn- menu-items
+  "Returns what a query adds to the menu of its block `uid`, or nil when the block is
+  not a query. That is the entry that pins or unpins it. A query with nothing but
+  properties under it also gets the entry that deletes it."
+  [uid]
+  (when (query? uid)
+    (let [pinned? (= "true" (-> (graph/block uid) :block/properties (get handlers/pinned-key) :block/string))]
+      [:<>
+       [:> MenuItem {:value   (if pinned? "unpin-query" "pin-query")
+                     :onClick #(handlers/set-pinned! uid (not pinned?))}
+        [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
+        (if pinned? "Unpin from sidebar" "Pin to sidebar")]
+       ;; A query block has no text to empty with Backspace on a touch screen,
+       ;; so the menu is its way out while nothing is under it.
+       (when (editor/can-delete? uid)
+         [:> MenuItem {:value   "delete-query"
+                       :onClick #(editor/delete-block! :query/menu-delete uid)}
+          [:> TrashIcon]
+          "Delete query"])])))
+
+
+(outline/add-menu-items!
+  {:id    ::query
+   :place :open
+   :items (fn [{:keys [uid]}] (menu-items uid))})

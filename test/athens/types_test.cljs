@@ -4,7 +4,7 @@
     [athens.db                    :as db]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core   :as graph]
-    [athens.views.blocks.plain    :as plain]
+    [athens.features.outline.core]
     [clojure.test                 :as t]
     [re-frame.subs                :as rf-subs]))
 
@@ -52,4 +52,4 @@
                   rf-subs/subscribe subscription-stub]
       (graph/follow!)
       (t/is (= "((abc123))"
-               (block-types/text-view (plain/DefaultBlockRenderer. nil) block-2 {}))))))
+               (block-types/text-view (:renderer (block-types/renderer-for nil)) block-2 {}))))))

@@ -263,9 +263,14 @@
       (r/dispose! view))))
 
 
+(def menu-items
+  "What the entry that the library adds to the menu draws."
+  @#'queries/menu-items)
+
+
 (defn- entries
   [uid]
-  (->> (queries/menu-items uid)
+  (->> (menu-items uid)
        (tree-seq coll? seq)
        (filter #(and (map? %) (:value %)))))
 
@@ -273,7 +278,7 @@
 (defn- captions-of
   [uid]
   (map last (filter #(and (vector? %) (:value (nth % 2 nil)))
-                    (tree-seq coll? seq (queries/menu-items uid)))))
+                    (tree-seq coll? seq (#'queries/menu-items uid)))))
 
 
 (defn- click!
@@ -285,12 +290,19 @@
         (on-click)))))
 
 
+(deftest what-is-a-query
+  (ask! "ask000001")
+  (is (true? (queries/query? "ask000001")))
+  (is (false? (queries/query? "best00001")))
+  (is (false? (queries/query? "nowhere01"))))
+
+
 (deftest what-a-query-adds-to-the-menu-of-its-block
   (ask! "ask000001")
   (reset! sent [])
   (testing "is nothing for another block"
-    (is (nil? (queries/menu-items "best00001")))
-    (is (nil? (queries/menu-items "other0001"))))
+    (is (nil? (menu-items "best00001")))
+    (is (nil? (menu-items "other0001"))))
   (testing "pins and unpins it"
     (is (= ["pin-query" "delete-query"] (map :value (entries "ask000001"))))
     (is (= ["Pin to sidebar" "Delete query"] (captions-of "ask000001")))

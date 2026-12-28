@@ -31,7 +31,7 @@
    \^ [[:editing/last-child "w"]]
    \v [[:editing/first-child "w"]]
    ;; A block.
-   \E [[:athens.events.selection/set-items ["c"]]]
+   \E [[:selection/set-items ["c"]]]
    \b [:prevent [:insert "****"]]
    \i [:prevent [:insert "**"]]
    \y [:prevent [:insert "~~~~"]]
@@ -48,8 +48,8 @@
    \k [:prevent [:up "b1" :end]]
    \j [:prevent [:down "b1" :end]]
    \x [:prevent [:down "b1" 0]]
-   \s [[:athens.events.selection/add-item "b1" :first]]
-   \d [[:athens.events.selection/add-item "b1" :last]]
+   \s [[:selection/add-item "b1" :first]]
+   \d [[:selection/add-item "b1" :last]]
    \f [:prevent [:block/open {:block-uid "b1" :open? false}]]
    \g [:prevent [:block/open {:block-uid "b1" :open? true}]]})
 

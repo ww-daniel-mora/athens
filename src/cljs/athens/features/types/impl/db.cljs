@@ -87,3 +87,14 @@
   them. When they are here already, that is before this returns."
   [f]
   (graph/when-here! [[:titles-with properties-key]] f (constantly nil)))
+
+
+(defn slots
+  "See `athens.features.types.core/slots`."
+  [entity-type]
+  (let [title (type-title entity-type)]
+    (if (and title (type-page-reactive? title))
+      (into [entity-type-key]
+            (map :key)
+            (type-properties-reactive title))
+      [])))

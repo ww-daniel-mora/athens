@@ -18,12 +18,12 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/lib/text_field/core.cljs` | `onMouseEnter` | Same pass-through, React prop name | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/parse_renderer.cljs` | `_hover` | Keeps a hashtag from being underlined | styling only | |
 | `src/cljs/athens/self_hosted/presence/views.cljs` | `tooltip` | Names everyone on a block; the avatar stack shows only one | reveals information | tap the avatars (below md they are hidden, and the toolbar's avatar menu lists the people) |
-| `src/cljs/athens/views/blocks/plain.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
+| `src/cljs/athens/features/outline/impl/plain.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `_hover` | Suppresses the hover background on search results | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `onMouseMove` | Moves the selected search result to the one under the pointer; tapping a result opens it directly | styling only | |
-| `src/cljs/athens/views/blocks/core.cljs` | `onMouseOver` | Shows the collapse toggle of the hovered block | reveals action | tap the block's text to edit it, which shows the toggle, then tap the toggle |
-| `src/cljs/athens/views/blocks/core.cljs` | `onMouseOver` | Mounts the hovered block's textarea so a click lands in it | reveals action | tap the block's text, which starts editing |
-| `src/cljs/athens/views/blocks/core.cljs` | `onMouseLeave` | Hides the toggle and textarea again | styling only | |
+| `src/cljs/athens/features/outline/impl/tree.cljs` | `onMouseOver` | Shows the collapse toggle of the hovered block | reveals action | tap the block's text to edit it, which shows the toggle, then tap the toggle |
+| `src/cljs/athens/features/outline/impl/tree.cljs` | `onMouseOver` | Mounts the hovered block's textarea so a click lands in it | reveals action | tap the block's text, which starts editing |
+| `src/cljs/athens/features/outline/impl/tree.cljs` | `onMouseLeave` | Hides the toggle and textarea again | styling only | |
 | `src/cljs/athens/features/editor/impl/field.cljs` | `on-mouse-enter` | With the mouse button held, extends a multi-block selection to this block | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/features/reactions/core.cljs` | `tooltip` | "React with X" on each quick-reaction menu item; no shortcut text is passed | reveals information | the menu item itself shows the emoji; the tooltip adds nothing else |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
@@ -63,7 +63,7 @@ each needs another path:
 - Markdown links with a title: editing the block shows the title.
 - The `abbr` around text that fails to parse: the title is a parser report for
   developers. The text itself shows, and tapping it edits it.
-- Block references (`views/blocks/plain.cljs`): the title is the source and the
+- Block references (`features/outline/impl/plain.cljs`): the title is the source and the
   breadcrumb. Tapping the reference opens the block, which shows both.
 - A type badge (`features/types/impl/typed_block.cljs`): the title repeats what a tap does.
 - "Asked when creating" (`features/types/impl/type_schema.cljs`): the title explains

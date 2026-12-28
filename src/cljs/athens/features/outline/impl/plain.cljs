@@ -1,21 +1,21 @@
-(ns athens.views.blocks.plain
+(ns ^:no-doc athens.features.outline.impl.plain
   "How a plain block is drawn, which is one with no type that draws it itself."
   (:require
     ["/components/Icons/Icons"  :refer [PencilIcon]]
     ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton]]
-    [athens.db                  :as    db]
-    [athens.features.block-types.core :as block-types]
-    [athens.features.editor.core :as editor]
-    [athens.features.graph.core :as graph]
-    [athens.lib.embeds.core     :as embeds]
-    [athens.lib.links.core      :as links]
-    [athens.lib.text.core       :as    text]
-    [athens.parse-renderer      :as    parser]
-    [athens.router              :as    router]
-    [athens.views.blocks.draft  :as    draft]
-    [clojure.string             :as    str]
-    [re-frame.core              :as    rf]
-    [reagent.core               :as    r])
+    [athens.db                          :as db]
+    [athens.features.block-types.core   :as block-types]
+    [athens.features.editor.core        :as editor]
+    [athens.features.graph.core         :as graph]
+    [athens.features.outline.impl.draft :as draft]
+    [athens.lib.embeds.core             :as embeds]
+    [athens.lib.links.core              :as links]
+    [athens.lib.text.core               :as text]
+    [athens.parse-renderer              :as parser]
+    [athens.router                      :as router]
+    [clojure.string                     :as str]
+    [re-frame.core                      :as rf]
+    [reagent.core                       :as r])
   (:import
     (goog.async
       Debouncer)))
@@ -78,7 +78,7 @@
         ;; block that is open in two places has two.
         own-textarea                 (atom nil)
         last-graph-value             (atom initial-value)
-        ;; `:sent` of `athens.views.blocks.draft`.
+        ;; `:sent` of `athens.features.outline.impl.draft`.
         last-sent                    (atom nil)
         ;; Only text that was changed here and is not in the graph yet. After an
         ;; undo the draft is still the text from before it until the next

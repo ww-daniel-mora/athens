@@ -1,4 +1,4 @@
-(ns athens.subs.inline-refs
+(ns ^:no-doc athens.features.outline.impl.inline-refs-subs
   (:require
     [re-frame.core :as rf]))
 

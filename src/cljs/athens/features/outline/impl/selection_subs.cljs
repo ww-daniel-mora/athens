@@ -1,4 +1,4 @@
-(ns athens.subs.selection
+(ns ^:no-doc athens.features.outline.impl.selection-subs
   (:require
     [re-frame.core :as rf]))
 
@@ -11,7 +11,7 @@
 
 
 (rf/reg-sub
-  ::items
+  :selection/items
   (fn [db _]
     (items-value db)))
 
@@ -23,7 +23,7 @@
 
 (rf/reg-sub
   ::selected?
-  :<- [::items]
+  :<- [:selection/items]
   (fn [selected-items [_ uid]]
     (contains? (set selected-items)
                uid)))

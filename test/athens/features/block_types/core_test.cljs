@@ -133,6 +133,18 @@
       (r/dispose! view))))
 
 
+(deftest the-properties-that-a-drawn-block-shows-itself
+  (block-types/register! family (way :family
+                                     :matches? #{"[[member]]" "[[other]]"}
+                                     :slots (fn [entity-type] [entity-type "Status"])))
+  (testing "are named by the way that draws it, for its type"
+    (is (= ["[[member]]" "Status"] (:slots (block-types/renderer-for "[[member]]"))))
+    (is (= ["[[other]]" "Status"] (:slots (block-types/renderer-for "[[other]]")))))
+  (testing "are nil when the way names none"
+    (is (nil? (:slots (block-types/renderer-for "[[unknown]]"))))
+    (is (nil? (:slots (block-types/renderer-for nil))))))
+
+
 (deftest what-a-renderer-draws
   (let [renderer (:renderer (block-types/renderer-for nil))]
     (testing "gets what the caller gives, for each part"

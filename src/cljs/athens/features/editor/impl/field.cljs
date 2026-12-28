@@ -2,7 +2,6 @@
   (:require
     ["/components/Block/Content"                 :refer [Content]]
     [athens.config                               :as config]
-    [athens.events.selection                     :as select-events]
     [athens.features.editor.impl.autocomplete-search :as autocomplete-search]
     [athens.features.editor.impl.autocomplete-slash :as autocomplete-slash]
     [athens.features.editor.impl.editing         :as editing]
@@ -15,7 +14,6 @@
     [athens.lib.text-field.core                  :as text-field]
     [athens.parse-renderer                       :refer [parse-and-render]]
     [athens.subs                                 :as subs]
-    [athens.subs.selection                       :as select-subs]
     [athens.util                                 :as util]
     [athens.utils.markdown                       :as markdown]
     [clojure.edn                                 :as edn]
@@ -74,7 +72,7 @@
                                  (filter (fn [[_idx uid]]
                                            (= target-uid uid)))
                                  ffirst)
-        selected-uids       (set (select-subs/items-value app-db))
+        selected-uids       (set (get-in app-db [:selection :items]))
         candidate-uids      (->> indexed-uids
                                  (filter (fn [[idx _uid]]
                                            (<= (min start-index end-index)
@@ -110,7 +108,7 @@
                                                :target-uid      target-uid
                                                :selection-order selection-order})))
     (when (and start-index end-index)
-      (rf/dispatch [::select-events/set-items selection-order]))))
+      (rf/dispatch [:selection/set-items selection-order]))))
 
 
 ;; Event Handlers
@@ -230,7 +228,7 @@
              target-uid
              (not= source-uid target-uid))
       (find-selected-items app-db e source-uid target-uid)
-      (rf/dispatch [::select-events/clear]))))
+      (rf/dispatch [:selection/clear]))))
 
 
 (defn global-mouseup
@@ -264,7 +262,7 @@
         source-uid (subs/editing-uid-value app-db)
         mouse-down (subs/mouse-down-value app-db)]
     (when mouse-down
-      (rf/dispatch [::select-events/clear])
+      (rf/dispatch [:selection/clear])
       (find-selected-items app-db e source-uid target-uid))))
 
 
@@ -278,7 +276,7 @@
   [block _state-hooks]
   (let [{:block/keys [uid]} block
         is-editing?            (rf/subscribe [:editing/is-editing uid])
-        selected-items         (rf/subscribe [::select-subs/items])
+        selected-items         (rf/subscribe [:selection/items])
         inline-search-type     (rf/subscribe [::inline-search.subs/type uid])
         caret-position         (r/atom nil)
         last-key-w-shift?      (r/atom nil)

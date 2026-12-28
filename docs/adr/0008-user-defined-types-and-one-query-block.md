@@ -17,7 +17,7 @@ small:
 
 Tasks are the only structured data in Athens that the app understands, and
 the app understands them by name. `[[athens/task]]` is checked directly in
-`db.cljs` (Enter/Backspace/navigation), `views/blocks/core.cljs`,
+`db.cljs` (Enter/Backspace/navigation), `features/outline/impl/tree.cljs`,
 `views/left_sidebar/tasks.cljs` and the assigned-task notification. A task's
 title lives in a separate `:task/title` child property, not in the block's
 own text. Two query block types also ship side by side:

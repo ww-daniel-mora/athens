@@ -1,6 +1,6 @@
-(ns athens.views.blocks.draft-test
+(ns athens.features.outline.impl.draft-test
   (:require
-    [athens.views.blocks.draft :as draft]
+    [athens.features.outline.impl.draft :as draft]
     [cljs.test :refer [deftest is testing]]))
 
 

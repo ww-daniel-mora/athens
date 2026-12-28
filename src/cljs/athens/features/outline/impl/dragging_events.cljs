@@ -1,4 +1,4 @@
-(ns athens.events.dragging
+(ns ^:no-doc athens.features.outline.impl.dragging-events
   (:require
     [re-frame.core :as rf]))
 

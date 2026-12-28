@@ -4,15 +4,16 @@
   persisted \"which graph\" state. The only override is a `?graph=...` URL
   param, used to share a link to a specific remote graph."
   (:require
-    [athens.db            :as db]
+    [athens.db                          :as db]
     [athens.events.auth]
     [athens.events.users]
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core          :as sync]
     [athens.features.types.core         :as types]
-    [athens.router        :as router]
-    [athens.web-utils     :as web-utils]
-    [re-frame.core        :as rf]))
+    [athens.router                      :as router]
+    [athens.subs                        :as subs]
+    [athens.web-utils                   :as web-utils]
+    [re-frame.core                      :as rf]))
 
 
 (defn derive-server-url
@@ -27,11 +28,6 @@
   the same origin, so connect to it."
   []
   (web-utils/self-hosted-db "Self-hosted" (derive-server-url)))
-
-
-(defn selected-db
-  [db]
-  (:selected-db db))
 
 
 ;; What boot waits for, and whom Athens tells once the server takes edits. Boot asks who
@@ -70,7 +66,7 @@
 (rf/reg-sub
   :db-picker/selected-db
   (fn [db _]
-    (selected-db db)))
+    (subs/selected-db-value db)))
 
 
 (rf/reg-event-fx

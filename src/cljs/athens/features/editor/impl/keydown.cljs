@@ -4,7 +4,6 @@
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
-    [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
     [athens.features.editor.impl.editing :as editing]
     [athens.features.editor.impl.inline-search-events :as inline-search.events]
@@ -22,7 +21,6 @@
     [athens.lib.text-field.core :as text-field]
     [athens.router :as router]
     [athens.subs :as app-subs]
-    [athens.subs.selection :as select-subs]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [clojure.string :refer [replace-first blank? ends-with? includes? lower-case]]
     [goog.dom :refer [getElement]]
@@ -257,7 +255,7 @@
       (open-attachment-picker! target from))
 
     ;; A command that draws the block anew does so before it returns, and the new
-    ;; editor takes over focus, caret and text (athens.views.blocks.plain/resume-draft!).
+    ;; editor takes over focus, caret and text (athens.features.outline.impl.plain/resume-draft!).
     (slash-commands/added? expansion)
     (do
       (replace-range! state-hooks target value from end "" from)
@@ -504,7 +502,7 @@
                   (and (= :select-next shortcut) last-row?))
               (do
                 (.. target blur)
-                (rf/dispatch [::select-events/add-item uid (if (= :select-previous shortcut) :first :last)])))
+                (rf/dispatch [:selection/add-item uid (if (= :select-previous shortcut) :first :last)])))
 
       ;; Control (Command on mac): fold or unfold blocks
       (shortcut-key? meta ctrl)
@@ -573,7 +571,7 @@
   [db e uid {:keys [read-value tab-handler] :as _state-hooks}]
   (.. e preventDefault)
   (let [d-key-down       (text-field/key-down e)
-        selected-items   (select-subs/items-value db)
+        selected-items   (get-in db [:selection :items])
         current-root-uid (router/current-route-uid-value db)]
     (when (empty? selected-items)
       (if (fn? tab-handler)
@@ -700,7 +698,7 @@
                                                               closest            (or closest-node-page closest-block-page)
                                                               block              (graph/block (.getAttribute closest "data-uid"))
                                                               children           (mapv :block/uid (:block/children block))]
-                                                          (rf/dispatch [::select-events/set-items children]))
+                                                          (rf/dispatch [:selection/set-items children]))
 
       (= :bold pressed) (surround-and-set e "**")
 
@@ -1035,7 +1033,7 @@
       ;; dispatch center
       ;; only when nothing is selected or duplicate/events dispatched
       ;; after some ops(like delete) can cause errors
-      (when (empty? (select-subs/items-value db))
+      (when (empty? (get-in db [:selection :items]))
         (cond
           (arrow-key-direction e)         (handle-arrow-key db e uid state-hooks caret-position)
           (intercept-pair-char? e)        (handle-pair-char e uid state-hooks)

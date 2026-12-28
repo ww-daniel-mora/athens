@@ -57,6 +57,6 @@ separate symptom (a block's textarea staying stuck rendered after
 doesn't lose data, `:up`/`:down` never touch async-flow at all): the
 `:editing/focus` raw-DOM-query timing (fixed anyway, see
 `athens.effects`), a real `:db/id`-as-React-key bug (fixed anyway, see
-`athens.views.blocks.core`), and React.memo via
+`athens.features.outline.impl.tree`), and React.memo via
 `reagent.impl.util/*always-update*` (tested by forcing it globally
 off - the stuck-textarea bug persisted unchanged). Root cause not found.

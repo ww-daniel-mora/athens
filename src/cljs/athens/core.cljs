@@ -10,6 +10,8 @@
     [athens.events]
     [athens.events.telemetry]
     [athens.features.install.core :as install]
+    ;; Required to be loaded: it registers its entries of the block menu.
+    [athens.features.rewriting.core]
     [athens.interceptors]
     [athens.lib.logging.core :as log]
     [athens.listeners :as listeners]

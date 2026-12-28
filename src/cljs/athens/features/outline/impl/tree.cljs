@@ -1,4 +1,4 @@
-(ns athens.views.blocks.core
+(ns ^:no-doc athens.features.outline.impl.tree
   (:require
     ["/components/App/ContextMenuContext"      :refer [ContextMenuContext]]
     ["/components/Block/Anchor"                :refer [Anchor]]
@@ -8,17 +8,9 @@
     ["/components/Icons/Icons"                 :refer [ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
                                                        ChatBubbleIcon
-                                                       CleanUpIcon
                                                        ExpandIcon
-                                                       SummarizeIcon
                                                        TextIcon]]
-    ["/components/Page/Page"                   :refer [Page
-                                                       PageHeader
-                                                       PageBody
-                                                       PageFooter
-                                                       TitleContainer]]
-    ["/components/References/References"       :refer [PageReferences
-                                                       ReferenceBlock
+    ["/components/References/References"       :refer [ReferenceBlock
                                                        ReferenceGroup]]
     ["/components/Row/Row"                     :refer [RowSlot]]
     ["@chakra-ui/react"                        :refer [Box
@@ -36,40 +28,37 @@
                                                        VStack]]
     ["react"                                   :as react]
     ["react-intersection-observer"             :refer [useInView]]
-    [athens.common-db                          :as common-db]
-    [athens.events.dragging                    :as drag.events]
-    [athens.events.inline-refs                 :as inline-refs.events]
-    [athens.events.linked-refs                 :as linked-ref.events]
-    [athens.events.selection                   :as select-events]
-    [athens.features.block-types.core          :as block-types]
-    [athens.features.comments.core             :as comments]
-    [athens.features.editor.core               :as editor]
-    [athens.features.graph.core                :as graph]
-    [athens.features.notifications.core        :as notifications]
-    [athens.features.queries.core              :as queries]
-    [athens.features.reactions.core            :as reactions]
-    [athens.features.rewriting.core            :as rewriting]
-    [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.features.types.core                :as types]
-    [athens.lib.embeds.core                    :as embeds]
-    [athens.lib.logging.core                   :as log]
-    [athens.parse-renderer                     :as parse-renderer]
-    [athens.router                             :as router]
-    [athens.self-hosted.presence.views         :as presence]
-    [athens.subs.dragging                      :as drag.subs]
-    [athens.subs.inline-refs                   :as inline-refs.subs]
-    [athens.subs.linked-refs                   :as linked-ref.subs]
-    [athens.subs.selection                     :as select-subs]
-    [athens.util                               :as util]
-    [athens.views.blocks.bullet                :as block-bullet]
-    [athens.views.blocks.context-menu          :as ctx-menu]
-    [athens.views.blocks.drop-area-indicator   :as drop-area-indicator]
-    ;; Required to be loaded: it registers how it draws blocks.
-    [athens.views.blocks.plain]
-    [athens.views.loading                      :as loading]
-    [re-frame.core                             :as rf]
-    [re-frame.db                               :as rf-db]
-    [reagent.core                              :as r]))
+    [athens.common-db                                 :as common-db]
+    [athens.features.block-types.core                 :as block-types]
+    [athens.features.comments.core                    :as comments]
+    [athens.features.graph.core                       :as graph]
+    [athens.features.notifications.core               :as notifications]
+    [athens.features.outline.impl.bullet              :as block-bullet]
+    [athens.features.outline.impl.context-menu        :as ctx-menu]
+    [athens.features.outline.impl.dragging-events     :as drag.events]
+    [athens.features.outline.impl.dragging-subs       :as drag.subs]
+    [athens.features.outline.impl.drop-area-indicator :as drop-area-indicator]
+    ;; Required to be loaded: these register events and how blocks are drawn.
+    [athens.features.outline.impl.events              :as events]
+    [athens.features.outline.impl.inline-refs-events  :as inline-refs.events]
+    [athens.features.outline.impl.inline-refs-subs    :as inline-refs.subs]
+    [athens.features.outline.impl.linked-refs-events  :as linked-ref.events]
+    [athens.features.outline.impl.linked-refs-subs    :as linked-ref.subs]
+    [athens.features.outline.impl.menu                :as menu]
+    [athens.features.outline.impl.plain]
+    [athens.features.outline.impl.selection-subs      :as select-subs]
+    [athens.features.reactions.core                   :as reactions]
+    [athens.features.right-sidebar.core               :as right-sidebar]
+    [athens.lib.embeds.core                           :as embeds]
+    [athens.lib.logging.core                          :as log]
+    [athens.parse-renderer                            :as parse-renderer]
+    [athens.router                                    :as router]
+    [athens.self-hosted.presence.views                :as presence]
+    [athens.util                                      :as util]
+    [athens.views.loading                             :as loading]
+    [re-frame.core                                    :as rf]
+    [re-frame.db                                      :as rf-db]
+    [reagent.core                                     :as r]))
 
 
 ;; Components
@@ -141,7 +130,7 @@
   (let [move-action? (= action-allowed "move")
         event         [(if move-action?
                          :block/move
-                         :block/link)
+                         ::events/block-link)
                        {:source-uid source-uid
                         :target-uid target-uid
                         :target-rel drag-target}]]
@@ -162,12 +151,12 @@
   (let [source-uids          (mapv embeds/own-uid source-uids)
         target-uid           (embeds/own-uid target-uid)
         event                (if (= drag-target :first)
-                               [:drop-multi/child {:source-uids source-uids
-                                                   :target-uid  target-uid}]
-                               [:drop-multi/sibling {:source-uids source-uids
-                                                     :target-uid  target-uid
-                                                     :drag-target drag-target}])]
-    (rf/dispatch [::select-events/clear])
+                               [::events/drop-multi-child {:source-uids source-uids
+                                                           :target-uid  target-uid}]
+                               [::events/drop-multi-sibling {:source-uids source-uids
+                                                             :target-uid  target-uid
+                                                             :drag-target drag-target}])]
+    (rf/dispatch [:selection/clear])
     (rf/dispatch event)))
 
 
@@ -345,56 +334,45 @@
 
 
 (defn block-menu
-  [selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details? rewriting?]
-  (let [query-entries (queries/menu-items uid)]
-    [:> MenuItemGroup
-     [:> MenuItemGroupLabel "Block"]
-     (when (< (count @selected-items) 2)
-       [:> MenuItem {:value    "open-block"
-                     :onClick  (fn [e]
-                                 (router/navigate-uid uid e))}
-        [:> ExpandIcon]
-        "Open block"])
-     [:> MenuItem {:value    "open-in-right-sidebar"
-                   :onClick  (fn [_]
-                               (right-sidebar/open-item! [:block uid]))}
-      [:> ArrowRightOnBoxIcon]
-      "Open in right sidebar"]
-     query-entries
-     (types/menu-items :block uid)
-     [:> MenuItem {:value    "copy-block-ref"
-                   :onClick  #(ctx-menu/handle-copy-refs nil uid)}
-      [:> BlockEmbedIcon]
-      (if (> (count @selected-items) 1)
-        "Copy selected block refs"
-        "Copy block ref")]
-     [:> MenuItem {:value    "copy-unformatted-text"
-                   :onClick  #(ctx-menu/handle-copy-unformatted uid)}
-      [:> TextIcon]
-      "Copy unformatted text"]
-     (when (and rewriting? (< (count @selected-items) 2) (not query-entries))
-       [:<>
-        [:> MenuItem {:value   "clean-up"
-                      :onClick #(rewriting/clean-up! uid)}
-         [:> CleanUpIcon]
-         "Clean up"]
-        [:> MenuItem {:value   "summarize"
-                      :onClick #(rewriting/summarize! uid)}
-         [:> SummarizeIcon]
-         "Summarize"]])
-     (when comments-enabled?
-       [:> MenuItem {:value    "add-comment"
-                     :onClick  (fn [e]
-                                 (comments/compose! uid)
-                                 (.. e preventDefault))}
-        [:> ChatBubbleIcon]
-        "Add comment"])
-     (when reactions-enabled?
-       [:<>
-        [:> MenuSeparator]
-        [reactions/menu uid]])
-     (when show-debug-details?
-       [block-debug-properties uid-sanitized-block])]))
+  [selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details?]
+  [:> MenuItemGroup
+   [:> MenuItemGroupLabel "Block"]
+   (when (< (count @selected-items) 2)
+     [:> MenuItem {:value    "open-block"
+                   :onClick  (fn [e]
+                               (router/navigate-uid uid e))}
+      [:> ExpandIcon]
+      "Open block"])
+   [:> MenuItem {:value    "open-in-right-sidebar"
+                 :onClick  (fn [_]
+                             (right-sidebar/open-item! [:block uid]))}
+    [:> ArrowRightOnBoxIcon]
+    "Open in right sidebar"]
+   (menu/items :open {:uid uid :several? (< 1 (count @selected-items))})
+   [:> MenuItem {:value    "copy-block-ref"
+                 :onClick  #(ctx-menu/handle-copy-refs nil uid)}
+    [:> BlockEmbedIcon]
+    (if (> (count @selected-items) 1)
+      "Copy selected block refs"
+      "Copy block ref")]
+   [:> MenuItem {:value    "copy-unformatted-text"
+                 :onClick  #(ctx-menu/handle-copy-unformatted uid)}
+    [:> TextIcon]
+    "Copy unformatted text"]
+   (menu/items :end {:uid uid :several? (< 1 (count @selected-items))})
+   (when comments-enabled?
+     [:> MenuItem {:value    "add-comment"
+                   :onClick  (fn [e]
+                               (comments/compose! uid)
+                               (.. e preventDefault))}
+      [:> ChatBubbleIcon]
+      "Add comment"])
+   (when reactions-enabled?
+     [:<>
+      [:> MenuSeparator]
+      [reactions/menu uid]])
+   (when show-debug-details?
+     [block-debug-properties uid-sanitized-block])])
 
 
 (def CONTAINER_CONTEXT_MENU_FILTERED_TAGS
@@ -420,7 +398,7 @@
          dragging?                (rf/subscribe [::drag.subs/dragging? block-uid])
          drag-target              (rf/subscribe [::drag.subs/drag-target block-uid])
          selected?                (rf/subscribe [::select-subs/selected? block-uid])
-         selected-items           (rf/subscribe [::select-subs/items])
+         selected-items           (rf/subscribe [:selection/items])
          feature-flags            (rf/subscribe [:feature-flags])
          inline-refs-open?        (rf/subscribe [::inline-refs.subs/open? block-uid])
          enable-properties?       (rf/subscribe [:feature-flags/enabled? :properties])
@@ -445,16 +423,16 @@
              container-ref-ref      #js {:current @!container-ref}
              anchor-ref-ref         #js {:current @!anchor-ref}
              comments-enabled?      (comments/enabled?)
-             rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
              uid-sanitized-block    (embeds/all-inside block nil)
-             {renderer-k :key
-              renderer   :renderer} (block-types/renderer-for block-type {:linked-ref-data linked-ref-data})
-             typed-slot-keys (set (types/slots block-type))
+             {renderer-k  :key
+              renderer    :renderer
+              drawn-slots :slots} (block-types/renderer-for block-type {:linked-ref-data linked-ref-data})
+             typed-slot-keys (set drawn-slots)
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component #(r/as-element [block-menu selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details? rewriting?])
+             menu-component #(r/as-element [block-menu selected-items uid uid-sanitized-block comments-enabled? reactions-enabled? show-debug-details?])
              [ref in-view?] (useInView {:delay 250})
              link-count     (if (and in-view? (not= :block-embed? opts)) (graph/link-count block-uid) 0)
              _              (react/useEffect (fn []
@@ -608,126 +586,3 @@
 
           (when (= @drag-target :first) [drop-area-indicator/drop-area-indicator {:placement "below" :child? true}])
           (when (= @drag-target :after) [drop-area-indicator/drop-area-indicator {:placement "below"}])])))))
-
-
-;; Block page
-
-
-(defn breadcrumb-handle-click
-  "If block is in main, navigate to page. If in right sidebar, replace right sidebar item."
-  [e uid breadcrumb-uid breadcrumb-node-title]
-  (let [right-sidebar? (right-sidebar/inside? (.-target e))]
-    (if right-sidebar?
-      (right-sidebar/replace-item! [:block uid] (if breadcrumb-node-title
-                                                  [:page breadcrumb-node-title]
-                                                  [:block breadcrumb-uid]))
-      (router/navigate-uid breadcrumb-uid e))))
-
-
-(defn- linked-refs-list
-  [uid]
-  [:<>
-   (doall
-     (for [[group-title group] (graph/links-to uid)]
-       [:> ReferenceGroup {:key (str "group-" group-title)
-                           :title group-title
-                           :onClickTitle (fn [_e]
-                                           (let [parsed-title (parse-renderer/parse-title group-title)]
-                                             (router/navigate-page parsed-title)))}
-        (doall
-          (for [block group]
-            [:> ReferenceBlock {:key (str "ref-" (:block/uid block))}
-             [ref-comp block]]))]))
-   [loading/lines :links-to uid]])
-
-
-(defn linked-refs-el
-  "Starts closed. The links are loaded when it opens."
-  [uid]
-  (let [n (graph/link-count uid)]
-    (when (pos? n)
-      [:> PageReferences {:title "Linked References"
-                          :count n}
-       [linked-refs-list uid]])))
-
-
-(defn parents-el
-  [uid]
-  (let [parents (graph/path uid)]
-    [:> BreadcrumbRoot {:gridArea "breadcrumb" :opacity 0.75}
-     (doall
-       (for [{breadcrumb-uid :block/uid breadcrumb-node-title :node/title} parents]
-         ^{:key breadcrumb-uid}
-         [:> BreadcrumbItem {:key (str "breadcrumb-" breadcrumb-uid)}
-          [:> BreadcrumbLink {:onClick #(breadcrumb-handle-click % uid breadcrumb-uid breadcrumb-node-title)}
-           [:span {:style {:pointer-events "none"}}
-            [parse-renderer/parse-and-render (graph/breadcrumb breadcrumb-uid)]]]]))]))
-
-
-(defn block-page-el
-  [block opts]
-  (let [state                          (r/atom {:string/local    nil
-                                                :string/previous nil})
-        uid                            (:block/uid block)
-        is-editing?                    (rf/subscribe [:editing/is-editing uid])
-        properties-enabled?            (rf/subscribe [:feature-flags/enabled? :properties])]
-
-    (fn [block]
-      (let [{:block/keys [string
-                          children
-                          uid
-                          properties]}            block
-            block-type                 (graph/block-type uid)
-            {renderer-k :key
-             renderer   :renderer}     (block-types/renderer-for block-type)]
-
-        (when (not= string (:string/previous @state))
-          (swap! state assoc :string/previous string :string/local string))
-
-        [:> Page (merge opts {:class "block-page"})
-
-         ;; Header
-         [:> PageHeader
-
-          ;; Parent Context
-          [parents-el uid]
-          [:> TitleContainer {:isEditing @is-editing?
-                              :onClick (fn [e]
-                                         (.. e preventDefault)
-                                         (if (.. e -shiftKey)
-                                           (router/navigate-uid uid e)
-                                           (editor/edit! uid)))}
-           ^{:key (str renderer-k uid)}
-           [block-types/zoomed-in-view renderer block {}]]]
-
-         [:> PageBody {}
-          ^{:key uid}
-          [comments/panel uid properties]
-
-          ;; Properties
-          (when (and @properties-enabled?
-                     (seq properties))
-            (for [prop (common-db/sort-block-properties properties)
-                  :let  [prop-uid (:block/uid prop)]]
-              ^{:key prop-uid}
-              [:f> block-el prop]))
-
-
-          ;; Children
-          (for [child children]
-            (let [{:block/keys [uid]} child]
-              ^{:key uid} [:f> block-el child]))
-          [loading/lines :block uid]]
-
-         ;; Refs
-         [:> PageFooter
-          [linked-refs-el uid]]]))))
-
-
-(defn page
-  [uid opts]
-  (let [block (graph/block uid)]
-    ;; A component per block, as for pages in node-page: this one's
-    ;; subscriptions and draft belong to the block it was made for.
-    ^{:key (:block/uid block)}
-    [block-page-el block opts]))

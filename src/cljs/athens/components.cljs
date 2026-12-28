@@ -3,12 +3,12 @@
     ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
     ["@chakra-ui/react"       :refer [Button]]
     [athens.features.block-types.core :as block-types]
-    [athens.features.graph.core :as graph]
-    [athens.lib.text.core     :as text]
-    [athens.parse-renderer    :refer [component]]
-    [athens.views.blocks.core :as blocks]
-    [athens.views.loading     :as loading]
-    [re-frame.core            :as rf]))
+    [athens.features.graph.core       :as graph]
+    [athens.features.outline.core     :as outline]
+    [athens.lib.text.core             :as text]
+    [athens.parse-renderer            :refer [component]]
+    [athens.views.loading             :as loading]
+    [re-frame.core                    :as rf]))
 
 
 (defn todo-on-click
@@ -89,7 +89,7 @@
       (let [{renderer-k :key
              renderer   :renderer} (block-types/renderer-for (graph/block-type block-uid))]
         ^{:key renderer-k}
-        [:f> block-types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
+        [:f> block-types/transclusion-view renderer outline/tree block-uid {:transcluding-block-uid uid} :embed])
 
       (graph/loading? :in-graph block-uid)
       [loading/lines :in-graph block-uid]

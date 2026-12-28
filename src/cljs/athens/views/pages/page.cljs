@@ -1,12 +1,12 @@
 (ns athens.views.pages.page
   (:require
     ["/components/Page/Page"      :refer [PageNotFound]]
-    [athens.features.graph.core   :as graph]
-    [athens.router                :as    router]
-    [athens.views.blocks.core     :as    blocks]
-    [athens.views.loading         :as    loading]
-    [athens.views.pages.node-page :as    node-page]
-    [re-frame.core                :as    rf]))
+    [athens.features.graph.core    :as graph]
+    [athens.router                 :as router]
+    [athens.views.loading          :as loading]
+    [athens.views.pages.block-page :as block-page]
+    [athens.views.pages.node-page  :as node-page]
+    [re-frame.core                 :as rf]))
 
 
 (defn page-by-title
@@ -25,6 +25,6 @@
         {:keys [node/title block/string]} (graph/heading @uid)]
     (cond
       title [node-page/page title {:pt "1.75rem"}]
-      string [blocks/page @uid]
+      string [block-page/page @uid]
       (graph/loading? :heading @uid) [loading/lines :heading @uid]
       :else [:> PageNotFound {:onClickHome #(router/navigate :pages)}])))

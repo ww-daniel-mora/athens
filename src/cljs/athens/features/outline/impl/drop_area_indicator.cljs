@@ -1,4 +1,4 @@
-(ns athens.views.blocks.drop-area-indicator
+(ns ^:no-doc athens.features.outline.impl.drop-area-indicator
   (:require
     ["@chakra-ui/react" :refer [Box]]))
 
