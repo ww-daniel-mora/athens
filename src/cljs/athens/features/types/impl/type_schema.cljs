@@ -1,4 +1,4 @@
-(ns athens.types.user-types.schema-view
+(ns ^:no-doc athens.features.types.impl.type-schema
   "The type section shown at the top of a type page: the type's
   properties in tab-through order, each with its kind, a toggle for
   whether the creation tab-through visits it, and a remove action; plus
@@ -8,10 +8,10 @@
     ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["@chakra-ui/react"             :refer [Badge Box Button HStack IconButton Text VStack]]
     [athens.features.graph.core     :as graph]
-    [athens.router                  :as router]
-    [athens.types.properties.kinds  :as kinds]
-    [athens.types.user-types.db     :as types-db]
-    [athens.types.user-types.handlers :as handlers]))
+    [athens.features.types.impl.db     :as types-db]
+    [athens.features.types.impl.handlers :as handlers]
+    [athens.features.types.impl.kinds  :as kinds]
+    [athens.router                  :as router]))
 
 
 (defn- property-row

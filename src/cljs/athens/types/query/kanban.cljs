@@ -26,6 +26,7 @@
                                  verticalListSortingStrategy]]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
+    [athens.features.types.core :as types]
     [athens.lib.in-flight.core :as in-flight]
     [athens.types.card-shell :as card-shell]
     [athens.types.query.handlers :as handlers]
@@ -41,14 +42,14 @@
   that the columns of a board already say."
   [uid {:keys [hide-property]}]
   (let [card  (-> (graph/block uid)
-                  shared/block-to-flat-map)
+                  types/values)
         title (or (get card ":block/string") "Untitled")]
     [:<>
      [:> Text {:fontWeight "medium" :lineHeight "short"} title]
      (for [[k v] (shared/visible-properties card hide-property)]
        ;; A plain label: parse-to-text would write a reference back as `((text))`.
        ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                  (str (str/replace k #"^:" "") ": " (shared/resolve-property-label v))])]))
+                  (str (str/replace k #"^:" "") ": " (types/label v))])]))
 
 
 (defn- card-content
@@ -159,7 +160,7 @@
             :layerStyle "touchTarget"
             :width "100%"}
    [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
-    (or (shared/resolve-property-label value) "None")]
+    (or (types/label value) "None")]
    [:> Text {:fontWeight "medium" :fontSize "sm"} (str how-many)]])
 
 

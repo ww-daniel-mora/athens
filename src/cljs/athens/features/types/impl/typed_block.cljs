@@ -1,4 +1,4 @@
-(ns athens.types.user-types.view
+(ns ^:no-doc athens.features.types.impl.typed-block
   "Renderer for blocks whose :entity/type is a user-defined type
   (ADR-0008). The block's own text is its title and is edited by the
   ordinary block editor (athens.views.blocks.plain), so typing, refs,
@@ -19,16 +19,15 @@
     [athens.editing                 :as editing]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core     :as graph]
+    [athens.features.types.impl.creation :as creation]
+    [athens.features.types.impl.db     :as types-db]
+    [athens.features.types.impl.editors :as editors]
+    [athens.features.types.impl.kinds  :as kinds]
     [athens.lib.links.core           :as links]
     [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.router                  :as router]
     [athens.screen :as screen]
-    [athens.types.properties.editors :as editors]
-    [athens.types.properties.kinds  :as kinds]
-    [athens.types.query.handlers    :as query-handlers]
-    [athens.types.user-types.creation :as creation]
-    [athens.types.user-types.db     :as types-db]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]
     [reagent.core                   :as r]))
@@ -94,7 +93,7 @@
     (editors/save-property! block-uid key (links/block-ref (if (= current done-uid) not-done done-uid)))))
 
 
-(defn- checkbox-el
+(defn checkbox-el
   [block-uid {:keys [key choices]}]
   (let [raw        (editors/raw-value block-uid key)
         label      (or (kinds/display-value "choice" raw choices) "")
@@ -109,15 +108,6 @@
                  :onClick         #(.stopPropagation %)
                  :onChange        #(when-let [uid (label->uid %)]
                                      (editors/save-property! block-uid key (links/block-ref uid)))}]))
-
-
-(defn block-checkbox
-  "The checkbox for a typed block `uid`, or nil when its type has none -
-  for compact listings such as pinned queries in the sidebar."
-  [uid]
-  (let [title (types-db/type-title (graph/block-type uid))]
-    (when-let [checkbox (and title (checkbox-property (types-db/type-properties-reactive title)))]
-      [checkbox-el uid checkbox])))
 
 
 (defn- type-badge
@@ -182,7 +172,7 @@
   [block-uid title type-props steps step-idx]
   (let [flow-id         (creation/flow-id block-uid)
         coarse-pointer? (screen/coarse-pointer?)
-        on-finish       [[:typed.creation/finish! block-uid]]
+        on-finish       [[::creation/finish! block-uid]]
         focus-step!     #(when % (focus-slot! block-uid %))
         back-to-title!  (fn []
                           (stepper/close! flow-id)
@@ -191,7 +181,7 @@
         ;; `:on-finish` run after the tap, too late to keep the keyboard.
         finish!         (fn []
                           (hold-keyboard!)
-                          (rf/dispatch-sync [:typed.creation/finish! block-uid])
+                          (rf/dispatch-sync [::creation/finish! block-uid])
                           ;; Removes the slot's editor at once: a combobox left
                           ;; in the page takes the focus back a frame later.
                           (r/flush))
@@ -223,7 +213,7 @@
                                 (= "Escape" (.-key e))
                                 (do (.preventDefault e) (.stopPropagation e)
                                     (some-> js/document.activeElement .blur)
-                                    (rf/dispatch [:typed.creation/end! block-uid])
+                                    (rf/dispatch [::creation/end! block-uid])
                                     (rf/dispatch [:editing/uid nil]))
 
                                 ;; On a touch screen Enter commits and moves on
@@ -270,12 +260,12 @@
                         (if (seq steps)
                           (do (stepper/go-to! flow-id 0)
                               (focus-slot! block-uid (first steps)))
-                          (rf/dispatch [:typed.creation/finish! block-uid]))))
+                          (rf/dispatch [::creation/finish! block-uid]))))
      :esc-handler   (fn [_e _uid]
-                      (rf/dispatch [:typed.creation/end! block-uid])
+                      (rf/dispatch [::creation/end! block-uid])
                       (rf/dispatch [:editing/uid nil]))
      :enter-handler (fn [uid d-key-down]
-                      (rf/dispatch-sync [:typed.creation/end! block-uid])
+                      (rf/dispatch-sync [::creation/end! block-uid])
                       (editing/enter! uid d-key-down))}))
 
 
@@ -286,8 +276,8 @@
   [block-uid]
   (fn [_uid value]
     (when (str/blank? value)
-      (rf/dispatch [:typed.creation/end! block-uid])
-      (query-handlers/delete-block-via-backspace! :type/backspace-delete block-uid))))
+      (rf/dispatch [::creation/end! block-uid])
+      (editing/delete-block-via-backspace! :type/backspace-delete block-uid))))
 
 
 (defn typed-outline-el
@@ -299,7 +289,7 @@
             title      (types-db/type-title (graph/block-type uid))
             type-props (types-db/type-properties-reactive title)
             steps      (types-db/creation-keys type-props)
-            creating?  @(rf/subscribe [:typed.creation/creating? uid])
+            creating?  @(rf/subscribe [::creation/creating? uid])
             step-idx   (when creating? (stepper/current (creation/flow-id uid)))
             checkbox   (checkbox-property type-props)
             callbacks  (cond-> (assoc callbacks :backspace-handler (backspace-handler uid))

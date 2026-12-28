@@ -1,4 +1,4 @@
-(ns athens.types.user-types.db
+(ns ^:no-doc athens.features.types.impl.db
   "Reading user-defined types (ADR-0008). A type is a page explicitly
   marked as one: it carries a :type/properties property whose ordered
   children are [[Property Key]] refs. Child order is the creation

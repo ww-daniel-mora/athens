@@ -39,4 +39,4 @@ athens.views.jetsam/jetsam-component
 athens.features.notifications.impl.delivery/visibility-listener
 athens.features.notifications.impl.delivery/watcher
 athens.import.roam/merge-modal
-athens.types.user-types.handlers/remove-type-from-block!
+athens.features.types.impl.handlers/remove-type-from-block!

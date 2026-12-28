@@ -11,10 +11,10 @@
     ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
     [athens.features.graph.core  :as graph]
+    [athens.features.types.core :as types]
     [athens.parse-renderer       :as parse-renderer]
     [athens.router               :as router]
     [athens.types.query.run      :as run]
-    [athens.types.user-types.view :as typed-view]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
     [athens.views.loading        :as loading]
     [clojure.string              :as str]
@@ -37,7 +37,7 @@
   (let [uid   (get row ":block/uid")
         title (get row ":block/string")]
     [:> HStack {:gap 1.5 :align "center" :className "pinned-query-row"}
-     [typed-view/block-checkbox uid]
+     [types/checkbox uid]
      [:> Link {:fontSize "sm" :py 1 :layerStyle "touchTarget"
                :onClick  #(router/navigate-uid uid %)}
       ;; Clamped inside the link: a clamped box taller than its line would

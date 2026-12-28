@@ -9,7 +9,7 @@
   (:require
     ["/components/Block/EnumPicker" :refer [EnumPicker]]
     ["/components/Block/PropertyDatePicker" :refer [PropertyDatePicker]]
-    ["/components/Chip/Chip"            :refer [ChipRow]]
+    ["/components/Chip/Chip"            :refer [Chip ChipRow]]
     ["/components/Icons/Icons"      :refer [XmarkIcon]]
     ["/components/Madlibs/FieldSlot"    :refer [FieldSlot]]
     ["/components/Madlibs/Sentence"     :refer [Sentence]]
@@ -25,18 +25,14 @@
                                 VStack]]
     [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
-    [athens.features.people.core :as people]
+    [athens.features.types.core :as types]
     [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
     [athens.screen :as screen]
-    [athens.types.properties.editors :as editors]
-    [athens.types.properties.kinds :as kinds]
     [athens.types.query.handlers :as handlers]
     [athens.types.query.kanban :refer [DragAndDropBoard]]
     [athens.types.query.run :as run]
     [athens.types.query.shared :as shared]
-    [athens.types.user-types.db :as types-db]
-    [athens.types.user-types.view :as typed-view]
     [athens.views.loading :as loading]
     [clojure.string :as string]
     [re-frame.core :as rf]
@@ -357,14 +353,16 @@
          ^{:key uid}
          [:> HStack {:gap 2 :align "center" :py 1 :borderTop "1px solid" :borderColor "separator.border"
                      :className "query-list-row"}
-          [typed-view/block-checkbox uid]
+          [types/checkbox uid]
           [:> Box {:flex "1 1 auto" :minWidth 0}
            (if (string/blank? title) "Untitled" [parser/parse-and-render title uid])]
           [:> ChipRow {:side "end"}
            (doall
              (for [[k v] (shared/visible-properties row)]
                ^{:key k}
-               [editors/pill {:label (shared/resolve-property-label v)}]))]]))]))
+               (let [label (types/label v)]
+                 [:> Chip {:look (if (string/blank? label) "empty" "filled")}
+                  label])))]]))]))
 
 
 (defn board-el
@@ -412,8 +410,8 @@
 (defn- operand-editor
   "The value blank of a condition, shaped by what its op takes."
   [{:keys [uid prop op value]}]
-  (let [kind    (kinds/property-kind-reactive prop)
-        operand (kinds/operand-type kind op)
+  (let [{:keys [tests choices]} (types/property prop)
+        operand (some #(when (= op (:op %)) (:operand %)) tests)
         pick    (fn [options placeholder]
                   [:> EnumPicker {:value            value
                                   :options          options
@@ -433,8 +431,8 @@
                              :onKeyDown    #(when (= "Enter" (.-key %)) (.blur (.-target %)))}])]
     (case operand
       nil     nil
-      :choice (pick (mapv :label (kinds/choice-values-reactive prop)) "a value")
-      :person (pick (into [kinds/me-operand] (people/everyone)) "someone")
+      :choice (pick (choices) "a value")
+      :person (pick (choices) "someone")
       :page   (pick (graph/titles) "a page")
       :date   [:> PropertyDatePicker {:value value :onChange #(handlers/set-condition-value! uid %)}]
       :days   [:> HStack {:gap 1}
@@ -460,10 +458,10 @@
                         :placeholder      "Pick a property…"
                         :creatable        false
                         :onSelectExisting #(handlers/set-condition-property!
-                                             cond-uid % (first (kinds/ops-for-kind (kinds/property-kind-reactive %))))}]
+                                             cond-uid % (:op (first (:tests (types/property %)))))}]
         (when prop
           [:> EnumPicker {:value            (or op "")
-                          :options          (kinds/ops-for-kind (kinds/property-kind-reactive prop))
+                          :options          (mapv :op (:tests (types/property prop)))
                           :creatable        false
                           :onSelectExisting #(handlers/set-condition-op! cond-uid %)}])
         (when (and prop op) [operand-editor c])
@@ -483,7 +481,8 @@
   properties first (so empty slots are testable too), then any other
   property present in the results."
   [select rows]
-  (let [type-keys (some->> select types-db/type-title (types-db/type-properties-reactive) (map :key))]
+  ;; The first slot is the type itself.
+  (let [type-keys (rest (types/slots select))]
     (vec (distinct (concat type-keys (group-by-options rows))))))
 
 
@@ -496,7 +495,7 @@
         select            (:select spec)
         all-rows          (when select
                             (->> (graph/blocks-with ":entity/type" select)
-                                 (map shared/block-to-flat-map)))
+                                 (map types/values)))
         query-data        (run/rows spec)
         on-its-way        (run/on-its-way spec)
         loading?          (some? on-its-way)]

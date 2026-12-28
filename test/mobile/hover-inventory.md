@@ -65,8 +65,8 @@ each needs another path:
   developers. The text itself shows, and tapping it edits it.
 - Block references (`views/blocks/plain.cljs`): the title is the source and the
   breadcrumb. Tapping the reference opens the block, which shows both.
-- A type badge (`types/user_types/view.cljs`): the title repeats what a tap does.
-- "Asked when creating" (`types/user_types/schema_view.cljs`): the title explains
+- A type badge (`features/types/impl/typed_block.cljs`): the title repeats what a tap does.
+- "Asked when creating" (`features/types/impl/type_schema.cljs`): the title explains
   the label. Tapping switches between the two labels.
 
 No style sheet or `css` prop has a `@media (hover)` rule.

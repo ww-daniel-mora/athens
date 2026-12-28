@@ -1,6 +1,6 @@
-(ns athens.types.properties.kinds-test
+(ns athens.features.types.impl.kinds-test
   (:require
-    [athens.types.properties.kinds :as kinds]
+    [athens.features.types.impl.kinds :as kinds]
     [clojure.test                  :as t]
     [tick.core                     :as tick]))
 

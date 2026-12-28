@@ -3,7 +3,7 @@
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
     ["/components/Confirmation/Confirmation" :refer [Confirmation]]
-    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon EllipsisHorizontalIcon ExpandIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon TemplateIcon]]
+    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon EllipsisHorizontalIcon ExpandIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
     ["@chakra-ui/react" :refer [Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
@@ -15,16 +15,13 @@
     [athens.features.graph.core :as graph]
     [athens.features.page-history.core :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.types.core :as types]
     [athens.lib.dates.core :as dates]
     [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core  :as embeds]
     [athens.lib.logging.core :as log]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.router :as router]
-    [athens.types.properties.schema-view :as property-schema]
-    [athens.types.user-types.db :as types-db]
-    [athens.types.user-types.handlers :as type-handlers]
-    [athens.types.user-types.schema-view :as type-schema]
     [athens.util :refer [get-caret-position]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
@@ -242,13 +239,7 @@
              [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
               [:> BookmarkIcon]
               [:span "Add Shortcut"]])
-           (if (types-db/type-page-reactive? title)
-             [:> MenuItem {:value "unmake-type" :onClick #(type-handlers/unmake-type! title)}
-              [:> TemplateIcon]
-              "Stop being a type"]
-             [:> MenuItem {:value "make-type" :onClick #(type-handlers/make-page-a-type! title)}
-              [:> TemplateIcon]
-              "Make this page a type"])
+           (types/menu-items :page title)
            [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
             [:> GraphIcon]
             "Show Local Graph"]
@@ -515,7 +506,7 @@
 
           (when @properties-open?
             [:> VStack {:align "stretch"}
-             [property-schema/property-schema-el title]
+             (types/page-section :property title)
              [:> (.-Root Field)
               [:> (.-Label Field) "Header Image URL"]
               [:> Input {:defaultValue (-> properties (get ":header/url") :block/string)
@@ -530,8 +521,7 @@
 
          [:> PageBody {}
 
-          (when (types-db/type-page-reactive? title)
-            [type-schema/type-schema-el title])
+          (types/page-section :type title)
 
           (when (and (empty? children) (not (graph/loading? :page title)))
             [placeholder-block-el uid])

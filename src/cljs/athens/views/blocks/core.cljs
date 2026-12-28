@@ -13,7 +13,6 @@
                                                        CleanUpIcon
                                                        ExpandIcon
                                                        SummarizeIcon
-                                                       TemplateIcon
                                                        TextIcon
                                                        TrashIcon]]
     ["/components/Page/Page"                   :refer [Page
@@ -53,6 +52,7 @@
     [athens.features.reactions.core            :as reactions]
     [athens.features.rewriting.core            :as rewriting]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.types.core                :as types]
     [athens.lib.embeds.core                    :as embeds]
     [athens.lib.logging.core                   :as log]
     [athens.parse-renderer                     :as parse-renderer]
@@ -63,13 +63,9 @@
     [athens.subs.linked-refs                   :as linked-ref.subs]
     [athens.subs.selection                     :as select-subs]
     [athens.types.query.handlers               :as query-handlers]
-    ;; `athens.types.query.view`, `athens.types.user-types.view` and
-    ;; `athens.views.blocks.plain` are required to be loaded: each registers how
-    ;; it draws blocks.
+    ;; `athens.types.query.view` and `athens.views.blocks.plain` are required to
+    ;; be loaded: each registers how it draws blocks.
     [athens.types.query.view]
-    [athens.types.user-types.db                :as types-db]
-    [athens.types.user-types.handlers          :as type-handlers]
-    [athens.types.user-types.view]
     [athens.util                               :as util]
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
@@ -377,17 +373,12 @@
    ;; A query block has no text to empty with Backspace on a touch screen,
    ;; so the menu is its way out while nothing is under it.
    (when (and (= block-type query-handlers/entity-type)
-              (query-handlers/can-delete? uid))
+              (editing/can-delete? uid))
      [:> MenuItem {:value   "delete-query"
-                   :onClick #(query-handlers/delete-block! :query/menu-delete uid)}
+                   :onClick #(editing/delete-block! :query/menu-delete uid)}
       [:> TrashIcon]
       "Delete query"])
-   (when (and (nil? block-type)
-              (seq (type-handlers/type-candidate-keys (:block/properties block-o))))
-     [:> MenuItem {:value   "make-type"
-                   :onClick #(rf/dispatch [:user-types/prompt-type-name uid])}
-      [:> TemplateIcon]
-      "Make a type from these properties"])
+   (types/menu-items :block uid)
    [:> MenuItem {:value    "copy-block-ref"
                  :onClick  #(ctx-menu/handle-copy-refs nil uid)}
     [:> BlockEmbedIcon]
@@ -476,11 +467,7 @@
              uid-sanitized-block    (embeds/all-inside block nil)
              {renderer-k :key
               renderer   :renderer} (block-types/renderer-for block-type {:linked-ref-data linked-ref-data})
-             typed-slot-keys (if (= renderer-k :athens/typed)
-                               (into #{types-db/entity-type-key}
-                                     (map :key)
-                                     (types-db/type-properties-reactive (types-db/type-title block-type)))
-                               #{})
+             typed-slot-keys (set (types/slots block-type))
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)

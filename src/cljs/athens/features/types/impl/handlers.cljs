@@ -1,8 +1,7 @@
-(ns athens.types.user-types.handlers
+(ns ^:no-doc athens.features.types.impl.handlers
   "Graph writes for user-defined types (ADR-0008): making a page a type,
   making a type from a block's properties, and turning a block into an
-  instance of a type. UI-free, so the slash-command handler in
-  textarea_keydown can require it."
+  instance of a type."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -14,8 +13,8 @@
     [athens.events.when-here              :as when-here]
     [athens.features.notifications.core   :as notifications]
     [athens.features.properties.core      :as properties]
+    [athens.features.types.impl.db           :as types-db]
     [athens.lib.links.core                :as links]
-    [athens.types.user-types.db           :as types-db]
     [clojure.string                       :as str]
     [re-frame.core                        :as rf]))
 

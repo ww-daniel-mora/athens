@@ -595,3 +595,33 @@
   (when-let [[uid string] (editor-elements/focused)]
     (save-draft! uid string))
   (rf/dispatch [:undo]))
+
+
+;; Deleting a block that has no text to empty, such as a query or a typed block.
+
+(defn can-delete?
+  "Checks whether nothing but properties is under the block `block-uid`. False when that
+  is not known yet."
+  [block-uid]
+  (and (graph/all-here? [[:block block-uid]])
+       (empty? (common-db/get-children-uids @db/dsdb [:block/uid block-uid]))))
+
+
+(defn delete-block!
+  "Removes `block-uid` if `can-delete?`. `op-type` names the cause in the op log.
+  Returns true when it removed the block, else nil."
+  [op-type block-uid]
+  (when (can-delete? block-uid)
+    (rf/dispatch-sync [:resolve-transact-forward
+                       (->> [(graph-ops/build-block-remove-op @db/dsdb block-uid)]
+                            (composite-ops/make-consequence-op {:op/type op-type})
+                            common-events/build-atomic-event)])
+    true))
+
+
+(defn delete-block-via-backspace!
+  "Like `delete-block!`, and then puts the cursor in the block above."
+  [op-type block-uid]
+  (let [prev-uid (db/prev-block-uid block-uid)]
+    (when (and (delete-block! op-type block-uid) prev-uid)
+      (edit! prev-uid))))

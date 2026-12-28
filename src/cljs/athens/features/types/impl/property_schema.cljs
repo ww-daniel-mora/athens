@@ -1,4 +1,4 @@
-(ns athens.types.properties.schema-view
+(ns ^:no-doc athens.features.types.impl.property-schema
   "The property-definition controls shown in a page's Properties panel:
   what kind of property this page's title is, and - for choice
   properties - which value means complete (the one a typed block's
@@ -8,7 +8,7 @@
     ["/components/Block/EnumPicker" :refer [EnumPicker]]
     ["@chakra-ui/react"             :refer [Field HStack]]
     [athens.common-events.graph.ops :as graph-ops]
-    [athens.types.properties.kinds  :as kinds]
+    [athens.features.types.impl.kinds  :as kinds]
     [clojure.set                    :as set]
     [re-frame.core                  :as rf]))
 
