@@ -12,6 +12,37 @@
     (is (= "[[]]" (links/page-link "")))))
 
 
+(deftest writing-a-link-that-shows-a-name
+  (testing "gives the name between square brackets before the link"
+    (is (= "[the box][[Home server]]" (links/named-page-link "the box" "Home server")))
+    (is (= "[home server][[Home server]]" (links/named-page-link "home server" "Home server"))))
+  (testing "leaves out white space around the name"
+    (is (= "[box][[Home server]]" (links/named-page-link " box " "Home server"))))
+  (testing "gives a plain link for the title, and for a name that a link cannot show"
+    (are [x] (= "[[Home server]]" (links/named-page-link x "Home server"))
+      "Home server"
+      ""
+      " "
+      "a [box"
+      "box]"
+      "the\nbox")))
+
+
+(deftest reading-links-that-show-a-name
+  (testing "gives the name and the title of each, in order"
+    (is (= [{:name "the box" :title "Home server"} {:name "b2" :title "@Ada"} {:name "the box" :title "Home server"}]
+           (links/named-links "[the box][[Home server]], [b2][[@Ada]]\nand [the box][[Home server]]"))))
+  (testing "leaves out other links, and titles that have a link in them"
+    (are [x] (= [] (links/named-links x))
+      ""
+      "[[Home server]]"
+      "[the box] [[Home server]]"
+      "[the box](https://example.com)"
+      "[the box]((a1f3c9e20))"
+      "[[A]][[B]]"
+      "[a][[A [[B]] c]]")))
+
+
 (deftest writing-a-reference-to-a-block
   (testing "gives the uid between double parentheses"
     (is (= "((a1f3c9e20))" (links/block-ref "a1f3c9e20")))))
@@ -133,6 +164,9 @@
            (links/unlink "[[Book]], #Book and #[[Book]]. [[Book]]" "Book"))))
   (testing "keeps the sentence mark after a tag"
     (is (= "Book! Book?" (links/unlink "#Book! #Book?" "Book"))))
+  (testing "leaves the name that a link to it shows"
+    (is (= "read it, then this one and [it][[Pen]]"
+           (links/unlink "read [it][[Book]], then [this one][[Book]] and [it][[Pen]]" "Book"))))
   (testing "leaves other pages alone"
     (is (= "#Bookshelf [[Books]] #[[Pen]] ((Book))"
            (links/unlink "#Bookshelf [[Books]] #[[Pen]] ((Book))" "Book")))))
