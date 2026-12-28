@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.29 (2026-12-28)
+
+### Feat
+
+- a dictated text gets links to the pages that it mentions
+- the API finds the pages that a text mentions
+
+### Fix
+
+- a comment offers no reactions when this Athens has them off
+- a reaction from a menu asks for the right block
+
 ## v3.0.0-beta.28 (2026-12-28)
 
 ### Fix
