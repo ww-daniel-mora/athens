@@ -1,7 +1,14 @@
-FROM node:24-alpine
+# The packages are plain JavaScript, the same for each platform. So they are installed on
+# the machine that builds: yarn can crash in the emulator of another one.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS packages
 WORKDIR /srv/athens-mcp
 COPY package.json yarn.lock ./
-RUN yarn install --production --frozen-lockfile && yarn cache clean
+RUN yarn install --production --frozen-lockfile
+
+FROM node:24-alpine
+WORKDIR /srv/athens-mcp
+COPY package.json ./
+COPY --from=packages /srv/athens-mcp/node_modules ./node_modules
 COPY src ./src
 
 ARG VERSION=dev
