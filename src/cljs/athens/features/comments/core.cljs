@@ -100,7 +100,7 @@
   In the panel a person can:
 
   - resolve a thread, and open it again
-  - unfollow a thread
+  - stop the notifications of a thread
   - edit and delete their own comments
   - send with Enter or Ctrl+Enter
 
