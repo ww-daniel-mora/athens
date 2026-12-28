@@ -248,7 +248,7 @@
         page               (when page-exists?
                              (common-db/get-block db [:node/title old-name]))
         linked-refs        (common-db/get-linked-refs-by-page-title db old-name)
-        new-linked-refs    (common-db/map-new-refs linked-refs old-name new-name)
+        new-linked-refs    (common-db/map-new-refs db linked-refs old-name new-name)
         updated-page       (when page-exists?
                              {:db/id      [:block/uid (:block/uid page)]
                               :node/title new-name
@@ -327,7 +327,7 @@
     (assert-page-exists! db to-name :page/merge)
     (in-order db
               (fn [db]
-                (common-db/map-new-refs (common-db/get-linked-refs-by-page-title db from-name) from-name to-name))
+                (common-db/map-new-refs db (common-db/get-linked-refs-by-page-title db from-name) from-name to-name))
               (fn [db]
                 (apply in-order db (map name-property (property-uids-named db from-name))))
               (fn [db]
