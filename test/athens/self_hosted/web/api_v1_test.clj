@@ -130,7 +130,7 @@
   (let [conn  (common-db/create-conn)
         with  (fn [meaning]
                 (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
-                                     (test-asset-store) *secure-store* (disabled-mailer) meaning))
+                                     (test-asset-store) *secure-store* (disabled-mailer) {:meaning meaning}))
         token (new-token! conn "ann" :member)
         get!  (fn [handler query]
                 (request! handler :get "/api/v1/blocks" {:token token :query-params query}))
@@ -567,7 +567,7 @@
                     "silent" (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))
                     nil))
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
-                                     (test-asset-store) *secure-store* (disabled-mailer) read)
+                                     (test-asset-store) *secure-store* (disabled-mailer) {:read-access-token read})
         _admin  (new-session! conn "admin-uid" :admin)
         status  (fn [token method path & [body]]
                   (:status (request! handler method path (cond-> {:token token} body (assoc :body-params body)))))

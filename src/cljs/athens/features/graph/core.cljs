@@ -27,11 +27,16 @@
   `:block/key`. The answer is nil when there are no blocks.
 
   A view that shows a grouped answer updates when a block joins or leaves it.
-  Other changes, such as a new page title, show the next time the view draws."
+  Other changes, such as a new page title, show the next time the view draws.
+
+  The browser can have a part of the graph: all pages, and some of the blocks. Then an
+  answer has what is here, and what is missing is asked of the server. The view updates
+  when that comes. `loading?` tells such an answer from one that is complete."
   (:require
     [athens.common-db                  :as common-db]
     [athens.db                         :as db]
     [athens.features.graph.impl.groups :as groups]
+    [athens.features.graph.impl.parts  :as parts]
     [athens.lib.text.core              :as text]
     [clojure.string                    :as string]
     [datascript.core                   :as d]
@@ -41,11 +46,47 @@
 (defonce ^:private changes (r/atom 0))
 
 
+(defonce ^:private known (r/atom parts/none))
+
+
+;; What the server is asked for: a function that gets a question and says whether it can
+;; be sent now, and the questions that wait for it.
+(defonce ^:private send-question! (atom (constantly false)))
+(defonce ^:private wanted (atom #{}))
+
+
+;; Of each `when-here!` that still waits, its reads and what to call.
+(defonce ^:private waiting (atom []))
+
+
+(defn- ask-for-wanted!
+  []
+  (let [[questions] (reset-vals! wanted #{})]
+    (doseq [question questions
+            :when    (and (not (parts/asked? @known question)) (@send-question! question))]
+      (swap! known parts/ask question))))
+
+
+(defn- when-idle!
+  [f]
+  (if (exists? js/requestIdleCallback)
+    (js/requestIdleCallback f #js {:timeout 2000})
+    (js/setTimeout f 500)))
+
+
+(defn- want!
+  "Asks the server, but not while a view is drawn."
+  [question]
+  (when (empty? (first (swap-vals! wanted conj question)))
+    (js/setTimeout ask-for-wanted! 0)))
+
+
 (defn- read-graph
   "Returns `(f database arg...)`. Every read of the graph by this library goes through
   this function. `question` and `args` say what is asked, such as `:links-to` and a
-  uid."
-  [_question f args]
+  uid. What is missing is asked of the server."
+  [question f args]
+  (some-> (parts/missing @known @db/dsdb question args) want!)
   (apply f @db/dsdb args))
 
 
@@ -60,6 +101,59 @@
   this updates when that changes."
   [question f & args]
   @(r/track followed question f args))
+
+
+;; A graph that is not all here
+
+(defn- all-missing
+  [reads]
+  (distinct (mapcat #(parts/all-missing @known @db/dsdb %) reads)))
+
+
+(defn all-here?
+  "Checks whether the whole answer to each of these reads is here. A read is a vector with
+  the name of a function of this library as a keyword and its arguments, such as
+  `[:page \"Trip\"]`, or one of these:
+
+  - `[:tree uid]` is a block or page with all under it.
+  - `[:around uid]` is all that changes when a block or page is deleted: what is under it,
+    the properties with its name, and each text that names one of those. An edit
+    that is made without that cannot be undone as a whole.
+  - `[:renamed uid]` is all that changes when a page gets another name."
+  [reads]
+  (empty? (all-missing reads)))
+
+
+(defn- give-up!
+  "Calls `else` of each one that waits."
+  []
+  (let [[those] (reset-vals! waiting [])]
+    (run! #((:else %)) those)))
+
+
+(defn when-here!
+  "Asks the server for what is missing of these reads, see `all-here?`, and then calls
+  `then`. Calls `else` when there is no connection. Calls `then` at once when all is here."
+  [reads then else]
+  (let [questions (all-missing reads)]
+    (if (empty? questions)
+      (then)
+      (do (swap! waiting conj {:reads reads :questions (set questions) :then then :else else})
+          (doseq [question questions
+                  :when    (not (parts/asked? @known question))]
+            (if (@send-question! question)
+              (swap! known parts/ask question)
+              (give-up!)))))))
+
+
+(defn- look-again!
+  "For when the answer to a question came: one that waits for no other may have it all now,
+  or can ask for more. To look is slow when it reads much, so not after each answer."
+  [question]
+  (let [came            (fn [those] (mapv #(update % :questions disj question) those))
+        [before]        (swap-vals! waiting #(filterv (comp seq :questions) (came %)))
+        ready           (remove (comp seq :questions) (came before))]
+    (run! (fn [{:keys [reads then else]}] (when-here! reads then else)) ready)))
 
 
 ;; Following the graph
@@ -83,6 +177,100 @@
 (follow!)
 
 
+;; A part of the graph
+
+(defn- loading*
+  [question args]
+  @changes
+  (some? (parts/missing @known @db/dsdb question args)))
+
+
+(defn loading?
+  "Checks whether something is still missing in an answer. `question` is the name of a
+  function of this library as a keyword, such as `:page`, and `args` are its arguments. A
+  view that calls this updates when that changes."
+  [question & args]
+  @(r/track loading* question args))
+
+
+(defn- neighbours*
+  [uid]
+  (parts/neighbours @known uid))
+
+
+(defn load-neighbours!
+  "Asks the server, once and when the browser has nothing else to do, for what is one link
+  away from the page with this uid, so that it is here when a person goes there. Does
+  nothing while something of the page itself is missing."
+  [uid]
+  (when (and uid
+             (not (loading? :block uid))
+             @(r/track neighbours* uid))
+    (when-idle! #(some-> (neighbours* uid) want!))))
+
+
+(defn on-missing!
+  "Calls `f` with each question for the server, see `question` in
+  `athens.common-events.schema`. `f` returns whether it could be sent. One that could not
+  is asked again after `connected!`."
+  [f]
+  (reset! send-question! f))
+
+
+(defn whole-page?
+  "Checks whether all blocks right under the page with this uid are here, also when it has
+  none. Then a new one on it belongs here too."
+  [uid]
+  (boolean (parts/whole? @known uid)))
+
+
+(defn told!
+  "Call this after what the server said went into the graph. `server-graph` is that without
+  the own edits. `change` is what the server said, and `taken` is what went in. Both have
+  `:put` and `:remove`, as in `athens.features.records.core`."
+  [server-graph change taken]
+  (swap! known parts/told server-graph change taken))
+
+
+(defn answered!
+  "Call this after the whole answer to a question went into the graph."
+  [question]
+  (swap! known parts/answered question)
+  (look-again! question))
+
+
+(defn refused!
+  "Call this when the server refused to answer a question. What waits for an answer gives
+  up."
+  [question]
+  (swap! known parts/refused question)
+  (give-up!))
+
+
+(defn connected!
+  "Asks again for what is missing. Call this when there is a new connection: what was
+  asked on another gets no answer. With `missed?`, changes were made that the server did not
+  tell of, so earlier answers do not count either."
+  [missed?]
+  (swap! known (if missed? parts/none-answered parts/none-asked))
+  ;; Views look again, also when nothing was asked before.
+  (swap! changes inc))
+
+
+(defn connection-lost!
+  "What waits for an answer gets none."
+  []
+  (swap! known parts/none-asked)
+  (give-up!))
+
+
+(defn forget!
+  "Forgets what is known of the graph of a server. Call this when that is another one."
+  []
+  (reset! known parts/none)
+  (give-up!))
+
+
 ;; One block or page
 
 (def ^:private properties-pattern
@@ -101,7 +289,7 @@
 
 
 (def ^:private block-pattern
-  (into '[:db/id :block/uid :block/string :block/open :block/_refs
+  (into '[:db/id :block/uid :block/string :block/open
           {:block/key [:node/title]}
           {:block/children [:block/uid :block/order]}
           {:block/create [{:event/time [:time/ts]}
@@ -135,8 +323,7 @@
 (defn block
   "Returns the block with this uid: its text, whether it is open, its properties, who
   created it, when it was created and edited, and its children in order, each with its
-  `:block/uid`. A property also has its `:block/key`. `:block/_refs` has the `:db/id` of
-  each block that links to it. Returns nil when there is none. The uid of a page gives the page without its title."
+  `:block/uid`. A property also has its `:block/key`. Returns nil when there is none. The uid of a page gives the page without its title."
   [uid]
   (in-order (ask :block block* uid)))
 
@@ -239,15 +426,10 @@
 
 ;; What is there
 
-(defn- in-graph*
-  [database uid]
-  (boolean (d/entity database [:block/uid uid])))
-
-
 (defn in-graph?
   "Checks whether a block or a page has this uid. Returns false for a nil uid."
   [uid]
-  (ask :in-graph in-graph* uid))
+  (ask :in-graph common-db/known? uid))
 
 
 (defn- property-uid*
@@ -345,6 +527,23 @@
   (grouped :links-to links-to* uid))
 
 
+(defn- counted*
+  [uid attribute counted]
+  @changes
+  (+ (if-some [e (common-db/e-by-av @db/dsdb :block/uid uid)]
+       (count (d/datoms @db/dsdb :avet attribute e))
+       0)
+     (parts/not-here @known uid counted)))
+
+
+(defn link-count
+  "Returns how many blocks and pages link to the page or block with this uid. Counts those
+  that are not here too, and does not ask for them. A view that calls this updates when
+  that changes."
+  [uid]
+  @(r/track counted* uid :block/refs :link-count))
+
+
 (defn- uses-of-property*
   [database uid]
   (pointing-at database :block/_key uid))
@@ -356,6 +555,13 @@
   are none."
   [uid]
   (grouped :uses-of-property uses-of-property* uid))
+
+
+(defn use-count
+  "Returns how many blocks and pages have the property that is named after the page with
+  this uid. Is to `uses-of-property` what `link-count` is to `links-to`."
+  [uid]
+  @(r/track counted* uid :block/key :uses))
 
 
 (defn- edited*

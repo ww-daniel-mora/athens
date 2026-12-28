@@ -51,7 +51,8 @@
                el   (js/document.createElement "div")
                root (do (js/document.body.appendChild el) (rdom/create-root el))
                area #(.querySelector el "textarea")
-               told (atom [])]
+               told (atom [])
+               restore (rf/make-restore-fn)]
            (doseq [op [(atomic-ops/make-page-new-op "Page")
                        (atomic-ops/make-block-new-op "b1" {:page/title "Page" :relation :first})
                        (atomic-ops/make-block-save-op "b1" "original")]]
@@ -86,5 +87,5 @@
                            (is (= [["b1" "hi [[@Bob]]"]] @told) "who is mentioned hears of it")))
                (.catch #(is (nil? %) (.-stack %)))
                (.finally (fn []
-                           (rdom/unmount root) (.remove el) (graph/pause!)
+                           (rdom/unmount root) (.remove el) (restore) (graph/pause!)
                            (d/reset-conn! db/dsdb old-ds) (reset! rf-db/app-db old-app) (done)))))))

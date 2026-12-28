@@ -45,6 +45,17 @@
     (block document)))
 
 
+(defn reads
+  "What of the graph `ops` reads, as for `athens.features.graph.core/when-here!`: the page
+  with this uid, and where each block of the document is now. One that is only not here
+  would be taken from the page that it is on."
+  [uid document]
+  (cons [:tree uid]
+        (for [{:block/keys [uid]} (rest (tree-seq map? below document))
+              :when uid]
+          [:heading uid])))
+
+
 (defn- staying
   "Those of the children that need not move, given where they are now: as many as are
   in the right order already."

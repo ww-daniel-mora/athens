@@ -11,6 +11,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
+    [athens.events.when-here              :as when-here]
     [athens.features.notifications.core   :as notifications]
     [athens.types.property-ops            :as property-ops]
     [athens.types.user-types.db           :as types-db]
@@ -69,17 +70,18 @@
 (defn make-page-a-type!
   "Marks page `title` as a type (with no properties yet)."
   [title]
-  (let [db @db/dsdb]
-    (when-not (types-db/type-page? db title)
-      (transact! :type/make-page-a-type (type-properties-path-ops db title [])))))
+  (when-here/do! [[:page title]]
+                 #(let [db @db/dsdb]
+                    (when-not (types-db/type-page? db title)
+                      (transact! :type/make-page-a-type (type-properties-path-ops db title []))))))
 
 
 (defn add-type-property!
   [title key]
-  (let [db  @db/dsdb
-        key (str/trim key)]
+  (let [key (str/trim key)]
     (when (seq key)
-      (transact! :type/add-property (type-properties-path-ops db title [key])))))
+      (when-here/do! [[:page title]]
+                     #(transact! :type/add-property (type-properties-path-ops @db/dsdb title [key]))))))
 
 
 (defn remove-type-property!
@@ -159,14 +161,15 @@
   "Creates (or extends) type page `title` from `block-uid`'s property keys
   and makes the block its first instance, in one atomic event."
   [block-uid title]
-  (let [db    @db/dsdb
-        title (str/trim title)
-        keys  (block-property-keys db block-uid)]
+  (let [title (str/trim title)]
     (when (seq title)
-      (transact! :type/make-from-block
-                 (into (type-properties-path-ops db title keys)
-                       (property-ops/set-property-ops db block-uid types-db/entity-type-key
-                                                      (types-db/entity-type-for title)))))))
+      (when-here/do! [[:page title] [:block block-uid]]
+                     #(let [db   @db/dsdb
+                            keys (block-property-keys db block-uid)]
+                        (transact! :type/make-from-block
+                                   (into (type-properties-path-ops db title keys)
+                                         (property-ops/set-property-ops db block-uid types-db/entity-type-key
+                                                                        (types-db/entity-type-for title)))))))))
 
 
 (defn remove-type-from-block!

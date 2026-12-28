@@ -39,14 +39,14 @@
 
 
 (defn- join!
-  "Brings the client up to date, from position if it has one, and adds it to those who
+  "Brings the client up to date, from `:position` if it has one, and adds it to those who
   are sent every change. The graph is made and sent without the lock, as it can take
   seconds, and after it what changed meanwhile. Returns whether the client was added.
 
   `still-active?` says whether the account can still be here. Whoever takes an account
   away then closes its connections that were added, so it is asked after that, and before
   anything new is sent."
-  [conn log channel session position still-active?]
+  [conn log channel session {:keys [position pages-only?] :as args} still-active?]
   (let [snapshot (locking web.datascript/single-writer-guard
                    (if-some [missed (when position (changes/since log position))]
                      (do
@@ -61,12 +61,12 @@
                            nil)))
                      {:db @conn :seq (op-log/position log)}))]
     (if-some [{:keys [db seq]} (when (map? snapshot) snapshot)]
-      (let [records (records/all db)
+      (let [records (if pages-only? (records/pages db) (records/all db))
             log-id  (op-log/id log)]
         (when (still-active?)
           (log/debug "Sending" (count records) "records to authenticated client")
           (clients/send! channel (common-events/build-graph-loaded-event records log-id seq))
-          (recur conn log channel session {:log-id log-id :seq seq} still-active?)))
+          (recur conn log channel session (assoc args :position {:log-id log-id :seq seq}) still-active?)))
       (some? snapshot))))
 
 
@@ -87,7 +87,7 @@
 
 
 (defn- valid-session
-  [conn log channel id {:keys [session-intro position]} session-user still-active?]
+  [conn log channel id {:keys [session-intro] :as args} session-user still-active?]
   (let [username   (:user/display-name session-user)
         session-id (str (random-uuid))
         session    (assoc (select-keys session-intro mutable-presence-fields)
@@ -98,7 +98,7 @@
     ;; operational visibility is the connection counter, not identity data.
     (log/info "Authenticated client joined")
     (clients/send! channel (common-events/build-presence-session-id-event session-id))
-    (if (join! conn log channel session position still-active?)
+    (if (join! conn log channel session args still-active?)
       (do
         (clients/send! channel
                        (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))

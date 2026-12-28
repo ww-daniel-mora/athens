@@ -77,6 +77,7 @@
     [athens.views.comments.core                :as comments]
     [athens.views.comments.inline              :as inline-comments]
     [athens.views.comments.rail                :as comments-rail]
+    [athens.views.loading                      :as loading]
     [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -321,7 +322,8 @@
 (defn inline-linked-refs-el
   [block-el uid]
   (let [refs (graph/links-to uid)]
-    (when (not-empty refs)
+    (if (empty? refs)
+      [loading/lines :links-to uid]
       [:> VStack {:as "aside"
                   :align "stretch"
                   :gap 3
@@ -339,7 +341,8 @@
             (doall
               (for [block' group]
                 [:> ReferenceBlock {:key (str "ref-" (:block/uid block'))}
-                 [ref-comp block-el block']]))]))])))
+                 [ref-comp block-el block']]))]))
+       [loading/lines :links-to uid]])))
 
 
 (defn block-debug-properties
@@ -455,8 +458,7 @@
                            open
                            children
                            key
-                           properties
-                           _refs]}  (merge block block-o)
+                           properties]} (merge block block-o)
              block-type             (graph/block-type block-uid)
              children-uids          (set (map :block/uid children))
              children?              (seq children-uids)
@@ -489,6 +491,7 @@
              show-debug-details? (util/re-frame-10x-open?)
              menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?])
              [ref in-view?] (useInView {:delay 250})
+             link-count     (if (and in-view? (not= :block-embed? opts)) (graph/link-count block-uid) 0)
              _              (react/useEffect (fn []
                                                (on-block-mount)
                                                on-unmount-block)
@@ -620,11 +623,9 @@
                    [inline-comments/inline-comments-panel uid threads]]
                   [inline-comments/inline-comments-panel uid threads])))
 
-            (when (and in-view?
-                       (> (count _refs) 0)
-                       (not= :block-embed? opts))
+            (when (pos? link-count)
               [block-refs-count-el
-               (count _refs)
+               link-count
                (fn [e]
                  (if (.. e -shiftKey)
                    (right-sidebar/open-item! [:block uid])
@@ -636,9 +637,7 @@
 
 
            ;; Inline refs
-           (when (and in-view?
-                      (> (count _refs) 0)
-                      (not= :block-embed? opts)
+           (when (and (pos? link-count)
                       @inline-refs-open?)
              [inline-linked-refs-el block-el uid])
 
@@ -686,23 +685,31 @@
       (router/navigate-uid breadcrumb-uid e))))
 
 
-(defn linked-refs-el
+(defn- linked-refs-list
   [uid]
-  (let [linked-refs (graph/links-to uid)]
-    (when (seq linked-refs)
+  [:<>
+   (doall
+     (for [[group-title group] (graph/links-to uid)]
+       [:> ReferenceGroup {:key (str "group-" group-title)
+                           :title group-title
+                           :onClickTitle (fn [_e]
+                                           (let [parsed-title (parse-renderer/parse-title group-title)]
+                                             (router/navigate-page parsed-title)))}
+        (doall
+          (for [block group]
+            [:> ReferenceBlock {:key (str "ref-" (:block/uid block))}
+             [ref-comp block]]))]))
+   [loading/lines :links-to uid]])
+
+
+(defn linked-refs-el
+  "Starts closed. The links are loaded when it opens."
+  [uid]
+  (let [n (graph/link-count uid)]
+    (when (pos? n)
       [:> PageReferences {:title "Linked References"
-                          :count (count linked-refs)}
-       (doall
-         (for [[group-title group] linked-refs]
-           [:> ReferenceGroup {:key (str "group-" group-title)
-                               :title group-title
-                               :onClickTitle (fn [_e]
-                                               (let [parsed-title (parse-renderer/parse-title group-title)]
-                                                 (router/navigate-page parsed-title)))}
-            (doall
-              (for [block group]
-                [:> ReferenceBlock {:key (str "ref-" (:block/uid block))}
-                 [ref-comp block]]))]))])))
+                          :count n}
+       [linked-refs-list uid]])))
 
 
 (defn parents-el
@@ -785,7 +792,8 @@
           ;; Children
           (for [child children]
             (let [{:block/keys [uid]} child]
-              ^{:key uid} [:f> block-el child]))]
+              ^{:key uid} [:f> block-el child]))
+          [loading/lines :block uid]]
 
          ;; Refs
          [:> PageFooter

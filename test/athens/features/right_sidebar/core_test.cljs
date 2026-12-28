@@ -79,7 +79,8 @@
     (fn []
       (testing "is closed and empty"
         (is (false? (sidebar/open?)))
-        (is (empty? (sidebar/items))))
+        (is (empty? (sidebar/items)))
+        (is (false? (sidebar/loading?)) "and that is all, when the browser has the whole graph"))
       (testing "is 32 percent wide"
         (is (= 32 (sidebar/width)))))))
 
@@ -106,7 +107,10 @@
         (sidebar/toggle!)
         (sidebar/open-item! [:page "Blue"])
         (is (true? (sidebar/open?)))
-        (is (= 5 (count (sidebar/items))))))))
+        (is (= 5 (count (sidebar/items)))))
+      (testing "counts also what it cannot show"
+        (sidebar/open-item! [:page "No such page"])
+        (is (= [5 6] [(count (sidebar/items)) (sidebar/saved-count)]))))))
 
 
 (deftest opening-what-is-not-there-yet

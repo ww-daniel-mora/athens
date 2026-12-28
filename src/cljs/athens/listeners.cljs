@@ -7,6 +7,7 @@
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.dictation.core :as dictation]
+    [athens.features.graph.core :as graph]
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.text.core :as text]
@@ -222,10 +223,7 @@
   (let [replacements (->> s
                           (re-seq #"\(\(([^\(\)]+)\)\)")
                           (map (fn [[orig-str match-str]]
-                                 (let [eid (db/e-by-av :block/uid match-str)]
-                                   (if eid
-                                     [orig-str (str "((" (db/v-by-ea eid :block/string) "))")]
-                                     [orig-str (str "((" match-str "))")])))))]
+                                 [orig-str (str "((" (or (common-db/get-block-string @db/dsdb match-str) match-str) "))")])))]
     (loop [replacements replacements
            s            s]
       (let [[orig-str replace-str] (first replacements)]
@@ -255,13 +253,25 @@
      (str left-offset dash string "\n" walk-children))))
 
 
+(defn- all-here?
+  "Whether all of these blocks is here. Says so when it is not: the clipboard can be
+  filled only now, and would get a part."
+  [uids]
+  (or (graph/all-here? (map #(vector :tree (common-db/own-uid %)) uids))
+      (do (util/toast (clj->js {:id          "not-copied"
+                                :status      "warning"
+                                :title       "Not copied: a part of this is not here yet"
+                                :description "Try again when the page has loaded."}))
+          false)))
+
+
 (defn copy
   "If blocks are selected, copy blocks as markdown list.
   Use -event_ because goog events quirk "
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
-    (when (not-empty uids)
+    (when (and (not-empty uids) (all-here? uids))
       (let [uids           (mapv common-db/own-uid uids)
             copy-data      (->> uids
                                 (map #(common-db/get-block-document @db/dsdb [:block/uid %]))
@@ -284,7 +294,7 @@
   [^js e]
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
-    (when (not-empty uids)
+    (when (and (not-empty uids) (all-here? uids))
       (copy e)
       (dispatch [::select-events/delete]))))
 

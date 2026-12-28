@@ -97,6 +97,7 @@ test('edits made without a connection are still there in a page that is opened l
   // From the server now, once.
   await later.reload();
   await waitForBoot(later);
+  await visitPage(later, title);
   await expect.poll(blocks).toEqual(['before', 'first', 'second']);
 });
 
@@ -112,6 +113,7 @@ test('text that is being typed is there after a reload', async ({ page }) => {
   await page.keyboard.type(' and after');
   await page.reload();
   await waitForBoot(page);
+  await visitPage(page, title);
   await expect.poll(() => page.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
     .flatMap((p: any) => p.children.map((block: any) => block.string)), title)).toEqual(['before and after']);
 });

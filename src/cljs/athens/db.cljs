@@ -162,11 +162,6 @@
   (-> (d/datoms @dsdb :avet a v) first :e))
 
 
-(defn v-by-ea
-  [e a]
-  (-> (d/datoms @dsdb :eavt e a) first :v))
-
-
 (defn shape-parent-query
   "Normalize path from deeply nested block to root node."
   [pull-results]

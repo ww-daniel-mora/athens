@@ -148,7 +148,8 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
         </Button>
         {isShowingContent && extras}
       </HStack>
-      <Collapsible.Root open={isShowingContent} unmountOnExit>
+      {/* lazyMount: a closed list can be long, and is not loaded before it opens. */}
+      <Collapsible.Root open={isShowingContent} lazyMount unmountOnExit>
        <Collapsible.Content>
         <VStack
           gap={0}

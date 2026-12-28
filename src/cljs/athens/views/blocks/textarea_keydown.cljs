@@ -9,6 +9,7 @@
     [athens.events.auth :as events.auth]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
+    [athens.events.when-here :as when-here]
     [athens.features.dictation.core :as dictation]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
@@ -234,6 +235,16 @@
       (subs text start))))
 
 
+(defn- show-again!
+  "Shows the results of the open menu for the text as it is now."
+  [uid target]
+  (let [db    @rf-db/app-db
+        type  (inline-search.subs/type-value db uid)
+        query (when type (typed-query db uid (:head (destruct-target target))))]
+    (when query
+      (set-menu! uid type (inline-search.subs/start-value db uid) 0 query (search db type query)))))
+
+
 (defn- open-menu!
   "Opens the menu of `type`, whose trigger ends at the caret in `target`."
   [db uid type target]
@@ -241,7 +252,10 @@
              ;; No link is highlighted before something is typed.
              (when-not (#{:page :block} type) 0)
              ""
-             (if (= :slash type) (slash-options db) [])))
+             (if (= :slash type) (slash-options db) []))
+  (when (and (= :slash type) (types-db/types-loading?))
+    ;; They come while an event is handled, which another cannot interrupt.
+    (types-db/when-types-here! (fn [] (js/setTimeout #(show-again! uid target) 0)))))
 
 
 ;; https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
@@ -365,17 +379,28 @@
 
 
 (defn- complete-template!
+  "Puts the blocks of a template in the place of what was typed to find it. They can come
+  later. What was typed since then stays, and an editor that left the block, or in which
+  that text is another now, gets none."
   [block-uid {:keys [read-value] :as state-hooks} target {:keys [from end value]} {:keys [block/uid]}]
-  (when-let [source-ir (when uid
-                         (->> [:block/uid uid]
-                              (common-db/get-internal-representation @db/dsdb)
-                              :block/children))]
-    (let [target-ir (->> source-ir
-                         internal-representation/new-uids-map
-                         (internal-representation/update-uids source-ir)
-                         (into []))]
-      (replace-range! state-hooks target value from end "" from)
-      (rf/dispatch [:paste-internal block-uid @read-value target-ir]))))
+  (when uid
+    (let [at-once? (volatile! true)]
+      (when-here/do! [[:tree uid]]
+                     (fn []
+                       (let [now       (.-value target)
+                             in-place? (or @at-once?
+                                           (and (identical? target (.-activeElement js/document))
+                                                (= (subs value 0 end) (subs now 0 end))))
+                             source-ir (:block/children (common-db/get-internal-representation @db/dsdb [:block/uid uid]))]
+                         (when (and source-ir in-place?)
+                           (let [target-ir (->> source-ir
+                                                internal-representation/new-uids-map
+                                                (internal-representation/update-uids source-ir)
+                                                (into []))
+                                 caret     (if @at-once? from (max from (- (.-selectionStart target) (- end from))))]
+                             (replace-range! state-hooks target (if @at-once? value now) from end "" caret)
+                             (rf/dispatch [:paste-internal block-uid @read-value target-ir]))))))
+      (vreset! at-once? false))))
 
 
 (defn- complete-property!
@@ -960,7 +985,8 @@
                         :hashtag (includes? query " ")
                         :page    (includes? query "]")
                         :block   (includes? query ")")
-                        :slash   (empty? results)
+                        ;; Not while the types of the person are on their way.
+                        :slash   (and (empty? results) (not (types-db/types-loading?)))
                         false))
                 (rf/dispatch-sync [::inline-search.events/close! uid])
                 (set-menu! uid type (inline-search.subs/start-value db uid) 0 query results))))))

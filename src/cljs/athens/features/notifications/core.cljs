@@ -21,8 +21,10 @@
   A switch is a map with `:id`, `:label` and `:on?`. The switch of a channel also
   has `:blocked?`, which is true when the browser forbids that channel."
   (:require
+    [athens.features.graph.core :as graph]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
+    [athens.features.notifications.impl.telling :as telling]
     [re-frame.core :as rf]
     [reagent.core :as r]))
 
@@ -46,6 +48,37 @@
   notifications off, or when nobody is signed in."
   [happening]
   (inbox/notification-ops happening))
+
+
+(defn all-here?
+  "Checks whether the browser has all that `notification-ops` reads of the graph for this
+  recipient. Without that the operations can be wrong."
+  [recipient]
+  (graph/all-here? [[:page (inbox/page-of recipient)]]))
+
+
+(defn notify
+  "Returns the event that notifies people of what the person who is signed in did. The
+  notification has the text of the block `:trigger-uid`.
+
+  Takes a map with `:type`, `:recipients`, `:trigger-uid`, and `:parent-uid`, as for
+  `notification-ops`.
+
+  Without a connection the browser may not have the pages of the recipients. Then it
+  remembers whom to notify, also after a reload, and does so later."
+  [happening]
+  [::telling/notify happening])
+
+
+(def notify-remembered
+  "The event that notifies those whom `notify` remembered. Dispatch it after connecting."
+  [::telling/connected])
+
+
+(defn forget-remembered
+  "Returns the event that forgets whom this user still has to notify, for after logging out."
+  [user-uid]
+  [::telling/forget user-uid])
 
 
 (defn- read-mine

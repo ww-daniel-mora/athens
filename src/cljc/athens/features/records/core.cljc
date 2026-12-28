@@ -14,16 +14,21 @@
        :block/string   \"its text\"
        :block/open     true
        :block/links    [\"p2\" \"b9\"]     ; the uids of what the text links to
+       :block/holds      2             ; how many blocks are right under it
+       :block/link-count 1             ; how many link to it
        :block/created  {:time 1700000000000 :user \"u1\" :name \"Ann\"}
        :block/edited   {..}}           ; the last time
 
       {:page/uid \"p1\" :page/title \"Work\" :page/shortcut \"a0\"
        :page/links [\"p3\"]             ; the uids of what its title links to
-       :page/link-count 3              ; how many link to it in the whole graph; one that
-                                       ; has a part of the graph cannot count them
+       :page/holds      5
+       :page/link-count 3
+       :page/uses       2              ; how many blocks are the value of the property that
+                                       ; has the name of this page
        :page/created {..} :page/edited {..}}
 
-  What a record does not have is left out."
+  What a record does not have is left out, a count of 0 too. The counts are those of the
+  whole graph: who has a part of it knows by them whether something is missing."
   (:require
     [athens.common-db :as common-db]
     [datascript.core  :as d]))
@@ -62,16 +67,28 @@
   (vec (sort (map :block/uid refs))))
 
 
+(defn- counts
+  [db e]
+  (let [in (fn [attribute] (count (d/datoms db :avet attribute e)))]
+    (into {} (filter (comp pos? val))
+          {:holds      (+ (count (d/datoms db :eavt e :block/children)) (in :block/property-of))
+           :link-count (in :block/refs)
+           :uses       (in :block/key)})))
+
+
 (defn of
   "The record of the block or page with this uid, or nil when `db` does not have it."
   [db uid]
-  (let [{:block/keys [string open order key property-of refs create edits] :node/keys [title] :as entity} (d/entity db [:block/uid uid])]
+  (let [{:block/keys [string open order key property-of refs create edits] :node/keys [title] :as entity} (d/entity db [:block/uid uid])
+        {:keys [holds link-count uses]} (some->> (:db/id entity) (counts db))]
     (cond
       title
       (known #:page{:uid        uid
                     :title      title
                     :links      (not-empty (links-of refs))
-                    :link-count (count (d/datoms db :avet :block/refs (:db/id entity)))
+                    :holds      holds
+                    :link-count link-count
+                    :uses       uses
                     :shortcut   (:page/sidebar entity)
                     :created    (signed create)
                     :edited     (newest edits)})
@@ -86,18 +103,38 @@
                      :string   string
                      :open     open
                      :links    (links-of refs)
+                     :holds    holds
+                     :link-count link-count
                      :created  (signed create)
                      :edited   (newest edits)}))))
+
+
+(defn- of-each
+  [db uids]
+  (let [some-of (fn [uids] (into [] (keep #(of db %)) uids))]
+    ;; People wait for this when they open Athens.
+    #?(:clj  (into [] cat (pmap some-of (partition-all 5000 uids)))
+       :cljs (some-of uids))))
+
+
+(defn in?
+  "Whether `db` has what this record says. The counts may be others, as `db` can be a part
+  of the graph."
+  [db record]
+  (let [apart-from-counts #(dissoc % :page/holds :page/link-count :page/uses :block/holds :block/link-count)]
+    (= (apart-from-counts record) (apart-from-counts (of db (or (:page/uid record) (:block/uid record)))))))
 
 
 (defn all
   "Every record of `db`."
   [db]
-  (let [some-of (fn [datoms] (into [] (keep #(of db (:v %))) datoms))
-        datoms  (d/datoms db :aevt :block/uid)]
-    ;; People wait for this when they open Athens.
-    #?(:clj  (into [] cat (pmap some-of (partition-all 5000 datoms)))
-       :cljs (some-of datoms))))
+  (of-each db (map :v (d/datoms db :aevt :block/uid))))
+
+
+(defn pages
+  "The records of all pages of `db`."
+  [db]
+  (of-each db (map #(common-db/v-by-ea db (:e %) :block/uid) (d/datoms db :aevt :node/title))))
 
 
 (defn changed
@@ -105,7 +142,7 @@
   datom that changed on the way."
   [before after tx-data]
   (let [uid     (fn [db e] (common-db/v-by-ea db e :block/uid))
-        ref?    #{:block/children :block/refs}
+        ref?    #{:block/children :block/refs :block/property-of :block/key}
         touched (into #{} (mapcat (fn [[e a v]] (if (ref? a) [e v] [e]))) tx-data)
         moved?  (fn [e]
                   (let [page #(some-> (d/entity % e) page-of :db/id)]
@@ -115,6 +152,58 @@
         uids    (into (sorted-set) (mapcat #(keep (fn [db] (uid db %)) [before after])) touched)]
     {:put    (into [] (keep (fn [uid] (let [record (of after uid)] (when (not= record (of before uid)) record)))) uids)
      :remove (into [] (filter #(and (of before %) (not (of after %)))) uids)}))
+
+
+(defn- holds-some?
+  "Whether there is a block right under the page with this uid."
+  [db uid]
+  (some? (:holds (some->> (common-db/e-by-av db :block/uid uid) (counts db)))))
+
+
+(defn- with-a-place
+  "The uids of those of the block records whose blocks have a place in the part that `db`
+  has, see `for-part`."
+  [db records whole-page?]
+  (let [by-uid (into {} (map (juxt :block/uid identity)) records)
+        here?  (fn [uid] (some? (:block/string (d/entity db [:block/uid uid]))))
+        ;; Of a block and all that it is under, the highest that changed says it for all.
+        place? (fn [{:block/keys [uid page parent]}]
+                 (if (= page parent)
+                   ;; All pages are here, also those without any of their blocks.
+                   (or (here? uid) (holds-some? db page) (whole-page? page))
+                   (here? parent)))]
+    (into #{}
+          (keep (fn [[uid found]] (when found uid)))
+          (reduce (fn [known record]
+                    (let [path (into [] (take-while #(and % (not (contains? known (:block/uid %)))))
+                                     (iterate (comp by-uid :block/parent) record))
+                          top  (some-> (peek path) :block/parent)
+                          has? (when (seq path) (if (contains? known top) (known top) (place? (peek path))))]
+                      (into known (map (fn [{:block/keys [uid]}] [uid (boolean has?)])) path)))
+                  {}
+                  records))))
+
+
+(defn for-part
+  "What of a change is about the part of the graph that `db` has: all pages, the blocks that
+  are here, and those that go beside or under them. The uid of a block that goes where
+  nothing is here is in `:drop`: it is still in the graph, but no longer in this part.
+
+  `whole-page?` tells of the uid of a page without a block here whether that is all of it.
+  Someone looks at such a page too, and can be writing on it."
+  ([db change]
+   (for-part db change (constantly false)))
+  ([db {:keys [put remove] :as change} whole-page?]
+   (let [blocks (filterv :block/uid put)
+         kept   (with-a-place db blocks whole-page?)
+         gone   (for [{:block/keys [uid]} blocks
+                      :when (not (kept uid))
+                      uid   (cons uid (common-db/uids-below db uid))
+                      :when (and (not (kept uid)) (of db uid))]
+                  uid)]
+     (assoc change
+            :put    (filterv #(or (:page/uid %) (kept (:block/uid %))) put)
+            :drop   (into [] (comp (distinct) (clojure.core/remove (set remove))) gone)))))
 
 
 (defn- event-uid
@@ -198,8 +287,8 @@
 (defn tx
   "Transaction data that makes `db` have what is in `:put`, and not have what is in
   `:remove`. A block or page that a record names and that `db` does not have is made
-  with a uid only."
-  [db {:keys [put remove]}]
+  with a uid only. Of what is in `:drop` the uid stays, as others can link to it."
+  [db {:keys [put remove drop]}]
   (let [here?   #(d/entity db [:block/uid %])
         ;; What a page or block has goes before it does. Two values of one property
         ;; cannot be without a parent at the same time.
@@ -209,6 +298,11 @@
     (concat
       ;; First, so that a title or a place is free for who gets it.
       (mapcat #(retractions db %) put)
+      (for [uid   drop
+            :let  [e (:db/id (here? uid))]
+            :when e
+            datom (concat (retractions db {:block/uid uid}) [[:db/retract e :block/string]])]
+        datom)
       (for [entity (deepest-first (keep here? remove))] [:db.fn/retractEntity (:db/id entity)])
       (for [uid (disj uids nil) :when (not (here? uid))] {:block/uid uid})
       (mapcat additions put))))

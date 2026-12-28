@@ -17,6 +17,8 @@
     [athens.event-correlation             :as event-correlation]
     [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
+    [athens.events.when-here              :as when-here]
+    [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
@@ -30,7 +32,6 @@
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.comments.core :as comments]
     [clojure.string                       :as string]
-    [datascript.core                      :as d]
     [day8.re-frame.async-flow-fx]
     [day8.re-frame.tracing                :refer-macros [fn-traced]]
     [goog.dom                             :refer [getElement]]
@@ -124,6 +125,7 @@
   (fn [{:keys [db]} [_ uid index]]
     {:db            (assoc db :editing/uid uid)
      :editing/focus [uid index]
+     ::editing/load-beside uid
      :dispatch-n    [(when uid
                        [:presence/send-update {:block-uid (common-db/own-uid uid)}])]}))
 
@@ -360,8 +362,8 @@
 
 (defn- transact
   "Makes an edit in the graph here and sends it to the server. Returns the effects, with
-  `:db` only when the edit was made."
-  [db event]
+  `:db` only when the edit was made. With `can-undo?`, it is the newest one to undo."
+  [db event can-undo?]
   (let [dsdb        @db/dsdb
         undo?       (undo-resolver/undo? event)
         presence-id (:username (presence.subs/current-user-value db))
@@ -380,7 +382,7 @@
         (let [db' (events-remote/make-edit! db event)]
           {:db                    (cond-> db'
                                     ;; `take-back` manages the lists for undos.
-                                    (not undo?) (undo/record-edit (:event/id event) [dsdb event]))
+                                    (and can-undo? (not undo?)) (undo/record-edit (:event/id event) [dsdb event]))
            :fx                    [;; Wait for the event to be confirmed by the server.
                                    [:dispatch [:db/not-synced]]
                                    ;; Processing has finished successfully at this point, signal the async flows.
@@ -401,8 +403,10 @@
 
 (reg-event-fx
   :resolve-transact-forward
-  (fn [{:keys [db]} [_ event]]
-    (transact db event)))
+  [(when-here/needs (fn [_ [_ event]] (undo-resolver/reads-to-make @db/dsdb event))
+                    (fn [[_ event]] [[:fail-resolve-forward-transact event]]))]
+  (fn [{:keys [db]} [_ event {:keys [undo?] :or {undo? true}}]]
+    (transact db event undo?)))
 
 
 (reg-event-fx
@@ -417,39 +421,59 @@
   "Undoes the newest edit of a list, and keeps the edit that does so in the other one.
   `pop` and `push` are those of the lists, and `title` says that it did not work.
   It is made at once: with a dispatch, a second undo that follows quickly would be
-  worked out for the graph from before the first."
-  [db pop push title]
+  worked out for the graph from before the first. `action` is the name of the event that
+  asks for it. When something had to be loaded first, that is dispatched again with
+  `wanted`, the id of the edit that was the newest."
+  [db [action wanted] pop push title]
   (if-some [[[before event] db'] (pop db)]
     (let [now    @db/dsdb
-          ;; Without this edit, so that those before it can still be undone.
-          failed (fn [status description]
-                   {:db    db'
+          failed (fn [db status description]
+                   {:db    db
                     :toast (clj->js {:status status :title title :description description})})
-          undo   (try
-                   (undo-resolver/build-undo-event now before event)
-                   (catch :default ex
-                     (log/error ex title)))]
-      (if (and undo (undo-resolver/nothing? undo))
-        (failed "info" "Someone changed this since, and that stays.")
-        (let [done (some->> undo (transact db'))]
-          (if (:db done)
-            (-> done
-                (update :db push (:event/id undo) [now undo])
-                (update :fx conj [:dispatch [:editing/draw]]))
-            (failed "error" "It does not go together with how the graph is now.")))))
+          wait   (fn [reads]
+                   {::when-here/dispatch {:reads reads :event [action (:event/id event)]}})
+          reads  (delay (undo-resolver/reads-to-undo before event))
+          undo   (delay (undo-resolver/build-undo-event now before event))]
+      (try
+        (cond
+          (not (contains? #{nil (:event/id event)} wanted))
+          (if (some (fn [[_ edit]] (= wanted (:event/id edit))) (undo/recent-undos db (undo/count-undo db)))
+            (failed db "info" "You changed something else since.")
+            {})
+
+          (not (graph/all-here? @reads))
+          (wait @reads)
+
+          (undo-resolver/nothing? @undo)
+          ;; Without this edit, so that those before it can still be undone.
+          (failed db' "info" "Someone changed this since, and that stays.")
+
+          (not (graph/all-here? (undo-resolver/reads-to-make now @undo)))
+          (wait (undo-resolver/reads-to-make now @undo))
+
+          :else
+          (let [done (transact db' @undo false)]
+            (if (:db done)
+              (-> done
+                  (update :db push (:event/id @undo) [now @undo])
+                  (update :fx conj [:dispatch [:editing/draw]]))
+              (failed db' "error" "It does not go together with how the graph is now."))))
+        (catch :default ex
+          (log/error ex title)
+          (failed db' "error" "It does not go together with how the graph is now."))))
     {}))
 
 
 (reg-event-fx
   :undo
-  (fn [{:keys [db]} _]
-    (take-back db undo/pop-undo undo/push-redo "Couldn't undo")))
+  (fn [{:keys [db]} event]
+    (take-back db event undo/pop-undo undo/push-redo "Couldn't undo")))
 
 
 (reg-event-fx
   :redo
-  (fn [{:keys [db]} _]
-    (take-back db undo/pop-redo undo/push-undo "Couldn't redo")))
+  (fn [{:keys [db]} event]
+    (take-back db event undo/pop-redo undo/push-undo "Couldn't redo")))
 
 
 (reg-event-fx
@@ -554,24 +578,17 @@
     ;; self-mention from the recipient list; the legacy name would never match a real "[[@Name]]"
     ;; mention, silently turning this exclusion into a no-op.
     (let [username (events.auth/current-user-display-name app-db)
-          mentions (comments/get-all-mentions app-db string username)
-          ops      (notifications/notification-ops
-                     {:db          @db/dsdb
-                      :app-db      app-db
-                      :type        :mention
-                      :recipients  mentions
-                      ;; The mention lives in this block, and this block
-                      ;; is also where you land - so trigger and parent
-                      ;; are the same uid, unlike a comment (whose
-                      ;; trigger is the comment and whose parent is the
-                      ;; block it hangs off).
-                      :trigger-uid uid
-                      :parent-uid  uid
-                      :body        string})]
-      (when (seq ops)
-        {:fx [[:dispatch [:resolve-transact-forward
-                          (common-events/build-atomic-event
-                            (composite-ops/make-consequence-op {:op/type :mention-notifications} ops))]]]}))))
+          mentions (comments/get-all-mentions app-db string username)]
+      (when (seq mentions)
+        {:fx [[:dispatch (notifications/notify {:type        :mention
+                                                :recipients  mentions
+                                                ;; The mention lives in this block, and this block
+                                                ;; is also where you land - so trigger and parent
+                                                ;; are the same uid, unlike a comment (whose
+                                                ;; trigger is the comment and whose parent is the
+                                                ;; block it hangs off).
+                                                :trigger-uid uid
+                                                :parent-uid  uid})]]}))))
 
 
 (reg-event-fx
@@ -582,37 +599,27 @@
   ;; picked them, which would only bury their real notifications; "what
   ;; did I hand to others?" is a query, not a notification. The body is
   ;; the block's own text.
-  (fn [{app-db :db} [_ uid assignee]]
-    (let [title    (common-db/get-block-string @db/dsdb uid)
-          ops      (notifications/notification-ops
-                     {:db          @db/dsdb
-                      :app-db      app-db
-                      :type        :assigned
-                      :recipients  (when assignee [assignee])
-                      :trigger-uid uid
-                      :parent-uid  uid
-                      :body        title})]
-      (when (seq ops)
-        {:fx [[:dispatch [:resolve-transact-forward
-                          (common-events/build-atomic-event
-                            (composite-ops/make-consequence-op {:op/type :assignment-notifications} ops))]]]}))))
+  (fn [_ [_ uid assignee]]
+    (when assignee
+      {:fx [[:dispatch (notifications/notify {:type        :assigned
+                                              :recipients  [assignee]
+                                              :trigger-uid uid
+                                              :parent-uid  uid})]]})))
 
 
 (reg-event-fx
   :block/save
   (fn [_ [_ {:keys [uid string] :as args}]]
     (log/debug ":block/save args" (pr-str args))
-    (let [block-eid   (common-db/e-by-av @db/dsdb :block/uid uid)
-          old-string  (->> block-eid
-                           (d/entity @db/dsdb)
-                           :block/string)
-          do-nothing? (or (not block-eid)
+    (let [here?       (common-db/known? @db/dsdb uid)
+          old-string  (common-db/get-block-string @db/dsdb uid)
+          do-nothing? (or (not here?)
                           (= old-string string))
           op          (graph-ops/build-block-save-op @db/dsdb uid string)
           event       (common-events/build-atomic-event op)]
       (log/debug ":block/save do-nothing?" do-nothing?)
       (cond
-        (not block-eid)   {:fx [[:dispatch [:remote/block-gone {:uid uid :string string}]]]}
+        (not here?)       {:fx [[:dispatch [:remote/block-gone {:uid uid :string string}]]]}
         (not do-nothing?) {:fx [[:dispatch-n [[:resolve-transact-forward event]
                                               [:check-for-mentions uid string]]]]}))))
 
@@ -638,6 +645,8 @@
 
 (reg-event-fx
   :page/rename
+  [(when-here/needs (fn [_ [_ {:keys [old-name]}]] [[:renamed (common-db/get-page-uid @db/dsdb old-name)]])
+                    (fn [[_ args]] [[:page/not-renamed args]]))]
   (fn [_ [_ {:keys [old-name new-name callback] :as args}]]
     (log/debug ":page/rename args:" (pr-str (select-keys args [:old-name :new-name])))
     (let [event (common-events/build-atomic-event (graph-ops/build-page-rename-op @db/dsdb old-name new-name))]
@@ -646,7 +655,16 @@
 
 
 (reg-event-fx
+  :page/not-renamed
+  (fn [_ [_ {:keys [gave-up]}]]
+    {:fx [(when gave-up [:invoke-callback gave-up])]}))
+
+
+(reg-event-fx
   :page/merge
+  [(when-here/needs (fn [_ [_ {:keys [from-name to-name]}]]
+                      (undo-resolver/reads-to-make
+                        @db/dsdb (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name)))))]
   (fn [_ [_ {:keys [from-name to-name callback] :as args}]]
     (log/debug ":page/merge args:" (pr-str (select-keys args [:from-name :to-name])))
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-merge-op from-name to-name))]
@@ -677,6 +695,7 @@
 
 (reg-event-fx
   :indent/multi
+  [(when-here/needs (fn [_ [_ {:keys [uids]}]] [[:siblings (common-db/own-uid (first uids))]]))]
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
     (let [sanitized-selected-uids  (mapv common-db/own-uid uids)
@@ -768,6 +787,8 @@
 
 (reg-event-fx
   :paste-internal
+  ;; It goes into the block when that has something in it, and in its place when not.
+  [(when-here/needs (fn [_ [_ uid]] [[:block (common-db/own-uid uid)]]))]
   (fn [_ [_ uid local-str internal-representation]]
     (when (seq internal-representation)
       (let [uid        (common-db/own-uid uid)
@@ -890,6 +911,7 @@
 
 (reg-event-fx
   :unlinked-references/link
+  [(when-here/needs (fn [_ [_ uids]] (map #(vector :heading %) uids)))]
   (fn [_ [_ uids title]]
     (let [db    @db/dsdb
           saves (for [uid uids
@@ -924,6 +946,8 @@
 ;; without waiting can interleave.
 (reg-event-fx
   :graph/update-in
+  [(when-here/needs (fn [_ [_ [attribute value]]] [[(if (= :node/title attribute) :page :block) value]])
+                    (fn [[_ _ _ _ {:keys [on-failure]}]] on-failure))]
   (fn [_ [_ eid ks f & [{:keys [on-success on-failure]}]]]
     (log/debug ":graph/update-in args" eid ks)
     (when (seq ks)

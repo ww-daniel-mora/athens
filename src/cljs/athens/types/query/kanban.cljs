@@ -135,8 +135,9 @@
 (defn- column-header
   "value is the raw property string for whatever group-by-key is - a
   ((block-ref)) for a board grouped by a choice property, a [[page-ref]]
-  for a person- or page-grouped one - not plain text."
-  [value cards-here draggable?]
+  for a person- or page-grouped one - not plain text. `how-many` is nil while
+  more can come."
+  [value how-many draggable?]
   [:> Flex {:color "foreground.secondary" :gap 2 :px 4 :py 1 :alignItems "center"
             :cursor (when draggable? "grab")
             ;; The column's drag handle.
@@ -144,7 +145,7 @@
             :width "100%"}
    [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
     (or (shared/resolve-property-label value) "None")]
-   [:> Text {:fontWeight "medium" :fontSize "sm"} (str (count cards-here))]])
+   [:> Text {:fontWeight "medium" :fontSize "sm"} (str how-many)]])
 
 
 (defn- column-cards
@@ -202,7 +203,7 @@
         ;; and its own comment, for why that nesting mattered.
         local-order (r/atom nil)]
     (fn [props]
-      (let [{:keys [query-uid group-by-key columns id->value cards-by-value]} props
+      (let [{:keys [query-uid group-by-key columns id->value cards-by-value loading?]} props
             graph-columns   (vec (remove #(= (:id %) "col-none") columns))
             graph-ids       (mapv :id graph-columns)
             none-column     (first (filter #(= (:id %) "col-none") columns))
@@ -264,8 +265,10 @@
                        ;; within column-sort-ids, and every sibling's
                        ;; live reorder-preview transform silently stayed
                        ;; null for the whole drag.
-                       [:> Sortable {:id sort-id :transition column-transition
-                                     :handle (r/as-element (column-header value cards-here true))}
+                       ;; Dropping one saves the order of all columns, so not before
+                       ;; all are here.
+                       [:> Sortable {:id sort-id :disabled (boolean loading?) :transition column-transition
+                                     :handle (r/as-element (column-header value (when-not loading? (count cards-here)) (not loading?)))}
                         (fn [handle-el dragging?]
                           (r/as-element
                             [:> SortableContext {:id id
@@ -286,7 +289,7 @@
                                          :items (or (mapv (comp str #(get % ":block/uid")) cards-here) [])
                                          :strategy verticalListSortingStrategy}
                      [:> KanbanColumn {:key id :isOver (and over? (not (column-id? @active-id)))}
-                      (column-header value cards-here false)
+                      (column-header value (when-not loading? (count cards-here)) false)
                       (column-cards cards-here group-by-key over-id)]]))]))]
           ;; dropAnimation nil: the overlay clone's own default glide-to-
           ;; final-rect animation was fighting with local-order's
@@ -305,7 +308,7 @@
                    cards-here (get cards-by-value value)]
                [:> Box {:boxShadow "lg" :borderRadius "md" :opacity 0.95}
                 [:> KanbanColumn {:key id}
-                 (column-header value cards-here true)
+                 (column-header value (when-not loading? (count cards-here)) true)
                  (column-cards cards-here group-by-key over-id)]])
 
              (and @active-id (not (column-id? @active-id)))

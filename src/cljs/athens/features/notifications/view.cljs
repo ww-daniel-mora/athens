@@ -10,13 +10,15 @@
     ["/components/utils/fullScreenDialog" :refer [fullScreen]]
     ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog]]
+    [athens.features.graph.core :as graph]
     [athens.features.notifications.core :as notifications]
     [athens.features.notifications.impl.delivery]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.registry :as registry]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
-    [athens.router :as router]))
+    [athens.router :as router]
+    [athens.views.loading :as loading]))
 
 
 (defn- ->js-notification
@@ -56,8 +58,8 @@
 
 
 (defn- inbox
-  "The notifications in the list, grouped by the block they open."
-  [notification-list on-open]
+  "The notifications `listed` of a person, grouped by the block they open."
+  [{:keys [user-page listed]} on-open]
   [:> VStack {:flexDirection "column"
               :align "stretch"
               :overflowY "auto"
@@ -65,8 +67,9 @@
               :gap 6
               :p 2}
    (doall
-     (if (seq notification-list)
-       (for [[parent-uid notifs] (group-by :parent-uid notification-list)]
+     (cond
+       (seq listed)
+       (for [[parent-uid notifs] (group-by :parent-uid listed)]
          ^{:key parent-uid}
          [:> VStack {:align "stretch"}
           [:> Heading {:size "xs"
@@ -81,10 +84,12 @@
             ^{:key (:uid notification)}
             [notification-row notification on-open])])
 
+       (not (graph/loading? :page user-page))
        [:> Empty {:size "sm" :py 8}
         [:> EmptyIcon]
         [:> EmptyTitle "All caught up"]
-        [:> EmptyMessage "Unread notifications will appear here."]]))])
+        [:> EmptyMessage "Unread notifications will appear here."]]))
+   [loading/lines :page user-page]])
 
 
 (defn- my-inbox
@@ -109,7 +114,7 @@
   "The bell and its popover; nothing while the instance has notifications off."
   []
   (when (notifications/enabled?)
-    (let [{:keys [user-page listed]} (my-inbox)
+    (let [{:keys [user-page] :as mine} (my-inbox)
           ;; Read and muted rows still render below.
           num-notifications          (notifications/unread-count)]
 
@@ -141,7 +146,7 @@
          [:> PopoverHeader
           [title-button user-page (constantly nil)]]
          [:> PopoverBody
-          [inbox listed on-click-notification-item]]]]])))
+          [inbox mine on-click-notification-item]]]]])))
 
 
 (defn panel
@@ -165,7 +170,7 @@
        [:> (.-Content Dialog) (assoc (js->clj fullScreen :keywordize-keys true)
                                      :as "section")
         (when open?
-          (let [{:keys [user-page listed]} (my-inbox)]
+          (let [{:keys [user-page] :as mine} (my-inbox)]
             [:<>
              [:> (.-Header Dialog) {:display "flex"
                                     :alignItems "center"
@@ -179,6 +184,6 @@
               [:> CloseButton {:aria-label "Close notifications"
                                :onClick close}]]
              [:> (.-Body Dialog) {:px 2}
-              [inbox listed (fn [parent-uid notification-uid]
-                              (close)
-                              (on-click-notification-item parent-uid notification-uid))]]]))]]]]))
+              [inbox mine (fn [parent-uid notification-uid]
+                            (close)
+                            (on-click-notification-item parent-uid notification-uid))]]]))]]]]))

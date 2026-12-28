@@ -37,6 +37,7 @@
     [athens.types.query.shared :as shared]
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.view :as typed-view]
+    [athens.views.loading :as loading]
     [clojure.string :as string]
     [re-frame.core :as rf]
     [reagent.core :as r]))
@@ -210,7 +211,7 @@
 
   On a coarse pointer the key handler is not wired up: every field is on the
   page and can be tapped."
-  [{:keys [uid parsed-properties entity-types group-options]}]
+  [{:keys [uid parsed-properties group-options]}]
   (let [[select layout s-by s-direction g-by]
         (get* parsed-properties ["select" "layout" "sort/by" "sort/direction" "group/by"])
         flow-id  [:madlibs.flow/query-config uid]
@@ -254,7 +255,12 @@
       :items
       ["Show"
        (r/as-element (field 0 :entity-type
-                            {:value select :options entity-types
+                            ;; All blocks that have a type come for this, so not before
+                            ;; someone is about to choose.
+                            {:value select
+                             :options (if (= 0 step-idx)
+                                        (graph/values-of ":entity/type")
+                                        (if select [select] []))
                              :placeholder "Pick a type…"
                              :on-select! #(update-query-property uid "select" %)}))
        "as a"
@@ -362,7 +368,7 @@
 
 
 (defn board-el
-  [{:keys [query-data parsed-properties uid]}]
+  [{:keys [query-data parsed-properties uid loading?]}]
   (let [[layout s-by s-direction g-by] (get* parsed-properties ["layout" "sort/by" "sort/direction" "group/by"])
         query-data (sort-data query-data s-by s-direction)
         group-options (group-by-options query-data)]
@@ -391,7 +397,8 @@
                             :group-by-key   group-by-key
                             :columns        columns
                             :id->value      id->value
-                            :cards-by-value cards-by-value}])
+                            :cards-by-value cards-by-value
+                            :loading?       loading?}])
 
        :else
        [table-el {:query-data query-data :columns group-options}])]))
@@ -487,25 +494,33 @@
         parsed-properties (get-query-props properties)
         spec              (run/spec block-data)
         select            (:select spec)
-        entity-types      (graph/values-of ":entity/type")
         all-rows          (when select
                             (->> (graph/blocks-with ":entity/type" select)
                                  (map shared/block-to-flat-map)))
-        query-data        (run/rows spec)]
+        query-data        (run/rows spec)
+        on-its-way        (run/on-its-way spec)
+        loading?          (some? on-its-way)]
     [:<>
      [options-el {:uid               block-uid
                   :parsed-properties parsed-properties
-                  :entity-types      entity-types
                   :group-options     (group-by-options all-rows)}]
      (when select
        [conditions-el {:uid          block-uid
                        :conditions   (:conditions spec)
                        :prop-options (condition-prop-options select all-rows)}])
-     (if (invalid-query? parsed-properties)
+     (cond
+       (invalid-query? parsed-properties)
        [:> Box {:color "foreground.secondary" :py 2} "Pick an entity type above to get started."]
-       [board-el {:query-data        query-data
-                  :uid               block-uid
-                  :parsed-properties parsed-properties}])]))
+
+       :else
+       [:<> {}
+        ;; Without rows, a view would say that there is nothing.
+        (when-not (and (empty? query-data) loading?)
+          [board-el {:query-data        query-data
+                     :uid               block-uid
+                     :loading?          loading?
+                     :parsed-properties parsed-properties}])
+        (into [loading/lines] on-its-way)])]))
 
 
 (defrecord QueryView
