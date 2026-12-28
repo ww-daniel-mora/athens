@@ -269,9 +269,9 @@ transcription:
     # -- affinity for scheduling
     affinity: {}
 
-# textCleanup: the language model behind Clean up and Summarize; any that speaks OpenAI's API
-textCleanup:
-  # -- address, for example `https://api.openai.com/v1`; an outside service gets the texts that people use it on. The two commands are off when this is empty
+# languageModel: the language model for what Athens does with the words of a text; any that speaks OpenAI's API
+languageModel:
+  # -- address, for example `https://api.openai.com/v1`; an outside service gets the texts of the jobs below that are on. They are all off when this is empty and `server.enabled` is false
   url: ""
   # -- name of the model; required with `url`
   model: ""
@@ -281,19 +281,54 @@ textCleanup:
   apiKeyKey: api-key
   # -- time that one text may take
   timeoutMs: 120000
-
-# pageSuggestions: the language model that suggests new pages for dictated texts; any that speaks OpenAI's API
-pageSuggestions:
-  # -- address, for example `https://api.openai.com/v1`; an outside service gets every dictated text. Athens suggests no new pages when this is empty
-  url: ""
-  # -- name of the model; required with `url`
-  model: ""
-  # -- secret that holds the key; none is sent when empty
-  existingSecret: ""
-  # -- key of the key in the secret
-  apiKeyKey: api-key
-  # -- time that one text may take
-  timeoutMs: 60000
+  # -- offer Clean up and Summarize; the model gets the texts that people use them on
+  textCleanup: true
+  # -- suggest new pages after a dictation; the model gets every dictated text
+  pageSuggestions: false
+  # server: a language model of your own, in llama.cpp; used when `url` is empty
+  server:
+    # -- run it, beside Athens; it downloads its model at each start of the pod
+    enabled: false
+    image:
+      # -- image repository
+      repository: ghcr.io/ggml-org/llama.cpp
+      # -- image tag
+      tag: server-b13741
+      # -- image pull policy
+      pullPolicy: IfNotPresent
+    # -- address of a model in the GGUF format; the default has 2.5 GB
+    modelUrl: https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf
+    # -- how long a text and its answer can be together, in tokens, which are words or parts of words; more take more memory
+    contextSize: 8192
+    # -- idle time after which the model leaves the memory; the next text takes some seconds longer. -1 keeps it there
+    sleepAfterSeconds: 300
+    # -- threads for the work; with fewer processor cores than this it gets much slower
+    threads: 4
+    # -- runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see the README
+    runtimeClassName: ""
+    # -- extra environment variables for the server
+    extraEnv: []
+    # -- requests and limits
+    resources:
+      requests:
+        cpu: 100m
+        memory: 4Gi
+      limits:
+        memory: 5Gi
+    # -- security context for the pod
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    # -- node labels for scheduling
+    nodeSelector: {}
+    # -- tolerations for scheduling
+    tolerations: []
+    # -- affinity for scheduling
+    affinity: {}
 
 # smtp: mail server for invitations
 smtp:

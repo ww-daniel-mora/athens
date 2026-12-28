@@ -135,6 +135,12 @@
           (or (errors/from-secure-store-exception ex) (throw ex)))))))
 
 
+(defn- language-model-for?
+  [config job]
+  (let [{:keys [url] :as language-model} (-> config :config :language-model)]
+    (boolean (and (not (str/blank? url)) (job language-model)))))
+
+
 (defn- session-handler
   [store config invitation-mailer]
   (fn [{:keys [session]}]
@@ -146,8 +152,8 @@
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
                 :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))
-                :text-cleanup-enabled? (not (str/blank? (get-in config [:config :text-cleanup :url])))
-                :page-suggestions-enabled? (not (str/blank? (get-in config [:config :page-suggestions :url])))}}
+                :text-cleanup-enabled? (language-model-for? config :text-cleanup?)
+                :page-suggestions-enabled? (language-model-for? config :page-suggestions?)}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))

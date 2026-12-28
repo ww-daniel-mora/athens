@@ -11,7 +11,7 @@
 (def ^:private settings
   "The keys of the configuration. What it is read from also has every environment
   variable of this process."
-  [:http :fluree :embeddings :transcription :text-cleanup :page-suggestions :datascript :secure-store :assets :metrics :oidc :nrepl
+  [:http :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
    :in-memory? :bootstrap-token :athens-debug])
 
 
@@ -48,10 +48,8 @@
                                     #(or % (not-empty (:transcription-api-key config))))
           merged-config  (update-in merged-config [:embeddings :key]
                                     #(or % (not-empty (:embeddings-api-key config))))
-          merged-config  (update-in merged-config [:text-cleanup :key]
-                                    #(or % (not-empty (:text-cleanup-api-key config))))
-          merged-config  (update-in merged-config [:page-suggestions :key]
-                                    #(or % (not-empty (:page-suggestions-api-key config))))]
+          merged-config  (update-in merged-config [:language-model :key]
+                                    #(or % (not-empty (:language-model-api-key config))))]
       ;; Never log the configuration itself: it holds secrets.
       (log/info "Starting configuration component")
       (assoc component :config (select-keys merged-config settings))))

@@ -47,11 +47,12 @@ transcription:
     enabled: true
     nodeSelector: {fast: "yes"}
     tolerations: [{key: fast, operator: Exists}]
-textCleanup:
+languageModel:
   url: https://words.example.com/v1
   model: writer-1
   existingSecret: athens-words
-pageSuggestions:
-  url: https://words.example.com/v1
-  model: finder-1
-  existingSecret: athens-words
+  pageSuggestions: true
+  server:
+    enabled: true
+    nodeSelector: {fast: "yes"}
+    tolerations: [{key: fast, operator: Exists}]

@@ -19,7 +19,7 @@
 (defn- suggested
   "The response for `text` in a graph that has the page Plex, when the language model
   answers with `(model body)`. There is none when that is nil."
-  [model & {:keys [text session] :or {text note session {:user/uid "ann"}}}]
+  [model & {:keys [text session on?] :or {on? true text note session {:user/uid "ann"}}}]
   (helpers/with-store
     (fn [store]
       (helpers/insert-account! store {:uid "ann" :email "ann@example.com" :display-name "Ann"})
@@ -28,8 +28,9 @@
                                         (model (assoc (json/read-str (slurp body) :key-fn keyword) :uri uri)))
                                       {:port 0 :legacy-return-value? false :ip "127.0.0.1"}))
             config {:config {:in-memory?       true
-                             :page-suggestions {:url   (when server (str "http://127.0.0.1:" (http/server-port server) "/v1"))
-                                                :model "finder"}}}
+                             :language-model {:url   (when server (str "http://127.0.0.1:" (http/server-port server) "/v1"))
+                                              :model "finder"
+                                              :page-suggestions? on?}}}
             conn   (common-db/create-conn)]
         (resolver/resolve-transact! conn (common-events/build-atomic-event (atomic-ops/make-page-new-op "Plex")))
         (try
@@ -69,8 +70,9 @@
   (testing "without an account"
     (is (= 401 (:status (suggested (saying "{\"pages\": []}") :session nil)))))
 
-  (testing "without a language model"
-    (is (= 404 (:status (suggested nil)))))
+  (testing "without a language model, or with one that is not for this"
+    (is (= 404 (:status (suggested nil))))
+    (is (= 404 (:status (suggested (saying "{\"pages\": []}") :on? false)))))
 
   (testing "for no text or a very long one"
     (is (= [400 400] (map #(:status (suggested (saying "{\"pages\": []}") :text %)) ["" (string/join (repeat 20001 "a"))]))))

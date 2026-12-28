@@ -59,20 +59,16 @@
                  :model      nil
                  :key        nil
                  :timeout-ms 300000}
- ;; The language model that cleans up and summarizes texts: any that speaks OpenAI's API,
- ;; your own or an outside one, which then gets those texts. Off without a :url, like
- ;; "http://llama:8080/v1". The key can come from TEXT_CLEANUP_API_KEY.
- :text-cleanup {:url        nil
-                :model      nil
-                :key        nil
-                :timeout-ms 120000}
- ;; The language model that suggests new pages for what people dictate: any that speaks
- ;; OpenAI's API, your own or an outside one, which then gets those texts. Off without a
- ;; :url, like "http://llama:8080/v1". The key can come from PAGE_SUGGESTIONS_API_KEY.
- :page-suggestions {:url        nil
-                    :model      nil
-                    :key        nil
-                    :timeout-ms 60000}
+ ;; The language model: any that speaks OpenAI's API, your own or an outside one. Off
+ ;; without a :url, like "http://llama:8080/v1". The key can come from LANGUAGE_MODEL_API_KEY.
+ ;; :text-cleanup? sends it the texts that people clean up or summarize. :page-suggestions?
+ ;; sends it every dictated text, to suggest new pages.
+ :language-model {:url               nil
+                  :model             nil
+                  :key               nil
+                  :timeout-ms        120000
+                  :text-cleanup?     true
+                  :page-suggestions? false}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }

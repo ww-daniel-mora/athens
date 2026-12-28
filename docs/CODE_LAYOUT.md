@@ -69,6 +69,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
+| `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 
 ## What this is based on

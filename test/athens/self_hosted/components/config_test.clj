@@ -113,8 +113,7 @@
 
 (deftest the-keys-of-the-ai-services
   (doseq [[job property] [[:transcription "transcription.api.key"]
-                          [:text-cleanup "text.cleanup.api.key"]
-                          [:page-suggestions "page.suggestions.api.key"]]
+                          [:language-model "language.model.api.key"]]
           :let [key-with (fn [props]
                            (with-system-properties props
                              #(get-in (component/start (config/new-config)) [:config job :key])))]]

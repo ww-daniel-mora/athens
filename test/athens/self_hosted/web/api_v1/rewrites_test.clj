@@ -23,8 +23,9 @@
                                          (model (assoc (json/read-str (slurp body) :key-fn keyword) :uri uri)))
                                        {:port 0 :legacy-return-value? false :ip "127.0.0.1"}))
             config  {:config {:in-memory?   true
-                              :text-cleanup {:url   (when server (str "http://127.0.0.1:" (http/server-port server) "/v1"))
-                                             :model "writer"}}}
+                              :language-model {:url   (when server (str "http://127.0.0.1:" (http/server-port server) "/v1"))
+                                               :model "writer"
+                                               :text-cleanup? true}}}
             handler (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) config nil store nil)]
         (try
           (f (fn [kind text & {:keys [session] :or {session {:user/uid "ann"}}}]

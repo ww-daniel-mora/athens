@@ -71,24 +71,30 @@ that you mentioned. They appear in the same list, marked **new page**, a few sec
 others. Select the ones that you want. When you select **Link**, Athens creates those pages and links
 to them.
 
-This requires a language model with an API that is compatible with OpenAI's. To turn it on, configure
-the `pageSuggestions` section of the Helm chart:
+This requires a language model. Athens doesn't include one, so choose where it runs in the
+`languageModel` section of the Helm chart. To use an external service that is compatible with OpenAI's
+API, set its address, its model, and a secret that holds your API key under `api-key`:
 
 ```yaml title="values.yaml"
-pageSuggestions:
+languageModel:
   url: https://api.openai.com/v1
   model: your-model
   existingSecret: athens-language-model
+  pageSuggestions: true
 ```
 
-The secret holds your API key under `api-key`. Athens sends each dictated text to the service. The key
-stays on the server. To keep the texts in your cluster, use the address of a model that you run
-yourself, for example with llama.cpp or Ollama. Without a key, leave out `existingSecret`.
+To keep the texts in your cluster, let the chart run a model. It needs about 4 GB of memory:
 
-:::tip
-Some models think before they answer, which can take a small server longer than Athens waits. If no new
-pages appear, turn off thinking in the server of the model.
-:::
+```yaml title="values.yaml"
+languageModel:
+  pageSuggestions: true
+  server:
+    enabled: true
+```
+
+With `pageSuggestions`, Athens sends every dictated text to the model. The key stays on the server. The
+same model also turns on the commands **Clean up** and **Summarize** for blocks. To leave them off, set
+`textCleanup` to `false`.
 
 ## See also
 
