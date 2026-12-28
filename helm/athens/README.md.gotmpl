@@ -42,17 +42,54 @@ has the values for a processor, an NVIDIA card, Groq and OpenAI.
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
 
-## Clean up and Summarize
+## Language model
 
-Two commands write the text of a block again: Clean up corrects it and keeps its words,
-and Summarize says it in a sentence or two. They need a language model behind an address
-that speaks OpenAI's API, such as [llama.cpp](https://github.com/ggml-org/llama.cpp),
-[Ollama](https://ollama.com) or an outside service. This chart does not start one.
+Athens has no language model inside. Some features need one, behind an address that speaks
+OpenAI's API:
 
-Set `textCleanup.url`, `textCleanup.model` and, for the key, `textCleanup.existingSecret`.
-The service gets the text of each block that somebody uses a command on, and no other.
-Small models lose details: with 3 to 4 billion parameters, some texts came back without
-something that they said. Undo brings the old text back.
+| Feature | Setting | What the model gets |
+|---|---|---|
+| Clean up corrects a block, and Summarize says it in a sentence or two | `languageModel.textCleanup`, on | The blocks that people use them on |
+| After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
+
+All of them are off until you do one of these:
+
+- **Use a service**, an outside one or your own. Set `languageModel.url`,
+  `languageModel.model` and, for the key, `languageModel.existingSecret`.
+- **Let this chart run a model.** Set `languageModel.server.enabled`. That is
+  [llama.cpp](https://github.com/ggml-org/llama.cpp) with Qwen3 of 4 billion parameters. It
+  needs about 4 GB of memory and takes seconds for a text on 4 processor cores. Set
+  `languageModel.server.modelUrl` for another model.
+
+Small models lose details: with 3 to 4 billion parameters, some cleaned up texts came back
+without something that they said. Undo brings the old text back. For new pages they do
+better. In a test with 14 short notes, Qwen3 found 16 of 17 names, and 2 of its other
+suggestions were useless.
+
+A model that thinks before it answers can take longer than `languageModel.timeoutMs`. The
+server of this chart does not let it think. In a server of your own, turn that off.
+
+After 5 minutes without a text, the model leaves the memory. The next text then takes some
+seconds longer. `languageModel.server.sleepAfterSeconds` changes that.
+
+On an NVIDIA card, with the device plugin for it:
+
+```yaml
+languageModel:
+  server:
+    enabled: true
+    image: {tag: server-cuda12-b13741}
+    runtimeClassName: nvidia
+    extraEnv:
+      # Memory of the card to leave free for other programs, in MiB.
+      - {name: LLAMA_ARG_FIT_TARGET, value: "1536"}
+    resources:
+      limits: {nvidia.com/gpu: 1}
+```
+
+The model takes about 3.4 GB of the card. What does not fit beside the margin runs on the
+processor. The server looks at the free memory only when it loads the model, so a program that
+starts later can still find the card full. We have not tried this on a card yet.
 
 ## Find notes by meaning
 

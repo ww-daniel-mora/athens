@@ -26,6 +26,7 @@
     [athens.self-hosted.web.api-v1.reference :as reference]
     [athens.self-hosted.web.api-v1.rewrites :as v1-rewrites]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
+    [athens.self-hosted.web.api-v1.suggested-pages :as v1-suggested-pages]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
     [athens.self-hosted.web.api-v1.transcriptions :as v1-transcriptions]
@@ -288,7 +289,9 @@
 
 (defn make-router
   [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning]}]
-  (let [api (graph-api/new-graph-api datascript op-log config asset-store meaning)]
+  (let [api (graph-api/new-graph-api datascript op-log config asset-store meaning)
+        {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
+        language-model (ai-service/service settings)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
        ["/api/v1"
@@ -436,7 +439,8 @@
                           (or (-> config :config :assets :max-upload-bytes)
                               web.assets/default-max-upload-bytes))
         (v1-mentions/routes api)
-        (v1-rewrites/routes (ai-service/service (-> config :config :text-cleanup)))
+        (v1-suggested-pages/routes api (when page-suggestions? language-model))
+        (v1-rewrites/routes (when text-cleanup? language-model))
         (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 
 

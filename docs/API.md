@@ -115,6 +115,16 @@ answers with sure ones only.
 
 To link and keep the words, write `[box in the basement][[Home server]]`.
 
+`POST /suggested-pages` takes the same body and tells what in the text could be a new page:
+
+```json
+{"pages": [{"title": "Heat pump", "start": 6, "end": 15}]}
+```
+
+It leaves out names of pages that are there. A language model finds them, so check them too.
+Without one the answer is a problem with the status 404. `pageSuggestionsEnabled` in
+`GET /auth/session` tells whether there is one.
+
 ## Change the graph
 
 All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of

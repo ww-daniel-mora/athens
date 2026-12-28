@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.18](https://img.shields.io/badge/Version-3.0.0--beta.18-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.18](https://img.shields.io/badge/AppVersion-3.0.0--beta.18-informational?style=flat-square)
+![Version: 3.0.0-beta.29](https://img.shields.io/badge/Version-3.0.0--beta.29-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.29](https://img.shields.io/badge/AppVersion-3.0.0--beta.29-informational?style=flat-square)
 
 ## Install
 
@@ -42,17 +42,54 @@ has the values for a processor, an NVIDIA card, Groq and OpenAI.
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
 
-## Clean up and Summarize
+## Language model
 
-Two commands write the text of a block again: Clean up corrects it and keeps its words,
-and Summarize says it in a sentence or two. They need a language model behind an address
-that speaks OpenAI's API, such as [llama.cpp](https://github.com/ggml-org/llama.cpp),
-[Ollama](https://ollama.com) or an outside service. This chart does not start one.
+Athens has no language model inside. Some features need one, behind an address that speaks
+OpenAI's API:
 
-Set `textCleanup.url`, `textCleanup.model` and, for the key, `textCleanup.existingSecret`.
-The service gets the text of each block that somebody uses a command on, and no other.
-Small models lose details: with 3 to 4 billion parameters, some texts came back without
-something that they said. Undo brings the old text back.
+| Feature | Setting | What the model gets |
+|---|---|---|
+| Clean up corrects a block, and Summarize says it in a sentence or two | `languageModel.textCleanup`, on | The blocks that people use them on |
+| After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
+
+All of them are off until you do one of these:
+
+- **Use a service**, an outside one or your own. Set `languageModel.url`,
+  `languageModel.model` and, for the key, `languageModel.existingSecret`.
+- **Let this chart run a model.** Set `languageModel.server.enabled`. That is
+  [llama.cpp](https://github.com/ggml-org/llama.cpp) with Qwen3 of 4 billion parameters. It
+  needs about 4 GB of memory and takes seconds for a text on 4 processor cores. Set
+  `languageModel.server.modelUrl` for another model.
+
+Small models lose details: with 3 to 4 billion parameters, some cleaned up texts came back
+without something that they said. Undo brings the old text back. For new pages they do
+better. In a test with 14 short notes, Qwen3 found 16 of 17 names, and 2 of its other
+suggestions were useless.
+
+A model that thinks before it answers can take longer than `languageModel.timeoutMs`. The
+server of this chart does not let it think. In a server of your own, turn that off.
+
+After 5 minutes without a text, the model leaves the memory. The next text then takes some
+seconds longer. `languageModel.server.sleepAfterSeconds` changes that.
+
+On an NVIDIA card, with the device plugin for it:
+
+```yaml
+languageModel:
+  server:
+    enabled: true
+    image: {tag: server-cuda12-b13741}
+    runtimeClassName: nvidia
+    extraEnv:
+      # Memory of the card to leave free for other programs, in MiB.
+      - {name: LLAMA_ARG_FIT_TARGET, value: "1536"}
+    resources:
+      limits: {nvidia.com/gpu: 1}
+```
+
+The model takes about 3.4 GB of the card. What does not fit beside the margin runs on the
+processor. The server looks at the free memory only when it loads the model, so a program that
+starts later can still find the card full. We have not tried this on a card yet.
 
 ## Find notes by meaning
 
@@ -196,6 +233,28 @@ Kubernetes: `>=1.29.0-0`
 | ingress.enabled | bool | `false` | create an ingress |
 | ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | hosts and paths |
 | ingress.tls | list | `[]` | TLS secrets and hosts |
+| languageModel.apiKeyKey | string | `"api-key"` | key of the key in the secret |
+| languageModel.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
+| languageModel.model | string | `""` | name of the model; required with `url` |
+| languageModel.pageSuggestions | bool | `false` | suggest new pages after a dictation; the model gets every dictated text |
+| languageModel.server.affinity | object | `{}` | affinity for scheduling |
+| languageModel.server.contextSize | int | `8192` | how long a text and its answer can be together, in tokens, which are words or parts of words; more take more memory |
+| languageModel.server.enabled | bool | `false` | run it, beside Athens; it downloads its model at each start of the pod |
+| languageModel.server.extraEnv | list | `[]` | extra environment variables for the server |
+| languageModel.server.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
+| languageModel.server.image.repository | string | `"ghcr.io/ggml-org/llama.cpp"` | image repository |
+| languageModel.server.image.tag | string | `"server-b13741"` | image tag |
+| languageModel.server.modelUrl | string | `"https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf"` | address of a model in the GGUF format; the default has 2.5 GB |
+| languageModel.server.nodeSelector | object | `{}` | node labels for scheduling |
+| languageModel.server.podSecurityContext | object | `{"fsGroup":1000,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
+| languageModel.server.resources | object | `{"limits":{"memory":"5Gi"},"requests":{"cpu":"100m","memory":"4Gi"}}` | requests and limits |
+| languageModel.server.runtimeClassName | string | `""` | runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see the README |
+| languageModel.server.sleepAfterSeconds | int | `300` | idle time after which the model leaves the memory; the next text takes some seconds longer. -1 keeps it there |
+| languageModel.server.threads | int | `4` | threads for the work; with fewer processor cores than this it gets much slower |
+| languageModel.server.tolerations | list | `[]` | tolerations for scheduling |
+| languageModel.textCleanup | bool | `true` | offer Clean up and Summarize; the model gets the texts that people use them on |
+| languageModel.timeoutMs | int | `120000` | time that one text may take |
+| languageModel.url | string | `""` | address, for example `https://api.openai.com/v1`; an outside service gets the texts of the jobs below that are on. They are all off when this is empty and `server.enabled` is false |
 | livenessProbe | object | `{"httpGet":{"path":"/","port":"http"},"periodSeconds":15,"timeoutSeconds":5}` | checks Athens alone, so that a damaged store does not restart it over and over |
 | mcp.enabled | bool | `false` | run the MCP server |
 | mcp.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
@@ -248,11 +307,6 @@ Kubernetes: `>=1.29.0-0`
 | smtp.timeoutMs | int | `5000` | timeout per attempt |
 | smtp.username | string | `""` | user name |
 | startupProbe | object | `{"failureThreshold":120,"httpGet":{"path":"/","port":"http"},"periodSeconds":5}` | allows time to replay the graph before the other probes start |
-| textCleanup.apiKeyKey | string | `"api-key"` | key of the key in the secret |
-| textCleanup.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
-| textCleanup.model | string | `""` | name of the model; required with `url` |
-| textCleanup.timeoutMs | int | `120000` | time that one text may take |
-| textCleanup.url | string | `""` | address, for example `https://api.openai.com/v1`; an outside service gets the texts that people use it on. The two commands are off when this is empty |
 | tolerations | list | `[]` | tolerations for scheduling |
 | transcription.apiKeyKey | string | `"api-key"` | key of the key in the secret |
 | transcription.existingSecret | string | `""` | secret that holds the key; none is sent when empty |

@@ -693,12 +693,14 @@
                                                     {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))]
                     (-> (request! handler :get "/api/v1/auth/session" {:session session})
                         :body
-                        ((juxt :transcriptionEnabled :textCleanupEnabled :searchByMeaningEnabled)))))]
-    (is (= [true false false] (enabled {:transcription {:url "http://whisper/v1" :model "small"}})))
-    (is (= [false true false] (enabled {:text-cleanup {:url "http://llama/v1" :model "small"}})))
-    (is (= [false false true] (enabled {:embeddings {:url "http://embeddings/v1" :model "small"}})))
-    (is (= [false false false] (enabled nil)))
-    (is (= [false false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""} :embeddings {:url "" :model ""}})))))
+                        ((juxt :transcriptionEnabled :textCleanupEnabled :pageSuggestionsEnabled :searchByMeaningEnabled)))))]
+    (is (= [true false false false] (enabled {:transcription {:url "http://whisper/v1" :model "small"}})))
+    (is (= [false true false false] (enabled {:language-model {:url "http://llama/v1" :model "small" :text-cleanup? true}})))
+    (is (= [false false true false] (enabled {:language-model {:url "http://llama/v1" :model "small" :page-suggestions? true}})))
+    (is (= [false false false true] (enabled {:embeddings {:url "http://embeddings/v1" :model "small"}})))
+    (is (= [false false false false] (enabled {:language-model {:url "" :model "small" :text-cleanup? true :page-suggestions? true}})))
+    (is (= [false false false false] (enabled nil)))
+    (is (= [false false false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""} :embeddings {:url "" :model ""}})))))
 
 
 (deftest v1-auth-session-discovery-advertises-smtp-capability

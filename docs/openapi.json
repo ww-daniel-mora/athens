@@ -1133,6 +1133,10 @@
             "description" : "Whether people can sign in with another service.",
             "type" : "boolean"
           },
+          "pageSuggestionsEnabled" : {
+            "description" : "Whether Athens can suggest new pages for a text.",
+            "type" : "boolean"
+          },
           "searchByMeaningEnabled" : {
             "description" : "Whether Athens can find blocks by what they mean, with `like`.",
             "type" : "boolean"
@@ -1153,7 +1157,34 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
+        "type" : "object"
+      },
+      "SuggestedPages" : {
+        "properties" : {
+          "pages" : {
+            "items" : {
+              "properties" : {
+                "end" : {
+                  "description" : "Where that ends.",
+                  "type" : "integer"
+                },
+                "start" : {
+                  "description" : "Where the text says it, counted in UTF-16 code units, as in JavaScript.",
+                  "type" : "integer"
+                },
+                "title" : {
+                  "description" : "The title that the page would get.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "title", "start", "end" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "pages" ],
         "type" : "object"
       },
       "Token" : {
@@ -3845,6 +3876,116 @@
         },
         "summary" : "Write a text again, better or shorter",
         "tags" : [ "Writing" ]
+      }
+    },
+    "/api/v1/suggested-pages" : {
+      "post" : {
+        "description" : "Changes nothing in the graph. What is the name of a page already is left out: `POST /mentions` finds that. Whether there is a language model for this is part of the session.",
+        "operationId" : "suggestPages",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "text" : {
+                    "description" : "For example what someone has dictated.",
+                    "maxLength" : 20000,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "text" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SuggestedPages"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A service that Athens uses did not take what Athens sent."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Find what in a text could be a new page",
+        "tags" : [ "Links" ]
       }
     },
     "/api/v1/telemetry" : {

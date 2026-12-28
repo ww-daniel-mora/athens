@@ -305,6 +305,17 @@
              [:sure {:description "Whether the text has the title, or words that a link in the graph shows for the page. If not, it says something close in other words."} :boolean]]]]]))
 
 
+(def suggested-pages
+  (named "SuggestedPages"
+         [:map
+          [:pages
+           [:sequential
+            [:map
+             [:title {:description "The title that the page would get."} :string]
+             [:start {:description "Where the text says it, counted in UTF-16 code units, as in JavaScript."} :int]
+             [:end {:description "Where that ends."} :int]]]]]))
+
+
 ;; Writing
 
 (def rewrite-body
@@ -343,7 +354,8 @@
           [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
           [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]
           [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]
-          [:textCleanupEnabled {:description "Whether Athens can write a text again."} :boolean]]))
+          [:textCleanupEnabled {:description "Whether Athens can write a text again."} :boolean]
+          [:pageSuggestionsEnabled {:description "Whether Athens can suggest new pages for a text."} :boolean]]))
 
 
 (def session-missing

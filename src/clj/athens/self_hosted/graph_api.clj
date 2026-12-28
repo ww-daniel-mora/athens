@@ -87,6 +87,10 @@
     "The pages that a text mentions without a link. See `page-finder/pages-in`. Only those
     that are sure when the search by meaning is off or does not answer.")
 
+  (find-new-pages
+    [this text names]
+    "Those of `names` that could become pages. See `page-finder/new-pages-in`.")
+
   (blocks-near
     [this centre question filters after n]
     "Blocks around `centre`, which is `[:node/title ..]` or `[:block/uid ..]`, that fit the
@@ -266,6 +270,11 @@
                   (log/warn "Cannot look for pages by meaning." type status)
                   nil))))
           (page-finder/pages-in db text nil))))
+
+
+  (find-new-pages
+    [_ text names]
+    (page-finder/new-pages-in @(:conn datascript) text names))
 
 
   (blocks-near

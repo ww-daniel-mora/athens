@@ -7,9 +7,10 @@ const meta = preview.meta({ component: LinkOffers });
 
 const TEXT = 'The backups failed, and the box in the basement is running hot again. Ask Ada.';
 const OFFERS: LinkOffer[] = [
-  { title: 'Backups', said: 'backups', at: 4, picked: true },
-  { title: 'Home server', said: 'box in the basement', at: 28, picked: false },
+  { title: 'Backups', said: 'backups', at: 4, new: false, picked: true },
+  { title: 'Home server', said: 'box in the basement', at: 28, new: false, picked: false },
 ];
+const NEW_PAGE: LinkOffer = { title: 'Ada', said: 'Ada', at: 74, new: true, picked: false };
 
 const Page = ({ offers = OFFERS, onLink = () => { }, onClose = () => { }, editing = false }) => {
   const [now, setNow] = React.useState(offers);
@@ -64,11 +65,13 @@ export const NothingPicked = meta.story({
   },
 });
 
+export const WithANewPage = meta.story({ render: () => <Page offers={[...OFFERS, NEW_PAGE]} /> });
+
 export const Many = meta.story({
   render: () => (
     <Page
       offers={Array.from({ length: 9 }, (_, i) => ({
-        title: `Everything about the garden behind the old house, part ${i + 1}`, said: `garden ${i}`, at: 0, picked: i % 2 === 0,
+        title: `Everything about the garden behind the old house, part ${i + 1}`, said: `garden ${i}`, at: 0, new: false, picked: i % 2 === 0,
       }))}
     />
   ),

@@ -112,11 +112,12 @@
 
 
 (deftest the-keys-of-the-ai-services
-  (doseq [[job property] [[:transcription "transcription.api.key"] [:text-cleanup "text.cleanup.api.key"]]
+  (doseq [[job property] [[:transcription "transcription.api.key"]
+                          [:language-model "language.model.api.key"]]
           :let [key-with (fn [props]
                            (with-system-properties props
                              #(get-in (component/start (config/new-config)) [:config job :key])))]]
-    (testing "come from TRANSCRIPTION_API_KEY and TEXT_CLEANUP_API_KEY"
+    (testing "come from variables like TRANSCRIPTION_API_KEY"
       (is (= "sesame" (key-with {property "sesame"}))))
     (testing "are missing when that is empty"
       (is (nil? (key-with {property ""}))))))

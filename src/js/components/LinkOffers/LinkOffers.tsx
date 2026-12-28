@@ -7,6 +7,8 @@ import { blocksOf, markWords, MarkedWords } from './marks';
 export interface LinkOffer extends MarkedWords {
   /** The page that the link would lead to. */
   title: string;
+  /** Whether the link would make the page. */
+  new: boolean;
 }
 
 export interface LinkOffersProps {
@@ -27,7 +29,7 @@ const keepAbove = (block: Element, card: Element) => {
 };
 
 /** Not a real checkbox: that would take the focus, and with it the keyboard of a phone. */
-const Offer: React.FC<LinkOffer & Pick<LinkOffersProps, 'onPick'>> = ({ title, said, picked, onPick }) => (
+const Offer: React.FC<LinkOffer & Pick<LinkOffersProps, 'onPick'>> = ({ title, said, picked, new: isNew, onPick }) => (
   <Flex
     as="button"
     role="checkbox"
@@ -59,9 +61,9 @@ const Offer: React.FC<LinkOffer & Pick<LinkOffersProps, 'onPick'>> = ({ title, s
     </Center>
     <Box minWidth={0}>
       <Text as="span" display="block" fontSize="sm" lineHeight="1.25rem">{title}</Text>
-      {said !== title && (
+      {(isNew || said !== title) && (
         <Text as="span" display="block" fontSize="xs" lineHeight="1rem" color="foreground.secondary">
-          you said “{said}”
+          {isNew ? 'new page' : `you said “${said}”`}
         </Text>
       )}
     </Box>
@@ -96,7 +98,7 @@ export const LinkOffers = ({ uid, offers, onPick, onLink, onClose }: LinkOffersP
       ref={card}
       className="link-offers"
       role="group"
-      aria-label="Links to your pages"
+      aria-label="Links to pages"
       // Taking the press keeps focus, the caret and the keyboard in the editor.
       onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
       position="fixed"
@@ -116,7 +118,7 @@ export const LinkOffers = ({ uid, offers, onPick, onLink, onClose }: LinkOffersP
       animation="fade-in 150ms ease-out"
     >
       <Flex alignItems="center" padding={1} paddingInlineStart={3}>
-        <Text role="status" flex="1" fontSize="sm" fontWeight="medium">Link to your pages?</Text>
+        <Text role="status" flex="1" fontSize="sm" fontWeight="medium">Link to these pages?</Text>
         <IconButton size="sm" variant="ghost" aria-label="Close" color="foreground.secondary" onClick={onClose}>
           <XmarkIcon />
         </IconButton>

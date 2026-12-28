@@ -111,8 +111,8 @@
       (is (nil? (link-offers/current))))
     (testing "gives what the server finds, in its order, with the place in the block"
       (answer! (mention "Home server" "box" false) (mention "Backup" "Backup" true))
-      (is (= {:uid note :offers [{:title "Home server" :said "box" :at 11 :picked false}
-                                 {:title "Backup" :said "Backup" :at 27 :picked true}]}
+      (is (= {:uid note :offers [{:title "Home server" :said "box" :at 11 :new false :picked false}
+                                 {:title "Backup" :said "Backup" :at 27 :new false :picked true}]}
              (link-offers/current))))
     (testing "drops the offers for an earlier text, and an answer about it"
       (let [[earlier] (:asked @world)]
@@ -137,6 +137,77 @@
     (testing "leaves the rest of the app state and the text alone"
       (is (= {:something "else"} @rf-db/app-db))
       (is (= in-block (saved))))))
+
+
+(defn- suggest!
+  "The server, asked for new pages last, answers with these words as their titles."
+  [& words]
+  (rf/dispatch (conj (:on-success (peek (:asked @world)))
+                     {:pages (mapv #(dissoc (mention % % true) :sure) words)})))
+
+
+(defn- offered
+  []
+  (mapv (juxt :title :new :picked) (:offers (link-offers/current))))
+
+
+(deftest new-pages
+  (let [look!  (fn []
+                 (outside!)
+                 (swap! rf-db/app-db assoc :auth/page-suggestions-enabled? true)
+                 (link-offers/look-for! note 7 said))
+        answer (fn [& mentions]
+                 (rf/dispatch (conj (:on-success (first (:asked @world))) {:mentions (vec mentions)})))]
+    (testing "are asked for beside the pages that are there, when the server can find them"
+      (run-test-sync
+        (look!)
+        (is (= [["/mentions" {:text said}] ["/suggested-pages" {:text said}]] (map (juxt :path :body) (:asked @world))))))
+    (testing "join the others below them, and are not picked"
+      (run-test-sync
+        (look!)
+        (answer (mention "Backup" "Backup" true))
+        (is (= [["Backup" false true]] (offered)))
+        (suggest! "hot" "failed")
+        (is (= [["Backup" false true] ["hot" true false] ["failed" true false]] (offered)))))
+    (testing "come alone when no page is there, and also before the others"
+      (run-test-sync
+        (look!)
+        (suggest! "hot")
+        (is (= [["hot" true false]] (offered)))
+        (answer (mention "Backup" "Backup" true))
+        (is (= [["Backup" false true] ["hot" true false]] (offered)))))
+    (testing "are not offered on the words of a page that is there, whichever comes first"
+      (doseq [answers [[#(suggest! "box is" "hot") #(answer (mention "Home server" "box" false))]
+                       [#(answer (mention "Home server" "box" false)) #(suggest! "box is" "hot")]]]
+        (run-test-sync
+          (look!)
+          (run! #(%) answers)
+          (is (= [["Home server" false false] ["hot" true false]] (offered))))))
+    (testing "still come after the others were linked, but not on the same words"
+      (run-test-sync
+        (look!)
+        (answer (mention "Backup" "Backup" true))
+        (link-offers/link!)
+        (is (nil? (link-offers/current)))
+        (suggest! "Backup" "box")
+        (is (= [["box" true false]] (offered)))
+        (link-offers/pick! "box" true)
+        (link-offers/link!)
+        (is (= "Today: The [[box]] is hot, and [[Backup]] failed." (saved)))
+        (is (= {:something "else" :auth/page-suggestions-enabled? true} @rf-db/app-db))))
+    (testing "do not come after the offers were closed"
+      (run-test-sync
+        (look!)
+        (answer (mention "Backup" "Backup" true))
+        (link-offers/close!)
+        (suggest! "box")
+        (is (nil? (link-offers/current)))))
+    (testing "leave nothing when neither question finds a page"
+      (run-test-sync
+        (look!)
+        (answer)
+        (rf/dispatch (conj (:on-failure (peek (:asked @world))) {:status 503}))
+        (is (= {:something "else" :auth/page-suggestions-enabled? true} @rf-db/app-db))))))
 
 
 (deftest picking

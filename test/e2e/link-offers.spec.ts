@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, exactBlock, pretendServices, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, exactBlock, pretendServices, saveLastBlockAndEnter, waitForBoot, waitForRemoteIdle } from './utils';
 
 // The links that Athens offers for a dictated text. The server of these tests has no
 // speech service, so its answers are made here. It finds the pages itself. It has no search
@@ -13,7 +13,7 @@ test.use({
         : { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }),
 });
 
-const card = (page: Page) => page.getByRole('group', { name: 'Links to your pages' });
+const card = (page: Page) => page.getByRole('group', { name: 'Links to pages' });
 const press = async (page: Page, name: string) => {
     const button = card(page).getByRole('button', { name, exact: true });
     await (await page.evaluate(() => navigator.maxTouchPoints > 0) ? button.tap() : button.click());
@@ -188,4 +188,41 @@ test('the card has room beside the messages, and is accessible', async ({ page }
     await expect(page.getByText('Link added')).toBeVisible();
     await page.goto('/#/');
     await expect(exactBlock(page, `Wash the [[${car}]].`).or(page.locator('.block-content .link', { hasText: car })).first()).toBeVisible();
+});
+
+test('names without a page can become new pages, which join the offers later', async ({ page }) => {
+    const [car, lee] = [unique('Car'), unique('Ann Lee')];
+    const idea = unique('slow cooking');
+    const text = `The ${car} of ${lee}, and ${idea}.`;
+    await start(page, [text]);
+    await pretendServices(page, { transcriptionEnabled: true, pageSuggestionsEnabled: true });
+    let answer = () => { };
+    const asked = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/v1/suggested-pages', async route => {
+        expect(route.request().postDataJSON()).toEqual({ text });
+        await asked;
+        const place = (said: string) => ({ start: text.indexOf(said), end: text.indexOf(said) + said.length });
+        await route.fulfill({
+            status: 200,
+            json: { pages: [{ title: lee, ...place(lee) }, { title: `S${idea.slice(1)}`, ...place(idea) }] },
+        });
+    });
+    await waitForBoot(page);
+    await createPage(page, car);
+    await blockOn(page, 'offers of new pages');
+    await dictate(page);
+    await expect(card(page).getByRole('checkbox')).toHaveCount(1);
+    answer();
+    await expect(card(page).getByRole('checkbox')).toHaveCount(3);
+    const last = card(page).getByRole('checkbox').last();
+    await expect(last).toContainText('new page');
+    await expect(last).not.toBeChecked();
+    await last.click();
+    await press(page, 'Link 2');
+    await expect(editor(page)).toHaveValue(`The [[${car}]] of ${lee}, and [${idea}][[S${idea.slice(1)}]].`);
+    await page.keyboard.press('Escape');
+    await waitForRemoteIdle(page);
+    await page.locator('.block-content .link', { hasText: idea }).click();
+    await expect(page.locator('.page-title').first()).toContainText(`S${idea.slice(1)}`);
+    await expect(page.getByRole('button', { name: 'Linked References 1', exact: true })).toBeVisible();
 });

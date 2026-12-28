@@ -1,0 +1,152 @@
+{{- if .Values.languageModel.server.enabled }}
+{{- with .Values.languageModel.server }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "athens.languageModelName" $ }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.languageModelSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  replicas: 1
+  # A new pod could wait for ever for the graphics card that the old one holds.
+  strategy:
+    type: Recreate
+  # The image for a graphics card and a large model are gigabytes to download.
+  progressDeadlineSeconds: 3600
+  selector:
+    matchLabels:
+      {{- include "athens.languageModelSelectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.languageModelSelectorLabels" $ | nindent 8 }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      {{- with .runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: model
+          image: "{{ .image.repository }}:{{ .image.tag }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: [curl, --fail, --location, --silent, --show-error, --retry, "5", --retry-all-errors]
+          args:
+            - --output
+            - /models/model.gguf
+            - {{ .modelUrl | quote }}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      containers:
+        - name: llama
+          image: "{{ .image.repository }}:{{ .image.tag }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: [/app/llama-server]
+          {{- with .extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          args:
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - --model
+            - /models/model.gguf
+            - --threads
+            - {{ .threads | quote }}
+            - --ctx-size
+            - {{ .contextSize | quote }}
+            # Half the memory for the text itself.
+            - --cache-type-k
+            - q8_0
+            - --cache-type-v
+            - q8_0
+            - --sleep-idle-seconds
+            - {{ .sleepAfterSeconds | quote }}
+            # One text at a time, and none kept for later: that would take up to 8 GB more.
+            - --parallel
+            - "1"
+            - --cache-ram
+            - "0"
+            # Athens needs no thoughts, and they take most of a minute without a graphics card.
+            - --reasoning
+            - "off"
+            # The chat page of llama.cpp.
+            - --no-ui
+          securityContext: *locked
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          # It answers this while it works on a text, too.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      {{- with .nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "athens.languageModelName" $ }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.languageModelSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  ports:
+    - port: 8080
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "athens.languageModelSelectorLabels" $ | nindent 4 }}
+{{- end }}
+{{- end }}

@@ -219,7 +219,7 @@
 (rf/reg-event-fx
   :auth/session-checked
   [(rf/inject-cofx :auth/outcome)]
-  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled transcription-enabled text-cleanup-enabled search-by-meaning-enabled instance-features]}]]
+  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled transcription-enabled text-cleanup-enabled page-suggestions-enabled search-by-meaning-enabled instance-features]}]]
     {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
                    [[:toast (clj->js {:status status :title title :description text :duration 10000})]
                     [:auth/forget-outcome! true]])
@@ -230,6 +230,7 @@
                      (assoc :auth/transcription-enabled? transcription-enabled)
                      (assoc :auth/search-by-meaning-enabled? search-by-meaning-enabled)
                      (assoc :auth/text-cleanup-enabled? text-cleanup-enabled)
+                     (assoc :auth/page-suggestions-enabled? page-suggestions-enabled)
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
      :dispatch-n [(sync/connect selected-db)
