@@ -145,3 +145,32 @@
     (r/dispose! view)
     (testing "a view follows an editor that comes and goes"
       (is (= [false true false] @answers)))))
+
+
+(deftest putting-a-text-in-an-editor
+  (doseq [focused? [true false]
+          :let [element (textarea "replace" {} "see the page on tea today")
+                inputs  (atom 0)]]
+    (.addEventListener element "input" #(swap! inputs inc))
+    (when focused?
+      (.focus element))
+    (testing (if focused? "with focus" "without focus")
+      (testing "takes the place of what was there, and the editor hears of it"
+        (.setSelectionRange element 0 3)
+        (editor-elements/replace! element 16 19 "[[Tea]]")
+        (is (= "see the page on [[Tea]] today" (.-value element)))
+        (is (pos? @inputs)))
+      (testing "leaves a selection before it"
+        (is (= [0 3] [(.-selectionStart element) (.-selectionEnd element)])))
+      (testing "moves a caret after it along with its words"
+        (.setSelectionRange element 24 24)
+        (editor-elements/replace! element 16 23 "tea")
+        (is (= "see the page on tea today" (.-value element)))
+        (is (= [20 20] [(.-selectionStart element) (.-selectionEnd element)])))
+      (testing "puts a caret inside it at its end"
+        (.setSelectionRange element 17 17)
+        (editor-elements/replace! element 16 19 "coffee")
+        (is (= [22 22] [(.-selectionStart element) (.-selectionEnd element)])))
+      (testing "leaves focus where it is"
+        (is (= focused? (identical? element (.-activeElement js/document))))))
+    (.remove element)))
