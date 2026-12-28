@@ -22,6 +22,7 @@
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
     [athens.self-hosted.web.api-v1.ops      :as ops]
     [athens.self-hosted.web.api-v1.reference :as reference]
+    [athens.self-hosted.web.api-v1.rewrites :as v1-rewrites]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
@@ -432,6 +433,7 @@
         (v1-assets/routes datascript asset-store api
                           (or (-> config :config :assets :max-upload-bytes)
                               web.assets/default-max-upload-bytes))
+        (v1-rewrites/routes (ai-service/service (-> config :config :text-cleanup)))
         (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 
 

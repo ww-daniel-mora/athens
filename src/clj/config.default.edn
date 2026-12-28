@@ -59,6 +59,13 @@
                  :model      nil
                  :key        nil
                  :timeout-ms 300000}
+ ;; The language model that cleans up and summarizes texts: any that speaks OpenAI's API,
+ ;; your own or an outside one, which then gets those texts. Off without a :url, like
+ ;; "http://llama:8080/v1". The key can come from TEXT_CLEANUP_API_KEY.
+ :text-cleanup {:url        nil
+                :model      nil
+                :key        nil
+                :timeout-ms 120000}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }

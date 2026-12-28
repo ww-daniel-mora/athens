@@ -41,6 +41,18 @@ Athens keeps no recordings.
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
 
+## Clean up and Summarize
+
+Two commands write the text of a block again: Clean up corrects it and keeps its words,
+and Summarize says it in a sentence or two. They need a language model behind an address
+that speaks OpenAI's API, such as [llama.cpp](https://github.com/ggml-org/llama.cpp),
+[Ollama](https://ollama.com) or an outside service. This chart does not start one.
+
+Set `textCleanup.url`, `textCleanup.model` and, for the key, `textCleanup.existingSecret`.
+The service gets the text of each block that somebody uses a command on, and no other.
+Small models lose details: with 3 to 4 billion parameters, some texts came back without
+something that they said. Undo brings the old text back.
+
 ## Find notes by meaning
 
 Athens can find blocks that mean what you ask for, also when they share no word with it.

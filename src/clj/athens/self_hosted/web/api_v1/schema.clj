@@ -286,6 +286,19 @@
   (named "Transcription" [:map [:text {:description "What was said, on one line. Empty when nobody spoke."} :string]]))
 
 
+;; Writing
+
+(def rewrite-body
+  [:map
+   [:kind {:description "`cleanUp` corrects the text and keeps its words. `summary` says it in a sentence or two."}
+    [:enum "cleanUp" "summary"]]
+   [:text [:and [:string {:min 1 :max 20000}] [:re #"\S"]]]])
+
+
+(def rewrite
+  (named "Rewrite" [:map [:text {:description "The new text. On one line when the old one was."} :string]]))
+
+
 ;; Signing in
 
 (def ^:private features
@@ -310,7 +323,8 @@
           [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
           [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
           [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]
-          [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]]))
+          [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]
+          [:textCleanupEnabled {:description "Whether Athens can write a text again."} :boolean]]))
 
 
 (def session-missing
