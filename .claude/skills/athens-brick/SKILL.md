@@ -207,3 +207,9 @@ Read these. Each one was a real miss.
 | The published page listed every macro twice | Open the page of the brick in `target/docs`: each name is there once |
 | A list, a map and nil as parts of a message were not tested, and the server and the browser print them differently | For a `.cljc` brick, test nil and nested values on both platforms, and say where the answers differ |
 | "Never holds what people wrote" was said of the message, but an exception's data is written too | A promise about privacy covers every argument that is written or sent |
+| A docstring's example of a form was read off a regular expression and was wrong | Each example in a docstring is an input in the contract test |
+| A caller handed the moved code blocks of another shape, and it had always thrown there | Before the promises, run what each caller passes through the old code |
+| Uids with digits, names with a space, and a second match in one text were in no test of a regular expression | For each regular expression, test uids as the app makes them, a name with a space, and two matches in one text |
+| "In order at every level" had one block at the deepest level | At least two at each level, stored in another order |
+| Strange results of moved regular expressions became tests, so they looked like promises | A test holds only what a docstring promises. Report the rest |
+| One caller changed the uids before it called, the other did not, and it threw inside an embed | Compare how each caller makes its arguments |

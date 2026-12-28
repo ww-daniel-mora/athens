@@ -1,8 +1,9 @@
 (ns athens.views.blocks.context-menu
   (:require
+    [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
-    [athens.db :as db]
-    [athens.listeners :as listeners]
+    [athens.features.copy-text.core :as copy-text]
+    [athens.features.graph.core :as graph]
     [athens.subs.selection :as select-subs]
     [athens.util :refer [toast copy-to-clipboard!]]
     [clojure.string :as string]
@@ -32,19 +33,22 @@
 
 
 (defn handle-copy-unformatted
-  "If copying only a single block, dissoc children to not copy subtree."
+  "Copies the selected blocks, or the block `uid` alone when none is selected. Waits
+  for what is not here yet."
   [^js uid]
   ;; Plain deref, not rf/subscribe - see handle-copy-refs above.
-  (let [uids (select-subs/items-value @rf-db/app-db)]
-    (if (empty? uids)
-      (let [block (dissoc (db/get-block [:block/uid uid]) :block/children)
-            data  (listeners/blocks-to-clipboard-data 0 block true)]
-        (copy-to-clipboard! data))
-      (let [data (->> (map #(db/get-block [:block/uid %]) uids)
-                      (map #(listeners/blocks-to-clipboard-data 0 % true))
-                      (apply str))]
-        (copy-to-clipboard! data))))
-  (toast (clj->js {:title "Copied content to clipboard" :status "success"})))
+  (let [selected (map common-db/own-uid (select-subs/items-value @rf-db/app-db))
+        uid      (common-db/own-uid uid)
+        alone?   (empty? selected)]
+    (graph/when-here!
+      (if alone? [[:heading uid]] (map #(vector :tree %) selected))
+      (fn []
+        (copy-to-clipboard! (if alone? (copy-text/plain-block uid) (copy-text/plain selected)))
+        (toast (clj->js {:title "Copied content to clipboard" :status "success"})))
+      #(toast (clj->js {:id          "not-copied"
+                        :status      "warning"
+                        :title       "Not copied: a part of this is not here yet"
+                        :description "Try again when there is a connection."})))))
 
 
 (defn handle-click-comment
