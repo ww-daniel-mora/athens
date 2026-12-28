@@ -92,9 +92,32 @@ kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-tra
 
 - On a CPU, check that the speech server has at least as many CPU cores as
   [`server.threads`](/athens/configuration/dictation/#serverthreads).
-- On a GPU, look for `no GPU found` in the log of the speech server. If the log contains it, the speech
-  server runs on the CPU:
+- On a GPU, look for `using CUDA0 backend` in the log of the speech server:
 
   ```sh
-  kubectl --namespace athens logs deploy/athens-transcription
+  kubectl --namespace athens logs deploy/athens-transcription | grep -i cuda
   ```
+
+  If the line is missing, the speech server runs on the CPU. The line `no GPU found` can also appear when
+  the GPU is used, because the part that detects speech always runs on the CPU.
+
+## Failed to initialize CUDA
+
+The log of the speech server contains this line, and the server runs on the CPU:
+
+```text
+failed to initialize CUDA: forward compatibility was attempted on non supported HW
+```
+
+The speech server loaded the CUDA driver library of its image instead of the one from your driver.
+Set `LD_PRELOAD` to the library of your driver, with the version that `nvidia-smi` shows:
+
+```yaml title="values.yaml"
+transcription:
+  server:
+    extraEnv:
+      - name: LD_PRELOAD
+        value: /usr/lib/x86_64-linux-gnu/libcuda.so.535.247.01
+```
+
+If `LD_PRELOAD` is already set, check that its version matches the driver.
