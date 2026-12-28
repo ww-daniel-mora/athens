@@ -465,9 +465,7 @@
   way to signal a discussion was finished, which destroyed the record of
   it having happened."
   [thread-uid resolved?]
-  (rf/dispatch [:graph/update-in [:block/uid thread-uid] [PROP-RESOLVED]
-                (fn [db prop-uid]
-                  [(graph-ops/build-block-save-op db prop-uid (bool->str resolved?))])]))
+  (rf/dispatch [:graph/put-property thread-uid PROP-RESOLVED (bool->str resolved?)]))
 
 
 (defn unsubscribe!

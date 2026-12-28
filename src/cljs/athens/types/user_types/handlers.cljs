@@ -13,8 +13,8 @@
     [athens.db                            :as db]
     [athens.events.when-here              :as when-here]
     [athens.features.notifications.core   :as notifications]
+    [athens.features.properties.core      :as properties]
     [athens.lib.links.core                :as links]
-    [athens.types.property-ops            :as property-ops]
     [athens.types.user-types.db           :as types-db]
     [clojure.string                       :as str]
     [re-frame.core                        :as rf]))
@@ -101,21 +101,16 @@
   (let [db @db/dsdb]
     (transact! :type/skip-creation
                (if skip?
-                 (property-ops/set-property-ops db entry-uid types-db/skip-creation-key "true")
-                 (when-let [uid (-> (common-db/get-block-document db [:block/uid entry-uid])
-                                    :block/properties (get types-db/skip-creation-key) :block/uid)]
-                   [(graph-ops/build-block-remove-op db uid)])))))
+                 (properties/put db entry-uid types-db/skip-creation-key "true")
+                 (properties/clear db entry-uid types-db/skip-creation-key)))))
 
 
 (defn unmake-type!
   "The page stops being a type. Blocks that used it keep their values as
   ordinary properties."
   [title]
-  (let [db  @db/dsdb
-        uid (-> (common-db/get-block-property-document db [:node/title title])
-                (get types-db/properties-key) :block/uid)]
-    (when uid
-      (transact! :type/unmake [(graph-ops/build-block-remove-op db uid)]))))
+  (let [db @db/dsdb]
+    (transact! :type/unmake (properties/clear db (common-db/get-page-uid db title) types-db/properties-key))))
 
 
 (defn type-candidate-keys
@@ -146,8 +141,8 @@
   ;; The save is unconditional: a save queued just before this one (the
   ;; editor's blur) may not have reached `db` yet, so comparing against
   ;; `db` can wrongly conclude there's nothing to write.
-  (let [ops (cond-> (property-ops/set-property-ops db block-uid types-db/entity-type-key
-                                                   (links/page-link title))
+  (let [ops (cond-> (properties/put db block-uid types-db/entity-type-key
+                                    (links/page-link title))
               (some? string) (conj (graph-ops/build-block-save-op db block-uid string)))]
     (->> ops
          (composite-ops/make-consequence-op {:op/type :type/convert-block})
@@ -173,16 +168,13 @@
                             keys (block-property-keys db block-uid)]
                         (transact! :type/make-from-block
                                    (into (type-properties-path-ops db title keys)
-                                         (property-ops/set-property-ops db block-uid types-db/entity-type-key
-                                                                        (links/page-link title)))))))))
+                                         (properties/put db block-uid types-db/entity-type-key
+                                                         (links/page-link title)))))))))
 
 
 (defn remove-type-from-block!
   "Removes `block-uid`'s :entity/type, leaving its values as ordinary
   properties."
   [block-uid]
-  (let [db  @db/dsdb
-        uid (-> (common-db/get-block-document db [:block/uid block-uid])
-                :block/properties (get types-db/entity-type-key) :block/uid)]
-    (when uid
-      (transact! :type/remove-from-block [(graph-ops/build-block-remove-op db uid)]))))
+  (let [db @db/dsdb]
+    (transact! :type/remove-from-block (properties/clear db block-uid types-db/entity-type-key))))

@@ -4,8 +4,7 @@
   Must not require `athens.views.blocks.textarea-keydown` or the view of the
   query: both require this one.
 
-  `clear-namespaced-property!` and `delete-block-via-backspace!` are for the typed
-  block's sentence as well."
+  `delete-block-via-backspace!` is for the typed block's sentence as well."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -16,8 +15,8 @@
     [athens.db                            :as db]
     [athens.editing                       :as editing]
     [athens.features.graph.core           :as graph]
+    [athens.features.properties.core      :as properties]
     [athens.lib.in-flight.core            :as in-flight]
-    [athens.types.property-ops            :as property-ops]
     [re-frame.core                        :as rf]))
 
 
@@ -56,9 +55,9 @@
   [{:block/keys [uid]}]
   (let [snapshot @db/dsdb]
     (when-not (already-a-query? snapshot uid)
-      (let [ops   (into (property-ops/set-property-ops snapshot uid ":entity/type" entity-type)
+      (let [ops   (into (properties/put snapshot uid ":entity/type" entity-type)
                         (mapcat (fn [[prop-name value]]
-                                  (property-ops/set-property-ops snapshot uid prop-name value)))
+                                  (properties/put snapshot uid prop-name value)))
                         INITIAL-CONFIG-PROPS)
             event (->> ops
                        (composite-ops/make-consequence-op {:op/type :query/convert})
@@ -96,23 +95,6 @@
                                        {:block/uid order-uid :relation :last}))]
                  (vec (concat remove-ops create-ops))))
              {:on-success complete :on-failure complete}]))))))
-
-
-(defn clear-namespaced-property!
-  "The inverse of athens.types.query.shared/update-namespaced-property:
-  removes the property child entirely (graph-ops/build-block-remove-op)
-  instead of writing through it. Saving nil is NOT a safe way to clear a
-  property - it walks nil into the parser, and DataScript's map-form
-  transact treats a nil-valued attribute as nothing to assert, not a
-  retraction, so it would silently no-op.
-
-  Only call this once you already know the property has a real value
-  set - it assumes prop-uid resolves to an existing property block."
-  [prefix uid key]
-  (let [namespaced-key (str prefix key)]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-remove-op db prop-uid)])])))
 
 
 (defn can-delete?
@@ -182,11 +164,6 @@
                          common-events/build-atomic-event)]))))
 
 
-(defn- set-cond-field-ops
-  [db cond-uid key value]
-  (property-ops/set-property-ops db cond-uid key value))
-
-
 (defn set-condition-property!
   "Picks the property a condition tests. Its op resets to `default-op`
   (the new property's kind may not offer the old one) and its value
@@ -194,23 +171,21 @@
   [cond-uid prop default-op]
   (let [db @db/dsdb]
     (rf/dispatch [:resolve-transact-forward
-                  (->> (concat (set-cond-field-ops db cond-uid cond-prop-key prop)
-                               (set-cond-field-ops db cond-uid cond-op-key (or default-op ""))
-                               (set-cond-field-ops db cond-uid cond-value-key ""))
+                  (->> (concat (properties/put db cond-uid cond-prop-key prop)
+                               (properties/put db cond-uid cond-op-key (or default-op ""))
+                               (properties/put db cond-uid cond-value-key ""))
                        (composite-ops/make-consequence-op {:op/type :query/condition-property})
                        common-events/build-atomic-event)])))
 
 
 (defn set-condition-op!
   [cond-uid op]
-  (rf/dispatch [:graph/update-in [:block/uid cond-uid] [cond-op-key]
-                (fn [db uid] [(graph-ops/build-block-save-op db uid op)])]))
+  (rf/dispatch [:graph/put-property cond-uid cond-op-key op]))
 
 
 (defn set-condition-value!
   [cond-uid value]
-  (rf/dispatch [:graph/update-in [:block/uid cond-uid] [cond-value-key]
-                (fn [db uid] [(graph-ops/build-block-save-op db uid value)])]))
+  (rf/dispatch [:graph/put-property cond-uid cond-value-key value]))
 
 
 (defn set-pinned!
@@ -219,12 +194,12 @@
   (let [db @db/dsdb]
     (if pinned?
       (rf/dispatch [:resolve-transact-forward
-                    (->> (property-ops/set-property-ops db query-uid pinned-key "true")
+                    (->> (properties/put db query-uid pinned-key "true")
                          (composite-ops/make-consequence-op {:op/type :query/pin})
                          common-events/build-atomic-event)])
-      (when-let [uid (-> (common-db/get-block-document db [:block/uid query-uid])
-                         :block/properties (get pinned-key) :block/uid)]
-        (rf/dispatch [:resolve-transact-forward
-                      (->> [(graph-ops/build-block-remove-op db uid)]
-                           (composite-ops/make-consequence-op {:op/type :query/unpin})
-                           common-events/build-atomic-event)])))))
+      (let [ops (properties/clear db query-uid pinned-key)]
+        (when (seq ops)
+          (rf/dispatch [:resolve-transact-forward
+                        (->> ops
+                             (composite-ops/make-consequence-op {:op/type :query/unpin})
+                             common-events/build-atomic-event)]))))))

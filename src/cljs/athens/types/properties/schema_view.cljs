@@ -30,12 +30,10 @@
     (cond
       (= other uid)
       (when-not complete?
-        (rf/dispatch [:graph/update-in [:block/uid other] [kinds/complete-key]
-                      (fn [db prop-uid] [(graph-ops/build-block-save-op db prop-uid "true")])]))
+        (rf/dispatch [:graph/put-property other kinds/complete-key "true"]))
 
       complete?
-      (rf/dispatch [:graph/update-in [:block/uid other] [kinds/complete-key]
-                    (fn [db prop-uid] [(graph-ops/build-block-remove-op db prop-uid)])]))))
+      (rf/dispatch [:graph/clear-property other kinds/complete-key]))))
 
 
 (defn property-schema-el

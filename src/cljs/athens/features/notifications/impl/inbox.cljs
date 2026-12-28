@@ -424,6 +424,4 @@
   (let [prop-key (case flag
                    :read?     PROP-IS-READ
                    :archived? PROP-IS-ARCHIVED)]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [prop-key]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-save-op db prop-uid (bool->str value))])])))
+    (rf/dispatch [:graph/put-property uid prop-key (bool->str value)])))

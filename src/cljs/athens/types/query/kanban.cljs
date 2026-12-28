@@ -24,7 +24,6 @@
     ["@dnd-kit/sortable" :refer [SortableContext
                                  horizontalListSortingStrategy
                                  verticalListSortingStrategy]]
-    [athens.common-events.graph.ops :as graph-ops]
     [athens.features.graph.core :as graph]
     [athens.lib.in-flight.core :as in-flight]
     [athens.types.card-shell :as card-shell]
@@ -61,14 +60,12 @@
       (in-flight/run-latest!
         operation-id
         (fn []
-          (let [complete [(in-flight/done operation-id)]]
+          (let [complete [(in-flight/done operation-id)]
+                ends     {:on-success complete :on-failure complete}]
             (rf/dispatch
-              [:graph/update-in [:block/uid id] [group-by-key]
-               (fn [db prop-uid]
-                 [(if (nil? new-value)
-                    (graph-ops/build-block-remove-op db prop-uid)
-                    (graph-ops/build-block-save-op db prop-uid new-value))])
-               {:on-success complete :on-failure complete}])))))))
+              (if (nil? new-value)
+                [:graph/clear-property id group-by-key ends]
+                [:graph/put-property id group-by-key new-value ends]))))))))
 
 
 (defn- find-container-id
