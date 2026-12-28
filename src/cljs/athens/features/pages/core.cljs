@@ -5,9 +5,10 @@
   Events that are called by name:
 
   - `[:page/new {:title :block-uid :shift? :source}]`: what `create!` sends. It makes
-    the page when it is missing, and adds an empty block with the uid `:block-uid` at
-    its top. `:shift?` is `beside?`. The editor opens in the block. With the `:source`
-    `:auto-make-daily-note`, it does not when the pointer is a finger.
+    a missing page with an empty block, whose uid is `:block-uid`, and opens it with
+    the editor in that block. It adds nothing to a page that is there, and opens it.
+    `:shift?` is `beside?`. With the `:source` `:auto-make-daily-note`, the page does
+    not open, and the editor stays closed when the pointer is a finger.
   - `[:daily-note/ensure-day day]`: makes the page of `day` when it is missing. `day`
     is a map as `athens.lib.dates.core/get-day` returns it. Sending it twice makes one
     page with one block.
@@ -55,8 +56,7 @@
 (defn create!
   "Makes a page with this title and opens it, with the editor in its first block. With
   `beside?`, it opens beside the page. When a page has the title, this opens that page
-  and adds an empty block at its top. The page of a day is made, and only opens with
-  `beside?`. The page is not made yet when this returns."
+  and adds nothing to it. The page is not made yet when this returns."
   [title beside?]
   (rf/dispatch [:page/new {:title     title
                            :block-uid (common.utils/gen-block-uid)
@@ -67,13 +67,16 @@
   "Opens the daily notes at a day, or at today. `uid` is that of the day. The notes
   start at today without a `uid`, and with one that is not the uid of a day.
 
-  A missing day is made once: today, and each earlier day that the notes reach. This
-  does not make a missing day of `uid`."
+  A missing day is made once: the day of `uid`, today, and each earlier day that the
+  notes reach."
   ([]
    (open-days! nil))
   ([uid]
-   (rf/dispatch [::events/reset-days (if (dates/is-daily-note uid) [uid] [])])
-   (router/navigate :home)))
+   (let [day? (dates/is-daily-note uid)]
+     (when day?
+       (rf/dispatch [:daily-note/ensure-day (dates/get-day (dates/uid-to-date uid) 0)]))
+     (rf/dispatch [::events/reset-days (if day? [uid] [])])
+     (router/navigate :home))))
 
 
 (defn first-day

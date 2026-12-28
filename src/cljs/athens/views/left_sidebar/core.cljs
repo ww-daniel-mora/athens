@@ -56,7 +56,7 @@
          [:> SearchIcon]]
         "Find or Create a Page"]
        [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarNowIcon]) (fn [_]
-                                                                                                (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))]
+                                                                                              (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))]
        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
                                                                                           (router/navigate :pages))]
 

@@ -94,23 +94,22 @@
         (is (= 1 (count (blocks-of "Blue"))))
         (is (= [[:page {:id (uid-of "Blue")}]] @went))
         (is (false? (sidebar/open?))))
-      (testing "opens a page that has the title"
+      (testing "opens a page that has the title, and adds nothing to it"
         (reset! went [])
         (let [uid (uid-of "Red")]
           (pages/create! "Red" false)
           (is (= uid (uid-of "Red")))
-          (is (= [(editing)] (map :block/uid (blocks-of "Red"))) "with a new block at its top")
+          (is (empty? (blocks-of "Red")))
           (is (= [[:page {:id uid}]] @went))))
       (testing "beside the page, opens it there only"
         (reset! went [])
         (pages/create! "Green" true)
         (is (= [[:page "Green"]] (map :shows (sidebar/items))))
         (is (= [] @went)))
-      (testing "makes the page of a day, which only opens beside the page"
+      (testing "makes the page of a day, and opens it"
         (reset! went [])
         (pages/create! "January 02, 2026" false)
-        (is (some? (uid-of "January 02, 2026")))
-        (is (= [] @went))
+        (is (= [[:page {:id "01-02-2026"}]] @went))
         (pages/create! "January 03, 2026" true)
         (is (= [:page "January 03, 2026"] (:shows (first (sidebar/items)))))))))
 
@@ -123,9 +122,50 @@
           (rf/dispatch [::twice [:daily-note/ensure-day day]])
           (is (= (:uid day) (uid-of (:title day))))
           (is (= 1 (count (blocks-of (:title day))))))
+        (testing "does not open it"
+          (is (= [] @went)))
         (testing "leaves a day that is there"
           (rf/dispatch [:daily-note/ensure-day day])
           (is (= 1 (count (blocks-of (:title day))))))))))
+
+
+(defn- not-loaded!
+  "Makes the graph of the app a part of one, with a page of this title whose block is
+  not here. Returns what the server is asked for."
+  [title]
+  (let [server (reduce (fn [db op] (:db (atomic-resolver/apply-event db (common-events/build-atomic-event op))))
+                       common-db/empty-db
+                       [(atomic-ops/make-page-new-op title)
+                        (atomic-ops/make-block-new-op "there0001" {:page/title title :relation :first})])
+        told   (records/pages server)
+        asked  (atom [])]
+    (d/reset-conn! db/dsdb (records/graph told))
+    (graph/forget!)
+    (graph/told! @db/dsdb {:put told} {:put told})
+    (graph/on-missing! #(do (swap! asked conj %) true))
+    asked))
+
+
+(deftest a-page-that-is-only-not-loaded
+  (signed-in
+    (fn []
+      (try
+        (testing "is not made again as a day"
+          (let [asked (not-loaded! "January 05, 2026")]
+            (rf/dispatch [:daily-note/ensure-day (dates/get-day (dates/uid-to-date "01-05-2026") 0)])
+            (pages/open-days! "01-05-2026")
+            (is (empty? (blocks-of "January 05, 2026")))
+            (is (= [] @asked))))
+        (testing "is opened by `create!`, which adds nothing to it"
+          (let [asked (not-loaded! "Blue")]
+            (reset! went [])
+            (pages/create! "Blue" false)
+            (is (= [[:page {:id (uid-of "Blue")}]] @went))
+            (is (empty? (blocks-of "Blue")))
+            (is (= [] @asked))))
+        (finally
+          (graph/forget!)
+          (graph/on-missing! (constantly false)))))))
 
 
 (deftest opening-the-daily-notes
@@ -136,8 +176,13 @@
           (pages/open-days! "01-05-2026")
           (is (= ["01-05-2026"] (feed)))
           (is (= [[:home]] @went)))
-        (testing "does not make a missing day of the uid"
-          (is (nil? (uid-of "January 05, 2026"))))
+        (testing "makes a missing day of the uid, once"
+          (pages/open-days! "01-05-2026")
+          (is (= 1 (count (blocks-of "January 05, 2026"))))
+          (pages/open-days! "07-04-2999")
+          (is (= 1 (count (blocks-of "July 04, 2999")))))
+        (reset! went [])
+        (pages/open-days! "01-05-2026")
         (testing "starts at today without a uid"
           (pages/open-days!)
           (is (= [] (feed)))

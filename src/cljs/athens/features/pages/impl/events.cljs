@@ -10,7 +10,6 @@
     [athens.db                            :as db]
     [athens.events.when-here              :as when-here]
     [athens.features.right-sidebar.core   :as right-sidebar]
-    [athens.lib.dates.core                :as dates]
     [athens.lib.logging.core              :as log]
     [athens.lib.mentions.core             :as mentions]
     [re-frame.core                        :as rf]))
@@ -85,17 +84,17 @@
              :or   {shift? false}
              :as   args}]]
     (log/debug ":page/new args" (pr-str args))
-    (let [new-page-op (graph-ops/build-page-new-op @db/dsdb
-                                                   title
-                                                   block-uid)
-          event       (common-events/build-atomic-event new-page-op)]
-      {:fx [[:dispatch-n [[:resolve-transact-forward event]
-                          [::new-followup title shift?]
-                          ;; Nobody asked for today's note, so it is not
-                          ;; opened for typing.
-                          (if (= :auto-make-daily-note source)
-                            [:editing/block-opened block-uid]
-                            [:editing/page-made block-uid])]]]})))
+    (let [followup [::new-followup title shift? source]]
+      (if (common-db/get-page-uid @db/dsdb title)
+        {:fx [[:dispatch followup]]}
+        (let [event (common-events/build-atomic-event (graph-ops/build-page-new-op @db/dsdb title block-uid))]
+          {:fx [[:dispatch-n [[:resolve-transact-forward event]
+                              followup
+                              ;; Nobody asked for today's note, so it is not
+                              ;; opened for typing.
+                              (if (= :auto-make-daily-note source)
+                                [:editing/block-opened block-uid]
+                                [:editing/page-made block-uid])]]]})))))
 
 
 (rf/reg-event-fx
@@ -129,7 +128,7 @@
 
 (rf/reg-event-fx
   ::new-followup
-  (fn [{:keys [db]} [_ title shift?]]
+  (fn [{:keys [db]} [_ title shift? source]]
     (log/debug "::new-followup title" title "shift?" shift?)
     (let [page-uid (common-db/get-page-uid @db/dsdb title)]
       {:db (update db :daily-note/pending disj title)
@@ -141,7 +140,8 @@
                             shift?
                             (right-sidebar/open-item [:page title])
 
-                            (not (dates/is-daily-note page-uid))
+                            ;; A day that Athens makes for the feed stays in the feed.
+                            (not= :auto-make-daily-note source)
                             [:navigate :page {:id page-uid}])]]]})))
 
 
