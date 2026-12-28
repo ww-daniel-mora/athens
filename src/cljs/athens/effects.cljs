@@ -2,9 +2,9 @@
   (:require
     [athens.api]
     [athens.async                :as async]
-    [athens.common-db            :as common-db]
     [athens.editor-elements      :as editor-elements]
     [athens.features.graph.core  :as graph]
+    [athens.lib.embeds.core      :as embeds]
     [athens.lib.logging.core     :as log]
     [athens.self-hosted.client   :as client]
     [athens.types.user-types.db  :as types-db]
@@ -46,8 +46,9 @@
 
 (defn- editing-target-node
   [uid]
-  (let [[uid embed-id] (common-db/uid-and-embed-id uid)
-        exact          (editor-elements/editor (common-db/in-embed uid embed-id))]
+  (let [embed-id (embeds/embed-of uid)
+        uid      (embeds/own-uid uid)
+        exact    (editor-elements/editor (embeds/inside uid embed-id))]
     ;; An embed that renders again has a new id.
     (or exact
         (when embed-id (editor-elements/embedded-editor uid)))))

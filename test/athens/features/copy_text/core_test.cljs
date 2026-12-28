@@ -4,6 +4,7 @@
     [athens.common-db                 :as common-db]
     [athens.db                        :as db]
     [athens.features.copy-text.core   :as copy-text]
+    [athens.lib.embeds.core           :as embeds]
     [cljs.test                        :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                  :as d]))
 
@@ -61,7 +62,7 @@
 (def ^:private not-blocks
   {"an unknown uid"          "no-such-uid"
    "the uid of a page"       "page-red"
-   "the uid inside an embed" "apple-embed-1"
+   "the uid inside an embed" (embeds/inside "apple" "1")
    "a nil uid"               nil})
 
 

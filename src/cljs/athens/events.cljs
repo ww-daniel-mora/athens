@@ -22,6 +22,7 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
+    [athens.lib.embeds.core               :as embeds]
     [athens.lib.links.core                :as links]
     [athens.lib.logging.core              :as log]
     [athens.lib.mentions.core             :as mentions]
@@ -128,7 +129,7 @@
      :editing/focus [uid index]
      ::editing/load-beside uid
      :dispatch-n    [(when uid
-                       [:presence/send-update {:block-uid (common-db/own-uid uid)}])]}))
+                       [:presence/send-update {:block-uid (embeds/own-uid uid)}])]}))
 
 
 (reg-event-fx
@@ -156,11 +157,11 @@
   way first."
   [app-db selected-items]
   (let [first-item       (first selected-items)
-        [_ o-embed]      (common-db/uid-and-embed-id first-item)
+        o-embed          (embeds/embed-of first-item)
         prev-block-uid   (db/prev-block-uid first-item)
-        prev-block-o-uid (common-db/own-uid prev-block-uid)
+        prev-block-o-uid (embeds/own-uid prev-block-uid)
         prev-block       (db/get-block [:block/uid prev-block-o-uid])
-        parent           (db/get-parent [:block/uid (common-db/own-uid first-item)])
+        parent           (db/get-parent [:block/uid (embeds/own-uid first-item)])
         editing-uid      (subs/editing-uid-value app-db)
         editing-idx      (first (keep-indexed (fn [idx x]
                                                 (when (= x editing-uid)
@@ -175,13 +176,13 @@
                            (= (:block/uid parent) prev-block-o-uid) (let [parent-children (-> (common-db/sorted-prop+children-uids @db/dsdb [:block/uid prev-block-uid])
                                                                                               set)
                                                                           to-keep         (->> selected-items
-                                                                                               (map common-db/own-uid)
+                                                                                               (map embeds/own-uid)
                                                                                                (filter (fn [x] (not (contains? parent-children x)))))
                                                                           new-vec         (into [prev-block-uid] to-keep)]
                                                                       new-vec)
 
                            ;; shift up started from inside the embed should not go outside embed block
-                           o-embed (let [selected-uid (common-db/in-embed prev-block-o-uid o-embed)
+                           o-embed (let [selected-uid (embeds/inside prev-block-o-uid o-embed)
                                          html-el      (editor-elements/editor selected-uid)]
                                      (if html-el
                                        (into [selected-uid] selected-items)
@@ -488,7 +489,7 @@
   Only works for the main window. app-db is threaded in from the caller's
   own reg-event-fx :db cofx - see select-up's docstring above for why."
   [app-db uid]
-  (let [uid        (common-db/own-uid uid)
+  (let [uid        (embeds/own-uid uid)
         window-uid (router/current-route-uid-compat-value app-db)]
     (and uid window-uid (= uid window-uid))))
 
@@ -696,10 +697,10 @@
 
 (reg-event-fx
   :indent/multi
-  [(when-here/needs (fn [_ [_ {:keys [uids]}]] [[:siblings (common-db/own-uid (first uids))]]))]
+  [(when-here/needs (fn [_ [_ {:keys [uids]}]] [[:siblings (embeds/own-uid (first uids))]]))]
   (fn [_ [_ {:keys [uids]}]]
     (log/debug ":indent/multi" (pr-str uids))
-    (let [sanitized-selected-uids  (mapv common-db/own-uid uids)
+    (let [sanitized-selected-uids  (mapv embeds/own-uid uids)
           f-uid                    (first sanitized-selected-uids)
           dsdb                     @db/dsdb
           {target-uid :block/uid
@@ -720,8 +721,8 @@
   (fn [{:keys [db]} [_ {:keys [uids]}]]
     (log/debug ":unindent/multi" uids)
     (let [editor-uid              (first uids)
-          uid                     (common-db/own-uid editor-uid)
-          sanitized-selected-uids (mapv common-db/own-uid uids)
+          uid                     (embeds/own-uid editor-uid)
+          sanitized-selected-uids (mapv embeds/own-uid uids)
           {parent-uid :block/uid} (when (common-db/same-parent? @db/dsdb sanitized-selected-uids)
                                     (editing/unindent-parent
                                       {:uid              uid
@@ -789,10 +790,10 @@
 (reg-event-fx
   :paste-internal
   ;; It goes into the block when that has something in it, and in its place when not.
-  [(when-here/needs (fn [_ [_ uid]] [[:block (common-db/own-uid uid)]]))]
+  [(when-here/needs (fn [_ [_ uid]] [[:block (embeds/own-uid uid)]]))]
   (fn [_ [_ uid local-str internal-representation]]
     (when (seq internal-representation)
-      (let [uid        (common-db/own-uid uid)
+      (let [uid        (embeds/own-uid uid)
             op         (bfs/build-paste-op @db/dsdb
                                            uid
                                            local-str

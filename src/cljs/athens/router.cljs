@@ -5,6 +5,7 @@
     [athens.db                          :as db]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core              :as dates]
+    [athens.lib.embeds.core             :as embeds]
     [athens.lib.logging.core            :as log]
     [day8.re-frame.tracing              :refer-macros [fn-traced]]
     [re-frame.core                      :as rf :refer [reg-sub]]
@@ -241,9 +242,9 @@
 (defn navigate-uid
   "Navigate to the page or block at `uid`."
   ([uid]
-   (rf/dispatch [:navigate :page {:id (common-db/own-uid uid)}]))
+   (rf/dispatch [:navigate :page {:id (embeds/own-uid uid)}]))
   ([uid e]
-   (let [uid             (common-db/own-uid uid)
+   (let [uid             (embeds/own-uid uid)
          shift           (.. e -shiftKey)]
      (if shift
        (do

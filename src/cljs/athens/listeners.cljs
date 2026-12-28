@@ -12,6 +12,7 @@
     [athens.features.kept-edits.core :as kept-edits]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core :as shortcuts]
+    [athens.lib.embeds.core         :as embeds]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
@@ -191,7 +192,7 @@
   "Whether all of these blocks is here. Says so when it is not: the clipboard can be
   filled only now, and would get a part."
   [uids]
-  (or (graph/all-here? (map #(vector :tree (common-db/own-uid %)) uids))
+  (or (graph/all-here? (map #(vector :tree (embeds/own-uid %)) uids))
       (do (util/toast (clj->js {:id          "not-copied"
                                 :status      "warning"
                                 :title       "Not copied: a part of this is not here yet"
@@ -206,7 +207,7 @@
   ;; Plain deref, not rf/subscribe - see multi-block-selection above.
   (let [uids (select-subs/items-value @rf-db/app-db)]
     (when (and (not-empty uids) (all-here? uids))
-      (let [uids           (mapv common-db/own-uid uids)
+      (let [uids           (mapv embeds/own-uid uids)
             copy-data      (copy-text/markdown uids)
             clipboard-data (.. e -event_ -clipboardData)
             copied-blocks  (mapv

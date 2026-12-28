@@ -9,7 +9,7 @@
   `undo!` leaves its edit to the event queue.
 
   The `uid` that a command takes is the one that the editor goes by, so inside an
-  embed the uid of `athens.common-db/in-embed`.
+  embed the uid of `athens.lib.embeds.core/inside`.
   Call them from DOM event handlers only, never from a re-frame handler. A key's
   handler also cancels the key: the browser would apply it to the new editor."
   (:require
@@ -23,6 +23,7 @@
     [athens.editor-elements               :as editor-elements]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
+    [athens.lib.embeds.core               :as embeds]
     [athens.lib.undo.core                 :as undo]
     [athens.router                        :as router]
     [athens.screen                        :as screen]
@@ -136,7 +137,7 @@
   that does not show the last change of its block yet looks as if it had unsaved
   text: see `:editing/draw`."
   [uid string]
-  (let [uid   (common-db/own-uid uid)
+  (let [uid   (embeds/own-uid uid)
         ;; A page has none, and neither has a composer.
         saved (common-db/get-block-string @db/dsdb uid)]
     (boolean (and string saved (not= string saved)))))
@@ -157,7 +158,7 @@
   draft left behind would later overwrite the edit. Returns whether the draft was
   `:saved` or `:refused`, or nil when it had no unsaved text."
   [uid string]
-  (let [uid   (common-db/own-uid uid)]
+  (let [uid   (embeds/own-uid uid)]
     (when (unsaved? uid string)
       (if (transact! (graph-ops/build-block-save-op @db/dsdb uid string))
         (do (r/flush) :saved)
@@ -186,7 +187,7 @@
     (doseq [[block-uid string] (or (when done? mentions)
                                    (when (= :saved draft-is)
                                      [[(->> [draft-uid uid]
-                                            (map common-db/own-uid)
+                                            (map embeds/own-uid)
                                             (filter #(common-db/known? @db/dsdb %))
                                             first)
                                        draft]]))]
@@ -200,7 +201,7 @@
   nil when it cannot be indented."
   [uid]
   (let [db       @db/dsdb
-        uid      (common-db/own-uid uid)
+        uid      (embeds/own-uid uid)
         siblings (db/sibling-uids uid)
         prev-uid (:block/uid (db/nth-sibling uid :before))]
     (when (and prev-uid (not= uid (first siblings)))
@@ -256,7 +257,7 @@
   unindented: it is on the first level of the page, of the zoomed block, or of the
   embed around `element`."
   [{:keys [uid element context-root-uid]}]
-  (let [parent (common-db/get-parent @db/dsdb [:block/uid (common-db/own-uid uid)])]
+  (let [parent (common-db/get-parent @db/dsdb [:block/uid (embeds/own-uid uid)])]
     (when (can-leave? parent element context-root-uid)
       parent)))
 
@@ -270,7 +271,7 @@
 (rf/reg-fx
   ::load-beside
   (fn [uid]
-    (graph/when-here! [[:siblings (common-db/own-uid uid)]] (constantly nil) (constantly nil))))
+    (graph/when-here! [[:siblings (embeds/own-uid uid)]] (constantly nil) (constantly nil))))
 
 
 (defn- once-here!
@@ -311,7 +312,7 @@
 (defn- split-block-edit
   "Moves what follows `index` in `value` to a new block."
   [{:keys [uid value index relation]}]
-  (let [uid     (common-db/own-uid uid)
+  (let [uid     (embeds/own-uid uid)
         new-uid (common.utils/gen-block-uid)]
     ;; At the end of the text the block keeps all of `value`, so its editor
     ;; and the graph agree without a save of their own.
@@ -341,7 +342,7 @@
   (when-let [{prev-uid :block/uid
               :keys    [relation]} (indent-target editor-uid)]
     (let [db     @db/dsdb
-          uid    (common-db/own-uid editor-uid)
+          uid    (embeds/own-uid editor-uid)
           prev   (common-db/get-block db [:block/uid prev-uid])
           closed (and (not (:block/open prev))
                       (seq (common-db/sorted-prop+children-uids db [:block/uid prev-uid])))]
@@ -359,7 +360,7 @@
   (when-let [{parent-uid :block/uid
               parent-key :block/key} (unindent-parent block)]
     (let [db           @db/dsdb
-          uid          (common-db/own-uid editor-uid)
+          uid          (embeds/own-uid editor-uid)
           property-key (common-db/property-key db [:block/uid uid])
           grandparent  (:block/uid (common-db/get-parent db [:block/uid parent-uid]))
           move         #(graph-ops/build-block-save-move-op db uid %1 %2 string)]
@@ -377,7 +378,7 @@
   under it, above it, or holding the text after the caret. An empty block that is
   not on the first level moves out instead."
   [editor-uid {:keys [value start target]}]
-  (let [uid                                 (common-db/own-uid editor-uid)
+  (let [uid                                 (embeds/own-uid editor-uid)
         root-embed?                         (embed-root? target uid)
         block                               (db/get-block [:block/uid uid])
         block-properties                    (common-db/get-block-property-document @db/dsdb [:block/uid uid])
@@ -439,7 +440,8 @@
   block has to stay. `element` is the editor that has the key."
   [uid value element]
   (let [db                     @db/dsdb
-        [uid embed-id]         (common-db/uid-and-embed-id uid)
+        embed-id               (embeds/embed-of uid)
+        uid                    (embeds/own-uid uid)
         block                  (common-db/get-block db [:block/uid uid])
         children-uids          (common-db/sorted-prop+children-uids db [:block/uid uid])
         parent                 (common-db/get-parent db [:block/uid uid])
@@ -460,7 +462,7 @@
 
       :else
       {:op    (graph-ops/build-block-remove-merge-op db uid prev-block-uid value)
-       :uid   (common-db/in-embed prev-block-uid embed-id)
+       :uid   (embeds/inside prev-block-uid embed-id)
        :index (count (:block/string prev-block))})))
 
 
@@ -470,7 +472,7 @@
   "Does what Enter does in the block at `uid`. `key-down` holds the editor's
   `:target`, its `:value` and the caret `:start`."
   [uid {:keys [value] :as key-down}]
-  (let [own-uid (common-db/own-uid uid)]
+  (let [own-uid (embeds/own-uid uid)]
     ;; What is in the block goes along when it is split. An empty one can move out.
     (once-here! (cond-> [[:block own-uid]]
                   (empty? value) (conj [:siblings own-uid]))
@@ -482,14 +484,14 @@
   "Splits `value` at `index` into the block at `uid` and a new one at
   `relation` to it."
   [{:keys [uid value] :as split}]
-  (once-here! [[:block (common-db/own-uid uid)]] [uid value]
+  (once-here! [[:block (embeds/own-uid uid)]] [uid value]
               (fn [] (apply-edit! [uid value] #(split-block-edit split)))))
 
 
 (defn add-child!
   "Gives the block or page at `uid` an empty first child."
   [uid]
-  (apply-edit! nil #(new-block-edit (common-db/own-uid uid) :first)))
+  (apply-edit! nil #(new-block-edit (embeds/own-uid uid) :first)))
 
 
 (defn backspace!
@@ -499,7 +501,7 @@
   ([uid value element]
    (backspace! uid value element [uid value]))
   ([uid value element draft]
-   (let [own-uid (common-db/own-uid uid)
+   (let [own-uid (embeds/own-uid uid)
          beside  [:siblings own-uid]]
      (once-here! [beside] draft
                  (fn []
@@ -517,7 +519,7 @@
   parent; pass its keys, or the block can leave the zoomed block
   (`:context-root-uid`) or the embed around `:element` that it is in."
   [{:keys [uid string] :as args}]
-  (once-here! [[:siblings (common-db/own-uid uid)]] [uid string]
+  (once-here! [[:siblings (embeds/own-uid uid)]] [uid string]
               (fn [] (apply-edit! [uid string] #(unindent-edit args)))))
 
 
@@ -525,7 +527,7 @@
   "Moves the block at `:uid` in one level, saving `:string` in it.
   What was selected stays selected. Does nothing without a block above to go under."
   [{:keys [uid string] :as args}]
-  (once-here! [[:siblings (common-db/own-uid uid)]] [uid string]
+  (once-here! [[:siblings (embeds/own-uid uid)]] [uid string]
               (fn [] (apply-edit! [uid string] #(indent-edit args)))))
 
 
@@ -547,7 +549,7 @@
   (when-let [[uid string] (editor-elements/focused)]
     (let [draft-is (save-draft! uid string)]
       (when (= :saved draft-is)
-        (rf/dispatch [:check-for-mentions (common-db/own-uid uid) string]))
+        (rf/dispatch [:check-for-mentions (embeds/own-uid uid) string]))
       draft-is)))
 
 

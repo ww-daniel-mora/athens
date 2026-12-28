@@ -16,6 +16,7 @@
     [athens.editing                    :as editing]
     [athens.editor-elements            :as editor-elements]
     [athens.events.when-here           :as when-here]
+    [athens.lib.embeds.core            :as embeds]
     [athens.util                       :as util]
     [clojure.string                    :as str]
     [re-frame.core                     :as rf]))
@@ -128,7 +129,7 @@
   [kind uid]
   ;; What is typed and not saved counts too.
   (editing/save-typed!)
-  (rf/dispatch [::rewrite kind (common-db/own-uid uid)]))
+  (rf/dispatch [::rewrite kind (embeds/own-uid uid)]))
 
 
 (defn enabled?

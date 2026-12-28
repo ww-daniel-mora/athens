@@ -3,6 +3,7 @@
     [athens.common-db                 :as common-db]
     [athens.db                        :as db]
     [athens.features.graph.core       :as graph]
+    [athens.lib.embeds.core           :as embeds]
     [athens.subs.selection            :as select-subs]
     [athens.util                      :as util]
     [athens.views.blocks.context-menu :as context-menu]
@@ -34,9 +35,9 @@
   (testing "copies the selected blocks with all that is inside them"
     (is (= "tea\n    milk\n" (copied "1b8e4d2f6" ["0a9f3c1e7"]))))
   (testing "works inside an embed"
-    (is (= "tea\n" (copied (common-db/in-embed "0a9f3c1e7" "2c7d5e3a5") []))
+    (is (= "tea\n" (copied (embeds/inside "0a9f3c1e7" "2c7d5e3a5") []))
         "one block")
-    (is (= "tea\n    milk\n" (copied "1b8e4d2f6" [(common-db/in-embed "0a9f3c1e7" "2c7d5e3a5")]))
+    (is (= "tea\n    milk\n" (copied "1b8e4d2f6" [(embeds/inside "0a9f3c1e7" "2c7d5e3a5")]))
         "a selection"))
   (testing "copies only when all of it came"
     (let [reads (atom nil), then (atom nil)]

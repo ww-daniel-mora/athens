@@ -7,6 +7,7 @@
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
     [athens.features.graph.core :as graph]
+    [athens.lib.embeds.core     :as embeds]
     [athens.lib.links.core      :as links]
     [athens.lib.text.core       :as    text]
     [athens.parse-renderer      :as    parser]
@@ -15,7 +16,6 @@
     [athens.types.default.draft :as draft]
     [athens.types.dispatcher    :as    dispatcher]
     [athens.types.query.shared  :as    query-shared]
-    [athens.util                :as    util]
     [athens.views.blocks.editor :as    editor]
     [clojure.string             :as    str]
     [re-frame.core              :as    rf]
@@ -71,8 +71,7 @@
   "The editor of a block's own string, shared by the outline and the zoomed-in
   block page. `hooks` adds what differs between the two."
   [block-data _hooks]
-  (let [{:block/keys [uid
-                      original-uid]} block-data
+  (let [{:block/keys [uid]} block-data
         ;; Native textarea input owns the live draft. Plain atoms mirror it
         ;; for command/save handlers without scheduling a Reagent render for
         ;; every character; a controlled ratom was able to replay the older
@@ -91,7 +90,7 @@
         ;; of the editor carried is in the graph; saving it again would land
         ;; after the next key's edit.
         save-changed!                (fn [source]
-                                       (let [uid   (or original-uid uid)
+                                       (let [uid   (embeds/own-uid uid)
                                              draft @local-value]
                                          (when-not (contains? #{@last-graph-value
                                                                 (:block/string (graph/heading uid))}
@@ -136,7 +135,7 @@
        :reagent-render
        (fn render-block
          [block hooks]
-         (let [block-o               (graph/block (or original-uid uid))
+         (let [block-o               (graph/block (embeds/own-uid uid))
                {:block/keys [string]} (merge block-o block)]
 
            (when (not= @last-graph-value string)
@@ -282,7 +281,7 @@
                                                    "textarea" {:background "transparent"}}}}
          [:<>
           [:f> block-el
-           (util/recursively-modify-block-for-embed block embed-id)
+           (embeds/all-inside block embed-id)
            {:linked-ref false}
            {:block-embed? true}]
           (when-not @(rf/subscribe [:editing/is-editing block-uid])

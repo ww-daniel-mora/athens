@@ -53,6 +53,7 @@
     [athens.features.notifications.core        :as notifications]
     [athens.features.rewriting.core            :as rewriting]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.lib.embeds.core                    :as embeds]
     [athens.lib.logging.core                   :as log]
     [athens.parse-renderer                     :as parse-renderer]
     [athens.router                             :as router]
@@ -81,7 +82,6 @@
     [athens.views.comments.inline              :as inline-comments]
     [athens.views.comments.rail                :as comments-rail]
     [athens.views.loading                      :as loading]
-    [com.rpl.specter                           :as s]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
     [reagent.core                              :as r]))
@@ -174,8 +174,8 @@
     - source-uids       : Uids of the blocks which are being dropped
     - target-uid        : Uid of the block on which source is being dropped"
   [source-uids target-uid drag-target]
-  (let [source-uids          (mapv common-db/own-uid source-uids)
-        target-uid           (common-db/own-uid target-uid)
+  (let [source-uids          (mapv embeds/own-uid source-uids)
+        target-uid           (embeds/own-uid target-uid)
         event                (if (= drag-target :first)
                                [:drop-multi/child {:source-uids source-uids
                                                    :target-uid  target-uid}]
@@ -195,7 +195,7 @@
   ;; Plain deref, not rf/subscribe - see block-drag-over above.
   (let [app-db                  @rf-db/app-db
         {target-uid :block/uid} block
-        target-uid              (common-db/own-uid target-uid)
+        target-uid              (embeds/own-uid target-uid)
         drag-target             (drag.subs/drag-target-value app-db target-uid)
         source-uid              (.. e -dataTransfer (getData "text/plain"))
         effect-allowed          (.. e -dataTransfer -effectAllowed)
@@ -299,7 +299,7 @@
              ;; This is the default behaviour for a ref without children, for brevity.
              [:div.block-embed {:fontSize "0.7em"}
               [:f> block-el
-               (util/recursively-modify-block-for-embed block @inline-ref-embed-id)
+               (embeds/all-inside block @inline-ref-embed-id)
                linked-ref-data
                {:block-embed? true}]]
 
@@ -308,7 +308,7 @@
              (for [child (:block/children block)]
                [:<> {:key (:block/uid child)}
                 [:f> block-el
-                 (util/recursively-modify-block-for-embed child @inline-ref-embed-id)
+                 (embeds/all-inside child @inline-ref-embed-id)
                  linked-ref-data
                  {:block-embed? true}]])))]))))
 
@@ -438,7 +438,7 @@
   ([block linked-ref-data]
    [:f> block-el block linked-ref-data {}])
   ([block linked-ref-data _opts]
-   (let [block-uid                (common-db/own-uid (:block/uid block))
+   (let [block-uid                (embeds/own-uid (:block/uid block))
          {:keys [initial-open
                  parent-uids
                  linked-ref]} linked-ref-data
@@ -480,11 +480,7 @@
              comments-enabled?      (:comments @feature-flags)
              rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
-             uid-sanitized-block    (s/transform
-                                      (util/specter-recursive-path #(contains? % :block/uid))
-                                      (fn [{:block/keys [original-uid uid] :as block}]
-                                        (assoc block :block/uid (or original-uid uid)))
-                                      block)
+             uid-sanitized-block    (embeds/all-inside block nil)
              ;; Reactions' own identity, not comments'/presence's - see
              ;; reactions.cljs's permission-model comment. Accounts are
              ;; mandatory, so :auth/current-user is always populated by

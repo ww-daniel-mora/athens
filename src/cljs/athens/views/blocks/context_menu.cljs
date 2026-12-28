@@ -1,9 +1,9 @@
 (ns athens.views.blocks.context-menu
   (:require
-    [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.features.copy-text.core :as copy-text]
     [athens.features.graph.core :as graph]
+    [athens.lib.embeds.core     :as embeds]
     [athens.lib.links.core :as links]
     [athens.subs.selection :as select-subs]
     [athens.util :refer [toast copy-to-clipboard!]]
@@ -38,8 +38,8 @@
   for what is not here yet."
   [^js uid]
   ;; Plain deref, not rf/subscribe - see handle-copy-refs above.
-  (let [selected (map common-db/own-uid (select-subs/items-value @rf-db/app-db))
-        uid      (common-db/own-uid uid)
+  (let [selected (map embeds/own-uid (select-subs/items-value @rf-db/app-db))
+        uid      (embeds/own-uid uid)
         alone?   (empty? selected)]
     (graph/when-here!
       (if alone? [[:heading uid]] (map #(vector :tree %) selected))

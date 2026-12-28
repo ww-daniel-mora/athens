@@ -4,7 +4,7 @@
   A textarea mounts some frames after the event that asks for it, and a click can
   replace one. Whoever needs an editor asks here for the one that is mounted now."
   (:require
-    [athens.common-db :as common-db]
+    [athens.lib.embeds.core :as embeds]
     [clojure.string :as str]
     [reagent.core :as r]))
 
@@ -21,7 +21,7 @@
 
 (defn editor-id
   "The :id of the editor of the block or page at `uid`. A block in an embed goes
-  by the uid of `athens.common-db/in-embed`."
+  by the uid of `athens.lib.embeds.core/inside`."
   [uid]
   (str prefix uid))
 
@@ -108,5 +108,8 @@
 (defn embedded-editor
   "The mounted editor of the block `uid` in whichever embed shows it, if any."
   [uid]
-  (let [in-an-embed (editor-id (common-db/in-embed uid ""))]
-    (some (fn [[id elements]] (when (str/starts-with? id in-an-embed) (one-of elements))) @mounted)))
+  (some (fn [[id elements]]
+          (let [shown (when (str/starts-with? id prefix) (subs id (count prefix)))]
+            (when (and (embeds/embed-of shown) (= uid (embeds/own-uid shown)))
+              (one-of elements))))
+        @mounted))
