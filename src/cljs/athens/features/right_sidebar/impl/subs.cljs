@@ -1,6 +1,7 @@
 (ns ^:no-doc athens.features.right-sidebar.impl.subs
   (:require
     [athens.features.graph.core               :as graph]
+    [athens.features.people.core              :as people]
     [athens.features.right-sidebar.impl.model :as model]
     [re-frame.core                            :as rf]
     [reagent.ratom                            :as ratom]))
@@ -11,7 +12,7 @@
   (fn [_ _]
     (ratom/make-reaction
       (fn []
-        (let [user-page @(rf/subscribe [:presence/user-page])]
+        (let [user-page (people/page (people/me))]
           (model/state (:block/properties (graph/page user-page))
                        ;; A read of its own for each item: deleting what an item
                        ;; shows does not change the user's page.

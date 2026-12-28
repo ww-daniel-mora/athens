@@ -14,6 +14,7 @@
     [athens.editing                  :as editing]
     [athens.events.when-here         :as when-here]
     [athens.features.graph.core      :as graph]
+    [athens.features.people.core     :as people]
     [athens.lib.links.core           :as links]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
@@ -23,6 +24,7 @@
     [athens.views.comments.core      :as comments.core]
     [clojure.string                  :as str]
     [re-frame.core                   :as rf]
+    [re-frame.db                     :as rf-db]
     [reagent.core                    :as r]))
 
 
@@ -366,17 +368,7 @@
         show-edit-atom? (r/atom true)]
     (fn [block-uid thread-uid hide? data resolved? subscribed?]
       (let [num-comments (count data)
-            ;; :auth/current-user-display-name, NOT :username. The latter is
-            ;; the legacy per-browser localStorage name - a random figure
-            ;; from the greek pantheon assigned once in
-            ;; athens.db/default-settings and never synced to the real
-            ;; account. This value is written into the thread's members
-            ;; and subscribers and used to decide who to notify, so with
-            ;; :username it recorded (and then tried to notify) people
-            ;; who do not exist - and notifying a name creates that
-            ;; user's page, so commenting quietly littered the graph with
-            ;; phantom "@Hera"-style pages.
-            username     (rf/subscribe [:auth/current-user-display-name])
+            me           (people/me)
             last-comment (last data)
             ;; hacky way to detect if user just wanted to start a new
             ;; thread, but the compose box's own uid isn't accessible
@@ -421,7 +413,7 @@
          ;; moment it should be quietest.
          (when (pos? num-comments)
            [thread-header hide? num-comments last-comment thread-uid resolved?
-            subscribed? (links/page-link (str "@" @username))])
+            subscribed? (people/link me)])
 
          (when-not @hide?
            [:> Box {:p 2}
@@ -441,7 +433,7 @@
                   send!             (fn []
                                       (when (not (str/blank? @value-atom))
                                         ;; Passing username because we need the username for other ops before the block is created.
-                                        (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom @username])
+                                        (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom (people/me @rf-db/app-db)])
                                         (reset! value-atom "")
                                         ;; The next composer is on screen and focused before
                                         ;; the key or tap that sent this one returns, so a
@@ -559,7 +551,7 @@
               ;; arguments are all = - so unfollowing genuinely removed the
               ;; subscriber from the graph while the button carried on
               ;; claiming otherwise.
-              me           (links/page-link (str "@" @(rf/subscribe [:auth/current-user-display-name])))
+              me           (people/link (people/me))
               subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
               open-threads (remove #(resolved? (:block/uid %)) threads)
               resolved-n   (- (count threads) (count open-threads))]

@@ -24,6 +24,7 @@
                                 Text
                                 VStack]]
     [athens.features.graph.core :as graph]
+    [athens.features.people.core :as people]
     [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
     [athens.screen :as screen]
@@ -434,7 +435,7 @@
     (case operand
       nil     nil
       :choice (pick (mapv :label (kinds/choice-values-reactive prop)) "a value")
-      :person (pick (into [kinds/me-operand] (map :user/display-name) @(rf/subscribe [:users/directory])) "someone")
+      :person (pick (into [kinds/me-operand] (people/everyone)) "someone")
       :page   (pick (graph/titles) "a page")
       :date   [:> PropertyDatePicker {:value value :onChange #(handlers/set-condition-value! uid %)}]
       :days   [:> HStack {:gap 1}

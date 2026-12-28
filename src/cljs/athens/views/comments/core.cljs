@@ -7,9 +7,8 @@
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
-    [athens.events.users :as users]
     [athens.features.notifications.core :as notifications]
-    [athens.lib.links.core :as links]
+    [athens.features.people.core :as people]
     [re-frame.core :as rf]))
 
 
@@ -346,11 +345,11 @@
                                                                                                            :uid    (common.utils/gen-block-uid)}
                                                                                   PROP-MEMBERS     #:block{:string   ""
                                                                                                            :uid      members-prop-uid
-                                                                                                           :children [#:block{:string (links/page-link (str "@" author))
+                                                                                                           :children [#:block{:string (people/link author)
                                                                                                                               :uid    (common.utils/gen-block-uid)}]}
                                                                                   PROP-SUBSCRIBERS #:block{:string   ""
                                                                                                            :uid      subs-prop-uid
-                                                                                                           :children [#:block{:string (links/page-link (str "@" author))
+                                                                                                           :children [#:block{:string (people/link author)
                                                                                                                               :uid    (common.utils/gen-block-uid)}]}}}]
                                                                         {:block/uid block-uid
                                                                          :relation  :last})
@@ -501,7 +500,7 @@
          ;; whoever is currently active.
          :participants (->> (reverse records)
                             (mapcat :members)
-                            (map links/plain-name)
+                            (map #(or (people/name-in %) %))
                             (remove clojure.string/blank?)
                             distinct
                             vec)
@@ -515,32 +514,13 @@
   (map :block/string (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))))
 
 
-(defn athens-users
-  "[[@DisplayName]] for every active account in the user directory (see
-  athens.events.users - fetched once per session, covers every real
-  account, not a hardcoded guess). Accounts are mandatory as of this
-  session's identity work, so there's no anonymous/no-accounts-configured
-  mode to fall back to here.
-
-  app-db is threaded in by every caller rather than subscribed here -
-  this and get-all-mentions below are only ever called from imperative
-  event-handler code (:comment/write-comment in this file,
-  :check-for-mentions in athens.events), never a Reagent render pass, so
-  rf/subscribe has no reaction to attach to here - see the fuller
-  writeup on athens.views.blocks.textarea-keydown/textarea-key-down,
-  fixed the same way first."
-  [app-db]
-  (mapv #(links/page-link (str "@" (:user/display-name %)))
-        (users/directory-value app-db)))
-
-
 (defn get-all-mentions
   [app-db block-string exclude]
   (filter
     #(when (and (clojure.string/includes? block-string %)
-                (not= % (links/page-link (str "@" exclude))))
+                (not= % (people/link exclude)))
        %)
-    (athens-users app-db)))
+    (mapv people/link (people/everyone app-db))))
 
 
 (defn add-mentioned-users-as-member-and-subscriber
@@ -575,7 +555,7 @@
                        (get-all-mentions app-db comment-string author)))
     (and (not thread-exists?)
          (not= author block-author))
-    (conj (links/page-link (str "@" block-author)))))
+    (conj (people/link block-author))))
 
 
 (defn- block-author
@@ -633,13 +613,13 @@
            comment-op  :comment-op}                  (new-comment @db/dsdb thread-uid comment-string)
           add-mentions-in-str-as-mem-subs-op         (add-mentioned-users-as-member-and-subscriber @db/dsdb app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author)
           add-author-as-mem-or-subs                  (when thread-exists?
-                                                       (add-user-as-member-or-subscriber? @db/dsdb thread-uid (links/page-link (str "@" author))))
+                                                       (add-user-as-member-or-subscriber? @db/dsdb thread-uid (people/link author)))
           add-block-author-as-sub-and-mem            (when (and
                                                              (not= author block-author)
                                                              (not thread-exists?))
                                                        (concat []
-                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (links/page-link (str "@" block-author)))
-                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (links/page-link (str "@" block-author)))))
+                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (people/link block-author))
+                                                               (add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (people/link block-author))))
           ;; The comment does not wait for the pages of those who hear about it. Who is
           ;; not here is told apart from it.
           {recipients true later false}              (group-by notifications/all-here?

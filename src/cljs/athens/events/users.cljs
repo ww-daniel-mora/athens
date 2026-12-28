@@ -1,13 +1,9 @@
 (ns athens.events.users
-  "The user directory - :user/uid + :user/display-name for every active
-  account, fetched once per session (dispatched alongside :remote/connect!
-  from :auth/session-checked, see athens.events.auth) and used anywhere a
-  feature needs to let one user reference another by name: @mentions
-  (athens.views.comments.core) and task assignment. Backed by
-  GET /api/v1/users (athens.self-hosted.web.api-v1.users), which any
-  authenticated account can read - narrower than the admin-only
-  /api/v1/admin/users, which also exposes account email/status and
-  invitation delivery metadata."
+  "The list of active accounts, each with its `:user/uid` and `:user/display-name`,
+  fetched once per session. `athens.features.people.core` reads the names from it.
+
+  It comes from GET /api/v1/users, which any account can read. The one for admins
+  also has the email, the status and the invitation of each account."
   (:require
     [athens.lib.logging.core :as log]
     [athens.lib.wire.core   :as wire]

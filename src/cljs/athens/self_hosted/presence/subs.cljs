@@ -1,6 +1,5 @@
 (ns athens.self-hosted.presence.subs
   (:require
-    [athens.events.auth         :as auth]
     [athens.features.graph.core :as graph]
     [athens.lib.dates.core      :as dates]
     [re-frame.core              :as rf]))
@@ -67,21 +66,6 @@
                 users)
         first
         second)))
-
-
-(defn user-page-value
-  "Title of the page that keeps what the user set, such as the sidebars.
-  Follows from who signed in, which is known before there is a connection and
-  while it is lost. Presence is not."
-  [db]
-  (str "@" (auth/current-user-display-name db)))
-
-
-(rf/reg-sub
-  :presence/user-page
-  :<- [:auth/current-user-display-name]
-  (fn [current-user _]
-    (str "@" current-user)))
 
 
 (defn on-page-uid?

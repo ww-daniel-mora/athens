@@ -14,6 +14,7 @@
     [athens.common-events.bfs               :as bfs]
     [athens.common.utils                    :as common.utils]
     [athens.features.graph.core             :as graph]
+    [athens.features.people.core            :as people]
     [athens.lib.links.core                  :as links]
     [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
@@ -87,9 +88,9 @@
 
 (defn- person-editor
   [{:keys [block-uid key id placeholder on-commit!]}]
-  (let [directory (map :user/display-name @(rf/subscribe [:users/directory]))
+  (let [directory (people/everyone)
         raw       (raw-value block-uid key)
-        current   (or (kinds/person-name raw) "")]
+        current   (or (kinds/person-in raw) "")]
     ;; "Unassigned" is a real, selectable option - the combobox has no
     ;; built-in clear gesture. Skipped if a real user has that name.
     [:> EnumPicker
@@ -100,7 +101,7 @@
       :creatable        false
       :onCommit         on-commit!
       :onSelectExisting (fn [picked]
-                          (let [new-raw (if (= picked unassigned) "" (links/page-link (str "@" picked)))]
+                          (let [new-raw (if (= picked unassigned) "" (people/link picked))]
                             ;; Only an actual change notifies - re-picking the
                             ;; current person (the highlighted option) must not.
                             (when (not= picked current)

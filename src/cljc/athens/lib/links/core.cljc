@@ -73,17 +73,6 @@
       text)))
 
 
-(defn plain-name
-  "Returns the name of the person, when the text is one link to the page of a person,
-  such as `[[@Ada]]` for `Ada`, with nothing around it. Returns any other text as it is,
-  and nil for nil."
-  [text]
-  (let [title (title-or-text text)]
-    (if (and (not= title text) (string/starts-with? title "@"))
-      (subs title 1)
-      text)))
-
-
 (defn- replace-tags
   "Replaces each #tag in text with what f gives for its name. A name ends where
   the parser says it does (hashtag-naked in athens.parser.impl), so #a is not

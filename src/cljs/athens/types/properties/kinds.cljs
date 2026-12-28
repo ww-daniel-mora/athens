@@ -17,6 +17,7 @@
   *-reactive readers subscribe."
   (:require
     [athens.features.graph.core :as graph]
+    [athens.features.people.core :as people]
     [athens.lib.dates.core :as dates]
     [athens.lib.links.core :as links]
     [clojure.string        :as str]
@@ -92,13 +93,6 @@
 ;; Value encoding and display
 
 
-(defn person-name
-  [raw]
-  (let [title (links/linked-title raw)]
-    (when (and title (str/starts-with? title "@"))
-      (subs title 1))))
-
-
 (defn parse-date
   "A tick date from an ISO string, or nil."
   [raw]
@@ -129,7 +123,8 @@
     (case kind
       "choice" (let [uid (links/linked-uid raw)]
                  (or (some #(when (= uid (:uid %)) (:label %)) choices) raw))
-      "person" (links/plain-name (str/trim raw))
+      "person" (let [text (str/trim raw)]
+                 (or (people/name-in text) text))
       "page"   (links/title-or-text (str/trim raw))
       "date"   (format-date raw)
       raw)))
@@ -180,10 +175,17 @@
   (some #(when (= op (:op %)) (:operand %)) (get conditions kind)))
 
 
+(defn person-in
+  "The name of the person in the raw value of a property, which can have white space
+  around it. Nil when it is not a person."
+  [raw]
+  (people/name-in (some-> raw str/trim)))
+
+
 (defn- same-person?
   [raw operand me]
   (let [who (if (= operand me-operand) me operand)]
-    (and (some? who) (= (person-name raw) who))))
+    (and (some? who) (= (person-in raw) who))))
 
 
 (defn matches?

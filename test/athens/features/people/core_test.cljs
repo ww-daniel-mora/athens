@@ -1,0 +1,151 @@
+(ns athens.features.people.core-test
+  "What `people` promises. Uses only its public functions."
+  (:require
+    [athens.features.people.core :as people]
+    [cljs.test                   :refer-macros [are deftest is testing use-fixtures]]
+    [re-frame.core               :as rf]
+    [re-frame.db                 :as rf-db]
+    [reagent.core                :as r]))
+
+
+(def ^:private saved-state (atom nil))
+
+
+(use-fixtures :each
+  {:before (fn []
+             (reset! saved-state @rf-db/app-db)
+             (rf/clear-subscription-cache!))
+   :after  (fn []
+             (reset! rf-db/app-db @saved-state)
+             (rf/clear-subscription-cache!))})
+
+
+(def ^:private ada
+  {:user/uid "3f9c1a20-ada" :user/display-name "Ada Lovelace"})
+
+
+(def ^:private grace
+  {:user/uid "8b2e7d44-grace" :user/display-name "grace"})
+
+
+(defn- state
+  "An app state with `me` signed in and these accounts. The old name setting of the
+  browser holds another name."
+  [me accounts]
+  {:auth/current-user me
+   :users/directory   accounts
+   :athens/persist    {:settings {:username "Zeus"}}})
+
+
+(defn- follow
+  "Runs `changes!` one by one and returns every answer that a view got from `ask`."
+  [ask changes!]
+  (let [answers (atom [])
+        view    (r/track! #(swap! answers conj (ask)))]
+    (r/flush)
+    (doseq [change! changes!]
+      (change!)
+      (r/flush))
+    (r/dispose! view)
+    @answers))
+
+
+(deftest asking-who-is-signed-in
+  (testing "gives the name of the account"
+    (is (= "Ada Lovelace" (people/me (state ada [ada grace]))))
+    (reset! rf-db/app-db (state ada [ada grace]))
+    (is (= "Ada Lovelace" (people/me))))
+
+  (testing "is nil when nobody is signed in"
+    (is (nil? (people/me {})))
+    (is (nil? (people/me (state nil [ada]))))
+    (reset! rf-db/app-db (state nil [ada]))
+    (is (nil? (people/me))))
+
+  (testing "a view follows the answer"
+    (reset! rf-db/app-db (state nil []))
+    (is (= [nil "Ada Lovelace" "Ada King" nil "Ada Lovelace"]
+           (follow people/me
+                   [#(swap! rf-db/app-db assoc :auth/current-user ada)
+                    #(swap! rf-db/app-db assoc :unrelated 1)
+                    #(swap! rf-db/app-db assoc-in [:auth/current-user :user/display-name] "Ada King")
+                    #(swap! rf-db/app-db dissoc :auth/current-user)
+                    #(swap! rf-db/app-db assoc :unrelated 2)
+                    #(swap! rf-db/app-db assoc :auth/current-user ada)])))))
+
+
+(deftest asking-for-everyone
+  (testing "gives the names of all accounts, in the order of the list, as a vector"
+    (doseq [accounts [[ada grace] [grace ada]]]
+      (let [expected (mapv {ada "Ada Lovelace" grace "grace"} accounts)]
+        (is (= expected (people/everyone (state ada accounts))))
+        (is (vector? (people/everyone (state ada accounts))))
+        (reset! rf-db/app-db (state ada accounts))
+        (rf/clear-subscription-cache!)
+        (is (= expected (people/everyone)))
+        (is (vector? (people/everyone))))))
+
+  (testing "gives every account, also when two have the same name"
+    (let [accounts (mapv #(hash-map :user/uid (str %1) :user/display-name %2) (range) ["Ada" "Bo" "Ada" "Cy" "Di" "Eve"])]
+      (is (= ["Ada" "Bo" "Ada" "Cy" "Di" "Eve"] (people/everyone (state ada accounts))))))
+
+  (testing "gives an empty vector before the list is there"
+    (is (= [] (people/everyone {})))
+    (is (vector? (people/everyone {})))
+    (reset! rf-db/app-db {})
+    (rf/clear-subscription-cache!)
+    (is (= [] (people/everyone))))
+
+  (testing "a view follows the answer"
+    (reset! rf-db/app-db {})
+    (rf/clear-subscription-cache!)
+    (is (= [[] ["grace"] ["grace" "Ada Lovelace"] ["Ada Lovelace"] []]
+           (follow people/everyone
+                   [#(swap! rf-db/app-db assoc :users/directory [grace])
+                    #(swap! rf-db/app-db assoc :unrelated 1)
+                    #(swap! rf-db/app-db update :users/directory conj ada)
+                    #(swap! rf-db/app-db assoc :users/directory [ada])
+                    #(swap! rf-db/app-db dissoc :users/directory)])))))
+
+
+(deftest writing-the-page-of-a-person
+  (testing "the title is @ and the name"
+    (is (= "@Ada" (people/page "Ada")))
+    (is (= "@Ada Lovelace 2" (people/page "Ada Lovelace 2"))))
+  (testing "the title for nil is @"
+    (is (= "@" (people/page nil))))
+  (testing "the link is to that page"
+    (is (= "[[@Ada]]" (people/link "Ada")))
+    (is (= "[[@Ada Lovelace 2]]" (people/link "Ada Lovelace 2"))))
+  (testing "the link for nil is to @"
+    (is (= "[[@]]" (people/link nil)))))
+
+
+(deftest reading-the-name-in-a-link
+  (testing "gives the name of a text that is one link to the page of a person"
+    (are [expected text] (= expected (people/name-in text))
+      "Ada"           "[[@Ada]]"
+      "Ada Lovelace"  "[[@Ada Lovelace]]"
+      "Ada [[B]]"     "[[@Ada [[B]]]]"
+      "Ada ((a1b2))"  "[[@Ada ((a1b2))]]"
+      " Ada "         "[[@ Ada ]]"))
+  (testing "is nil for any other text"
+    (are [text] (nil? (people/name-in text))
+      nil
+      ""
+      "Ada"
+      "@Ada"
+      "[[Ada]]"
+      "[[ada@example.org]]"
+      "[[@]]"
+      "#[[@Ada]]"
+      "#@Ada"
+      "((@Ada))"
+      "[[@Ada]"
+      "see [[@Ada]]"
+      "[[@Ada]] and [[@Grace]]"))
+  (testing "is nil when there is white space around the link"
+    (are [text] (nil? (people/name-in text))
+      " [[@Ada]]"
+      "[[@Ada]] "
+      "[[@Ada]]\n")))

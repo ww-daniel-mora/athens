@@ -5,19 +5,6 @@
     [re-frame.core         :as rf]))
 
 
-(defn username-value
-  "Plain equivalent of the :username sub - see feature-flags-value's
-  docstring for why a non-subscribing twin exists."
-  [db]
-  (-> db :athens/persist :settings :username))
-
-
-(rf/reg-sub
-  :username
-  (fn [db _]
-    (username-value db)))
-
-
 (defn color-value
   [db]
   (-> db :athens/persist :settings :color))

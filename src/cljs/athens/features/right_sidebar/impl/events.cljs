@@ -1,8 +1,8 @@
 (ns ^:no-doc athens.features.right-sidebar.impl.events
   (:require
     [athens.events.when-here                  :as when-here]
+    [athens.features.people.core              :as people]
     [athens.features.right-sidebar.impl.model :as model]
-    [athens.self-hosted.presence.subs         :as presence.subs]
     [re-frame.core                            :as rf]))
 
 
@@ -12,14 +12,14 @@
   is called in the event log, so it stays when this namespace moves."
   [op-type ops & effects]
   (fn [{app-db :db} [_ & args]]
-    (let [user-page (presence.subs/user-page-value app-db)]
+    (let [user-page (people/page (people/me app-db))]
       {:fx (into [[:dispatch [:graph/transact op-type #(apply ops % user-page args)]]]
                  effects)})))
 
 
 (def ^:private my-page
   "The page that these edits read has to be here."
-  [(when-here/needs (fn [db _] [[:page (presence.subs/user-page-value db)]]))])
+  [(when-here/needs (fn [db _] [[:page (people/page (people/me db))]]))])
 
 
 (rf/reg-event-fx ::open-item my-page (edit :right-sidebar/open-item model/open-item [::scroll-to-top nil]))

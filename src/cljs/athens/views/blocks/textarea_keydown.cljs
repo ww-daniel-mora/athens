@@ -6,13 +6,13 @@
     [athens.db :as db]
     [athens.editing :as editing]
     [athens.editor-elements :as editor-elements]
-    [athens.events.auth :as events.auth]
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
     [athens.features.dictation.core :as dictation]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
+    [athens.features.people.core :as people]
     [athens.features.rewriting.core :as rewriting]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
@@ -168,8 +168,8 @@
            ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
            ["Template"      TemplateIcon ";;" nil nil]
            ["Property"      TemplateIcon "::" nil nil]
-           (let [username (events.auth/current-user-display-name db)]
-             [(str "Me (" username ")") PersonIcon (fn [] (links/page-link username)) nil nil])
+           (let [username (people/me db)]
+             [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in
            ;; complete-slash!, since a file upload is inherently async

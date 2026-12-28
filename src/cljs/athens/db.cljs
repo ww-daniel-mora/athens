@@ -35,30 +35,9 @@
     "#0062BE"})
 
 
-(def greek-pantheon
-  #{"Zeus"
-    "Hera"
-    "Poseidon"
-    "Demeter"
-    "Athena"
-    "Apollo"
-    "Artemis"
-    "Ares"
-    "Aphrodite"
-    "Hephaestus"
-    "Hermes"
-    "Dionysus"
-    ;; Technically not part of the Olympians, but a cool guy nonetheless.
-    "Hades"
-    ;; Son of either Zeus and Persephone or Hades and persephone.
-    ;; Nothing to do with a recent video game at all.
-    "Zagreus"})
-
-
 (def default-settings
-  {:email    nil
-   :username (rand-nth (vec greek-pantheon))
-   :color    (rand-nth (vec default-pallete))})
+  {:email nil
+   :color (rand-nth (vec default-pallete))})
 
 
 (def default-athens-persist
@@ -81,7 +60,6 @@
         str->boolean (fn [x] (= x "true"))]
     (-> latest
         (update-when-found [:settings :email] "auth/email" identity)
-        (update-when-found [:settings :username] "user/name" identity)
         (update-when-found [:theme/dark] "theme/dark" str->boolean)
         (update-when-found [:graph-conf] "graph-conf" edn/read-string))))
 

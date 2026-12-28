@@ -15,6 +15,7 @@
     [athens.features.notifications.impl.delivery]
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.registry :as registry]
+    [athens.features.people.core :as people]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
@@ -95,7 +96,7 @@
 (defn- my-inbox
   "The signed in person's page of notifications, and what is listed from it."
   []
-  {:user-page (inbox/page-title (inbox/my-name))
+  {:user-page (people/page (people/me))
    :listed    (filterv inbox/in-inbox? (notifications/my-notifications))})
 
 

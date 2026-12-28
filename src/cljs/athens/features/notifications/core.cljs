@@ -25,6 +25,7 @@
     [athens.features.notifications.impl.inbox :as inbox]
     [athens.features.notifications.impl.preferences :as preferences]
     [athens.features.notifications.impl.telling :as telling]
+    [athens.features.people.core :as people]
     [re-frame.core :as rf]
     [reagent.core :as r]))
 
@@ -83,7 +84,7 @@
 
 (defn- read-mine
   []
-  (inbox/mine (inbox/my-name)))
+  (inbox/mine (people/me)))
 
 
 (defn my-notifications

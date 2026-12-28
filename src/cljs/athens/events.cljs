@@ -15,11 +15,11 @@
     [athens.editing                       :as editing]
     [athens.editor-elements               :as editor-elements]
     [athens.event-correlation             :as event-correlation]
-    [athens.events.auth                   :as events.auth]
     [athens.events.remote                 :as events-remote]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
+    [athens.features.people.core          :as people]
     [athens.features.properties.core      :as properties]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
@@ -575,12 +575,7 @@
 (reg-event-fx
   :check-for-mentions
   (fn [{app-db :db} [_ uid string]]
-    ;; The real authenticated display name, not subs/username-value's
-    ;; legacy per-browser one (see events.auth/current-user-display-
-    ;; name's own docstring) - get-all-mentions uses this to exclude a
-    ;; self-mention from the recipient list; the legacy name would never match a real "[[@Name]]"
-    ;; mention, silently turning this exclusion into a no-op.
-    (let [username (events.auth/current-user-display-name app-db)
+    (let [username (people/me app-db)
           mentions (comments/get-all-mentions app-db string username)]
       (when (seq mentions)
         {:fx [[:dispatch (notifications/notify {:type        :mention
