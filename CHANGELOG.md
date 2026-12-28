@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.19 (2026-12-28)
+
+### Feat
+
+- clean up and summarize the text of a block
+
 ## v3.0.0-beta.18 (2026-12-28)
 
 ### Feat
