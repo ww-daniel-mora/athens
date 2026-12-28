@@ -107,7 +107,8 @@
   has, which was left out as it is about another part: the edit made it again here."
   [{:keys [before written]} db {:keys [put remove] :as change}]
   (and (every? #(records/in? db %) put)
-       (not-any? #(records/of db %) remove)
+       ;; Not even its uid, which stays when the block was never here and only named.
+       (not-any? #(d/entity db [:block/uid %]) remove)
        (every? (uids change) (uids (records/changed before db written)))))
 
 

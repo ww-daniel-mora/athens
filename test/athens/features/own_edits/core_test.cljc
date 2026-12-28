@@ -143,3 +143,19 @@
     (own-edits/receive! edits conn (second (accepted start mine)) (fn [db change] (reset! asked db) change))
     (is (some? (common-db/get-block @asked [:block/uid "b"]))
         "is worked out from the graph of the server, without my later edits")))
+
+
+(deftest what-goes-with-my-own-edit-and-was-never-here
+  (let [db     (reduce (fn [db op] (:db (resolver/apply-event db (event op))))
+                       start
+                       [(atomic-ops/make-block-new-op "x" {:block/uid "a" :relation :last})
+                        (atomic-ops/make-block-new-op "y" {:block/uid "a" :relation :last})
+                        (atomic-ops/make-block-save-op "x" "see ((y))")])
+        ;; It has only the uid of `y`, as `x` names it.
+        conn   (d/conn-from-db (records/graph (remove #(= "y" (:block/uid %)) (records/all db))))
+        mine   (event (atomic-ops/make-block-remove-op "a"))
+        edits  (own-edits/make! own-edits/none conn mine)
+        change (second (accepted db mine))]
+    (is (some #{"y"} (:remove change)))
+    (is (= [] (own-edits/receive! edits conn change all)))
+    (is (nil? (d/entity @conn [:block/uid "y"])) "goes, uid and all")))

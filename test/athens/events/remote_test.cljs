@@ -410,6 +410,16 @@
       (reset! rf-db/app-db app-db))))
 
 
+(deftest undo-of-an-edit-that-was-accepted-before-an-older-one-was-refused
+  ;; The server refused the older one, and the connection was lost before we heard it.
+  (let [refused (edit! (atomic-ops/make-block-save-op "b1" "refused"))
+        ours    (edit! (atomic-ops/make-block-save-op "b1" "ours"))]
+    (from-server! ours)
+    (reject! refused)
+    (is (= "ours" (block-string "b1")))
+    (is (= "original" (after-undo)))))
+
+
 (deftest a-page-of-an-older-version-does-not-say-that-it-will-save
   (let [shown (atom [])]
     (with-redefs [util/toast         #(swap! shown conj (.-id %))
