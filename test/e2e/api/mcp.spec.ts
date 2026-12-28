@@ -71,6 +71,33 @@ const test = base.extend<Fixtures>({
     },
 });
 
+type Pass = (url: URL) => Promise<Response>;
+
+/** An address that answers what `answer` gives, or nothing for undefined. `pass` asks the server at `target`. */
+const proxied = async (
+    target: string,
+    answer: (url: URL, pass: Pass, method: string) => Promise<Response | 'cut' | undefined>,
+    use: (url: string) => Promise<void>,
+) => {
+    const proxy = createServer(async (request, response) => {
+        const body = Buffer.concat(await request.toArray());
+        const pass: Pass = url => fetch(url, {
+            method: request.method!,
+            headers: { authorization: request.headers.authorization!, 'content-type': 'application/json' },
+            body: request.method === 'POST' ? body : null,
+        });
+        const answered = await answer(new URL(request.url!, target), pass, request.method!);
+        if (answered === undefined) return;
+        if (answered === 'cut') return void request.socket.destroy();
+        response.writeHead(answered.status, { 'content-type': answered.headers.get('content-type') ?? '' });
+        response.end(await answered.text());
+    });
+    await once(proxy.listen(0), 'listening');
+    await use(`http://localhost:${(proxy.address() as AddressInfo).port}`);
+    proxy.closeAllConnections();
+    proxy.close();
+};
+
 const reading = ['find', 'look_around', 'page_history', 'read', 'what_links_here'];
 const uidOf = (outline: string, text: string) => new RegExp(`\\[([^\\]]+)\\] ${text}`).exec(outline)![1];
 
@@ -133,6 +160,9 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
     expect(await use('look_around', { page: title })).toContain(`- ${title} -> ${other}`);
     const found = await use('find', { text: title.toUpperCase() });
     expect(found).toContain(`Pages:\n- ${title}`);
+    // This Athens has no search by meaning, which is no reason to say anything.
+    expect(found).not.toMatch(/mean/);
+    expect(await use('find', { text: '  ' })).not.toMatch(/mean|needs/);
     expect(await use('find', { text: other })).toContain(`See [[${other}]]\n  in: ${title} > Before`);
 
     const history = await use('page_history', { page: title });
@@ -148,21 +178,11 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
 test.describe('behind a connection that loses answers', () => {
     test.use({
         athensUrl: async ({ baseURL }, use) => {
-            // Passes everything on, and cuts the connection instead of answering a change.
-            const lossy = createServer(async (request, response) => {
-                const body = Buffer.concat(await request.toArray());
-                const answer = await fetch(new URL(request.url!, baseURL), {
-                    method: request.method!,
-                    headers: { authorization: request.headers.authorization!, 'content-type': 'application/json' },
-                    body: request.method === 'POST' ? body : null,
-                });
-                if (request.method === 'POST') return void request.socket.destroy();
-                response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? '' });
-                response.end(await answer.text());
-            });
-            await once(lossy.listen(0), 'listening');
-            await use(`http://localhost:${(lossy.address() as AddressInfo).port}`);
-            lossy.close();
+            // Cuts the connection instead of answering a change.
+            await proxied(baseURL!, async (url, pass, method) => {
+                const answer = await pass(url);
+                return method === 'POST' ? 'cut' : answer;
+            }, use);
         },
     });
 
@@ -171,6 +191,48 @@ test.describe('behind a connection that loses answers', () => {
         const title = unique('Lost');
         expect(await refused('add', { page: title, newPage: true, blocks: [{ text: 'Only once' }] })).toContain('It is not known');
         expect((await use('read', { page: title })).match(/Only once/g)).toHaveLength(1);
+    });
+});
+
+test.describe('where Athens finds blocks by meaning', () => {
+    // Athens has no model here, so the proxy answers what a test says.
+    let close: (url: URL) => Response | URL | undefined;
+
+    test.use({
+        athensUrl: async ({ baseURL }, use) => {
+            await proxied(baseURL!, async (url, pass) => {
+                if (!url.searchParams.has('like')) return pass(url);
+                const answer = close(url);
+                return answer instanceof URL ? pass(answer) : answer;
+            }, use);
+        },
+    });
+
+    test('an agent finds blocks with other words, and those with its words once', async ({ agent }) => {
+        const { use } = await agent('write');
+        const mark = unique('m');
+        await use('add', { page: unique('House'), newPage: true, blocks: [{ text: `Heating ${mark}` }, { text: `The boiler man ${mark}` }] });
+        const asked: (string | null)[] = [];
+        close = url => {
+            asked.push(url.searchParams.get('like'), url.searchParams.get('limit'));
+            return new URL(`/api/v1/blocks?text=${encodeURIComponent(mark)}`, url);
+        };
+        const found = await use('find', { text: `heating ${mark}`, limit: 7 });
+        expect(asked).toEqual([`heating ${mark}`, '14']);
+        expect(found.match(/Heating/g)).toHaveLength(1);
+        expect(found).toMatch(/close, the closest first:\n- \[.+\] The boiler man .+\n {2}in: House/);
+    });
+
+    test('the rest is found while that does not work', async ({ agent }) => {
+        const { use } = await agent('write');
+        const title = unique('House');
+        await use('add', { page: title, newPage: true, blocks: [{ text: `In ${title}` }] });
+        close = () => Response.json({ detail: 'The search by meaning cannot answer now.' }, { status: 503 });
+        expect(await use('find', { text: title })).toMatch(new RegExp(`- ${title}\n[^]*\\] In ${title}\n[^]*cannot answer now`));
+        close = () => undefined;
+        const start = Date.now();
+        expect(await use('find', { text: title })).toMatch(new RegExp(`- ${title}\n[^]*\\] In ${title}\n[^]*did not answer`));
+        expect(Date.now() - start).toBeLessThan(12_000);
     });
 });
 
