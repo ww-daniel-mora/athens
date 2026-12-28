@@ -18,6 +18,10 @@ metrics:
   existingSecret: athens-metrics
   serviceMonitor:
     enabled: true
+embeddings:
+  existingSecret: athens-embeddings
+  server:
+    enabled: true
 assets:
   backend: s3
   s3:
