@@ -169,7 +169,7 @@
            ["Template"      TemplateIcon ";;" nil nil]
            ["Property"      TemplateIcon "::" nil nil]
            (let [username (people/me db)]
-             [(str "Me (" username ")") PersonIcon (fn [] (links/page-link username)) nil nil])
+             [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
            ;; :upload-attachment is a sentinel, not a string/fn expansion
            ;; like every other entry - handled as a special case in
            ;; complete-slash!, since a file upload is inherently async
