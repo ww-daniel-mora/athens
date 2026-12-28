@@ -58,15 +58,21 @@ test('the maskable icon keeps the logo inside the safe zone', async ({ page }) =
 
 // A proxy that lets nothing through without its own cookie, as a login page in
 // front of the server does. `refusal` is what it answers then. While `away` is a
-// status it has lost the server. It serves Athens under `path`.
+// status it has lost the server, and while it is 'gone' nothing answers at all, as
+// without a connection. (Playwright's own offline mode does not reach a service
+// worker in Firefox.) It serves Athens under `path`.
 const loginProxy = async (target: string, path = '/') => {
     const proxy = {
         url: '',
-        away: undefined as number | undefined,
+        away: undefined as number | 'gone' | undefined,
         refusal: 401,
         close: () => { server.closeAllConnections(); server.close(); },
     };
     const server = http.createServer((request, response) => {
+        if (proxy.away === 'gone') {
+            request.socket.destroy();
+            return;
+        }
         if (request.url === '/login') {
             response.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Log in to the proxy</h1>');
             return;
@@ -116,53 +122,68 @@ const workerIsReady = (page: Page) => page.evaluate(async () => { await navigato
 
 const unreachable = (page: Page) => page.getByRole('heading', { name: 'Athens cannot reach its server' });
 
-test('without a connection a page says so, and Athens opens when there is one', async ({ page, context }) => {
-    await bootWithFeatures(page);
+// The page at a proxy, with the worker in place.
+const openThrough = async (page: Page, proxy: { url: string }) => {
+    await page.context().addCookies([{ name: 'proxy-session', value: 'ok', url: proxy.url }]);
+    await page.goto(proxy.url);
     await workerIsReady(page);
-    await context.setOffline(true);
-    await page.reload();
-    await expect(unreachable(page)).toBeVisible();
-    await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(unreachable(page)).toBeVisible();
+};
 
-    await context.setOffline(false);
-    await expect(page.locator('#app')).toBeAttached({ timeout: 15_000 });
-    await expect(unreachable(page)).toHaveCount(0);
+test('without a connection a page says so, and Athens opens when there is one', async ({ page, baseURL }) => {
+    const proxy = await loginProxy(baseURL!);
+    try {
+        await openThrough(page, proxy);
+        proxy.away = 'gone';
+        await page.goto(proxy.url);
+        await expect(unreachable(page)).toBeVisible();
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(unreachable(page)).toBeVisible();
+
+        proxy.away = undefined;
+        await expect(page.locator('#app')).toBeAttached({ timeout: 15_000 });
+        await expect(unreachable(page)).toHaveCount(0);
+    } finally {
+        proxy.close();
+    }
 });
 
-test('the page for a lost server has the theme that was chosen in Athens', async ({ page, context }) => {
-    await bootWithFeatures(page);
-    await workerIsReady(page);
-    const floor = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    const bar = page.locator('meta[name="theme-color"]');
-    const inAthens = [];
-    for (const theme of ['light', 'dark']) {
-        if (theme === 'dark') {
-            await page.evaluate(() => (window as any).re_frame.core.dispatch_sync(
-                (window as any).cljs.core.vector((window as any).cljs.core.keyword('theme/toggle'))));
+test('the page for a lost server has the theme that was chosen in Athens', async ({ page, baseURL }) => {
+    const proxy = await loginProxy(baseURL!);
+    try {
+        await openThrough(page, proxy);
+        const bar = page.locator('meta[name="theme-color"]');
+        const inAthens: (string | null)[] = [];
+        for (const theme of ['light', 'dark']) {
+            if (theme === 'dark') {
+                await page.evaluate(() => {
+                    const w: any = window;
+                    w.re_frame.core.dispatch(w.cljs.core.vector(w.cljs.core.keyword('theme', 'toggle')));
+                });
+            }
+            await expect(page.locator('body')).toHaveClass(new RegExp(`is-theme-${theme}`));
+            await expect(bar).not.toHaveAttribute('content', inAthens[0] ?? '');
+            const color = await bar.getAttribute('content');
+            inAthens.push(color);
+            proxy.away = 'gone';
+            await page.goto(proxy.url);
+            await expect(unreachable(page)).toBeVisible();
+            expect(await bar.getAttribute('content')).toBe(color);
+            const floor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+            const hex = floor.match(/\d+/g)!.map(n => Number(n).toString(16).padStart(2, '0')).join('');
+            expect(`#${hex}`.toUpperCase()).toBe(color!.toUpperCase());
+            proxy.away = undefined;
+            await expect(page.locator('body')).toHaveClass(/is-theme-/, { timeout: 30_000 });
         }
-        await expect(page.locator('body')).toHaveClass(new RegExp(`is-theme-${theme}`));
-        const color = await bar.getAttribute('content');
-        inAthens.push(color);
-        await context.setOffline(true);
-        await page.reload();
-        await expect(unreachable(page)).toBeVisible();
-        expect(await bar.getAttribute('content')).toBe(color);
-        const [r, g, b] = (await floor()).match(/\d+/g)!.map(Number);
-        expect('#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase()).toBe(color!.toUpperCase());
-        await context.setOffline(false);
-        await expect(page.locator('body')).toHaveClass(/is-theme-/, { timeout: 30_000 });
+    } finally {
+        proxy.close();
     }
-    expect(inAthens[0]).not.toBe(inAthens[1]);
 });
 
 for (const path of ['/', '/athens/']) {
-    test(`a proxy that lost the server gives the same page at ${path}`, async ({ page, context, baseURL }) => {
+    test(`a proxy that lost the server gives the same page at ${path}`, async ({ page, baseURL }) => {
         const proxy = await loginProxy(baseURL!, path);
         try {
-            await context.addCookies([{ name: 'proxy-session', value: 'ok', url: proxy.url }]);
-            await page.goto(proxy.url);
-            await workerIsReady(page);
+            await openThrough(page, proxy);
             for (const status of [502, 503, 504]) {
                 proxy.away = status;
                 await page.goto(proxy.url);
@@ -185,9 +206,7 @@ for (const [refusal, shown] of [[302, 'Log in to the proxy'], [401, 'Refused']] 
         const proxy = await loginProxy(baseURL!);
         proxy.refusal = refusal;
         try {
-            await context.addCookies([{ name: 'proxy-session', value: 'ok', url: proxy.url }]);
-            await page.goto(proxy.url);
-            await workerIsReady(page);
+            await openThrough(page, proxy);
             await context.clearCookies({ name: 'proxy-session' });
             await page.goto(proxy.url);
             await expect(page.getByText(shown)).toBeVisible();
