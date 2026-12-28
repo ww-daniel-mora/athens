@@ -10,6 +10,7 @@
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.editing :as editing]
+    [athens.features.comments.core :as comments]
     [athens.features.graph.core :as graph]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.listeners :as listeners]
@@ -17,7 +18,6 @@
     [athens.subs :as subs]
     [athens.util :as util]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
-    [athens.views.comments.core :as comments]
     [cljs.test :refer [deftest is testing]]
     [re-frame.core :as rf]
     [re-frame.db :as rf-db])
@@ -29,7 +29,7 @@
 (def ^:private legend
   {\. []
    ;; The window.
-   \C [:prevent [:comment/show-editor "e" "n"]]
+   \C [:prevent [:compose "e"]]
    \S [[:athena/toggle] :prevent]
    \U [:prevent :undo]
    \R [:prevent [:redo]]
@@ -124,6 +124,7 @@
                     router/nav-daily-notes                (fn [] (note! :daily-notes))
                     right-sidebar/toggle!                 (fn [] (note! :right-sidebar))
                     comments/enabled?                     (fn [] true)
+                    comments/compose!                     (fn [uid] (note! [:compose uid]))
                     common-db/get-parent-eid              (fn [_ _] [:block/uid "parent"])
                     common.utils/gen-block-uid            (fn [] "n")
                     graph/path                            (fn [_] [{:block/uid "parent"}])

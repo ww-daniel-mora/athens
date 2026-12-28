@@ -11,8 +11,8 @@
     [athens.common-db       :as common-db]
     [athens.db              :as db]
     [athens.editing         :as editing]
-    [athens.editor-elements :as editor-elements]
     [athens.lib.dates.core  :as dates]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core :as embeds]
     [athens.router          :as router]
     [clojure.string         :as str]))

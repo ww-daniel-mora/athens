@@ -62,7 +62,7 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       mr={isRightSidebarOpen ? `${unsavedRightSidebarWidth}vw` : 0}
       // The comments rail is absolutely positioned inside this element, so
       // the padding is what stops it overlapping the prose. Reserved whenever
-      // the rail is in use (`active?` in views/comments/rail.cljs), also on a
+      // the rail is in use (`rail-width` of athens.features.comments.core), also on a
       // page without discussion: else the first comment on a page would reflow
       // the whole document. It also caps the line length, which runs past 120
       // characters at 1280px without it.

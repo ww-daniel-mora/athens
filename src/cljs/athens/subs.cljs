@@ -144,11 +144,7 @@
 
 
 (defn feature-flag-enabled?
-  "Plain equivalent of the :feature-flags/enabled? sub
-  (athens.views.pages.settings, which delegates here rather than
-  duplicating this). Lives here rather than in settings.cljs because
-  athens.db needs it (deepest-child-block, sibling-uids, next-block-uid)
-  and settings.cljs already requires athens.db - putting it there would
-  be circular."
+  "Plain equivalent of the :feature-flags/enabled? sub, for code that is not a
+  view."
   [db flag]
   (get (feature-flags-value db) flag))

@@ -2,7 +2,7 @@
   (:require
     [athens.common-db                    :as common-db]
     [athens.common-events.resolver.order :as order]
-    [athens.editor-elements              :as editor-elements]
+    [athens.lib.editor-elements.core     :as editor-elements]
     [athens.lib.embeds.core              :as embeds]
     [athens.lib.logging.core             :as log]
     [athens.subs                         :as subs]

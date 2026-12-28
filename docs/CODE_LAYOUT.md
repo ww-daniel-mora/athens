@@ -39,7 +39,8 @@ exists. For the others, the last column says where that code is.
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/copy_text/` | blocks written as text to copy | in place |
 | `features/outline/` | blocks, selection, drag, block menu | `views/blocks`, part of `events.cljs` |
-| `features/editor/` | what each key does, autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `editor_elements.cljs`, `autosize.cljs`, `types/default/` (saving, taking a change), the focus effect in `effects.cljs` |
+| `features/reactions/` | the emoji on a block or comment | in place |
+| `features/editor/` | what each key does, autocomplete, paste, when an editor saves and takes a change | `editing.cljs` (Enter, Backspace, indent, unindent, whether a page opens for typing), `textarea_keydown.cljs`, `editor.cljs`, `autosize.cljs`, `types/default/` (saving, taking a change), the focus effect in `effects.cljs` |
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
 | `features/install/` | Athens as an app: installing it, and the page that shows when its server cannot be reached (`resources/public/service-worker.js`) | in place |
 | `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
@@ -49,13 +50,13 @@ exists. For the others, the last column says where that code is.
 | `features/link_offers/` | links to the pages that a new text mentions: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
-| `features/comments/` | threads, composer, rail | `views/comments` |
+| `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
 ## Shared and server
 
@@ -95,7 +96,7 @@ Read on 2026-12-25.
 
 Measured here:
 
-- `views/comments` and `js/components/Comments` change together in 56% of the
+- `views/comments` (now `features/comments`) and `js/components/Comments` change together in 56% of the
   commits that touch the less often changed of the two; `types` and
   `js/components/Query` in 47% (last 400 commits, small samples: 9 and 7).
 - Some areas need each other both ways, such as `events` with `subs` and

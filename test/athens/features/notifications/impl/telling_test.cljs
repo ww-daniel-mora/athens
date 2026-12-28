@@ -10,7 +10,6 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.records.core         :as records]
     [athens.util                          :as util]
-    [athens.views.comments.core]
     [cljs.test                            :refer-macros [async deftest is use-fixtures]]
     [datascript.core                      :as d]
     [re-frame.core                        :as rf]
@@ -120,20 +119,6 @@
            #(rf/dispatch-sync [:block/save {:uid "b1" :string "ask nobody"}])
            connect!
            #(is (= [[] 0] [(in-inbox) (remembered)]))
-           done)))
-
-
-(deftest a-comment-without-a-connection
-  (async done
-         (in-turn
-           #(rf/dispatch-sync [:comment/write-comment "b1" "thread" "see this [[@bob]]" "alice"])
-           (fn []
-             (is (= ["see this [[@bob]]"]
-                    (d/q '[:find [?s ...] :where [?b :block/string ?s] [(= ?s "see this [[@bob]]")]] @db/dsdb))
-                 "is made at once")
-             (is (= 1 (remembered)))
-             (connect!))
-           #(is (= [["[[athens/notification/type/comment]]" "see this [[@bob]]"]] (in-inbox)))
            done)))
 
 

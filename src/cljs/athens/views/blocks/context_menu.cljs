@@ -1,6 +1,5 @@
 (ns athens.views.blocks.context-menu
   (:require
-    [athens.common.utils :as common.utils]
     [athens.features.copy-text.core :as copy-text]
     [athens.features.graph.core :as graph]
     [athens.lib.embeds.core     :as embeds]
@@ -8,7 +7,6 @@
     [athens.subs.selection :as select-subs]
     [athens.util :refer [toast copy-to-clipboard!]]
     [clojure.string :as string]
-    [re-frame.core :as rf]
     [re-frame.db :as rf-db]))
 
 
@@ -50,14 +48,3 @@
                         :status      "warning"
                         :title       "Not copied: a part of this is not here yet"
                         :description "Try again when there is a connection."})))))
-
-
-(defn handle-click-comment
-  ;; Always a "start a brand-new thread" entry point (the context menu
-  ;; has no notion of an existing thread to reply to) - generates the new
-  ;; thread's uid here, client-side, rather than passing a nil sentinel -
-  ;; see athens.views.comments.core's :comment/show-editor docstring for
-  ;; why.
-  [e uid]
-  (rf/dispatch [:comment/show-editor uid (common.utils/gen-block-uid)])
-  (.. e preventDefault))

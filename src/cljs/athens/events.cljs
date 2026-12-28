@@ -13,7 +13,6 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editing                       :as editing]
-    [athens.editor-elements               :as editor-elements]
     [athens.event-correlation             :as event-correlation]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
@@ -23,6 +22,7 @@
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.features.sync.core            :as sync]
     [athens.lib.dates.core                :as dates]
+    [athens.lib.editor-elements.core      :as editor-elements]
     [athens.lib.embeds.core               :as embeds]
     [athens.lib.links.core                :as links]
     [athens.lib.logging.core              :as log]
@@ -33,7 +33,6 @@
     [athens.subs                          :as subs]
     [athens.util                          :as util]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
-    [athens.views.comments.core :as comments]
     [clojure.string                       :as string]
     [day8.re-frame.async-flow-fx]
     [day8.re-frame.tracing                :refer-macros [fn-traced]]
@@ -553,7 +552,7 @@
   :check-for-mentions
   (fn [{app-db :db} [_ uid string]]
     (let [username (people/me app-db)
-          mentions (comments/get-all-mentions app-db string username)]
+          mentions (map people/link (people/mentioned app-db string username))]
       (when (seq mentions)
         {:fx [[:dispatch (notifications/notify {:type        :mention
                                                 :recipients  mentions

@@ -13,20 +13,13 @@
     [athens.features.install.core :as install]
     [athens.features.notifications.core :as notifications]
     [athens.self-hosted.presence.events]
-    [athens.subs :as subs]
+    [athens.subs]
     [athens.util :as util]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
     [reagent.core :as r]))
 
 
 ;; re-frame
-
-(def feature-flag-enabled?
-  "Plain equivalent of the :feature-flags/enabled? sub - see
-  athens.subs/feature-flag-enabled?'s docstring for why it lives there
-  (athens.db needs it too, and can't require this ns without a cycle)."
-  subs/feature-flag-enabled?)
-
 
 (rf/reg-sub
   :feature-flags/enabled?

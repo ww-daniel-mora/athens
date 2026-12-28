@@ -9,6 +9,8 @@
     [athens.config]
     [athens.events.auth]
     [athens.features.bottom-bar.view :as bottom-bar.view]
+    [athens.features.comments.core :as comments]
+    [athens.features.comments.view :as comments.view]
     [athens.features.dictation.view :as dictation.view]
     [athens.features.help.view :as help.view]
     [athens.features.link-offers.view :as link-offers.view]
@@ -22,15 +24,25 @@
     [athens.util :refer [ToastContainer]]
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
-    [athens.views.comments.rail :as comments-rail]
+    [athens.views.blocks.core :as blocks]
     [athens.views.left-sidebar.core :as left-sidebar]
     [athens.views.pages.auth :as auth-pages]
     [athens.views.pages.core :as pages]
+    [athens.views.pages.graph :as graph-view]
+    [athens.views.pages.node-page :as node-page]
     [athens.views.pages.settings :as settings]
     [re-frame.core :as rf]))
 
 
 ;; Components
+
+(defn- sidebar-item
+  [kind uid title]
+  (case kind
+    :graph [graph-view/page uid]
+    :page  [node-page/page title {:size "sm"}]
+    :block [blocks/page uid {:size "sm"}]))
+
 
 (defn main
   []
@@ -134,12 +146,12 @@
                                         ;; Reserves the gutter the rail
                                         ;; positions itself into - see
                                         ;; MainContent.tsx's own comment.
-                                        :railWidth (if (comments-rail/active?) 320 0)}
+                                        :railWidth (comments/rail-width)}
                         (if (page-history/title)
                           [page-history.view/page]
                           [pages/view])
-                        [comments-rail/comments-rail]]
-                       [right-sidebar.view/right-sidebar]]]
+                        [comments.view/rail]]
+                       [right-sidebar.view/right-sidebar sidebar-item]]]
                      [notifications.view/panel]
                      [bottom-bar.view/bottom-bar]
                      [dictation.view/bar]

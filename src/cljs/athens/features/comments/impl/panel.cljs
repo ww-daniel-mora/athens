@@ -1,27 +1,26 @@
-(ns athens.views.comments.inline
+(ns ^:no-doc athens.features.comments.impl.panel
+  "The conversations of one block, on screen."
   (:require
-    ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
     ["/components/hooks/useVisualViewport" :refer [isFocusedFieldInView revealFocusedField]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/timeAgo.js"                   :refer [timeAgo]]
     ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem Button Box MenuSeparator Text VStack HStack Badge]]
-    [athens.common-events            :as common-events]
-    [athens.common-events.graph.ops  :as graph-ops]
     [athens.common.utils             :as common.utils]
     [athens.db                       :as db]
     [athens.editing                  :as editing]
     [athens.events.when-here         :as when-here]
+    [athens.features.comments.impl.events :as events]
+    [athens.features.comments.impl.threads :as threads]
     [athens.features.graph.core      :as graph]
     [athens.features.people.core     :as people]
+    [athens.features.reactions.core  :as reactions]
     [athens.lib.links.core           :as links]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
     [athens.util                     :as util]
     [athens.views.blocks.editor      :as editor]
-    [athens.views.blocks.reactions   :as block-reaction]
-    [athens.views.comments.core      :as comments.core]
     [clojure.string                  :as str]
     [re-frame.core                   :as rf]
     [re-frame.db                     :as rf-db]
@@ -37,47 +36,25 @@
                           :title "Copied uid to clipboard"}))))
 
 
-(rf/reg-event-fx
-  :comment/remove-comment
-  (fn [_ [_ uid]]
-    (log/debug ":comment/remove-comment:" uid)
-    {:fx [[:dispatch [:resolve-transact-forward (-> (graph-ops/build-block-remove-op @db/dsdb uid)
-                                                    (common-events/build-atomic-event))]]]}))
-
-
-(rf/reg-event-fx
-  :comment/edit-comment
-  (fn [_ [_ uid]]
-    {:fx [[:dispatch [:editing/uid uid :end]]]}))
-
-
-(rf/reg-event-fx
-  :comment/update-comment
-  (fn [_ [_ uid string]]
-    (log/debug ":comment/update-comment:" uid string)
-    {:fx [[:dispatch-n [[:resolve-transact-forward (-> (graph-ops/build-block-save-op @db/dsdb uid string)
-                                                       (common-events/build-atomic-event))]
-                        [:graph/put-property uid "athens/comment/edited" ""]
-                        [:editing/uid nil]]]]}))
-
-
 (defn create-menu
-  [{:keys [block/uid]} current-user-is-author? user-id]
+  [{:keys [block/uid]} current-user-is-author?]
   [:> MenuItemGroup
    [:> MenuItem {:value "copy-comment-ref" :onClick #(copy-comment-uid uid)}
     [:> BlockEmbedIcon]
     "Copy comment ref"]
    (when current-user-is-author?
-     [:> MenuItem {:value "edit" :onClick #(rf/dispatch [:comment/edit-comment uid])}
+     [:> MenuItem {:value "edit" :onClick #(rf/dispatch [::events/edit-comment uid])}
       [:> PencilIcon]
       "Edit"])
    (when current-user-is-author?
-     [:> MenuItem {:value "delete" :onClick #(rf/dispatch [:comment/remove-comment uid])}
+     [:> MenuItem {:value "delete" :onClick #(rf/dispatch [::events/remove-comment uid])}
       [:> TrashIcon]
       "Delete"])
-   [:> MenuItemGroup
-    [:> MenuSeparator]
-    [block-reaction/reactions-menu-list uid user-id]]])
+   ;; The switch is read here for the separator alone.
+   (when (:reactions @(rf/subscribe [:feature-flags]))
+     [:> MenuItemGroup
+      [:> MenuSeparator]
+      [reactions/menu uid]])])
 
 
 (defn comment-el
@@ -90,7 +67,6 @@
         ;; between consecutive key events and drop characters while
         ;; typing fast.
         value-atom        (atom string)
-        feature-flags     (rf/subscribe [:feature-flags])
         current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
@@ -100,13 +76,9 @@
         (reset! value-atom string))
       (let [linked-refs-count       (graph/link-count uid)
             human-timestamp         (timeAgo time)
-            current-user-is-author? (comments.core/mine? @current-user item)
-            reactions-enabled?      (:reactions @feature-flags)
-            user-id                 (:user/uid @current-user)
+            current-user-is-author? (threads/mine? @current-user item)
             properties              (:block/properties (graph/block uid))
-            reactions               (and reactions-enabled?
-                                         (block-reaction/props->reactions properties))
-            menu                    (r/as-element (create-menu item current-user-is-author? user-id))]
+            menu                    (r/as-element (create-menu item current-user-is-author?))]
         [:> CommentContainer {:menu menu :isFollowUp is-followup? :isEdited edited?}
 
          ;; if is-followup?, hide byline and avatar
@@ -150,7 +122,7 @@
           ;; In future this should be rendered differently for reply type and ref-type
           (if-not @is-editing
             [:<>
-             [athens.parse-renderer/parse-and-render string uid]
+             [parse-renderer/parse-and-render string uid]
              (when edited?
                [:> Text {:fontSize "xs"
                          :as       "span"
@@ -163,7 +135,7 @@
                                      :block/children []}
                   blur-fn           #(log/debug "blur-fn")
                   save-fn           #(reset! value-atom %)
-                  submit-edit!      (fn [] (rf/dispatch [:comment/update-comment uid @value-atom]))
+                  submit-edit!      (fn [] (rf/dispatch [::events/update-comment uid @value-atom]))
                   enter-handler     (fn jetsam-enter-handler
                                       [_uid _d-key-down]
                                       (submit-edit!))
@@ -206,26 +178,13 @@
                       :lineHeight "1.5"
                       :gridArea "refs"} linked-refs-count])
 
-         (when (and reactions-enabled? reactions)
-           [:> Reactions {:reactions        (clj->js reactions)
-                          :currentUser      user-id
-                          :onToggleReaction (partial block-reaction/toggle-reaction [:block/uid uid])}])]))))
+         [reactions/shown uid properties]]))))
 
 
 (defn comments-disclosure
-  "Chakra layers a recipe's own resolved styles (including ghost's
-  built-in :_hover background) inside a CSS @layer; a bare :bg/:borderColor
-  passed as a literal prop lands unlayered and always wins regardless of
-  selector specificity - that's what was silently killing hover feedback
-  here. Deliberately no :_expanded bg override: condition props like
-  :_expanded are ALSO literal props under the hood, subject to the exact
-  same unlayered-beats-layered problem - live-verified via a hover
-  before/after computed-style diff, which showed hover still dead
-  specifically in the expanded state once :_expanded {:bg ...} was added.
-  It's redundant anyway: the outer card VStack already carries the
-  expanded/collapsed bg distinction, and ghost's own recipe bg is already
-  transparent, so leaving this button's bg alone renders identically
-  while letting the recipe's own layered :_hover work unconditionally."
+  "The button that folds and unfolds a thread. Give it no `:bg`, `:borderColor` or
+  `:_expanded` prop: a literal prop beats the recipe's `:_hover`, which lives in a
+  CSS layer. The card around it shows whether the thread is open."
   [hide? num-comments last-comment]
   [:> Button {:justifyContent "flex-start"
               :alignItems     "flex-start"
@@ -251,9 +210,6 @@
               :flex           "1 1 auto"
               :minWidth       0
               :borderRadius   "none"
-              ;; A real ARIA disclosure-button attribute (was entirely
-              ;; absent before) - kept for its own sake even though bg no
-              ;; longer keys off it.
               :aria-expanded  (not @hide?)
               :css {"&::after" {:content "''"
                                 :opacity (if @hide? 0 1)
@@ -300,10 +256,8 @@
   recover from unpredictably and that no screen reader can present
   sensibly.
 
-  Resolve is the point of this row. Until now the only way to signal a
-  discussion was finished was to delete it, which destroyed the record
-  of it having happened; and being @mentioned once subscribed you
-  permanently, with nothing anywhere to undo it."
+  Resolve keeps the thread and its comments. Unfollow ends the notifications that
+  being mentioned started."
   [hide? num-comments last-comment thread-uid resolved? subscribed? userpage]
   [:> HStack {:className "thread-header reveal-scope"
               :align     "flex-start"
@@ -324,13 +278,13 @@
     [:> Button {:size     "xs"
                 :variant  "ghost"
                 :color    "foreground.secondary"
-                :onClick  #(comments.core/set-thread-resolved! thread-uid (not resolved?))}
+                :onClick  #(events/set-resolved! thread-uid (not resolved?))}
      (if resolved? "Reopen" "Resolve")]
     (when subscribed?
       [:> Button {:size     "xs"
                   :variant  "ghost"
                   :color    "foreground.secondary"
-                  :onClick  #(comments.core/unsubscribe! thread-uid userpage)}
+                  :onClick  #(events/unsubscribe! thread-uid userpage)}
        "Unfollow"])]])
 
 
@@ -377,7 +331,7 @@
                                                     (rf/dispatch [:editing/uid @compose-uid]))]
 
         [:> VStack (merge
-                     ;; No :gridArea here - inline-comments-panel's own
+                     ;; No :gridArea here: the panel's
                      ;; outer VStack owns "comments" now, since several
                      ;; of these can be stacked as its ordinary children.
                      ;; In one grid area they would lie on top of each other.
@@ -406,7 +360,7 @@
 
          ;; A pending/not-yet-real thread (num-comments zero, only
          ;; possible for the brand-new-thread case - a real thread always
-         ;; has >=1 comment by construction, see :comment/write-comment)
+         ;; has at least one comment, see `::events/write-comment`)
          ;; has no disclosure to show or hide - showing "0 comments" plus
          ;; a nobody-avatar directly above the box you're about to type
          ;; your first-ever comment into was dead chrome at the one
@@ -428,12 +382,12 @@
                   ;; was not left.
                   save-fn           #(when (and (= composer-uid @compose-uid)
                                                 (not (seq @value-atom)))
-                                       (rf/dispatch [:comment/hide-editor]))
+                                       (rf/dispatch [::events/hide-editor]))
                   update-fn         #(reset! value-atom %)
                   send!             (fn []
                                       (when (not (str/blank? @value-atom))
                                         ;; Passing username because we need the username for other ops before the block is created.
-                                        (rf/dispatch [:comment/write-comment block-uid thread-uid @value-atom (people/me @rf-db/app-db)])
+                                        (rf/dispatch [::events/write-comment block-uid thread-uid @value-atom (people/me @rf-db/app-db)])
                                         (reset! value-atom "")
                                         ;; The next composer is on screen and focused before
                                         ;; the key or tap that sent this one returns, so a
@@ -498,27 +452,13 @@
               ;; No border: it is not a thread but the action that makes one,
               ;; and should not weigh as much as the threads above it.
               :borderRadius "sm"
-              ;; A fresh uid, generated here, client-side, rather than a
-              ;; nil sentinel - see athens.views.comments.core's
-              ;; :comment/show-editor docstring for why.
-              :onClick  #(rf/dispatch [:comment/show-editor block-uid (common.utils/gen-block-uid)])}
+              :onClick  #(rf/dispatch [::events/compose block-uid])}
    "+ Start new thread"])
 
 
-(defn inline-comments-panel
-  "Stacked, independently-expandable list of every real thread on
-  block-uid (threads - a vector of {:block/uid ...} thread maps from
-  athens.views.comments.core/get-comment-threads), plus a bare compose
-  box for a not-yet-real \"pending\" thread whenever :comment/show-editor
-  is currently open for this block at a uid that isn't a real thread yet
-  (reached either via the very first \"Add comment\" on this block, or
-  \"+ Start new thread\" on a block that already has real threads) - see
-  :comment/show-editor's own docstring for why that pending uid is
-  stable and client-generated rather than learned after the fact: the
-  pending thread and the real one have the same key, so the composer stays
-  mounted when the first comment is saved. Otherwise, once at least one
-  real thread already exists and none is pending, a \"+ Start new
-  thread\" button."
+(defn panel
+  "Draws the threads of the block `block-uid`, as `threads/threads-from-properties`
+  gives them, and the box for a thread to be, when one is open for this block."
   [_block-uid _threads]
   ;; Form-2: show-resolved? is per-panel UI state, so it has to be
   ;; created once in the outer closure. Declared in the render body it
@@ -529,56 +469,53 @@
         ;; from the resolved ones. A thread starts open while it is written.
         hide?          (memoize
                          (fn [block-uid thread-uid]
-                           (r/atom (not @(rf/subscribe [:comment/thread-editor-open? block-uid thread-uid])))))]
+                           (r/atom (not @(rf/subscribe [::events/thread-editor-open? block-uid thread-uid])))))]
     (fn [block-uid threads]
-      (when (comments.core/enabled?)
-        (let [show-editor  @(rf/subscribe [:comment/show-editor])
-              real-uids    (set (map :block/uid threads))
-              pending-uid  (when (= block-uid (:block-uid show-editor))
-                             (:thread-uid show-editor))
-              pending?     (and pending-uid (not (contains? real-uids pending-uid)))
-              ;; Resolved threads leave the default view but stay retrievable
-              ;; - resolving is the opposite of deleting, so the record has to
-              ;; survive it. thread->record reads straight off the reactive
-              ;; property map each thread already carries, so this needs no
-              ;; extra query.
-              records      (into {} (map (juxt :block/uid comments.core/thread->record)) threads)
-              resolved?    #(get-in records [% :resolved?])
-              ;; Derived from the reactive record and passed down as an
-              ;; argument rather than read live from db/dsdb inside the row.
-              ;; dsdb is a plain atom, so dereferencing it creates no reactive
-              ;; dependency, and Reagent skips re-rendering a component whose
-              ;; arguments are all = - so unfollowing genuinely removed the
-              ;; subscriber from the graph while the button carried on
-              ;; claiming otherwise.
-              me           (people/link (people/me))
-              subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
-              open-threads (remove #(resolved? (:block/uid %)) threads)
-              resolved-n   (- (count threads) (count open-threads))]
-          ;; A stable hook for this surface. It renders in two places now -
-          ;; inline under the block on narrow viewports, in the margin rail
-          ;; on wide ones - so nothing downstream (styles, tests) should be
-          ;; identifying it by which ancestor it happens to sit under.
-          [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
-           ;; One list for the threads and the one being written, so that it
-           ;; stays the same component when its first comment makes it real and
-           ;; its composer keeps focus.
-           (doall
-             (for [thread-uid (cond-> (mapv :block/uid (if @show-resolved? threads open-threads))
-                                pending? (conj pending-uid))]
-               ^{:key thread-uid}
-               [inline-thread block-uid thread-uid (hide? block-uid thread-uid)
-                (if (contains? real-uids thread-uid)
-                  (comments.core/get-comments-in-thread @db/dsdb thread-uid)
-                  [])
-                (resolved? thread-uid)
-                (subscribed? thread-uid)]))
-           (when (pos? resolved-n)
-             [:> Button {:size "xs"
-                         :variant "ghost"
-                         :justifyContent "flex-start"
-                         :color "foreground.secondary"
-                         :onClick #(swap! show-resolved? not)}
-              (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
-           (when (and (not pending?) (seq threads))
-             [start-new-thread-button block-uid])])))))
+      (let [show-editor  @(rf/subscribe [::events/editor])
+            real-uids    (set (map :block/uid threads))
+            pending-uid  (when (= block-uid (:block-uid show-editor))
+                           (:thread-uid show-editor))
+            pending?     (and pending-uid (not (contains? real-uids pending-uid)))
+            ;; Resolved threads leave the default view but stay retrievable
+            ;; - resolving is the opposite of deleting, so the record has to
+            ;; survive it. thread->record reads straight off the reactive
+            ;; property map each thread already carries, so this needs no
+            ;; extra query.
+            records      (into {} (map (juxt :block/uid threads/thread->record)) threads)
+            resolved?    #(get-in records [% :resolved?])
+            ;; Derived from the reactive record and passed down as an
+            ;; argument rather than read live from db/dsdb inside the row.
+            ;; dsdb is a plain atom, so dereferencing it creates no reactive
+            ;; dependency, and Reagent skips re-rendering a component whose
+            ;; arguments are all = - so unfollowing genuinely removed the
+            ;; subscriber from the graph while the button carried on
+            ;; claiming otherwise.
+            me           (people/link (people/me))
+            subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
+            open-threads (remove #(resolved? (:block/uid %)) threads)
+            resolved-n   (- (count threads) (count open-threads))]
+        ;; The panel is under the block or in the margin, so styles and tests find
+        ;; it by its class, not by what it is in.
+        [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
+         ;; One list for the threads and the one being written, so that it
+         ;; stays the same component when its first comment makes it real and
+         ;; its composer keeps focus.
+         (doall
+           (for [thread-uid (cond-> (mapv :block/uid (if @show-resolved? threads open-threads))
+                              pending? (conj pending-uid))]
+             ^{:key thread-uid}
+             [inline-thread block-uid thread-uid (hide? block-uid thread-uid)
+              (if (contains? real-uids thread-uid)
+                (threads/get-comments-in-thread @db/dsdb thread-uid)
+                [])
+              (resolved? thread-uid)
+              (subscribed? thread-uid)]))
+         (when (pos? resolved-n)
+           [:> Button {:size "xs"
+                       :variant "ghost"
+                       :justifyContent "flex-start"
+                       :color "foreground.secondary"
+                       :onClick #(swap! show-resolved? not)}
+            (str resolved-n " resolved" (if @show-resolved? " · Hide" " · Show"))])
+         (when (and (not pending?) (seq threads))
+           [start-new-thread-button block-uid])]))))

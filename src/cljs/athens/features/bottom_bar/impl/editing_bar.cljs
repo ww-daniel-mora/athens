@@ -5,10 +5,10 @@
   (:require
     ["/components/BottomBar/EditingBar" :refer [EditingBar]]
     [athens.editing                      :as editing]
-    [athens.editor-elements              :as editor-elements]
     [athens.events.inline-search         :as inline-search.events]
     [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core              :as embeds]
     [athens.lib.undo.core                :as undo]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]

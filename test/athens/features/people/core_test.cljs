@@ -149,3 +149,37 @@
       " [[@Ada]]"
       "[[@Ada]] "
       "[[@Ada]]\n")))
+
+
+(deftest reading-who-a-text-names
+  (let [accounts (mapv #(hash-map :user/uid (str "7c1d" %1) :user/display-name %2)
+                       (range)
+                       ["Linus 2" "grace" "Ada" "Ada Lovelace" "grace"])
+        app      (state ada accounts)
+        names    #(people/mentioned app % nil)]
+    (testing "gives the names of the people whose page a text links to, in the order of the accounts"
+      (is (= ["Linus 2" "Ada Lovelace"] (names "ask [[@Ada Lovelace]] and [[@Linus 2]]")))
+      (is (= ["Ada"] (names "[[@Ada]]"))))
+    (testing "gives a name once for each account, however often the text has the link"
+      (is (= ["grace" "grace"] (names "[[@grace]] [[@grace]]"))))
+    (testing "finds the link anywhere in the text"
+      (is (= ["Ada"] (names "#[[@Ada]]")))
+      (is (= ["Ada"] (names "a `[[@Ada]]` in code")))
+      (is (= ["Ada"] (names "[[see [[@Ada]] here]]"))))
+    (testing "gives an empty vector when the text names nobody"
+      (are [text] (= [] (names text))
+        ""
+        "Ada"
+        "@Ada"
+        "[[Ada]]"
+        "[[@ada]]"
+        "[[@Ada Love]]"
+        "[[@Ada ]]"
+        "[[@Zeus]]")
+      (is (vector? (names "nobody"))))
+    (testing "gives an empty vector before the list of accounts is there"
+      (is (= [] (people/mentioned {} "[[@Ada]]" nil))))
+    (testing "leaves out the one it is told to, and no other"
+      (is (= ["Ada Lovelace"] (people/mentioned app "[[@Ada]] [[@Ada Lovelace]]" "Ada")))
+      (is (= ["Ada" "Ada Lovelace"] (people/mentioned app "[[@Ada]] [[@Ada Lovelace]]" "Ada Love")))
+      (is (= [] (people/mentioned app "[[@grace]]" "grace"))))))

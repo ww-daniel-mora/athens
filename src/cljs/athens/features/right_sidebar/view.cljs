@@ -1,6 +1,6 @@
 (ns ^:no-doc athens.features.right-sidebar.view
-  "The right sidebar on screen. Only the page frame uses this. It is apart from
-  `core` because it shows pages and blocks, and those use `core`."
+  "The right sidebar on screen. Only the page frame uses this. It gives the
+  function that draws what an item shows."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyIcon EmptyMessage]]
     ["/components/Icons/Icons" :refer [RightSidebarAddIcon]]
@@ -10,14 +10,11 @@
     [athens.features.right-sidebar.core :as sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
-    [athens.views.blocks.core :as blocks]
-    [athens.views.pages.graph :as graph-view]
-    [athens.views.pages.node-page :as node-page]
     [reagent.core :as r]))
 
 
 (defn- list-item
-  [{:keys [id shows expanded?]}]
+  [draw {:keys [id shows expanded?]}]
   (let [[kind value] shows
         block?       (= :block kind)
         uid          (if block? value (graph/page-uid value))
@@ -35,14 +32,13 @@
                    #(router/navigate-uid uid %))
      ;; NOTE: add support for BlockTypeProtocol
      :title      (parse-renderer/parse-to-text (or title string))
-     :children   (r/as-element (case kind
-                                 :graph [graph-view/page uid]
-                                 :page  [node-page/page title {:size "sm"}]
-                                 :block [blocks/page uid {:size "sm"}]))}))
+     :children   (r/as-element (draw kind uid title))}))
 
 
 (defn right-sidebar
-  []
+  "`draw` gets the kind of an item (`:page`, `:block` or `:graph`), its uid and,
+  for a page, its title. It returns what the item shows, as hiccup."
+  [draw]
   (let [items (sidebar/items)]
     [:> RightSidebar {:isOpen            (sidebar/open?)
                       :onResize          sidebar/set-width!
@@ -51,6 +47,6 @@
        [:> Empty {:size "lg" :mt 4}
         [:> EmptyIcon {:Icon RightSidebarAddIcon}]
         [:> EmptyMessage "Hold " [:kbd "shift"] " when clicking a page link to view the page in the sidebar."]]
-       [:> List {:items              (mapv list-item items)
+       [:> List {:items              (mapv (partial list-item draw) items)
                  :onUpdateItemsOrder (fn [id other-id old-index new-index]
                                        (sidebar/move-item! id (if (< old-index new-index) :after :before) other-id))}])]))

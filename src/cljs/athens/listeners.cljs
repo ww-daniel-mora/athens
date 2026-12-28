@@ -2,12 +2,11 @@
   (:require
     ["/components/utils/isTextField" :refer [isTextField]]
     [athens.common-db :as common-db]
-    [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.editing :as editing]
-    [athens.editor-elements :as editor-elements]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
+    [athens.features.comments.core :as comments]
     [athens.features.copy-text.core :as copy-text]
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
@@ -15,12 +14,12 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.features.sync.core :as sync]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core         :as embeds]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.subs.selection :as select-subs]
     [athens.util :as util]
-    [athens.views.comments.core :as comments]
     [goog.events :as events]
     [re-frame.core :as rf :refer [dispatch dispatch-sync]]
     [re-frame.db :as rf-db])
@@ -192,9 +191,7 @@
         ;; Comments on the block that is edited.
         :comment               (when (and editing-uid (comments/enabled?))
                                  (.. e preventDefault)
-                                 (dispatch [:comment/show-editor
-                                            editing-uid
-                                            (common.utils/gen-block-uid)]))
+                                 (comments/compose! editing-uid))
         :search                (do
                                  (dispatch [:athena/toggle])
                                  (.. e preventDefault))

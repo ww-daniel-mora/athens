@@ -1,7 +1,7 @@
 (ns athens.effects
   (:require
     [athens.api]
-    [athens.editor-elements      :as editor-elements]
+    [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core      :as embeds]
     [athens.lib.logging.core     :as log]
     [athens.util                 :as util]
@@ -25,7 +25,7 @@
 ;; Focus the target block's textarea.
 ;; There can actually be multiple elements with the same #editable-uid-UID HTML id -
 ;; the same unique datascript block can be rendered multiple times: node-page, right
-;; sidebar, linked/unlinked references. athens.editor-elements/editor
+;; sidebar, linked/unlinked references. athens.lib.editor-elements.core/editor
 ;; says which one counts.
 
 ;; If an index is passed, set cursor to that index.
