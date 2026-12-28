@@ -4,8 +4,11 @@
 
   This takes a while, and the user can go on working. A message shows that it is
   going on. The change is one step to undo. A block that changed meanwhile stays as
-  it is, and a message says so. A message also says why there is no new text."
+  it is, and a message says so. A message also says why there is no new text.
+
+  Load this library to get its entries in the \"/\" menu."
   (:require
+    ["/components/Icons/Icons"         :refer [CleanUpIcon SummarizeIcon]]
     [athens.common-db                  :as common-db]
     [athens.common-events              :as common-events]
     [athens.common-events.graph.atomic :as atomic-ops]
@@ -18,6 +21,7 @@
     [athens.lib.editor-elements.core   :as editor-elements]
     [athens.lib.embeds.core            :as embeds]
     [athens.util                       :as util]
+    [athens.views.blocks.slash-commands :as slash-commands]
     [clojure.string                    :as str]
     [re-frame.core                     :as rf]))
 
@@ -154,3 +158,14 @@
   block under it. Changes nothing while the block is being written again."
   [uid]
   (rewrite! "summary" uid))
+
+
+(slash-commands/add-command!
+  {:id      ::rewrite
+   :after   "Attachment"
+   :entries (fn [db]
+              (when (enabled? db)
+                [{:caption "Clean up" :icon CleanUpIcon}
+                 {:caption "Summarize" :icon SummarizeIcon}]))
+   :run!    (fn [{:keys [uid]} caption]
+              ((if (= "Summarize" caption) summarize! clean-up!) uid))})

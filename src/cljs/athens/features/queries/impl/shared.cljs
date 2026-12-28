@@ -1,10 +1,9 @@
-(ns athens.types.query.shared
+(ns ^:no-doc athens.features.queries.impl.shared
   "Generic helpers for the query block. Nothing here assumes a particular
   entity type or property schema: rows are flat maps of a block's own
   string plus every property it has, keyed by property name."
   (:require
-    [clojure.string                 :as string]
-    [re-frame.core                  :as rf]))
+    [clojure.string :as string]))
 
 
 (def hidden-property-keys
@@ -21,12 +20,6 @@
   (fn [hm ks]
     (->> (map #(str prefix %) ks)
          (map #(get hm %)))))
-
-
-(defn update-namespaced-property
-  [prefix uid key new-value]
-  (let [namespaced-key (str prefix key)]
-    (rf/dispatch [:graph/put-property uid namespaced-key new-value])))
 
 
 (defn visible-properties

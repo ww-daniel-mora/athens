@@ -9,9 +9,10 @@
 
 (deftest the-app-loads-everything-that-registers-itself
   (let [{:keys [adding unreached]} (unreached 'athens.core)]
-    (is (= ["athens.features.types.core"
+    (is (= ["athens.features.queries.core"
+            "athens.features.rewriting.core"
+            "athens.features.types.core"
             "athens.features.types.impl.typed-block"
-            "athens.types.query.view"
             "athens.views.blocks.plain"]
            adding)
         "a new one is added here")

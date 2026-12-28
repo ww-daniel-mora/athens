@@ -1,4 +1,4 @@
-(ns athens.types.query.run
+(ns ^:no-doc athens.features.queries.impl.run
   "Evaluating a query block: which entities it selects, which \"where\"
   conditions they must all meet (ADR-0008: \"and\" only), and their
   order. Shared by the query block itself and by pinned queries in the
@@ -10,16 +10,9 @@
   (:require
     [athens.features.graph.core    :as graph]
     [athens.features.people.core   :as people]
+    [athens.features.queries.impl.handlers   :as handlers]
     [athens.features.types.core    :as types]
-    [athens.types.query.handlers   :as handlers]
     [clojure.string                :as str]))
-
-
-(def where-key (str handlers/prefix "where"))
-(def cond-prop-key (str handlers/prefix "where/prop"))
-(def cond-op-key (str handlers/prefix "where/op"))
-(def cond-value-key (str handlers/prefix "where/value"))
-(def pinned-key (str handlers/prefix "pinned"))
 
 
 (defn- prop-string
@@ -30,13 +23,13 @@
 (defn conditions
   "[{:uid :prop :op :value}] in order, from a query block document."
   [query-doc]
-  (->> (-> query-doc :block/properties (get where-key) :block/children)
+  (->> (-> query-doc :block/properties (get handlers/where-key) :block/children)
        (sort-by :block/order)
        (mapv (fn [c]
                {:uid   (:block/uid c)
-                :prop  (prop-string c cond-prop-key)
-                :op    (prop-string c cond-op-key)
-                :value (or (some-> c :block/properties (get cond-value-key) :block/string) "")}))))
+                :prop  (prop-string c handlers/cond-prop-key)
+                :op    (prop-string c handlers/cond-op-key)
+                :value (or (some-> c :block/properties (get handlers/cond-value-key) :block/string) "")}))))
 
 
 (defn spec
@@ -47,8 +40,7 @@
    :sort-by        (prop-string query-doc (str handlers/prefix "sort/by"))
    :sort-direction (prop-string query-doc (str handlers/prefix "sort/direction"))
    :group-by       (prop-string query-doc (str handlers/prefix "group/by"))
-   :conditions     (conditions query-doc)
-   :pinned?        (= "true" (prop-string query-doc pinned-key))})
+   :conditions     (conditions query-doc)})
 
 
 (defn complete?
@@ -116,3 +108,12 @@
       [:page prop]
       (when (graph/loading? :blocks-with ":entity/type" select)
         [:blocks-with ":entity/type" select]))))
+
+
+(defn evaluate
+  "The rows of the query block `query-doc` now as `:rows`, and `on-its-way` of them as
+  `:on-its-way`. The block and the pinned section both ask here. Reactive."
+  [query-doc]
+  (let [asked (spec query-doc)]
+    {:rows       (vec (rows asked))
+     :on-its-way (on-its-way asked)}))

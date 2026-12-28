@@ -585,26 +585,55 @@
     (write (text-of (d/entity db [:block/uid uid])) #{})))
 
 
+(defn relink-tx
+  "Returns the tx-data that rewrites the text or title of each of the entities `linking`.
+
+  A title that another page has stays as it is, and so do the links to its page.
+
+  - `rewrite` gets an entity and `hide`, and returns its new text or title. It applies
+    `hide` to each text before it changes that.
+  - `taken` is a set of titles that no page may get, though no page has them in `db`."
+  [db linking rewrite taken]
+  (let [new-text (fn [entity kept]
+                   (let [marks (zipmap kept (map #(str "\u0001" %) (range)))]
+                     (links/rename-pages (rewrite entity #(links/rename-pages % marks))
+                                         (set/map-invert marks))))
+        ;; A title with a link in it is longer than the title of that page, so it comes
+        ;; after it. The order is the same everywhere.
+        [kept]   (reduce (fn [[kept taken] {title :node/title :as page}]
+                           (let [new (new-text page kept)]
+                             (cond
+                               (= title new)                               [kept taken]
+                               (or (taken new) (d/entity db [:node/title new])) [(conj kept title) taken]
+                               :else                                       [kept (conj taken new)])))
+                         [[] taken]
+                         (sort-by (juxt (comp count :node/title) :node/title)
+                                  (filter :node/title linking)))]
+    (for [{:keys [db/id] title :node/title :as entity} linking
+          :when (not (some #{title} kept))]
+      {:db/id id
+       (if title :node/title :block/string) (new-text entity kept)})))
+
+
 (defn map-new-refs
-  "Find and replace linked ref with new linked ref, based on title change."
-  [linked-refs old-title new-title]
-  (map (fn [{:block/keys [uid string] :node/keys [title]}]
-         (let [[text kw] (if title
-                           [title :node/title]
-                           [string :block/string])]
-           {:db/id [:block/uid uid]
-            kw     (links/rename-pages text {old-title new-title})}))
-       linked-refs))
+  "Returns the tx-data that calls a page by its new title wherever `linked-refs` link to it."
+  [db linked-refs old-title new-title]
+  (relink-tx db
+             linked-refs
+             (fn [{:block/keys [string] :node/keys [title]} hide]
+               (links/rename-pages (hide (or title string)) {old-title new-title}))
+             #{new-title}))
 
 
 (defn unlink-page-tx
   "Tx-data that turns every [[link]], #[[tag]] or #tag to a page into plain text."
   [db uid]
   (let [{:keys [node/title block/_refs]} (d/entity db [:block/uid uid])]
-    (for [{:keys [db/id block/string] in-title :node/title} _refs]
-      (cond-> {:db/id id}
-        string   (assoc :block/string (links/unlink string title))
-        in-title (assoc :node/title (links/unlink in-title title))))))
+    (relink-tx db
+               _refs
+               (fn [{:block/keys [string] in-title :node/title} hide]
+                 (links/unlink (hide (or in-title string)) title))
+               #{})))
 
 
 (defn get-page-document
@@ -687,16 +716,17 @@
         descendants-uids (uids-below db uid)
         gone             (conj (set descendants-uids) uid)
         text-of          (some-fn :block/string :node/title)
-        asserts          (for [linking (into #{}
-                                             (comp (map #(d/entity db [:block/uid %]))
-                                                   (filter :block/string)
-                                                   (mapcat :block/_refs))
-                                             gone)
-                               :let    [linking-uid (:block/uid linking)]
-                               :when   (and (text-of linking) (not (gone linking-uid)))]
-                           {:block/uid linking-uid
-                            (if (:block/string linking) :block/string :node/title)
-                            (text-without db gone text-of linking-uid)})
+        linking          (into #{}
+                               (comp (map #(d/entity db [:block/uid %]))
+                                     (filter :block/string)
+                                     (mapcat :block/_refs)
+                                     (filter #(and (text-of %) (not (gone (:block/uid %))))))
+                               gone)
+        asserts          (relink-tx db
+                                    linking
+                                    (fn [linking hide]
+                                      (text-without db gone (comp hide text-of) (:block/uid linking)))
+                                    #{})
         retract-kids     (mapv (fn [uid]
                                  [:db/retractEntity [:block/uid uid]])
                                (reverse descendants-uids))

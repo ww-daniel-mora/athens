@@ -4,11 +4,11 @@ import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle } fr
 import { createType, createTypedBlock, runTypeCommand, stamp } from './types-utils';
 import { expectNoSidewaysScroll, openLeftSidebar } from './state-utils';
 
-// The query block (/query, athens.types.query.handlers/convert-block-to-query!).
+// The query block (/query, athens.features.queries.core/make!).
 // Nothing is hardcoded to one entity type: the entity-type picker is
 // populated from whatever :entity/type values exist in the graph, and the
 // group-by/column list is computed from whatever properties the live result
-// set has (athens.types.query.view). See
+// set has (athens.features.queries.impl.view). See
 // docs/adr/0008-user-defined-types-and-one-query-block.md.
 
 test.beforeEach(async ({ page }) => {
@@ -53,7 +53,7 @@ const openQueryCreation = async (page: Page) => {
 // options-el is a mad-libs Sentence of FieldSlot-wrapped EnumPicker
 // comboboxes (athens.lib.stepper.core/FieldSlot/Sentence). Each blank is
 // located via the wrapping FieldSlot's id prefix
-// (athens.types.query.view/config-step-wrapper-id: "query-config-
+// (athens.features.queries.impl.view/config-step-wrapper-id: "query-config-
 // <step>-<uid>").
 const entityTypeInput = (page: Page) => page.locator('[id^="query-config-entity-type-"]').locator('input');
 const layoutInput = (page: Page) => page.locator('[id^="query-config-layout-"]').locator('input');
@@ -251,8 +251,8 @@ test('the config sentence tabs forward and Shift+Tab reverses the path, same as 
 
 // Kanban columns are user-reorderable (drag a column's header) and the
 // order is durable - persisted to the graph via
-// athens.types.query.handlers/update-query-column-order!, not just
-// client-side render state (athens.types.query.view/board-columns takes a
+// athens.features.queries.impl.handlers/update-query-column-order!, not just
+// client-side render state (athens.features.queries.impl.view/board-columns takes a
 // custom-order argument read back from a "athens/query/column-order"
 // property's own children). Proving this needs real, distinct values of
 // the group-by property: three items with three different stages.
@@ -412,7 +412,7 @@ test('Backspace deletes each field character by character, defaults included, th
   // sort-direction's own starting text ("desc") is just this field's
   // displayed text, deleted character by character exactly like a real
   // value - it's not a display-time fallback standing in for an unset
-  // property, it's a real value query.handlers/convert-block-to-query!
+  // property, it's a real value athens.features.queries.core/make!
   // wrote the moment this query block was created. Proof: sort-direction
   // itself now reads truly blank, not "desc" again - there's no merge
   // fallback left to silently re-supply it once the real property is

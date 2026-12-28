@@ -1,5 +1,5 @@
-(ns athens.types.card-shell
-  "Shared kanban card shell for /board and /query's kanban view - the
+(ns ^:no-doc athens.features.queries.impl.card-shell
+  "The card shell of the kanban view of a query: the
   drag handle, hover/drag-over styling, and open-in-sidebar action every
   card needs regardless of entity type. Per-entity-type title/metadata
   content comes from `athens.features.block-types.core/card-view` or the
