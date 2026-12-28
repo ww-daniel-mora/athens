@@ -41,8 +41,32 @@ tests:
         equal: {path: 'spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem', value: true}
       - documentIndex: 0
         contains: {path: 'spec.template.spec.containers[0].args', content: "2"}
+      - documentIndex: 0
+        notExists: {path: spec.template.spec.runtimeClassName}
+      - documentIndex: 0
+        equal: {path: 'spec.template.spec.containers[0].workingDir', value: /tmp}
       - documentIndex: 1
         equal: {path: 'spec.ports[0].port', value: 8080}
+  - it: runs that server on a graphics card, and lets go of the card before a new pod asks for it
+    template: templates/transcription.yaml
+    documentIndex: 0
+    set:
+      transcription.server:
+        enabled: true
+        image: {tag: main-cuda-1}
+        runtimeClassName: nvidia
+        extraEnv: [{name: LD_LIBRARY_PATH, value: /lib}]
+        resources: {limits: {nvidia.com/gpu: 1}}
+        tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
+    asserts:
+      - equal: {path: spec.strategy.type, value: Recreate}
+      - equal: {path: spec.progressDeadlineSeconds, value: 3600}
+      - equal: {path: spec.template.spec.runtimeClassName, value: nvidia}
+      - equal: {path: 'spec.template.spec.containers[0].env', value: [{name: LD_LIBRARY_PATH, value: /lib}]}
+      - equal: {path: 'spec.template.spec.containers[0].image', value: 'ghcr.io/ggml-org/whisper.cpp:main-cuda-1'}
+      - equal: {path: 'spec.template.spec.containers[0].resources.limits["nvidia.com/gpu"]', value: 1}
+      - equal: {path: 'spec.template.spec.containers[0].resources.limits.memory', value: 1536Mi}
+      - contains: {path: spec.template.spec.tolerations, content: {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}}
   - it: keeps the service of Athens away from the speech server
     template: templates/transcription.yaml
     documentIndex: 0

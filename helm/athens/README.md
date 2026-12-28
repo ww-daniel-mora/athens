@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.17](https://img.shields.io/badge/Version-3.0.0--beta.17-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.17](https://img.shields.io/badge/AppVersion-3.0.0--beta.17-informational?style=flat-square)
+![Version: 3.0.0-beta.18](https://img.shields.io/badge/Version-3.0.0--beta.18-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.18](https://img.shields.io/badge/AppVersion-3.0.0--beta.18-informational?style=flat-square)
 
 ## Install
 
@@ -36,7 +36,8 @@ into text:
   and, for the key, `transcription.existingSecret`. An outside service hears all that
   people dictate.
 
-Athens keeps no recordings.
+Athens keeps no recordings. [Dictation](../../docs/DICTATION.md) has the values for a processor,
+an NVIDIA card, Groq and OpenAI.
 
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
@@ -256,13 +257,15 @@ Kubernetes: `>=1.29.0-0`
 | transcription.model | string | `""` | name of the model; required with `url` |
 | transcription.server.affinity | object | `{}` | affinity for scheduling |
 | transcription.server.enabled | bool | `false` | run it, beside Athens; it downloads its model at each start of the pod |
+| transcription.server.extraEnv | list | `[]` | extra environment variables for the speech server |
 | transcription.server.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | transcription.server.image.repository | string | `"ghcr.io/ggml-org/whisper.cpp"` | image repository |
-| transcription.server.image.tag | string | `"main-1fe009caeda75f69bc864d6370b10674e45a92bd"` | image tag |
+| transcription.server.image.tag | string | `"main-96ec4d9823e9d0211944172da35f9f29134af990"` | image tag |
 | transcription.server.modelUrl | string | `"https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q8_0.bin"` | address of a Whisper model in the ggml format; larger ones hear better and take longer |
 | transcription.server.nodeSelector | object | `{}` | node labels for scheduling |
 | transcription.server.podSecurityContext | object | `{"fsGroup":1000,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
 | transcription.server.resources | object | `{"limits":{"memory":"1536Mi"},"requests":{"cpu":"100m","memory":"768Mi"}}` | requests and limits; a limit for the processor below `threads` makes it much slower |
+| transcription.server.runtimeClassName | string | `""` | runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see docs/DICTATION.md |
 | transcription.server.speechDetectorUrl | string | `"https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin"` | address of the model that finds where somebody speaks |
 | transcription.server.threads | int | `4` | threads for the work; with fewer processor cores than this it gets much slower |
 | transcription.server.tolerations | list | `[]` | tolerations for scheduling |
