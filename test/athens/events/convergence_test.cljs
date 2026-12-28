@@ -390,7 +390,9 @@
     (testing "own deletes take blocks along that were never here"
       (is (end-up-the-same? [[:look 0 false] [:edit [:page/remove 0 0 0]] [:edit [:page/remove 2 0 0]]])))
     (testing "the news of a refused edit is lost, and the next edit was accepted"
-      (is (end-up-the-same? [[:edit [:block/new 0 4 4]] [:edit [:page/new 0 0 0]]
+      ;; The page has the property already, which the browser does not know.
+      (is (end-up-the-same? [[:look 0 false] [:server-handles] [:browser-receives]
+                             [:edit [:block/move 0 4 4]] [:edit [:page/new 0 0 0]]
                              [:server-handles] [:server-handles] [:connection-lost false]])))
     (testing "a block comes to a page while the connection is lost"
       (is (end-up-the-same? [[:look 0 false] [:server-handles] [:other-person [:page/merge 1 0 0]]
