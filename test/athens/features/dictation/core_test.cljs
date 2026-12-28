@@ -258,7 +258,7 @@
       (hear! note "Call Ann" "about Backup")
       (is (= ["/mentions" {:text " about Backup"}] ((juxt :path :body) (peek (:asked @world)))))
       (answer! :on-success {:mentions [{:title "Backup" :start 7 :end 13 :sure true}]})
-      (is (= {:uid note :offers [{:title "Backup" :said "Backup" :at 15 :picked true}]} (link-offers/current))))
+      (is (= {:uid note :offers [{:title "Backup" :said "Backup" :at 15 :new false :picked true}]} (link-offers/current))))
     (testing "make room for the next dictation"
       (start! note "")
       (is (nil? (link-offers/current))))))

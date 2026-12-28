@@ -49,14 +49,20 @@
   (mapv :form (words text)))
 
 
-(defn- of-people?
-  "Whether people made this page to write in it: not one that Athens keeps for itself, the
-  name of a property, a type, or a day."
-  [db e title]
+(defn- for-people?
+  "Whether a page with this title can be one that people write in: not one that Athens keeps
+  for itself, the name of a property, or a day."
+  [title]
   (not (or (string/starts-with? title "athens/")
            (string/starts-with? title ":")
            (re-find #"[\[\]#\n]" title)
-           (dates/title-to-date title)
+           (dates/title-to-date title))))
+
+
+(defn- of-people?
+  "Whether people made this page to write in it. A property or a type is none."
+  [db e title]
+  (not (or (not (for-people? title))
            (seq (d/datoms db :avet :block/key e))
            ;; A type has properties like `:type/properties`.
            (some #(some-> (common-db/property-key db (:e %)) (string/starts-with? ":type/"))
@@ -184,5 +190,43 @@
                  (drop (count sure) (add-fitting sure (meant text words titles alike))))]
     (->> (concat sure (take most-guesses others))
          (map #(dissoc % :score))
+         (sort-by :start)
+         vec)))
+
+
+(defn- as-title
+  "`name` with a capital letter at the start, unless its first word has its own way, like
+  `iPhone`."
+  [name]
+  (if (re-find #"^[^\s\p{Lu}]*(?:\s|$)" name)
+    (str (string/upper-case (subs name 0 1)) (subs name 1))
+    name))
+
+
+(defn new-pages-in
+  "Finds which of `names` could become a page, for a program that found them in `text`.
+  Returns a map for each, in the order of the text:
+
+  - `:title`: the name as the text has it, with a capital letter at the start.
+  - `:start` and `:end`: where the text says it first, as for `subs`.
+
+  Leaves out a name that the text does not have as entire words, and one that a page has
+  already, as its title or in a link. The same goes for a day and for a title that Athens
+  keeps for itself. When two names overlap, the one that comes first in `names` stays.
+  There are five at most."
+  [db text names]
+  (let [spoken (words text)
+        known  (by-name db (mapv :v (d/datoms db :aevt :node/title)))]
+    (->> names
+         (keep (fn [name]
+                 (let [name   (string/trim name)
+                       wanted (mapv :word (words name))]
+                   (when (and (seq wanted) (for-people? name) (not (known (forms name))))
+                     (when-some [phrase (first (filter #(= wanted (mapv :word %))
+                                                       (partition (count wanted) 1 spoken)))]
+                       (let [{:keys [start end] :as place} (place (vec phrase))]
+                         (assoc place :title (as-title (subs text start end)))))))))
+         (add-fitting [])
+         (take most-guesses)
          (sort-by :start)
          vec)))

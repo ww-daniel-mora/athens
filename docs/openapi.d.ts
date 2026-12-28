@@ -486,6 +486,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/suggested-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find what in a text could be a new page
+         * @description Changes nothing in the graph. What is the name of a page already is left out: `POST /mentions` finds that. Whether there is a language model for this is part of the session.
+         */
+        post: operations["suggestPages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/telemetry": {
         parameters: {
             query?: never;
@@ -1058,6 +1078,8 @@ export interface components {
             instanceFeatures: components["schemas"]["Features"];
             /** @description Whether people can sign in with another service. */
             oidcEnabled: boolean;
+            /** @description Whether Athens can suggest new pages for a text. */
+            pageSuggestionsEnabled: boolean;
             /** @description Whether Athens can find blocks by what they mean, with `like`. */
             searchByMeaningEnabled: boolean;
             /** @description Whether Athens can send invites by email. */
@@ -1067,6 +1089,16 @@ export interface components {
             /** @description Whether Athens can turn speech into text. */
             transcriptionEnabled: boolean;
             user: components["schemas"]["Account"];
+        };
+        SuggestedPages: {
+            pages: {
+                /** @description Where that ends. */
+                end: number;
+                /** @description Where the text says it, counted in UTF-16 code units, as in JavaScript. */
+                start: number;
+                /** @description The title that the page would get. */
+                title: string;
+            }[];
         };
         Token: {
             /**
@@ -2844,6 +2876,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rewrite"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A service that Athens uses did not take what Athens sent. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+        };
+    };
+    suggestPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description For example what someone has dictated. */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedPages"];
                 };
             };
             /** @description The request does not have the right form. */

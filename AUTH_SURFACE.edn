@@ -150,6 +150,9 @@
  {:method :post :path "/api/v1/mentions"                     :auth :dual-auth
   :justification "Finds the pages that a given text names - any active account, no role gate, like search. Answers with titles of pages, which every account can read anyway, and changes nothing. The text goes to the configured embedding service, as a question of the search by meaning does."}
 
+ {:method :post :path "/api/v1/suggested-pages"              :auth :dual-auth
+  :justification "Finds what in a given text could be a new page with the configured language model - any active account, no role gate, like a rewrite. Changes nothing in the graph. The answer has only words of the text itself. That a name is left out tells that a page has it, which every account can read anyway. The key of the service stays on the server, and no error repeats what the service said."}
+
  {:method :post :path "/api/v1/transcriptions"               :auth :dual-auth
   :justification "Turns a recording into text with the configured speech service - any active account, no role gate, like uploading a file. Reads and changes nothing in the graph. The key of the service stays on the server, and no error repeats what the service said."}
 

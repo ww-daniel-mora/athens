@@ -80,6 +80,13 @@ spec:
                   name: {{ .Values.textCleanup.existingSecret }}
                   key: {{ .Values.textCleanup.apiKeyKey }}
             {{- end }}
+            {{- if .Values.pageSuggestions.existingSecret }}
+            - name: PAGE_SUGGESTIONS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.pageSuggestions.existingSecret }}
+                  key: {{ .Values.pageSuggestions.apiKeyKey }}
+            {{- end }}
             {{- if .Values.embeddings.existingSecret }}
             - name: EMBEDDINGS_API_KEY
               valueFrom:

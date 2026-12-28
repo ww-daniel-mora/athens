@@ -146,7 +146,8 @@
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
                 :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))
-                :text-cleanup-enabled? (not (str/blank? (get-in config [:config :text-cleanup :url])))}}
+                :text-cleanup-enabled? (not (str/blank? (get-in config [:config :text-cleanup :url])))
+                :page-suggestions-enabled? (not (str/blank? (get-in config [:config :page-suggestions :url])))}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (auth/any-users? store))

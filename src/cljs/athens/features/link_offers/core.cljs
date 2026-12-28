@@ -1,18 +1,20 @@
 (ns athens.features.link-offers.core
-  "Offers links to the pages that a new text mentions, such as a dictated one. The user
-  picks the ones that are right.
+  "Offers links for a new text, such as a dictated one: to the pages that it mentions, and
+  to new pages for what else it names. The user picks the ones that are right.
 
-  The server finds the pages. Nothing shows while it looks, when it finds none, or when it
-  does not answer: the text is in its block either way. A link shows the words that are in
-  the text, whatever the title of the page is.
+  The server finds the pages. It suggests new ones when it has a language model for that,
+  which can take seconds longer, so those join the others later. Nothing shows while it
+  looks, when it finds none, or when it does not answer: the text is in its block either
+  way. A link shows the words that are in the text, whatever the title of the page is.
 
   `current` returns a map:
 
   - `:uid`: the block that has the text.
-  - `:offers`: a map for each page, in the order of the text. `:title` is the page and
-    `:said` the words that mention it. `:at` is where they were in the text of the block.
-    `:picked` tells whether they become a link. At first that is so when they are a name
-    of the page, and not when they only mean something close."
+  - `:offers`: a map for each page, in the order of the text, the new pages last. `:title`
+    is the page and `:said` the words that mention it. `:at` is where they were in the text
+    of the block. `:new` tells whether the link would make the page. `:picked` tells
+    whether the words become a link. At first that is so when they are a name of a page
+    that is there, and not when they only mean something close."
   (:require
     ["/components/LinkOffers/placeOf" :refer [placeOf]]
     [athens.common-db        :as common-db]
@@ -66,37 +68,61 @@
 (rf/reg-event-fx
   ::look
   (fn [{:keys [db]} [_ uid place text]]
-    (let [id (random-uuid)]
+    (let [id    (random-uuid)
+          paths (cond-> {:mentions "/mentions"}
+                  (:auth/page-suggestions-enabled? db) (assoc :pages "/suggested-pages"))]
       (if (or (str/blank? text) (< longest (count text)))
         {:db (dissoc db ::current)}
-        {:db  (assoc db ::current {:id id :uid uid :place place :text text})
-         :api {:method     :post
-               :path       "/mentions"
-               :body       {:text text}
-               :on-success [::found id]
-               :on-failure [::not-found id]}}))))
+        {:db (assoc db ::current {:id id :uid uid :place place :text text :waiting (set (keys paths))})
+         :fx (for [[kind path] paths]
+               [:api {:method     :post
+                      :path       path
+                      :body       {:text text}
+                      :on-success [::found id kind]
+                      :on-failure [::found id kind nil]}])}))))
+
+
+(defn- apart?
+  [a b]
+  (or (<= (+ (:at a) (count (:said a))) (:at b))
+      (<= (+ (:at b) (count (:said b))) (:at a))))
+
+
+(defn- in-order
+  "The offers without those for a new page on words that are, or were, offered for one that
+  is there."
+  [offers taken]
+  (let [there (remove :new offers)]
+    (into (vec there)
+          (filter (fn [offer] (every? #(apart? offer %) (concat there taken))))
+          (filter :new offers))))
+
+
+(defn- put-current
+  "Keeps `current` while it has offers or some can still come."
+  [db {:keys [offers waiting] :as current}]
+  (if (or (seq offers) (seq waiting))
+    (assoc db ::current current)
+    (dissoc db ::current)))
 
 
 (rf/reg-event-db
   ::found
-  (fn [db [_ id {:keys [mentions]}]]
-    (let [{:keys [uid place text] :as current} (::current db)
-          own    (:node/title (db/get-root-parent-page uid))
-          offers (into []
-                       (comp (remove #(= own (:title %)))
-                             (map (fn [{:keys [title start end sure]}]
-                                    {:title title :said (subs text start end) :at (+ place start) :picked sure})))
-                       (when (= id (:id current)) mentions))]
-      (cond
-        (not= id (:id current)) db
-        (seq offers)            (assoc-in db [::current :offers] offers)
-        :else                   (dissoc db ::current)))))
-
-
-(rf/reg-event-db
-  ::not-found
-  (fn [db [_ id]]
-    (cond-> db (= id (:id (::current db))) (dissoc ::current))))
+  (fn [db [_ id kind answer]]
+    (let [{:keys [uid place text taken] :as current} (::current db)]
+      (if (not= id (:id current))
+        db
+        (let [own    (:node/title (db/get-root-parent-page uid))
+              offers (for [{:keys [title start end sure]} (get answer kind)
+                           :when (not= own title)]
+                       {:title  title
+                        :said   (subs text start end)
+                        :at     (+ place start)
+                        :new    (= :pages kind)
+                        :picked (boolean sure)})]
+          (put-current db (-> current
+                              (update :waiting disj kind)
+                              (update :offers #(in-order (concat % offers) taken)))))))))
 
 
 (rf/reg-event-db
@@ -178,10 +204,11 @@
 (rf/reg-event-fx
   ::link
   (fn [{:keys [db]} _]
-    (let [{:keys [uid offers]} (::current db)
-          picked               (filterv :picked offers)]
+    (let [{:keys [uid offers] :as current} (::current db)
+          picked (filterv :picked offers)]
       (when (seq picked)
-        {:db     (dissoc db ::current)
+        ;; New pages can still come. The others have been decided.
+        {:db     (put-current db (assoc current :offers [] :taken offers))
          ::link! {:uid uid :offers picked}}))))
 
 
@@ -189,13 +216,13 @@
   ::current
   (fn [db _]
     (let [{:keys [offers] :as current} (::current db)]
-      (when offers
+      (when (seq offers)
         (select-keys current [:uid :offers])))))
 
 
 (defn look-for!
-  "Looks for pages that `text` mentions, which has just been put into the block `uid` at
-  `place`. The offers for an earlier text go away."
+  "Looks for pages for `text`, which has just been put into the block `uid` at `place`. The
+  offers for an earlier text go away."
   [uid place text]
   (rf/dispatch [::look uid place text]))
 

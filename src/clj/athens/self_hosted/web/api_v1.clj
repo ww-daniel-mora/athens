@@ -26,6 +26,7 @@
     [athens.self-hosted.web.api-v1.reference :as reference]
     [athens.self-hosted.web.api-v1.rewrites :as v1-rewrites]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
+    [athens.self-hosted.web.api-v1.suggested-pages :as v1-suggested-pages]
     [athens.self-hosted.web.api-v1.telemetry :as v1-telemetry]
     [athens.self-hosted.web.api-v1.tokens   :as v1-tokens]
     [athens.self-hosted.web.api-v1.transcriptions :as v1-transcriptions]
@@ -436,6 +437,7 @@
                           (or (-> config :config :assets :max-upload-bytes)
                               web.assets/default-max-upload-bytes))
         (v1-mentions/routes api)
+        (v1-suggested-pages/routes api (ai-service/service (-> config :config :page-suggestions)))
         (v1-rewrites/routes (ai-service/service (-> config :config :text-cleanup)))
         (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 

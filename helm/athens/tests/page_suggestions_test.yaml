@@ -1,0 +1,16 @@
+suite: suggestions of new pages
+templates: [templates/deployment.yaml]
+set:
+  fluree.url: http://fluree:8090
+tests:
+  - it: sends texts to a service, with its key from a secret
+    set: {pageSuggestions.url: 'https://words/v1', pageSuggestions.model: m, pageSuggestions.timeoutMs: 5000000, pageSuggestions.existingSecret: mine}
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :page-suggestions {:url "https://words/v1" :model "m" :timeout-ms 5000000}}'
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: PAGE_SUGGESTIONS_API_KEY, valueFrom: {secretKeyRef: {name: mine, key: api-key}}}}
+  - it: fails for a service without a model
+    set: {pageSuggestions.url: 'https://words/v1'}
+    asserts:
+      - failedTemplate: {errorMessage: pageSuggestions.model is required when pageSuggestions.url is set}

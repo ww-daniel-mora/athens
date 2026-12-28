@@ -64,6 +64,32 @@ Without search by meaning, Athens finds only the pages that you said by name. To
 described in other words, configure the `embeddings` section of the Helm chart. Athens then sends the
 titles of your pages and each dictated text to that service.
 
+## Suggest new pages
+
+Athens can also suggest pages that you don't have yet, for example for a person, a book, or a project
+that you mentioned. They appear in the same list, marked **new page**, a few seconds later than the
+others. Select the ones that you want. When you select **Link**, Athens creates those pages and links
+to them.
+
+This requires a language model with an API that is compatible with OpenAI's. To turn it on, configure
+the `pageSuggestions` section of the Helm chart:
+
+```yaml title="values.yaml"
+pageSuggestions:
+  url: https://api.openai.com/v1
+  model: your-model
+  existingSecret: athens-language-model
+```
+
+The secret holds your API key under `api-key`. Athens sends each dictated text to the service. The key
+stays on the server. To keep the texts in your cluster, use the address of a model that you run
+yourself, for example with llama.cpp or Ollama. Without a key, leave out `existingSecret`.
+
+:::tip
+Some models think before they answer, which can take a small server longer than Athens waits. If no new
+pages appear, turn off thinking in the server of the model.
+:::
+
 ## See also
 
 - [Dictation settings](/athens/configuration/dictation/)

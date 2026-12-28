@@ -119,3 +119,26 @@
     (is (= [] (page-finder/pages-in (graph ["Car"]) "Milk." nil)))
     (is (= [] (page-finder/pages-in (graph ["Car"]) "..." (fn [_ _] (throw (Exception. "asked"))))))
     (is (= [] (page-finder/pages-in @(common-db/create-conn) "Milk" (fn [_ _] (throw (Exception. "asked"))))))))
+
+
+(deftest names-that-could-be-pages
+  (let [fresh (fn [db text & names]
+                (mapv (fn [{:keys [title start end]}] [(subs text start end) title]) (page-finder/new-pages-in db text names)))
+        db    (graph ["Home server" "Plex"] "the [box][[Home server]]")]
+    (testing "come with their place, in the order of the text, where it says them first"
+      (is (= [{:title "Ann Lee" :start 0 :end 7} {:title "Double-entry bookkeeping" :start 15 :end 39}]
+             (page-finder/new-pages-in db "Ann Lee likes: double-entry bookkeeping. Ann Lee!" ["double-entry bookkeeping" "Ann Lee"]))))
+    (testing "are as the text has them, however they came"
+      (is (= [["ann lee" "Ann lee"]] (fresh db "to ann lee" " Ann Lee "))))
+    (testing "keep a first word that has capitals of its own"
+      (is (= [["iPhone case" "iPhone case"]] (fresh db "an iPhone case" "iPhone case"))))
+    (testing "are in the text as entire words"
+      (is (= [] (fresh db "The cart is full" "car" "Ada Lovelace" "..." ""))))
+    (testing "are no names of pages, in any form"
+      (is (= [["Jellyfin" "Jellyfin"]] (fresh db "plex's box, home servers, Jellyfin" "plex's" "box" "home servers" "Jellyfin"))))
+    (testing "are no days or titles that Athens keeps"
+      (is (= [] (fresh db "December 28, 2026 athens/query [[a b]]" "December 28, 2026" "athens/query" "[[a b]]"))))
+    (testing "do not overlap: the first one given stays"
+      (is (= [["heat pump" "Heat pump"]] (fresh db "a new heat pump" "heat pump" "new heat pump" "pump"))))
+    (testing "are never more than five, the first ones"
+      (is (= ["B" "C" "D" "E" "F"] (map second (fresh db "a b c d e f" "f" "e" "d" "c" "b" "a")))))))

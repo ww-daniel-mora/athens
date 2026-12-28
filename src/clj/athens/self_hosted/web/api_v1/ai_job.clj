@@ -1,6 +1,7 @@
 (ns athens.self-hosted.web.api-v1.ai-job
   "A request that waits for an AI service."
   (:require
+    [athens.lib.ai-service.core :as ai-service]
     [athens.lib.problem.core :as problem]
     [clojure.string          :as string]
     [clojure.tools.logging   :as log])
@@ -47,3 +48,21 @@
       (text-or-problem service-name ask)
       (finally (.release places)))
     (problem/problem 503 :unavailable (str (string/capitalize (str "the " service-name)) " is busy. Try again in a moment."))))
+
+
+(defn say!
+  "What the language model `service` says about `note` when it is told `task`, or nil when
+  it says nothing or breaks off."
+  [service task note]
+  (let [answer  (ai-service/ask! service "/chat/completions"
+                                 {:messages [{:role "system" :content task}
+                                             {:role "user" :content (str "<note>\n" note "\n</note>")}]})
+        choices (:choices answer)
+        {:keys [finish_reason message]} (when (sequential? choices) (first choices))
+        content (:content message)]
+    (when (and (string? content) (not= "length" finish_reason))
+      (-> content
+          ;; Some models think aloud first.
+          (string/replace #"(?s)^\s*<think>.*?</think>" "")
+          string/trim
+          not-empty))))

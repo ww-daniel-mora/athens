@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.18](https://img.shields.io/badge/Version-3.0.0--beta.18-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.18](https://img.shields.io/badge/AppVersion-3.0.0--beta.18-informational?style=flat-square)
+![Version: 3.0.0-beta.28](https://img.shields.io/badge/Version-3.0.0--beta.28-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.28](https://img.shields.io/badge/AppVersion-3.0.0--beta.28-informational?style=flat-square)
 
 ## Install
 
@@ -53,6 +53,21 @@ Set `textCleanup.url`, `textCleanup.model` and, for the key, `textCleanup.existi
 The service gets the text of each block that somebody uses a command on, and no other.
 Small models lose details: with 3 to 4 billion parameters, some texts came back without
 something that they said. Undo brings the old text back.
+
+## Suggest new pages
+
+After a dictation, Athens offers links to the pages that the text mentions. With a language
+model it also suggests new pages, for example for a person, a book or a project that has none.
+The model can be the same as for Clean up and Summarize.
+
+Set `pageSuggestions.url`, `pageSuggestions.model` and, for the key,
+`pageSuggestions.existingSecret`. The service gets the text of every dictation, and nothing
+else of your notes. Nothing changes until somebody picks a suggestion. In a test with 14 short
+notes, Qwen3 with 4 billion parameters found 14 of 17 names and suggested nothing wrong.
+Gemma 3 of the same size found 14 too, with 3 suggestions that were too general.
+A model that thinks before it answers can take longer than `pageSuggestions.timeoutMs`, so
+turn that off. For Qwen3 in llama.cpp, that is
+`--chat-template-kwargs '{"enable_thinking":false}'`.
 
 ## Find notes by meaning
 
@@ -217,6 +232,11 @@ Kubernetes: `>=1.29.0-0`
 | opentelemetry.enabled | bool | `false` | send traces; metrics and logs have their own routes |
 | opentelemetry.endpoint | string | `""` | OTLP over HTTP endpoint, for example `http://alloy.monitoring:4318` |
 | opentelemetry.serviceName | string | `""` | service name in the traces; the full name when empty |
+| pageSuggestions.apiKeyKey | string | `"api-key"` | key of the key in the secret |
+| pageSuggestions.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
+| pageSuggestions.model | string | `""` | name of the model; required with `url` |
+| pageSuggestions.timeoutMs | int | `60000` | time that one text may take |
+| pageSuggestions.url | string | `""` | address, for example `https://api.openai.com/v1`; an outside service gets every dictated text. Athens suggests no new pages when this is empty |
 | persistence.accessModes | list | `["ReadWriteOnce"]` | access modes |
 | persistence.annotations | object | `{}` | annotations for the claim |
 | persistence.enabled | bool | `true` | keep data on a persistent volume |

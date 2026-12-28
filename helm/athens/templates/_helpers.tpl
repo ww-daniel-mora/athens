@@ -136,6 +136,7 @@ never part of it; they are passed as environment variables from Secrets.
 {{- if eq .Values.assets.backend "s3" }} :assets {:backend :s3 :s3 {:endpoint {{ .Values.assets.s3.endpoint | quote }} :region {{ .Values.assets.s3.region | quote }} :bucket {{ .Values.assets.s3.bucket | quote }}}}{{ end }}
 {{- with include "athens.transcriptionUrl" . }} :transcription {:url {{ . | quote }} :model {{ include "athens.transcriptionModel" $ | quote }} :timeout-ms {{ int64 $.Values.transcription.timeoutMs }}}{{ end }}
 {{- with .Values.textCleanup }}{{ if .url }} :text-cleanup {:url {{ .url | quote }} :model {{ required "textCleanup.model is required when textCleanup.url is set" .model | quote }} :timeout-ms {{ int64 .timeoutMs }}}{{ end }}{{ end }}
+{{- with .Values.pageSuggestions }}{{ if .url }} :page-suggestions {:url {{ .url | quote }} :model {{ required "pageSuggestions.model is required when pageSuggestions.url is set" .model | quote }} :timeout-ms {{ int64 .timeoutMs }}}{{ end }}{{ end }}
 {{- $embeddings := .Values.embeddings.url }}
 {{- with include "athens.embeddingsServer" . }}{{ $embeddings = printf "http://%s:8080/v1" . }}{{ end }}
 {{- if $embeddings }}{{ with .Values.embeddings }} :embeddings {:url {{ $embeddings | quote }} :model {{ .model | quote }} :dimensions {{ with .dimensions }}{{ . | int64 }}{{ else }}nil{{ end }} :min-score {{ if kindIs "invalid" .minScore }}0.25{{ else }}{{ .minScore }}{{ end }} :query-prefix {{ .queryPrefix | quote }} :text-prefix {{ .textPrefix | quote }}}{{ end }}{{ end }}

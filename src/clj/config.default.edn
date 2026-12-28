@@ -66,6 +66,13 @@
                 :model      nil
                 :key        nil
                 :timeout-ms 120000}
+ ;; The language model that suggests new pages for what people dictate: any that speaks
+ ;; OpenAI's API, your own or an outside one, which then gets those texts. Off without a
+ ;; :url, like "http://llama:8080/v1". The key can come from PAGE_SUGGESTIONS_API_KEY.
+ :page-suggestions {:url        nil
+                    :model      nil
+                    :key        nil
+                    :timeout-ms 60000}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }
