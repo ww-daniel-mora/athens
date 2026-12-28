@@ -8,7 +8,7 @@ import { visitPage, waitForStableLayout } from './state-utils';
 // exact same compose-box flow for both the very-first-thread case and
 // the explicit "+ Start new thread" action. The trickier on-demand
 // legacy-single-thread-block reshape is unit-tested directly
-// (test/athens/views/comments/core_test.cljs) against a real fixture
+// (test/athens/features/comments/impl/threads_test.cljs) against a real fixture
 // graph - this suite covers the real, UI-driven flows only.
 
 test.beforeEach(async ({ page }) => {

@@ -244,3 +244,5 @@ Read these. Each one was a real miss.
 | `core` had functions that the approved promises did not name | Before committing, compare the functions of `core` with the approved promises, and report each difference |
 | An order was tested with names that were in alphabetical order, so sorting them passed | In a test of an order, give data whose order no sort gives |
 | A break read `@app-db` in a view in place of a subscription, which a view follows too, so it broke nothing | To break "the view follows", read `(.-state app-db)` |
+| A test drew with React's own root, so `r/flush` did not reach the screen, and it passed only beside tests that load `reagent.dom.client` | Draw with `reagent.dom.client`, as the app does, and run the new test namespace alone too |
+| A break ended the whole run with an uncaught error or a keyword as the message of `is`, and named no test | A message of `is` is a string, and a test that clicks or types first checks that the element is there |

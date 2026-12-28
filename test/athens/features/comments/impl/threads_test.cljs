@@ -1,18 +1,11 @@
-(ns athens.views.comments.core-test
-  "Coverage for the multi-thread data model: get-comment-threads' legacy-
-  vs-container discovery, and resolve-thread-container-ops' on-demand
-  reshape of a legacy single-thread block - the one piece of real
-  migration logic in the multi-thread redesign (see
-  athens.views.comments.core's own docstrings). Everything else
-  (:comment/write-comment's orchestration, membership, notifications) is
-  a reg-event-fx handler exercised live/via e2e (test/e2e/comments.spec.ts),
-  not unit-tested here."
+(ns athens.features.comments.impl.threads-test
+  "What is read of the graph for a conversation, and the operations that change it."
   (:require
-    [athens.common-db               :as common-db]
-    [athens.common-events.fixture   :as fixture]
-    [athens.common-events.graph.ops :as graph-ops]
-    [athens.views.comments.core     :as comments]
-    [clojure.test                   :as t]))
+    [athens.common-db                      :as common-db]
+    [athens.common-events.fixture          :as fixture]
+    [athens.common-events.graph.ops        :as graph-ops]
+    [athens.features.comments.impl.threads :as threads]
+    [clojure.test                          :as t]))
 
 
 (t/use-fixtures :each (partial fixture/integration-test-fixture []))
@@ -48,63 +41,63 @@
 
 (t/deftest thread-entity?-test
   (fixture/setup! legacy-single-thread-content)
-  (t/is (true? (comments/thread-entity? @@fixture/connection "legacy-thread-uid")))
-  (t/is (false? (comments/thread-entity? @@fixture/connection "commented-uid")))
-  (t/is (false? (comments/thread-entity? @@fixture/connection "legacy-comment-1")))
+  (t/is (true? (threads/thread-entity? @@fixture/connection "legacy-thread-uid")))
+  (t/is (false? (threads/thread-entity? @@fixture/connection "commented-uid")))
+  (t/is (false? (threads/thread-entity? @@fixture/connection "legacy-comment-1")))
   ;; (and uid ...) short-circuits to nil, not false, for a nil uid -
   ;; falsy either way to every real caller (cond/when/if), but nil? is
   ;; the accurate assertion here, not false?.
-  (t/is (nil? (comments/thread-entity? @@fixture/connection nil))))
+  (t/is (nil? (threads/thread-entity? @@fixture/connection nil))))
 
 
 (t/deftest get-comment-threads-empty-for-a-fresh-block-test
   (fixture/setup! plain-block-content)
-  (t/is (= [] (comments/get-comment-threads @@fixture/connection "plain-uid"))))
+  (t/is (= [] (threads/get-comment-threads @@fixture/connection "plain-uid"))))
 
 
 (t/deftest get-comment-threads-finds-the-legacy-single-thread-test
   (fixture/setup! legacy-single-thread-content)
-  (let [threads (comments/get-comment-threads @@fixture/connection "commented-uid")]
+  (let [threads (threads/get-comment-threads @@fixture/connection "commented-uid")]
     (t/is (= 1 (count threads)))
     (t/is (= "legacy-thread-uid" (:block/uid (first threads))))))
 
 
 (t/deftest resolve-thread-container-ops-creates-an-empty-container-for-a-fresh-block-test
   (fixture/setup! plain-block-content)
-  (let [[container-uid ops] (comments/resolve-thread-container-ops @@fixture/connection "plain-uid")]
+  (let [[container-uid ops] (threads/resolve-thread-container-ops @@fixture/connection "plain-uid")]
     (doseq [op ops]
       (fixture/op-resolve-transact! op))
     (t/is (some? (common-db/block-exists? @@fixture/connection [:block/uid container-uid])))
     ;; A bare container with no thread children yet isn't itself a
     ;; thread - get-comment-threads should still report zero real threads.
-    (t/is (= [] (comments/get-comment-threads @@fixture/connection "plain-uid")))))
+    (t/is (= [] (threads/get-comment-threads @@fixture/connection "plain-uid")))))
 
 
 (t/deftest resolve-thread-container-ops-reshapes-a-legacy-block-on-demand-test
   (fixture/setup! legacy-single-thread-content)
-  (let [[container-uid ops] (comments/resolve-thread-container-ops @@fixture/connection "commented-uid")]
+  (let [[container-uid ops] (threads/resolve-thread-container-ops @@fixture/connection "commented-uid")]
     (doseq [op ops]
       (fixture/op-resolve-transact! op))
     ;; The legacy thread survived the reshape, with its own comment intact...
     (t/is (some? (common-db/block-exists? @@fixture/connection [:block/uid "legacy-thread-uid"])))
     (t/is (= 1 (count (:block/children (common-db/get-block-document @@fixture/connection [:block/uid "legacy-thread-uid"])))))
-    (t/is (true? (comments/thread-entity? @@fixture/connection "legacy-thread-uid")))
+    (t/is (true? (threads/thread-entity? @@fixture/connection "legacy-thread-uid")))
     ;; ...now living as a child of the new container, not occupying the
     ;; property slot itself anymore.
     (let [container (common-db/get-block-document @@fixture/connection [:block/uid container-uid])]
       (t/is (= ["legacy-thread-uid"] (mapv :block/uid (:block/children container)))))
     ;; Add a real second thread as another child of the same container -
-    ;; the exact op :comment/write-comment itself would build once
+    ;; the exact op a new comment builds once
     ;; resolve-thread-container-ops has already run.
     (let [new-thread-uid "new-thread-uid"
-          {:keys [new-thread-op]} (comments/new-thread @@fixture/connection new-thread-uid "" "commented-uid" "bob")
+          {:keys [new-thread-op]} (threads/new-thread @@fixture/connection new-thread-uid "" "commented-uid" "bob")
           move-op        (graph-ops/build-block-move-op
                            @@fixture/connection new-thread-uid
                            {:block/uid container-uid :relation :last})
-          {:keys [comment-op]} (comments/new-comment @@fixture/connection new-thread-uid "a second, independent thread")]
+          {:keys [comment-op]} (threads/new-comment @@fixture/connection new-thread-uid "a second, independent thread")]
       (doseq [op [new-thread-op move-op comment-op]]
         (fixture/op-resolve-transact! op))
-      (let [threads (comments/get-comment-threads @@fixture/connection "commented-uid")]
+      (let [threads (threads/get-comment-threads @@fixture/connection "commented-uid")]
         (t/is (= 2 (count threads)))
         (t/is (= #{"legacy-thread-uid" new-thread-uid} (set (map :block/uid threads))))
         ;; The legacy thread's own comment is completely untouched by the
@@ -120,12 +113,12 @@
 (t/deftest mine?
   (let [me {:user/uid "u1" :user/display-name "New name"}]
     (t/testing "goes by the account, whatever name it had"
-      (t/is (comments/mine? me {:author-uid "u1" :author "Old name"}))
-      (t/is (not (comments/mine? me {:author-uid "u2" :author "New name"}))))
+      (t/is (threads/mine? me {:author-uid "u1" :author "Old name"}))
+      (t/is (not (threads/mine? me {:author-uid "u2" :author "New name"}))))
     (t/testing "goes by the name when the comment is older than accounts"
-      (t/is (comments/mine? me {:author "New name"}))
-      (t/is (not (comments/mine? me {:author "Old name"})))
-      (t/is (not (comments/mine? {} {}))))))
+      (t/is (threads/mine? me {:author "New name"}))
+      (t/is (not (threads/mine? me {:author "Old name"})))
+      (t/is (not (threads/mine? {} {}))))))
 
 
 ;; Thread state - resolve and subscription. thread->record is the one
@@ -135,8 +128,8 @@
 
 (t/deftest thread->record-reads-a-fresh-thread-as-unresolved-test
   (fixture/setup! legacy-single-thread-content)
-  (let [thread (first (comments/get-comment-threads @@fixture/connection "commented-uid"))
-        record (comments/thread->record thread)]
+  (let [thread (first (threads/get-comment-threads @@fixture/connection "commented-uid"))
+        record (threads/thread->record thread)]
     ;; Absence of the property means unresolved - every thread that
     ;; predates resolve reads correctly with nothing backfilled.
     (t/is (false? (:resolved? record)))
@@ -147,45 +140,45 @@
 
 (t/deftest thread-resolved?-round-trips-through-the-graph-test
   (fixture/setup! legacy-single-thread-content)
-  (t/is (false? (comments/thread-resolved? @@fixture/connection "legacy-thread-uid")))
-  ;; Write the property the way set-thread-resolved! does (it dispatches
+  (t/is (false? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
+  ;; Write the property the way a press of Resolve does (it dispatches
   ;; :graph/update-in, which needs a live re-frame app; the op it
   ;; ultimately builds is this one).
   (let [[prop-uid path-ops] (graph-ops/build-path @@fixture/connection "legacy-thread-uid"
-                                                  [comments/PROP-RESOLVED])]
+                                                  [threads/PROP-RESOLVED])]
     (doseq [op path-ops]
       (fixture/op-resolve-transact! op))
     (fixture/op-resolve-transact! (graph-ops/build-block-save-op @@fixture/connection prop-uid "true"))
-    (t/is (true? (comments/thread-resolved? @@fixture/connection "legacy-thread-uid")))
-    (t/is (true? (:resolved? (comments/thread->record
-                               (first (comments/get-comment-threads @@fixture/connection "commented-uid"))))))
+    (t/is (true? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
+    (t/is (true? (:resolved? (threads/thread->record
+                               (first (threads/get-comment-threads @@fixture/connection "commented-uid"))))))
     ;; Reopening is the same writer with the opposite value - resolve is
     ;; reversible, and nothing about the thread's comments is touched.
     (fixture/op-resolve-transact! (graph-ops/build-block-save-op @@fixture/connection prop-uid "false"))
-    (t/is (false? (comments/thread-resolved? @@fixture/connection "legacy-thread-uid")))
-    (t/is (= 1 (count (comments/get-comments-in-thread @@fixture/connection "legacy-thread-uid"))))))
+    (t/is (false? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
+    (t/is (= 1 (count (threads/get-comments-in-thread @@fixture/connection "legacy-thread-uid"))))))
 
 
 (t/deftest subscribed?-and-unsubscribe-ops-test
   (fixture/setup! legacy-single-thread-content)
-  (t/is (true? (comments/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
-  (t/is (false? (comments/subscribed? @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
+  (t/is (true? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
+  (t/is (false? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
   ;; Unsubscribing a user who isn't subscribed is a no-op, not an error.
-  (t/is (= [] (comments/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
-  (doseq [op (comments/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@alice]]")]
+  (t/is (= [] (threads/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
+  (doseq [op (threads/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@alice]]")]
     (fixture/op-resolve-transact! op))
-  (t/is (false? (comments/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
+  (t/is (false? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
   ;; Members are deliberately untouched: you stop being notified without
   ;; being erased from the record of having taken part.
   (t/is (= ["[[@alice]]"]
-           (:members (comments/thread->record
-                       (first (comments/get-comment-threads @@fixture/connection "commented-uid")))))))
+           (:members (threads/thread->record
+                       (first (threads/get-comment-threads @@fixture/connection "commented-uid")))))))
 
 
 (t/deftest a-member-with-two-links-is-shown-as-written
   (let [thread {:block/uid        "a1f3c9e20"
-                :block/properties {":entity/type"                    {:block/string comments/TYPE-THREAD}
-                                   comments/PROP-MEMBERS {:block/children [{:block/string "[[@Ada]]"}
-                                                                           {:block/string "[[@Grace]] and [[@Alan]]"}]}}}]
+                :block/properties {":entity/type"                    {:block/string threads/TYPE-THREAD}
+                                   threads/PROP-MEMBERS {:block/children [{:block/string "[[@Ada]]"}
+                                                                          {:block/string "[[@Grace]] and [[@Alan]]"}]}}}]
     (t/is (= ["Ada" "[[@Grace]] and [[@Alan]]"]
-             (:participants (comments/block-comment-summary {":comment/threads" thread}))))))
+             (:participants (threads/block-comment-summary {":comment/threads" thread}))))))

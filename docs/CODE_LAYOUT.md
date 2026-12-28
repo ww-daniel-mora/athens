@@ -50,7 +50,7 @@ exists. For the others, the last column says where that code is.
 | `features/link_offers/` | links to the pages that a new text mentions: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
 | `features/pages/` | node page, daily notes, all pages, graph view | `views/pages`, part of `events.cljs` |
-| `features/comments/` | threads, composer, rail | `views/comments` |
+| `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/`, `features/queries/` | user types and properties; query blocks | `types` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
@@ -96,7 +96,7 @@ Read on 2026-12-25.
 
 Measured here:
 
-- `views/comments` and `js/components/Comments` change together in 56% of the
+- `views/comments` (now `features/comments`) and `js/components/Comments` change together in 56% of the
   commits that touch the less often changed of the two; `types` and
   `js/components/Query` in 47% (last 400 commits, small samples: 9 and 7).
 - Some areas need each other both ways, such as `events` with `subs` and

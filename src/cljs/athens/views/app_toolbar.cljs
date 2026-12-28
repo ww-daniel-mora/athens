@@ -2,6 +2,7 @@
   (:require
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
     [athens.features.dictation.core      :as dictation]
+    [athens.features.comments.core       :as comments]
     [athens.features.graph.core          :as graph]
     [athens.features.help.core           :as help]
     [athens.features.right-sidebar.core :as right-sidebar]
@@ -9,7 +10,6 @@
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
     [athens.subs]
     [athens.util                         :as util]
-    [athens.views.comments.core          :as comments]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -45,7 +45,6 @@
         right-open?            (right-sidebar/open?)
         help-open?             (help/open?)
         athena-open?           (rf/subscribe [:athena/open])
-        show-comments?         (rf/subscribe [:comment/show-comments?])
         route-name             (rf/subscribe [:current-route/name])
         route-uid              (rf/subscribe [:current-route/uid])
         theme-dark             (rf/subscribe [:theme/dark])
@@ -97,5 +96,5 @@
         :presenceDetails           (r/as-element [toolbar-presence-el])
         :notificationPopover       (r/as-element [:f> notification-popover])}
        (when (comments/enabled?)
-         {:isShowComments  @show-comments?
-          :onClickComments #(rf/dispatch [:comment/toggle-comments])}))]))
+         {:isShowComments  (comments/shown?)
+          :onClickComments #(comments/toggle!)}))]))

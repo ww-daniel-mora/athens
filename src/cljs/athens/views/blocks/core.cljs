@@ -5,8 +5,6 @@
     ["/components/Block/Container"             :refer [Container]]
     ["/components/Block/PropertyName"          :refer [PropertyName]]
     ["/components/Block/Toggle"                :refer [Toggle]]
-    ["/components/Comments/CommentChip"        :refer [CommentChip]]
-    ["/components/Comments/CommentsRail"       :refer [CommentsRailPortal]]
     ["/components/Icons/Icons"                 :refer [ArrowRightOnBoxIcon
                                                        BlockEmbedIcon
                                                        BookmarkFillIcon
@@ -48,6 +46,7 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.features.comments.core             :as comments]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
     [athens.features.reactions.core            :as reactions]
@@ -77,9 +76,6 @@
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
     [athens.views.blocks.drop-area-indicator   :as drop-area-indicator]
-    [athens.views.comments.core                :as comments]
-    [athens.views.comments.inline              :as inline-comments]
-    [athens.views.comments.rail                :as comments-rail]
     [athens.views.loading                      :as loading]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -415,7 +411,9 @@
        "Summarize"]])
    (when comments-enabled?
      [:> MenuItem {:value    "add-comment"
-                   :onClick  #(ctx-menu/handle-click-comment % uid)}
+                   :onClick  (fn [e]
+                               (comments/compose! uid)
+                               (.. e preventDefault))}
       [:> ChatBubbleIcon]
       "Add comment"])
    (when reactions-enabled?
@@ -451,8 +449,6 @@
          selected?                (rf/subscribe [::select-subs/selected? block-uid])
          selected-items           (rf/subscribe [::select-subs/items])
          feature-flags            (rf/subscribe [:feature-flags])
-         show-comments?           (rf/subscribe [:comment/show-comments?])
-         show-textarea?           (rf/subscribe [:comment/show-editor? block-uid])
          inline-refs-open?        (rf/subscribe [::inline-refs.subs/open? block-uid])
          enable-properties?       (rf/subscribe [:feature-flags/enabled? :properties])
          on-block-mount           (fn []
@@ -475,7 +471,7 @@
              children?              (seq children-uids)
              container-ref-ref      #js {:current @!container-ref}
              anchor-ref-ref         #js {:current @!anchor-ref}
-             comments-enabled?      (:comments @feature-flags)
+             comments-enabled?      (comments/enabled?)
              rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
              uid-sanitized-block    (embeds/all-inside block nil)
@@ -591,36 +587,12 @@
              ^{:key renderer-k}
              [types/outline-view renderer block {:show-edit? is-hovered-not-child?}]]
 
-            ;; The permanent marker that this block carries discussion.
-            ;; Deliberately NOT gated on @show-comments?: that preference
-            ;; governs whether the conversation is displayed, not whether
-            ;; the fact of one is knowable.
-            (when-let [summary (and comments-enabled?
-                                    (comments/block-comment-summary properties))]
-              [:> CommentChip {:count          (:count summary)
-                               :participants   (clj->js (:participants summary))
-                               :hasUnresolved  (:unresolved? summary)
-                               :onOpen         #(rf/dispatch [:comment/reveal-threads uid])}])
+            [comments/chip properties]
 
             (when in-view?
               [reactions/shown uid properties])
 
-            ;; threads read off the already-reactive `properties` map
-            ;; destructured above (comments/threads-from-properties)
-            ;; instead of a fresh @db/dsdb snapshot read - see that
-            ;; function's own docstring. This and the zoomed block page share one
-            ;; predicate for whether they show.
-            ;; One conversation, two possible homes. The block always
-            ;; owns it - a thread exists exactly while its block is
-            ;; rendered - and the rail is reached by portal rather than
-            ;; by the rail enumerating threads itself (which would mount
-            ;; every conversation in the graph; see CommentsRail.tsx).
-            (let [threads (comments/threads-from-properties properties)]
-              (when (comments/show-panel? @show-comments? @show-textarea? threads)
-                (if (comments-rail/active?)
-                  [:> CommentsRailPortal {:anchorUid uid}
-                   [inline-comments/inline-comments-panel uid threads]]
-                  [inline-comments/inline-comments-panel uid threads])))
+            [comments/panel uid properties]
 
             (when (pos? link-count)
               [block-refs-count-el
@@ -729,8 +701,6 @@
   (let [state                          (r/atom {:string/local    nil
                                                 :string/previous nil})
         uid                            (:block/uid block)
-        show-comments?                 (rf/subscribe [:comment/show-comments?])
-        show-textarea?                 (rf/subscribe [:comment/show-editor? uid])
         is-editing?                    (rf/subscribe [:editing/is-editing uid])
         properties-enabled?            (rf/subscribe [:feature-flags/enabled? :properties])]
 
@@ -739,10 +709,6 @@
                           children
                           uid
                           properties]}            block
-            ;; Read off the already-reactive `properties` (see
-            ;; comments/threads-from-properties' own docstring) instead
-            ;; of a fresh @db/dsdb snapshot read.
-            threads                    (comments/threads-from-properties properties)
             block-type                 (graph/block-type uid)
             ff                         @(rf/subscribe [:feature-flags])
             renderer-k                 (block-type-dispatcher/block-type->protocol-k block-type ff)
@@ -767,17 +733,9 @@
            ^{:key (str renderer-k uid)}
            [types/zoomed-in-view renderer block {}]]]
 
-         ;; Same shared predicate as the outline call site - see
-         ;; comments/show-panel? for why these two must not spell it out
-         ;; separately.
          [:> PageBody {}
-          (when (comments/show-panel? @show-comments? @show-textarea? threads)
-            (if (comments-rail/active?)
-              ^{:key uid}
-              [:> CommentsRailPortal {:anchorUid uid}
-               [inline-comments/inline-comments-panel uid threads]]
-              ^{:key uid}
-              [inline-comments/inline-comments-panel uid threads]))
+          ^{:key uid}
+          [comments/panel uid properties]
 
           ;; Properties
           (when (and @properties-enabled?
