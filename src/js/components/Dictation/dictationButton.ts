@@ -1,4 +1,4 @@
-import { MicrophoneIcon, StopIcon } from '@/Icons/Icons';
+import { MicrophoneIcon, StopIcon, XmarkCircleIcon } from '@/Icons/Icons';
 
 /** Where a dictation is, or 'none' when there is none. */
 export type DictationStage = 'none' | 'asking' | 'listening' | 'writing' | 'failed';
@@ -7,7 +7,7 @@ export type DictationStage = 'none' | 'asking' | 'listening' | 'writing' | 'fail
 export const dictationButton = (stage: DictationStage) => {
   switch (stage) {
     case 'asking':
-      return { name: 'Cancel dictating', label: 'Cancel', Icon: StopIcon, color: 'foreground.primary', disabled: false };
+      return { name: 'Cancel dictating', label: 'Cancel', Icon: XmarkCircleIcon, color: 'foreground.primary', disabled: false };
     case 'listening':
       return { name: 'Finish dictating', label: 'Done', Icon: StopIcon, color: 'error', disabled: false };
     default:

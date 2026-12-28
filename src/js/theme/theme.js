@@ -657,6 +657,9 @@ const config = defineConfig({
     ':root:has(.navigation-bar)': {
       '--bottom-bar-height': 'var(--navigation-bar-height)',
     },
+    ':root:has(.navigation-bar.has-words)': {
+      '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
+    },
     ':root:has(.editing-bar)': {
       '--bottom-bar-height': 'var(--editing-bar-height)',
     },
@@ -678,7 +681,7 @@ const config = defineConfig({
       textDecoration: 'underline dashed 2px var(--link-offer-line)',
     },
     ':root': {
-      '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
+      '--navigation-bar-height': 'calc(48px + var(--safe-area-inset-bottom))',
       // On top of a keyboard it is not at the edge of the screen.
       '--editing-bar-height':
         'calc(48px + max(0px, var(--safe-area-inset-bottom) - var(--keyboard-inset)))',

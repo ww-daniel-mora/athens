@@ -166,6 +166,8 @@ test('a recording that failed is sent again, and can be dropped', async ({ page 
     expect(violations).toEqual([]);
     await press(page, 'Try again');
     await expect(editor(page)).toHaveValue('Second time.');
+    // The next one can start when this one is over, which is just after the text is there.
+    await expect(bar(page)).toHaveCount(0);
 
     await startWithKeys(page);
     await press(page, 'Done');

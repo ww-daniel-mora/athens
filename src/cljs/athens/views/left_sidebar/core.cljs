@@ -1,6 +1,6 @@
 (ns athens.views.left-sidebar.core
   (:require
-    ["/components/Icons/Icons" :refer [CalendarEditFillIcon AllPagesIcon ContrastIcon SearchIcon GraphIcon SettingsIcon]]
+    ["/components/Icons/Icons" :refer [CalendarNowIcon AllPagesIcon ContrastIcon SearchIcon GraphIcon SettingsIcon]]
     ["/components/Layout/MainSidebar" :refer [MainSidebar]]
     ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Separator Link IconButton]]
     [athens.router   :as router]
@@ -53,8 +53,8 @@
         [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}}
          [:> SearchIcon]]
         "Find or Create a Page"]
-       [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarEditFillIcon]) (fn [_]
-                                                                                                   (router/nav-daily-notes))]
+       [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarNowIcon]) (fn [_]
+                                                                                              (router/nav-daily-notes))]
        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
                                                                                           (router/navigate :pages))]
 

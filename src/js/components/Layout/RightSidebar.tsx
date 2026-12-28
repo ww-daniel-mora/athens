@@ -2,7 +2,7 @@ import * as React from "react";
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "./useLayoutState";
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
-import { XmarkIcon, ChevronDownVariableIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
+import { XmarkIcon, ChevronDownIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
 import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useBackCloses } from '../hooks/useBackCloses';
 import { useInView } from 'react-intersection-observer';
@@ -175,7 +175,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
           overflow="hidden"
           whiteSpace="nowrap"
         >
-          <ChevronDownVariableIcon
+          <ChevronDownIcon
             boxSize={4}
             mr={-2}
             transform={isOpen ? undefined : "rotate(-90deg)"}
