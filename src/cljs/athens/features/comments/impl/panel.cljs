@@ -180,19 +180,9 @@
 
 
 (defn comments-disclosure
-  "Chakra layers a recipe's own resolved styles (including ghost's
-  built-in :_hover background) inside a CSS @layer; a bare :bg/:borderColor
-  passed as a literal prop lands unlayered and always wins regardless of
-  selector specificity - that's what was silently killing hover feedback
-  here. Deliberately no :_expanded bg override: condition props like
-  :_expanded are ALSO literal props under the hood, subject to the exact
-  same unlayered-beats-layered problem - live-verified via a hover
-  before/after computed-style diff, which showed hover still dead
-  specifically in the expanded state once :_expanded {:bg ...} was added.
-  It's redundant anyway: the outer card VStack already carries the
-  expanded/collapsed bg distinction, and ghost's own recipe bg is already
-  transparent, so leaving this button's bg alone renders identically
-  while letting the recipe's own layered :_hover work unconditionally."
+  "The button that folds and unfolds a thread. Give it no `:bg`, `:borderColor` or
+  `:_expanded` prop: a literal prop beats the recipe's `:_hover`, which lives in a
+  CSS layer. The card around it shows whether the thread is open."
   [hide? num-comments last-comment]
   [:> Button {:justifyContent "flex-start"
               :alignItems     "flex-start"
@@ -218,9 +208,6 @@
               :flex           "1 1 auto"
               :minWidth       0
               :borderRadius   "none"
-              ;; A real ARIA disclosure-button attribute (was entirely
-              ;; absent before) - kept for its own sake even though bg no
-              ;; longer keys off it.
               :aria-expanded  (not @hide?)
               :css {"&::after" {:content "''"
                                 :opacity (if @hide? 0 1)
@@ -267,10 +254,8 @@
   recover from unpredictably and that no screen reader can present
   sensibly.
 
-  Resolve is the point of this row. Until now the only way to signal a
-  discussion was finished was to delete it, which destroyed the record
-  of it having happened; and being @mentioned once subscribed you
-  permanently, with nothing anywhere to undo it."
+  Resolve keeps the thread and its comments. Unfollow ends the notifications that
+  being mentioned started."
   [hide? num-comments last-comment thread-uid resolved? subscribed? userpage]
   [:> HStack {:className "thread-header reveal-scope"
               :align     "flex-start"
@@ -507,10 +492,8 @@
             subscribed?  #(contains? (set (get-in records [% :subscribers])) me)
             open-threads (remove #(resolved? (:block/uid %)) threads)
             resolved-n   (- (count threads) (count open-threads))]
-        ;; A stable hook for this surface. It renders in two places now -
-        ;; inline under the block on narrow viewports, in the margin rail
-        ;; on wide ones - so nothing downstream (styles, tests) should be
-        ;; identifying it by which ancestor it happens to sit under.
+        ;; The panel is under the block or in the margin, so styles and tests find
+        ;; it by its class, not by what it is in.
         [:> VStack {:className "comments-panel" :gridArea "comments" :align "stretch" :gap 0}
          ;; One list for the threads and the one being written, so that it
          ;; stays the same component when its first comment makes it real and

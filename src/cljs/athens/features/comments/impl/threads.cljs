@@ -92,31 +92,18 @@
   (and uid (= TYPE-THREAD (common-db/get-entity-type db [:block/uid uid]))))
 
 
-(defn get-comment-threads
-  "Returns the threads of the block `parent-block-uid`, in the order they were made.
-  Handles two shapes. The `:comment/threads` property is a block that has the
-  threads as children, or it is itself the one thread, with the comments as
-  children. `resolve-thread-container-ops` changes the second shape into the
-  first when a second thread is made."
-  [db parent-block-uid]
-  (let [container (get (common-db/get-block-property-document db [:block/uid parent-block-uid]) PROP-THREADS)]
-    (cond
-      (nil? container)                        []
-      (thread-entity? db (:block/uid container)) [container]
-      :else                                   (->> (:block/children container)
-                                                   (filter #(thread-entity? db (:block/uid %)))))))
-
-
 (defn thread-entity-map?
   [thread-block]
   (= TYPE-THREAD (-> thread-block :block/properties (get PROP-ENTITY-TYPE) :block/string)))
 
 
 (defn threads-from-properties
-  "Does what `get-comment-threads` does, for the `:block/properties` of a block as
-  `athens.features.graph.core` gives them. A view that reads the threads this way
-  follows them. The comments of a thread are read apart, with
-  `get-comments-in-thread`, as these properties do not say who made a comment."
+  "Returns the threads of a block, from its `:block/properties` as
+  `athens.features.graph.core` gives them, so that a view follows them. The
+  `:comment/threads` property is a block that has the threads as children, or it
+  is itself the one thread. `resolve-thread-container-ops` changes the second
+  shape into the first when a second thread is made. The comments of a thread are
+  read with `get-comments-in-thread`, as these properties do not say who made one."
   [properties]
   (let [container (get properties PROP-THREADS)]
     (cond
@@ -218,12 +205,6 @@
                                             :relation  :last}))
 
 
-(defn subscribed?
-  "Checks whether `userpage`, such as `[[@Name]]`, subscribes to this thread."
-  [db thread-uid userpage]
-  (boolean (seq (user-in-thread-as? db PROP-SUBSCRIBERS thread-uid userpage))))
-
-
 (defn unsubscribe-ops
   "Returns the operations that remove `userpage` from the subscribers of this
   thread. It stays a member."
@@ -244,7 +225,7 @@
 
 (defn thread->record
   "Returns what a thread holds beside its comments, as `{:uid :resolved? :members
-  :subscribers}`. Takes a thread block from either way of reading the threads."
+  :subscribers}`."
   [thread-block]
   (let [props   (:block/properties thread-block)
         strings (fn [k] (->> (get props k) :block/children (mapv :block/string)))]
@@ -252,12 +233,6 @@
      :resolved?   (->bool (-> props (get PROP-RESOLVED) :block/string))
      :members     (strings PROP-MEMBERS)
      :subscribers (strings PROP-SUBSCRIBERS)}))
-
-
-(defn thread-resolved?
-  "Does what `:resolved?` of `thread->record` does, for a uid."
-  [db thread-uid]
-  (->bool (:block/string (get-thread-property db thread-uid PROP-RESOLVED))))
 
 
 (defn block-comment-summary
@@ -269,7 +244,6 @@
     (when (seq threads)
       (let [records (mapv thread->record threads)]
         {:count        (reduce + (map #(count (:block/children %)) threads))
-         :thread-count (count threads)
          ;; Members: these properties do not say who made a comment.
          :participants (->> (reverse records)
                             (mapcat :members)

@@ -96,7 +96,9 @@
 (defn shown
   "Draws the reactions of the block or comment `uid`. `properties` are its
   properties, as `athens.features.graph.core` gives them. Each emoji shows how many
-  people reacted with it, and names them. A tap on one adds or removes your own,
+  people reacted with it, and names them. The emoji come in the order of their
+  characters, the names with the first to react first. An account that is not in
+  the list shows by its uid. A tap on an emoji adds or removes your own,
   and a picker adds any other emoji. Draws nothing when there are no reactions, or
   when this Athens has reactions off."
   [uid properties]

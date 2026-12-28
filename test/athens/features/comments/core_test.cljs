@@ -271,6 +271,25 @@
        set))
 
 
+(defn- in-turn
+  "Calls each of these once the screen has what the one before it waits for. A step
+  is `[ready? f]`, and `f` is called also when it is not ready after 3 seconds."
+  [steps]
+  (when-some [[[ready? f] & more] (seq steps)]
+    (let [end  (+ (js/Date.now) 3000)
+          look (fn look
+                 []
+                 (if (or (ready?) (< end (js/Date.now)))
+                   (do (f) (in-turn more))
+                   (js/setTimeout look 20)))]
+      (js/setTimeout look 20))))
+
+
+(defn- menu-item
+  [text]
+  (first (filter #(= text (str/trim (.-textContent %))) (all js/document "[role=menuitem]"))))
+
+
 ;; A conversation as people can have it, written through the panel.
 (defn- talk!
   [container]
@@ -351,25 +370,6 @@
               (is (nil? (button container "Unfollow"))))))))))
 
 
-(defn- in-turn
-  "Calls each of these once the screen has what the one before it waits for. A step
-  is `[ready? f]`, and `f` is called also when it is not ready after 3 seconds."
-  [steps]
-  (when-some [[[ready? f] & more] (seq steps)]
-    (let [end  (+ (js/Date.now) 3000)
-          look (fn look
-                 []
-                 (if (or (ready?) (< end (js/Date.now)))
-                   (do (f) (in-turn more))
-                   (js/setTimeout look 20)))]
-      (js/setTimeout look 20))))
-
-
-(defn- menu-item
-  [text]
-  (first (filter #(= text (str/trim (.-textContent %))) (all js/document "[role=menuitem]"))))
-
-
 (deftest changing-a-comment
   (async done
          (let [restore   (rf/make-restore-fn)
@@ -396,10 +396,13 @@
                  has          (fn [text] #(menu-item text))]
              (in-turn
                [[now #(comments/compose! note)]
-                [composer (fn []
-                            (let [box (composer)]
-                              (type! box "typo")
-                              (press! box)))]
+                [#(and (composer) (identical? (composer) (.-activeElement js/document)))
+                 (fn []
+                   (testing "the box that compose! opens takes the cursor"
+                     (is (identical? (composer) (.-activeElement js/document))))
+                   (let [box (composer)]
+                     (type! box "typo")
+                     (press! box)))]
                 [element actions]
                 [(has "Edit")
                  (fn []
@@ -429,6 +432,66 @@
                    (restore)
                    (reset! rf-db/app-db app-db)
                    (done))]])))))
+
+
+(deftest the-reactions-of-a-comment
+  (with-comments
+    (fn []
+      (swap! rf-db/app-db assoc-in [:auth/instance-features :reactions] true)
+      (on-screen
+        [panel-of note]
+        (fn [container]
+          (talk! container)
+          (let [uid         (:block/uid (first (children (first (threads-of note)))))
+                [leaf path] (graph-ops/build-path @db/dsdb uid [":reactions" "👍" "u-grace"])
+                reacted     #(filter (fn [b] (str/starts-with? (.-textContent b) "👍"))
+                                     (all container ".block-reactions button"))]
+            (testing "a comment draws its reactions"
+              (is (empty? (reacted)))
+              (act! (fn []
+                      (run! edit-graph! path)
+                      (edit-graph! (graph-ops/build-block-save-op @db/dsdb leaf ""))))
+              (is (= ["👍1"] (map #(.-textContent %) (reacted)))))))))))
+
+
+(deftest the-menu-of-another-persons-comment
+  (async done
+         (let [restore   (rf/make-restore-fn)
+               app-db    @rf-db/app-db
+               matches   screen/matches?
+               container (.createElement js/document "div")
+               _         (do (set! screen/matches? (constantly false))
+                             (set-up!)
+                             (sign-in! "Linus"))
+               _         (.appendChild js/document.body container)
+               root      (rdom/create-root container)
+               _         (set! (.-IS_REACT_ACT_ENVIRONMENT js/globalThis) false)
+               element   #(.querySelector container "[aria-label='Comment actions']")
+               composer  #(first (composers container))]
+           (rdom/render root (framed [panel-of note]))
+           (in-turn
+             [[(constantly true) #(comments/compose! note)]
+              [composer (fn []
+                          (let [box (composer)]
+                            (type! box "not yours")
+                            (press! box)))]
+              [element (fn []
+                         (sign-in! "Ada")
+                         (r/flush)
+                         (some-> ^js (element) .focus)
+                         (some-> ^js (element) .click))]
+              [#(menu-item "Copy comment ref")
+               (fn []
+                 (testing "someone else's comment offers no Edit and no Delete"
+                   (is (some? (menu-item "Copy comment ref")))
+                   (is (nil? (menu-item "Edit")))
+                   (is (nil? (menu-item "Delete"))))
+                 (rdom/unmount root)
+                 (.remove container)
+                 (set! screen/matches? matches)
+                 (restore)
+                 (reset! rf-db/app-db app-db)
+                 (done))]]))))
 
 
 (deftest who-hears-of-a-comment
@@ -571,6 +634,8 @@
               (act! comments/toggle!)
               (is (some? (panel)))
               (is (= [true false true] @seen)))
+            (testing "toggle! that shows them leaves an open box"
+              (is (= 1 (count (composers container)))))
             (testing "the mark stays while they are hidden, and a tap shows them"
               (act! comments/toggle!)
               (is (nil? (panel)))
@@ -591,12 +656,17 @@
               (is (nil? (chip))))
             (talk! container)
             (send! container "second")
-            (testing "has the number of comments and whether a thread is unresolved"
-              (is (= "2 comments, unresolved" (.getAttribute (chip) "aria-label")))
-              (is (nil? (.querySelector container ".other .comment-chip")))
+            (tap! (button container "+ Start new thread"))
+            (send! container "third")
+            (testing "has the number of comments of all its threads"
+              (is (= "3 comments, unresolved" (.getAttribute (chip) "aria-label")))
+              (is (nil? (.querySelector container ".other .comment-chip"))))
+            (testing "says unresolved while any thread is, and not after the last"
               (tap! (button container "Resolve"))
-              (is (= "2 comments" (.getAttribute (chip) "aria-label"))))
-            (testing "shows the people who take part"
+              (is (= "3 comments, unresolved" (.getAttribute (chip) "aria-label")))
+              (tap! (button container "Resolve"))
+              (is (= "3 comments" (.getAttribute (chip) "aria-label"))))
+            (testing "shows each person who takes part once, also one in two threads"
               (is (= 2 (count (all (chip) "[data-scope=avatar][data-part=root]")))))
             (testing "draws nothing when this Athens has no comments"
               (act! #(swap! rf-db/app-db assoc :auth/instance-features {:comments false}))

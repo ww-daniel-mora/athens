@@ -33,9 +33,10 @@
 
 
 (defn compose!
-  "Opens the box for a new conversation about the block `uid`. One box is open at a
-  time, so this closes any other. The box shows also while conversations are
-  hidden. Nothing shows when this Athens has no comments.
+  "Opens the box for a new conversation about the block `uid`. The box takes the
+  cursor. Only one box for a new conversation is open at a time. The box shows
+  also while conversations are hidden. Nothing shows when this Athens has no
+  comments.
 
   The box opens after this returns. The graph has the thread once its first
   comment is sent."
@@ -95,6 +96,15 @@
   "Draws the conversations of the block `uid`, or nothing. `properties` are its
   properties, as `athens.features.graph.core` gives them. The panel has the
   threads, a box to reply in each, and the box that `compose!` opens.
+
+  In the panel a person can:
+
+  - resolve a thread, and open it again
+  - unfollow a thread
+  - edit and delete their own comments
+  - send with Enter or Ctrl+Enter
+
+  A text stays in its box until the block of the panel is here.
 
   It draws nothing when:
 

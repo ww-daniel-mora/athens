@@ -50,14 +50,33 @@
   (t/is (nil? (threads/thread-entity? @@fixture/connection nil))))
 
 
-(t/deftest get-comment-threads-empty-for-a-fresh-block-test
+(defn- threads-of
+  "The threads of a block, read from its properties as the app reads them."
+  [uid]
+  (threads/threads-from-properties
+    (:block/properties (common-db/get-block-document @@fixture/connection [:block/uid uid]))))
+
+
+(defn- record-of
+  "The record of the first thread of a block."
+  [uid]
+  (threads/thread->record (first (threads-of uid))))
+
+
+(defn- subscribes?
+  "Checks whether the first thread of `commented-uid` has this subscriber."
+  [userpage]
+  (contains? (set (:subscribers (record-of "commented-uid"))) userpage))
+
+
+(t/deftest no-threads-for-a-fresh-block-test
   (fixture/setup! plain-block-content)
-  (t/is (= [] (threads/get-comment-threads @@fixture/connection "plain-uid"))))
+  (t/is (= [] (threads-of "plain-uid"))))
 
 
-(t/deftest get-comment-threads-finds-the-legacy-single-thread-test
+(t/deftest threads-from-properties-finds-the-legacy-single-thread-test
   (fixture/setup! legacy-single-thread-content)
-  (let [threads (threads/get-comment-threads @@fixture/connection "commented-uid")]
+  (let [threads (threads-of "commented-uid")]
     (t/is (= 1 (count threads)))
     (t/is (= "legacy-thread-uid" (:block/uid (first threads))))))
 
@@ -69,8 +88,8 @@
       (fixture/op-resolve-transact! op))
     (t/is (some? (common-db/block-exists? @@fixture/connection [:block/uid container-uid])))
     ;; A bare container with no thread children yet isn't itself a
-    ;; thread - get-comment-threads should still report zero real threads.
-    (t/is (= [] (threads/get-comment-threads @@fixture/connection "plain-uid")))))
+    ;; thread - there should still be report zero real threads.
+    (t/is (= [] (threads-of "plain-uid")))))
 
 
 (t/deftest resolve-thread-container-ops-reshapes-a-legacy-block-on-demand-test
@@ -97,7 +116,7 @@
           {:keys [comment-op]} (threads/new-comment @@fixture/connection new-thread-uid "a second, independent thread")]
       (doseq [op [new-thread-op move-op comment-op]]
         (fixture/op-resolve-transact! op))
-      (let [threads (threads/get-comment-threads @@fixture/connection "commented-uid")]
+      (let [threads (threads-of "commented-uid")]
         (t/is (= 2 (count threads)))
         (t/is (= #{"legacy-thread-uid" new-thread-uid} (set (map :block/uid threads))))
         ;; The legacy thread's own comment is completely untouched by the
@@ -128,7 +147,7 @@
 
 (t/deftest thread->record-reads-a-fresh-thread-as-unresolved-test
   (fixture/setup! legacy-single-thread-content)
-  (let [thread (first (threads/get-comment-threads @@fixture/connection "commented-uid"))
+  (let [thread (first (threads-of "commented-uid"))
         record (threads/thread->record thread)]
     ;; Absence of the property means unresolved - every thread that
     ;; predates resolve reads correctly with nothing backfilled.
@@ -138,9 +157,9 @@
     (t/is (= ["[[@alice]]"] (:subscribers record)))))
 
 
-(t/deftest thread-resolved?-round-trips-through-the-graph-test
+(t/deftest resolved-round-trips-through-the-graph-test
   (fixture/setup! legacy-single-thread-content)
-  (t/is (false? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
+  (t/is (false? (:resolved? (record-of "commented-uid"))))
   ;; Write the property the way a press of Resolve does (it dispatches
   ;; :graph/update-in, which needs a live re-frame app; the op it
   ;; ultimately builds is this one).
@@ -149,30 +168,29 @@
     (doseq [op path-ops]
       (fixture/op-resolve-transact! op))
     (fixture/op-resolve-transact! (graph-ops/build-block-save-op @@fixture/connection prop-uid "true"))
-    (t/is (true? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
-    (t/is (true? (:resolved? (threads/thread->record
-                               (first (threads/get-comment-threads @@fixture/connection "commented-uid"))))))
+    (t/is (true? (:resolved? (record-of "commented-uid"))))
+    (t/is (true? (:resolved? (record-of "commented-uid"))))
     ;; Reopening is the same writer with the opposite value - resolve is
     ;; reversible, and nothing about the thread's comments is touched.
     (fixture/op-resolve-transact! (graph-ops/build-block-save-op @@fixture/connection prop-uid "false"))
-    (t/is (false? (threads/thread-resolved? @@fixture/connection "legacy-thread-uid")))
+    (t/is (false? (:resolved? (record-of "commented-uid"))))
     (t/is (= 1 (count (threads/get-comments-in-thread @@fixture/connection "legacy-thread-uid"))))))
 
 
-(t/deftest subscribed?-and-unsubscribe-ops-test
+(t/deftest subscribers-and-unsubscribe-ops-test
   (fixture/setup! legacy-single-thread-content)
-  (t/is (true? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
-  (t/is (false? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
+  (t/is (true? (subscribes? "[[@alice]]")))
+  (t/is (false? (subscribes? "[[@bob]]")))
   ;; Unsubscribing a user who isn't subscribed is a no-op, not an error.
   (t/is (= [] (threads/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@bob]]")))
   (doseq [op (threads/unsubscribe-ops @@fixture/connection "legacy-thread-uid" "[[@alice]]")]
     (fixture/op-resolve-transact! op))
-  (t/is (false? (threads/subscribed? @@fixture/connection "legacy-thread-uid" "[[@alice]]")))
+  (t/is (false? (subscribes? "[[@alice]]")))
   ;; Members are deliberately untouched: you stop being notified without
   ;; being erased from the record of having taken part.
   (t/is (= ["[[@alice]]"]
            (:members (threads/thread->record
-                       (first (threads/get-comment-threads @@fixture/connection "commented-uid")))))))
+                       (first (threads-of "commented-uid")))))))
 
 
 (t/deftest a-member-with-two-links-is-shown-as-written

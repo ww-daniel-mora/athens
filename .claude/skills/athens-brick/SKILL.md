@@ -246,3 +246,7 @@ Read these. Each one was a real miss.
 | A break read `@app-db` in a view in place of a subscription, which a view follows too, so it broke nothing | To break "the view follows", read `(.-state app-db)` |
 | A test drew with React's own root, so `r/flush` did not reach the screen, and it passed only beside tests that load `reagent.dom.client` | Draw with `reagent.dom.client`, as the app does, and run the new test namespace alone too |
 | A break ended the whole run with an uncaught error or a keyword as the message of `is`, and named no test | A message of `is` is a string, and a test that clicks or types first checks that the element is there |
+| A mark that counts over threads was tested with one thread, so looking at the first only passed | Test a number or "any" with two threads |
+| A switch was tested one way only, so doing the same both ways passed | Test a switch in both directions, with what it leaves alone |
+| What a view offers or draws could be taken out, or offered to everyone, unseen | One break for each thing that a view offers or draws |
+| A docstring and a test promised what a view does with its feature off, and nobody had decided it | Decide what a view does when its feature is off before you promise it |
