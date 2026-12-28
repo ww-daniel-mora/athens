@@ -129,7 +129,7 @@ const Writing = ({ place }: { place: string }) => {
   return (
     <>
       <Spinner size="sm" flexShrink={0} />
-      <Lines title="Writing it down" detail={long ? 'The first one can take half a minute.' : place} />
+      <Lines title="Writing it down" detail={long ? 'This can take half a minute.' : place} />
     </>
   );
 };

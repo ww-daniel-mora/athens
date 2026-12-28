@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon MicrophoneIcon CleanUpIcon SummarizeIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon CleanUpIcon SummarizeIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
@@ -10,7 +10,6 @@
     [athens.events.inline-search :as inline-search.events]
     [athens.events.selection :as select-events]
     [athens.events.when-here :as when-here]
-    [athens.features.dictation.core :as dictation]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.rewriting.core :as rewriting]
@@ -178,9 +177,6 @@
            ;; slash command does.
            ["Attachment" LinkIcon :upload-attachment nil nil]])
 
-    (and (dictation/enabled? db) (nil? (dictation/stage db)))
-    (conj ["Dictate" MicrophoneIcon :dictate nil nil])
-
     (rewriting/enabled? db)
     (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
            ["Summarize" SummarizeIcon :summarize nil nil]])
@@ -324,11 +320,6 @@
     (do
       (replace-range! state-hooks target value from end "" from)
       (open-attachment-picker! target from))
-
-    (= expansion :dictate)
-    (do
-      (replace-range! state-hooks target value from end "" from)
-      (dictation/start! block-uid (subs value 0 from)))
 
     (#{:clean-up :summarize} expansion)
     (do

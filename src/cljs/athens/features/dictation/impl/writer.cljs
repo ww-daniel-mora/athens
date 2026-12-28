@@ -102,11 +102,15 @@
 
 
 (defn- in-view?
+  "Is all of `element` on the screen, and not behind the bar at the bottom?"
   [element]
-  (let [rect (.getBoundingClientRect element)]
+  (let [rect (.getBoundingClientRect element)
+        bar  (.querySelector js/document ".bottom-bar")]
     (and (pos? (.-height rect))
          (<= 0 (.-top rect))
-         (<= (.-bottom rect) (.-innerHeight js/window)))))
+         (<= (.-bottom rect) (if bar
+                               (.-top (.getBoundingClientRect bar))
+                               (.-innerHeight js/window))))))
 
 
 (defn- show!

@@ -660,6 +660,9 @@ const config = defineConfig({
     ':root:has(.editing-bar)': {
       '--bottom-bar-height': 'var(--editing-bar-height)',
     },
+    ':root:has(.dictation-bar)': {
+      '--dictation-room': '4rem',
+    },
     ':root': {
       '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
       // On top of a keyboard it is not at the edge of the screen.
@@ -671,6 +674,8 @@ const config = defineConfig({
       // The height of the bar in the document; the rules above set it. Nothing
       // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
+      // What the messages leave free over that for the dictation bar.
+      '--dictation-room': '0px',
       '--touch-target': '44px',
       // A line of a block's text, and the row that it and its controls are in
       // (components/Row).

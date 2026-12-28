@@ -146,12 +146,12 @@
 
 
 (defn- gives-up-dictation?
-  "Does this Escape end the dictation? One in a field or menu is for that, and a
-  recording that failed is not lost by habit."
+  "Does this Escape end the dictation? One in a field or menu is for that, and what
+  was said to the end is not lost by habit."
   [^js e]
   (let [db @rf-db/app-db]
     (and (= KeyCodes.ESC (.-keyCode e))
-         (#{:asking :listening :writing} (dictation/stage db))
+         (#{:asking :listening} (dictation/stage db))
          (not (isTextField (.-target e)))
          (empty? (select-subs/items-value db))
          (not (covered?)))))

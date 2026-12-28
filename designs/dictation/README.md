@@ -6,6 +6,7 @@ was not tested then.
 
 Built differently: the button that waits for the microphone is called `Cancel dictating`, because the bar
 has a `Cancel` too, and the keys also count with Shift, as the other Alt shortcuts do.
+Escape no longer cancels while the text is written: what was said to the end is not lost by habit.
 
 ## What is wrong now
 
@@ -97,7 +98,7 @@ Keep the floating bar and its position: centred, 12 px above the bottom bar or k
 | 3 s without any sound since the start | `No sound yet` `0:04` | `Is the right microphone on?` | flat bars | ✕, `Done` |
 | Last 30 s | `Listening` `30 s left` | target | sound bars | ✕, `Done` |
 | Writing | `Writing it down` | target | spinner | ✕ |
-| Writing, after 4 s | `Writing it down` | `The first one can take half a minute.` | spinner | ✕ |
+| Writing, after 4 s | `Writing it down` | `This can take half a minute.` | spinner | ✕ |
 | Failed | `No text yet` | `{problem} The recording is still here.` | none | `Discard`, `Try again` |
 
 - Failed: the text takes the full width and wraps; the buttons are on a second row, right.
@@ -146,7 +147,7 @@ The stop icon is new: a filled 9 × 9 square, corner radius 2, in the 14 × 14 v
 | Change | bar content, colours and widths; editing bar's microphone becomes stop; refused text |
 | Add | toolbar button, navigation bar item, `Alt+M`, target rules, sound level, `Added to …` toast, wake lock |
 | Remove | the `/` command `Finish dictating`; "of 5:00"; the pulsing microphone |
-| Demote | `/Dictate` stays for those who look there; do not teach it |
+| Remove, after a review of the built version | the `/` command `Dictate`: it only repeated the button and Alt+M |
 
 Also update: ADR 28's table (a navigation bar item), `test/mobile/action-parity.md`, `dictation.spec.ts`, and stories for each row of the state table.
 

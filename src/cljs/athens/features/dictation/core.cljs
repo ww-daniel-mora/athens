@@ -5,7 +5,8 @@
   `cancel!` drops it. Nothing keeps the recording after that. If the block is gone
   or cannot be loaded when the text comes, a message offers the text to copy.
 
-  It goes to the cursor, or else into a new block at the end of what is open, or
+  It goes to the cursor, which is the end of the block when the text before it has
+  changed since. Without a cursor in a block it goes into a new block at the end of what is open, or
   else of today's note. That is settled when it starts. The new block is made when
   the text comes.
 
@@ -211,14 +212,6 @@
   when the answer changes."
   []
   @(rf/subscribe [::current]))
-
-
-(defn start!
-  "Starts to listen for the block `uid`. The text goes after `before`, the text that
-  the block has up to the cursor. If the block starts with something else, it
-  goes at the end. Changes nothing while there is a dictation."
-  [uid before]
-  (rf/dispatch [::start (place/in-block uid before)]))
 
 
 (defn stop!

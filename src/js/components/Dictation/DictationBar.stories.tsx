@@ -65,7 +65,7 @@ export const Writing = meta.story({ render: () => bar({ stage: 'writing' }) });
 export const WritingForLong = meta.story({
   render: () => bar({ stage: 'writing' }),
   play: async ({ canvas }) => {
-    await canvas.findByText('The first one can take half a minute.', {}, { timeout: 6000 });
+    await canvas.findByText('This can take half a minute.', {}, { timeout: 6000 });
   },
 });
 

@@ -39,7 +39,7 @@
     title))
 
 
-(defn in-block
+(defn- in-block
   "The place in the block `uid`, after the text `before`."
   [uid before]
   (let [page (db/get-root-parent-page (embeds/own-uid uid))]

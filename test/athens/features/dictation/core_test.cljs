@@ -90,10 +90,27 @@
   (rf/dispatch (conj (kind (peek (:asked @world))) answer)))
 
 
+(defn- start!
+  "Someone presses the button with the cursor in the block `uid`, after the text
+  `before`. The focus is then back where it was."
+  [uid before]
+  (let [focused  js/document.activeElement
+        textarea (js/document.createElement "textarea")]
+    (set! (.-id textarea) (editor-elements/editor-id uid))
+    (set! (.-className textarea) editor-elements/block-editor-class)
+    (set! (.-value textarea) before)
+    (.appendChild js/document.body textarea)
+    (.focus textarea)
+    (.setSelectionRange textarea (count before) (count before))
+    (dictation/press!)
+    (.remove textarea)
+    (.focus focused)))
+
+
 (defn- hear!
   "A whole dictation for `uid`, in which someone says `text`."
   [uid before text]
-  (dictation/start! uid before)
+  (start! uid before)
   (allow!)
   (dictation/stop!)
   (answer! :on-success {:text text}))
@@ -180,7 +197,7 @@
         (is (nil? (dictation/current)))
         (is (nil? (dictation/stage {}))))
       (testing "asking, until the browser gives the microphone"
-        (dictation/start! note "")
+        (start! note "")
         (is (= {:stage :asking :place "In Notes" :longest 300000} (dictation/current)))
         (is (= :asking (dictation/stage @rf-db/app-db)))
         (is (= [nil :asking] (stages))))
@@ -212,7 +229,7 @@
 (deftest a-failure
   (run-test-sync
     (outside!)
-    (dictation/start! note "")
+    (start! note "")
     (allow!)
     (dictation/stop!)
     (testing "says so when there is no answer at all"
@@ -228,27 +245,13 @@
       (is (= 2 (count (:asked @world)))))))
 
 
-(deftest one-at-a-time
-  (run-test-sync
-    (outside!)
-    (edit-graph! (atomic-ops/make-block-new-op "c05e8b6d4" {:page/title "Notes" :relation :last}))
-    (dictation/start! note "")
-    (allow!)
-    (testing "a second start changes nothing"
-      (dictation/start! "c05e8b6d4" "")
-      (is (= :listening (:stage (dictation/current))))
-      (dictation/stop!)
-      (answer! :on-success {:text "Hello."})
-      (is (= ["Hello. Call Ann today." ""] (map text-of [note "c05e8b6d4"]))))))
-
-
 (deftest stopping
   (run-test-sync
     (outside!)
     (testing "changes nothing before Athens listens"
       (dictation/stop!)
       (is (nil? (dictation/current)))
-      (dictation/start! note "")
+      (start! note "")
       (dictation/stop!)
       (is (= :asking (:stage (dictation/current)))))
     (testing "happens too when the browser ends the recording"
@@ -266,7 +269,7 @@
             timers      (atom {})]
         (set! js/setTimeout (fn [f milliseconds] (swap! timers assoc milliseconds f) 0))
         (try
-          (dictation/start! note "")
+          (start! note "")
           (allow!)
           (finally
             (set! js/setTimeout set-timeout)))
@@ -281,10 +284,10 @@
   (run-test-sync
     (outside!)
     (testing "ends the dictation and tells the user why"
-      (dictation/start! note "")
+      (start! note "")
       (refuse! "NotAllowedError")
       (is (nil? (dictation/current)))
-      (dictation/start! note "")
+      (start! note "")
       (refuse! "NotFoundError")
       (is (nil? (dictation/current)))
       (is (= ["Athens may not use the microphone" "No microphone"] (:told @world))))))
@@ -294,25 +297,25 @@
   (run-test-sync
     (outside!)
     (testing "while the browser asks: the microphone goes off when it comes"
-      (dictation/start! note "")
+      (start! note "")
       (dictation/cancel!)
       (is (nil? (dictation/current)))
       (allow!)
       (is (not (microphone-on?)))
       (is (nil? (dictation/current))))
     (testing "while Athens listens: nothing is sent"
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/cancel!)
       (is (nil? (dictation/current)))
       (is (not (microphone-on?)))
       (is (empty? (:asked @world))))
     (testing "while the text is made: it does not come, also not into the next dictation"
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/stop!)
       (dictation/cancel!)
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/stop!)
       (rf/dispatch (conj (:on-success (first (:asked @world))) {:text "Too late."}))
@@ -515,7 +518,7 @@
            (graph/forget!)
            (graph/told! @db/dsdb {:put (records/pages server)} {:put (records/pages server)})
            (graph/on-missing! (constantly true))
-           (dictation/start! note "Call Ann today.")
+           (start! note "Call Ann today.")
            (-> (soon)
                (.then #(do (allow!) (soon)))
                (.then #(do (dictation/stop!) (soon)))
