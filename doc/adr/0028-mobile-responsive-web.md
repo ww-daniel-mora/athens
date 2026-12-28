@@ -108,8 +108,8 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 | What | When | Why |
 |---|---|---|
 | Editing bar: outdent, indent, undo, redo, `[[`, `/`, hide keyboard | coarse pointer, while a block is edited | an on-screen keyboard has no Tab, Ctrl or Escape |
-| Microphone in the editing bar, when the server has a speech service | coarse pointer, while a block is edited | typing `/Dictate` is slow on an on-screen keyboard |
-| Navigation bar: Today, Search, Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
+| Microphone in the editing bar, when the server has a speech service | coarse pointer, while a block is edited | the toolbar has none below `md`, and is out of reach |
+| Navigation bar: Today, Search, Dictate (when the server has a speech service), Notifications, Menu | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
 | Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
 | Search, help, settings, notifications and the right sidebar fill the screen | below `md` | there is no room beside them |

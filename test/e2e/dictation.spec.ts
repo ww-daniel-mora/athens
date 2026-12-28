@@ -43,19 +43,18 @@ const twoBlocks = async (page: Page, name: string) => {
     await expect(editor(page)).toHaveValue('');
 };
 
-const startWithCommand = async (page: Page) => {
-    await page.keyboard.type('/dict');
-    await page.keyboard.press('Enter');
+const startWithKeys = async (page: Page) => {
+    await page.keyboard.press('Alt+m');
     await expect(bar(page)).toContainText('Listening');
 };
 
-test('the /Dictate command puts what was said where the cursor was', async ({ page }) => {
+test('what was said goes where the cursor was', async ({ page }) => {
     const recordings = await withSpeechService(page, [heard('Call Ann about the garden.')]);
     await twoBlocks(page, 'dictate');
     await page.keyboard.type('Today: ');
-    await startWithCommand(page);
+    await startWithKeys(page);
     await expect(editor(page)).toHaveValue('Today: ');
-    await expect(bar(page)).toContainText('0:01 of 5:00');
+    await expect(bar(page)).toContainText('0:01');
     await press(page, 'Done');
     await expect(editor(page)).toHaveValue('Today: Call Ann about the garden.');
     await expect(bar(page)).toHaveCount(0);
@@ -70,7 +69,7 @@ test('the /Dictate command puts what was said where the cursor was', async ({ pa
 test('the text arrives while another block is edited', async ({ page }) => {
     await withSpeechService(page, [heard('Spoken.')]);
     await twoBlocks(page, 'dictate elsewhere');
-    await startWithCommand(page);
+    await startWithKeys(page);
     await page.keyboard.press('Enter');
     await page.keyboard.type('typed meanwhile');
     await press(page, 'Done');
@@ -79,20 +78,88 @@ test('the text arrives while another block is edited', async ({ page }) => {
     await expect(bar(page)).toHaveCount(0);
 });
 
-test('the keyboard finishes a dictation too', async ({ page }) => {
+test('Alt+M starts and finishes, and the cursor stays where it is', async ({ page }) => {
     await withSpeechService(page, [heard('Spoken.')]);
     await twoBlocks(page, 'dictate by keyboard');
-    await startWithCommand(page);
-    await page.keyboard.type('/finish');
-    await page.keyboard.press('Enter');
-    await expect(editor(page)).toHaveValue('Spoken.');
+    await page.keyboard.type('Today: ');
+    await page.keyboard.press('Alt+m');
+    await expect(bar(page)).toContainText('Listening');
+    await expect(bar(page)).toContainText('After “Today:”');
+    await expect(editor(page)).toHaveValue('Today: ');
+    await page.keyboard.press('Alt+m');
+    await expect(editor(page)).toHaveValue('Today: Spoken.');
+});
+
+test('Escape does not drop what was said to the end', async ({ page }) => {
+    await withSpeechService(page, []);
+    let answer = () => {};
+    const asked = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/v1/transcriptions', async route => {
+        await asked;
+        await route.fulfill({ status: 200, json: { text: 'Spoken.' } });
+    });
+    await twoBlocks(page, 'dictate and wait');
+    await startWithKeys(page);
+    await page.keyboard.press('Alt+m');
+    await expect(bar(page)).toContainText('Writing it down');
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    answer();
+    await expect(exactBlock(page, 'Spoken.')).toBeVisible();
+});
+
+test('Escape ends a dictation, but in a block it only leaves the block', async ({ page }) => {
+    await withSpeechService(page, []);
+    await twoBlocks(page, 'dictate and escape');
+    await page.keyboard.press('Alt+m');
+    await expect(bar(page)).toContainText('Listening');
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    await expect(bar(page)).toContainText('Listening');
+    await page.keyboard.press('Escape');
+    await expect(bar(page)).toHaveCount(0);
+});
+
+test('a page that has just opened gets a new block, whatever block the cursor was put in', async ({ page }) => {
+    await withSpeechService(page, [heard('Spoken.')]);
+    await twoBlocks(page, 'dictate on a page');
+    await page.keyboard.type('two');
+    await waitForRemoteIdle(page);
+    await page.reload();
+    await expect(exactBlock(page, 'two')).toBeVisible();
+    await page.locator('.dictation-button, [data-item="dictate"]').click();
+    await expect(bar(page)).toContainText('New block in dictate on a page');
+    await press(page, 'Done');
+    await expect(exactBlock(page, 'Spoken.')).toBeVisible();
+    await expect(page.locator('.block-container')).toHaveCount(3);
+    await expect(page.locator('.block-container').last()).toContainText('Spoken.');
+});
+
+test('without an open page the words go to today, and Show leads there', async ({ page }) => {
+    await withSpeechService(page, [heard('Buy pears.')]);
+    await page.goto('/#/pages');
+    await page.locator('.dictation-button, [data-item="dictate"]').click();
+    await expect(bar(page)).toContainText('New block in today’s note');
+    await press(page, 'Done');
+    await expect(page.getByText('Added to today’s note')).toBeVisible();
+    // The message leaves room for the bar of the next dictation.
+    await page.locator('.dictation-button, [data-item="dictate"]').click();
+    await expect(bar(page)).toContainText('Listening');
+    await expect.poll(async () => {
+        const [message, dictation] = [(await page.locator('[data-scope="toast"][data-part="root"]').last().boundingBox())!, (await bar(page).boundingBox())!];
+        return dictation.y - (message.y + message.height);
+    }, 'room between the message and the bar').toBeGreaterThanOrEqual(0);
+    await press(page, 'Cancel');
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(exactBlock(page, 'Buy pears.').first()).toBeVisible();
 });
 
 test('a recording that failed is sent again, and can be dropped', async ({ page }) => {
     const busy = { status: 503, body: { title: 'Unavailable', status: 503, detail: 'The speech service is busy.' } };
     await withSpeechService(page, [busy, heard('Second time.'), busy]);
     await twoBlocks(page, 'dictate again');
-    await startWithCommand(page);
+    await startWithKeys(page);
     await press(page, 'Done');
     await expect(bar(page)).toContainText('The speech service is busy. The recording is still here.');
     const { violations } = await new AxeBuilder({ page }).include('.dictation-bar').analyze();
@@ -100,7 +167,7 @@ test('a recording that failed is sent again, and can be dropped', async ({ page 
     await press(page, 'Try again');
     await expect(editor(page)).toHaveValue('Second time.');
 
-    await startWithCommand(page);
+    await startWithKeys(page);
     await press(page, 'Done');
     await press(page, 'Discard');
     await expect(bar(page)).toHaveCount(0);
@@ -127,10 +194,15 @@ test.describe('by touch', () => {
         const microphone = page.locator('.editing-bar').getByRole('button', { name: 'Dictate', exact: true });
         await microphone.tap();
         await expect(bar(page)).toContainText('Listening');
-        await expect(microphone).toBeDisabled();
+        await expect(page.locator('.editing-bar').getByRole('button', { name: 'Finish dictating' })).toBeVisible();
         const [dictation, editing] = [(await bar(page).boundingBox())!, (await page.locator('.editing-bar').boundingBox())!];
         expect(dictation.y + dictation.height).toBeLessThanOrEqual(editing.y);
-        await press(page, 'Done');
+        for (const name of ['Cancel', 'Done']) {
+            const { width, height } = (await bar(page).getByRole('button', { name, exact: true }).boundingBox())!;
+            expect(Math.min(width, height), `${name} fits a finger`).toBeGreaterThanOrEqual(await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 32);
+        }
+        // The same button finishes.
+        await page.locator('.editing-bar').getByRole('button', { name: 'Finish dictating' }).tap();
         await expect(editor(page)).toHaveValue('a Spoken. b');
         expect(await editor(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(10);
         await expect(microphone).toBeEnabled();

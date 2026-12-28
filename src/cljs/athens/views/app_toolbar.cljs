@@ -1,12 +1,14 @@
 (ns athens.views.app-toolbar
   (:require
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
+    [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
     [athens.features.help.core           :as help]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                       :as router]
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
     [athens.subs]
+    [athens.util                         :as util]
     [athens.views.comments.core          :as comments]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
@@ -89,6 +91,9 @@
         :onPressRightSidebarToggle on-right-sidebar
         :currentPageTitle          (or resolved-page-title nil)
         :locationActions           (location-actions resolved-page-title current-page-in-sidebar?)
+        :dictation                 (some-> (dictation/button) name)
+        :dictationKeys             (if (util/is-mac?) "⌥M" "Alt+M")
+        :onDictate                 dictation/press!
         :presenceDetails           (r/as-element [toolbar-presence-el])
         :notificationPopover       (r/as-element [:f> notification-popover])}
        (when (comments/enabled?)

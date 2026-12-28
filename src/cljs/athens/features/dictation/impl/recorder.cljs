@@ -9,7 +9,7 @@
 (def ^:private bits-per-second 32000)
 
 
-;; `{:id :recorder :stream :chunks :timer :sound}`.
+;; `{:id :recorder :stream :timer :sound :meter :lock}`.
 (defonce ^:private recording (atom nil))
 
 
@@ -37,9 +37,11 @@
 
 
 (defn- let-go!
-  "Turns the microphone off."
-  [{:keys [stream timer]}]
+  "Turns the microphone off, and lets the screen go dark again."
+  [{:keys [stream timer meter lock]}]
   (js/clearTimeout timer)
+  (some-> meter :context .close)
+  (some-> lock (.then #(.release ^js %)) (.catch (constantly nil)))
   (when stream
     (doseq [track (array-seq (.getTracks ^js stream))]
       (.stop ^js track))))
@@ -54,6 +56,36 @@
     (when (and recorder (not= "inactive" (.-state ^js recorder)))
       (.stop ^js recorder))
     (let-go! old)))
+
+
+(defn- meter-of
+  "What measures how loud `stream` is, or nil where the browser has no such thing."
+  [stream]
+  (try
+    (let [context  (js/AudioContext.)
+          analyser (.createAnalyser context)]
+      (set! (.-fftSize analyser) 1024)
+      (.connect (.createMediaStreamSource context stream) analyser)
+      {:context context :analyser analyser :samples (js/Float32Array. 1024)})
+    (catch :default _
+      nil)))
+
+
+(defn loudness
+  "How loud it is at the microphone now, from 0 to 1, or nil when that is not known."
+  []
+  (when-let [{:keys [^js context ^js analyser samples]} (:meter @recording)]
+    (when (= "running" (.-state context))
+      (.getFloatTimeDomainData analyser samples)
+      (js/Math.sqrt (/ (areduce samples i sum 0 (+ sum (* (aget samples i) (aget samples i))))
+                       (alength samples))))))
+
+
+(defn- keep-screen-on!
+  "A phone that locks ends the recording. Returns a promise, or nil where the browser
+  cannot do it."
+  []
+  (some-> js/navigator .-wakeLock (.request "screen")))
 
 
 (defn- record!
@@ -75,6 +107,8 @@
     (.start ^js recorder 1000)
     (swap! recording assoc
            :recorder recorder
+           :meter    (meter-of stream)
+           :lock     (keep-screen-on!)
            :timer    (js/setTimeout #(when (= "recording" (.-state ^js recorder)) (.stop ^js recorder)) longest))))
 
 

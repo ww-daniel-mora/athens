@@ -6,7 +6,7 @@ description: Causes and solutions of common problems with dictation in Athens.
 Headings in quotation marks are messages that Athens shows. The *speech server* is whisper.cpp, which
 the Helm chart runs when `transcription.server.enabled` is `true`.
 
-## The `/Dictate` command is missing
+## The microphone button is missing
 
 Check the following, in this order:
 
@@ -49,6 +49,11 @@ kubectl --namespace athens logs deploy/athens
 ## "The speech service is busy"
 
 Athens sends at most two recordings to the service at the same time. Wait a moment, then try again.
+
+## "No sound yet"
+
+Athens is recording, but the microphone gives no sound. Check that the microphone is not muted, and that
+the browser uses the right one.
 
 ## "Athens may not use the microphone"
 

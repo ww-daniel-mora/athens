@@ -15,6 +15,7 @@ const actions = {
   onRedo: noop,
   onPageLink: noop,
   onCommand: noop,
+  onDictate: noop,
   onHideKeyboard: noop,
 };
 
@@ -28,9 +29,9 @@ export const Default = meta.story({ render: () => bar(all) });
 
 export const Disabled = meta.story({ render: () => bar({}) });
 
-export const WithDictation = meta.story({ render: () => bar({ ...all, canDictate: true, onDictate: noop }) });
+export const WithDictation = meta.story({ render: () => bar({ ...all, dictation: 'none' }) });
 
-export const WhileDictating = meta.story({ render: () => bar({ ...all, onDictate: noop }) });
+export const WhileDictating = meta.story({ render: () => bar({ ...all, dictation: 'listening' }) });
 
 export const TopLevelBlock = meta.story({ render: () => bar({ canUndo: true }) });
 

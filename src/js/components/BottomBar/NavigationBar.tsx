@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Box, Flex, Text } from '@chakra-ui/react';
 import { BellIcon, CalendarNowIcon, MenuIcon, SearchIcon } from '@/Icons/Icons';
+import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { LayoutContext } from '@/Layout/useLayoutState';
 import { insetPress } from '@/utils/insetPress';
 
@@ -16,6 +17,9 @@ export interface NavigationBarProps {
   /** Leave out when the instance has no notifications. */
   onNotifications?: (() => void) | null;
   onMenu: () => void;
+  /** What the microphone button shows. Leave out when there is no dictation. */
+  dictation?: DictationStage | null;
+  onDictate?: () => void;
 }
 
 interface ItemProps {
@@ -25,10 +29,12 @@ interface ItemProps {
   icon: React.ElementType;
   active?: boolean;
   badge?: string | null;
-  onClick: () => void;
+  disabled?: boolean;
+  iconColor?: string;
+  onClick?: () => void;
 }
 
-const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onClick }: ItemProps) => (
+const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, disabled = false, iconColor, onClick }: ItemProps) => (
   <Box
     as="button"
     // @ts-ignore: Box does not type the props of the element it renders
@@ -36,17 +42,19 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
     data-item={id}
     aria-label={name}
     aria-current={active ? 'page' : undefined}
-    onClick={onClick}
+    aria-disabled={disabled || undefined}
+    onClick={disabled ? undefined : onClick}
     position="relative"
     zIndex={0}
-    flex="1"
+    // Five of the same width do not fit a narrow phone: "Notifications" is too long.
+    flex="1 1 auto"
     minWidth={0}
     alignSelf="stretch"
     display="flex"
     flexDirection="column"
     alignItems="center"
     paddingTop="8px"
-    color={active ? 'foreground.primary' : 'foreground.secondary'}
+    color={disabled ? 'foreground.tertiary' : active ? 'foreground.primary' : 'foreground.secondary'}
     outline="none"
     _active={{ color: 'foreground.primary' }}
     css={insetPress('3px 4px 4px')}
@@ -64,7 +72,7 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
         zIndex={-1}
       />
     )}
-    <Glyph boxSize={5} />
+    <Glyph boxSize={5} color={iconColor} />
     <Text
       as="span"
       aria-hidden
@@ -103,6 +111,7 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, onC
  * for how the page makes room for it.
  */
 export const NavigationBar = (props: NavigationBarProps) => {
+  const dictation = props.dictation && dictationButton(props.dictation);
   return (
     <Flex
       as="nav"
@@ -128,6 +137,17 @@ export const NavigationBar = (props: NavigationBarProps) => {
     >
       <Item id="today" label="Today" icon={CalendarNowIcon} active={props.isToday} onClick={props.onToday} />
       <Item id="search" label="Search" icon={SearchIcon} onClick={props.onSearch} />
+      {dictation && (
+        <Item
+          id="dictate"
+          label={dictation.label}
+          name={dictation.name}
+          icon={dictation.Icon}
+          iconColor={dictation.color}
+          disabled={dictation.disabled}
+          onClick={props.onDictate}
+        />
+      )}
       {props.onNotifications && (
         <Item
           id="notifications"

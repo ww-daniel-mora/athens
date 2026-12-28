@@ -881,6 +881,12 @@ export const SummarizeIcon = createIcon({
   ),
 });
 
+export const StopIcon = createIcon({
+  displayName: 'StopIcon',
+  viewBox: '0 0 14 14',
+  path: <rect x="2.5" y="2.5" width="9" height="9" rx="2" fill="currentColor" />,
+});
+
 export const MicrophoneIcon = createIcon({
   displayName: 'MicrophoneIcon',
   viewBox: '0 0 14 14',

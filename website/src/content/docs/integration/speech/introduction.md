@@ -34,11 +34,17 @@ accurate results in your own cluster, use a GPU, which makes the largest Whisper
 
 Once a service is configured, dictate as follows:
 
-1. Type `/Dictate` in a block. On a mobile device, tap the microphone in the bar over the
-   keyboard.
+1. Select the microphone at the top right, or press <kbd>Alt</kbd>+<kbd>M</kbd>. On a phone, tap
+   **Dictate** at the bottom of the screen, or the microphone in the bar over the keyboard.
 2. Allow the browser to use the microphone.
-3. Speak for up to 5 minutes.
-4. Select **Done**. Athens writes the text into the block.
+3. Speak for up to 5 minutes. The bars in the dictation bar move when Athens hears you.
+4. Select **Done**, or use the button or keys from step 1 again.
+
+The dictation bar shows where the text goes:
+
+- If you are editing a block, the text goes to the cursor.
+- Otherwise, the text goes into a new block at the end of the open page.
+- If no page is open, such as in the graph view, the text goes into a new block in today's note.
 
 If the service fails, the browser keeps the recording, and you can select **Try again**.
 

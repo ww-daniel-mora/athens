@@ -5,20 +5,28 @@
   `cancel!` drops it. Nothing keeps the recording after that. If the block is gone
   or cannot be loaded when the text comes, a message offers the text to copy.
 
+  It goes to the cursor, which is the end of the block when the text before it has
+  changed since. Without a cursor in a block it goes into a new block at the end of what is open, or
+  else of today's note. That is settled when it starts. The new block is made when
+  the text comes.
+
   `current` returns it as a map:
 
   - `:stage`: `:asking` while the browser asks for the microphone, `:listening`,
     `:writing` while the server makes the text, or `:failed` when it could not.
   - `:started-at`: when it began to listen, in milliseconds since 1970.
+  - `:place`: words for where its text goes.
   - `:longest`: the milliseconds after which it stops listening.
   - `:problem`: what to tell the user, when `:failed`."
   (:require
     [athens.events.when-here                 :as when-here]
+    [athens.features.dictation.impl.place    :as place]
     [athens.features.dictation.impl.recorder :as recorder]
     [athens.features.dictation.impl.writer   :as writer]
     [athens.lib.embeds.core                  :as embeds]
     [clojure.string                          :as str]
-    [re-frame.core                           :as rf]))
+    [re-frame.core                           :as rf]
+    [re-frame.db                             :as rf-db]))
 
 
 (def ^:private longest (* 5 60 1000))
@@ -31,13 +39,17 @@
 
 (rf/reg-fx
   ::write!
-  (fn [[{:keys [id uid] :as dictation} text]]
+  (fn [[{:keys [id place]} text]]
     (rf/dispatch [::drop id])
-    (let [write! #(writer/write! dictation text)
-          offer! #(rf/dispatch [::no-block text])]
-      ;; A block that is not in the graph can be one that did not come yet.
-      (when-not (write!)
-        (when-here/do! [[:heading (embeds/own-uid uid)]] #(when-not (write!) (offer!)) offer!)))))
+    (let [{:keys [uid]} place
+          offer!        #(rf/dispatch [::no-block text])]
+      (if uid
+        (let [write! #(writer/write! place text)]
+          ;; A block that is not in the graph can be one that did not come yet.
+          (when-not (write!)
+            (when-here/do! [[:heading (embeds/own-uid uid)]] #(when-not (write!) (offer!)) offer!)))
+        ;; What is at the end is known once all of the page is here.
+        (when-here/do! (writer/reads place) #(when-not (writer/add! place text) (offer!)) offer!)))))
 
 
 (defn- at
@@ -56,10 +68,10 @@
 
 (rf/reg-event-fx
   ::start
-  (fn [{:keys [db]} [_ uid before]]
+  (fn [{:keys [db]} [_ place]]
     (when-not (::current db)
       (let [id (random-uuid)]
-        {:db       (assoc db ::current {:id id :stage :asking :uid uid :before before :longest longest})
+        {:db       (assoc db ::current {:id id :stage :asking :place place :longest longest})
          ::record! {:id          id
                     :longest     longest
                     :on-started  [::started id]
@@ -81,7 +93,7 @@
       {:db    (dissoc db ::current)
        :toast (if (= "NotAllowedError" error)
                 (tell "Athens may not use the microphone"
-                      "Allow it in the browser's settings for this site, then start again.")
+                      "Allow it for this site in the browser, then start again.")
                 (tell "No microphone"
                       "The browser found none that it can use."))})))
 
@@ -160,7 +172,8 @@
   ::current
   (fn [db _]
     (some-> (::current db)
-            (select-keys [:stage :started-at :longest :problem]))))
+            (select-keys [:stage :started-at :place :longest :problem])
+            (update :place :words))))
 
 
 (defn enabled?
@@ -179,6 +192,21 @@
   (:stage (::current db)))
 
 
+(rf/reg-sub
+  ::button
+  (fn [db _]
+    (when (enabled? db)
+      (or (stage db) :none))))
+
+
+(defn button
+  "Returns what a microphone button shows: the `:stage` of the dictation, or `:none`
+  when there is no dictation. Returns nil when the user cannot dictate, and then there
+  is no button. A view that calls this updates when the answer changes."
+  []
+  @(rf/subscribe [::button]))
+
+
 (defn current
   "Returns the dictation, or nil when there is none. A view that calls this updates
   when the answer changes."
@@ -186,18 +214,29 @@
   @(rf/subscribe [::current]))
 
 
-(defn start!
-  "Starts to listen for the block `uid`. The text goes after `before`, the text that
-  the block has up to the cursor. If the block starts with something else, it
-  goes at the end. Changes nothing while there is a dictation."
-  [uid before]
-  (rf/dispatch [::start uid before]))
-
-
 (defn stop!
   "Stops listening. The text follows. Changes nothing unless Athens is listening."
   []
   (rf/dispatch [::stop]))
+
+
+(defn press!
+  "Does what a press of the microphone button does: starts a dictation, gives up one
+  that waits for the microphone, or stops listening. Changes nothing at the other
+  stages."
+  []
+  (case (stage @rf-db/app-db)
+    nil        (rf/dispatch [::start (place/now @rf-db/app-db)])
+    :asking    (rf/dispatch [::drop])
+    :listening (rf/dispatch [::stop])
+    nil))
+
+
+(defn loudness
+  "Returns how loud it is at the microphone now, from 0 to 1. Returns nil when that is
+  not known."
+  []
+  (recorder/loudness))
 
 
 (defn retry!
@@ -214,8 +253,8 @@
   (rf/dispatch [::drop]))
 
 
-(defn in-bar?
-  "Checks whether `element` is in the bar that shows the dictation. A press there
-  does not end the editing of a block."
+(defn in-controls?
+  "Checks whether `element` is in the bar that shows the dictation, or in a microphone
+  button. A press there does not end the editing of a block."
   [element]
-  (some? (.closest element ".dictation-bar")))
+  (some? (.closest element ".dictation-bar, .dictation-button")))

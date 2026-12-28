@@ -12,6 +12,7 @@
     [athens.features.dictation.core       :as dictation]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
+    [athens.lib.dates.core                :as dates]
     [athens.lib.embeds.core               :as embeds]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
@@ -89,10 +90,27 @@
   (rf/dispatch (conj (kind (peek (:asked @world))) answer)))
 
 
+(defn- start!
+  "Someone presses the button with the cursor in the block `uid`, after the text
+  `before`. The focus is then back where it was."
+  [uid before]
+  (let [focused  js/document.activeElement
+        textarea (js/document.createElement "textarea")]
+    (set! (.-id textarea) (editor-elements/editor-id uid))
+    (set! (.-className textarea) editor-elements/block-editor-class)
+    (set! (.-value textarea) before)
+    (.appendChild js/document.body textarea)
+    (.focus textarea)
+    (.setSelectionRange textarea (count before) (count before))
+    (dictation/press!)
+    (.remove textarea)
+    (.focus focused)))
+
+
 (defn- hear!
   "A whole dictation for `uid`, in which someone says `text`."
   [uid before text]
-  (dictation/start! uid before)
+  (start! uid before)
   (allow!)
   (dictation/stop!)
   (answer! :on-success {:text text}))
@@ -179,13 +197,13 @@
         (is (nil? (dictation/current)))
         (is (nil? (dictation/stage {}))))
       (testing "asking, until the browser gives the microphone"
-        (dictation/start! note "")
-        (is (= {:stage :asking :longest 300000} (dictation/current)))
+        (start! note "")
+        (is (= {:stage :asking :place "In Notes" :longest 300000} (dictation/current)))
         (is (= :asking (dictation/stage @rf-db/app-db)))
         (is (= [nil :asking] (stages))))
       (testing "listening, since a known time"
         (allow!)
-        (is (= {:stage :listening :longest 300000 :started-at 1700000000000} (dictation/current)))
+        (is (= {:stage :listening :place "In Notes" :longest 300000 :started-at 1700000000000} (dictation/current)))
         (is (microphone-on?))
         (is (= [nil :asking :listening] (stages))))
       (testing "writing, once it is stopped, with the microphone off"
@@ -196,7 +214,7 @@
                (map (fn [{:keys [path method file]}] [path method (.-type file) (.-size file)]) (:asked @world)))))
       (testing "failed, with what the server said"
         (answer! :on-failure {:status 503 :body {:detail "Too busy."}})
-        (is (= {:stage :failed :longest 300000 :started-at 1700000000000 :problem "Too busy."} (dictation/current))))
+        (is (= {:stage :failed :place "In Notes" :longest 300000 :started-at 1700000000000 :problem "Too busy."} (dictation/current))))
       (testing "none, once the text is in the block, and the rest of the app state is as it was"
         (dictation/retry!)
         (stages)
@@ -211,7 +229,7 @@
 (deftest a-failure
   (run-test-sync
     (outside!)
-    (dictation/start! note "")
+    (start! note "")
     (allow!)
     (dictation/stop!)
     (testing "says so when there is no answer at all"
@@ -227,27 +245,13 @@
       (is (= 2 (count (:asked @world)))))))
 
 
-(deftest one-at-a-time
-  (run-test-sync
-    (outside!)
-    (edit-graph! (atomic-ops/make-block-new-op "c05e8b6d4" {:page/title "Notes" :relation :last}))
-    (dictation/start! note "")
-    (allow!)
-    (testing "a second start changes nothing"
-      (dictation/start! "c05e8b6d4" "")
-      (is (= :listening (:stage (dictation/current))))
-      (dictation/stop!)
-      (answer! :on-success {:text "Hello."})
-      (is (= ["Hello. Call Ann today." ""] (map text-of [note "c05e8b6d4"]))))))
-
-
 (deftest stopping
   (run-test-sync
     (outside!)
     (testing "changes nothing before Athens listens"
       (dictation/stop!)
       (is (nil? (dictation/current)))
-      (dictation/start! note "")
+      (start! note "")
       (dictation/stop!)
       (is (= :asking (:stage (dictation/current)))))
     (testing "happens too when the browser ends the recording"
@@ -265,7 +269,7 @@
             timers      (atom {})]
         (set! js/setTimeout (fn [f milliseconds] (swap! timers assoc milliseconds f) 0))
         (try
-          (dictation/start! note "")
+          (start! note "")
           (allow!)
           (finally
             (set! js/setTimeout set-timeout)))
@@ -280,10 +284,10 @@
   (run-test-sync
     (outside!)
     (testing "ends the dictation and tells the user why"
-      (dictation/start! note "")
+      (start! note "")
       (refuse! "NotAllowedError")
       (is (nil? (dictation/current)))
-      (dictation/start! note "")
+      (start! note "")
       (refuse! "NotFoundError")
       (is (nil? (dictation/current)))
       (is (= ["Athens may not use the microphone" "No microphone"] (:told @world))))))
@@ -293,25 +297,25 @@
   (run-test-sync
     (outside!)
     (testing "while the browser asks: the microphone goes off when it comes"
-      (dictation/start! note "")
+      (start! note "")
       (dictation/cancel!)
       (is (nil? (dictation/current)))
       (allow!)
       (is (not (microphone-on?)))
       (is (nil? (dictation/current))))
     (testing "while Athens listens: nothing is sent"
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/cancel!)
       (is (nil? (dictation/current)))
       (is (not (microphone-on?)))
       (is (empty? (:asked @world))))
     (testing "while the text is made: it does not come, also not into the next dictation"
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/stop!)
       (dictation/cancel!)
-      (dictation/start! note "")
+      (start! note "")
       (allow!)
       (dictation/stop!)
       (rf/dispatch (conj (:on-success (first (:asked @world))) {:text "Too late."}))
@@ -379,13 +383,124 @@
       (is (nil? (dictation/current))))))
 
 
-(deftest whether-an-element-is-in-the-bar
+(deftest the-microphone-button
+  (run-test-sync
+    (outside!)
+    (testing "is not there without a speech service"
+      (is (nil? (dictation/button))))
+    (testing "starts, gives up what waits for the microphone, and stops"
+      (swap! rf-db/app-db assoc :auth/transcription-enabled? true)
+      (is (= :none (dictation/button)))
+      (dictation/press!)
+      (is (= :asking (dictation/button)))
+      (dictation/press!)
+      (is (= :none (dictation/button)))
+      (dictation/press!)
+      (allow!)
+      (is (= :listening (dictation/button)))
+      (dictation/press!)
+      (is (= :writing (dictation/button))))
+    (testing "does nothing while the text is made, and when it failed"
+      (dictation/press!)
+      (is (= :writing (dictation/button)))
+      (answer! :on-failure {:status 0 :body nil})
+      (dictation/press!)
+      (is (= :failed (dictation/button))))))
+
+
+(defn- speak!
+  "A whole dictation with the microphone button."
+  [text]
+  (dictation/press!)
+  (allow!)
+  (let [{:keys [place]} (dictation/current)]
+    (dictation/press!)
+    (answer! :on-success {:text text})
+    place))
+
+
+(defn- open!
+  "The page or block `uid` is open."
+  [uid]
+  (swap! rf-db/app-db assoc :current-route {:data {:name :page} :path-params {:id uid}}))
+
+
+(defn- under
+  "The texts right under a page or block."
+  [eid]
+  (map text-of (common-db/get-children-uids @db/dsdb eid)))
+
+
+(deftest the-place-of-the-text
+  (run-test-sync
+    (outside!)
+    (rf/reg-event-fx :resolve-transact-forward
+                     (fn [_ [_ event]] (atomic-resolver/resolve-transact! db/dsdb event) nil))
+    (rf/reg-event-fx :check-for-mentions (constantly nil))
+    (let [notes (common-db/get-page-uid @db/dsdb "Notes")
+          today (:title (dates/get-day))]
+      (testing "is the cursor"
+        (with-editor note "Call Ann today."
+          (fn [textarea]
+            (.. textarea -classList (add editor-elements/block-editor-class))
+            (set! (.-id textarea) (editor-elements/editor-id note))
+            (.focus textarea)
+            (.setSelectionRange textarea 8 8)
+            (is (= "After “Call Ann”" (speak! "or Bob")))
+            (is (= "Call Ann or Bob today." (.-value textarea))))))
+      (testing "is a new block at the end of the open page"
+        (open! notes)
+        (is (= "New block in Notes" (speak! "See [[Bob]].")))
+        (is (= ["Call Ann today." "See [[Bob]]."] (under [:block/uid notes])))
+        (is (some? (common-db/get-page-uid @db/dsdb "Bob")) "a page it links to is made"))
+      (testing "is the last block when nothing is in it"
+        (edit-graph! (atomic-ops/make-block-new-op "c05e8b6d4" {:page/title "Notes" :relation :last}))
+        (speak! "Water the pears.")
+        (is (= ["Call Ann today." "See [[Bob]]." "Water the pears."] (under [:block/uid notes]))))
+      (testing "is under the block that is open"
+        (open! note)
+        (is (= "New block under “Call Ann today.”" (speak! "At noon.")))
+        (is (= ["At noon."] (under [:block/uid note]))))
+      (testing "is today's note when no page is open, also when that is not there yet"
+        (swap! rf-db/app-db assoc :current-route {:data {:name :graph}})
+        (is (= "New block in today’s note" (speak! "One.")))
+        (speak! "Two.")
+        (is (= ["One." "Two."] (under [:node/title today]))))
+      (testing "stays the same when another page is opened"
+        (open! notes)
+        (dictation/press!)
+        (allow!)
+        (open! note)
+        (dictation/press!)
+        (answer! :on-success {:text "Last."})
+        (is (= "Last." (last (under [:block/uid notes])))))
+      (testing "is made only when the text comes"
+        (dictation/press!)
+        (allow!)
+        (dictation/cancel!)
+        (is (= ["At noon."] (under [:block/uid note]))))
+      (testing "is nowhere when the page is gone: a message offers the text"
+        (open! notes)
+        (dictation/press!)
+        (allow!)
+        (dictation/press!)
+        (edit-graph! (atomic-ops/make-page-remove-op "Notes"))
+        (answer! :on-success {:text "Hello."})
+        (is (= ["Hello."] (:offered @world)))))))
+
+
+(deftest how-loud-it-is
+  (testing "is not known without a recording"
+    (is (nil? (dictation/loudness)))))
+
+
+(deftest whether-an-element-is-in-the-controls
   (let [page (.createElement js/document "div")]
     (set! (.-innerHTML page)
-          "<div class='dictation-bar'><button></button></div><div class='editing-bar'><p></p></div>")
-    (testing "yes for the bar and what is in it, no for anything else"
-      (is (= [true true false]
-             (map #(dictation/in-bar? (.querySelector page %)) [".dictation-bar" "button" "p"]))))))
+          "<div class='dictation-bar'><button></button></div><div class='editing-bar'><p></p></div><i class='dictation-button'></i>")
+    (testing "yes for the bar, what is in it and a microphone button, no for anything else"
+      (is (= [true true true false]
+             (map #(dictation/in-controls? (.querySelector page %)) [".dictation-bar" "button" "i" "p"]))))))
 
 
 (deftest when-the-block-is-not-here-any-more-but-on-the-server
@@ -403,7 +518,7 @@
            (graph/forget!)
            (graph/told! @db/dsdb {:put (records/pages server)} {:put (records/pages server)})
            (graph/on-missing! (constantly true))
-           (dictation/start! note "Call Ann today.")
+           (start! note "Call Ann today.")
            (-> (soon)
                (.then #(do (allow!) (soon)))
                (.then #(do (dictation/stop!) (soon)))

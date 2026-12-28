@@ -66,6 +66,41 @@
      :dispatch [:editing/uid uid]}))
 
 
+;; Where the caret is because a page opened, until someone uses it there.
+(defonce ^:private put-in (atom nil))
+
+
+(defn put-by-athens?
+  "Is the caret in the block `uid` only because its page opened? Not any more once
+  someone clicks in a block or presses a key in it."
+  [uid]
+  (= uid @put-in))
+
+
+(defn- uses-caret?
+  [e]
+  (if (= "keydown" (.-type e))
+    (not (or (.-altKey e) (.-ctrlKey e) (.-metaKey e)
+             (#{"Alt" "Control" "Meta" "Shift"} (.-key e))))
+    (some? (.closest (.-target e) ".block-content"))))
+
+
+(rf/reg-fx
+  ::note-put!
+  (fn [uid]
+    (reset! put-in uid)
+    (let [used! (atom nil)
+          types ["keydown" "pointerdown"]]
+      (reset! used! (fn [e]
+                      (when (uses-caret? e)
+                        (when (= uid @put-in)
+                          (reset! put-in nil))
+                        (doseq [type types]
+                          (.removeEventListener js/document type @used! true)))))
+      (doseq [type types]
+        (.addEventListener js/document type @used! true)))))
+
+
 ;; A page has opened: the router says so for each one. `page-uid` is nil for one that
 ;; shows no blocks, such as the graph. The caret goes to its first block, or editing
 ;; ends if the page is to be read. One just made is to be typed in.
@@ -80,7 +115,7 @@
       (if (and (opens-to-be-read?) (not made?))
         {:db (assoc db ::new-block nil :editing/uid nil)}
         (cond-> {:db (assoc db ::new-block nil)}
-          first-uid                        (assoc :dispatch [:editing/uid first-uid])
+          first-uid                        (assoc :dispatch [:editing/uid first-uid] ::note-put! first-uid)
           (and page-uid (not first-uid)) (assoc ::when-loaded! page-uid))))))
 
 

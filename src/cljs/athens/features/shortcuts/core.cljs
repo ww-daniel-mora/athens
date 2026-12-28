@@ -47,6 +47,7 @@
      {:id :paste-plain, :name "Paste without formatting", :keys "mod+shift+v", :group "Input"}
      {:id :checkbox, :name "Convert to checkbox", :keys "mod+enter", :group "Input"}
      ;; mod+m alone minimizes the window on a Mac.
+     {:id :dictate, :name "Dictate", :keys "alt+m", :group "Input"}
      {:id :comment, :name "Comment on block", :keys "mod+alt+m", :group "Input"}
      {:id :zoom-in, :name "Zoom into current block", :keys "mod+o", :group "Navigation"}
      {:id :zoom-out, :name "Zoom out of current block", :keys "mod+alt+o", :group "Navigation"}
@@ -84,8 +85,8 @@
   - Another shortcut on the same key that names one of them wins. Up and Down
     with Shift select blocks, also with mod.
   - `:checkbox` is nil with Shift.
-  - `:theme`, `:daily-notes`, `:graph` and `:all-pages` do not count with mod.
-    The same key can then be another shortcut."
+  - `:theme`, `:dictate`, `:daily-notes`, `:graph` and `:all-pages` do not count
+    with mod. The same key can then be another shortcut."
   [{:keys [key-code shift alt meta ctrl]}]
   (let [mod?      (util/shortcut-key? meta ctrl)
         navigate? (if (util/is-mac?) meta alt)]
@@ -116,5 +117,6 @@
                KeyCodes.A :all-pages
                KeyCodes.D :daily-notes
                KeyCodes.G :graph
+               KeyCodes.M :dictate
                KeyCodes.T :theme
                nil)))))

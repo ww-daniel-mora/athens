@@ -10,8 +10,9 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Redo | Ctrl/Cmd+Shift+Z | Editing bar, Redo | same |
 | Link a page | `[[` | Editing bar, `[[` | `editing-bar.spec.ts`: "[[, / and hide keyboard work as typing does"; `inline-menus.spec.ts`: "links a page" |
 | Block commands | `/` | Editing bar, `/` | same; `inline-menus.spec.ts`: "filters the commands, and Enter takes the first" |
-| Dictate into a block | `/`, Dictate | Editing bar, Dictate | `dictation.spec.ts`: "the microphone in the editing bar dictates, and the keyboard stays" |
-| Finish dictating | `/`, Finish dictating | Dictation bar, Done | same |
+| Dictate | Alt+M | Navigation bar, Dictate; Editing bar, Dictate; from `md` up the toolbar, Dictate | `dictation.spec.ts`: "the microphone in the editing bar dictates, and the keyboard stays" |
+| Finish dictating | Alt+M | The same button, or the dictation bar, Done | same |
+| Give up a dictation | Escape outside a block | Dictation bar, Cancel | `dictation.spec.ts`: "a recording that failed is sent again, and can be dropped" |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
 | Search | Ctrl/Cmd+K | Navigation bar, Search; from `md` up the left sidebar, Find or Create a Page | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu; from `md` up the toolbar, Show navigation | same |
