@@ -199,8 +199,11 @@
   (let [seed   (System/nanoTime)
         random (java.util.Random. seed)
         {:keys [log conn dbs exec!]} (new-graph)]
-    (dotimes [_ 150]
-      (exec! (op-log-helpers/random-op random @conn)))
+    ;; Some of them are refused, more or fewer from one seed to the next.
+    (loop [tries 1000]
+      (when (and (pos? tries) (< (op-log/last-seq log) 70))
+        (exec! (op-log-helpers/random-op random @conn))
+        (recur (dec tries))))
     (doseq [uid (d/q '[:find [?uid ...] :where [?page :node/title] [?page :block/uid ?uid]] @conn)
             seq (keys @dbs)
             :let [expected (when (common-db/e-by-av (@dbs seq) :block/uid uid) (as-shown (@dbs seq) @conn uid))]]
@@ -212,4 +215,4 @@
                                     (common-db/get-internal-representation (@dbs % common-db/empty-db) [:block/uid uid]))
               changed  (into #{} (filter #(not= (shown %) (shown (dec %)))) (keys @dbs))]
           (is (empty? (remove (set (seqs log uid :limit 1000)) changed)) (str "seed " seed)))))
-    (is (< 50 (op-log/last-seq log)))))
+    (is (= 70 (op-log/last-seq log)))))

@@ -10,6 +10,7 @@
                                 PopoverContent PopoverBody]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
+    [athens.features.install.core :as install]
     [athens.features.notifications.core :as notifications]
     [athens.self-hosted.presence.events]
     [athens.subs :as subs]
@@ -98,6 +99,16 @@
         [:> SimpleSwitch {:isChecked @dark?
                           :onChange #(dispatch [:theme/toggle])}
          "Dark theme"]]])))
+
+
+(defn- install-comp
+  []
+  (when (install/offered?)
+    [settings-card {:title "Install Athens"
+                    :glance "This device only"
+                    :help "Athens gets an icon and a window of its own. Your notes stay on the server, so it needs a connection."}
+     [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick install/install!}
+      "Install"]]))
 
 
 (defn notifications-comp
@@ -493,6 +504,7 @@
                          [account-comp]
                          [tokens-comp]
                          [browser-preferences-comp]
+                         [install-comp]
                          [notifications-comp]
                          [reset-settings-comp #(dispatch [:settings/reset])]])
       :adminPanel     (when admin?
