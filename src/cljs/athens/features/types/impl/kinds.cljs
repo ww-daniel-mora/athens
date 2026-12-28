@@ -1,4 +1,4 @@
-(ns athens.types.properties.kinds
+(ns ^:no-doc athens.features.types.impl.kinds
   "Property kinds (ADR-0008). A property's kind lives on its property page
   (the page whose title is the property key) as a :property/kind
   property, next to :property/enum for choice values - so it applies to

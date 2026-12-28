@@ -427,7 +427,7 @@
 
 (def type-properties-key
   "A user-defined type page's list of its properties (ADR-0008); see
-  athens.types.user-types.db."
+  athens.features.types.core."
   ":type/properties")
 
 

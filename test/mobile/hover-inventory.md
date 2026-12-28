@@ -18,7 +18,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/autosize.cljs` | `onMouseEnter` | Same pass-through, React prop name | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/parse_renderer.cljs` | `_hover` | Keeps a hashtag from being underlined | styling only | |
 | `src/cljs/athens/self_hosted/presence/views.cljs` | `tooltip` | Names everyone on a block; the avatar stack shows only one | reveals information | tap the avatars (below md they are hidden, and the toolbar's avatar menu lists the people) |
-| `src/cljs/athens/types/default/view.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
+| `src/cljs/athens/views/blocks/plain.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `_hover` | Suppresses the hover background on search results | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `onMouseMove` | Moves the selected search result to the one under the pointer; tapping a result opens it directly | styling only | |
 | `src/cljs/athens/views/blocks/core.cljs` | `onMouseOver` | Shows the collapse toggle of the hovered block | reveals action | tap the block's text to edit it, which shows the toggle, then tap the toggle |
@@ -63,10 +63,10 @@ each needs another path:
 - Markdown links with a title: editing the block shows the title.
 - The `abbr` around text that fails to parse: the title is a parser report for
   developers. The text itself shows, and tapping it edits it.
-- Block references (`types/default/view.cljs`): the title is the source and the
+- Block references (`views/blocks/plain.cljs`): the title is the source and the
   breadcrumb. Tapping the reference opens the block, which shows both.
-- A type badge (`types/user_types/view.cljs`): the title repeats what a tap does.
-- "Asked when creating" (`types/user_types/schema_view.cljs`): the title explains
+- A type badge (`features/types/impl/typed_block.cljs`): the title repeats what a tap does.
+- "Asked when creating" (`features/types/impl/type_schema.cljs`): the title explains
   the label. Tapping switches between the two labels.
 
 No style sheet or `css` prop has a `@media (hover)` rule.

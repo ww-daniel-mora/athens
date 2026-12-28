@@ -80,7 +80,7 @@ test('the name prompt for a type is a sheet above the keyboard', async ({ page }
     await page.evaluate(() => {
         const w: any = window;
         const c = w.cljs.core;
-        w.re_frame.core.dispatch(c.vector(c.keyword('user-types', 'prompt-type-name'), 'no-such-block'));
+        w.re_frame.core.dispatch(c.vector(c.keyword('athens.features.types.impl.naming', 'prompt'), 'no-such-block'));
     });
     await expect(prompt).toBeVisible();
     await onTheBottomEdge(page, prompt);
@@ -95,7 +95,7 @@ test('on a wide screen the name prompt is as wide as other dialogs', async ({ pa
     await page.evaluate(() => {
         const w: any = window;
         const c = w.cljs.core;
-        w.re_frame.core.dispatch(c.vector(c.keyword('user-types', 'prompt-type-name'), 'no-such-block'));
+        w.re_frame.core.dispatch(c.vector(c.keyword('athens.features.types.impl.naming', 'prompt'), 'no-such-block'));
     });
     const prompt = page.getByRole('dialog').filter({ hasText: 'Make a type' });
     await expect.poll(async () => Math.round((await prompt.boundingBox())?.width ?? 0)).toBe(512);

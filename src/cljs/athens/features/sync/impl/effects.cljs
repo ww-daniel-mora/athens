@@ -7,7 +7,6 @@
     [athens.features.sync.impl.events :as-alias events]
     [athens.features.sync.impl.hooks  :as hooks]
     [athens.lib.logging.core          :as log]
-    [athens.types.user-types.db       :as types-db]
     [cljs.core.async                  :refer [go <!]]
     [cljs.core.async.interop          :refer [<p!]]
     [com.stuartsierra.component       :as component]
@@ -106,9 +105,7 @@
                          (when (client/ready?)
                            (rf/dispatch [::events/read-part question])
                            true)))
-    (graph/connected! missed?)
-    ;; The menu for "/" has them, and shows at the first key.
-    (types-db/when-types-here! (constantly nil))))
+    (graph/connected! missed?)))
 
 
 (rf/reg-fx

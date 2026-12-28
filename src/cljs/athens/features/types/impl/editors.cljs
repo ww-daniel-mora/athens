@@ -1,6 +1,6 @@
-(ns athens.types.properties.editors
+(ns ^:no-doc athens.features.types.impl.editors
   "One editor and one compact pill per property kind
-  (athens.types.properties.kinds). Editors read the property's current
+  (athens.features.types.impl.kinds). Editors read the property's current
   value reactively from the owning block and write through
   athens.features.properties.core, so any block - typed or not - can use them. They wrap
   the existing pickers (EnumPicker, PropertyDatePicker) rather than
@@ -15,8 +15,8 @@
     [athens.common.utils                    :as common.utils]
     [athens.features.graph.core             :as graph]
     [athens.features.people.core            :as people]
+    [athens.features.types.impl.kinds          :as kinds]
     [athens.lib.links.core                  :as links]
-    [athens.types.properties.kinds          :as kinds]
     [clojure.string                         :as str]
     [re-frame.core                          :as rf]))
 

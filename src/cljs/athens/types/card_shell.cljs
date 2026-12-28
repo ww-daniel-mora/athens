@@ -2,8 +2,8 @@
   "Shared kanban card shell for /board and /query's kanban view - the
   drag handle, hover/drag-over styling, and open-in-sidebar action every
   card needs regardless of entity type. Per-entity-type title/metadata
-  content is dispatched separately via athens.types.core/card-view (see
-  athens.types.dispatcher) and passed in as `content`; this namespace has
+  content comes from `athens.features.block-types.core/card-view` or the
+  board, and is passed in as `content`; this namespace has
   no entity-type awareness of its own."
   (:require
     ["/components/DnD/Sortable"      :refer [Sortable]]

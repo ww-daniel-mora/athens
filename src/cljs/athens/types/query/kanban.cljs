@@ -24,11 +24,11 @@
     ["@dnd-kit/sortable" :refer [SortableContext
                                  horizontalListSortingStrategy
                                  verticalListSortingStrategy]]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
+    [athens.features.types.core :as types]
     [athens.lib.in-flight.core :as in-flight]
     [athens.types.card-shell :as card-shell]
-    [athens.types.core :as types]
-    [athens.types.dispatcher :as dispatcher]
     [athens.types.query.handlers :as handlers]
     [athens.types.query.shared :as shared]
     [clojure.string :as str]
@@ -36,20 +36,39 @@
     [reagent.core :as r]))
 
 
+(defn- plain-card
+  "The card of a type that has none: the title, then each property as a
+  `name: value` line. Leaves out the property `:hide-property`, such as the one
+  that the columns of a board already say."
+  [uid {:keys [hide-property]}]
+  (let [card  (-> (graph/block uid)
+                  types/values)
+        title (or (get card ":block/string") "Untitled")]
+    [:<>
+     [:> Text {:fontWeight "medium" :lineHeight "short"} title]
+     (for [[k v] (shared/visible-properties card hide-property)]
+       ;; A plain label: parse-to-text would write a reference back as `((text))`.
+       ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
+                  (str (str/replace k #"^:" "") ": " (types/label v))])]))
+
+
+(defn- card-content
+  [renderer uid context]
+  (or (block-types/card-view renderer uid context)
+      [plain-card uid context]))
+
+
 (defn render-card
-  "Card content is dispatched per :entity/type via
-  athens.types.dispatcher/block-type->protocol + types/card-view - this
-  namespace has no entity-type awareness of its own, by design (the query block is
+  "The card of a block, as its type draws it (`athens.features.block-types.core`).
+  This namespace has no entity-type awareness of its own, by design (the query block is
   generic; see this namespace's own docstring). group-by-key becomes the
   card-view context's :hide-property hint, so a generic (default) card
   doesn't redundantly list the property its own column already shows."
   [uid group-by-key over?]
-  (let [entity-type (graph/block-type uid)
-        ff          @(rf/subscribe [:feature-flags])
-        renderer-k  (dispatcher/block-type->protocol-k entity-type ff)
-        renderer    (dispatcher/block-type->protocol renderer-k {})]
+  (let [renderer (:renderer (block-types/renderer-for (graph/block-type uid)))
+        context  {:hide-property group-by-key}]
     [card-shell/card-shell {:uid uid :over? over?}
-     [types/card-view renderer uid {:hide-property group-by-key}]]))
+     [card-content renderer uid context]]))
 
 
 (defn update-card-group!
@@ -141,7 +160,7 @@
             :layerStyle "touchTarget"
             :width "100%"}
    [:> Heading {:fontWeight "medium" :mr "auto" :size "sm"}
-    (or (shared/resolve-property-label value) "None")]
+    (or (types/label value) "None")]
    [:> Text {:fontWeight "medium" :fontSize "sm"} (str how-many)]])
 
 

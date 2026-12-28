@@ -1,7 +1,7 @@
-(ns athens.types.user-types.view
+(ns ^:no-doc athens.features.types.impl.typed-block
   "Renderer for blocks whose :entity/type is a user-defined type
   (ADR-0008). The block's own text is its title and is edited by the
-  ordinary block editor (athens.types.default.view), so typing, refs,
+  ordinary block editor (athens.views.blocks.plain), so typing, refs,
   Enter and Backspace behave like any block. Under it, a metadata rail
   shows one slot per type property, in type order, read live from the
   type page: a filled pill, or a dashed pill named after the property.
@@ -17,27 +17,25 @@
     ["/components/Row/Row"           :refer [Row]]
     ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core     :as graph]
+    [athens.features.types.impl.creation :as creation]
+    [athens.features.types.impl.db     :as types-db]
+    [athens.features.types.impl.editors :as editors]
+    [athens.features.types.impl.kinds  :as kinds]
     [athens.lib.links.core           :as links]
     [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.router                  :as router]
     [athens.screen :as screen]
-    [athens.types.core              :as types]
-    [athens.types.dispatcher        :as dispatcher]
-    [athens.types.properties.editors :as editors]
-    [athens.types.properties.kinds  :as kinds]
-    [athens.types.query.handlers    :as query-handlers]
-    [athens.types.user-types.creation :as creation]
-    [athens.types.user-types.db     :as types-db]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]
     [reagent.core                   :as r]))
 
 
 (defn- default-renderer
-  [args-map]
-  (dispatcher/block-type->protocol :default args-map))
+  [context]
+  (:renderer (block-types/renderer-for nil context)))
 
 
 (defn slot-wrapper-id
@@ -95,7 +93,7 @@
     (editors/save-property! block-uid key (links/block-ref (if (= current done-uid) not-done done-uid)))))
 
 
-(defn- checkbox-el
+(defn checkbox-el
   [block-uid {:keys [key choices]}]
   (let [raw        (editors/raw-value block-uid key)
         label      (or (kinds/display-value "choice" raw choices) "")
@@ -110,15 +108,6 @@
                  :onClick         #(.stopPropagation %)
                  :onChange        #(when-let [uid (label->uid %)]
                                      (editors/save-property! block-uid key (links/block-ref uid)))}]))
-
-
-(defn block-checkbox
-  "The checkbox for a typed block `uid`, or nil when its type has none -
-  for compact listings such as pinned queries in the sidebar."
-  [uid]
-  (let [title (types-db/type-title (graph/block-type uid))]
-    (when-let [checkbox (and title (checkbox-property (types-db/type-properties-reactive title)))]
-      [checkbox-el uid checkbox])))
 
 
 (defn- type-badge
@@ -183,7 +172,7 @@
   [block-uid title type-props steps step-idx]
   (let [flow-id         (creation/flow-id block-uid)
         coarse-pointer? (screen/coarse-pointer?)
-        on-finish       [[:typed.creation/finish! block-uid]]
+        on-finish       [[::creation/finish! block-uid]]
         focus-step!     #(when % (focus-slot! block-uid %))
         back-to-title!  (fn []
                           (stepper/close! flow-id)
@@ -192,7 +181,7 @@
         ;; `:on-finish` run after the tap, too late to keep the keyboard.
         finish!         (fn []
                           (hold-keyboard!)
-                          (rf/dispatch-sync [:typed.creation/finish! block-uid])
+                          (rf/dispatch-sync [::creation/finish! block-uid])
                           ;; Removes the slot's editor at once: a combobox left
                           ;; in the page takes the focus back a frame later.
                           (r/flush))
@@ -224,7 +213,7 @@
                                 (= "Escape" (.-key e))
                                 (do (.preventDefault e) (.stopPropagation e)
                                     (some-> js/document.activeElement .blur)
-                                    (rf/dispatch [:typed.creation/end! block-uid])
+                                    (rf/dispatch [::creation/end! block-uid])
                                     (rf/dispatch [:editing/uid nil]))
 
                                 ;; On a touch screen Enter commits and moves on
@@ -271,12 +260,12 @@
                         (if (seq steps)
                           (do (stepper/go-to! flow-id 0)
                               (focus-slot! block-uid (first steps)))
-                          (rf/dispatch [:typed.creation/finish! block-uid]))))
+                          (rf/dispatch [::creation/finish! block-uid]))))
      :esc-handler   (fn [_e _uid]
-                      (rf/dispatch [:typed.creation/end! block-uid])
+                      (rf/dispatch [::creation/end! block-uid])
                       (rf/dispatch [:editing/uid nil]))
      :enter-handler (fn [uid d-key-down]
-                      (rf/dispatch-sync [:typed.creation/end! block-uid])
+                      (rf/dispatch-sync [::creation/end! block-uid])
                       (editing/enter! uid d-key-down))}))
 
 
@@ -287,8 +276,8 @@
   [block-uid]
   (fn [_uid value]
     (when (str/blank? value)
-      (rf/dispatch [:typed.creation/end! block-uid])
-      (query-handlers/delete-block-via-backspace! :type/backspace-delete block-uid))))
+      (rf/dispatch [::creation/end! block-uid])
+      (editing/delete-block-via-backspace! :type/backspace-delete block-uid))))
 
 
 (defn typed-outline-el
@@ -300,7 +289,7 @@
             title      (types-db/type-title (graph/block-type uid))
             type-props (types-db/type-properties-reactive title)
             steps      (types-db/creation-keys type-props)
-            creating?  @(rf/subscribe [:typed.creation/creating? uid])
+            creating?  @(rf/subscribe [::creation/creating? uid])
             step-idx   (when creating? (stepper/current (creation/flow-id uid)))
             checkbox   (checkbox-property type-props)
             callbacks  (cond-> (assoc callbacks :backspace-handler (backspace-handler uid))
@@ -311,7 +300,7 @@
         [:> Flex {:direction "column" :gap 0.5 :className "typed-block"}
          [:> Row {:lead (when checkbox
                           (r/as-element [checkbox-el uid checkbox]))}
-          (types/outline-view default block callbacks)]
+          (block-types/outline-view default block callbacks)]
          (if creating?
            [creating-rail uid title type-props steps step-idx]
            [browse-rail uid title type-props editing-key])]))))
@@ -340,17 +329,17 @@
 (defrecord TypedView
   [linked-ref-data]
 
-  types/BlockTypeProtocol
+  block-types/BlockTypeProtocol
 
   (text-view
     [_this block-data attr]
-    (types/text-view (default-renderer {}) block-data attr))
+    (block-types/text-view (default-renderer {}) block-data attr))
 
 
   (inline-ref-view
     [_this block attr ref-uid uid callbacks with-breadcrumb?]
-    (types/inline-ref-view (default-renderer {:linked-ref-data linked-ref-data})
-                           block attr ref-uid uid callbacks with-breadcrumb?))
+    (block-types/inline-ref-view (default-renderer {:linked-ref-data linked-ref-data})
+                                 block attr ref-uid uid callbacks with-breadcrumb?))
 
 
   (outline-view
@@ -365,12 +354,12 @@
 
   (transclusion-view
     [_this block-el block-uid callback transclusion-scope]
-    (types/transclusion-view (default-renderer {}) block-el block-uid callback transclusion-scope))
+    (block-types/transclusion-view (default-renderer {}) block-el block-uid callback transclusion-scope))
 
 
   (zoomed-in-view
     [_this block-data callbacks]
-    (types/zoomed-in-view (default-renderer {}) block-data callbacks))
+    (block-types/zoomed-in-view (default-renderer {}) block-data callbacks))
 
 
   (supported-breadcrumb-styles
@@ -387,5 +376,6 @@
     [card-view-el uid context]))
 
 
-(defmethod dispatcher/block-type->protocol :athens/typed [_k args-map]
-  (TypedView. (:linked-ref-data args-map)))
+(block-types/register! :athens/typed
+                       {:matches? types-db/typed-entity?
+                        :renderer (fn [context] (TypedView. (:linked-ref-data context)))})

@@ -9,6 +9,7 @@
     [athens.events.users]
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core          :as sync]
+    [athens.features.types.core         :as types]
     [athens.router        :as router]
     [athens.web-utils     :as web-utils]
     [re-frame.core        :as rf]))
@@ -43,7 +44,27 @@
                                  [:stage/fail-db-load]]))
 
 
-(sync/on-change! :connected (constantly [notifications/notify-remembered]))
+(defn on-connected
+  "The events for a new connection."
+  [_]
+  [notifications/notify-remembered
+   [::load-types]])
+
+
+(sync/on-change! :connected on-connected)
+
+
+(rf/reg-fx
+  ::load-types!
+  (fn [_]
+    (types/all (constantly nil))))
+
+
+;; The menu for "/" has them, and shows at the first key.
+(rf/reg-event-fx
+  ::load-types
+  (fn [_ _]
+    {::load-types! nil}))
 
 
 (rf/reg-sub

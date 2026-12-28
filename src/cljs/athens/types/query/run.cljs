@@ -10,9 +10,8 @@
   (:require
     [athens.features.graph.core    :as graph]
     [athens.features.people.core   :as people]
-    [athens.types.properties.kinds :as kinds]
+    [athens.features.types.core    :as types]
     [athens.types.query.handlers   :as handlers]
-    [athens.types.query.shared     :as shared]
     [clojure.string                :as str]))
 
 
@@ -57,7 +56,7 @@
   value when its op takes one."
   [{:keys [prop op value]}]
   (and prop op
-       (let [operand (kinds/operand-type (kinds/property-kind-reactive prop) op)]
+       (let [operand (some #(when (= op (:op %)) (:operand %)) (:tests (types/property prop)))]
          (or (nil? operand) (not (str/blank? value))))))
 
 
@@ -65,11 +64,9 @@
   "A predicate over flat rows for one complete condition. Reactive: reads
   the property's kind and choices."
   [{:keys [prop op value]} me]
-  (let [kind    (kinds/property-kind-reactive prop)
-        choices (when (= kind "choice") (kinds/choice-values-reactive prop))
-        ctx     {:choices choices :me me}]
+  (let [passes? (:passes? (types/property prop))]
     (fn [row]
-      (kinds/matches? kind op value (get row prop) ctx))))
+      (passes? op value (get row prop) me))))
 
 
 (defn filter-rows
@@ -97,7 +94,7 @@
   "A property of the conditions whose kind is not here yet, so nobody can tell what they
   match."
   [conditions]
-  (some (fn [{:keys [prop]}] (when (and prop (kinds/loading? prop)) prop)) conditions))
+  (some (fn [{:keys [prop]}] (when (and prop ((:loading? (types/property prop)))) prop)) conditions))
 
 
 (defn rows
@@ -105,7 +102,7 @@
   [{:keys [select conditions sort-by sort-direction]}]
   (when (and select (not (unknown-property conditions)))
     (-> (->> (graph/blocks-with ":entity/type" select)
-             (map shared/block-to-flat-map))
+             (map types/values))
         (filter-rows conditions)
         (sort-rows sort-by sort-direction))))
 

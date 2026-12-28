@@ -250,3 +250,10 @@ Read these. Each one was a real miss.
 | A switch was tested one way only, so doing the same both ways passed | Test a switch in both directions, with what it leaves alone |
 | What a view offers or draws could be taken out, or offered to everyone, unseen | One break for each thing that a view offers or draws |
 | A docstring and a test promised what a view does with its feature off, and nobody had decided it | Decide what a view does when its feature is off before you promise it |
+| Functions moved to another file, and one caller kept the old alias, seen only by the lint | After a move, search for each moved name, with any alias in front of it |
+| "While it is on its way" passed for a browser that had nothing of the graph, where nothing counts as missing | To test what is on its way, give the browser a part of the graph first: one record that counts what is not here |
+| "Moves no cursor when nothing was removed" was tested on a block that had none above it | A "does nothing" test starts where the action would show: give it something to act on |
+| Browser tests filtered by a short name ran all of them, because the folder of the worktree has that name too | Filter by path, such as `e2e/types\.spec` |
+| The test that the app loads what registers itself covered one kind of registration, so losing the plain block passed | Check that what registers itself is loaded, for every kind of registration |
+| One component took the place of another, and a value with no text was drawn filled where it had been empty | When one component replaces another, compare what each draws, also for an empty value |
+| A new function had options that only tests used | No option without a caller |

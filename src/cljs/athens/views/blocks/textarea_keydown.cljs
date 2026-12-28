@@ -22,11 +22,9 @@
     [athens.subs.inline-search :as inline-search.subs]
     [athens.subs.selection :as select-subs]
     [athens.types.query.handlers :as query-handlers]
-    [athens.types.user-types.creation]
-    [athens.types.user-types.db :as types-db]
-    [athens.types.user-types.handlers :as type-handlers]
     [athens.util :as util :refer [scroll-if-needed get-caret-position shortcut-key?]]
     [athens.views.blocks.internal-representation :as internal-representation]
+    [athens.views.blocks.slash-commands :as slash-commands]
     [clojure.string :refer [replace-first blank? ends-with? includes? lower-case]]
     [goog.dom :refer [getElement]]
     [goog.dom.selection :refer [setStart setEnd getText setCursorPosition getEndPoints]]
@@ -139,9 +137,8 @@
                      {:type type :start start :index index :query query :results results}]))
 
 
-(defn slash-options
-  "The commands of the slash menu. Takes the app db and not a subscription: this
-  runs in DOM event handlers, outside a render."
+(defn- built-in-commands
+  "The commands of the slash menu that the editor has itself."
   [db]
   (cond->
     ;; /todo inserts the plain {{[[TODO]]}} checkbox markup (cmd-enter
@@ -178,14 +175,15 @@
 
     (rewriting/enabled? db)
     (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
-           ["Summarize" SummarizeIcon :summarize nil nil]])
+           ["Summarize" SummarizeIcon :summarize nil nil]])))
 
-    ;; User-defined types (ADR-0008): every type page is a slash command,
-    ;; listed after the built-ins under its own section label (the 6th
-    ;; element, read by autocomplete-slash's renderer).
-    true
-    (into (map (fn [title] [title TemplateIcon [:create-typed title] nil nil "Your types"]))
-          (types-db/all-types))))
+
+(defn slash-options
+  "The commands of the slash menu, with those that features added
+  (`athens.views.blocks.slash-commands`). Takes the app db and not a subscription: this
+  runs in DOM event handlers, outside a render."
+  [db]
+  (slash-commands/with-added (built-in-commands db) db))
 
 
 ;; [ "Block Embed" #(str "[[" (:title (dates/get-day 1)) "]]")]
@@ -252,9 +250,9 @@
              (when-not (#{:page :block} type) 0)
              ""
              (if (= :slash type) (slash-options db) []))
-  (when (and (= :slash type) (types-db/types-loading?))
-    ;; They come while an event is handled, which another cannot interrupt.
-    (types-db/when-types-here! (fn [] (js/setTimeout #(show-again! uid target) 0)))))
+  (when (= :slash type)
+    ;; What is on its way comes while an event is handled, which another cannot interrupt.
+    (slash-commands/when-here! (fn [] (js/setTimeout #(show-again! uid target) 0)))))
 
 
 ;; https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand
@@ -327,15 +325,16 @@
          :clean-up  rewriting/clean-up!
          :summarize rewriting/summarize!) block-uid))
 
-    (and (vector? expansion) (= :create-typed (first expansion)))
+    ;; A command that draws the block anew does so before it returns, and the new
+    ;; editor takes over focus, caret and text (athens.views.blocks.plain/resume-draft!).
+    (slash-commands/added? expansion)
     (do
-      ;; The next key belongs to the typed block's title, so its editor
-      ;; replaces this one before returning. The new editor takes over
-      ;; focus, caret and text (athens.types.default.view/resume-draft!).
       (replace-range! state-hooks target value from end "" from)
-      (rf/dispatch-sync [:typed.creation/start! block-uid])
-      (type-handlers/convert-block-to-type! block-uid (second expansion) @(:read-value state-hooks))
-      (r/flush))
+      (slash-commands/run-command! expansion
+                                   {:uid    block-uid
+                                    :text   @(:read-value state-hooks)
+                                    :before (subs value 0 from)}
+                                   caption))
 
     (= expansion :create-query)
     (do
@@ -679,7 +678,7 @@
       shift                     (replace-selection-with "\n")
 
       ;; A field with its own idea of what cmd-enter should mean (a typed
-      ;; block toggling its checkbox, see athens.types.user-types.view)
+      ;; block toggling its checkbox, see athens.features.types.core)
       ;; gets first say, before the generic prefix-cycling below - which
       ;; would otherwise insert a literal "{{[[TODO]]}} " prefix into a
       ;; typed block's title, layering two checkboxes.
@@ -984,8 +983,8 @@
                         :hashtag (includes? query " ")
                         :page    (includes? query "]")
                         :block   (includes? query ")")
-                        ;; Not while the types of the person are on their way.
-                        :slash   (and (empty? results) (not (types-db/types-loading?)))
+                        ;; Not while commands are on their way.
+                        :slash   (and (empty? results) (not (slash-commands/waiting?)))
                         false))
                 (rf/dispatch-sync [::inline-search.events/close! uid])
                 (set-menu! uid type (inline-search.subs/start-value db uid) 0 query results))))))

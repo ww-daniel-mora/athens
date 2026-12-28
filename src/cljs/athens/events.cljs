@@ -568,7 +568,7 @@
 (reg-event-fx
   :notification-for-person-property
   ;; Fired by any person-kind property editor
-  ;; (athens.types.properties.editors) when someone is newly picked. Only
+  ;; (athens.features.types.core) when someone is newly picked. Only
   ;; the person picked is notified - never a receipt back to whoever
   ;; picked them, which would only bury their real notifications; "what
   ;; did I hand to others?" is a query, not a notification. The body is

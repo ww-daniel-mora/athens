@@ -1,4 +1,4 @@
-(ns athens.types.user-types.creation
+(ns ^:no-doc athens.features.types.impl.creation
   "Creation mode for a freshly typed block (ADR-0008): after /Type, the
   cursor stays in the block's own text (its title). Tab moves through the
   type's creation properties one slot at a time using each property's
@@ -17,7 +17,7 @@
 
 
 (rf/reg-event-db
-  :typed.creation/start!
+  ::start!
   (fn [db [_ uid]]
     (update db :typed.creation/creating (fnil conj #{}) uid)))
 
@@ -30,13 +30,13 @@
 
 
 (rf/reg-event-db
-  :typed.creation/end!
+  ::end!
   (fn [db [_ uid]]
     (end db uid)))
 
 
 (rf/reg-event-fx
-  :typed.creation/finish!
+  ::finish!
   ;; Ends creation and puts the cursor back in the title, so Enter from
   ;; there makes the next block as usual. One event, not two in a row: until
   ;; the title has focus, what is typed goes nowhere.
@@ -46,6 +46,6 @@
 
 
 (rf/reg-sub
-  :typed.creation/creating?
+  ::creating?
   (fn [db [_ uid]]
     (contains? (:typed.creation/creating db) uid)))

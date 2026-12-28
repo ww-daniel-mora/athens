@@ -9,7 +9,9 @@
     [athens.features.records.core         :as records]
     [athens.types.query.run               :as run]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
-    [datascript.core                      :as d]))
+    [datascript.core                      :as d]
+    [re-frame.core                        :as rf]
+    [re-frame.db                          :as rf-db]))
 
 
 (def ^:private saved (atom nil))
@@ -28,7 +30,10 @@
            (atomic-ops/make-block-new-op "type" {:block/uid "box" :relation {:page/title ":entity/type"}})
            (atomic-ops/make-block-save-op "type" "[[box]]")
            (atomic-ops/make-block-new-op "size" {:block/uid "box" :relation {:page/title "Size"}})
-           (atomic-ops/make-block-save-op "size" "10")]))
+           (atomic-ops/make-block-save-op "size" "10")
+           (atomic-ops/make-page-new-op "Owner")
+           (atomic-ops/make-block-new-op "kind2" {:page/title "Owner" :relation {:page/title ":property/kind"}})
+           (atomic-ops/make-block-save-op "kind2" "person")]))
 
 
 (defn- comes!
@@ -75,3 +80,40 @@
     (testing "has its rows when that is here"
       (comes! [(records/of server "kind")])
       (is (= [["box"] nil] (state))))))
+
+
+(def ^:private rows
+  [{":block/uid" "a" "Size" "10" "Owner" "[[@Ada]]"}
+   {":block/uid" "b" "Size" "5" "Owner" "[[@Bob]]"}
+   {":block/uid" "c"}])
+
+
+(defn- left
+  [conditions]
+  (map #(get % ":block/uid") (run/filter-rows rows conditions)))
+
+
+(deftest the-conditions-that-filter
+  (comes! (records/pages server))
+  (comes! (map #(records/of server %) ["kind" "kind2"]))
+  (testing "are the complete ones"
+    (is (= ["a"] (left [{:prop "Size" :op ">" :value "9"}])))
+    (is (= ["c"] (left [{:prop "Size" :op "is empty" :value ""}])) "an op that takes no value"))
+  (testing "leave all rows while one is not complete"
+    (is (= ["a" "b" "c"] (left [{:prop "Size" :op ">" :value ""}])))
+    (is (= ["a" "b" "c"] (left [{:prop "Size" :op ">" :value "  "}])))
+    (is (= ["a" "b" "c"] (left [{:prop "Size" :op nil :value "9"}])))
+    (is (= ["a" "b" "c"] (left [{:prop nil :op ">" :value "9"}])))))
+
+
+(deftest a-condition-on-me
+  (comes! (records/pages server))
+  (comes! (map #(records/of server %) ["kind" "kind2"]))
+  (let [before @rf-db/app-db]
+    (try
+      (reset! rf-db/app-db {:auth/current-user {:user/display-name "Bob"}})
+      (rf/clear-subscription-cache!)
+      (is (= ["b"] (left [{:prop "Owner" :op "is" :value "me"}])))
+      (finally
+        (reset! rf-db/app-db before)
+        (rf/clear-subscription-cache!)))))

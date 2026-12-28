@@ -19,8 +19,8 @@
     [athens.features.page-history.view :as page-history.view]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
+    [athens.features.types.view :as types.view]
     [athens.subs]
-    [athens.types.user-types.dialogs :as type-dialogs]
     [athens.util :refer [ToastContainer]]
     [athens.views.app-toolbar :as app-toolbar]
     [athens.views.athena :refer [athena-component]]
@@ -96,7 +96,7 @@
                                :isGraphLoading (or (boolean @loading) (right-sidebar/loading?))}
             [help.view/popup]
             [athena-component]
-            [type-dialogs/make-type-dialog]
+            [types.view/make-type-dialog]
             (cond
               ;; Checked before @loading: a logged-out visitor should see
               ;; the login/invite page, not an indefinite boot spinner - see

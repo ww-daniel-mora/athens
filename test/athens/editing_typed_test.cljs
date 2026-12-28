@@ -12,7 +12,7 @@
     [athens.features.graph.core :as graph]
     [athens.features.records.core :as records]
     [athens.lib.undo.core :as undo]
-    [athens.types.default.view :as view]
+    [athens.views.blocks.plain :as view]
     [cljs.test :refer-macros [async deftest is]]
     [datascript.core :as d]
     [re-frame.core :as rf]

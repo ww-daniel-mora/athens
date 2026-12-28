@@ -2,9 +2,9 @@
   (:require
     [athens.common-events.fixture :as fixture]
     [athens.db                    :as db]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core   :as graph]
-    [athens.types.core            :as types]
-    [athens.types.default.view    :as default]
+    [athens.views.blocks.plain    :as plain]
     [clojure.test                 :as t]
     [re-frame.subs                :as rf-subs]))
 
@@ -52,4 +52,4 @@
                   rf-subs/subscribe subscription-stub]
       (graph/follow!)
       (t/is (= "((abc123))"
-               (types/text-view (default/DefaultBlockRenderer. nil) block-2 {}))))))
+               (block-types/text-view (plain/DefaultBlockRenderer. nil) block-2 {}))))))

@@ -3,8 +3,7 @@
 
   Must not require `athens.views.blocks.textarea-keydown` or the view of the
   query: both require this one.
-
-  `delete-block-via-backspace!` is for the typed block's sentence as well."
+"
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events                 :as common-events]
@@ -14,7 +13,6 @@
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
     [athens.editing                       :as editing]
-    [athens.features.graph.core           :as graph]
     [athens.features.properties.core      :as properties]
     [athens.lib.in-flight.core            :as in-flight]
     [re-frame.core                        :as rf]))
@@ -97,39 +95,12 @@
              {:on-success complete :on-failure complete}]))))))
 
 
-(defn can-delete?
-  "Is nothing but properties under the block `block-uid`? Not when that is not known yet."
-  [block-uid]
-  (and (graph/all-here? [[:block block-uid]])
-       (empty? (common-db/get-children-uids @db/dsdb [:block/uid block-uid]))))
-
-
-(defn delete-block!
-  "Removes `block-uid` if `can-delete?`. `op-type` names the cause in the op log.
-  Returns true when it removed the block."
-  [op-type block-uid]
-  (when (can-delete? block-uid)
-    (rf/dispatch-sync [:resolve-transact-forward
-                       (->> [(graph-ops/build-block-remove-op @db/dsdb block-uid)]
-                            (composite-ops/make-consequence-op {:op/type op-type})
-                            common-events/build-atomic-event)])
-    true))
-
-
-(defn delete-block-via-backspace!
-  "delete-block!, then the cursor goes to the block above."
-  [op-type block-uid]
-  (let [prev-uid (db/prev-block-uid block-uid)]
-    (when (and (delete-block! op-type block-uid) prev-uid)
-      (editing/edit! prev-uid))))
-
-
 (defn delete-query-via-backspace!
   "The query sentence has no outer field to hand off to - entity-type is
   already the first field, so once it's also empty, the next Backspace
   deletes the block itself (real-children guarded)."
   [query-uid]
-  (delete-block-via-backspace! :query/backspace-delete query-uid))
+  (editing/delete-block-via-backspace! :query/backspace-delete query-uid))
 
 
 ;; Conditions and pinning (ADR-0008). Keys mirror athens.types.query.run,
