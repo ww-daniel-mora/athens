@@ -1,0 +1,55 @@
+---
+title: OpenAI
+description: Use OpenAI as the speech service for dictation in Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[OpenAI](https://openai.com) offers speech-to-text with its own models.
+
+:::caution
+Athens sends every recording to OpenAI. To keep recordings in your cluster, use
+[whisper.cpp](/athens/integration/speech/whisper-cpp/) instead.
+:::
+
+:::note
+This guide follows the OpenAI documentation. It has not been tested with an OpenAI account.
+:::
+
+## Before you begin
+
+You need an OpenAI account and an [API key](https://platform.openai.com/api-keys).
+
+## Configuration
+
+<Steps>
+
+1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY`
+   first:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-speech --from-literal=api-key="$KEY"
+   ```
+
+2. Set the address of the service, the model, and the name of the secret:
+
+   ```yaml title="values.yaml"
+   transcription:
+     url: https://api.openai.com/v1
+     model: gpt-transcribe
+     existingSecret: athens-speech
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+4. Reload Athens, type `/Dictate` in a block, and
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
+   block.
+
+</Steps>
+
+## See also
+
+- [Speech to text in the OpenAI documentation](https://developers.openai.com/api/docs/guides/speech-to-text)
+- [Dictation settings](/athens/configuration/dictation/)
+- [Dictation troubleshooting](/athens/reference/dictation-troubleshooting/)

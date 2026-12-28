@@ -52,7 +52,8 @@ After:
 
 ## Check
 
-1. `npm run docs` makes the pages in `target/docs`.
+1. `npm run docs` makes the pages of the libraries in `target/docs`. `npm run website` shows the
+   website, whose pages are in `website/src/content/docs`.
 2. `npm run lint:docs` checks their text. It must report nothing. Rewrite the
    sentence. Do not turn off a rule. Add a word to
    `.vale/styles/config/vocabularies/Athens/accept.txt` only when it is a name.

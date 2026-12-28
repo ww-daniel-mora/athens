@@ -243,7 +243,7 @@ transcription:
     speechDetectorUrl: https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin
     # -- threads for the work; with fewer processor cores than this it gets much slower
     threads: 4
-    # -- runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see docs/DICTATION.md
+    # -- runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see https://ww-daniel-mora.github.io/athens/integration/speech/whisper-cpp-nvidia/
     runtimeClassName: ""
     # -- extra environment variables for the speech server
     extraEnv: []

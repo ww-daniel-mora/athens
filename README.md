@@ -19,12 +19,13 @@ The [chart's README](helm/athens/README.md) lists the settings.
 
 ## Documentation
 
-- [Library reference](https://ww-daniel-mora.github.io/athens/): the public
+- [Athens documentation](https://ww-daniel-mora.github.io/athens/): installing Athens and setting
+  it up, with recipes for dictation. `website/` has its pages.
+- [Library reference](https://ww-daniel-mora.github.io/athens/library/): the public
   functions of each internal library.
 - [Components](https://ww-daniel-mora.github.io/athens/storybook/): some parts of the screen, each in
   its states.
 - [HTTP API](docs/API.md): reading and writing the graph from other programs.
-- [Dictation](docs/DICTATION.md): setting up a speech service, on your own computer or outside.
 - [AI agents](docs/MCP.md): letting an agent use the graph, over the Model Context Protocol.
 - [Code layout](docs/CODE_LAYOUT.md): where each part of the code lives.
 - [Principles](docs/PRINCIPLES.md) and [security](SECURITY.md).

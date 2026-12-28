@@ -1,0 +1,12 @@
+/* The brand color of the app, from src/js/components/theme/rawSemanticTokens.ts. */
+:root {
+  --sl-color-accent-low: #0b2441;
+  --sl-color-accent: #0071db;
+  --sl-color-accent-high: #a9cdf5;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d3e6fb;
+  --sl-color-accent: #0068ca;
+  --sl-color-accent-high: #0a3a6b;
+}

@@ -1,0 +1,77 @@
+---
+title: whisper.cpp on a CPU
+description: Run a speech server for dictation in your own cluster, without a GPU.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs OpenAI's Whisper speech models on your own
+hardware. The Helm chart can run it as a speech server alongside Athens, so that no recording leaves
+the cluster.
+
+## Before you begin
+
+- The speech server needs 4 CPU cores and 600 MB of memory while it transcribes.
+- It downloads its models, about 270 MB, from huggingface.co each time its pod starts.
+- If you have used another speech service before, also set `transcription.url` to `""`. Otherwise,
+  Athens keeps sending recordings to that service.
+
+## Configuration
+
+<Steps>
+
+1. Enable the speech server:
+
+   ```yaml title="values.yaml"
+   transcription:
+     server:
+       enabled: true
+   ```
+
+2. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+3. Wait until the speech server is running:
+
+   ```sh
+   kubectl --namespace athens rollout status deploy/athens-transcription
+   ```
+
+4. Reload Athens, type `/Dictate` in a block, and
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
+   block.
+
+</Steps>
+
+## Speed
+
+With the default model, `small`, and 4 CPU cores, transcribing an 8-second recording took 5 seconds. On
+a busy machine, a 5-minute recording took nearly 3 minutes.
+
+:::caution
+The speech server becomes much slower when it has fewer CPU cores than
+[`server.threads`](/athens/configuration/dictation/#serverthreads). A CPU limit below that number has
+the same effect.
+:::
+
+## Use another model
+
+Larger models are more accurate, but slower. Choose a file from the
+[list of models](https://huggingface.co/ggerganov/whisper.cpp/tree/main) and set its address:
+
+```yaml title="values.yaml"
+transcription:
+  server:
+    enabled: true
+    modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-q5_0.bin
+    resources:
+      limits:
+        memory: 3Gi
+```
+
+A larger model also needs a higher memory limit. The default limit of 1536Mi fits the default model.
+
+## See also
+
+- [whisper.cpp on an NVIDIA GPU](/athens/integration/speech/whisper-cpp-nvidia/)
+- [Dictation settings](/athens/configuration/dictation/)
+- [Dictation troubleshooting](/athens/reference/dictation-troubleshooting/)

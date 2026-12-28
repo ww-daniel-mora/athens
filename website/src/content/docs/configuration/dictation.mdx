@@ -1,0 +1,177 @@
+---
+title: Dictation settings
+description: Reference of the dictation settings in the Athens Helm chart and in CONFIG_EDN.
+sidebar:
+  label: Dictation
+---
+
+import Setting from '../../../components/Setting.astro'
+
+These settings configure the speech service, which turns recordings into text. For step-by-step
+instructions, see [Set up dictation](/athens/integration/speech/introduction/).
+
+There are two kinds of speech service:
+
+- An **external service** is any service that you give the address of in [url](#url).
+- The **speech server** is [whisper.cpp](/athens/integration/speech/whisper-cpp/), which the Helm chart
+  runs in your cluster when [server.enabled](#serverenabled) is `true`.
+
+## Example
+
+This example shows the main settings with their default values, which leave dictation off:
+
+```yaml title="values.yaml"
+transcription:
+  url: ""
+  model: ""
+  existingSecret: ""
+  apiKeyKey: api-key
+  timeoutMs: 300000
+  server:
+    enabled: false
+    threads: 4
+    runtimeClassName: ""
+    extraEnv: []
+```
+
+## Settings
+
+All settings are under `transcription` in the values of the Helm chart. To apply a change,
+[upgrade the release](/athens/get-started/kubernetes/#change-the-configuration).
+
+:::note
+The value `configEdn` of the chart replaces the configuration that the chart generates. If you set it,
+`url`, `model`, `timeoutMs`, and `server.enabled` do not tell Athens which service to use. Add the service
+to `configEdn`, as described in [Without the Helm chart](#without-the-helm-chart).
+:::
+
+### url
+
+<Setting type="string" default="''" required="with an external service" />
+
+The address of the service's API, up to and including `/v1`, for example `https://api.openai.com/v1`. Athens sends every recording to this address.
+
+If this is empty and [server.enabled](#serverenabled) is `false`, dictation is off. If both are set, Athens uses this address, although the chart still runs the speech server.
+
+### model
+
+<Setting type="string" default="''" required="with url" />
+
+The name of the model, as the external service calls it. To choose the model of the speech server, set [server.modelUrl](#servermodelurl).
+
+### existingSecret
+
+<Setting type="string" default="''" />
+
+The name of the secret that contains the API key of the service. If this is empty, Athens sends no key.
+
+### apiKeyKey
+
+<Setting type="string" default="api-key" />
+
+The key within the secret whose value is the API key.
+
+### timeoutMs
+
+<Setting type="integer" default="300000" />
+
+The maximum time, in milliseconds, that the service can take to transcribe one recording. After that, the user sees an error and can try again.
+
+### server.enabled
+
+<Setting type="boolean" default="false" />
+
+Runs the speech server alongside Athens. The speech server downloads its models each time its pod starts.
+
+### server.image
+
+<Setting type="object" />
+
+The image of the speech server, with the fields `repository`, `tag`, and `pullPolicy`. The default image runs on the CPU. A GPU requires [a different tag](/athens/integration/speech/whisper-cpp-nvidia/#configuration).
+
+### server.modelUrl
+
+<Setting type="string" default="…/ggml-small-q8_0.bin" />
+
+The address of a Whisper model in the ggml format. Larger models are more accurate, but slower, and need a higher memory limit in [server.resources](#serverresources). The [list of models](https://huggingface.co/ggerganov/whisper.cpp/tree/main) shows their sizes.
+
+### server.speechDetectorUrl
+
+<Setting type="string" default="…/ggml-silero-v5.1.2.bin" />
+
+The address of the model that detects which parts of a recording contain speech. It prevents Whisper from inventing words during silence.
+
+### server.threads
+
+<Setting type="integer" default="4" />
+
+The number of threads that the speech server uses to transcribe. If it has fewer CPU cores than this, it becomes much slower.
+
+### server.runtimeClassName
+
+<Setting type="string" default="''" required="with a GPU" />
+
+The runtime class of the pod, for example `nvidia`.
+
+### server.extraEnv
+
+<Setting type="list" default="[]" />
+
+Additional environment variables for the speech server.
+
+### server.resources
+
+<Setting type="object" />
+
+The resource requests and limits of the pod. The default requests 768Mi of memory and sets a limit of 1536Mi, which fits the default model. A CPU limit below [server.threads](#serverthreads) makes the speech server much slower.
+
+### server.nodeSelector
+
+<Setting type="object" default="{}" />
+
+The labels that a node must have to run the pod. See [Assigning Pods to Nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) in the Kubernetes documentation.
+
+### server.tolerations
+
+<Setting type="list" default="[]" />
+
+The node taints that the pod tolerates, for example the taint of a [node with a GPU](/athens/integration/speech/whisper-cpp-nvidia/#configuration).
+
+### server.affinity
+
+<Setting type="object" default="{}" />
+
+The affinity rules of the pod, which are more flexible than [server.nodeSelector](#servernodeselector).
+
+### server.podSecurityContext
+
+<Setting type="object" />
+
+The security context of the pod. By default, the pod runs as user 1000 and not as root.
+
+## Without the Helm chart
+
+Without the chart, Athens reads its configuration from the environment variable `CONFIG_EDN`, in the
+[EDN format](https://github.com/edn-format/edn). Set the external service there, and its API key in
+`TRANSCRIPTION_API_KEY`:
+
+```sh title=".env"
+CONFIG_EDN={:transcription {:url "https://api.groq.com/openai/v1" :model "whisper-large-v3-turbo"}}
+TRANSCRIPTION_API_KEY=your-key
+```
+
+The settings `:url`, `:model`, and `:timeout-ms` correspond to [url](#url), [model](#model), and
+[timeoutMs](#timeoutms). If you already use `CONFIG_EDN`, add `:transcription` to its existing content.
+
+## Network policies
+
+If your cluster blocks traffic by default, allow these connections:
+
+| From | To | Port | When |
+|---|---|---|---|
+| Athens and the speech server | the DNS server of the cluster | 53 | always |
+| Athens | the speech server | 8080 | with `server.enabled` |
+| the speech server | huggingface.co and the hosts that it redirects to | 443 | when its pod starts |
+| Athens | the external service | the port in `url` | with `url` |
+
+The pod of the speech server has the label `app.kubernetes.io/name: athens-transcription`.

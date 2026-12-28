@@ -1,0 +1,74 @@
+---
+title: Install Athens on Kubernetes
+description: Install Athens on Kubernetes with its Helm chart, and create the first administrator.
+sidebar:
+  label: Kubernetes
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+This guide installs Athens with its Helm chart and creates the first administrator.
+
+## Prerequisites
+
+- Kubernetes 1.29 or later, and [Helm](https://helm.sh).
+- A [Fluree](https://flur.ee) 5 server. Fluree is the database that stores the graph. The chart does
+  not install it. If your server requires a token, store the token in a secret and set
+  `fluree.existingSecret` to the name of the secret.
+
+## Installation
+
+The commands on this page use the release name `athens`, the namespace `athens`, and a Fluree server
+at `http://fluree:8090`. Replace the address with that of your own Fluree server.
+
+<Steps>
+
+1. Install the chart:
+
+   ```sh
+   helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens \
+     --namespace athens --create-namespace \
+     --set fluree.url=http://fluree:8090
+   ```
+
+2. Wait until Athens is running:
+
+   ```sh
+   kubectl --namespace athens rollout status deploy/athens
+   ```
+
+3. Get the setup token, which you need to create the first administrator:
+
+   ```sh
+   kubectl --namespace athens get secret athens-bootstrap -o jsonpath='{.data.token}' | base64 -d; echo
+   ```
+
+4. If you have not configured an ingress, forward a local port to Athens. Athens is available at
+   `http://localhost:3010` while this command runs:
+
+   ```sh
+   kubectl --namespace athens port-forward svc/athens 3010:3010
+   ```
+
+5. Open Athens in the browser and create the administrator account. Enter the token from step 3 under
+   **Setup token**.
+
+</Steps>
+
+## Change the configuration
+
+Save your values in a file, for example `values.yaml`, and upgrade the release:
+
+```sh
+helm upgrade athens oci://ghcr.io/ww-daniel-mora/charts/athens \
+  --namespace athens --reset-then-reuse-values --values values.yaml
+```
+
+The option `--reset-then-reuse-values` keeps the values that you set before, such as `fluree.url`. It
+requires Helm 3.14 or later.
+
+## See also
+
+- [All values of the chart](https://github.com/ww-daniel-mora/athens/blob/main/helm/athens/README.md#values)
+- [Upgrade notes](https://github.com/ww-daniel-mora/athens/blob/main/helm/athens/README.md#upgrade)
+- [Set up dictation](/athens/integration/speech/introduction/)
