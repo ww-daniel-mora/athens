@@ -12,8 +12,8 @@ type DisplayName = string;
 // UserId is the real :user/uid, used for identity (matching against
 // currentUser, sent back to onToggleReaction) - never shown to a viewer
 // directly. DisplayName is the parallel, human-readable array (same order,
-// same length) resolved server-side-account-list-side (see
-// reactions.cljs's props->reactions), used for the tooltip only.
+// same length) read from the list of accounts (see
+// athens.features.reactions.core), used for the tooltip only.
 type Reaction = [ReactionId, UserId[], DisplayName[]];
 
 export interface ReactionsProps {

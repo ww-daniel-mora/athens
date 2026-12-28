@@ -242,3 +242,5 @@ Read these. Each one was a real miss.
 | A test was left out when the code of its subject moved, and all that was left passed | Compare the list of `deftest` names before and after a move, and say where each missing one is now |
 | Timers and clean-ups in moved code could be taken out unseen | Break each timer and each clean-up in moved code once, and see a test fail |
 | `core` had functions that the approved promises did not name | Before committing, compare the functions of `core` with the approved promises, and report each difference |
+| An order was tested with names that were in alphabetical order, so sorting them passed | In a test of an order, give data whose order no sort gives |
+| A break read `@app-db` in a view in place of a subscription, which a view follows too, so it broke nothing | To break "the view follows", read `(.-state app-db)` |

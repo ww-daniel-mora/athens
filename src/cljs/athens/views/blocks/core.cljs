@@ -4,7 +4,6 @@
     ["/components/Block/Anchor"                :refer [Anchor]]
     ["/components/Block/Container"             :refer [Container]]
     ["/components/Block/PropertyName"          :refer [PropertyName]]
-    ["/components/Block/Reactions"             :refer [Reactions]]
     ["/components/Block/Toggle"                :refer [Toggle]]
     ["/components/Comments/CommentChip"        :refer [CommentChip]]
     ["/components/Comments/CommentsRail"       :refer [CommentsRailPortal]]
@@ -51,6 +50,7 @@
     [athens.events.selection                   :as select-events]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
+    [athens.features.reactions.core            :as reactions]
     [athens.features.rewriting.core            :as rewriting]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.embeds.core                    :as embeds]
@@ -77,7 +77,6 @@
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
     [athens.views.blocks.drop-area-indicator   :as drop-area-indicator]
-    [athens.views.blocks.reactions             :as block-reaction]
     [athens.views.comments.core                :as comments]
     [athens.views.comments.inline              :as inline-comments]
     [athens.views.comments.rail                :as comments-rail]
@@ -360,7 +359,7 @@
 
 
 (defn block-menu
-  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details? rewriting?]
+  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? show-debug-details? rewriting?]
   [:> MenuItemGroup
    [:> MenuItemGroupLabel "Block"]
    (when (< (count @selected-items) 2)
@@ -422,7 +421,7 @@
    (when reactions-enabled?
      [:<>
       [:> MenuSeparator]
-      [block-reaction/reactions-menu-list uid user-id]])
+      [reactions/menu uid]])
    (when show-debug-details?
      [block-debug-properties uid-sanitized-block])])
 
@@ -452,7 +451,6 @@
          selected?                (rf/subscribe [::select-subs/selected? block-uid])
          selected-items           (rf/subscribe [::select-subs/items])
          feature-flags            (rf/subscribe [:feature-flags])
-         current-user             (rf/subscribe [:auth/current-user])
          show-comments?           (rf/subscribe [:comment/show-comments?])
          show-textarea?           (rf/subscribe [:comment/show-editor? block-uid])
          inline-refs-open?        (rf/subscribe [::inline-refs.subs/open? block-uid])
@@ -481,13 +479,6 @@
              rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
              uid-sanitized-block    (embeds/all-inside block nil)
-             ;; Reactions' own identity, not comments'/presence's - see
-             ;; reactions.cljs's permission-model comment. Accounts are
-             ;; mandatory, so :auth/current-user is always populated by
-             ;; the time any block renders.
-             user-id                (:user/uid @current-user)
-             reactions              (and reactions-enabled?
-                                         (block-reaction/props->reactions properties))
              ff             @(rf/subscribe [:feature-flags])
              renderer-k     (block-type-dispatcher/block-type->protocol-k block-type ff)
              renderer       (block-type-dispatcher/block-type->protocol renderer-k {:linked-ref-data linked-ref-data})
@@ -499,7 +490,7 @@
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details? rewriting?])
+             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? show-debug-details? rewriting?])
              [ref in-view?] (useInView {:delay 250})
              link-count     (if (and in-view? (not= :block-embed? opts)) (graph/link-count block-uid) 0)
              _              (react/useEffect (fn []
@@ -611,10 +602,8 @@
                                :hasUnresolved  (:unresolved? summary)
                                :onOpen         #(rf/dispatch [:comment/reveal-threads uid])}])
 
-            (when (and in-view? reactions-enabled? reactions)
-              [:> Reactions {:reactions        (clj->js reactions)
-                             :currentUser      user-id
-                             :onToggleReaction (partial block-reaction/toggle-reaction [:block/uid uid])}])
+            (when in-view?
+              [reactions/shown uid properties])
 
             ;; threads read off the already-reactive `properties` map
             ;; destructured above (comments/threads-from-properties)

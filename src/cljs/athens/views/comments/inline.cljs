@@ -1,6 +1,5 @@
 (ns athens.views.comments.inline
   (:require
-    ["/components/Block/Reactions"   :refer [Reactions]]
     ["/components/Comments/Comments" :refer [CommentContainer CommentAnchor]]
     ["/components/Icons/Icons"       :refer [ChevronDownIcon ChevronRightIcon BlockEmbedIcon PencilIcon TrashIcon]]
     ["/components/hooks/useVisualViewport" :refer [isFocusedFieldInView revealFocusedField]]
@@ -15,12 +14,12 @@
     [athens.events.when-here         :as when-here]
     [athens.features.graph.core      :as graph]
     [athens.features.people.core     :as people]
+    [athens.features.reactions.core  :as reactions]
     [athens.lib.links.core           :as links]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
     [athens.util                     :as util]
     [athens.views.blocks.editor      :as editor]
-    [athens.views.blocks.reactions   :as block-reaction]
     [athens.views.comments.core      :as comments.core]
     [clojure.string                  :as str]
     [re-frame.core                   :as rf]
@@ -62,7 +61,7 @@
 
 
 (defn create-menu
-  [{:keys [block/uid]} current-user-is-author? user-id]
+  [{:keys [block/uid]} current-user-is-author?]
   [:> MenuItemGroup
    [:> MenuItem {:value "copy-comment-ref" :onClick #(copy-comment-uid uid)}
     [:> BlockEmbedIcon]
@@ -77,7 +76,7 @@
       "Delete"])
    [:> MenuItemGroup
     [:> MenuSeparator]
-    [block-reaction/reactions-menu-list uid user-id]]])
+    [reactions/menu uid]]])
 
 
 (defn comment-el
@@ -90,7 +89,6 @@
         ;; between consecutive key events and drop characters while
         ;; typing fast.
         value-atom        (atom string)
-        feature-flags     (rf/subscribe [:feature-flags])
         current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
@@ -101,12 +99,8 @@
       (let [linked-refs-count       (graph/link-count uid)
             human-timestamp         (timeAgo time)
             current-user-is-author? (comments.core/mine? @current-user item)
-            reactions-enabled?      (:reactions @feature-flags)
-            user-id                 (:user/uid @current-user)
             properties              (:block/properties (graph/block uid))
-            reactions               (and reactions-enabled?
-                                         (block-reaction/props->reactions properties))
-            menu                    (r/as-element (create-menu item current-user-is-author? user-id))]
+            menu                    (r/as-element (create-menu item current-user-is-author?))]
         [:> CommentContainer {:menu menu :isFollowUp is-followup? :isEdited edited?}
 
          ;; if is-followup?, hide byline and avatar
@@ -206,10 +200,7 @@
                       :lineHeight "1.5"
                       :gridArea "refs"} linked-refs-count])
 
-         (when (and reactions-enabled? reactions)
-           [:> Reactions {:reactions        (clj->js reactions)
-                          :currentUser      user-id
-                          :onToggleReaction (partial block-reaction/toggle-reaction [:block/uid uid])}])]))))
+         [reactions/shown uid properties]]))))
 
 
 (defn comments-disclosure

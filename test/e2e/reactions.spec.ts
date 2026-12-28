@@ -36,7 +36,7 @@ test('reacting to a block shows a badge; reacting again removes it', async ({ pa
 
   // Toggling the same reaction again removes it - the block goes back to
   // having no reactions, which Reactions.tsx renders as nothing at all
-  // (see reactions.cljs's toggle-reaction: last-user-reaction? + last-
+  // (see athens.features.reactions.core: last-user-reaction? + last-
   // reaction? removes the whole :reactions property, not just this leaf).
   await rightClickFirstBullet(page);
   await page.getByRole('menuitem', { name: '👍', exact: true }).click();

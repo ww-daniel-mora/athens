@@ -353,7 +353,7 @@
 (defn- reaction-toggle-op
   "Mirrors events.cljs's :graph/update-in handler exactly (graph-ops/build-path
   for the property path, then the leaf op) - the actual mechanism
-  reactions.cljs's toggle-reaction relies on, not a hand-rolled op shape."
+  athens.features.reactions.core relies on, not a hand-rolled op shape."
   [db target-uid emoji claimed-uid leaf-op-fn]
   (let [[leaf-uid path-ops] (graph-ops/build-path db target-uid [":reactions" emoji claimed-uid])]
     (composite-ops/make-consequence-op {:op/type :graph/update-in}
