@@ -236,3 +236,9 @@ Read these. Each one was a real miss.
 | "All accounts" was tested with two, so keeping only two passed | For "all" and "every", use at least five, two of them alike |
 | The last reader of a saved setting went, and the code that writes it stayed | Then take out what writes it too |
 | The docstring of another file still named the old users of what moved | After changing the callers, search the docstrings for their names |
+| Namespaces that gained a `require` of the brick closed a cycle through `athens.db` and `athens.subs`, seen only at the first compile | Before the move, follow the requires of the brick and of each new user of it, and look for one that comes back |
+| An effect moved into the brick and was now loaded in tests that had never had it, so a real one replaced what the test stood in for | List the `reg-fx` that the brick's events now require, and stand in for each in the tests that dispatch them |
+| `git mv` of a test followed by twice as many new lines in it was no rename to git | Keep the moved test beside the inside part, and write the contract test in a new file |
+| A test was left out when the code of its subject moved, and all that was left passed | Compare the list of `deftest` names before and after a move, and say where each missing one is now |
+| Timers and clean-ups in moved code could be taken out unseen | Break each timer and each clean-up in moved code once, and see a test fail |
+| `core` had functions that the approved promises did not name | Before committing, compare the functions of `core` with the approved promises, and report each difference |

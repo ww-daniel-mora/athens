@@ -8,11 +8,10 @@
     [athens.features.notifications.core :as notifications]
     [athens.features.people.core :as people]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.sync.core :as sync]
     [athens.lib.undo.core :as undo]
-    [athens.self-hosted.client :as self-hosted-client]
     [datascript.core :as d]
-    [re-frame.db     :as rf-db]
-    [re-frame.router :as rf-router]))
+    [re-frame.db     :as rf-db]))
 
 
 (declare entity->node)
@@ -67,13 +66,9 @@
 
 
 (defn synced?
-  "True when the server has acknowledged every edit. An edit that is still waiting
-  to be handled is not one of the own edits yet, so the queue counts too."
+  "True when the server has acknowledged every edit."
   []
-  (let [app-db @rf-db/app-db]
-    (and (empty? (.-queue ^js rf-router/event-queue))
-         (not= false (:db/synced app-db))
-         (empty? (:remote/own-edits app-db)))))
+  (sync/saved? @rf-db/app-db))
 
 
 (defn diagnostics
@@ -86,7 +81,7 @@
                                   :op (pr-str (:event/op event))})))]
     {:undo-depth (undo/count-undo app-db)
      :redo-depth (undo/count-redo app-db)
-     :connection-status (:connection-status app-db)
+     :connection-status (sync/state app-db)
      :undo-events undo-events}))
 
 
@@ -121,6 +116,6 @@
              :users       (fn [] (clj->js (users)))
              :synced      synced?
              :resetRightSidebar right-sidebar/clear!
-             :dropConnection self-hosted-client/close-for-behavior-harness!
+             :dropConnection sync/drop-connection!
              :diagnostics (fn [] (clj->js (diagnostics)))
              :myNotifications (fn [] (clj->js (my-notifications-debug)))}))

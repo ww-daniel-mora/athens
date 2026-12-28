@@ -3,13 +3,14 @@
   (:require
     ["/components/Loading/LoadingLines" :refer [LoadingLines]]
     [athens.features.graph.core         :as graph]
+    [athens.features.sync.core          :as sync]
     [re-frame.core                      :as rf]))
 
 
 (rf/reg-sub
   ::offline?
   (fn [db _]
-    (= :reconnecting (:connection-status db))))
+    (= :reconnecting (sync/state db))))
 
 
 (defn lines

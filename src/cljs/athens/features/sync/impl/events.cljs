@@ -1,14 +1,15 @@
-(ns athens.events.remote
-  "`re-frame` events related to `:remote/*`."
+(ns ^:no-doc athens.features.sync.impl.events
+  "What the browser does with the graph, the answers of the server and the connection."
   (:require
     [athens.common-db                     :as common-db]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
-    [athens.features.notifications.core   :as notifications]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.features.sync.impl.effects    :as effects]
+    [athens.features.sync.impl.hooks      :as hooks]
     [athens.lib.embeds.core               :as embeds]
     [athens.lib.logging.core              :as log]
     [athens.lib.undo.core                 :as undo]
@@ -16,17 +17,24 @@
     [clojure.string                       :as string]
     [datascript.core                      :as d]
     [re-frame.core                        :as rf]
-    [re-frame.db                          :as rf-db]))
+    [re-frame.db                          :as rf-db]
+    [re-frame.router                      :as rf-router]))
 
 
 ;; Connection Management
 
+(rf/reg-event-db
+  ::status
+  (fn [db [_ status]]
+    (assoc db :remote/status status)))
+
+
 (rf/reg-event-fx
-  :remote/connect!
+  ::connect
   (fn [_ [_ remote-db]]
-    (log/info ":remote/connect!" (pr-str (:url remote-db)))
-    {:remote/client-connect! remote-db
-     :fx                     [[:dispatch [:conn-status :connecting]]]}))
+    (log/info "Connecting to" (pr-str (:url remote-db)))
+    {::effects/connect! remote-db
+     :fx                [[:dispatch [::status :connecting]]]}))
 
 
 ;; Edits that the server has not answered for
@@ -42,7 +50,7 @@
    (str user-uid " " (get-in db [:selected-db :url]))))
 
 
-(defn keep-own-edits!
+(defn- keep-own-edits!
   "From now on, what is on this device follows what is in the app's db."
   []
   (add-watch rf-db/app-db ::keep-own-edits
@@ -55,14 +63,15 @@
 
 
 (rf/reg-event-fx
-  :remote/connect-with-kept-edits!
+  ::connect-with-kept-edits
   (fn [{:keys [db]} [_ remote-db]]
-    {:remote/read-kept-edits! {:owner (owner db) :then [:remote/kept-edits-read remote-db]}}))
+    {::read-kept-edits! {:owner (owner db) :then [::kept-edits-read remote-db]}}))
 
 
 (rf/reg-fx
-  :remote/read-kept-edits!
+  ::read-kept-edits!
   (fn [{:keys [owner then]}]
+    (keep-own-edits!)
     (.then (kept-edits/read owner)
            (fn [events]
              (when (nil? events)
@@ -75,37 +84,43 @@
 
 
 (rf/reg-event-fx
-  :remote/kept-edits-read
+  ::kept-edits-read
   (fn [{:keys [db]} [_ remote-db events]]
     (when (seq events)
       (log/info "Edits from before this page was loaded:" (count events)))
     ;; The server refuses an edit with another name than the account has now.
-    {:db (assoc db :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events)))
-     :fx [(when (seq events) [:dispatch [:db/not-synced]])
-          [:dispatch [:remote/connect! remote-db]]]}))
+    {:db (cond-> (assoc db :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events)))
+           (seq events) (assoc :remote/unsaved? true))
+     :fx [[:dispatch [::connect remote-db]]]}))
 
 
-;; For who logs out: their edits go off this device.
+;; For who logged out: their edits go off this device, and then the connection ends.
 (rf/reg-event-fx
-  :remote/forget-kept-edits
+  ::logged-out
+  (fn [_ [_ user-uid]]
+    {:fx [[:dispatch [::forget-kept-edits user-uid]]
+          [:dispatch [::disconnect]]]}))
+
+
+(rf/reg-event-fx
+  ::forget-kept-edits
   (fn [{:keys [db]} [_ user-uid]]
     (when user-uid
-      {:remote/forget-kept-edits! (owner db user-uid)
-       :dispatch                  (notifications/forget-remembered user-uid)})))
+      {::forget-kept-edits! (owner db user-uid)})))
 
 
 (rf/reg-event-fx
-  :remote/ask-to-lose-edits
+  ::ask-to-lose-edits
   (fn [{:keys [db]} [_ then]]
-    {:remote/ask-to-lose-edits! {:owner (owner db)
-                                 :ids   (map (comp str :event/id) (own-edits/events (:remote/own-edits db)))
-                                 :then  then}}))
+    {::ask-to-lose-edits! {:owner (owner db)
+                           :ids   (map (comp str :event/id) (own-edits/events (:remote/own-edits db)))
+                           :then  then}}))
 
 
 ;; Dispatches `then` when there are no edits without an answer, or when they may go. `ids`
 ;; are those of this tab. Another one can have left some on the device.
 (rf/reg-fx
-  :remote/ask-to-lose-edits!
+  ::ask-to-lose-edits!
   (fn [{:keys [owner ids then]}]
     (.then (kept-edits/kept-ids owner)
            (fn [kept]
@@ -117,7 +132,7 @@
 
 
 (rf/reg-fx
-  :remote/forget-kept-edits!
+  ::forget-kept-edits!
   (fn [owner]
     (kept-edits/forget-all! owner)))
 
@@ -129,37 +144,36 @@
 ;; An outage lasts until we are connected and the server has answered for every
 ;; edit. When it cannot save, it lets us connect and closes the connection again.
 (rf/reg-event-fx
-  :remote/connection-lost
+  ::connection-lost
   (fn [{:keys [db]} _]
     (let [outage (or (:remote/outage db) (random-uuid))]
       (cond-> {:db         (-> (assoc db :remote/outage outage)
                                (dissoc :remote/reading :remote/waiting))
-               :remote/no-answers nil
-               :dispatch-n [[:presence/clear]
-                            [:conn-status :reconnecting]]}
+               ::no-answers nil
+               :dispatch-n (conj (vec (hooks/changed :lost nil)) [::status :reconnecting])}
         (not (:remote/outage db))
-        (assoc :dispatch-later [{:ms offline-notice-delay-ms :dispatch [:remote/still-offline outage]}])))))
+        (assoc :dispatch-later [{:ms offline-notice-delay-ms :dispatch [::still-offline outage]}])))))
 
 
 (rf/reg-event-fx
-  :remote/still-offline
+  ::still-offline
   (fn [{:keys [db]} [_ outage]]
     (when (= outage (:remote/outage db))
-      {:remote/offline-notice true})))
+      {::offline-notice true})))
 
 
 (rf/reg-event-fx
-  :remote/all-answered
+  ::all-answered
   (fn [{:keys [db]} _]
-    (cond-> {:fx [[:dispatch [:db/sync]]]}
+    (cond-> {:db (dissoc db :remote/unsaved?)}
       (:remote/outage db)
-      (assoc :db (dissoc db :remote/outage)
-             :remote/offline-notice false
-             :remote/outage-over nil))))
+      (-> (update :db dissoc :remote/outage)
+          (assoc ::offline-notice false
+                 ::effects/outage-over! nil)))))
 
 
 (rf/reg-fx
-  :remote/offline-notice
+  ::offline-notice
   (fn [show?]
     (if show?
       (util/toast #js {:id          "offline"
@@ -174,17 +188,17 @@
 
 ;; The server has a newer version than this page and refused it.
 (rf/reg-event-fx
-  :remote/other-version
+  ::other-version
   (fn [{:keys [db]} _]
     ;; No longer an outage, which would end by itself.
     {:db                        (dissoc db :remote/outage)
-     :remote/offline-notice     false
-     :remote/new-version-notice nil
-     :dispatch                  [:conn-status :disconnected]}))
+     ::offline-notice     false
+     ::new-version-notice nil
+     :dispatch                  [::status :disconnected]}))
 
 
 (rf/reg-fx
-  :remote/new-version-notice
+  ::new-version-notice
   (fn [_]
     (util/toast #js {:id          "new-version"
                      :status      "warning"
@@ -199,43 +213,44 @@
 
 ;; The server has sent what we missed, and now waits for what it missed.
 (rf/reg-event-fx
-  :remote/connected
+  ::connected
   (fn [{:keys [db]} _]
     (let [unanswered (own-edits/events (:remote/own-edits db))]
-      (log/info ":remote/connected")
-      {:fx [[:remote/accept-edits! unanswered]
-            [:remote/ask-for-parts! {:missed? (some? (:remote/stale db))}]
+      (log/info "Connected")
+      {:fx [[::effects/accept-edits! unanswered]
+            [::effects/ask-for-parts! {:missed? (some? (:remote/stale db))}]
             [:dispatch-n (for [uids (partition-all 1000 (:remote/stale db))]
-                           [:remote/read-part {:uids (vec uids)}])]
-            [:dispatch [:conn-status :connected]]
-            [:dispatch notifications/notify-remembered]
+                           [::read-part {:uids (vec uids)}])]
+            [:dispatch [::status :connected]]
+            [:dispatch-n (hooks/changed :connected nil)]
             (when (empty? unanswered)
-              [:dispatch [:remote/all-answered]])]})))
+              [:dispatch [::all-answered]])]})))
 
 
 (rf/reg-event-fx
-  :remote/connection-failed
+  ::connection-failed
   (fn [_ _]
-    (log/warn ":remote/connection-failed")
+    (log/warn "Could not connect")
     {:fx [[:dispatch-n [[:alert/js "Couldn't connect to remote workspace."]
-                        [:conn-status :disconnected]]]]}))
+                        [::status :disconnected]]]]}))
 
 
 (rf/reg-event-fx
-  :remote/disconnect!
+  ::disconnect
   (fn [{:keys [db]} _]
-    {:db                        (dissoc db :remote/outage)
-     :remote/client-disconnect! nil
-     :remote/offline-notice     false
-     :dispatch-n                [[:remote/forget-graph]
-                                 [:presence/clear]]}))
+    {:db                   (dissoc db :remote/outage)
+     ::effects/disconnect! nil
+     ::offline-notice false
+     :dispatch-n           (into [[::forget-graph]] (hooks/changed :disconnected nil))}))
 
 
-(defn make-edit!
-  "Makes an edit in the graph here, to be sent to the server. Returns the app's db. Throws
-  when it cannot be made."
+(defn make-edit
+  "See `athens.features.sync.core/make-edit`."
   [db event]
-  (update db :remote/own-edits (fnil own-edits/make! own-edits/none) db/dsdb event))
+  {:db (-> db
+           (update :remote/own-edits (fnil own-edits/make! own-edits/none) db/dsdb event)
+           (assoc :remote/unsaved? true))
+   :fx [[::effects/send! event]]})
 
 
 (defn- with-own-edits
@@ -302,7 +317,7 @@
   "Remembers the block the user is typing in when someone else deletes it, or moves it to
   where nothing is here.
   The draft is in the editor, not here, and only reaches us when the editor
-  tries to save it, see :remote/block-gone. The user's own deletions do not
+  tries to save it, see ::block-gone. The user's own deletions do not
   come this way: they are already applied when the server confirms them."
   [app-db was-editing db {:keys [remove]}]
   (let [{:keys [uid]} was-editing]
@@ -316,13 +331,13 @@
 ;; The server sends all pages at the start, and blocks when they are asked for.
 
 (rf/reg-event-fx
-  :remote/read-part
+  ::read-part
   (fn [_ [_ question after]]
-    {:remote/read-part! {:question question :after after}}))
+    {::effects/read-part! {:question question :after after}}))
 
 
 (rf/reg-event-db
-  :remote/reading
+  ::reading
   (fn [db [_ id question]]
     (assoc-in db [:remote/reading id] question)))
 
@@ -362,7 +377,7 @@
 
 
 (rf/reg-event-fx
-  :remote/part-received
+  ::part-received
   (fn [{:keys [db]} [_ {:keys [id records next]}]]
     ;; One that was asked for on another connection is asked for again.
     (when-some [question (get-in db [:remote/reading id])]
@@ -380,19 +395,19 @@
                        (update :remote/stale #(not-empty (reduce disj % uids))))]
         (cond
           next
-          {:db db' :fx [[:dispatch [:remote/read-part question next]]]}
+          {:db db' :fx [[:dispatch [::read-part question next]]]}
           uids       {:db db'}
-          :else      {:db db' :remote/part-answered question})))))
+          :else      {:db db' ::part-answered question})))))
 
 
 (rf/reg-fx
-  :remote/part-answered
+  ::part-answered
   (fn [question]
     (graph/answered! question)))
 
 
 (rf/reg-fx
-  :remote/no-answers
+  ::no-answers
   (fn [_]
     (graph/connection-lost!)))
 
@@ -413,7 +428,7 @@
 ;; All pages, when connecting for the first time or after missing too much.
 ;; Edits the server has not answered for go on top of it.
 (rf/reg-event-fx
-  :remote/graph-received
+  ::graph-received
   (fn [{:keys [db]} [_ {:keys [records log-id seq]}]]
     (let [old (:remote/position db)
           was (editing-block db @db/dsdb)
@@ -426,11 +441,11 @@
                        (own-edits/make-again! (:remote/own-edits db own-edits/none) db/dsdb))
                      ;; Only pages came. The block can be in the new graph too.
                      (note-gone-while-editing was @db/dsdb {:remove []}))))
-       :fx [[:dispatch [:stage/success-db-load]]]})))
+       :fx [[:dispatch-n (hooks/changed :graph-received nil)]]})))
 
 
 (rf/reg-event-db
-  :remote/forget-graph
+  ::forget-graph
   (fn [db _]
     (dissoc db :remote/own-edits :remote/position :remote/graphs-before :remote/stale :remote/reading :remote/waiting)))
 
@@ -439,7 +454,7 @@
   "For when an answer came: says so when there is no edit left to wait for."
   [db]
   (when (empty? (:remote/own-edits db))
-    [:dispatch [:remote/all-answered]]))
+    [:dispatch [::all-answered]]))
 
 
 (def ^:private block-deleted-title
@@ -460,7 +475,7 @@
 
 ;; An editor tried to save text to a block that is not in the graph.
 (rf/reg-event-fx
-  :remote/block-gone
+  ::block-gone
   (fn [{:keys [db]} [_ {:keys [uid string]}]]
     (let [gone     (:remote/gone-while-editing db)
           changed? (not (or (string/blank? string) (= string (:string gone))))]
@@ -468,14 +483,14 @@
         {:db (dissoc db :remote/gone-while-editing)
          :fx [(when changed?
                 (if (:deleted? gone)
-                  [:remote/offer-unsaved-text! {:title block-deleted-title :text string}]
+                  [::show-unsaved-text! {:title block-deleted-title :text string}]
                   [::save-where-it-is-now {:uid uid :string string}]))]}))))
 
 
 (rf/reg-event-fx
   ::offer-unsaved-text
   (fn [_ [_ string]]
-    {:remote/offer-unsaved-text! {:title "Your edit wasn't saved" :text string}}))
+    {::show-unsaved-text! {:title "Your edit wasn't saved" :text string}}))
 
 
 (defn- refused-text
@@ -494,14 +509,9 @@
 ;; For text that has no place in the graph any more. Stays until dismissed: it
 ;; is the only copy.
 (rf/reg-fx
-  :remote/offer-unsaved-text!
+  ::show-unsaved-text!
   (fn [{:keys [title text]}]
-    (util/toast (clj->js {:status      "error"
-                          :title       title
-                          :description text
-                          :duration    js/Infinity
-                          :action      {:label   "Copy text"
-                                        :onClick #(util/copy-to-clipboard! text)}}))))
+    (util/offer-text! title text)))
 
 
 (defn- edit-refused
@@ -519,7 +529,7 @@
     {:db db'
      :fx [(all-answered-fx db')
           (when-not (string/blank? text)
-            [:remote/offer-unsaved-text!
+            [::show-unsaved-text!
              {:title (if (= :block-missing (get-in event [:reject/data :reason]))
                        block-deleted-title
                        "Your edit wasn't saved")
@@ -527,21 +537,21 @@
 
 
 (rf/reg-fx
-  :remote/part-refused
+  ::part-refused
   (fn [question]
     (graph/refused! question)))
 
 
 ;; The answer to an edit or to a question.
 (rf/reg-event-fx
-  :remote/edit-refused
+  ::edit-refused
   (fn [{db :db} [_ event]]
-    (log/debug ":remote/edit-refused event:" (pr-str event))
+    (log/debug "Refused:" (pr-str event))
     (if-some [question (get-in db [:remote/reading (:event/id event)])]
       {:db                  (-> (let-in db)
                                 (update :remote/waiting dissoc question)
                                 (update :remote/reading dissoc (:event/id event)))
-       :remote/part-refused question}
+       ::part-refused question}
       (edit-refused db event))))
 
 
@@ -550,7 +560,7 @@
 ;; graph from before it is known only when nobody else's change came between: undo does
 ;; nothing otherwise, as it could take back what someone else wrote.
 (rf/reg-event-fx
-  :remote/event-accepted
+  ::event-accepted
   (fn [{:keys [db]} [_ {:event/keys [id seq]}]]
     (when (and (own-edits/find (:remote/own-edits db) id)
                (<= seq (get-in db [:remote/position :seq])))
@@ -593,16 +603,46 @@
     {:db db'
      :fx [(all-answered-fx db')
           (when (and (not own?) (some #{(:uid on-screen)} remove))
-            [:dispatch-n [[:alert/js (str "Someone deleted the page \"" (:title on-screen) "\", or merged it into another one.")]
-                          [:navigate :home]]])]}))
+            [:dispatch-n (hooks/changed :page-gone {:title (:title on-screen)})])]}))
 
 
 (rf/reg-event-fx
-  :remote/apply-change
+  ::apply-change
   (fn [{:keys [db]} [_ {:keys [seq id] :as change}]]
-    (log/debug ":remote/apply-change" seq (pr-str id))
+    (log/debug "Change from the server:" seq (pr-str id))
     (let [next-seq (inc (get-in db [:remote/position :seq]))]
       (cond
         (= seq next-seq) (apply-change db change)
         ;; We missed one. Connecting again gets everything after our position.
-        (> seq next-seq) {:remote/reconnect! nil}))))
+        (> seq next-seq) {::effects/reconnect! nil}))))
+
+
+;; Questions of the front door
+
+(defn- queue-empty?
+  []
+  (empty? (.-queue ^js rf-router/event-queue)))
+
+
+(defn- server-has-all?
+  [db]
+  (and (not (:remote/unsaved? db)) (empty? (:remote/own-edits db))))
+
+
+(defn saved?
+  "See `athens.features.sync.core/saved?`."
+  [db]
+  (and (queue-empty?) (server-has-all? db)))
+
+
+(defn safe-to-leave?
+  "See `athens.features.sync.core/safe-to-leave?`."
+  [db only-device?]
+  (or (and (not only-device?) (server-has-all? db))
+      (and (kept-edits/all-kept?) (queue-empty?))))
+
+
+(defn state
+  "See `athens.features.sync.core/state`."
+  [db]
+  (:remote/status db :disconnected))

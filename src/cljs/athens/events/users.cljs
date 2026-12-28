@@ -5,6 +5,7 @@
   It comes from GET /api/v1/users, which any account can read. The one for admins
   also has the email, the status and the invitation of each account."
   (:require
+    [athens.features.sync.core :as sync]
     [athens.lib.logging.core :as log]
     [athens.lib.wire.core   :as wire]
     [re-frame.core          :as rf]))
@@ -19,6 +20,12 @@
   :users/directory
   (fn [db _]
     (directory-value db)))
+
+
+;; The server sends the whole directory when someone joins.
+(sync/on-message! :users/directory-updated
+                  (fn [{:keys [users]}]
+                    [[:users/directory-fetched users]]))
 
 
 (rf/reg-event-fx

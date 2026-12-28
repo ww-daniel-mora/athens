@@ -9,10 +9,10 @@
     [athens.common-events.generators      :as generators]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
-    [athens.events.remote                 :as remote]
     [athens.features.graph.core           :as graph]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.features.sync.core            :as sync]
     [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
@@ -46,10 +46,13 @@
   {:before (fn []
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn)})
              (graph/on-missing! ask!)
-             ;; As in `athens.effects`, but it goes on to ask with `ask!`.
-             (rf/reg-fx :remote/ask-for-parts! (fn [{:keys [missed?]}] (graph/connected! missed?)))
+             ;; As the effect of the connection, but it goes on to ask with `ask!`.
+             (rf/reg-fx :athens.features.sync.impl.effects/ask-for-parts! (fn [{:keys [missed?]}] (graph/connected! missed?)))
              ;; `:browser-receives` does it.
-             (rf/reg-event-fx :remote/read-part (constantly nil)))
+             (rf/reg-event-fx :athens.features.sync.impl.events/read-part (constantly nil))
+             ;; There is no socket, and `ask!` above stands for what is asked of the server.
+             (run! #(rf/reg-fx % (constantly nil))
+                   [:athens.features.sync.impl.effects/accept-edits! :athens.features.sync.impl.effects/outage-over! :athens.features.sync.impl.effects/reconnect!]))
    :after  (fn []
              ((:restore @saved))
              (graph/forget!)
@@ -87,7 +90,7 @@
   "Has the server handle event."
   [{:keys [db log] :as server} {:event/keys [id] :as event}]
   (if-let [logged (first (filter #(= id (:event/id %)) log))]
-    {:server server :messages [[:remote/event-accepted logged]]}
+    {:server server :messages [[:athens.features.sync.impl.events/event-accepted logged]]}
     (try
       (let [{after :db :keys [tx-data]} (atomic-resolver/apply-event db event)
             seq    (inc (count log))
@@ -97,10 +100,10 @@
                        (assoc :db after)
                        (update :log conj logged)
                        (update :changes conj change))
-         :messages [[:remote/apply-change change] [:remote/event-accepted logged]]})
+         :messages [[:athens.features.sync.impl.events/apply-change change] [:athens.features.sync.impl.events/event-accepted logged]]})
       (catch :default e
         {:server   server
-         :messages [[:remote/edit-refused
+         :messages [[:athens.features.sync.impl.events/edit-refused
                      (common-events/build-event-rejected id (ex-message e) {})]]}))))
 
 
@@ -123,22 +126,22 @@
                       (drop-while #(and after (<= (compare % after) 0))))
                  [near])
         blocks (take most-at-once found)]
-    [:remote/part-received {:id      id
-                            :next    (when (seq (drop most-at-once found)) (last blocks))
-                            :records (into [] (comp (distinct) (keep #(records/of db %)))
-                                           (or uids (mapcat #(concat (above %) (common-db/uids-below db %)) blocks)))}]))
+    [:athens.features.sync.impl.events/part-received {:id      id
+                                                      :next    (when (seq (drop most-at-once found)) (last blocks))
+                                                      :records (into [] (comp (distinct) (keep #(records/of db %)))
+                                                                     (or uids (mapcat #(concat (above %) (common-db/uids-below db %)) blocks)))}]))
 
 
 (defn- welcome
   "What the server sends to a browser that connects again."
   [{:keys [db log changes]} missed-too-much?]
   (conj (if missed-too-much?
-          [[:remote/graph-received {:records (records/pages db)
-                                    :log-id "log"
-                                    :seq    (count log)}]]
-          (mapv #(vector :remote/apply-change %)
+          [[:athens.features.sync.impl.events/graph-received {:records (records/pages db)
+                                                              :log-id "log"
+                                                              :seq    (count log)}]]
+          (mapv #(vector :athens.features.sync.impl.events/apply-change %)
                 (drop (get-in @rf-db/app-db [:remote/position :seq]) changes)))
-        [:remote/connected]))
+        [:athens.features.sync.impl.events/connected]))
 
 
 (defn- edit!
@@ -147,7 +150,7 @@
   (let [event  (step->event @db/dsdb step)
         before @db/dsdb]
     (try
-      (swap! rf-db/app-db #(-> (remote/make-edit! % event)
+      (swap! rf-db/app-db #(-> (:db (sync/make-edit % event))
                                (undo/push-undo (:event/id event) [before event])))
       event
       (catch :default _
@@ -181,7 +184,7 @@
     (-> state
         (assoc :server server)
         (update :to-browser into (cond->> messages
-                                   other-person? (filter (comp #{:remote/apply-change} first)))))))
+                                   other-person? (filter (comp #{:athens.features.sync.impl.events/apply-change} first)))))))
 
 
 (defmethod act :other-person
@@ -233,17 +236,17 @@
 (defmethod act :browser-receives
   [{:keys [to-browser] :as state} _]
   (if-let [[message-type {:keys [id next]} :as message] (peek to-browser)]
-    (let [question (when (= :remote/part-received message-type) (get-in @rf-db/app-db [:remote/reading id]))]
-      (when (= :remote/connected message-type)
+    (let [question (when (= :athens.features.sync.impl.events/part-received message-type) (get-in @rf-db/app-db [:remote/reading id]))]
+      (when (= :athens.features.sync.impl.events/connected message-type)
         (reset! asked []))
       (rf/dispatch-sync message)
       ;; An event that another dispatches would be handled later than this returns.
-      (when-some [stale (when (= :remote/connected message-type) (:remote/stale @rf-db/app-db))]
+      (when-some [stale (when (= :athens.features.sync.impl.events/connected message-type) (:remote/stale @rf-db/app-db))]
         (ask! {:uids (vec stale)}))
       (when (and question next)
         (ask! question next))
       (cond-> (update state :to-browser pop)
-        (= :remote/connected message-type)
+        (= :athens.features.sync.impl.events/connected message-type)
         (assoc :connected? true
                :to-server  (into #queue [] (own-edits/events (:remote/own-edits @rf-db/app-db))))
         true

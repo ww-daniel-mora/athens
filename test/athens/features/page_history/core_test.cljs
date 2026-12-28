@@ -89,7 +89,7 @@
        (atomic-resolver/resolve-transact! db/dsdb (common-events/build-atomic-event op)))
      (run! #(reset! % []) [sent toasts requests])
      (reset! frame nil)
-     (rf/reg-fx :remote/send-event-fx! #(swap! sent conj %))
+     (rf/reg-fx :athens.features.sync.impl.effects/send! #(swap! sent conj %))
      (rf/reg-fx :toast #(swap! toasts conj %))
      (rf/reg-fx :api #(do (swap! requests conj (select-keys % [:path :query])) (on-request %)))
      (rf/reg-fx :navigate! (fn [[_ params]] (rf/dispatch [::went-to (:title params)])))

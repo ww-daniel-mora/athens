@@ -102,19 +102,23 @@
   {:before (fn []
              (reset! before-test {:graph    @db/dsdb
                                   :devices  (js/Object.getOwnPropertyDescriptor js/navigator "mediaDevices")
-                                  :recorder js/MediaRecorder})
+                                  :recorder js/MediaRecorder
+                                  :toast    util/toast})
              (reset! world {:recorders [] :tracks [] :asked [] :offered [] :told []})
              (set-global! js/navigator "mediaDevices"
                           #js {:getUserMedia (fn [_]
                                                #js {:then (fn [yes no] (swap! world assoc :yes yes :no no))})})
              (set! (.-isTypeSupported fake-recorder) #(= "audio/mp4" %))
              (set-global! js/globalThis "MediaRecorder" fake-recorder)
+             ;; The message that offers a text.
+             (set! util/toast #(swap! world update :offered conj (.-description %)))
              (d/reset-conn! db/dsdb @(common-db/create-conn))
              (edit-graph! (atomic-ops/make-page-new-op "Notes"))
              (edit-graph! (atomic-ops/make-block-new-op note {:page/title "Notes" :relation :last}))
              (edit-graph! (graph-ops/build-block-save-op @db/dsdb note "Call Ann today.")))
    :after  (fn []
-             (let [{:keys [graph devices recorder]} @before-test]
+             (let [{:keys [graph devices recorder toast]} @before-test]
+               (set! util/toast toast)
                (if devices
                  (js/Object.defineProperty js/navigator "mediaDevices" devices)
                  (js-delete js/navigator "mediaDevices"))
@@ -129,7 +133,6 @@
   (reset! rf-db/app-db {:something "else"})
   (rf/reg-fx :api #(swap! world update :asked conj %))
   (rf/reg-fx :toast #(swap! world update :told conj (.-title %)))
-  (rf/reg-fx :remote/offer-unsaved-text! #(swap! world update :offered conj (:text %)))
   (rf/reg-event-fx :block/save
                    (fn [_ [_ {:keys [uid string]}]]
                      (edit-graph! (graph-ops/build-block-save-op @db/dsdb uid string))
