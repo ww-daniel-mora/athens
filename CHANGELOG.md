@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.32 (2026-12-28)
+
+### Fix
+
+- a page goes or gets a new name even when another title is in the way
+- a query can be made in an embed, and only queries are pinned
+
 ## v3.0.0-beta.31 (2026-12-28)
 
 ### Feat
