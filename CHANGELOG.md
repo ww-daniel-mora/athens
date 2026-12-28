@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.21 (2026-12-28)
+
+### Feat
+
+- agents find blocks by meaning
+- the search box shows related blocks
+
+### Fix
+
+- copy unformatted text works for blocks with others inside, and in an embed
+- undo does not bring back a text that the server refused
+- a deleted block leaves nothing behind in the browser
+
 ## v3.0.0-beta.20 (2026-12-28)
 
 ### Feat
