@@ -31,6 +31,7 @@
    [:paste "Paste" "mod+v" "Input"]
    [:paste-plain "Paste without formatting" "mod+shift+v" "Input"]
    [:checkbox "Convert to checkbox" "mod+enter" "Input"]
+   [:dictate "Dictate" "alt+m" "Input"]
    [:comment "Comment on block" "mod+alt+m" "Input"]
    [:zoom-in "Zoom into current block" "mod+o" "Navigation"]
    [:zoom-out "Zoom out of current block" "mod+alt+o" "Navigation"]
@@ -84,7 +85,7 @@
 
 (def ^:private legend
   {\. nil, \S :search, \L :left-sidebar, \R :right-sidebar, \G :settings, \H :theme, \X :developer-tools
-   \U :undo, \r :redo, \C :comment, \o :open-link, \z :zoom-out, \D :daily-notes, \V :graph, \A :all-pages
+   \U :undo, \r :redo, \C :comment, \m :dictate, \o :open-link, \z :zoom-out, \D :daily-notes, \V :graph, \A :all-pages
    \E :select-all, \b :bold, \i :italic, \y :strikethrough, \u :underline, \h :highlight
    \< :back, \> :forward, \k :checkbox, \T :indent, \t :unindent
    \p :select-previous, \n :select-next, \f :fold, \d :unfold})
@@ -96,7 +97,7 @@
    ["backslash" KeyCodes.BACKSLASH ".... .... LRLR LRLR" ".... LRLR .... LRLR"]
    ["comma" KeyCodes.COMMA ".... .... GGGG GGGG" ".... GGGG .... GGGG"]
    ["Z" KeyCodes.Z ".... .... UrUr UrUr" ".... UrUr .... UrUr"]
-   ["M" KeyCodes.M ".... .... ..CC ..CC" ".... ..CC .... ..CC"]
+   ["M" KeyCodes.M "..mm ..mm ..CC ..CC" "..mm ..CC ..mm ..CC"]
    ["O" KeyCodes.O ".... .... oozz oozz" ".... oozz .... oozz"]
    ["T" KeyCodes.T "..HH ..HH XXXX XXXX" "..HH XXXX ..HH XXXX"]
    ["D" KeyCodes.D "..DD ..DD .... ...." "..DD .... ..DD ...."]

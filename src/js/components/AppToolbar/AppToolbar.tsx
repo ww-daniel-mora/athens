@@ -22,6 +22,7 @@ import {
 } from '@chakra-ui/react';
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "@/Layout/useLayoutState";
 import { LocationIndicator } from './components/LocationIndicator';
 import { reusableToast } from '@/utils/reusableToast';
@@ -85,7 +86,32 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   onPressNotification(): void;
   notificationPopover?: React.FC;
   presenceDetails?: React.FC;
+  /** What the microphone button shows. Leave out when there is no dictation. */
+  dictation?: DictationStage | null;
+  /** The keys that do the same, as the user reads them. */
+  dictationKeys?: string;
+  onDictate?(): void;
 }
+
+const DictationToolbarButton = ({ stage, keys, onClick }: { stage: DictationStage; keys?: string; onClick?(): void }) => {
+  const { name, color, disabled, Icon } = dictationButton(stage);
+  return (
+    <SimpleTooltip label={keys ? `${name} (${keys})` : name}>
+      <IconButton
+        className="dictation-button"
+        aria-label={name}
+        aria-disabled={disabled || undefined}
+        data-active={color ? true : undefined}
+        color={disabled ? 'foreground.tertiary' : color}
+        // Taking the press keeps focus and the caret in the editor.
+        onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
+        onClick={disabled ? undefined : onClick}
+      >
+        <Icon />
+      </IconButton>
+    </SimpleTooltip>
+  );
+};
 
 const secondaryToolbarItems = (items) => {
   return <ToolbarButtonGroup key="secondary-items">
@@ -249,6 +275,9 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       {presenceDetails}
       {/* Below md the navigation bar has the bell and the menu. */}
       {!isNarrowViewport && notificationPopover}
+      {!isNarrowViewport && props.dictation && (
+        <DictationToolbarButton stage={props.dictation} keys={props.dictationKeys} onClick={props.onDictate} />
+      )}
       {canShowFullSecondaryMenu
         ? secondaryToolbarItems(secondaryTools)
         : secondaryToolbarOverflowMenu(secondaryTools)}

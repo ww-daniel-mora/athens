@@ -4,6 +4,7 @@
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
+    [athens.features.dictation.core :as dictation]
     [athens.features.help.core :as help]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.links.core           :as links]
@@ -144,22 +145,28 @@
                    "Athens"]})
 
 
-(def ^:private shortcut-groups
-  (vec (for [group (distinct (keep :group (shortcuts/shortcuts)))]
-         {:name  group
-          :items (vec (for [shortcut (shortcuts/shortcuts)
-                            :when    (= group (:group shortcut))
-                            :let     [example (examples (:id shortcut))]]
-                        (cond-> {:description (:name shortcut)
-                                 :shortcut    (:keys shortcut)}
-                          example (assoc :example example))))})))
+(defn- shortcut-groups
+  "The shortcuts that do something here: without a speech service nobody can dictate."
+  []
+  (let [shown (if (dictation/button)
+                (shortcuts/shortcuts)
+                (remove (comp #{:dictate} :id) (shortcuts/shortcuts)))]
+    (vec (for [group (distinct (keep :group shown))]
+           {:name  group
+            :items (vec (for [shortcut shown
+                              :when    (= group (:group shortcut))
+                              :let     [example (examples (:id shortcut))]]
+                          (cond-> {:description (:name shortcut)
+                                   :shortcut    (:keys shortcut)}
+                            example (assoc :example example))))}))))
 
 
-(def ^:private content
+(defn- content
+  []
   [{:name   "Syntax",
     :groups syntax-groups}
    {:name   "Keyboard Shortcuts"
-    :groups shortcut-groups}])
+    :groups (shortcut-groups)}])
 
 
 ;; Components to render content
@@ -302,7 +309,7 @@
           [:> CloseButton]]]
         [:> (.-Body Dialog) {:flexDirection "column"}
          (doall
-           (for [section content]
+           (for [section (content)]
              ^{:key section}
              [help-section (:name section)
               (doall

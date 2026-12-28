@@ -55,7 +55,7 @@ test('the /Dictate command puts what was said where the cursor was', async ({ pa
     await page.keyboard.type('Today: ');
     await startWithCommand(page);
     await expect(editor(page)).toHaveValue('Today: ');
-    await expect(bar(page)).toContainText('0:01 of 5:00');
+    await expect(bar(page)).toContainText('0:01');
     await press(page, 'Done');
     await expect(editor(page)).toHaveValue('Today: Call Ann about the garden.');
     await expect(bar(page)).toHaveCount(0);
@@ -79,13 +79,54 @@ test('the text arrives while another block is edited', async ({ page }) => {
     await expect(bar(page)).toHaveCount(0);
 });
 
-test('the keyboard finishes a dictation too', async ({ page }) => {
+test('Alt+M starts and finishes, and the cursor stays where it is', async ({ page }) => {
     await withSpeechService(page, [heard('Spoken.')]);
     await twoBlocks(page, 'dictate by keyboard');
-    await startWithCommand(page);
-    await page.keyboard.type('/finish');
-    await page.keyboard.press('Enter');
-    await expect(editor(page)).toHaveValue('Spoken.');
+    await page.keyboard.type('Today: ');
+    await page.keyboard.press('Alt+m');
+    await expect(bar(page)).toContainText('Listening');
+    await expect(bar(page)).toContainText('After “Today:”');
+    await expect(editor(page)).toHaveValue('Today: ');
+    await page.keyboard.press('Alt+m');
+    await expect(editor(page)).toHaveValue('Today: Spoken.');
+});
+
+test('Escape ends a dictation, but in a block it only leaves the block', async ({ page }) => {
+    await withSpeechService(page, []);
+    await twoBlocks(page, 'dictate and escape');
+    await page.keyboard.press('Alt+m');
+    await expect(bar(page)).toContainText('Listening');
+    await page.keyboard.press('Escape');
+    await expect(editor(page)).toHaveCount(0);
+    await expect(bar(page)).toContainText('Listening');
+    await page.keyboard.press('Escape');
+    await expect(bar(page)).toHaveCount(0);
+});
+
+test('a page that has just opened gets a new block, whatever block the cursor was put in', async ({ page }) => {
+    await withSpeechService(page, [heard('Spoken.')]);
+    await twoBlocks(page, 'dictate on a page');
+    await page.keyboard.type('two');
+    await waitForRemoteIdle(page);
+    await page.reload();
+    await expect(exactBlock(page, 'two')).toBeVisible();
+    await page.locator('.dictation-button, [data-item="dictate"]').click();
+    await expect(bar(page)).toContainText('New block in dictate on a page');
+    await press(page, 'Done');
+    await expect(exactBlock(page, 'Spoken.')).toBeVisible();
+    await expect(page.locator('.block-container')).toHaveCount(3);
+    await expect(page.locator('.block-container').last()).toContainText('Spoken.');
+});
+
+test('without an open page the words go to today, and Show leads there', async ({ page }) => {
+    await withSpeechService(page, [heard('Buy pears.')]);
+    await page.goto('/#/pages');
+    await page.locator('.dictation-button, [data-item="dictate"]').click();
+    await expect(bar(page)).toContainText('New block in today’s note');
+    await press(page, 'Done');
+    await expect(page.getByText('Added to today’s note')).toBeVisible();
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(exactBlock(page, 'Buy pears.')).toBeVisible();
 });
 
 test('a recording that failed is sent again, and can be dropped', async ({ page }) => {
@@ -127,10 +168,15 @@ test.describe('by touch', () => {
         const microphone = page.locator('.editing-bar').getByRole('button', { name: 'Dictate', exact: true });
         await microphone.tap();
         await expect(bar(page)).toContainText('Listening');
-        await expect(microphone).toBeDisabled();
+        await expect(page.locator('.editing-bar').getByRole('button', { name: 'Finish dictating' })).toBeVisible();
         const [dictation, editing] = [(await bar(page).boundingBox())!, (await page.locator('.editing-bar').boundingBox())!];
         expect(dictation.y + dictation.height).toBeLessThanOrEqual(editing.y);
-        await press(page, 'Done');
+        for (const name of ['Cancel', 'Done']) {
+            const { width, height } = (await bar(page).getByRole('button', { name, exact: true }).boundingBox())!;
+            expect(Math.min(width, height), `${name} fits a finger`).toBeGreaterThanOrEqual(await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 32);
+        }
+        // The same button finishes.
+        await page.locator('.editing-bar').getByRole('button', { name: 'Finish dictating' }).tap();
         await expect(editor(page)).toHaveValue('a Spoken. b');
         expect(await editor(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(10);
         await expect(microphone).toBeEnabled();

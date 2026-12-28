@@ -181,10 +181,6 @@
     (and (dictation/enabled? db) (nil? (dictation/stage db)))
     (conj ["Dictate" MicrophoneIcon :dictate nil nil])
 
-    ;; The keyboard's way to the button on the dictation bar.
-    (= :listening (dictation/stage db))
-    (conj ["Finish dictating" MicrophoneIcon :finish-dictating nil nil])
-
     (rewriting/enabled? db)
     (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
            ["Summarize" SummarizeIcon :summarize nil nil]])
@@ -333,11 +329,6 @@
     (do
       (replace-range! state-hooks target value from end "" from)
       (dictation/start! block-uid (subs value 0 from)))
-
-    (= expansion :finish-dictating)
-    (do
-      (replace-range! state-hooks target value from end "" from)
-      (dictation/stop!))
 
     (#{:clean-up :summarize} expansion)
     (do

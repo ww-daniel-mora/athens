@@ -1,9 +1,11 @@
 (ns athens.listeners
   (:require
+    ["/components/utils/isTextField" :refer [isTextField]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
     [athens.editing :as editing]
+    [athens.editor-elements :as editor-elements]
     [athens.events.selection :as select-events]
     [athens.features.bottom-bar.core :as bottom-bar]
     [athens.features.copy-text.core :as copy-text]
@@ -104,7 +106,7 @@
         closest-editing-bar  (bottom-bar/in-editing-bar? (.-target e))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
                                  closest-editing-bar closest-picker
-                                 (dictation/in-bar? (.-target e)))]
+                                 (dictation/in-controls? (.-target e)))]
     (when (and selected-items?
                (nil? (or closest-bullet closest-context-menu)))
       (dispatch [::select-events/clear]))
@@ -116,6 +118,43 @@
 
 
 ;; -- Hotkeys ------------------------------------------------------------
+
+
+(defn- covered?
+  "Is a dialog or a menu open over the page?"
+  []
+  (some? (.querySelector js/document "[role=dialog][data-state=open], [role=menu][data-state=open], .autocomplete-popover")))
+
+
+(defn- in-other-field?
+  "Does someone type in a field that is not a block?"
+  [^js e]
+  (let [element (.-target e)]
+    (and (isTextField element)
+         (not (editor-elements/block-editor? element)))))
+
+
+(defn- dictate!
+  "What the shortcut of dictation does. It can end one from everywhere."
+  [^js e]
+  (when (dictation/enabled? @rf-db/app-db)
+    (.preventDefault e)
+    (when-not (or (.. e -event_ -repeat)
+                  (and (nil? (dictation/stage @rf-db/app-db))
+                       (or (covered?) (in-other-field? e))))
+      (dictation/press!))))
+
+
+(defn- gives-up-dictation?
+  "Does this Escape end the dictation? One in a field or menu is for that, and a
+  recording that failed is not lost by habit."
+  [^js e]
+  (let [db @rf-db/app-db]
+    (and (= KeyCodes.ESC (.-keyCode e))
+         (#{:asking :listening :writing} (dictation/stage db))
+         (not (isTextField (.-target e)))
+         (empty? (select-subs/items-value db))
+         (not (covered?)))))
 
 
 (defn key-down!
@@ -140,8 +179,11 @@
            window-uid
            (= key-code KeyCodes.DOWN))   (dispatch [:editing/first-child window-uid])
 
+      (gives-up-dictation? e)          (dictation/cancel!)
+
       :else
       (case shortcut
+        :dictate               (dictate! e)
         :back                  (when (nil? editing-uid)
                                  (.back js/window.history))
         :forward               (when (nil? editing-uid)

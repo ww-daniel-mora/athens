@@ -38,9 +38,9 @@ The service must:
 
 3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
 
-4. Reload Athens, type `/Dictate` in a block, and
-   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
-   block.
+4. Reload Athens, select the microphone, and
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in
+   a block.
 
 ## See also
 

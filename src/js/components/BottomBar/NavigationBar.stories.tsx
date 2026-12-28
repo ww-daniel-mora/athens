@@ -10,7 +10,7 @@ const meta = preview.meta({
 
 const noop = () => { };
 
-const actions = { onToday: noop, onSearch: noop, onNotifications: noop, onMenu: noop };
+const actions = { onToday: noop, onSearch: noop, onNotifications: noop, onMenu: noop, onDictate: noop };
 
 const bar = (props: Partial<NavigationBarProps>) => (
   <NavigationBar {...actions} {...props} />
@@ -21,5 +21,14 @@ export const Default = meta.story({ render: () => bar({}) });
 export const Today = meta.story({ render: () => bar({ isToday: true, notificationsName: 'Notifications, 3 unread', unreadLabel: '3' }) });
 
 export const ManyUnread = meta.story({ render: () => bar({ notificationsName: 'Notifications, 140 unread', unreadLabel: '99+' }) });
+
+export const WithDictation = meta.story({
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => bar({ dictation: 'none', unreadLabel: '3', notificationsName: 'Notifications, 3 unread' }),
+});
+
+export const WhileDictating = meta.story({ render: () => bar({ isToday: true, dictation: 'listening' }) });
+
+export const WhileWriting = meta.story({ render: () => bar({ dictation: 'writing' }) });
 
 export const NotificationsOff = meta.story({ render: () => bar({ onNotifications: null }) });

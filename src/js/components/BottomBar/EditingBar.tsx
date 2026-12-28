@@ -5,9 +5,9 @@ import {
   ArrowAngleUpRightIcon,
   ChevronDownIcon,
   IndentIcon,
-  MicrophoneIcon,
   OutdentIcon,
 } from '@/Icons/Icons';
+import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { insetPress } from '@/utils/insetPress';
 import { revealFocusedField } from '../hooks/useVisualViewport';
 
@@ -16,21 +16,29 @@ export interface EditingBarProps {
   canIndent?: boolean;
   canUndo?: boolean;
   canRedo?: boolean;
-  canDictate?: boolean;
+  /** What the microphone button shows. Leave out when there is no dictation. */
+  dictation?: DictationStage | null;
   onOutdent: () => void;
   onIndent: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onPageLink: () => void;
   onCommand: () => void;
-  /** Leave out when there is no dictation. */
-  onDictate?: (() => void) | null;
+  onDictate?: () => void;
   onHideKeyboard: () => void;
+}
+
+interface BarButtonProps {
+  label: string;
+  disabled?: boolean;
+  color?: string;
+  onClick?: () => void;
+  children: React.ReactNode;
 }
 
 // aria-disabled, not disabled: a disabled button gets no mouse events, so a tap
 // on it would take focus from the editor and close the keyboard.
-const BarButton = ({ label, disabled = false, onClick, children }) => (
+const BarButton = ({ label, disabled = false, color, onClick, children }: BarButtonProps) => (
   <Box
     as="button"
     // @ts-ignore: Box does not type the props of the element it renders
@@ -46,7 +54,7 @@ const BarButton = ({ label, disabled = false, onClick, children }) => (
     display="flex"
     alignItems="center"
     justifyContent="center"
-    color={disabled ? 'foreground.tertiary' : 'foreground.primary'}
+    color={disabled ? 'foreground.tertiary' : color ?? 'foreground.primary'}
     outline="none"
     css={insetPress('4px')}
   >
@@ -69,6 +77,8 @@ export const EditingBar = (props: EditingBarProps) => {
     // The app just got shorter, maybe over the field being typed in.
     revealFocusedField('auto');
   }, []);
+
+  const dictation = props.dictation && dictationButton(props.dictation);
 
   return (
     <Flex
@@ -116,9 +126,9 @@ export const EditingBar = (props: EditingBarProps) => {
       <BarButton label="Commands" onClick={props.onCommand}>
         <Glyph>/</Glyph>
       </BarButton>
-      {props.onDictate && (
-        <BarButton label="Dictate" disabled={!props.canDictate} onClick={props.onDictate}>
-          <MicrophoneIcon boxSize={6} />
+      {dictation && (
+        <BarButton label={dictation.name} disabled={dictation.disabled} color={dictation.color} onClick={props.onDictate}>
+          <dictation.Icon boxSize={6} />
         </BarButton>
       )}
       <Divider />

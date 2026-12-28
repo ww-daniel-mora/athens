@@ -6,6 +6,7 @@
     [athens.editor-elements :as editor-elements]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
+    [athens.features.dictation.core      :as dictation]
     [athens.features.notifications.core  :as notifications]
     [athens.lib.dates.core               :as dates]
     [athens.router                       :as router]
@@ -28,6 +29,8 @@
       :unreadLabel     (notifications/unread-label unread)
       :onToday         router/nav-today
       :onSearch        #(rf/dispatch [:athena/toggle])
+      :dictation       (some-> (dictation/button) name)
+      :onDictate       dictation/press!
       :onNotifications (when notifying
                          #(notifications/set-panel-open! true))}]))
 

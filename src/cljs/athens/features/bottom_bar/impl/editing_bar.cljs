@@ -23,13 +23,6 @@
      :can-redo (pos? (undo/count-redo db))}))
 
 
-(rf/reg-sub
-  ::dictation
-  (fn [db _]
-    {:dictates?   (dictation/enabled? db)
-     :can-dictate (nil? (dictation/stage db))}))
-
-
 (defn- moves
   "Which of indent and outdent would move the block in `textarea`."
   [textarea editing-uid context-root-uid properties?]
@@ -101,8 +94,6 @@
                {:keys [can-indent
                        can-outdent]}        (moves textarea editing-uid context-root-uid properties?)
                {:keys [can-undo can-redo]}  @(rf/subscribe [::history editing-uid @text])
-               {:keys [dictates?
-                       can-dictate]}        @(rf/subscribe [::dictation])
                type!                        (fn [char key-code times]
                                               (when-let [target (target-textarea editing-uid)]
                                                 (dotimes [_ times]
@@ -112,18 +103,16 @@
              :canOutdent     can-outdent
              :canUndo        can-undo
              :canRedo        can-redo
-             :canDictate     can-dictate
+             :dictation      (some-> (dictation/button) name)
              :onIndent       #(move! refocus editing-uid (fn [t] (textarea-keydown/press-key! t "Tab" 9 false)))
              :onOutdent      #(move! refocus editing-uid (fn [t] (textarea-keydown/press-key! t "Tab" 9 true)))
              :onUndo         #(move! refocus editing-uid (fn [_] (editing/undo!)))
              :onRedo         #(move! refocus editing-uid (fn [_] (rf/dispatch [:redo])))
              :onPageLink     #(type! "[" 219 2)
              :onCommand      #(type! "/" 191 1)
-             :onDictate      (when dictates?
-                               (fn []
-                                 (when-let [target (target-textarea editing-uid)]
-                                   (dictation/start! editing-uid
-                                                     (subs (.-value target) 0 (.-selectionStart target))))))
+             :onDictate      (fn []
+                               (target-textarea editing-uid)
+                               (dictation/press!))
              ;; Escape closes an open menu first; here the keyboard goes too.
              ;; In a comment that is edited Escape gives the change up, so there
              ;; only the focus goes.
