@@ -4,6 +4,7 @@
     [athens.common-db                   :as common-db]
     [athens.db                          :as db]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.sync.core          :as sync]
     [athens.lib.dates.core              :as dates]
     [athens.lib.embeds.core             :as embeds]
     [athens.lib.logging.core            :as log]
@@ -14,6 +15,13 @@
     [reitit.frontend                    :as rfe]
     [reitit.frontend.controllers        :as rfc]
     [reitit.frontend.easy               :as rfee]))
+
+
+;; Someone else deleted the page on the screen.
+(sync/on-change! :page-gone
+                 (fn [{:keys [title]}]
+                   [[:alert/js (str "Someone deleted the page \"" title "\", or merged it into another one.")]
+                    [:navigate :home]]))
 
 
 ;; subs

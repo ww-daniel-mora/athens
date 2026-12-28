@@ -4,6 +4,8 @@
   docs/AUTH_DESIGN.md and athens.boot for the pre-connect session check
   this namespace's :auth/check-session-then-boot backs."
   (:require
+    [athens.features.notifications.core :as notifications]
+    [athens.features.sync.core :as sync]
     [athens.lib.logging.core :as log]
     [athens.lib.wire.core   :as wire]
     [re-frame.core          :as rf]))
@@ -97,19 +99,10 @@
     (boolean (:auth/smtp-enabled? db))))
 
 
-(defn instance-features-value
-  "Plain equivalent of the :auth/instance-features sub, for imperative
-  callers (event handlers, DOM callbacks) that only need a one-off read
-  of the current value, not a live subscription - see
-  athens.subs/feature-flags-value's own docstring for why this matters."
-  [db]
-  (:auth/instance-features db))
-
-
 (rf/reg-sub
   :auth/instance-features
   (fn [db _]
-    (instance-features-value db)))
+    (:auth/instance-features db)))
 
 
 (rf/reg-sub
@@ -212,7 +205,7 @@
 
 
 ;; Pre-connect session check, wired into athens.boot's async-flow as the
-;; :first-dispatch in place of a direct :remote/connect!.
+;; :first-dispatch in place of connecting at once.
 
 (rf/reg-event-fx
   :auth/check-session-then-boot
@@ -239,7 +232,7 @@
                      (assoc :auth/text-cleanup-enabled? text-cleanup-enabled)
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
-     :dispatch-n [[:remote/connect-with-kept-edits! selected-db]
+     :dispatch-n [(sync/connect selected-db)
                   [:users/fetch-directory!]]}))
 
 
@@ -254,7 +247,7 @@
     ;; because we're no longer navigating away - :boot already set
     ;; loading/set, and the only other place that ever unset it is the
     ;; boot async-flow's own success/fail rules, neither of which will
-    ;; fire on this path (we never reach :remote/connect! at all).
+    ;; fire on this path (we never connect).
     {:fx       (when outcome [[:auth/forget-outcome! true]])
      :db       (-> db
                    (cond-> outcome (assoc :auth/error (:text outcome)))
@@ -265,13 +258,17 @@
      :dispatch [:loading/unset]}))
 
 
+;; The connection asks who is signed in when the server refuses it.
+(sync/on-change! :login-invalid (constantly [[:auth/session-invalid]]))
+
+
 (rf/reg-event-fx
   :auth/session-invalid
   (fn [{:keys [db]} _]
     ;; Same clean redirect as a failed HTTP session check above - used
     ;; when the WS handshake itself gets rejected for the same underlying
     ;; reason (no resolvable account on the session; see
-    ;; athens.self-hosted.client/finished-open-handler and
+    ;; athens.features.sync.impl.client and
     ;; athens.self-hosted.web.presence/unauthenticated) instead of the
     ;; jarring js/alert this used to show. Most common real trigger: the
     ;; server restarted since this page loaded - sessions are in-memory
@@ -313,7 +310,7 @@
 ;; Shared success handler for login/bootstrap/complete-invite: all three
 ;; establish a session cookie and return the account. Re-dispatching
 ;; :boot - rather than setting :auth/current-user + :auth/status here
-;; and manually threading into :remote/connect! - reuses the exact same,
+;; and connecting by hand - reuses the exact same,
 ;; already-correct pipeline a normal successful boot goes through
 ;; (:loading/set, a fresh :db-picker/selected-db, the async-flow's
 ;; :init-routes!/:navigate :home rules, ...), instead of re-implementing
@@ -377,7 +374,7 @@
 (rf/reg-event-fx
   :auth/logout!
   (fn [_ _]
-    {:dispatch [:remote/ask-to-lose-edits [:auth/logout-now!]]}))
+    {:dispatch (sync/log-out [:auth/logout-now!])}))
 
 
 (rf/reg-event-fx
@@ -397,8 +394,10 @@
     {:db       (-> db
                    (dissoc :auth/current-user)
                    (assoc :auth/status :unauthenticated))
-     :dispatch-n [[:remote/forget-kept-edits (:user/uid (:auth/current-user db))]
-                  [:remote/disconnect!]]}))
+     :dispatch-n (let [user-uid (:user/uid (:auth/current-user db))]
+                   [(sync/logged-out user-uid)
+                    (when user-uid
+                      (notifications/forget-remembered user-uid))])}))
 
 
 (rf/reg-event-fx

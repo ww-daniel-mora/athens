@@ -107,8 +107,7 @@
 
 ;; -- re-frame -----------------------------------------------------------
 
-(defonce rfdb {:db/synced           true
-               :db/mtime            nil
+(defonce rfdb {:db/mtime            nil
                :current-route       nil
                ;; Becomes true only after the initial remote DB dump and all
                ;; boot follow-up effects have completed. Unlike the mere
@@ -122,8 +121,7 @@
                :daily-notes/items   []
                :selection           {:items []}
                :fs/watcher          nil
-               :presence            {}
-               :connection-status   :disconnected})
+               :presence            {}})
 
 
 (defn init-app-db

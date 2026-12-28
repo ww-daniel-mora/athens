@@ -34,6 +34,7 @@ exists. For the others, the last column says where that code is.
 | `app/` | start, routes, page frame, toolbar | `core`, `router`, `views.cljs`, the start of `events.cljs`, `listeners.cljs` (what the shortcuts that work everywhere do); what back does while something covers the page is in `src/js/components/utils/overlayHistory.ts`, and that it does so only below `md` in `hooks/useBackCloses.tsx` |
 | `features/page_history/` | a page as it was after each change, playing the changes, bringing one back | in place |
 | `features/kept_edits/` | edits on the device until the server has answered | in place |
+| `features/sync/` | the live connection with the server: connecting and reconnecting, edits until they are answered, what comes from the server, and whether it is safe to leave; who hears the rest of what the server says is named with `on-message!` and `on-change!` | in place |
 | `features/right_sidebar/` | the items kept beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/copy_text/` | blocks written as text to copy | in place |
@@ -54,7 +55,7 @@ exists. For the others, the last column says where that code is.
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `mentions`, `logging` (all in place), parser, graph access, sync, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `events/remote.cljs`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
 ## Shared and server
 

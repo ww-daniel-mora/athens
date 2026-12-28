@@ -126,7 +126,7 @@
 ;; Without a connection, see impl/telling_test.
 (deftest telling-someone-by-event
   (run-test-sync
-    (rf/reg-fx :remote/send-event-fx! (constantly nil))
+    (rf/reg-fx :athens.features.sync.impl.effects/send! (constantly nil))
     (reset! rf-db/app-db (assoc (signed-in "alice") :remote/position {:log-id "log" :seq 0}))
     (is (true? (notifications/all-here? "[[@bob]]")) "as the browser has the whole graph")
     (rf/dispatch (notifications/notify {:type        :mention

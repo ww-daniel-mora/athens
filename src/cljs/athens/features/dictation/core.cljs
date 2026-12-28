@@ -26,6 +26,7 @@
     [athens.features.dictation.impl.writer   :as writer]
     [athens.features.link-offers.core        :as link-offers]
     [athens.lib.embeds.core                  :as embeds]
+    [athens.util                             :as util]
     [clojure.string                          :as str]
     [re-frame.core                           :as rf]
     [re-frame.db                             :as rf-db]))
@@ -157,11 +158,16 @@
                              "The server could not make text of it."))))))
 
 
+(rf/reg-fx
+  ::offer-text!
+  (fn [[title text]]
+    (util/offer-text! title text)))
+
+
 (rf/reg-event-fx
   ::no-block
   (fn [_ [_ text]]
-    {:remote/offer-unsaved-text! {:title "Athens cannot reach the block you dictated for. This is the text:"
-                                  :text  text}}))
+    {::offer-text! ["Athens cannot reach the block you dictated for. This is the text:" text]}))
 
 
 (rf/reg-event-fx

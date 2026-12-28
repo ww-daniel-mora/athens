@@ -15,13 +15,13 @@
     [athens.editing                       :as editing]
     [athens.editor-elements               :as editor-elements]
     [athens.event-correlation             :as event-correlation]
-    [athens.events.remote                 :as events-remote]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.people.core          :as people]
     [athens.features.properties.core      :as properties]
     [athens.features.right-sidebar.core   :as right-sidebar]
+    [athens.features.sync.core            :as sync]
     [athens.lib.dates.core                :as dates]
     [athens.lib.embeds.core               :as embeds]
     [athens.lib.links.core                :as links]
@@ -69,18 +69,6 @@
   :init-rfdb
   (fn [_ _]
     db/rfdb))
-
-
-(reg-event-db
-  :db/sync
-  (fn [db [_]]
-    (assoc db :db/synced true)))
-
-
-(reg-event-db
-  :db/not-synced
-  (fn [db [_]]
-    (assoc db :db/synced false)))
 
 
 (reg-event-fx
@@ -244,14 +232,6 @@
     (assoc db :tooltip/uid uid)))
 
 
-;; Connection status
-
-(reg-event-db
-  :conn-status
-  (fn [db [_ to-status]]
-    (assoc db :connection-status to-status)))
-
-
 ;; Daily Notes
 
 (reg-event-db
@@ -382,15 +362,12 @@
       (if-not (schema/valid-event? event)
         (do (log/warn "Not sending invalid event" (:event/id event) "Error:" (me/humanize (m/explain schema/event event)))
             failed)
-        (let [db' (events-remote/make-edit! db event)]
-          {:db                    (cond-> db'
-                                    ;; `take-back` manages the lists for undos.
-                                    (and can-undo? (not undo?)) (undo/record-edit (:event/id event) [dsdb event]))
-           :fx                    [;; Wait for the event to be confirmed by the server.
-                                   [:dispatch [:db/not-synced]]
-                                   ;; Processing has finished successfully at this point, signal the async flows.
-                                   [:dispatch [:success-resolve-forward-transact event]]]
-           :remote/send-event-fx! event}))
+        (let [{db' :db send :fx} (sync/make-edit db event)]
+          {:db (cond-> db'
+                 ;; `take-back` manages the lists for undos.
+                 (and can-undo? (not undo?)) (undo/record-edit (:event/id event) [dsdb event]))
+           ;; Processing has finished successfully at this point, signal the async flows.
+           :fx (into [[:dispatch [:success-resolve-forward-transact event]]] send)}))
       (catch :default e
         (log/error "transact failed with event" (:event/id event) "type" (-> event :event/op :op/type) "error" (ex-message e))
         (cond-> failed
@@ -617,7 +594,7 @@
           event       (common-events/build-atomic-event op)]
       (log/debug ":block/save do-nothing?" do-nothing?)
       (cond
-        (not here?)       {:fx [[:dispatch [:remote/block-gone {:uid uid :string string}]]]}
+        (not here?)       {:fx [[:dispatch (sync/late-save uid string)]]}
         (not do-nothing?) {:fx [[:dispatch-n [[:resolve-transact-forward event]
                                               [:check-for-mentions uid string]]]]}))))
 

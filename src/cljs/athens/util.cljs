@@ -73,6 +73,18 @@
           (.. js/document -body (removeChild textarea)))))))
 
 
+(defn offer-text!
+  "Shows `text` under `title` in a message that stays until the user closes it. It has a
+  button that copies the text. For text that has no other place."
+  [title text]
+  (toast (clj->js {:status      "error"
+                   :title       title
+                   :description text
+                   :duration    js/Infinity
+                   :action      {:label   "Copy text"
+                                 :onClick #(copy-to-clipboard! text)}})))
+
+
 ;; -- DOM ----------------------------------------------------------------
 
 ;; TODO: move all these DOM utilities to a .cljs file instead of cljc

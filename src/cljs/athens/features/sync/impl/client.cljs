@@ -1,8 +1,10 @@
-(ns athens.self-hosted.client
-  "Self-Hosted Mode connector."
+(ns ^:no-doc athens.features.sync.impl.client
+  "The WebSocket to the server."
   (:require
     [athens.common-events              :as common-events]
     [athens.common-events.schema       :as schema]
+    [athens.features.sync.impl.events  :as-alias events]
+    [athens.features.sync.impl.hooks   :as hooks]
     [athens.lib.logging.core           :as log]
     [athens.subs                       :as subs]
     [com.stuartsierra.component        :as component]
@@ -90,7 +92,7 @@
   (reset! accepting-edits? false)
   (remove-listeners! connection)
   (.close connection)
-  (rf/dispatch [:remote/connection-lost])
+  (rf/dispatch [::events/connection-lost])
   (reconnect-later! (.-url connection)))
 
 
@@ -134,10 +136,9 @@
            (.-readyState connection)))))
 
 
-(defn close-for-behavior-harness!
-  "Close the live socket without removing its close listener, exercising the
-  same reconnect path as an unexpected network disconnect. Only exposed to
-  the development-build behavior harness."
+(defn drop!
+  "Closes the socket and keeps its close listener, so that what follows is what
+  happens when the network fails."
   []
   (when-let [connection @ws-connection]
     (.close connection)))
@@ -242,7 +243,7 @@
   (if (= :accepted status)
     (do
       (log/info "Successfully connected to Lan-Party.")
-      (rf/dispatch [:remote/connected]))
+      (rf/dispatch [::events/connected]))
 
     (do
       (log/warn "Server rejected the connection handshake:" (pr-str event))
@@ -258,9 +259,10 @@
       ;; cleanly to the login page the same way a failed HTTP session
       ;; check already does, instead of alerting - "kicked to the login
       ;; page like every other app", not a dialog to dismiss.
-      (rf/dispatch (if (= :other-version (:protocol-error data))
-                     [:remote/other-version]
-                     [:auth/session-invalid])))))
+      (if (= :other-version (:protocol-error data))
+        (rf/dispatch [::events/other-version])
+        (do (rf/dispatch [::events/status :disconnected])
+            (run! rf/dispatch (hooks/changed :login-invalid nil)))))))
 
 
 (defn- awaited-response-handler
@@ -269,58 +271,20 @@
              "WSClient: response status:" (pr-str status))
   (cond
     (= @await-open-event-id id) (finished-open-handler packet)
-    (= :rejected status)        (rf/dispatch [:remote/edit-refused packet])
+    (= :rejected status)        (rf/dispatch [::events/edit-refused packet])
     ;; Only logged events have a number, presence updates do not.
-    (:event/seq packet)         (rf/dispatch [:remote/event-accepted packet])))
+    (:event/seq packet)         (rf/dispatch [::events/event-accepted packet])))
 
 
 (defn- graph-loaded-handler
   [args]
   (log/debug "Received the graph")
-  (rf/dispatch [:remote/graph-received args]))
+  (rf/dispatch [::events/graph-received args]))
 
 
 (defn- graph-changed-handler
   [{:event/keys [id args]}]
-  (rf/dispatch [:remote/apply-change (assoc args :id id)]))
-
-
-(defn- presence-session-id-handler
-  [{:keys [session-id]}]
-  (log/info "Session id:" (pr-str session-id))
-  (rf/dispatch [:presence/add-session-id session-id]))
-
-
-(defn- presence-online-handler
-  [args]
-  (let [username (:username args)]
-    (log/info "User online:" (pr-str username))
-    (rf/dispatch [:presence/add-user args])))
-
-
-(defn- presence-all-online-handler
-  "args is a vector of users, e.g. [{:username \"Zeus\"}] "
-  [args]
-  (rf/dispatch [:presence/all-online args]))
-
-
-(defn- presence-offline-handler
-  [args]
-  (let [username (:username args)]
-    (log/info "User offine:" (pr-str username))
-    (rf/dispatch [:presence/remove-user args])))
-
-
-(defn- presence-update
-  [args]
-  (log/debug "User update:" (pr-str args))
-  (rf/dispatch [:presence/update args]))
-
-
-(defn- users-directory-updated-handler
-  "The server sends the whole directory when someone joins."
-  [{:keys [users]}]
-  (rf/dispatch [:users/directory-fetched users]))
+  (rf/dispatch [::events/apply-change (assoc args :id id)]))
 
 
 (defn- server-event-handler
@@ -332,13 +296,8 @@
     (condp contains? type
       #{:graph/loaded}        (graph-loaded-handler args)
       #{:graph/changed}       (graph-changed-handler packet)
-      #{:graph/part}          (rf/dispatch [:remote/part-received (assoc args :id id)])
-      #{:presence/session-id} (presence-session-id-handler args)
-      #{:presence/online}     (presence-online-handler args)
-      #{:presence/all-online} (presence-all-online-handler args)
-      #{:presence/offline}    (presence-offline-handler args)
-      #{:presence/update}     (presence-update args)
-      #{:users/directory-updated} (users-directory-updated-handler args))
+      #{:graph/part}          (rf/dispatch [::events/part-received (assoc args :id id)])
+      (run! rf/dispatch (hooks/message type args)))
 
     (log/warn "event-id:" (pr-str id)
               ", type:" (pr-str type)
@@ -385,7 +344,7 @@
       (.close connection)
       (log/info "WSClient closed connection")
       (reset! ws-connection nil)
-      (rf/dispatch [:conn-status :disconnected])
+      (rf/dispatch [::events/status :disconnected])
       component)))
 
 
