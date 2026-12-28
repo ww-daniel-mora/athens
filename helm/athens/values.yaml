@@ -131,6 +131,46 @@ fluree:
   # -- key of the token in the secret
   tokenKey: token
 
+# embeddings: the search by meaning; off without a service
+embeddings:
+  # -- where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block
+  url: ""
+  # -- name of the model; the vectors of all blocks are made again when this, `dimensions` or `textPrefix` changes
+  model: hotchpotch/bekko-embedding-v1-a25m
+  # -- length of a vector, one that the model can make, or `null` to ask for none; shorter ones take less memory in Fluree
+  dimensions: 256
+  # -- secret that holds the key of the service; none is sent when empty
+  existingSecret: ""
+  # -- key of the service's key in the secret
+  apiKeyKey: api-key
+  # -- what the model wants before a question
+  queryPrefix: ""
+  # -- what the model wants before a text of the graph
+  textPrefix: ""
+  # -- from 0 to 1; what is less close to a question is not found
+  minScore: 0.25
+  server:
+    # -- run Text Embeddings Inference with `model` beside Athens, used when `url` is empty; `configEdn` has to name it itself; it downloads the model from huggingface.co when it starts
+    enabled: false
+    image:
+      # -- image repository
+      repository: ghcr.io/huggingface/text-embeddings-inference
+      # -- image tag; one for `cpu` runs on x86-64 only
+      tag: cpu-1.10
+      # -- image pull policy
+      pullPolicy: IfNotPresent
+    # -- how much of a text counts, in tokens, which are words or parts of words; more take much more memory
+    maxBatchTokens: 512
+    # -- requests and limits
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    # -- node labels for scheduling
+    nodeSelector: {}
+
 # bootstrap: the token that creates the first administrator
 bootstrap:
   # -- secret holding the token; one is generated when empty

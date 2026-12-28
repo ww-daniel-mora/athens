@@ -80,6 +80,13 @@ spec:
                   name: {{ .Values.textCleanup.existingSecret }}
                   key: {{ .Values.textCleanup.apiKeyKey }}
             {{- end }}
+            {{- if .Values.embeddings.existingSecret }}
+            - name: EMBEDDINGS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.embeddings.existingSecret }}
+                  key: {{ .Values.embeddings.apiKeyKey }}
+            {{- end }}
             {{- if and .Values.metrics.enabled .Values.metrics.existingSecret }}
             - name: METRICS_TOKEN
               valueFrom:

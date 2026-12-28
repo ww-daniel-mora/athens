@@ -53,6 +53,28 @@ The service gets the text of each block that somebody uses a command on, and no 
 Small models lose details: with 3 to 4 billion parameters, some texts came back without
 something that they said. Undo brings the old text back.
 
+## Find notes by meaning
+
+Athens can find blocks that mean what you ask for, also when they share no word with it.
+It is off until you name a service that turns texts into vectors:
+
+- **One that this chart runs.** `embeddings.server.enabled=true` starts
+  [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference)
+  beside Athens. It needs about 0.5 GB of memory and an x86-64 node, and downloads the
+  model from huggingface.co when it starts. Your notes stay in the cluster.
+- **Another one.** `embeddings.url` is the address of any service with OpenAI's
+  `/v1/embeddings`, up to and with `/v1`. Set `embeddings.model` and
+  `embeddings.dimensions` to one of its models, and `embeddings.existingSecret` to the
+  secret with its key. The text of every block goes to that service.
+
+The vectors are in Fluree, in a ledger with `-meaning` after the name of the graph's. It
+needs no backup: Athens makes it again when it is gone.
+
+They take memory in Fluree, which also holds the graph. With 100,000 blocks and 256
+dimensions Fluree took up to 1.3 GB while it saved the vectors, and with 384 dimensions 2 GB.
+Raise its limit first if yours is lower: without memory Fluree stops, and Athens takes no
+edits until it is back.
+
 ## Back up
 
 The graph is in Fluree; accounts and uploads are on the volume. This copies the
