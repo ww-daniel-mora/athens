@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.25 (2026-12-28)
+
+### Fix
+
+- the "Me" command links to your own page
+
 ## v3.0.0-beta.24 (2026-12-28)
 
 ### Fix
