@@ -16,6 +16,7 @@
     [athens.features.rewriting.core :as rewriting]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
+    [athens.lib.embeds.core    :as embeds]
     [athens.lib.links.core     :as links]
     [athens.router :as router]
     [athens.subs :as app-subs]
@@ -596,7 +597,7 @@
         (#{:fold :unfold} shortcut)
         (do
           (.. e preventDefault)
-          (rf/dispatch [:block/open {:block-uid (common-db/own-uid uid)
+          (rf/dispatch [:block/open {:block-uid (embeds/own-uid uid)
                                      :open?     (= :unfold shortcut)}])))
 
       ;; Type, one of #{:slash :block :page}: If slash commands or inline search is open, cycle through options
@@ -800,7 +801,7 @@
       ;; if caret within ((uid)), navigate to that uid
       ;; otherwise zoom into current block
 
-      (OPENS pressed)         (let [uid       (common-db/own-uid uid)
+      (OPENS pressed)         (let [uid       (embeds/own-uid uid)
                                     link      (str (replace-first head #"(?s)(.*)\[\[" "")
                                                    (replace-first tail #"(?s)\]\](.*)" ""))
                                     hashtag   (str (replace-first head #"(?s).*#" "")
@@ -1071,12 +1072,13 @@
       (let [no-selection?             (= start end)
             end?                      (= end (count value))
             ;; using original block uid(o-uid) data to get next block
-            [o-uid embed-id]          (common-db/uid-and-embed-id uid)
+            o-uid                     (embeds/own-uid uid)
+            embed-id                  (embeds/embed-of uid)
             next-block-uid            (db/next-block-uid o-uid)]
         (when (and no-selection? end? next-block-uid)
-          (let [next-block (graph/heading (common-db/own-uid next-block-uid))]
+          (let [next-block (graph/heading (embeds/own-uid next-block-uid))]
             (.. e preventDefault)
-            (editing/backspace! (common-db/in-embed next-block-uid embed-id)
+            (editing/backspace! (embeds/inside next-block-uid embed-id)
                                 (:block/string next-block)
                                 (:target d-key-down)
                                 [uid @read-value])))))))

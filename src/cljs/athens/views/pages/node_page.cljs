@@ -17,6 +17,7 @@
     [athens.features.page-history.core :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.dates.core :as dates]
+    [athens.lib.embeds.core  :as embeds]
     [athens.lib.logging.core :as log]
     [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
     [athens.router :as router]
@@ -24,7 +25,7 @@
     [athens.types.user-types.db :as types-db]
     [athens.types.user-types.handlers :as type-handlers]
     [athens.types.user-types.schema-view :as type-schema]
-    [athens.util :refer [get-caret-position recursively-modify-block-for-embed]]
+    [athens.util :refer [get-caret-position]]
     [athens.views.blocks.core :as blocks]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [athens.views.loading :as loading]
@@ -318,7 +319,7 @@
                parents))]]
          [:> Box {:class "block-embed"}
           [:f> blocks/block-el
-           (recursively-modify-block-for-embed block embed-id)
+           (embeds/all-inside block embed-id)
            linked-ref-data
            {:block-embed? true}]]]))))
 

@@ -222,3 +222,8 @@ Read these. Each one was a real miss.
 | One reader replaced several patterns and was narrower than one of them: a name with an unmatched `]]` was no longer read | Before you replace a pattern, list what it accepts that the new code refuses, and test each |
 | A function kept a second form for its old callers, and that form broke a link | Change the callers, and keep one form |
 | The commit message named a change for a function that the diff did not give it | Write the changes in behaviour from the diff, and check the old answer of each function you name |
+| `npm run docs` ended with exit code 0 and wrote no page for the brick: Codox could not read a specter macro in its `.cljc` file | Look for `Could not generate` in the output, and for the brick's page in `target/docs` |
+| A caller got new code and no test touched it: always giving nil passed all tests | A caller whose logic you rewrite gets a test of its own |
+| "At any depth" was tested only in the places that the example names | For "any", "each" and "at any depth", put one in a place that no example names |
+| The brick kept the old uid beside the new one, and callers chose between the two by hand | Look in the callers for each key that the brick writes. When a function of the brick answers the same, take the key out |
+| A sentence in a docstring said what callers do | A docstring says what the function does and what it must be given |

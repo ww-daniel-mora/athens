@@ -13,10 +13,10 @@
   - `:longest`: the milliseconds after which it stops listening.
   - `:problem`: what to tell the user, when `:failed`."
   (:require
-    [athens.common-db                        :as common-db]
     [athens.events.when-here                 :as when-here]
     [athens.features.dictation.impl.recorder :as recorder]
     [athens.features.dictation.impl.writer   :as writer]
+    [athens.lib.embeds.core                  :as embeds]
     [clojure.string                          :as str]
     [re-frame.core                           :as rf]))
 
@@ -37,7 +37,7 @@
           offer! #(rf/dispatch [::no-block text])]
       ;; A block that is not in the graph can be one that did not come yet.
       (when-not (write!)
-        (when-here/do! [[:heading (common-db/own-uid uid)]] #(when-not (write!) (offer!)) offer!)))))
+        (when-here/do! [[:heading (embeds/own-uid uid)]] #(when-not (write!) (offer!)) offer!)))))
 
 
 (defn- at

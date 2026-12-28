@@ -2,11 +2,11 @@
   (:require
     ["/components/Block/Content"                 :refer [Content]]
     [athens.autosize                             :as autosize]
-    [athens.common-db :as common-db]
     [athens.config                               :as config]
     [athens.editing                              :as editing]
     [athens.editor-elements                      :as editor-elements]
     [athens.events.selection                     :as select-events]
+    [athens.lib.embeds.core                      :as embeds]
     [athens.lib.logging.core                     :as log]
     [athens.parse-renderer                       :refer [parse-and-render]]
     [athens.subs                                 :as subs]
@@ -222,7 +222,7 @@
   ;; single imperative DOM handler prop, never a Reagent render pass -
   ;; see find-selected-items' own docstring.
   (let [app-db         @rf-db/app-db
-        target-uid     (common-db/own-uid target-uid)
+        target-uid     (embeds/own-uid target-uid)
         source-uid     (subs/editing-uid-value app-db)
         shift?         (.-shiftKey e)]
     (if (and shift?
@@ -285,7 +285,7 @@
         last-event             (r/atom nil)]
     (fn block-editor-render
       [block {:keys [save-fn read-value element show-edit? placeholder style auto-focus? on-focus aria-label enter-key-hint] :as state-hooks}]
-      (let [{:block/keys [uid original-uid]} block
+      (let [{:block/keys [uid]} block
             editing? (or @show-edit?
                          @is-editing?
                          @inline-search-type)]
@@ -332,6 +332,6 @@
               :on-click       (fn [e] (textarea-click e uid))
               :on-mouse-enter (fn [e] (textarea-mouse-enter e uid))
               :on-mouse-down  (fn [e] (textarea-mouse-down e uid))}])
-          [parse-and-render @read-value (or original-uid uid)]]
+          [parse-and-render @read-value (embeds/own-uid uid)]]
          [autocomplete-search/inline-search-el block state-hooks last-event]
          [autocomplete-slash/slash-menu-el block state-hooks last-event]]))))

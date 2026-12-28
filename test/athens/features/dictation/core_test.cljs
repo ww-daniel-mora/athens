@@ -12,6 +12,7 @@
     [athens.features.dictation.core       :as dictation]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
+    [athens.lib.embeds.core               :as embeds]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -335,7 +336,7 @@
       (hear! note "Something else" "Done.")
       (is (= "Call Bob or write to Ann today at noon. Done." (text-of note))))
     (testing "into the block itself for its uid in an embed"
-      (hear! (common-db/in-embed note "77") "" "Now:")
+      (hear! (embeds/inside note "77") "" "Now:")
       (is (= "Now: Call Bob or write to Ann today at noon. Done." (text-of note))))))
 
 

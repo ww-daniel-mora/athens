@@ -12,6 +12,7 @@
     [athens.events]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
+    [athens.lib.embeds.core               :as embeds]
     [athens.lib.undo.core                 :as undo]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -104,9 +105,9 @@
 (deftest the-uid-in-an-embed
   (testing "a block goes by the uid of its editor"
     (is (= [["one" ["child"]] ["t" ["wo"]]]
-           (:outline (after #(editing/split-block! {:uid "two-embed-1" :value "two" :index 1 :relation :first})))))
+           (:outline (after #(editing/split-block! {:uid (embeds/inside "two" "1") :value "two" :index 1 :relation :first})))))
     (is (= [["one" [""] ["child"]] ["t" ["wo"]]]
-           (:outline (after #(editing/add-child! "one-embed-1")))))))
+           (:outline (after #(editing/add-child! (embeds/inside "one" "1"))))))))
 
 
 (deftest backspace
@@ -154,7 +155,7 @@
   (testing "moves the block under the one above, with the text that was typed"
     (is (= {"two" {:block/uid "one" :relation :last} "one" nil}
            {"two" (editing/indent-target "two") "one" (editing/indent-target "one")}))
-    (is (= (editing/indent-target "two") (editing/indent-target "two-embed-1")))
+    (is (= (editing/indent-target "two") (editing/indent-target (embeds/inside "two" "1"))))
     (is (= {:outline [["one" ["child"] ["two!"]]] :editing "two!"}
            (after #(editing/indent! {:uid "two" :string "two!"})))))
   (testing "does nothing to a first block"
@@ -190,12 +191,12 @@
                                                      :string  "child"}))))))
       (testing "Backspace removes neither the block that it shows nor one outside it"
         (let [before (outline)]
-          (is (= before (:outline (after #(editing/backspace! "one-embed-e" "one" textarea)))))
-          (is (= before (:outline (after #(editing/backspace! "two-embed-e" "two" textarea ["child" "child"])))))))
+          (is (= before (:outline (after #(editing/backspace! (embeds/inside "one" "e") "one" textarea)))))
+          (is (= before (:outline (after #(editing/backspace! (embeds/inside "two" "e") "two" textarea ["child" "child"])))))))
       (testing "Enter in an empty child makes another one"
         (is (= [["one" [""] [""]] ["two"]] (enter "child" "" 0))))
       (testing "Enter in the block that it shows makes a child of it"
-        (is (= [["on" ["e" [""] [""]]] ["two"]] (enter "one-embed-e" "one" 2)))))))
+        (is (= [["on" ["e" [""] [""]]] ["two"]] (enter (embeds/inside "one" "e") "one" 2)))))))
 
 
 (defn- with-a-part

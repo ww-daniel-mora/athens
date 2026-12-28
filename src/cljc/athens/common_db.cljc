@@ -5,6 +5,7 @@
   (:require
     [athens.common.migrations :as migrations]
     [athens.common.tracing    :as tracing]
+    [athens.lib.embeds.core   :as embeds]
     [athens.lib.links.core    :as links]
     [athens.lib.logging.core  :as log]
     [athens.parser            :as parser]
@@ -616,30 +617,6 @@
         add-property-map)))
 
 
-(defn in-embed
-  "The uid that the block `uid` goes by inside the embed `embed-id`. Outside an
-  embed, `embed-id` is nil, and it goes by `uid`."
-  [uid embed-id]
-  (str uid (when embed-id
-             (str "-embed-" embed-id))))
-
-
-(defn uid-and-embed-id
-  "Undoes `in-embed`: `[uid embed-id]`, where `embed-id` is nil outside an embed."
-  [uid]
-  (or (some->> uid
-               (re-find #"^(.+)-embed-(.+)")
-               rest vec)
-      [uid nil]))
-
-
-(defn own-uid
-  "The block's own uid, also for a `uid` of `in-embed`. The graph and other people
-  know a block by this one only."
-  [uid]
-  (first (uid-and-embed-id uid)))
-
-
 (defn get-page-title
   [db uid]
   (-> db
@@ -665,7 +642,7 @@
   "Given a coll of uids, determine if uids are all direct children of the same parent."
   [db uids]
   (let [parents (->> uids
-                     (mapv own-uid)
+                     (mapv embeds/own-uid)
                      (d/q '[:find ?parents
                             :in $ [?uids ...]
                             :where

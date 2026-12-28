@@ -4,12 +4,12 @@
   decides whether it is on screen."
   (:require
     ["/components/BottomBar/EditingBar" :refer [EditingBar]]
-    [athens.common-db                    :as common-db]
     [athens.editing                      :as editing]
     [athens.editor-elements              :as editor-elements]
     [athens.events.inline-search         :as inline-search.events]
     [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
+    [athens.lib.embeds.core              :as embeds]
     [athens.lib.undo.core                :as undo]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core                       :as rf]
@@ -33,7 +33,7 @@
 (defn- moves
   "Which of indent and outdent would move the block in `textarea`."
   [textarea editing-uid context-root-uid properties?]
-  (let [uid (common-db/own-uid editing-uid)]
+  (let [uid (embeds/own-uid editing-uid)]
     (if (editor-elements/moves-with-tab? textarea)
       {:can-indent  (pos? (.indexOf (graph/siblings uid properties?) uid))
        :can-outdent (editing/can-leave? (peek (graph/path uid)) textarea context-root-uid)}

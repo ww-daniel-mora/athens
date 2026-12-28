@@ -4,6 +4,7 @@
     [athens.common-db       :as common-db]
     [athens.db              :as db]
     [athens.editor-elements :as editor-elements]
+    [athens.lib.embeds.core :as embeds]
     [clojure.string         :as str]))
 
 
@@ -44,7 +45,7 @@
   "Puts `text` into the block `uid`, after the text `before`. Returns false when
   the block is gone."
   [{:keys [uid before]} text]
-  (let [saved-uid (common-db/own-uid uid)
+  (let [saved-uid (embeds/own-uid uid)
         editor    (or (editor-elements/editor uid) (editor-elements/editor saved-uid))
         saved     (common-db/get-block-string @db/dsdb saved-uid)]
     (cond

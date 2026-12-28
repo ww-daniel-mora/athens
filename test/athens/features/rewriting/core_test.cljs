@@ -11,6 +11,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
     [athens.features.rewriting.core       :as rewriting]
+    [athens.lib.embeds.core               :as embeds]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -124,7 +125,7 @@
       (answer! :on-success {:text "Call Ann."})
       (is (= ["Call Ann. " "her number"] (outline note))))
     (testing "works on the block itself for its uid in an embed"
-      (rewriting/clean-up! (common-db/in-embed other "77"))
+      (rewriting/clean-up! (embeds/inside other "77"))
       (answer! :on-success {:text "Buy milk."})
       (is (= ["Buy milk."] (outline other))))))
 

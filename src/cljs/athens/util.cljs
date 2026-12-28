@@ -3,16 +3,12 @@
     ["/components/utils/toaster" :refer [toaster]]
     ["@chakra-ui/react" :refer [Toaster Toast CloseButton]]
     ["textarea-caret" :as getCaretCoordinates]
-    [athens.common-db :as common-db]
     [athens.config :as config]
     [athens.web-utils :as web-utils]
     [clojure.string :as string]
     [cognitect.transit :as tr]
-    [com.rpl.specter :as s]
     [goog.dom :refer [getElement setProperties]]
-    [reagent.core :as r])
-  (:require-macros
-    [com.rpl.specter :refer [recursive-path]]))
+    [reagent.core :as r]))
 
 
 ;; Shows the toasts of components/utils/toaster.ts. Toaster takes a function of one
@@ -75,23 +71,6 @@
         (.execCommand js/document "copy")
         (finally
           (.. js/document -body (removeChild textarea)))))))
-
-
-;; embed block
-
-(declare specter-recursive-path)
-
-
-(defn recursively-modify-block-for-embed
-  "Modify the block and all the block children to have same embed-id for
-   referencing the embed block rather than block in original page"
-  [block embed-id]
-  (s/transform
-    (specter-recursive-path #(contains? % :block/uid))
-    (fn [{:block/keys [uid] :as block}]
-      (assoc block :block/uid (common-db/in-embed uid embed-id)
-             :block/original-uid uid))
-    block))
 
 
 ;; -- DOM ----------------------------------------------------------------
@@ -221,19 +200,6 @@
      :meta     meta
      :shift    shift
      :alt      alt}))
-
-
-;; -- specter --------------------------------------------------------
-
-
-(defn specter-recursive-path
-  "Navigates across maps and lists to find the sub that
-   satisfies the function"
-  [afn]
-  (recursive-path [] p
-                  (s/cond-path
-                    map? (s/multi-path [s/MAP-VALS p] afn)
-                    sequential? [s/ALL p])))
 
 
 ;; OS

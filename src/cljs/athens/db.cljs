@@ -3,6 +3,7 @@
     [athens.common-db                    :as common-db]
     [athens.common-events.resolver.order :as order]
     [athens.editor-elements              :as editor-elements]
+    [athens.lib.embeds.core              :as embeds]
     [athens.lib.logging.core             :as log]
     [athens.subs                         :as subs]
     [athens.web-utils                    :as web-utils]
@@ -273,7 +274,8 @@
    If block is closed, go to prev sibling.
    If block is OPEN, go to prev sibling's deepest child."
   [uid]
-  (let [[uid embed-id]                (common-db/uid-and-embed-id uid)
+  (let [embed-id                      (embeds/embed-of uid)
+        uid                           (embeds/own-uid uid)
         siblings                      (sibling-uids uid)
         oldest-sibling?               (= uid (first siblings))
         parent                        (when oldest-sibling?
@@ -290,7 +292,7 @@
         prev-block-uid                (:block/uid prev-block)]
     (when (and prev-block-uid
                (not (:node/title prev-block)))
-      (common-db/in-embed prev-block-uid embed-id))))
+      (embeds/inside prev-block-uid embed-id))))
 
 
 (defn next-sibling-recursively
@@ -314,7 +316,8 @@
     used for multi-block-selection; ignores child blocks"
   ([uid]
    ;; Plain deref, not rf/subscribe - see deepest-child-block above.
-   (let [[uid embed-id]            (common-db/uid-and-embed-id uid)
+   (let [embed-id                  (embeds/embed-of uid)
+         uid                       (embeds/own-uid uid)
          props-enabled?            (subs/feature-flag-enabled? @rf-db/app-db :properties)
          props+children            (if props-enabled?
                                      (common-db/outline-prop+children-uids @dsdb [:block/uid uid])
@@ -335,17 +338,18 @@
      (cond-> (:block/uid next-block)
 
        ;; only go to next block if it's part of current embed scheme
-       (and embed-id (editor-elements/editor (common-db/in-embed (:block/uid next-block) embed-id)))
-       (common-db/in-embed embed-id))))
+       (and embed-id (editor-elements/editor (embeds/inside (:block/uid next-block) embed-id)))
+       (embeds/inside embed-id))))
   ([uid selection?]
    (if selection?
-     (let [[o-uid embed-id]     (common-db/uid-and-embed-id uid)
+     (let [embed-id             (embeds/embed-of uid)
+           o-uid                (embeds/own-uid uid)
            next-block-recursive (next-sibling-recursively o-uid)]
        (cond-> (:block/uid next-block-recursive)
 
          ;; only go to next block if it's part of current embed scheme
-         (and embed-id (editor-elements/editor (common-db/in-embed (:block/uid next-block-recursive) embed-id)))
-         (common-db/in-embed embed-id)))
+         (and embed-id (editor-elements/editor (embeds/inside (:block/uid next-block-recursive) embed-id)))
+         (embeds/inside embed-id)))
      (next-block-uid uid))))
 
 

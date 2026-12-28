@@ -1,10 +1,10 @@
 (ns athens.events.selection
   (:require
-    [athens.common-db :as common-db]
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.composite :as composite-ops]
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.db                            :as db]
+    [athens.lib.embeds.core               :as embeds]
     [athens.lib.logging.core              :as log]
     [re-frame.core                        :as rf]))
 
@@ -48,7 +48,7 @@
   ::delete
   (fn [{:keys [db]} _]
     (let [selected-uids  (get-in db [:selection :items])
-          sanitized-uids (map common-db/own-uid selected-uids)]
+          sanitized-uids (map embeds/own-uid selected-uids)]
       (log/debug ::delete "args" selected-uids)
       (let [ops          (map #(graph-ops/build-block-remove-op @db/dsdb %) sanitized-uids)
             composite-op (composite-ops/make-consequence-op {:op/type :selection/delete} ops)

@@ -9,6 +9,7 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.lib.embeds.core               :as embeds]
     [athens.lib.logging.core              :as log]
     [athens.lib.undo.core                 :as undo]
     [athens.util                          :as util]
@@ -291,7 +292,7 @@
 (defn- editing-block
   "Uid and saved text of the block being edited, or nil if it is not in the graph."
   [app-db db]
-  (let [uid   (common-db/own-uid (:editing/uid app-db))
+  (let [uid   (embeds/own-uid (:editing/uid app-db))
         block (when uid (d/entity db [:block/uid uid]))]
     (when-some [string (:block/string block)]
       {:uid uid :string string})))
