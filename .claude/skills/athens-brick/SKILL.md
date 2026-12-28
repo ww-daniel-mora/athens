@@ -218,3 +218,4 @@ Read these. Each one was a real miss.
 | A value that depends on the computer was worked out once, when the page loads, so a test saw only Linux | Work it out when it is asked for, and test each kind of computer |
 | The new list knew the keys, but some callers still read them on their own | After changing the callers, look for each answer of the brick that nobody reads |
 | "Every" left out keys that the same handlers treat | Say in the docstring what counts and what does not |
+| A new browser test clicked a button that a phone has in a menu, and failed only on GitHub | Run a new browser test with `playwright.mobile.config.ts` too |
