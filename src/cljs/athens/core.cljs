@@ -10,6 +10,7 @@
     [athens.events]
     [athens.events.remote :as remote]
     [athens.events.telemetry]
+    [athens.features.install.core :as install]
     [athens.interceptors]
     [athens.lib.logging.core :as log]
     [athens.listeners :as listeners]
@@ -75,6 +76,7 @@
   (style/init)
   (init-styles)
   (listeners/init)
+  (install/start!)
   (when config/debug?
     (datalog-console/enable! {:conn dsdb})
     (behavior-harness/init!))
