@@ -50,9 +50,11 @@
      [:> MenuItem {:value "delete" :onClick #(rf/dispatch [::events/remove-comment uid])}
       [:> TrashIcon]
       "Delete"])
-   [:> MenuItemGroup
-    [:> MenuSeparator]
-    [reactions/menu uid]]])
+   ;; The switch is read here for the separator alone.
+   (when (:reactions @(rf/subscribe [:feature-flags]))
+     [:> MenuItemGroup
+      [:> MenuSeparator]
+      [reactions/menu uid]])])
 
 
 (defn comment-el

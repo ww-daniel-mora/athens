@@ -406,8 +406,11 @@
                 [element actions]
                 [(has "Edit")
                  (fn []
-                   (testing "the menu of a comment offers reactions, also when this Athens has them off"
-                     (is (some? (menu-item "👍"))))
+                   (testing "the menu of a comment offers no reactions when this Athens has them off"
+                     (is (nil? (menu-item "👍")))
+                     (is (nil? (.querySelector js/document "[role=separator]")))
+                     (is (some? (menu-item "Copy comment ref")))
+                     (is (some? (menu-item "Delete"))))
                    (click (menu-item "Edit")))]
                 [editor (fn []
                           (let [field (editor)]
@@ -462,6 +465,7 @@
                container (.createElement js/document "div")
                _         (do (set! screen/matches? (constantly false))
                              (set-up!)
+                             (swap! rf-db/app-db assoc-in [:auth/instance-features :reactions] true)
                              (sign-in! "Linus"))
                _         (.appendChild js/document.body container)
                root      (rdom/create-root container)
@@ -486,6 +490,9 @@
                    (is (some? (menu-item "Copy comment ref")))
                    (is (nil? (menu-item "Edit")))
                    (is (nil? (menu-item "Delete"))))
+                 (testing "the menu of a comment offers reactions when this Athens has them on"
+                   (is (some? (menu-item "👍")))
+                   (is (some? (.querySelector js/document "[role=separator]"))))
                  (rdom/unmount root)
                  (.remove container)
                  (set! screen/matches? matches)

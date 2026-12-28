@@ -1,8 +1,8 @@
 (ns athens.views.app-toolbar
   (:require
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
-    [athens.features.dictation.core      :as dictation]
     [athens.features.comments.core       :as comments]
+    [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
     [athens.features.help.core           :as help]
     [athens.features.right-sidebar.core :as right-sidebar]

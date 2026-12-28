@@ -119,12 +119,13 @@
 (defn menu
   "Draws the choice of reactions for a menu of the block or comment `uid`, under
   the heading \"Add reaction\". A choice adds your reaction, or removes it when you
-  have it. Draws it also when this Athens has reactions off."
+  have it. Draws nothing when this Athens has reactions off."
   [uid]
   (let [user-id (signed-in)]
-    [:> MenuItemGroup
-     [:> MenuItemGroupLabel "Add reaction"]
-     [:> HStack {:gap 0 :justifyContent "stretch"}
-      (for [icon choices]
-        ^{:key icon}
-        [choice icon #(toggle! uid icon user-id)])]]))
+    (when (:reactions @(rf/subscribe [:feature-flags]))
+      [:> MenuItemGroup
+       [:> MenuItemGroupLabel "Add reaction"]
+       [:> HStack {:gap 0 :justifyContent "stretch"}
+        (for [icon choices]
+          ^{:key icon}
+          [choice icon #(toggle! uid icon user-id)])]])))

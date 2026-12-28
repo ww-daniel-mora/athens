@@ -330,8 +330,11 @@
           (choose! "👎")
           (is (= {"👎" #{ada grace}} (reacted reply)))
           (is (nil? (reactions-property note))))
-        (testing "draws it also when this Athens has reactions off"
+        (testing "draws nothing when this Athens has reactions off, and a view follows"
           (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions false}))
+          (is (= 0 (count (choices))))
+          (is (nil? (.querySelector js/document "[data-part=item-group-label]")))
+          (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions true}))
           (is (= 8 (count (choices)))))))))
 
 
