@@ -13,7 +13,9 @@
                                                        BookmarkFillIcon
                                                        BookmarkIcon
                                                        ChatBubbleIcon
+                                                       CleanUpIcon
                                                        ExpandIcon
+                                                       SummarizeIcon
                                                        TemplateIcon
                                                        TextIcon
                                                        TrashIcon]]
@@ -49,6 +51,7 @@
     [athens.events.selection                   :as select-events]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
+    [athens.features.rewriting.core            :as rewriting]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.logging.core                   :as log]
     [athens.parse-renderer                     :as parse-renderer]
@@ -357,7 +360,7 @@
 
 
 (defn block-menu
-  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?]
+  [selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details? rewriting?]
   [:> MenuItemGroup
    [:> MenuItemGroupLabel "Block"]
    (when (< (count @selected-items) 2)
@@ -401,6 +404,16 @@
                  :onClick  #(ctx-menu/handle-copy-unformatted uid)}
     [:> TextIcon]
     "Copy unformatted text"]
+   (when (and rewriting? (< (count @selected-items) 2) (not= block-type query-handlers/entity-type))
+     [:<>
+      [:> MenuItem {:value   "clean-up"
+                    :onClick #(rewriting/clean-up! uid)}
+       [:> CleanUpIcon]
+       "Clean up"]
+      [:> MenuItem {:value   "summarize"
+                    :onClick #(rewriting/summarize! uid)}
+       [:> SummarizeIcon]
+       "Summarize"]])
    (when comments-enabled?
      [:> MenuItem {:value    "add-comment"
                    :onClick  #(ctx-menu/handle-click-comment % uid)}
@@ -465,6 +478,7 @@
              container-ref-ref      #js {:current @!container-ref}
              anchor-ref-ref         #js {:current @!anchor-ref}
              comments-enabled?      (:comments @feature-flags)
+             rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
              uid-sanitized-block    (s/transform
                                       (util/specter-recursive-path #(contains? % :block/uid))
@@ -489,7 +503,7 @@
              context-menu   (react/useContext ContextMenuContext)
              has-menu-open? (.getIsMenuOpen context-menu container-ref-ref)
              show-debug-details? (util/re-frame-10x-open?)
-             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details?])
+             menu-component #(r/as-element [block-menu selected-items uid block-type uid-sanitized-block comments-enabled? block-o reactions-enabled? user-id show-debug-details? rewriting?])
              [ref in-view?] (useInView {:delay 250})
              link-count     (if (and in-view? (not= :block-embed? opts)) (graph/link-count block-uid) 0)
              _              (react/useEffect (fn []

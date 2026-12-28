@@ -859,6 +859,28 @@ export const OutdentIcon = createIcon({
   ),
 });
 
+export const CleanUpIcon = createIcon({
+  displayName: 'CleanUpIcon',
+  viewBox: '0 0 14 14',
+  path: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1.75 3H10.25M1.75 6.25H7M1.75 9.5H5" />
+      <path d="M7.25 9.75L9.25 11.75L12.75 7.25" />
+    </g>
+  ),
+});
+
+export const SummarizeIcon = createIcon({
+  displayName: 'SummarizeIcon',
+  viewBox: '0 0 14 14',
+  path: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1.75 3H12.25M4.25 8H12.25M4.25 11.25H9.5" />
+      <path d="M1.75 6V11.25" />
+    </g>
+  ),
+});
+
 export const MicrophoneIcon = createIcon({
   displayName: 'MicrophoneIcon',
   viewBox: '0 0 14 14',

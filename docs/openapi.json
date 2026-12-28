@@ -1083,6 +1083,16 @@
         "required" : [ "type", "title", "status", "detail" ],
         "type" : "object"
       },
+      "Rewrite" : {
+        "properties" : {
+          "text" : {
+            "description" : "The new text. On one line when the old one was.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ],
+        "type" : "object"
+      },
       "Session" : {
         "properties" : {
           "instanceFeatures" : {
@@ -1096,6 +1106,10 @@
             "description" : "Whether Athens can send invites by email.",
             "type" : "boolean"
           },
+          "textCleanupEnabled" : {
+            "description" : "Whether Athens can write a text again.",
+            "type" : "boolean"
+          },
           "transcriptionEnabled" : {
             "description" : "Whether Athens can turn speech into text.",
             "type" : "boolean"
@@ -1104,7 +1118,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "textCleanupEnabled" ],
         "type" : "object"
       },
       "Token" : {
@@ -3589,6 +3603,125 @@
         "tags" : [ "Graph" ]
       }
     },
+    "/api/v1/rewrites" : {
+      "post" : {
+        "description" : "Changes nothing in the graph. Whether there is a language model is part of the session.",
+        "operationId" : "rewrite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "kind" : {
+                    "description" : "`cleanUp` corrects the text and keeps its words. `summary` says it in a sentence or two.",
+                    "enum" : [ "cleanUp", "summary" ],
+                    "type" : "string"
+                  },
+                  "text" : {
+                    "allOf" : [ {
+                      "maxLength" : 20000,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "pattern" : "\\S",
+                      "type" : "string"
+                    } ]
+                  }
+                },
+                "required" : [ "kind", "text" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Rewrite"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A service that Athens uses did not take what Athens sent."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Write a text again, better or shorter",
+        "tags" : [ "Writing" ]
+      }
+    },
     "/api/v1/telemetry" : {
       "post" : {
         "description" : "They go nowhere else.",
@@ -4625,6 +4758,9 @@
   }, {
     "description" : "Speech as text.",
     "name" : "Dictation"
+  }, {
+    "description" : "Texts, made better or shorter.",
+    "name" : "Writing"
   }, {
     "description" : "Who uses this Athens.",
     "name" : "People"

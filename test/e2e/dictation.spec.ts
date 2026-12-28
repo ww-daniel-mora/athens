@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, exactBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, exactBlock, pretendServices, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // Dictation with the browser's fake microphone, which gives beeps. The server of
 // these tests has no speech service, so its two answers about it are made here.
@@ -24,11 +24,7 @@ type Answer = { status: number, body: object };
 /** Starts Athens as if it had a speech service that gives these answers in turn. */
 const withSpeechService = async (page: Page, answers: Answer[]) => {
     const recordings: string[] = [];
-    await page.route('**/api/v1/auth/session', async route => {
-        const response = await route.fetch();
-        const json = await response.json();
-        await route.fulfill({ response, json: response.ok() ? { ...json, transcriptionEnabled: true } : json });
-    });
+    await pretendServices(page, { transcriptionEnabled: true });
     await page.route('**/api/v1/transcriptions', async route => {
         recordings.push(route.request().headers()['content-type']);
         const { status, body } = answers.shift()!;

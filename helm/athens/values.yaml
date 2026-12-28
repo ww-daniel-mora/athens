@@ -265,6 +265,19 @@ transcription:
     # -- affinity for scheduling
     affinity: {}
 
+# textCleanup: the language model behind Clean up and Summarize; any that speaks OpenAI's API
+textCleanup:
+  # -- address, for example `https://api.openai.com/v1`; an outside service gets the texts that people use it on. The two commands are off when this is empty
+  url: ""
+  # -- name of the model; required with `url`
+  model: ""
+  # -- secret that holds the key; none is sent when empty
+  existingSecret: ""
+  # -- key of the key in the secret
+  apiKeyKey: api-key
+  # -- time that one text may take
+  timeoutMs: 120000
+
 # smtp: mail server for invitations
 smtp:
   # -- send invitations by mail
