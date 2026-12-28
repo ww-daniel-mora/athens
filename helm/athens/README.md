@@ -36,8 +36,8 @@ into text:
   and, for the key, `transcription.existingSecret`. An outside service hears all that
   people dictate.
 
-Athens keeps no recordings. [Dictation](../../docs/DICTATION.md) has the values for a processor,
-an NVIDIA card, Groq and OpenAI.
+Athens keeps no recordings. The [documentation](https://ww-daniel-mora.github.io/athens/integration/speech/introduction/)
+has the values for a processor, an NVIDIA card, Groq and OpenAI.
 
 A browser gives a page the microphone only over HTTPS, or on `localhost`. On any other
 address Athens does not offer dictation.
@@ -267,7 +267,7 @@ Kubernetes: `>=1.29.0-0`
 | transcription.server.nodeSelector | object | `{}` | node labels for scheduling |
 | transcription.server.podSecurityContext | object | `{"fsGroup":1000,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
 | transcription.server.resources | object | `{"limits":{"memory":"1536Mi"},"requests":{"cpu":"100m","memory":"768Mi"}}` | requests and limits; a limit for the processor below `threads` makes it much slower |
-| transcription.server.runtimeClassName | string | `""` | runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see docs/DICTATION.md |
+| transcription.server.runtimeClassName | string | `""` | runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see https://ww-daniel-mora.github.io/athens/integration/speech/whisper-cpp-nvidia/ |
 | transcription.server.speechDetectorUrl | string | `"https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin"` | address of the model that finds where somebody speaks |
 | transcription.server.threads | int | `4` | threads for the work; with fewer processor cores than this it gets much slower |
 | transcription.server.tolerations | list | `[]` | tolerations for scheduling |

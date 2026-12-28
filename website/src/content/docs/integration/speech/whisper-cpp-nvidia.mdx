@@ -1,0 +1,159 @@
+---
+title: whisper.cpp on an NVIDIA GPU
+description: Run a speech server with the largest Whisper model on an NVIDIA GPU in your own cluster.
+---
+
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs OpenAI's Whisper speech models on your own
+hardware. The Helm chart can run it as a speech server alongside Athens, so that no recording leaves
+the cluster. A GPU makes the largest and most accurate Whisper model practical.
+
+:::note
+The images on this page have been tested without a GPU. Follow step 5 to check that yours is used.
+:::
+
+## Before you begin
+
+The node with the GPU needs:
+
+- version 535 or later of the NVIDIA driver. Run `nvidia-smi` on the node to see the version.
+- the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+The cluster needs:
+
+- a [runtime class](https://kubernetes.io/docs/concepts/containers/runtime-class/) for the toolkit. The
+  examples on this page assume that its name is `nvidia`.
+- the [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin), which makes the GPU available
+  to pods as the resource `nvidia.com/gpu`.
+
+- enough free disk space on the node for the image and the model, which are downloaded to it.
+
+If you have used another speech service before, also set `transcription.url` to `""`. Otherwise, Athens
+keeps sending recordings to that service.
+
+## Choose a model
+
+| Model | Download | Graphics memory | Description |
+|---|---|---|---|
+| `ggml-large-v3.bin` | 3.1 GB | about 4 GB | the most accurate model |
+| `ggml-large-v3-q5_0.bin` | 1.1 GB | about 2 GB | the same model, compressed |
+
+Use the compressed model if other programs share the GPU. The examples on this page use the full model.
+To use the compressed one, replace the filename at the end of `modelUrl` and lower the memory limit
+to 3Gi.
+
+## Configuration
+
+<Steps>
+
+1. Enable the speech server with the image that matches your driver version:
+
+   <Tabs>
+   <TabItem label="Driver 580 or later">
+
+   This image requires a GPU of the GTX 16 series, the RTX 20 series, or later.
+
+   ```yaml title="values.yaml"
+   transcription:
+     server:
+       enabled: true
+       runtimeClassName: nvidia
+       image:
+         tag: main-cuda-96ec4d9823e9d0211944172da35f9f29134af990
+       modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin
+       resources:
+         limits:
+           memory: 5Gi
+           nvidia.com/gpu: 1
+   ```
+
+   </TabItem>
+   <TabItem label="Driver 535 to 575">
+
+   This is the last image with CUDA 12, from August 2025. It contains a library that takes precedence
+   over the one from the driver. The variable `LD_LIBRARY_PATH` prevents that.
+
+   ```yaml title="values.yaml"
+   transcription:
+     server:
+       enabled: true
+       runtimeClassName: nvidia
+       image:
+         tag: main-cuda-5527454cdb3e15d7e2b8a6e2afcb58cb61651fd2
+       extraEnv:
+         - name: LD_LIBRARY_PATH
+           value: /usr/local/nvidia/lib:/usr/local/nvidia/lib64
+       modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin
+       resources:
+         limits:
+           memory: 5Gi
+           nvidia.com/gpu: 1
+   ```
+
+   </TabItem>
+   </Tabs>
+
+2. If the node with the GPU has a taint, add a matching toleration to the `server` section of the same
+   file:
+
+   ```yaml title="values.yaml"
+   transcription:
+     server:
+       tolerations:
+         - key: nvidia.com/gpu
+           operator: Exists
+           effect: NoSchedule
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+   The image is a download of about 2 GB. If you run Helm with an option that waits for the pods, raise
+   its `--timeout`.
+
+4. Wait until the speech server is running:
+
+   ```sh
+   kubectl --namespace athens rollout status deploy/athens-transcription
+   ```
+
+5. Check that the speech server uses the GPU:
+
+   ```sh
+   kubectl --namespace athens logs deploy/athens-transcription | grep -i -e cuda -e gpu
+   ```
+
+   The output contains the name of your GPU.
+
+6. Reload Athens, type `/Dictate` in a block, and
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
+   block.
+
+</Steps>
+
+:::caution
+If the speech server cannot use the GPU, it still starts, but it runs on the CPU and is much slower. Its
+log then contains `no GPU found`. Always check the log after the first start.
+:::
+
+## Share the GPU
+
+By default, a pod that requests `nvidia.com/gpu` reserves a whole GPU. If no GPU is free, the pod of the
+speech server stays in the status `Pending`. There are two ways to share a GPU with other pods:
+
+- **Time-slicing.** The device plugin offers one GPU as several shares. See
+  [Shared access to GPUs](https://github.com/NVIDIA/k8s-device-plugin#shared-access-to-gpus) in its
+  documentation.
+- **No GPU limit.** On a cluster with one node, leave out the `nvidia.com/gpu` limit. The images request
+  every GPU of the node through the runtime class, so the speech server can still use it. Kubernetes
+  does not count this use.
+
+:::danger
+Neither way divides the memory of the GPU. The speech server occupies its GPU memory for as long as it
+runs. When the memory is full, other programs on the same GPU can fail.
+:::
+
+## See also
+
+- [whisper.cpp on a CPU](/athens/integration/speech/whisper-cpp/)
+- [Dictation settings](/athens/configuration/dictation/)
+- [Dictation troubleshooting](/athens/reference/dictation-troubleshooting/)

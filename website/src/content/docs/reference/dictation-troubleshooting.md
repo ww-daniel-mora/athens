@@ -1,0 +1,100 @@
+---
+title: Dictation troubleshooting
+description: Causes and solutions of common problems with dictation in Athens.
+---
+
+Headings in quotation marks are messages that Athens shows. The *speech server* is whisper.cpp, which
+the Helm chart runs when `transcription.server.enabled` is `true`.
+
+## The `/Dictate` command is missing
+
+Check the following, in this order:
+
+1. The address of the page starts with `https://`, or its host is `localhost`. Browsers do not allow
+   other pages to use the microphone.
+2. A speech service is configured: `transcription.url` or `transcription.server.enabled` is set.
+3. You have reloaded the page since the configuration changed.
+
+## "The speech service did not answer"
+
+Athens cannot reach the speech service, or the service is overloaded, has an error, or takes longer than
+[`timeoutMs`](/athens/configuration/dictation/#timeoutms). An external service also causes this message
+when you exceed its rate limit.
+
+- If you use the speech server, check that its pod is running:
+
+  ```sh
+  kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-transcription
+  ```
+
+  If it is not, see [The speech server does not start](#the-speech-server-does-not-start).
+
+- If your cluster blocks traffic by default, check the
+  [network policies](/athens/configuration/dictation/#network-policies).
+- If the service returned an error, the log of Athens contains the HTTP status:
+
+  ```sh
+  kubectl --namespace athens logs deploy/athens
+  ```
+
+## "The speech service refused"
+
+The service rejected the request. The usual causes are a wrong API key, model name, or address. The log of Athens contains the HTTP status that the
+service returned:
+
+```sh
+kubectl --namespace athens logs deploy/athens
+```
+
+## "The speech service is busy"
+
+Athens sends at most two recordings to the service at the same time. Wait a moment, then try again.
+
+## "Athens may not use the microphone"
+
+The browser blocks the microphone for this site. Allow it in the browser's settings for the site, then
+start again.
+
+## "No microphone"
+
+The browser found no microphone that it can use. Connect one, and check that the operating system lets
+the browser use it.
+
+## "Nothing was heard"
+
+The service found no speech in the recording. Check that the browser uses the right microphone and that
+it is on, then start again.
+
+## The speech server does not start
+
+The status of the pod shows the cause:
+
+```sh
+kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-transcription
+```
+
+- **`Pending`:** no node can run the pod, for example because none has enough free memory or a free
+  `nvidia.com/gpu`. The events at the end of this output contain the reason:
+
+  ```sh
+  kubectl --namespace athens describe pods --selector app.kubernetes.io/name=athens-transcription
+  ```
+
+  To use a GPU that other pods use, see
+  [Share the GPU](/athens/integration/speech/whisper-cpp-nvidia/#share-the-gpu).
+- **`Init`:** the pod is downloading its models. If the download fails, the log shows the reason:
+
+  ```sh
+  kubectl --namespace athens logs deploy/athens-transcription --container models
+  ```
+
+## Transcription is slow
+
+- On a CPU, check that the speech server has at least as many CPU cores as
+  [`server.threads`](/athens/configuration/dictation/#serverthreads).
+- On a GPU, look for `no GPU found` in the log of the speech server. If the log contains it, the speech
+  server runs on the CPU:
+
+  ```sh
+  kubectl --namespace athens logs deploy/athens-transcription
+  ```

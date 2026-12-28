@@ -1,0 +1,55 @@
+---
+title: Groq
+description: Use Groq as the speech service for dictation in Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[Groq](https://groq.com) offers speech-to-text with hosted Whisper models.
+
+:::caution
+Athens sends every recording to Groq. To keep recordings in your cluster, use
+[whisper.cpp](/athens/integration/speech/whisper-cpp/) instead.
+:::
+
+:::note
+This guide follows the Groq documentation. It has not been tested with a Groq account.
+:::
+
+## Before you begin
+
+You need a Groq account and an [API key](https://console.groq.com/keys).
+
+## Configuration
+
+<Steps>
+
+1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY`
+   first:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-speech --from-literal=api-key="$KEY"
+   ```
+
+2. Set the address of the service, the model, and the name of the secret:
+
+   ```yaml title="values.yaml"
+   transcription:
+     url: https://api.groq.com/openai/v1
+     model: whisper-large-v3-turbo
+     existingSecret: athens-speech
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+4. Reload Athens, type `/Dictate` in a block, and
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in the
+   block.
+
+</Steps>
+
+## See also
+
+- [Speech to text in the Groq documentation](https://console.groq.com/docs/speech-to-text)
+- [Dictation settings](/athens/configuration/dictation/)
+- [Dictation troubleshooting](/athens/reference/dictation-troubleshooting/)

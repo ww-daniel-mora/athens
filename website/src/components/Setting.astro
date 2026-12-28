@@ -1,0 +1,30 @@
+---
+/** The line under the name of a setting: its type, its default, and whether it is required. */
+interface Props {
+  type: string;
+  default?: string;
+  required?: string;
+}
+
+const { type, default: value, required = 'no' } = Astro.props;
+---
+
+<p class="setting">
+  <span>Type <code>{type}</code></span>
+  {value !== undefined && <span>Default <code>{value}</code></span>}
+  <span>Required <strong>{required}</strong></span>
+</p>
+
+<style>
+  .setting {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+
+  .setting code {
+    overflow-wrap: anywhere;
+  }
+</style>

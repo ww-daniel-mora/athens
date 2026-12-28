@@ -1,0 +1,25 @@
+---
+title: Athens
+description: Athens is a self-hosted knowledge graph that several people edit at the same time.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components'
+
+Athens is a self-hosted knowledge graph that several people edit at the same time. You write
+in outlines made of blocks. Pages and blocks link to each other, and queries collect them into
+lists, tables, and boards. You use Athens in the browser, and the graph stays on your own
+servers.
+
+## Get started
+
+<CardGrid>
+  <LinkCard title="Kubernetes" description="Install Athens on Kubernetes with its Helm chart." href="/athens/get-started/kubernetes/" />
+  <LinkCard title="Dictation" description="Set up a speech service, so that people can speak instead of type." href="/athens/integration/speech/introduction/" />
+</CardGrid>
+
+## Reference
+
+<CardGrid>
+  <LinkCard title="HTTP API" description="Read and change the graph from other programs." href="https://ww-daniel-mora.github.io/athens/api.html" />
+  <LinkCard title="AI agents" description="Give an agent access to the graph through the Model Context Protocol." href="https://github.com/ww-daniel-mora/athens/blob/main/docs/MCP.md" />
+</CardGrid>
