@@ -2,7 +2,7 @@
   "One editor and one compact pill per property kind
   (athens.types.properties.kinds). Editors read the property's current
   value reactively from the owning block and write through
-  :graph/update-in, so any block - typed or not - can use them. They wrap
+  athens.features.properties.core, so any block - typed or not - can use them. They wrap
   the existing pickers (EnumPicker, PropertyDatePicker) rather than
   introducing new controls."
   (:require
@@ -12,7 +12,6 @@
     ["@chakra-ui/react"                     :refer [Input]]
     [athens.common-db                       :as common-db]
     [athens.common-events.bfs               :as bfs]
-    [athens.common-events.graph.ops         :as graph-ops]
     [athens.common.utils                    :as common.utils]
     [athens.features.graph.core             :as graph]
     [athens.lib.links.core                  :as links]
@@ -25,11 +24,9 @@
 
 
 (defn save-property!
-  "Writes raw `value` to `key` on `block-uid`, creating the property block
-  if it doesn't exist yet."
+  "Puts the raw `value` in the property `key` of `block-uid`."
   [block-uid key value]
-  (rf/dispatch [:graph/update-in [:block/uid block-uid] [key]
-                (fn [db uid] [(graph-ops/build-block-save-op db uid value)])]))
+  (rf/dispatch [:graph/put-property block-uid key value]))
 
 
 (defn create-choice-value!

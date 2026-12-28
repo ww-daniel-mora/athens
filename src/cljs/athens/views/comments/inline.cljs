@@ -55,8 +55,7 @@
     (log/debug ":comment/update-comment:" uid string)
     {:fx [[:dispatch-n [[:resolve-transact-forward (-> (graph-ops/build-block-save-op @db/dsdb uid string)
                                                        (common-events/build-atomic-event))]
-                        [:graph/update-in [:block/uid uid] ["athens/comment/edited"] (fn [db prop-uid]
-                                                                                       [(graph-ops/build-block-save-op db prop-uid "")])]
+                        [:graph/put-property uid "athens/comment/edited" ""]
                         [:editing/uid nil]]]]}))
 
 

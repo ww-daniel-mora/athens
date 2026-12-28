@@ -233,7 +233,7 @@
         fields (into {}
                      (map (fn [[step prop-key]]
                             [step {:value   (get step->value step)
-                                   :clear!  #(handlers/clear-namespaced-property! handlers/prefix uid prop-key)}]))
+                                   :clear!  #(rf/dispatch [:graph/clear-property uid (str handlers/prefix prop-key)])}]))
                      STEP->PROP-KEY)]
     [:> Sentence
      {:onKeyDown (when-not coarse-pointer?

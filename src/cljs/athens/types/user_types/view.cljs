@@ -214,7 +214,7 @@
                            :fields                 (into {}
                                                          (map (fn [k]
                                                                 [k {:value   (not-empty (editors/raw-value block-uid k))
-                                                                    :clear!  #(query-handlers/clear-namespaced-property! "" block-uid k)}]))
+                                                                    :clear!  #(rf/dispatch [:graph/clear-property block-uid k])}]))
                                                          steps)
                            :on-backspace-exhausted back-to-title!})
         current-key     (some->> step-idx (nth steps))]

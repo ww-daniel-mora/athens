@@ -227,3 +227,9 @@ Read these. Each one was a real miss.
 | "At any depth" was tested only in the places that the example names | For "any", "each" and "at any depth", put one in a place that no example names |
 | The brick kept the old uid beside the new one, and callers chose between the two by hand | Look in the callers for each key that the brick writes. When a function of the brick answers the same, take the key out |
 | A sentence in a docstring said what callers do | A docstring says what the function does and what it must be given |
+| A `.cljc` brick in `src/cljc/athens/features` got no page in the docs: `:docs` in `deps.edn` did not list its folder | Add the folder to the `:source-paths` of `:docs`, and see that `target/docs` has the page |
+| A test of "does not make the change" could not fail: the function only got a value | Write no test for what the arguments make impossible |
+| `yarn lint` stopped on a deleted file that git still listed | Stage a deletion before the lint |
+| What `put` promises was tested for a new property only, and `clear` only for one with text | A command with two ways through it has each promise tested on both, and a removal is tested on an empty value too |
+| One more place still built the same operations by hand, with other calls | Search for the calls that the brick wraps, not only for the old names |
+| Twelve callers wrapped the answer of the brick in the same three lines | When callers repeat the lines around a call, give those lines one name too |

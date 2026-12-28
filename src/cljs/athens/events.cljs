@@ -20,6 +20,7 @@
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
+    [athens.features.properties.core      :as properties]
     [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.lib.dates.core                :as dates]
     [athens.lib.embeds.core               :as embeds]
@@ -976,9 +977,12 @@
 ;; semantic event. Use this for one logical state transition whose operations
 ;; must become visible together; `:graph/update-in-seq` remains the tool for
 ;; genuinely dependent transactions that must be built from each previous
-;; transaction's resulting db.
+;; transaction's resulting db. `:reads` are what `build-ops` reads, see
+;; `graph/all-here?`: the event waits for them.
 (reg-event-fx
   :graph/transact
+  [(when-here/needs (fn [_ [_ _ _ {:keys [reads]}]] reads)
+                    (fn [[_ _ _ {:keys [on-failure]}]] on-failure))]
   (fn [_ [_ op-type build-ops & [{:keys [on-success on-failure]}]]]
     (tracing/span :athens.events/graph-transact
       (let [ops (->> (build-ops @db/dsdb) (remove nil?) distinct vec)]
@@ -993,6 +997,25 @@
                       (or on-failure []))]}
               {:fx [[:dispatch [:resolve-transact-forward event]]]}))
           {:fx [[:dispatch-n (or on-success [])]]})))))
+
+
+;; Give the block `uid` a property, or take one away, once its properties are here.
+;; `opts` as for `:graph/transact`. See `athens.features.properties.core`.
+(defn- change-property
+  [uid change-of opts]
+  {:fx [[:dispatch [:graph/transact :graph/update-in change-of (assoc opts :reads [[:block uid]])]]]})
+
+
+(reg-event-fx
+  :graph/put-property
+  (fn [_ [_ uid property value opts]]
+    (change-property uid #(properties/put % uid property value) opts)))
+
+
+(reg-event-fx
+  :graph/clear-property
+  (fn [_ [_ uid property opts]]
+    (change-property uid #(properties/clear % uid property) opts)))
 
 
 ;; Chains N [eid ks f] :graph/update-in triples so each one only starts

@@ -3,7 +3,6 @@
   entity type or property schema: rows are flat maps of a block's own
   string plus every property it has, keyed by property name."
   (:require
-    [athens.common-events.graph.ops :as graph-ops]
     [athens.features.graph.core     :as graph]
     [athens.lib.links.core          :as links]
     [clojure.string                 :as string]
@@ -42,9 +41,7 @@
 (defn update-namespaced-property
   [prefix uid key new-value]
   (let [namespaced-key (str prefix key)]
-    (rf/dispatch [:graph/update-in [:block/uid uid] [namespaced-key]
-                  (fn [db prop-uid]
-                    [(graph-ops/build-block-save-op db prop-uid new-value)])])))
+    (rf/dispatch [:graph/put-property uid namespaced-key new-value])))
 
 
 (defn visible-properties

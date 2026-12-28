@@ -4,7 +4,8 @@
   (:require
     [athens.common-db               :as common-db]
     [athens.common-events.bfs       :as bfs]
-    [athens.common-events.graph.ops :as graph-ops]))
+    [athens.common-events.graph.ops :as graph-ops]
+    [athens.features.properties.core :as properties]))
 
 
 (def ^:private OPEN "athens/right-sidebar/open?")
@@ -75,12 +76,6 @@
     [(graph-ops/build-block-remove-op db uid)]))
 
 
-(defn- set-value
-  [db owner property value]
-  (let [[uid path-ops] (graph-ops/build-path db owner [property])]
-    (conj path-ops (graph-ops/build-block-save-op db uid value))))
-
-
 (defn open-item
   [db user-page [kind value]]
   (when (contains? KINDS kind)
@@ -113,7 +108,7 @@
   [db user-page from [kind value]]
   (when (contains? KINDS kind)
     (mapcat (fn [{:keys [id]}]
-              (conj (vec (set-value db id ITEM-TYPE (name kind)))
+              (conj (properties/put db id ITEM-TYPE (name kind))
                     (graph-ops/build-block-save-op db id value)))
             (filter #(= from (:shows %)) (saved-items db user-page)))))
 
@@ -130,7 +125,8 @@
 (defn toggle-item
   [db user-page id]
   (when (item? db user-page id)
-    (or (switch-off db id ITEM-EXPANDED) (switch-on db id ITEM-EXPANDED))))
+    (or (not-empty (properties/clear db id ITEM-EXPANDED))
+        (properties/put db id ITEM-EXPANDED ""))))
 
 
 (defn toggle
@@ -147,4 +143,5 @@
 
 (defn set-width
   [db user-page percent]
-  (set-value db [:node/title user-page] WIDTH (str percent)))
+  (let [[uid path-ops] (graph-ops/build-path db [:node/title user-page] [WIDTH])]
+    (conj path-ops (graph-ops/build-block-save-op db uid (str percent)))))
