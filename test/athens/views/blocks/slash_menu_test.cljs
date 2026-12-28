@@ -2,9 +2,10 @@
   "What the commands of the slash menu write."
   (:require
     [athens.events.inline-search          :as inline-search.events]
+    [athens.features.rewriting.core       :as rewriting]
     [athens.views.blocks.slash-commands   :as slash-commands]
     [athens.views.blocks.textarea-keydown :as textarea-keydown]
-    [cljs.test                            :refer-macros [deftest is]]
+    [cljs.test                            :refer-macros [deftest is testing]]
     [re-frame.core                        :as rf]
     [re-frame.db                          :as rf-db]))
 
@@ -44,3 +45,37 @@
         (.remove textarea)
         (reset! commands before)
         (reset! rf-db/app-db app)))))
+
+
+(def ^:private all-on
+  {:auth/text-cleanup-enabled? true})
+
+
+(defn- from-attachment
+  "The entries from Attachment on, as far as the editor and rewriting go."
+  [app]
+  (->> (textarea-keydown/slash-options app)
+       (drop-while #(not= "Attachment" (first %)))
+       (take 3)
+       (map first)))
+
+
+(defn- pick!
+  [app caption]
+  (let [[_ _ expansion] (some #(when (= caption (first %)) %) (textarea-keydown/slash-options app))]
+    (slash-commands/run-command! expansion {:uid "u1" :text "buy milk "} caption)))
+
+
+(deftest the-entries-of-rewriting
+  (testing "come after Attachment"
+    (is (= ["Attachment" "Clean up" "Summarize"] (from-attachment all-on))))
+  (testing "are not there without a server that can"
+    (is (= ["Attachment"] (take 1 (from-attachment {}))))
+    (is (not-any? #{"Clean up" "Summarize"} (from-attachment {}))))
+  (testing "do what they say"
+    (let [done (atom [])]
+      (with-redefs [rewriting/clean-up!  #(swap! done conj [:clean-up %])
+                    rewriting/summarize! #(swap! done conj [:summarize %])]
+        (pick! all-on "Clean up")
+        (pick! all-on "Summarize"))
+      (is (= [[:clean-up "u1"] [:summarize "u1"]] @done)))))

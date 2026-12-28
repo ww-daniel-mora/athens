@@ -257,3 +257,4 @@ Read these. Each one was a real miss.
 | The test that the app loads what registers itself covered one kind of registration, so losing the plain block passed | Check that what registers itself is loaded, for every kind of registration |
 | One component took the place of another, and a value with no text was drawn filled where it had been empty | When one component replaces another, compare what each draws, also for an empty value |
 | A new function had options that only tests used | No option without a caller |
+| A test of a menu entry clicked it and looked at once, while the event that it sends was still in the queue | Redefine `rf/dispatch` as `rf/dispatch-sync` around the click |

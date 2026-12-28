@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon CleanUpIcon SummarizeIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
@@ -11,7 +11,6 @@
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.people.core :as people]
-    [athens.features.rewriting.core :as rewriting]
     [athens.features.shortcuts.core :as shortcuts]
     [athens.lib.dates.core   :as dates]
     [athens.lib.editor-elements.core :as editor-elements]
@@ -139,33 +138,28 @@
 (defn- built-in-commands
   "The commands of the slash menu that the editor has itself."
   [db]
-  (cond->
-    ;; /todo inserts the plain {{[[TODO]]}} checkbox markup (cmd-enter
-    ;; cycles it). Structured tasks are an ordinary user type now
-    ;; (ADR-0008), listed with the other types below.
-    [["Todo"          CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]
-     ["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
-     ["Today"         CalendarNowIcon (fn [] (str (links/page-link (:title (dates/get-day 0))) " ")) nil nil]
-     ["Tomorrow"      CalendarTomorrowIcon (fn [] (links/page-link (:title (dates/get-day -1)))) nil nil]
-     ["Yesterday"     CalendarYesterdayIcon (fn [] (links/page-link (:title (dates/get-day 1)))) nil nil]
-     ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
-     ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
-     ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
-     ["Template"      TemplateIcon ";;" nil nil]
-     ["Property"      TemplateIcon "::" nil nil]
-     (let [username (people/me db)]
-       [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
-     ;; :upload-attachment is a sentinel, not a string/fn expansion
-     ;; like every other entry - handled as a special case in
-     ;; complete-slash!, since a file upload is inherently async
-     ;; (opens a native file picker, then a network round-trip) and
-     ;; can't produce a string synchronously the way every other
-     ;; slash command does.
-     ["Attachment" LinkIcon :upload-attachment nil nil]]
-
-    (rewriting/enabled? db)
-    (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
-           ["Summarize" SummarizeIcon :summarize nil nil]])))
+  ;; /todo inserts the plain {{[[TODO]]}} checkbox markup (cmd-enter
+  ;; cycles it). Structured tasks are an ordinary user type now
+  ;; (ADR-0008), listed with the other types below.
+  [["Todo"          CheckboxIcon "{{[[TODO]]}} " "cmd-enter" nil]
+   ["Current Time"  TimeNowIcon (fn [] (.. (js/Date.) (toLocaleTimeString [] (clj->js {"timeStyle" "short"})))) nil nil]
+   ["Today"         CalendarNowIcon (fn [] (str (links/page-link (:title (dates/get-day 0))) " ")) nil nil]
+   ["Tomorrow"      CalendarTomorrowIcon (fn [] (links/page-link (:title (dates/get-day -1)))) nil nil]
+   ["Yesterday"     CalendarYesterdayIcon (fn [] (links/page-link (:title (dates/get-day 1)))) nil nil]
+   ["YouTube Embed" YoutubeIcon "{{[[youtube]]: }}" nil 2]
+   ["iframe Embed"  HTMLEmbedIcon "{{iframe: }}" nil 2]
+   ["Block Embed"   BlockEmbedIcon "{{[[embed]]: (())}}" nil 4]
+   ["Template"      TemplateIcon ";;" nil nil]
+   ["Property"      TemplateIcon "::" nil nil]
+   (let [username (people/me db)]
+     [(str "Me (" username ")") PersonIcon (fn [] (people/link username)) nil nil])
+   ;; :upload-attachment is a sentinel, not a string/fn expansion
+   ;; like every other entry - handled as a special case in
+   ;; complete-slash!, since a file upload is inherently async
+   ;; (opens a native file picker, then a network round-trip) and
+   ;; can't produce a string synchronously the way every other
+   ;; slash command does.
+   ["Attachment" LinkIcon :upload-attachment nil nil]])
 
 
 (defn slash-options
@@ -307,13 +301,6 @@
     (do
       (replace-range! state-hooks target value from end "" from)
       (open-attachment-picker! target from))
-
-    (#{:clean-up :summarize} expansion)
-    (do
-      (replace-range! state-hooks target value from end "" from)
-      ((case expansion
-         :clean-up  rewriting/clean-up!
-         :summarize rewriting/summarize!) block-uid))
 
     ;; A command that draws the block anew does so before it returns, and the new
     ;; editor takes over focus, caret and text (athens.views.blocks.plain/resume-draft!).
