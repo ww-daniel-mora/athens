@@ -683,18 +683,21 @@
     (is (true? (get-in result [:body :bootstrapAvailable])))))
 
 
-(deftest the-session-says-whether-there-is-dictation
+(deftest the-session-says-which-ai-services-there-are
   (let [admin   (helpers/bootstrap-admin! *secure-store*)
-        enabled (fn [transcription]
+        enabled (fn [services]
                   (let [handler (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
-                                                     (assoc-in in-memory-config [:config :transcription] transcription)
+                                                     (update in-memory-config :config merge services)
                                                      (test-asset-store) *secure-store* (disabled-mailer))
                         session (:session (request! handler :post "/api/v1/auth/login"
                                                     {:body-params {:email (:user/email admin) :password "correct horse battery staple"}}))]
-                    (get-in (request! handler :get "/api/v1/auth/session" {:session session}) [:body :transcriptionEnabled])))]
-    (is (true? (enabled {:url "http://whisper/v1" :model "small"})))
-    (is (false? (enabled nil)))
-    (is (false? (enabled {:url "" :model ""})))))
+                    (-> (request! handler :get "/api/v1/auth/session" {:session session})
+                        :body
+                        ((juxt :transcriptionEnabled :textCleanupEnabled)))))]
+    (is (= [true false] (enabled {:transcription {:url "http://whisper/v1" :model "small"}})))
+    (is (= [false true] (enabled {:text-cleanup {:url "http://llama/v1" :model "small"}})))
+    (is (= [false false] (enabled nil)))
+    (is (= [false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""}})))))
 
 
 (deftest v1-auth-session-discovery-advertises-smtp-capability

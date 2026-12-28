@@ -1,6 +1,6 @@
 (ns athens.views.blocks.textarea-keydown
   (:require
-    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon MicrophoneIcon]]
+    ["/components/Icons/Icons" :refer [TimeNowIcon PersonIcon CheckboxIcon CalendarNowIcon CalendarTomorrowIcon CalendarYesterdayIcon BlockEmbedIcon TemplateIcon HTMLEmbedIcon YoutubeIcon LinkIcon FilterIcon MicrophoneIcon CleanUpIcon SummarizeIcon]]
     [athens.common-db :as common-db]
     [athens.common.utils :as common.utils]
     [athens.db :as db]
@@ -13,6 +13,7 @@
     [athens.features.dictation.core :as dictation]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
+    [athens.features.rewriting.core :as rewriting]
     [athens.lib.dates.core   :as dates]
     [athens.router :as router]
     [athens.subs :as app-subs]
@@ -181,6 +182,10 @@
     (= :listening (dictation/stage db))
     (conj ["Finish dictating" MicrophoneIcon :finish-dictating nil nil])
 
+    (rewriting/enabled? db)
+    (into [["Clean up"  CleanUpIcon   :clean-up nil nil]
+           ["Summarize" SummarizeIcon :summarize nil nil]])
+
     ;; User-defined types (ADR-0008): every type page is a slash command,
     ;; listed after the built-ins under its own section label (the 6th
     ;; element, read by autocomplete-slash's renderer).
@@ -330,6 +335,13 @@
     (do
       (replace-range! state-hooks target value from end "" from)
       (dictation/stop!))
+
+    (#{:clean-up :summarize} expansion)
+    (do
+      (replace-range! state-hooks target value from end "" from)
+      ((case expansion
+         :clean-up  rewriting/clean-up!
+         :summarize rewriting/summarize!) block-uid))
 
     (and (vector? expansion) (= :create-typed (first expansion)))
     (do
