@@ -331,7 +331,7 @@
     (do
       ;; The next key belongs to the typed block's title, so its editor
       ;; replaces this one before returning. The new editor takes over
-      ;; focus, caret and text (athens.types.default.view/resume-draft!).
+      ;; focus, caret and text (athens.views.blocks.plain/resume-draft!).
       (replace-range! state-hooks target value from end "" from)
       (rf/dispatch-sync [:typed.creation/start! block-uid])
       (type-handlers/convert-block-to-type! block-uid (second expansion) @(:read-value state-hooks))

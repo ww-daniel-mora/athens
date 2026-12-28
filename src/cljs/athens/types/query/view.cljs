@@ -23,13 +23,12 @@
                                 Input
                                 Text
                                 VStack]]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
     [athens.features.people.core :as people]
     [athens.lib.stepper.core :as stepper]
     [athens.parse-renderer :as parser]
     [athens.screen :as screen]
-    [athens.types.core :as types]
-    [athens.types.dispatcher :as dispatcher]
     [athens.types.properties.editors :as editors]
     [athens.types.properties.kinds :as kinds]
     [athens.types.query.handlers :as handlers]
@@ -527,7 +526,7 @@
 (defrecord QueryView
   []
 
-  types/BlockTypeProtocol
+  block-types/BlockTypeProtocol
 
   (text-view
     [_this block-data _attr]
@@ -567,8 +566,11 @@
 
 
   (card-view
-    [_this _uid _context]))
+    [_this _uid _context]
+    ;; A query on a board has an empty card.
+    [:<>]))
 
 
-(defmethod dispatcher/block-type->protocol "[[athens/query]]" [_k _args-map]
-  (QueryView.))
+(block-types/register! handlers/entity-type
+                       {:switch   :queries
+                        :renderer (fn [_] (QueryView.))})

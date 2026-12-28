@@ -1,4 +1,4 @@
-(ns athens.types.default.draft
+(ns athens.views.blocks.draft
   "What the editor of a block holds when its block changes in the graph.")
 
 

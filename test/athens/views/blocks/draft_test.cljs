@@ -1,6 +1,6 @@
-(ns athens.types.default.draft-test
+(ns athens.views.blocks.draft-test
   (:require
-    [athens.types.default.draft :as draft]
+    [athens.views.blocks.draft :as draft]
     [cljs.test :refer [deftest is testing]]))
 
 

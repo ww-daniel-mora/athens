@@ -1,21 +1,18 @@
-(ns athens.types.default.view
-  "Default Block Type Renderer.
-  A.k.a standard `:block/string` blocks"
+(ns athens.views.blocks.plain
+  "How a plain block is drawn, which is one with no type that draws it itself."
   (:require
     ["/components/Icons/Icons"  :refer [PencilIcon]]
-    ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton Text]]
+    ["@chakra-ui/react"         :refer [Box Button ButtonGroup IconButton]]
     [athens.db                  :as    db]
     [athens.editing             :as    editing]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
     [athens.lib.embeds.core     :as embeds]
     [athens.lib.links.core      :as links]
     [athens.lib.text.core       :as    text]
     [athens.parse-renderer      :as    parser]
     [athens.router              :as    router]
-    [athens.types.core          :as    types]
-    [athens.types.default.draft :as draft]
-    [athens.types.dispatcher    :as    dispatcher]
-    [athens.types.query.shared  :as    query-shared]
+    [athens.views.blocks.draft  :as    draft]
     [athens.views.blocks.editor :as    editor]
     [clojure.string             :as    str]
     [re-frame.core              :as    rf]
@@ -82,7 +79,7 @@
         ;; block that is open in two places has two.
         own-textarea                 (atom nil)
         last-graph-value             (atom initial-value)
-        ;; `:sent` of `athens.types.default.draft`.
+        ;; `:sent` of `athens.views.blocks.draft`.
         last-sent                    (atom nil)
         ;; Only text that was changed here and is not in the graph yet. After an
         ;; undo the draft is still the text from before it until the next
@@ -261,7 +258,7 @@
 
 (defn tranclusion-view-el
   [this block-el block-uid {:keys [transcluding-block-uid] :as _config} transclusion-scope]
-  (let [supported-trans (types/supported-transclusion-scopes this)]
+  (let [supported-trans (block-types/supported-transclusion-scopes this)]
     (if-not (contains? supported-trans transclusion-scope)
       (throw (ex-info (str "Invalid transclusion scope: " (pr-str transclusion-scope)
                            ". Supported transclusion types: " (pr-str supported-trans))
@@ -293,34 +290,10 @@
               [:> PencilIcon]]])]]))))
 
 
-(defn- card-view-el
-  "Generic fallback card content - title, then every visible property as
-  a plain \"key: value\" line. No property-type awareness: this is the
-  right default for entity types nobody's designed a card for yet (see
-  athens.types.user-types.view's card-view for a typed block's). :hide-property omits a property that's
-  already communicated another way by the caller (e.g. a kanban board's
-  own group-by column)."
-  [uid {:keys [hide-property]}]
-  (let [card  (-> (graph/block uid)
-                  query-shared/block-to-flat-map)
-        title (or (get card ":block/string") "Untitled")]
-    [:<>
-     [:> Text {:fontWeight "medium" :lineHeight "short"} title]
-     (for [[k v] (query-shared/visible-properties card hide-property)]
-       ;; v is a raw property string - a ((block-ref)) or [[page-ref]],
-       ;; not necessarily plain text.
-       ;; Deliberately query-shared/resolve-property-label, not this
-       ;; file's own parser/parse-to-text (used by text-view below) -
-       ;; parse-to-text re-serializes a resolved ref back into literal
-       ;; "((resolved title))" text, which is wrong for a plain label.
-       ^{:key k} [:> Text {:fontSize "xs" :color "foreground.secondary"}
-                  (str (str/replace k #"^:" "") ": " (query-shared/resolve-property-label v))])]))
-
-
 (defrecord DefaultBlockRenderer
   [linked-ref-data]
 
-  types/BlockTypeProtocol
+  block-types/BlockTypeProtocol
 
   (text-view
     [_this {:block/keys [string]} {:keys [_from title]}]
@@ -364,9 +337,8 @@
 
 
   (card-view
-    [_this uid context]
-    [card-view-el uid context]))
+    [_this _uid _context]))
 
 
-(defmethod dispatcher/block-type->protocol :default [_k args-map]
-  (DefaultBlockRenderer. (:linked-ref-data args-map)))
+(block-types/register! :default
+                       {:renderer (fn [context] (DefaultBlockRenderer. (:linked-ref-data context)))})

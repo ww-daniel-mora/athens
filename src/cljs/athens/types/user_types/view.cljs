@@ -1,7 +1,7 @@
 (ns athens.types.user-types.view
   "Renderer for blocks whose :entity/type is a user-defined type
   (ADR-0008). The block's own text is its title and is edited by the
-  ordinary block editor (athens.types.default.view), so typing, refs,
+  ordinary block editor (athens.views.blocks.plain), so typing, refs,
   Enter and Backspace behave like any block. Under it, a metadata rail
   shows one slot per type property, in type order, read live from the
   type page: a filled pill, or a dashed pill named after the property.
@@ -17,14 +17,13 @@
     ["/components/Row/Row"           :refer [Row]]
     ["@chakra-ui/react"              :refer [Box Flex Text]]
     [athens.editing                 :as editing]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core     :as graph]
     [athens.lib.links.core           :as links]
     [athens.lib.stepper.core        :as stepper]
     [athens.parse-renderer          :as parser]
     [athens.router                  :as router]
     [athens.screen :as screen]
-    [athens.types.core              :as types]
-    [athens.types.dispatcher        :as dispatcher]
     [athens.types.properties.editors :as editors]
     [athens.types.properties.kinds  :as kinds]
     [athens.types.query.handlers    :as query-handlers]
@@ -36,8 +35,8 @@
 
 
 (defn- default-renderer
-  [args-map]
-  (dispatcher/block-type->protocol :default args-map))
+  [context]
+  (:renderer (block-types/renderer-for nil context)))
 
 
 (defn slot-wrapper-id
@@ -311,7 +310,7 @@
         [:> Flex {:direction "column" :gap 0.5 :className "typed-block"}
          [:> Row {:lead (when checkbox
                           (r/as-element [checkbox-el uid checkbox]))}
-          (types/outline-view default block callbacks)]
+          (block-types/outline-view default block callbacks)]
          (if creating?
            [creating-rail uid title type-props steps step-idx]
            [browse-rail uid title type-props editing-key])]))))
@@ -340,17 +339,17 @@
 (defrecord TypedView
   [linked-ref-data]
 
-  types/BlockTypeProtocol
+  block-types/BlockTypeProtocol
 
   (text-view
     [_this block-data attr]
-    (types/text-view (default-renderer {}) block-data attr))
+    (block-types/text-view (default-renderer {}) block-data attr))
 
 
   (inline-ref-view
     [_this block attr ref-uid uid callbacks with-breadcrumb?]
-    (types/inline-ref-view (default-renderer {:linked-ref-data linked-ref-data})
-                           block attr ref-uid uid callbacks with-breadcrumb?))
+    (block-types/inline-ref-view (default-renderer {:linked-ref-data linked-ref-data})
+                                 block attr ref-uid uid callbacks with-breadcrumb?))
 
 
   (outline-view
@@ -365,12 +364,12 @@
 
   (transclusion-view
     [_this block-el block-uid callback transclusion-scope]
-    (types/transclusion-view (default-renderer {}) block-el block-uid callback transclusion-scope))
+    (block-types/transclusion-view (default-renderer {}) block-el block-uid callback transclusion-scope))
 
 
   (zoomed-in-view
     [_this block-data callbacks]
-    (types/zoomed-in-view (default-renderer {}) block-data callbacks))
+    (block-types/zoomed-in-view (default-renderer {}) block-data callbacks))
 
 
   (supported-breadcrumb-styles
@@ -387,5 +386,6 @@
     [card-view-el uid context]))
 
 
-(defmethod dispatcher/block-type->protocol :athens/typed [_k args-map]
-  (TypedView. (:linked-ref-data args-map)))
+(block-types/register! :athens/typed
+                       {:matches? types-db/typed-entity?
+                        :renderer (fn [context] (TypedView. (:linked-ref-data context)))})

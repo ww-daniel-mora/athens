@@ -46,6 +46,7 @@
     [athens.events.inline-refs                 :as inline-refs.events]
     [athens.events.linked-refs                 :as linked-ref.events]
     [athens.events.selection                   :as select-events]
+    [athens.features.block-types.core          :as block-types]
     [athens.features.comments.core             :as comments]
     [athens.features.graph.core                :as graph]
     [athens.features.notifications.core        :as notifications]
@@ -61,21 +62,19 @@
     [athens.subs.inline-refs                   :as inline-refs.subs]
     [athens.subs.linked-refs                   :as linked-ref.subs]
     [athens.subs.selection                     :as select-subs]
-    ;; need to require it for multimethod participation
-    [athens.types.core                         :as types]
-    ;; need to require it for multimethod participation
-    [athens.types.default.view]
-    [athens.types.dispatcher                   :as block-type-dispatcher]
     [athens.types.query.handlers               :as query-handlers]
+    ;; `athens.types.query.view`, `athens.types.user-types.view` and
+    ;; `athens.views.blocks.plain` are required to be loaded: each registers how
+    ;; it draws blocks.
     [athens.types.query.view]
     [athens.types.user-types.db                :as types-db]
     [athens.types.user-types.handlers          :as type-handlers]
-    ;; need to require it for multimethod participation
     [athens.types.user-types.view]
     [athens.util                               :as util]
     [athens.views.blocks.bullet                :as block-bullet]
     [athens.views.blocks.context-menu          :as ctx-menu]
     [athens.views.blocks.drop-area-indicator   :as drop-area-indicator]
+    [athens.views.blocks.plain]
     [athens.views.loading                      :as loading]
     [re-frame.core                             :as rf]
     [re-frame.db                               :as rf-db]
@@ -475,9 +474,8 @@
              rewriting?             (rewriting/enabled?)
              reactions-enabled?     (:reactions @feature-flags)
              uid-sanitized-block    (embeds/all-inside block nil)
-             ff             @(rf/subscribe [:feature-flags])
-             renderer-k     (block-type-dispatcher/block-type->protocol-k block-type ff)
-             renderer       (block-type-dispatcher/block-type->protocol renderer-k {:linked-ref-data linked-ref-data})
+             {renderer-k :key
+              renderer   :renderer} (block-types/renderer-for block-type {:linked-ref-data linked-ref-data})
              typed-slot-keys (if (= renderer-k :athens/typed)
                                (into #{types-db/entity-type-key}
                                      (map :key)
@@ -585,7 +583,7 @@
             ;; `BlockTypeProtocol` dispatch placement
             [:> Box {:gridArea "content" :overflow "hidden"}
              ^{:key renderer-k}
-             [types/outline-view renderer block {:show-edit? is-hovered-not-child?}]]
+             [block-types/outline-view renderer block {:show-edit? is-hovered-not-child?}]]
 
             [comments/chip properties]
 
@@ -710,9 +708,8 @@
                           uid
                           properties]}            block
             block-type                 (graph/block-type uid)
-            ff                         @(rf/subscribe [:feature-flags])
-            renderer-k                 (block-type-dispatcher/block-type->protocol-k block-type ff)
-            renderer                   (block-type-dispatcher/block-type->protocol renderer-k {})]
+            {renderer-k :key
+             renderer   :renderer}     (block-types/renderer-for block-type)]
 
         (when (not= string (:string/previous @state))
           (swap! state assoc :string/previous string :string/local string))
@@ -731,7 +728,7 @@
                                            (router/navigate-uid uid e)
                                            (editing/edit! uid)))}
            ^{:key (str renderer-k uid)}
-           [types/zoomed-in-view renderer block {}]]]
+           [block-types/zoomed-in-view renderer block {}]]]
 
          [:> PageBody {}
           ^{:key uid}

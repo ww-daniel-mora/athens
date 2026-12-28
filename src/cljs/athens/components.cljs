@@ -2,11 +2,10 @@
   (:require
     ["/components/utils/SimpleCheckbox" :refer [SimpleCheckbox]]
     ["@chakra-ui/react"       :refer [Button]]
+    [athens.features.block-types.core :as block-types]
     [athens.features.graph.core :as graph]
     [athens.lib.text.core     :as text]
     [athens.parse-renderer    :refer [component]]
-    [athens.types.core        :as types]
-    [athens.types.dispatcher  :as block-type-dispatcher]
     [athens.views.blocks.core :as blocks]
     [athens.views.loading     :as loading]
     [re-frame.core            :as rf]))
@@ -87,12 +86,10 @@
   (let [block-uid (last (re-find #"\(\((.+)\)\)" content))]
     (cond
       (graph/in-graph? block-uid)
-      (let [block-type (graph/block-type block-uid)
-            ff         @(rf/subscribe [:feature-flags])
-            renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
-            renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
+      (let [{renderer-k :key
+             renderer   :renderer} (block-types/renderer-for (graph/block-type block-uid))]
         ^{:key renderer-k}
-        [:f> types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
+        [:f> block-types/transclusion-view renderer blocks/block-el block-uid {:transcluding-block-uid uid} :embed])
 
       (graph/loading? :in-graph block-uid)
       [loading/lines :in-graph block-uid]

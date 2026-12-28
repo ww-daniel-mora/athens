@@ -5,16 +5,14 @@
    ["katex"                 :as katex]
    ["katex/contrib/mhchem"]
    [athens.config           :as config]
+   [athens.features.block-types.core :as block-types]
    [athens.features.graph.core :as graph]
     [athens.lib.links.core  :as links]
    [athens.lib.logging.core :as log]
    [athens.parser.impl      :as parser-impl]
    [athens.router           :as router]
-   [athens.types.core       :as types]
-   [athens.types.dispatcher :as block-type-dispatcher]
    [clojure.string          :as str]
    [instaparse.core         :as insta]
-   [re-frame.core           :as rf]
    [reagent.core            :as r]))
 
 
@@ -220,11 +218,10 @@
      :block-ref            (fn [{_from :from :as attr} ref-uid]
                              (let [block      (graph/heading ref-uid)
                                    block-type (graph/block-type ref-uid)
-                                   ff         @(rf/subscribe [:feature-flags])
-                                   renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
-                                   renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
+                                   {renderer-k :key
+                                    renderer   :renderer} (block-types/renderer-for block-type)]
                                ^{:key renderer-k}
-                               [types/inline-ref-view renderer block attr ref-uid uid {} true]))
+                               [block-types/inline-ref-view renderer block attr ref-uid uid {} true]))
      :url-image            (fn [{url :src alt :alt}]
                              [:> Box {:class        "url-image"
                                       :as           "img"
@@ -355,10 +352,8 @@
      :block-ref            (fn [{_from :from :as attr} ref-uid]
                              (let [block      (graph/heading ref-uid)
                                    block-type (graph/block-type ref-uid)
-                                   ff         @(rf/subscribe [:feature-flags])
-                                   renderer-k (block-type-dispatcher/block-type->protocol-k block-type ff)
-                                   renderer   (block-type-dispatcher/block-type->protocol renderer-k {})]
-                               (links/block-ref (types/text-view renderer block attr))))
+                                   renderer   (:renderer (block-types/renderer-for block-type))]
+                               (links/block-ref (block-types/text-view renderer block attr))))
      :url-image            (fn [{url :src alt :alt}]
                              (str "![" alt "](" url ")"))
      :url-link             (fn [{url :url} text]
