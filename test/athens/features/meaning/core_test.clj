@@ -171,6 +171,39 @@
           (is (some #{"passage: House: Water the tomatoes"} inputs)))))))
 
 
+(deftest comparing-names-and-texts
+  (with-open [m (following (settings {:text-prefix "passage: " :query-prefix "query: "}) (helpers/new-ledger) (house))]
+    (eventually #(count @asked) #(<= 1 %))
+    (let [rounded (fn [rows] (mapv (fn [row] (mapv #(/ (Math/round (* 100.0 %)) 100.0) row)) rows))]
+      (testing "gives a score for each name, for each text, both in order"
+        (is (= [[1.0 0.32 0.32] [0.32 1.0 0.32] [0.32 0.32 1.0]]
+               (mapv (partial mapv #(if (< 0.09 % 0.11) 0.32 %))
+                     (rounded (meaning/alike @m ["Boiler" "Tomatoes" "Chess"] ["heating" "vegetables" "a game"]))))))
+
+      (testing "sends only names that the call before did not have"
+        (reset! asked [])
+        (meaning/alike @m ["Boiler" "Insomnia"] ["asleep"])
+        (is (= ["passage: Insomnia" "query: asleep"] (mapcat :input @asked))))
+
+      (testing "gives -1 for a name that the service cannot take"
+        (is (= [[-1.0 1.0]] (rounded (meaning/alike @m ["poison" "Boiler"] ["heating"])))))
+
+      (testing "asks nothing when there are no names or no texts"
+        (reset! asked [])
+        (is (= [[]] (meaning/alike @m [] ["heating"])))
+        (is (= [] (meaning/alike @m ["Boiler"] [])))
+        (is (= [] (mapcat :input @asked))))
+
+      (testing "sends at most 32 texts at once"
+        (reset! asked [])
+        (is (= 70 (count (meaning/alike @m (map #(str "n" %) (range 70)) (map #(str "t" %) (range 70))))))
+        (is (= 32 (apply max (map (comp count :input) @asked)))))
+
+      (testing "throws when the service does not answer"
+        (reset! mood :away)
+        (is (= :ai-service/unanswered (try (meaning/alike @m ["Boiler"] ["heating"]) (catch ExceptionInfo ex (:type (ex-data ex))))))))))
+
+
 (deftest changes-of-the-graph
   (let [conn (house)]
     (with-open [m (following (settings) (helpers/new-ledger) conn)]

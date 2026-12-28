@@ -11,6 +11,8 @@
     [athens.common-events.schema         :as schema]
     [athens.common.utils                 :as utils]
     [athens.features.meaning.core        :as meaning]
+    [athens.features.page-finder.core    :as page-finder]
+    [athens.lib.logging.core             :as log]
     [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
     [athens.self-hosted.items            :as items]
@@ -20,7 +22,10 @@
     [athens.self-hosted.web.assets       :as web.assets]
     [athens.self-hosted.web.datascript   :as web.datascript]
     [clojure.string                      :as string]
-    [datascript.core                     :as d]))
+    [datascript.core                     :as d])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (defprotocol GraphApi
@@ -76,6 +81,11 @@
     [this text filters after n]
     "The blocks that mean something close to `text`. See `find/like`, and
     `athens.features.meaning.core/like` for what it throws.")
+
+  (find-mentions
+    [this text]
+    "The pages that a text mentions without a link. See `page-finder/pages-in`. Only those
+    that are sure when the search by meaning is off or does not answer.")
 
   (blocks-near
     [this centre question filters after n]
@@ -241,6 +251,21 @@
   (blocks-like
     [_ text filters after n]
     (find/like @(:conn datascript) #(meaning/like meaning text %) filters after n))
+
+
+  (find-mentions
+    [_ text]
+    (let [db @(:conn datascript)]
+      (or (when meaning
+            (try
+              (page-finder/pages-in db text #(meaning/alike meaning %1 %2))
+              (catch ExceptionInfo ex
+                (let [{:keys [type status]} (ex-data ex)]
+                  (when-not (#{"ai-service" "meaning"} (some-> type namespace))
+                    (throw ex))
+                  (log/warn "Cannot look for pages by meaning." type status)
+                  nil))))
+          (page-finder/pages-in db text nil))))
 
 
   (blocks-near

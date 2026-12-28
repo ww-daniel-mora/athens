@@ -8,7 +8,8 @@
   It goes to the cursor, which is the end of the block when the text before it has
   changed since. Without a cursor in a block it goes into a new block at the end of what is open, or
   else of today's note. That is settled when it starts. The new block is made when
-  the text comes.
+  the text comes. Links to pages that it mentions are offered then, see
+  `athens.features.link-offers.core`.
 
   `current` returns it as a map:
 
@@ -23,6 +24,7 @@
     [athens.features.dictation.impl.place    :as place]
     [athens.features.dictation.impl.recorder :as recorder]
     [athens.features.dictation.impl.writer   :as writer]
+    [athens.features.link-offers.core        :as link-offers]
     [athens.lib.embeds.core                  :as embeds]
     [athens.util                             :as util]
     [clojure.string                          :as str]
@@ -34,6 +36,7 @@
 
 
 (rf/reg-fx ::record! recorder/start!)
+(rf/reg-fx ::make-room! link-offers/close!)
 (rf/reg-fx ::stop! recorder/stop!)
 (rf/reg-fx ::forget! recorder/forget!)
 
@@ -73,6 +76,7 @@
     (when-not (::current db)
       (let [id (random-uuid)]
         {:db       (assoc db ::current {:id id :stage :asking :place place :longest longest})
+         ::make-room! nil
          ::record! {:id          id
                     :longest     longest
                     :on-started  [::started id]

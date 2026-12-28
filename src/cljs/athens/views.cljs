@@ -11,6 +11,7 @@
     [athens.features.bottom-bar.view :as bottom-bar.view]
     [athens.features.dictation.view :as dictation.view]
     [athens.features.help.view :as help.view]
+    [athens.features.link-offers.view :as link-offers.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.page-history.core :as page-history]
     [athens.features.page-history.view :as page-history.view]
@@ -142,5 +143,6 @@
                      [notifications.view/panel]
                      [bottom-bar.view/bottom-bar]
                      [dictation.view/bar]
+                     [link-offers.view/card]
                      (when @settings-open?
                        [settings/page])])]]]]]])))

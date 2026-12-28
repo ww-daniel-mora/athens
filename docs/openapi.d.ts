@@ -352,6 +352,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the pages that a text mentions
+         * @description For a text without links. Changes nothing in the graph. Pages that the text names in other words are found only when Athens can search by meaning, and the first answer after a start can take long then.
+         */
+        post: operations["findMentions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops": {
         parameters: {
             query?: never;
@@ -782,6 +802,18 @@ export interface components {
                 title: string;
                 uid: string;
             };
+        };
+        Mentions: {
+            mentions: {
+                /** @description Where that ends. */
+                end: number;
+                /** @description Where the text says it, counted in UTF-16 code units, as in JavaScript. */
+                start: number;
+                /** @description Whether the text has the title, or words that a link in the graph shows for the page. If not, it says something close in other words. */
+                sure: boolean;
+                /** @description The title of the page. */
+                title: string;
+            }[];
         };
         MyAccount: {
             /**
@@ -2360,6 +2392,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    findMentions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description For example what someone has dictated. */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mentions"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
         };

@@ -2,6 +2,7 @@
   "Writes, reads and changes the links of a text.
 
   - `[[title]]` is a link to a page.
+  - `[name][[title]]` is a link to a page that shows the name.
   - `#title` and `#[[title]]` are tags, which also link to a page.
   - `((uid))` is a reference to a block."
   (:require
@@ -13,6 +14,28 @@
   "Returns the link to the page with this title."
   [title]
   (str "[[" title "]]"))
+
+
+(defn named-page-link
+  "Returns the link to the page with this title that shows `name`. It is a plain link when
+  the name is the title, or has a square bracket or a line break in it, which a link cannot
+  show."
+  [name title]
+  (if (or (= name title) (string/blank? name) (re-find #"[\[\]\n]" name))
+    (page-link title)
+    (str "[" (string/trim name) "]" (page-link title))))
+
+
+(def ^:private named-link #"\[([^\[\]\n]+)\]\[\[([^\[\]\n]+)\]\]")
+
+
+(defn named-links
+  "Returns each link of the text that shows a name for its page, as a map with the `:name`
+  and the `:title`, in the order of the text. Links to a page whose title has a link in it
+  are left out. Links in code are not."
+  [text]
+  (for [[_ name title] (re-seq named-link text)]
+    {:name name :title title}))
 
 
 (defn block-ref
@@ -111,9 +134,11 @@
 
 
 (defn unlink
-  "Returns the text with the links and tags to a page replaced by its title."
+  "Returns the text with the links and tags to a page replaced by its title, and a link that
+  shows a name by that name."
   [text title]
   (-> text
+      (string/replace named-link (fn [[link name to]] (if (= title to) name link)))
       (text/replace-text (str "#" (page-link title)) title)
       (text/replace-text (page-link title) title)
       (replace-tags #(if (= title %) title (str "#" %)))))

@@ -286,6 +286,25 @@
   (named "Transcription" [:map [:text {:description "What was said, on one line. Empty when nobody spoke."} :string]]))
 
 
+;; Mentions
+
+(def mentions-body
+  [:map
+   [:text {:description "For example what someone has dictated."} [:string {:min 1 :max 20000}]]])
+
+
+(def mentions
+  (named "Mentions"
+         [:map
+          [:mentions
+           [:sequential
+            [:map
+             [:title {:description "The title of the page."} :string]
+             [:start {:description "Where the text says it, counted in UTF-16 code units, as in JavaScript."} :int]
+             [:end {:description "Where that ends."} :int]
+             [:sure {:description "Whether the text has the title, or words that a link in the graph shows for the page. If not, it says something close in other words."} :boolean]]]]]))
+
+
 ;; Writing
 
 (def rewrite-body

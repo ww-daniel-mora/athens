@@ -1049,8 +1049,9 @@
               :when (and (map? x) (map? (:properties x)))
               k (concat (keys (:properties x)) (:required x))]
         (is (re-matches #"[a-z][A-Za-z0-9]*" (if (keyword? k) (subs (str k) 1) (str k))) [path k])))
-    (testing "every list has the one form, and is asked for with a limit and a cursor"
+    (testing "every list that is read has the one form, and is asked for with a limit and a cursor"
       (let [lists (for [[route operation] operations
+                        :when (string/starts-with? route "get ")
                         schema (bodies operation 200)
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (seq arrays)]

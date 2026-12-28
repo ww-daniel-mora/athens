@@ -156,6 +156,7 @@
                    :min-score    (or min-score 0)
                    :query-prefix query-prefix
                    :questions    (atom {})
+                   :names        (atom {})
                    :asked        {:service ai :dimensions dimensions :text-prefix text-prefix}
                    :opened       (atom nil)
                    :open         #(vectors/open! fluree (pr-str [1 model dimensions (str text-prefix)]))}
@@ -182,6 +183,46 @@
       (let [[numbers] (service/vectors asked query-prefix [text])]
         (swap! questions #(assoc (if (< (count %) 100) % {}) text numbers))
         numbers)))
+
+
+(defn- vectors-of-names
+  "The vectors of the names as arrays, in their order, with nil for one that the service
+  cannot take. They are kept until another call has other names."
+  [{:keys [asked names]} wanted]
+  (locking names
+    (doseq [batch (partition-all batch-size (remove #(contains? @names %) (distinct wanted)))]
+      ;; Batch by batch, so that a call that fails has not worked in vain.
+      (swap! names into (map (juxt :text #(some-> (:vector %) float-array))) (embed asked (map #(hash-map :text %) batch))))
+    (mapv (swap! names select-keys wanted) wanted)))
+
+
+(defn- closeness
+  ^double [^floats a ^floats b]
+  (let [n (min (alength a) (alength b))]
+    (loop [i 0, sum 0.0]
+      (if (< i n)
+        (recur (inc i) (+ sum (* (aget a i) (aget b i))))
+        sum))))
+
+
+(defn alike
+  "Tells how close in meaning each of `texts` is to each of `names`, which are short, like
+  titles. Returns a vector for each text, with a score from -1 to 1 for each name, both in
+  the order given. A name that the service cannot take has -1.
+
+  The first call sends all names to the service, which can take long. Later ones send only
+  names that the call before did not have. Throws what `ai-service/ask!` throws, and
+  `:meaning/other-dimensions` when the service does not give what the settings ask for."
+  [{:keys [asked query-prefix] :as meaning} names texts]
+  (if (and (seq names) (seq texts))
+    (let [of-names (vectors-of-names meaning names)]
+      (into []
+            (comp (partition-all batch-size)
+                  (mapcat #(service/vectors asked query-prefix %))
+                  (map float-array)
+                  (map (fn [of-text] (mapv #(if % (closeness of-text %) -1.0) of-names))))
+            texts))
+    (mapv (constantly []) texts)))
 
 
 (defn like

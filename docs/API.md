@@ -90,6 +90,31 @@ An installation has this when whoever runs it has set it up. Without it the answ
 problem with the status 409 and the type `urn:athens:problem:no-search-by-meaning`. When
 the service that it needs is away, the status is 503.
 
+## Find the pages that a text mentions
+
+`POST /mentions` tells which pages a text could link to, and changes nothing:
+
+```sh
+curl http://localhost:3010/api/v1/mentions \
+  -H "Authorization: Bearer $ATHENS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "The box in the basement is hot, and backups fail."}'
+```
+
+```json
+{"mentions": [
+  {"title": "Home server", "start": 4, "end": 23, "sure": false},
+  {"title": "Backup", "start": 36, "end": 43, "sure": true}
+]}
+```
+
+`sure` is true when the text has a name of the page: its title, or the words that a link in
+the graph shows for it. Otherwise the text only says something close to the title, and a
+person should look at it before you make a link. An installation without search by meaning
+answers with sure ones only.
+
+To link and keep the words, write `[box in the basement][[Home server]]`.
+
 ## Change the graph
 
 All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of
