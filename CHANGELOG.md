@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.31 (2026-12-28)
+
+### Feat
+
+- one language model for every feature that needs one
+- suggest new pages for dictated texts
+
 ## v3.0.0-beta.30 (2026-12-28)
 
 ### Feat
