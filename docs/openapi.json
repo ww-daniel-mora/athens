@@ -253,6 +253,10 @@
             "description" : "The property of the one above that it is the value of.",
             "type" : "string"
           },
+          "score" : {
+            "description" : "With `like`: how close it is to the text, from 0 to 1.",
+            "type" : "number"
+          },
           "string" : {
             "description" : "Its text.",
             "type" : "string"
@@ -2535,7 +2539,7 @@
     },
     "/api/v1/blocks" : {
       "get" : {
-        "description" : "Without a filter this is every block, and with several those that fit all of them, the newest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.",
+        "description" : "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.",
         "operationId" : "listBlocks",
         "parameters" : [ {
           "description" : "How many items to answer with, at most.",
@@ -2623,6 +2627,16 @@
               "type" : "string"
             }, { } ],
             "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Blocks that mean something close to this text, also in other words, the closest first. Goes with the filters, not with a centre. What is not close enough is left out, and without a filter the list ends after 1000 blocks.",
+          "in" : "query",
+          "name" : "like",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 1000,
+            "minLength" : 1,
             "type" : "string"
           }
         }, {
@@ -2744,6 +2758,16 @@
               }
             },
             "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
           },
           "503" : {
             "content" : {

@@ -10,6 +10,7 @@
     [athens.common-events.graph.ops      :as graph-ops]
     [athens.common-events.schema         :as schema]
     [athens.common.utils                 :as utils]
+    [athens.features.meaning.core        :as meaning]
     [athens.self-hosted.find             :as find]
     [athens.self-hosted.history          :as history]
     [athens.self-hosted.items            :as items]
@@ -66,6 +67,15 @@
   (find-blocks
     [this filters after n]
     "Blocks from the whole graph. See `find/blocks`.")
+
+  (finds-by-meaning?
+    [this]
+    "Whether this installation has the search by meaning.")
+
+  (blocks-like
+    [this text filters after n]
+    "The blocks that mean something close to `text`. See `find/like`, and
+    `athens.features.meaning.core/like` for what it throws.")
 
   (blocks-near
     [this centre question filters after n]
@@ -145,7 +155,7 @@
 
 
 (defrecord DatascriptGraphApi
-  [datascript op-log config asset-store versions]
+  [datascript op-log config asset-store meaning versions]
 
   GraphApi
 
@@ -223,6 +233,16 @@
     (find/blocks @(:conn datascript) filters after n))
 
 
+  (finds-by-meaning?
+    [_]
+    (some? meaning))
+
+
+  (blocks-like
+    [_ text filters after n]
+    (find/like @(:conn datascript) #(meaning/like meaning text %) filters after n))
+
+
   (blocks-near
     [_ centre question filters after n]
     (let [db @(:conn datascript)]
@@ -276,5 +296,6 @@
 
 
 (defn new-graph-api
-  [datascript op-log config asset-store]
-  (->DatascriptGraphApi datascript op-log config asset-store (atom ())))
+  "`meaning` is what `athens.features.meaning.core/follow!` gives, or nil."
+  [datascript op-log config asset-store meaning]
+  (->DatascriptGraphApi datascript op-log config asset-store meaning (atom ())))

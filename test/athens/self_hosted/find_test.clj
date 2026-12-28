@@ -86,3 +86,33 @@
 (deftest goes-on-after-a-place
   (let [[{:keys [place]}] (find/blocks db {} nil 1)]
     (is (= ["c" "b"] (map :block/uid (find/blocks db {} place 2))))))
+
+
+(deftest finds-what-is-like-something
+  (let [asked   (atom [])
+        closest (fn [n]
+                  (swap! asked conj n)
+                  ;; As the ledger of the vectors gives them, of which one is gone.
+                  [["b" 0.9] ["gone" 0.8] ["d" 0.5] ["c" 0.5] ["a" 0.3]])
+        uids    (fn [filters after n] (map :block/uid (find/like db closest filters after n)))]
+    (testing "the closest first, and by uid when they are as close"
+      (is (= ["b" "c" "d" "a"] (uids {} nil 10)))
+      (is (= [0.9 0.5] (map :block/score (find/like db closest {} nil 2)))))
+    (testing "with the blocks that it is under"
+      (is (= [["a"]] (map (comp #(map :block/uid %) :block/path) (find/like db closest {} nil 1)))))
+    (testing "after a place, also when others are as close"
+      (let [place (:place (last (find/like db closest {} nil 2)))]
+        (is (= [0.5 "c"] place))
+        (is (= ["d" "a"] (uids {} place 10)))))
+    (testing "only those that fit the filters, however far down they are"
+      (reset! asked [])
+      (is (= ["c" "a"] (uids {:text "e" :edited-before 9500} nil 10)))
+      (is (= [4] @asked) "asks for as many as there are blocks"))
+    (testing "nothing, without asking, when nothing fits"
+      (reset! asked [])
+      (is (= [] (uids {:links-to "No such page"} nil 10)))
+      (is (= [] @asked)))
+    (testing "without a filter, not for more than 1000"
+      (reset! asked [])
+      (uids {:text nil} nil 10)
+      (is (= [1000] @asked)))))

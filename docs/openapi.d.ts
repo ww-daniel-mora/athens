@@ -282,7 +282,7 @@ export interface paths {
         };
         /**
          * Find blocks, or read those around a page or a block
-         * @description Without a filter this is every block, and with several those that fit all of them, the newest first.
+         * @description Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.
          *
          *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.
          */
@@ -696,6 +696,8 @@ export interface components {
             }[];
             /** @description The property of the one above that it is the value of. */
             property?: string;
+            /** @description With `like`: how close it is to the text, from 0 to 1. */
+            score?: number;
             /** @description Its text. */
             string: string;
             uid: string;
@@ -2064,6 +2066,8 @@ export interface operations {
                 editedFrom?: string & (string & unknown);
                 /** @description Like `2026-01-31T12:00:00Z`. */
                 editedBefore?: string & (string & unknown);
+                /** @description Blocks that mean something close to this text, also in other words, the closest first. Goes with the filters, not with a centre. What is not close enough is left out, and without a filter the list ends after 1000 blocks. */
+                like?: string;
                 /** @description The title of a page: only what is around it. */
                 near?: string;
                 /** @description The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title. */
@@ -2118,6 +2122,15 @@ export interface operations {
             };
             /** @description There is no such thing. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This does not go together with how things are now. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

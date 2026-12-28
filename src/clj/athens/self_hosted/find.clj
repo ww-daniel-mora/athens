@@ -53,6 +53,46 @@
     (into [] (comp (map (juxt :e :v)) (filter fits?) (map first)) strings)))
 
 
+(defn- filter?
+  "Whether the filters ask for anything."
+  [filters]
+  (some some? (vals filters)))
+
+
+(defn- closer
+  "Compares two places: the highest score first, and by uid when they are as close."
+  [[score-a uid-a] [score-b uid-b]]
+  (let [by-score (compare score-b score-a)]
+    (if (zero? by-score) (compare uid-a uid-b) by-score)))
+
+
+(def ^:private most-that-are-close
+  "Without a filter, a list by meaning ends here. Nobody reads so far."
+  1000)
+
+
+(defn like
+  "Up to `n` blocks that are close in meaning to something and fit the filters of `blocks`,
+  the closest first, from the start or after a place, which is `[score uid]`. Each has its
+  `:block/score`, from 0 to 1. `(closest n)` gives up to `n` of all blocks as [uid score],
+  the closest first, and can name some that are gone."
+  [db closest filters after n]
+  (let [fits? (if (filter? filters) (set (matching db filters)) any?)
+        found (cond
+                (= #{} fits?)     []
+                ;; What fits can be few blocks, far down in the list.
+                (filter? filters) (closest (count (d/datoms db :aevt :block/string)))
+                :else             (closest most-that-are-close))]
+    (->> (map (fn [[uid score]] [score uid]) found)
+         (filter #(or (nil? after) (neg? (closer after %))))
+         (sort closer)
+         (sequence (comp (keep (fn [[score uid :as place]]
+                                 (when-some [e (:db/id (d/entity db [:block/uid uid]))]
+                                   (when (fits? e)
+                                     (some-> (items/block db e) (assoc :block/path (items/path db e) :block/score score :place place))))))
+                         (take n))))))
+
+
 (defn newer
   "Compares two places: the newest block first, and by uid when they are as old."
   [[created-a uid-a] [created-b uid-b]]

@@ -90,7 +90,7 @@
       (let [handler (web/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
                                       {:config {:in-memory? true}}
                                       {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
-                                      {} store nil)
+                                      {} store nil nil)
             request (fn [uri]
                       (handler {:request-method :get :uri uri :query-string (str "code=" secret)
                                 :scheme :http :server-name "localhost" :server-port 80
