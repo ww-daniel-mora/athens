@@ -17,7 +17,6 @@
     [athens.features.records.core         :as records]
     [athens.features.types.core           :as types]
     [athens.lib.embeds.core               :as embeds]
-    [athens.views.blocks.slash-commands   :as slash-commands]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [clojure.string                       :as str]
     [datascript.core                      :as d]
@@ -410,12 +409,12 @@
   (testing "draws the blocks of a type"
     (is (= :athens/typed (:key (block-types/renderer-for "[[Zine]]"))))
     (is (= "[[Home]]" (:key (block-types/renderer-for "[[Home]]")))))
-  (testing "adds each type to the menu, after the other commands and under its own label"
-    (let [menu (slash-commands/with-added [["Todo" :icon "x" nil nil]] {})]
-      (is (= ["Todo" "Atlas" "Zine"] (map first menu)))
-      (is (= [nil "Your types" "Your types"] (map #(get % 5) menu)))))
+  (testing "offers each type in the menu, under its own label, with no built-in entry to follow"
+    (let [entries ((:entries @#'types/command) {})]
+      (is (= ["Atlas" "Zine"] (map :caption entries)))
+      (is (= ["Your types" "Your types"] (map :section entries)))
+      (is (nil? (:after @#'types/command)))))
   (testing "makes the block one of the type that is picked"
-    (let [[_ _ expansion] (second (slash-commands/with-added [["Todo" :icon "x" nil nil]] {}))]
-      (slash-commands/run-command! expansion {:uid "plain0001" :text "picked" :before ""} "Atlas")
-      (is (= "[[Atlas]]" (property-text "plain0001" ":entity/type")))
-      (is (= "picked" (:block/string (block "plain0001")))))))
+    ((:run! @#'types/command) {:uid "plain0001" :text "picked"} "Atlas")
+    (is (= "[[Atlas]]" (property-text "plain0001" ":entity/type")))
+    (is (= "picked" (:block/string (block "plain0001"))))))

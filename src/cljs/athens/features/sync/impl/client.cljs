@@ -226,7 +226,7 @@
   ;; A plain, one-off deref, not rf/subscribe - this is a WebSocket "open"
   ;; event listener, never a Reagent render pass, so there's no reaction
   ;; for subscribe to attach to. See
-  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (let [app-db                 @rf-db/app-db
         ;; The server names the connection after its account.

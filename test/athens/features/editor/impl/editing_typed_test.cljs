@@ -1,4 +1,4 @@
-(ns athens.editing-typed-test
+(ns athens.features.editor.impl.editing-typed-test
   (:require
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [ChakraProvider]]
@@ -7,8 +7,8 @@
     [athens.common-events.graph.atomic :as atomic-ops]
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db :as db]
-    [athens.editing :as editing]
     [athens.events]
+    [athens.features.editor.impl.editing :as editing]
     [athens.features.graph.core :as graph]
     [athens.features.records.core :as records]
     [athens.lib.undo.core :as undo]

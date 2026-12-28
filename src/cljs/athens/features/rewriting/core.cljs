@@ -16,12 +16,11 @@
     [athens.common-events.graph.ops    :as graph-ops]
     [athens.common.utils               :as utils]
     [athens.db                         :as db]
-    [athens.editing                    :as editing]
     [athens.events.when-here           :as when-here]
+    [athens.features.editor.core       :as editor]
     [athens.lib.editor-elements.core   :as editor-elements]
     [athens.lib.embeds.core            :as embeds]
     [athens.util                       :as util]
-    [athens.views.blocks.slash-commands :as slash-commands]
     [clojure.string                    :as str]
     [re-frame.core                     :as rf]))
 
@@ -132,7 +131,7 @@
 (defn- rewrite!
   [kind uid]
   ;; What is typed and not saved counts too.
-  (editing/save-typed!)
+  (editor/save-typed!)
   (rf/dispatch [::rewrite kind (embeds/own-uid uid)]))
 
 
@@ -160,7 +159,8 @@
   (rewrite! "summary" uid))
 
 
-(slash-commands/add-command!
+(def ^:private command
+  "What the \"/\" menu offers: to clean up or to summarize the block."
   {:id      ::rewrite
    :after   "Attachment"
    :entries (fn [db]
@@ -169,3 +169,6 @@
                  {:caption "Summarize" :icon SummarizeIcon}]))
    :run!    (fn [{:keys [uid]} caption]
               ((if (= "Summarize" caption) summarize! clean-up!) uid))})
+
+
+(editor/add-command! command)

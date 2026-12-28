@@ -1,8 +1,8 @@
-(ns athens.editing
+(ns ^:no-doc athens.features.editor.impl.editing
   "Moves of the editor: a click on a block, the edits of the outline that move
   it (Enter, Backspace, indent and unindent), and whether a page opens for
   reading or for typing. The events that only put the caret in a block, such as
-  `:editing/uid`, are in `athens.events`.
+  `:editing/uid`, are in `athens.features.editor.impl.events`.
 
   A key can follow one of these before a frame passes. Each command here
   applies its edit, renders, and moves focus and caret before it returns. Only

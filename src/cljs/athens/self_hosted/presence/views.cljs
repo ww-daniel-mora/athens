@@ -42,7 +42,7 @@
   imperative click-handler prop (:handle-copy-permalink in
   toolbar-presence-el below), never itself a Reagent render pass, so
   there's no reaction for subscribe to attach to. See
-  athens.views.blocks.textarea-keydown/textarea-key-down's own docstring
+  athens.features.editor.impl.keydown/textarea-key-down's own docstring
   for the full reasoning (first fixed there)."
   []
   (let [{:keys [name url]} (boot/selected-db @rf-db/app-db)

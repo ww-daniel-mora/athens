@@ -23,7 +23,7 @@ src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px pr
 src/js/components/Block/Toggle.tsx | pointer:coarse | input-mode | 44px collapse toggle
 src/js/theme/theme.js | pointer:coarse | input-mode | touch targets are at least 44px under a finger
 src/cljs/athens/screen.cljs | pointer:coarse | input-mode | the media query behind screen/coarse-pointer?
-src/cljs/athens/editing.cljs | screen/coarse-pointer? | input-mode | what opens is there to be read: a script cannot open the keyboard
+src/cljs/athens/features/editor/impl/editing.cljs | screen/coarse-pointer? | input-mode | what opens is there to be read: a script cannot open the keyboard
 src/cljs/athens/features/bottom_bar/view.cljs | screen/coarse-pointer? | input-mode | the editing bar stands in for keys a touch device does not have
 src/cljs/athens/features/dictation/impl/writer.cljs | screen/coarse-pointer? | input-mode | dictated text is edited at once only where a script can open the editor without a keyboard
 src/cljs/athens/features/queries/impl/view.cljs | screen/coarse-pointer? | input-mode | Backspace, Enter and Escape stay with the field on touch

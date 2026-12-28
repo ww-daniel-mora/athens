@@ -9,10 +9,10 @@
     ["@chakra-ui/react"              :refer [MenuItemGroup MenuItem Button Box MenuSeparator Text VStack HStack Badge]]
     [athens.common.utils             :as common.utils]
     [athens.db                       :as db]
-    [athens.editing                  :as editing]
     [athens.events.when-here         :as when-here]
     [athens.features.comments.impl.events :as events]
     [athens.features.comments.impl.threads :as threads]
+    [athens.features.editor.core     :as editor]
     [athens.features.graph.core      :as graph]
     [athens.features.people.core     :as people]
     [athens.features.reactions.core  :as reactions]
@@ -20,7 +20,6 @@
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
     [athens.util                     :as util]
-    [athens.views.blocks.editor      :as editor]
     [clojure.string                  :as str]
     [re-frame.core                   :as rf]
     [re-frame.db                     :as rf-db]
@@ -153,7 +152,7 @@
                                      :enter-handler           enter-handler
                                      :enter-key-hint          "done"
                                      ;; Without an override, cmd/ctrl-Enter falls
-                                     ;; through to textarea_keydown's generic
+                                     ;; through to the editor's generic
                                      ;; TODO-prefix cycling and writes a literal
                                      ;; "{{[[TODO]]}} " into the comment body.
                                      ;; Here cmd-Enter simply means commit, matching
@@ -168,7 +167,7 @@
                                                                :background-color "var(--chakra-colors-background-attic)"
                                                                :minHeight "100%"
                                                                :border-radius "var(--chakra-radii-sm)"}}]
-              [editor/block-editor block-o state-hooks]))]
+              [editor/field block-o state-hooks]))]
 
          (when (pos? linked-refs-count)
            [:> Badge {:size "xs"
@@ -393,7 +392,7 @@
                                         ;; the key or tap that sent this one returns, so a
                                         ;; phone keeps its keyboard up.
                                         (reset! compose-uid (common.utils/gen-block-uid))
-                                        (editing/edit! @compose-uid)))
+                                        (editor/edit! @compose-uid)))
                   ;; Until the block is here the text stays in the composer.
                   submit!           #(when-here/do! [[:block block-uid]] send!)
                   enter-handler     (fn jetsam-enter-handler
@@ -439,7 +438,7 @@
                         :shadow                   "focusPlaceholder"
                         :_focusWithin             {:shadow "focus"}}
                 ^{:key composer-uid}
-                [editor/block-editor block-o state-hooks]]])])]))))
+                [editor/field block-o state-hooks]]])])]))))
 
 
 (defn start-new-thread-button

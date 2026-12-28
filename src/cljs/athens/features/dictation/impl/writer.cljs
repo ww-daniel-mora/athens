@@ -8,7 +8,7 @@
     [athens.common-events.graph.ops       :as graph-ops]
     [athens.common.utils                  :as common.utils]
     [athens.db                            :as db]
-    [athens.editing                       :as editing]
+    [athens.features.editor.core          :as editor]
     [athens.features.link-offers.core     :as link-offers]
     [athens.lib.dates.core                :as dates]
     [athens.lib.editor-elements.core      :as editor-elements]
@@ -109,7 +109,7 @@
   (let [element (.-activeElement js/document)
         [uid]   (editor-elements/focused)]
     (and (isTextField element)
-         (not (and uid (editing/put-by-athens? uid))))))
+         (not (and uid (editor/put-by-athens? uid))))))
 
 
 ;; Someone who sees the new block can go on writing in it. Others are told where it is.

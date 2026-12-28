@@ -1,23 +1,23 @@
-(ns athens.views.blocks.editor
+(ns ^:no-doc athens.features.editor.impl.field
   (:require
     ["/components/Block/Content"                 :refer [Content]]
-    [athens.autosize                             :as autosize]
     [athens.config                               :as config]
-    [athens.editing                              :as editing]
     [athens.events.selection                     :as select-events]
+    [athens.features.editor.impl.autocomplete-search :as autocomplete-search]
+    [athens.features.editor.impl.autocomplete-slash :as autocomplete-slash]
+    [athens.features.editor.impl.editing         :as editing]
+    [athens.features.editor.impl.inline-search-subs :as inline-search.subs]
+    [athens.features.editor.impl.internal-representation :as internal-representation]
+    [athens.features.editor.impl.keydown         :as textarea-keydown]
     [athens.lib.editor-elements.core             :as editor-elements]
     [athens.lib.embeds.core                      :as embeds]
     [athens.lib.logging.core                     :as log]
+    [athens.lib.text-field.core                  :as text-field]
     [athens.parse-renderer                       :refer [parse-and-render]]
     [athens.subs                                 :as subs]
-    [athens.subs.inline-search                   :as inline-search.subs]
     [athens.subs.selection                       :as select-subs]
     [athens.util                                 :as util]
     [athens.utils.markdown                       :as markdown]
-    [athens.views.blocks.autocomplete-search     :as autocomplete-search]
-    [athens.views.blocks.autocomplete-slash      :as autocomplete-slash]
-    [athens.views.blocks.internal-representation :as internal-representation]
-    [athens.views.blocks.textarea-keydown        :as textarea-keydown]
     [clojure.edn                                 :as edn]
     [clojure.set                                 :as set]
     [clojure.string                              :as str]
@@ -50,7 +50,7 @@
   textarea-mouse-enter below) rather than subscribed here directly -
   neither of those is a Reagent render pass, so rf/subscribe has no
   reaction to attach to there - see the fuller writeup on
-  athens.views.blocks.textarea-keydown/textarea-key-down, fixed the same
+  athens.features.editor.impl.keydown/textarea-key-down, fixed the same
   way first."
   [app-db e source-uid target-uid]
   (let [target              (.. e -target)
@@ -150,7 +150,7 @@
 
         ;; For images in clipboard
         items               (array-seq (.. e -clipboardData -items))
-        {:keys [head tail]} (athens.views.blocks.textarea-keydown/destruct-target (.-target e))
+        {:keys [head tail]} (text-field/selected (.-target e))
         img-regex           #"(?i)^image/(p?jpeg|gif|png)$"
         ;; Called from :paste-image/success (events.cljs), itself only
         ;; reached once the :http fx's upload has actually resolved (the
@@ -284,7 +284,7 @@
         last-key-w-shift?      (r/atom nil)
         last-event             (r/atom nil)]
     (fn block-editor-render
-      [block {:keys [save-fn read-value element show-edit? placeholder style auto-focus? on-focus aria-label enter-key-hint] :as state-hooks}]
+      [block {:keys [save-fn read-value element show-edit? placeholder style aria-label enter-key-hint] :as state-hooks}]
       (let [{:block/keys [uid]} block
             editing? (or @show-edit?
                          @is-editing?
@@ -293,10 +293,10 @@
          ;; The cursor moves before the click handler returns: a queued move
          ;; would run after keys already pressed, and pull the cursor back.
          [:> Content {:on-click (fn [e] (.. e stopPropagation) (editing/edit! uid))}
-          ;; NOTE: athens.autosize forces reflow, likely a performance bottle neck
+          ;; NOTE: `athens.lib.text-field.core/growing` forces reflow, likely a performance bottle neck
           ;; When block is in editing mode or the editing DOM elements are rendered
           (when editing?
-            [autosize/textarea
+            [text-field/growing
              ;; The textarea owns the draft: a controlled value is written back
              ;; a frame after each key and loses the keys typed meanwhile.
              {:element        element
@@ -304,7 +304,6 @@
               :placeholder    (or placeholder "")
               :class          [editor-elements/block-editor-class (when (and (empty? @selected-items) @is-editing?) "is-editing")]
               :style          style
-              :auto-focus     auto-focus?
               :aria-label     (or aria-label "Block content")
               ;; Phone keyboards: the hint names what this field's
               ;; Enter does, so a field with its own enter-handler
@@ -316,15 +315,14 @@
               ;; indent: the editing bar disables those two buttons.
               editor-elements/own-tab-attribute (when (:tab-handler state-hooks) true)
               editor-elements/cancellable-attribute (when (:cancellable? state-hooks) true)
-              :on-focus       (fn [e]
+              :on-focus       (fn [_]
                                 ;; Native focus is the ownership
                                 ;; boundary for keyboard input. Keep
                                 ;; re-frame's navigation/presence
                                 ;; state in lockstep with it before
                                 ;; the browser can deliver a keydown.
                                 (when-not @is-editing?
-                                  (rf/dispatch-sync [:editing/uid uid]))
-                                (when on-focus (on-focus e)))
+                                  (rf/dispatch-sync [:editing/uid uid])))
               :on-change      (fn [e] (textarea-change e uid state-hooks))
               :on-paste       (fn [e] (textarea-paste e uid state-hooks last-key-w-shift?))
               :on-key-down    (fn [e] (textarea-keydown/textarea-key-down e uid state-hooks caret-position last-key-w-shift? last-event))

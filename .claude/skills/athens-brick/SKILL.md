@@ -259,3 +259,6 @@ Read these. Each one was a real miss.
 | A new function had options that only tests used | No option without a caller |
 | A test of a menu entry clicked it and looked at once, while the event that it sends was still in the queue | Redefine `rf/dispatch` as `rf/dispatch-sync` around the click |
 | "Nil when all is here" was also nil while the thing that was asked about was not here | Try each "is nil" on a part of the graph that lacks the thing itself |
+| A rename of an alias by a regular expression (`editing/`) also renamed the event names `:editing/...`, and one caller test found it | Anchor the pattern so that it cannot match a keyword, and search the diff for changed keywords |
+| Handlers that moved from a shared file could be broken unseen: only what the promises name was broken | Break each moved handler once too |
+| A front door had twice the approved functions | Another library is missing: find it before you commit |

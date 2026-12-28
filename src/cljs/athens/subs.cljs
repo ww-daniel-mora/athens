@@ -71,20 +71,6 @@
   (:editing/uid db))
 
 
-(rf/reg-sub
-  :editing/uid
-  (fn-traced [db _]
-             (editing-uid-value db)))
-
-
-(rf/reg-sub
-  :editing/is-editing
-  (fn [_]
-    [(rf/subscribe [:editing/uid])])
-  (fn [[editing-uid] [_ uid]]
-    (= editing-uid uid)))
-
-
 (defn daily-notes-items-value
   [db]
   (:daily-notes/items db))
@@ -123,7 +109,7 @@
   only need a one-off read of the current value.
 
   Calling rf/subscribe outside a Reagent render/reaction context (as
-  several call sites in athens.views.blocks.textarea-keydown used to)
+  several call sites in athens.features.editor.impl.keydown used to)
   creates a subscription re-frame has no way to safely dispose of - see
   https://github.com/day8/re-frame/blob/master/docs/FAQs/UseASubscriptionInAnEventHandler.md.
   The :feature-flags reg-sub below is left as-is (still :<--composed) so

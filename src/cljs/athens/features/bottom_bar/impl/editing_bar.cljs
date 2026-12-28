@@ -4,14 +4,12 @@
   decides whether it is on screen."
   (:require
     ["/components/BottomBar/EditingBar" :refer [EditingBar]]
-    [athens.editing                      :as editing]
-    [athens.events.inline-search         :as inline-search.events]
     [athens.features.dictation.core      :as dictation]
+    [athens.features.editor.core         :as editor]
     [athens.features.graph.core          :as graph]
     [athens.lib.editor-elements.core :as editor-elements]
     [athens.lib.embeds.core              :as embeds]
     [athens.lib.undo.core                :as undo]
-    [athens.views.blocks.textarea-keydown :as textarea-keydown]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -19,7 +17,7 @@
 (rf/reg-sub
   ::history
   (fn [db [_ editing-uid text]]
-    {:can-undo (editing/can-undo? db editing-uid text)
+    {:can-undo (editor/can-undo? db editing-uid text)
      :can-redo (pos? (undo/count-redo db))}))
 
 
@@ -29,7 +27,7 @@
   (let [uid (embeds/own-uid editing-uid)]
     (if (editor-elements/moves-with-tab? textarea)
       {:can-indent  (pos? (.indexOf (graph/siblings uid properties?) uid))
-       :can-outdent (editing/can-leave? (peek (graph/path uid)) textarea context-root-uid)}
+       :can-outdent (editor/can-leave? (peek (graph/path uid)) textarea context-root-uid)}
       {:can-indent false :can-outdent false})))
 
 
@@ -97,28 +95,21 @@
                type!                        (fn [char key-code times]
                                               (when-let [target (target-textarea editing-uid)]
                                                 (dotimes [_ times]
-                                                  (textarea-keydown/type-char! target char key-code))))]
+                                                  (editor/type-char! target char key-code))))]
            [:> EditingBar
             {:canIndent      can-indent
              :canOutdent     can-outdent
              :canUndo        can-undo
              :canRedo        can-redo
              :dictation      (some-> (dictation/button) name)
-             :onIndent       #(move! refocus editing-uid (fn [t] (textarea-keydown/press-key! t "Tab" 9 false)))
-             :onOutdent      #(move! refocus editing-uid (fn [t] (textarea-keydown/press-key! t "Tab" 9 true)))
-             :onUndo         #(move! refocus editing-uid (fn [_] (editing/undo!)))
-             :onRedo         #(move! refocus editing-uid (fn [_] (rf/dispatch [:redo])))
+             :onIndent       #(move! refocus editing-uid (fn [t] (editor/move! :indent t)))
+             :onOutdent      #(move! refocus editing-uid (fn [t] (editor/move! :unindent t)))
+             :onUndo         #(move! refocus editing-uid (fn [_] (editor/move! :undo)))
+             :onRedo         #(move! refocus editing-uid (fn [_] (editor/move! :redo)))
              :onPageLink     #(type! "[" 219 2)
              :onCommand      #(type! "/" 191 1)
              :onDictate      (fn []
                                (target-textarea editing-uid)
                                (dictation/press!))
-             ;; Escape closes an open menu first; here the keyboard goes too.
-             ;; In a comment that is edited Escape gives the change up, so there
-             ;; only the focus goes.
-             :onHideKeyboard (fn []
-                               (rf/dispatch-sync [::inline-search.events/close! editing-uid])
-                               (when-let [target (target-textarea editing-uid)]
-                                 (if (editor-elements/cancellable? target)
-                                   (.blur target)
-                                   (textarea-keydown/press-key! target "Escape" 27 false))))}]))})))
+             ;; The keyboard goes with the editor.
+             :onHideKeyboard #(editor/leave! editing-uid)}]))})))

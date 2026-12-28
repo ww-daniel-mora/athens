@@ -1,4 +1,4 @@
-(ns athens.events.inline-search
+(ns ^:no-doc athens.features.editor.impl.inline-search-events
   "Inline Search Events"
   (:require
     [re-frame.core :as rf]))

@@ -1,10 +1,10 @@
-(ns athens.views.blocks.autocomplete-slash
+(ns ^:no-doc athens.features.editor.impl.autocomplete-slash
   (:require
     ["/components/Block/Autocomplete" :refer [Autocomplete AutocompleteButton]]
     ["@chakra-ui/react" :refer [Text]]
-    [athens.events.inline-search :as inline-search.events]
-    [athens.subs.inline-search :as inline-search.subs]
-    [athens.views.blocks.textarea-keydown :as textarea-keydown]
+    [athens.features.editor.impl.inline-search-events :as inline-search.events]
+    [athens.features.editor.impl.inline-search-subs :as inline-search.subs]
+    [athens.features.editor.impl.keydown :as textarea-keydown]
     [re-frame.core :as rf]
     [reagent.core :as r]
     [reagent.ratom :as ratom]))

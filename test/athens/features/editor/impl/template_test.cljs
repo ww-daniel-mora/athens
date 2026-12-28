@@ -1,4 +1,4 @@
-(ns athens.views.blocks.template-test
+(ns athens.features.editor.impl.template-test
   "Picking a template whose blocks are not here yet."
   (:require
     [athens.common-db                      :as common-db]
@@ -6,9 +6,9 @@
     [athens.common-events.graph.atomic     :as atomic-ops]
     [athens.common-events.resolver.atomic  :as resolver]
     [athens.db                             :as db]
+    [athens.features.editor.impl.keydown   :as textarea-keydown]
     [athens.features.graph.core            :as graph]
     [athens.features.records.core          :as records]
-    [athens.views.blocks.textarea-keydown  :as textarea-keydown]
     [cljs.test                             :refer-macros [async deftest is use-fixtures]]
     [datascript.core                       :as d]
     [re-frame.core                         :as rf]))

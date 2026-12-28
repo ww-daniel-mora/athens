@@ -150,7 +150,7 @@ action.
   into, it is a bar every future UI change must already clear.
 - Enter, Backspace, Delete and Tab in a block, and going from slot to slot,
   render and focus inside the key's own handler, so that the next key is not
-  lost. `athens.editing` has the moves between blocks, and `athens.lib.stepper.core`
+  lost. `athens.features.editor.core` has the moves between blocks, and `athens.lib.stepper.core`
   the moves between slots. Two things do not: arrow keys, which go through the event
   queue, and a combobox that takes focus back while it closes
   (chakra-ui/zag#2755), which the query sentence waits for.

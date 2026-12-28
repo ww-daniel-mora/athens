@@ -48,7 +48,7 @@
   ;; A plain, one-off deref, not rf/subscribe - :presence/send-update-fx
   ;; fires imperatively as a re-frame effect handler, never a Reagent
   ;; render pass, so there's no reaction for subscribe to attach to. See
-  ;; athens.views.blocks.textarea-keydown/textarea-key-down's own
+  ;; athens.features.editor.impl.keydown/textarea-key-down's own
   ;; docstring for the full reasoning (first fixed there).
   (fn [m]
     (sync/tell! (common-events/build-presence-update-event

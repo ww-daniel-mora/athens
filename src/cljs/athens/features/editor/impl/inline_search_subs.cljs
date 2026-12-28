@@ -1,4 +1,4 @@
-(ns athens.subs.inline-search
+(ns ^:no-doc athens.features.editor.impl.inline-search-subs
   (:require
     [re-frame.core :as rf]))
 

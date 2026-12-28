@@ -38,9 +38,10 @@
 
 
 (defmacro unreached
-  "The namespaces that register something when they load, an entry of the \"/\" menu or
-  a way to draw blocks, and that the app, which starts at `start`, never loads. Also
-  every namespace that does, so that a test sees that there is one."
+  "`:unreached`: the namespaces that register something when they load, an entry of the
+  \"/\" menu, a way to draw blocks, or an event, effect or subscription of re-frame, and
+  that the app, which starts at `start`, never loads. `:adding`: all that add to the
+  menu or draw blocks, so that a test sees that there is one."
   [start]
   (let [start    (second start)
         all      (sources)
@@ -51,11 +52,13 @@
                        (recur seen (rest todo))
                        (recur (conj seen n) (concat (rest todo) (deps n))))
                      seen))
-        adding   (sort-by str
-                          (for [{:keys [ns file]} all
-                                :when (re-find #"\((slash-commands/add-command!|block-types/register!)" (slurp file))]
-                            ns))]
+        matching (fn [pattern]
+                   (sort-by str (for [{:keys [ns file]} all
+                                      :when (re-find pattern (slurp file))]
+                                  ns)))
+        adding   (matching #"\((editor/add-command!|block-types/register!)")
+        events   (matching #"\((rf/)?reg-(event-db|event-fx|sub|fx|cofx)\s")]
     {:adding    (mapv str adding)
-     :unreached (vec (for [n adding
+     :unreached (vec (for [n (distinct (concat adding events))
                            :when (not (reached n))]
                        (str n)))}))

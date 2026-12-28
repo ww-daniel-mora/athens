@@ -16,8 +16,8 @@
     ["/components/Madlibs/FieldSlot" :refer [FieldSlot]]
     ["/components/Row/Row"           :refer [Row]]
     ["@chakra-ui/react"              :refer [Box Flex Text]]
-    [athens.editing                 :as editing]
     [athens.features.block-types.core :as block-types]
+    [athens.features.editor.core    :as editor]
     [athens.features.graph.core     :as graph]
     [athens.features.types.impl.creation :as creation]
     [athens.features.types.impl.db     :as types-db]
@@ -266,7 +266,7 @@
                       (rf/dispatch [:editing/uid nil]))
      :enter-handler (fn [uid d-key-down]
                       (rf/dispatch-sync [::creation/end! block-uid])
-                      (editing/enter! uid d-key-down))}))
+                      (editor/enter! uid d-key-down))}))
 
 
 (defn- backspace-handler
@@ -277,7 +277,7 @@
   (fn [_uid value]
     (when (str/blank? value)
       (rf/dispatch [::creation/end! block-uid])
-      (editing/delete-block-via-backspace! :type/backspace-delete block-uid))))
+      (editor/delete-block-via-backspace! :type/backspace-delete block-uid))))
 
 
 (defn typed-outline-el

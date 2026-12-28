@@ -138,7 +138,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
             - ((⎄ Composite Graph Ops))
             - *Composition of*
                 - It's a special case of ((⚛️**`:block/new`**)) where block is put as 1st child
-            - Currently in code as `athens.editing/add-child!`
+            - Currently in code as `athens.features.editor.core/add-child!`
         - ⎄**`:block/open-block-add-child`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -167,7 +167,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/move`** ⭐️))
                 - ((⚛️**`:block/save`**))
             - *Notes*
-                - In code as `athens.editing/split-block!`
+                - In code as `athens.features.editor.core/split!`
         - ⎄**`:block/split-to-children`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -179,7 +179,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/new`**))
                 - ((⚛️**`:block/save`**))
             - *Notes*
-                - In code as `athens.editing/split-block!` with `:relation :first`
+                - In code as `athens.features.editor.core/split!` with `:relation :first`
         - ⎄**`:block/indent`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -189,7 +189,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/save`**))
                 - ((⚛️**`:block/move`** ⭐️))
             - *Notes*
-                - In code as `athens.editing/indent!`
+                - In code as `athens.features.editor.core/move!` with `:indent`
         - ⎄**`:block/indent-multi`**
             - ((⎄ Composite Graph Ops))
             - *Input*
@@ -208,7 +208,7 @@ We'll have smaller amount of tests in order to provide correctness guarantees
                 - ((⚛️**`:block/save`**))
                 - ((⚛️**`:block/move`** ⭐️))
             - *Notes*
-                - In code as `athens.editing/unindent!`
+                - In code as `athens.features.editor.core/move!` with `:unindent`
         - ⎄**`:block/unindent-multi`**
             - ((⎄ Composite Graph Ops))
             - *Input*
