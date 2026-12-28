@@ -82,7 +82,7 @@ languageModel:
     runtimeClassName: nvidia
     extraEnv:
       # Memory of the card to leave free for other programs, in MiB.
-      - {name: LLAMA_ARG_FIT_TARGET, value: "1024"}
+      - {name: LLAMA_ARG_FIT_TARGET, value: "1536"}
     resources:
       limits: {nvidia.com/gpu: 1}
 ```

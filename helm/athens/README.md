@@ -2,7 +2,7 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.28](https://img.shields.io/badge/Version-3.0.0--beta.28-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.28](https://img.shields.io/badge/AppVersion-3.0.0--beta.28-informational?style=flat-square)
+![Version: 3.0.0-beta.29](https://img.shields.io/badge/Version-3.0.0--beta.29-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.29](https://img.shields.io/badge/AppVersion-3.0.0--beta.29-informational?style=flat-square)
 
 ## Install
 
@@ -82,7 +82,7 @@ languageModel:
     runtimeClassName: nvidia
     extraEnv:
       # Memory of the card to leave free for other programs, in MiB.
-      - {name: LLAMA_ARG_FIT_TARGET, value: "1024"}
+      - {name: LLAMA_ARG_FIT_TARGET, value: "1536"}
     resources:
       limits: {nvidia.com/gpu: 1}
 ```
