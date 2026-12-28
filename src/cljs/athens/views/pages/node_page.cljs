@@ -7,28 +7,28 @@
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
     ["@chakra-ui/react" :refer [Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
-    [athens.common-db :as common-db]
-    [athens.common-events.graph.ops :as graph-ops]
-    [athens.features.editor.core :as editor]
-    [athens.features.find.core :as find]
-    [athens.features.graph.core :as graph]
-    [athens.features.page-history.core :as page-history]
+    [athens.common-db                   :as common-db]
+    [athens.common-events.graph.ops     :as graph-ops]
+    [athens.features.editor.core        :as editor]
+    [athens.features.find.core          :as find]
+    [athens.features.graph.core         :as graph]
+    [athens.features.outline.core       :as outline]
+    [athens.features.page-history.core  :as page-history]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.features.types.core :as types]
-    [athens.lib.dates.core :as dates]
-    [athens.lib.editor-elements.core :as editor-elements]
-    [athens.lib.embeds.core  :as embeds]
-    [athens.lib.logging.core :as log]
-    [athens.lib.text-field.core :as text-field]
-    [athens.parse-renderer :as parse-renderer :refer [parse-and-render]]
-    [athens.router :as router]
-    [athens.util :refer [get-caret-position]]
-    [athens.views.blocks.core :as blocks]
-    [athens.views.loading :as loading]
-    [clojure.string :as str]
-    [re-frame.core :as rf :refer [dispatch subscribe]]
-    [re-frame.db :as rf-db]
-    [reagent.core :as r])
+    [athens.features.types.core         :as types]
+    [athens.lib.dates.core              :as dates]
+    [athens.lib.editor-elements.core    :as editor-elements]
+    [athens.lib.embeds.core             :as embeds]
+    [athens.lib.logging.core            :as log]
+    [athens.lib.text-field.core         :as text-field]
+    [athens.parse-renderer              :as parse-renderer :refer [parse-and-render]]
+    [athens.router                      :as router]
+    [athens.util                        :refer [get-caret-position]]
+    [athens.views.loading               :as loading]
+    [clojure.string                     :as str]
+    [re-frame.core                      :as rf :refer [dispatch subscribe]]
+    [re-frame.db                        :as rf-db]
+    [reagent.core                       :as r])
   (:import
     (goog.events
       KeyCodes)))
@@ -242,7 +242,7 @@
              [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
               [:> BookmarkIcon]
               [:span "Add Shortcut"]])
-           (types/menu-items :page title)
+           (types/page-menu-items title)
            [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
             [:> GraphIcon]
             "Show Local Graph"]
@@ -317,7 +317,7 @@
                (range)
                parents))]]
          [:> Box {:class "block-embed"}
-          [:f> blocks/block-el
+          [:f> outline/tree
            (embeds/all-inside block embed-id)
            linked-ref-data
            {:block-embed? true}]]]))))
@@ -536,13 +536,13 @@
              (for [prop (common-db/sort-block-properties properties)
                    :let  [prop-uid (:block/uid prop)]]
                ^{:key prop-uid}
-               [:f> blocks/block-el prop]))]
+               [:f> outline/tree prop]))]
 
           ;; Children
           [:<>
            (for [{:block/keys [uid] :as child} children]
              ^{:key uid}
-             [:f> blocks/block-el child])]
+             [:f> outline/tree child])]
           [loading/lines :page title]]
 
          ;; References

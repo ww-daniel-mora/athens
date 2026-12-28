@@ -9,6 +9,12 @@
   (-> db :athens/persist :settings :color))
 
 
+(defn selected-db-value
+  "Returns the database that is selected in the app state `db`, or nil."
+  [db]
+  (:selected-db db))
+
+
 (rf/reg-sub
   :color
   (fn [db _]
@@ -48,12 +54,6 @@
 (defn mouse-down-value
   [db]
   (:mouse-down db))
-
-
-(rf/reg-sub
-  :mouse-down
-  (fn [db _]
-    (mouse-down-value db)))
 
 
 (rf/reg-sub

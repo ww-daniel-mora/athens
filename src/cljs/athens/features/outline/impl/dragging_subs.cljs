@@ -1,4 +1,4 @@
-(ns athens.subs.dragging
+(ns ^:no-doc athens.features.outline.impl.dragging-subs
   (:require
     [re-frame.core :as rf]))
 

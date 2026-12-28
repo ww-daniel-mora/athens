@@ -9,6 +9,9 @@
   - `:switch`: the feature flag that can turn this way off. Optional.
   - `:matches?`: a function of an `:entity/type` value that is not nil, for a way that draws types
     that no name lists. Optional. A view follows what it reads.
+  - `:slots`: a function of an `:entity/type` value that returns the names of the
+    properties that the drawn block shows itself. Optional. A view follows what it
+    reads.
 
   The way named `:default` draws the plain block."
   (:require
@@ -89,6 +92,8 @@
   - `:renderer`: a `BlockTypeProtocol`.
   - `:key`: a value that changes when another way draws the block. Give it to the
     component as its `:key`, so that React draws it again.
+  - `:slots`: the names of the properties that the block shows itself, so that
+    nobody draws them again. Nil when the way that draws it names none.
 
   `context` goes to the renderer. A way with `:matches?` comes before the names.
   Call this where a view follows what it reads."
@@ -102,4 +107,6 @@
          way   (when-not off? way)]
      {:key      (when-not off? named)
       :renderer (when-let [renderer (:renderer (or way (get @ways :default)))]
-                  (renderer context))})))
+                  (renderer context))
+      :slots    (when-let [slots (:slots way)]
+                  (slots entity-type))})))

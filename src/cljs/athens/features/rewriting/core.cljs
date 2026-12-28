@@ -9,20 +9,23 @@
   Load this library to get its entries in the \"/\" menu."
   (:require
     ["/components/Icons/Icons"         :refer [CleanUpIcon SummarizeIcon]]
-    [athens.common-db                  :as common-db]
-    [athens.common-events              :as common-events]
-    [athens.common-events.graph.atomic :as atomic-ops]
+    ["@chakra-ui/react"                :refer [MenuItem]]
+    [athens.common-db                     :as common-db]
+    [athens.common-events                 :as common-events]
+    [athens.common-events.graph.atomic    :as atomic-ops]
     [athens.common-events.graph.composite :as composite-ops]
-    [athens.common-events.graph.ops    :as graph-ops]
-    [athens.common.utils               :as utils]
-    [athens.db                         :as db]
-    [athens.events.when-here           :as when-here]
-    [athens.features.editor.core       :as editor]
-    [athens.lib.editor-elements.core   :as editor-elements]
-    [athens.lib.embeds.core            :as embeds]
-    [athens.util                       :as util]
-    [clojure.string                    :as str]
-    [re-frame.core                     :as rf]))
+    [athens.common-events.graph.ops       :as graph-ops]
+    [athens.common.utils                  :as utils]
+    [athens.db                            :as db]
+    [athens.events.when-here              :as when-here]
+    [athens.features.editor.core          :as editor]
+    [athens.features.outline.core         :as outline]
+    [athens.features.queries.core         :as queries]
+    [athens.lib.editor-elements.core      :as editor-elements]
+    [athens.lib.embeds.core               :as embeds]
+    [athens.util                          :as util]
+    [clojure.string                       :as str]
+    [re-frame.core                        :as rf]))
 
 
 (def ^:private titles
@@ -172,3 +175,26 @@
 
 
 (editor/add-command! command)
+
+
+;; The menu of a block
+
+(defn- menu-entry
+  "The entries that rewrite the text of the block `uid`, or nil. A query has no text of
+  its own."
+  [{:keys [uid several?]}]
+  (when (and (enabled?) (not several?) (not (queries/query? uid)))
+    [:<>
+     [:> MenuItem {:value   "clean-up"
+                   :onClick #(clean-up! uid)}
+      [:> CleanUpIcon]
+      "Clean up"]
+     [:> MenuItem {:value   "summarize"
+                   :onClick #(summarize! uid)}
+      [:> SummarizeIcon]
+      "Summarize"]]))
+
+
+(outline/add-menu-items!
+  {:id    ::rewriting
+   :items menu-entry})

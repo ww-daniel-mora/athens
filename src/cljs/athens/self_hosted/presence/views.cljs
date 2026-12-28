@@ -4,19 +4,19 @@
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [AvatarGroup]]
-    [athens.boot :as boot]
-    [athens.db :as db]
-    [athens.events.when-here :as when-here]
-    [athens.lib.embeds.core  :as embeds]
-    [athens.router :as router]
+    [athens.db                          :as db]
+    [athens.events.when-here            :as when-here]
+    [athens.lib.embeds.core             :as embeds]
+    [athens.router                      :as router]
     [athens.self-hosted.presence.events]
     [athens.self-hosted.presence.fx]
     [athens.self-hosted.presence.subs]
-    [athens.util :as util]
-    [clojure.string :as str]
-    [re-frame.core :as rf]
-    [re-frame.db :as rf-db]
-    [reagent.core :as r]))
+    [athens.subs                        :as subs]
+    [athens.util                        :as util]
+    [clojure.string                     :as str]
+    [re-frame.core                      :as rf]
+    [re-frame.db                        :as rf-db]
+    [reagent.core                       :as r]))
 
 
 (defn user->person
@@ -45,7 +45,7 @@
   athens.features.editor.impl.keydown/textarea-key-down's own docstring
   for the full reasoning (first fixed there)."
   []
-  (let [{:keys [name url]} (boot/selected-db @rf-db/app-db)
+  (let [{:keys [name url]} (subs/selected-db-value @rf-db/app-db)
         created-url (router/create-url-with-graph-params name url)]
     (util/copy-to-clipboard! created-url)
     (util/toast (clj->js {:status "info"

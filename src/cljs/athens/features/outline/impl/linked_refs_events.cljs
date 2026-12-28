@@ -1,4 +1,4 @@
-(ns athens.events.linked-refs
+(ns ^:no-doc athens.features.outline.impl.linked-refs-events
   (:require
     [re-frame.core :as rf]))
 

@@ -1,4 +1,4 @@
-(ns athens.subs.linked-refs
+(ns ^:no-doc athens.features.outline.impl.linked-refs-subs
   (:require
     [re-frame.core :as rf]))
 

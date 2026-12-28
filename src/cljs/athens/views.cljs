@@ -8,30 +8,30 @@
     ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
     [athens.events.auth]
-    [athens.features.bottom-bar.view :as bottom-bar.view]
-    [athens.features.comments.core :as comments]
-    [athens.features.comments.view :as comments.view]
-    [athens.features.dictation.view :as dictation.view]
-    [athens.features.help.view :as help.view]
-    [athens.features.link-offers.view :as link-offers.view]
+    [athens.features.bottom-bar.view    :as bottom-bar.view]
+    [athens.features.comments.core      :as comments]
+    [athens.features.comments.view      :as comments.view]
+    [athens.features.dictation.view     :as dictation.view]
+    [athens.features.help.view          :as help.view]
+    [athens.features.link-offers.view   :as link-offers.view]
     [athens.features.notifications.view :as notifications.view]
-    [athens.features.page-history.core :as page-history]
-    [athens.features.page-history.view :as page-history.view]
+    [athens.features.page-history.core  :as page-history]
+    [athens.features.page-history.view  :as page-history.view]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
-    [athens.features.types.view :as types.view]
+    [athens.features.types.view         :as types.view]
     [athens.subs]
-    [athens.util :refer [ToastContainer]]
-    [athens.views.app-toolbar :as app-toolbar]
-    [athens.views.athena :refer [athena-component]]
-    [athens.views.blocks.core :as blocks]
-    [athens.views.left-sidebar.core :as left-sidebar]
-    [athens.views.pages.auth :as auth-pages]
-    [athens.views.pages.core :as pages]
-    [athens.views.pages.graph :as graph-view]
-    [athens.views.pages.node-page :as node-page]
-    [athens.views.pages.settings :as settings]
-    [re-frame.core :as rf]))
+    [athens.util                        :refer [ToastContainer]]
+    [athens.views.app-toolbar           :as app-toolbar]
+    [athens.views.athena                :refer [athena-component]]
+    [athens.views.left-sidebar.core     :as left-sidebar]
+    [athens.views.pages.auth            :as auth-pages]
+    [athens.views.pages.block-page      :as block-page]
+    [athens.views.pages.core            :as pages]
+    [athens.views.pages.graph           :as graph-view]
+    [athens.views.pages.node-page       :as node-page]
+    [athens.views.pages.settings        :as settings]
+    [re-frame.core                      :as rf]))
 
 
 ;; Components
@@ -41,7 +41,7 @@
   (case kind
     :graph [graph-view/page uid]
     :page  [node-page/page title {:size "sm"}]
-    :block [blocks/page uid {:size "sm"}]))
+    :block [block-page/page uid {:size "sm"}]))
 
 
 (defn main

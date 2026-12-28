@@ -1,4 +1,4 @@
-(ns athens.events.selection
+(ns ^:no-doc athens.features.outline.impl.selection-events
   (:require
     [athens.common-events                 :as common-events]
     [athens.common-events.graph.composite :as composite-ops]
@@ -10,13 +10,13 @@
 
 
 (rf/reg-event-db
-  ::set-items
+  :selection/set-items
   (fn [rf-db [_ uids]]
     (assoc-in rf-db [:selection :items] (into [] uids))))
 
 
 (rf/reg-event-db
-  ::add-item
+  :selection/add-item
   (fn [rf-db [_ uid position]]
     (let [selected-items (get-in rf-db [:selection :items])
           selected-count  (count selected-items)]
@@ -34,7 +34,7 @@
                                                         (subvec selected-items 0 position)
                                                         [uid]
                                                         (subvec selected-items position selected-count)))]
-                      (log/debug ::add-item "new-selected-items:" (pr-str new-selected-items))
+                      (log/debug :selection/add-item "new-selected-items:" (pr-str new-selected-items))
                       new-selected-items)
                     (let [message (str "Invalid insert position:" (pr-str position)
                                        ". Tried to add uid:" (pr-str uid)
@@ -59,6 +59,6 @@
 
 
 (rf/reg-event-db
-  ::clear
+  :selection/clear
   (fn [rf-db _]
     (assoc-in rf-db [:selection :items] [])))

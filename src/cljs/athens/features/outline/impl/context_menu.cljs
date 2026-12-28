@@ -1,13 +1,13 @@
-(ns athens.views.blocks.context-menu
+(ns ^:no-doc athens.features.outline.impl.context-menu
   (:require
-    [athens.features.copy-text.core :as copy-text]
-    [athens.features.graph.core :as graph]
-    [athens.lib.embeds.core     :as embeds]
-    [athens.lib.links.core :as links]
-    [athens.subs.selection :as select-subs]
-    [athens.util :refer [toast copy-to-clipboard!]]
-    [clojure.string :as string]
-    [re-frame.db :as rf-db]))
+    [athens.features.copy-text.core              :as copy-text]
+    [athens.features.graph.core                  :as graph]
+    [athens.features.outline.impl.selection-subs :as select-subs]
+    [athens.lib.embeds.core                      :as embeds]
+    [athens.lib.links.core                       :as links]
+    [athens.util                                 :refer [toast copy-to-clipboard!]]
+    [clojure.string                              :as string]
+    [re-frame.db                                 :as rf-db]))
 
 
 (defn handle-copy-refs

@@ -1,4 +1,4 @@
-(ns athens.views.blocks.draft
+(ns ^:no-doc athens.features.outline.impl.draft
   "What the editor of a block holds when its block changes in the graph.")
 
 

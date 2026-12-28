@@ -1,14 +1,14 @@
-(ns athens.views.blocks.context-menu-test
+(ns athens.features.outline.impl.context-menu-test
   (:require
-    [athens.common-db                 :as common-db]
-    [athens.db                        :as db]
-    [athens.features.graph.core       :as graph]
-    [athens.lib.embeds.core           :as embeds]
-    [athens.subs.selection            :as select-subs]
-    [athens.util                      :as util]
-    [athens.views.blocks.context-menu :as context-menu]
-    [cljs.test                        :refer-macros [deftest is testing]]
-    [datascript.core                  :as d]))
+    [athens.common-db                            :as common-db]
+    [athens.db                                   :as db]
+    [athens.features.graph.core                  :as graph]
+    [athens.features.outline.impl.context-menu   :as context-menu]
+    [athens.features.outline.impl.selection-subs :as select-subs]
+    [athens.lib.embeds.core                      :as embeds]
+    [athens.util                                 :as util]
+    [cljs.test                                   :refer-macros [deftest is testing]]
+    [datascript.core                             :as d]))
 
 
 (defn- copied

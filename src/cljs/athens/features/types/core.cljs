@@ -9,6 +9,7 @@
     ["@chakra-ui/react"                         :refer [MenuItem]]
     [athens.features.editor.core                :as editor]
     [athens.features.graph.core                 :as graph]
+    [athens.features.outline.core               :as outline]
     [athens.features.people.core                :as people]
     [athens.features.types.impl.creation        :as creation]
     [athens.features.types.impl.db              :as types-db]
@@ -54,18 +55,12 @@
   (r/flush))
 
 
-(defn slots
+(def slots
   "Returns the names of the properties that a block shows itself when its
   `:entity/type` is `entity-type`, so that nobody shows them twice. They are
   `\":entity/type\"` and then the properties of the type in their order. Returns an
   empty vector when `entity-type` is not one of your types."
-  [entity-type]
-  (let [title (types-db/type-title entity-type)]
-    (if (and title (types-db/type-page-reactive? title))
-      (into [types-db/entity-type-key]
-            (map :key)
-            (types-db/type-properties-reactive title))
-      [])))
+  types-db/slots)
 
 
 ;; Values and properties
@@ -165,25 +160,33 @@
    text])
 
 
-(defn menu-items
-  "Returns what a type adds to the menu of a block or page, or nil.
+(defn- block-menu-items
+  "The entry that makes a type from the properties of the block `id`, or nil when it
+  has a type or no property for one."
+  [id]
+  (let [uid (embeds/own-uid id)]
+    (when (and (nil? (graph/block-type uid))
+               (seq (handlers/type-candidate-keys (:block/properties (graph/block uid)))))
+      (menu-item "make-type"
+                 #(rf/dispatch [::naming/prompt uid])
+                 "Make a type from these properties"))))
 
-  With `:page` and a title, the entry that makes the page a type, or the one that
-  stops it being one. With `:block` and a uid, the entry that makes a type from the
-  properties of the block. A block that has a type, or no property for one, gets
-  none. The uid can be the one that a block goes by inside an embed. Returns nil for another `kind`."
-  [kind id]
-  (case kind
-    :page  (if (types-db/type-page-reactive? id)
-             (menu-item "unmake-type" #(handlers/unmake-type! id) "Stop being a type")
-             (menu-item "make-type" #(handlers/make-page-a-type! id) "Make this page a type"))
-    :block (let [uid (embeds/own-uid id)]
-             (when (and (nil? (graph/block-type uid))
-                        (seq (handlers/type-candidate-keys (:block/properties (graph/block uid)))))
-               (menu-item "make-type"
-                          #(rf/dispatch [::naming/prompt uid])
-                          "Make a type from these properties")))
-    nil))
+
+(defn page-menu-items
+  "Returns the entry of the menu of the page `title` that makes it a type, or the one
+  that stops it being one."
+  [title]
+  (if (types-db/type-page-reactive? title)
+    (menu-item "unmake-type" #(handlers/unmake-type! title) "Stop being a type")
+    (menu-item "make-type" #(handlers/make-page-a-type! title) "Make this page a type")))
+
+
+;; The menu of a block
+(outline/add-menu-items!
+  {:id    ::types
+   :place :open
+   :rank  1
+   :items (fn [{:keys [uid]}] (block-menu-items uid))})
 
 
 (def ^:private command

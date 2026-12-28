@@ -8,6 +8,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
+    [athens.features.queries.core         :as queries]
     [athens.features.records.core         :as records]
     [athens.features.rewriting.core       :as rewriting]
     [athens.lib.editor-elements.core      :as editor-elements]
@@ -255,3 +256,30 @@
                            (restore)
                            (reset! rf-db/app-db state)
                            (done)))))))
+
+
+(def menu-entry
+  "What the entry that the library adds to the menu of a block draws."
+  @#'rewriting/menu-entry)
+
+
+(deftest what-rewriting-adds-to-the-menu-of-a-block
+  (let [offered (fn [uid several?]
+                  (->> (menu-entry {:uid uid :several? several?})
+                       (tree-seq coll? seq)
+                       (filter #(and (map? %) (:value %)))
+                       (map :value)))]
+    (with-redefs [rewriting/enabled? (fn
+                                       ([] true)
+                                       ([_] true))
+                  queries/query?     #(= "ask000001" %)]
+      (testing "cleans up and summarizes one block"
+        (is (= ["clean-up" "summarize"] (offered "plain0001" false))))
+      (testing "is nothing with several blocks selected, or for a query"
+        (is (= [] (offered "plain0001" true)))
+        (is (= [] (offered "ask000001" false)))))
+    (with-redefs [rewriting/enabled? (fn
+                                       ([] false)
+                                       ([_] false))]
+      (testing "is nothing without a language model"
+        (is (= [] (offered "plain0001" false)))))))

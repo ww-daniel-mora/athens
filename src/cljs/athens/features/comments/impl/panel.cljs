@@ -61,7 +61,7 @@
   (let [is-editing        (rf/subscribe [:editing/is-editing uid])
         ;; Plain atom, not r/atom: the native textarea owns the live
         ;; draft (see outline-view-el's identical fix in
-        ;; views/blocks/plain.cljs) - a reactive ratom here schedules a
+        ;; features/outline/impl/plain.cljs) - a reactive ratom here schedules a
         ;; Reagent render per keystroke, which can replay a stale value
         ;; between consecutive key events and drop characters while
         ;; typing fast.

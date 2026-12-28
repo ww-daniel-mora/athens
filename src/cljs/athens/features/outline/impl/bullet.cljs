@@ -1,8 +1,8 @@
-(ns athens.views.blocks.bullet
+(ns ^:no-doc athens.features.outline.impl.bullet
   (:require
-    [athens.events.dragging :as drag.events]
-    [athens.lib.embeds.core :as embeds]
-    [re-frame.core :as rf]))
+    [athens.features.outline.impl.dragging-events :as drag.events]
+    [athens.lib.embeds.core                       :as embeds]
+    [re-frame.core                                :as rf]))
 
 
 ;; Helpers

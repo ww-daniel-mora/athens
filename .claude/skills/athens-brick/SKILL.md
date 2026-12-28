@@ -262,3 +262,5 @@ Read these. Each one was a real miss.
 | A rename of an alias by a regular expression (`editing/`) also renamed the event names `:editing/...`, and one caller test found it | Anchor the pattern so that it cannot match a keyword, and search the diff for changed keywords |
 | Handlers that moved from a shared file could be broken unseen: only what the promises name was broken | Break each moved handler once too |
 | A front door had twice the approved functions | Another library is missing: find it before you commit |
+| A public component was only checked to be a function, and a caller that drew it threw | Draw each public component with real data, and each caller of it once |
+| The contract test put made-up entries where the old test ran the real ones of two features | A contract test keeps the real subjects of the old one |

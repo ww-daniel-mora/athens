@@ -1,7 +1,7 @@
 (ns ^:no-doc athens.features.types.impl.typed-block
   "Renderer for blocks whose :entity/type is a user-defined type
   (ADR-0008). The block's own text is its title and is edited by the
-  ordinary block editor (athens.views.blocks.plain), so typing, refs,
+  ordinary block editor (athens.features.outline.impl.plain), so typing, refs,
   Enter and Backspace behave like any block. Under it, a metadata rail
   shows one slot per type property, in type order, read live from the
   type page: a filled pill, or a dashed pill named after the property.
@@ -378,4 +378,5 @@
 
 (block-types/register! :athens/typed
                        {:matches? types-db/typed-entity?
+                        :slots    types-db/slots
                         :renderer (fn [context] (TypedView. (:linked-ref-data context)))})
