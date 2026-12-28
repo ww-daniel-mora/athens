@@ -2,7 +2,8 @@
   (:require
     [athens.features.find.core :as find]
     [cljs.test                 :refer [async deftest is use-fixtures]]
-    [re-frame.core             :as rf]))
+    [re-frame.core             :as rf]
+    [re-frame.db               :as rf-db]))
 
 
 ;; What was asked of the server, in place of asking it.
@@ -65,3 +66,52 @@
                            (soon (fn []
                                    (is (= [] @found))
                                    (done))))))))))
+
+
+(defn- with-search-by-meaning!
+  [enabled?]
+  (reset! rf-db/app-db {:auth/search-by-meaning-enabled? enabled?}))
+
+
+(deftest finds-blocks-by-what-they-mean
+  (async done
+         (let [found (atom nil)]
+           (with-search-by-meaning! true)
+           (find/blocks-like! ::me "heat" {:limit 5 :on-found (fn [_] (reset! found :too-early))})
+           (find/blocks-like! ::me "heating" {:limit 5 :on-found #(reset! found %)})
+           (is (= [] @asked) "Not while someone types.")
+           (soon (fn []
+                   (is (= [["/blocks" {:like "heating" :limit 5}]] (map (juxt :path :query) @asked)))
+                   (answer! (first @asked) {:data [json {:uid "b" :string "The boiler" :page {:uid "h" :title "House"} :path []}]})
+                   (soon (fn []
+                           (is (= [["c" "I agree" "a"] ["b" "The boiler" "b"]]
+                                  (map (juxt :block/uid :block/string :block/open) @found)))
+                           (done))))))))
+
+
+(deftest asks-nothing-of-a-server-that-cannot-search-by-meaning
+  (async done
+         (with-search-by-meaning! false)
+         (find/blocks-like! ::me "heating" {:limit 5 :on-found #(is false "It found something.")})
+         (soon (fn []
+                 (is (= [] @asked))
+                 (done)))))
+
+
+(deftest only-a-search-for-words-says-that-it-failed
+  (async done
+         (let [told (atom [])
+               fail #(rf/dispatch (conj (:on-failure %) {:status 503}))]
+           (rf/reg-fx :toast #(swap! told conj %))
+           (with-search-by-meaning! true)
+           (find/blocks-like! ::meaning "heating" {:limit 5 :on-found #(is false "It found something.")})
+           (soon (fn []
+                   (fail (last @asked))
+                   (soon (fn []
+                           (is (= [] @told))
+                           (find/blocks! ::words {:text "heating"} {:limit 5 :on-found #(is false "It found something.")})
+                           (soon (fn []
+                                   (fail (last @asked))
+                                   (soon (fn []
+                                           (is (= 1 (count @told)))
+                                           (done))))))))))))
