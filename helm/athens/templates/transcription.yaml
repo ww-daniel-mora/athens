@@ -10,6 +10,11 @@ metadata:
     app.kubernetes.io/managed-by: {{ $.Release.Service }}
 spec:
   replicas: 1
+  # A new pod could wait for ever for the graphics card that the old one holds.
+  strategy:
+    type: Recreate
+  # The image for a graphics card and a large model are gigabytes to download.
+  progressDeadlineSeconds: 3600
   selector:
     matchLabels:
       {{- include "athens.transcriptionSelectorLabels" $ | nindent 6 }}
@@ -23,6 +28,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       automountServiceAccountToken: false
+      {{- with .runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
       initContainers:
@@ -51,6 +59,12 @@ spec:
           image: "{{ .image.repository }}:{{ .image.tag }}"
           imagePullPolicy: {{ .image.pullPolicy }}
           command: [/app/build/bin/whisper-server]
+          # It writes the converted recordings here.
+          workingDir: /tmp
+          {{- with .extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           args:
             - --host
             - 0.0.0.0
@@ -66,8 +80,6 @@ spec:
             - /v1/audio/transcriptions
             # Browsers record in formats that Whisper does not read.
             - --convert
-            - --tmp-dir
-            - /tmp
             # Whisper makes up words where nobody speaks.
             - --vad
             - --vad-model

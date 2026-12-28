@@ -254,6 +254,12 @@
               "type": "integer",
               "minimum": 1
             },
+            "runtimeClassName": {
+              "type": "string"
+            },
+            "extraEnv": {
+              "type": "array"
+            },
             "resources": {
               "type": "object"
             },

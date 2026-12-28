@@ -234,7 +234,7 @@ transcription:
       # -- image repository
       repository: ghcr.io/ggml-org/whisper.cpp
       # -- image tag
-      tag: main-1fe009caeda75f69bc864d6370b10674e45a92bd
+      tag: main-96ec4d9823e9d0211944172da35f9f29134af990
       # -- image pull policy
       pullPolicy: IfNotPresent
     # -- address of a Whisper model in the ggml format; larger ones hear better and take longer
@@ -243,6 +243,10 @@ transcription:
     speechDetectorUrl: https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin
     # -- threads for the work; with fewer processor cores than this it gets much slower
     threads: 4
+    # -- runtime class of the pod, for example `nvidia` for a graphics card; the card also needs another image and a limit, see docs/DICTATION.md
+    runtimeClassName: ""
+    # -- extra environment variables for the speech server
+    extraEnv: []
     # -- requests and limits; a limit for the processor below `threads` makes it much slower
     resources:
       requests:
