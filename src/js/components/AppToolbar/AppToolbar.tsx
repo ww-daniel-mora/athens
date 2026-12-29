@@ -55,7 +55,7 @@ interface PageButtonProps extends ButtonProps {
 /** A button of the page's line: an icon, and a word where the line has room for it. */
 const PageButton = ({ name, keys, word, children, ...rest }: PageButtonProps) => (
   <SimpleTooltip label={keys ? `${name} (${keys})` : name}>
-    <Button aria-label={name} px={2} gap={1.5} backgroundImage="var(--athens-button-image)" boxShadow="var(--athens-button-shadow)" {...rest}>
+    <Button aria-label={name} px={2} gap={1.5} backgroundImage="var(--athens-button-image)" boxShadow="var(--athens-button-shadow)" border="var(--athens-button-edge)" {...rest}>
       {children}
       <Text as="span" css={{ display: 'none', '@container page-line (min-width: 34rem)': { display: 'inline' } }}>
         {word}
@@ -118,6 +118,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const isRightSidebarShown = isNarrowViewport ? mobileRightDrawerOpen : isRightSidebarOpen;
   const isRightSidebarDocked = isRightSidebarOpen && !isNarrowViewport;
   const isLeftSidebarDocked = isLeftSidebarOpen && !isNarrowViewport;
+  const edge = "calc(var(--panel-gap) + var(--panel-edge))";
   const commentsToggleToastRef = React.useRef(null);
 
   const toggleComments = () => {
@@ -133,13 +134,14 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     <Flex
       key="menu end"
       // Lines up with a docked sidebar.
-      minWidth={isLeftSidebarDocked ? mainSidebarWidth + "px" : 0}
+      minWidth={isLeftSidebarDocked ? `calc(${mainSidebarWidth}px + var(--panel-gap))` : 0}
       flexShrink={0}
       height="100%"
       alignItems="center"
       // While the menu is hidden, this corner is what is left of it.
       className={`chakra-theme menu-letters${isLeftSidebarDocked ? '' : ' menu-surface'}`}
       borderBottomRightRadius="md"
+      borderTopLeftRadius="calc(var(--panel-corner) - var(--panel-edge))"
     >
       <ToolbarButtonGroup pr={3} pl={4}>
         <IconButton
@@ -170,8 +172,10 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       pr={isRightSidebarDocked ? 0 : "var(--safe-area-inset-right)"}
       alignItems="center"
       position="fixed"
-      inset={0}
-      right={isRightSidebarDocked ? `calc(${unsavedRightSidebarWidth}vw + var(--safe-area-inset-right))` : 0}
+      // A theme can leave space around the panels.
+      top={edge}
+      left={edge}
+      right={isRightSidebarDocked ? `calc(${unsavedRightSidebarWidth}vw + var(--safe-area-inset-right) + var(--panel-gap) + ${edge})` : edge}
       zIndex={2}
       bottom="auto"
       className={`toolbar chakra-theme ${isNarrowViewport ? 'menu-letters menu-surface' : 'line-surface'}`}

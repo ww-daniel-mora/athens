@@ -56,6 +56,12 @@ for, and a theme gives its value.
 - **A menu has letters of its own.** `menu-letters`, `menu-surface`,
   `line-surface` and `page-surface` in `theme.js`, beside `chakra-theme`, say
   which surface a part of the screen is.
+- **Panels take their shape from `theme.js`.** The menu, the page and the right
+  sidebar use `--panel-gap`, `--panel-edge`, `--panel-corner` and `--panel-shadow`.
+  They hold the values of the theme on a wide screen and nothing on a phone. What is
+  fixed over a panel, such as the toolbar, adds the gap and the edge to its place.
+- **Every shipped theme is for all day.** It must be comfortable to read and write in,
+  not only fun to look at once.
 - **Every shipped theme can be read.** `test/e2e/themes.spec.ts` checks the
   contrast of each, in both modes.
 

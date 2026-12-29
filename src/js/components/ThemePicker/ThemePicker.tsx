@@ -30,74 +30,124 @@ const save = (name: string, css: string) => {
   URL.revokeObjectURL(link.href);
 };
 
-const Line = (props) => <Box height="3px" borderRadius="1px" {...props} />;
-
-/** Athens in small: the menu with the open row, a page with its title, and a button. */
-const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
-  <Flex
-    aria-hidden
-    style={style as React.CSSProperties}
-    height="4.75rem"
-    overflow="hidden"
-    css={{ backgroundColor: 'var(--athens-page)', backgroundImage: 'var(--athens-page-image)' }}
-  >
-    <Flex
-      direction="column"
-      justifyContent="center"
-      gap="5px"
-      width="38%"
-      paddingStart="6px"
-      css={{
-        backgroundColor: 'var(--athens-menu)',
-        backgroundImage: 'var(--athens-menu-image)',
-        boxShadow: 'var(--athens-menu-edge)',
-      }}
-    >
-      <Line width="60%" bg="var(--athens-menu-text-quiet)" marginStart="5px" />
-      <Flex
-        alignItems="center"
-        height="14px"
-        paddingStart="5px"
-        css={{
-          background: 'var(--athens-current)',
-          boxShadow: 'var(--athens-current-shadow)',
-          borderRadius: 'var(--athens-current-corner)',
-          marginInlineEnd: 'min(var(--athens-current-end), 5px)',
-        }}
-      >
-        <Line width="70%" bg="var(--athens-current-text)" />
-      </Flex>
-      <Line width="45%" bg="var(--athens-menu-text-quiet)" marginStart="5px" />
-    </Flex>
-    <Flex direction="column" justifyContent="center" gap="5px" flex="1" paddingInline="10px" minWidth={0}>
-      <Box
-        fontSize="1.25rem"
-        lineHeight="1.2"
-        css={{
-          color: 'var(--athens-text)',
-          fontFamily: 'var(--athens-font-title)',
-          fontWeight: 'var(--athens-title-weight)',
-          letterSpacing: 'var(--athens-title-spacing)',
-          fontVariationSettings: 'var(--athens-title-variation)',
-        }}
-      >
-        Aa
-      </Box>
-      <Line width="85%" bg="var(--athens-text-quiet)" />
-      <Flex gap="4px" alignItems="center">
-        <Line width="35%" bg="var(--athens-link)" />
-        <Box
-          width="18px"
-          height="9px"
-          css={{
-            backgroundColor: 'var(--athens-accent)',
-            backgroundImage: 'var(--athens-button-image)',
-            borderRadius: 'min(var(--athens-corner-small), 3px)',
-          }}
-        />
-      </Flex>
-    </Flex>
+const Bullet = ({ children }: { children: React.ReactNode }) => (
+  <Flex marginTop="var(--athens-block-gap)">
+    <Box
+      flex="none"
+      width="1em"
+      height="calc(1em * var(--athens-text-line))"
+      marginInlineEnd="0.4em"
+      css={{ background: 'var(--athens-bullet-color)', mask: 'var(--athens-bullet)' }}
+    />
+    <Box minWidth={0}>{children}</Box>
   </Flex>
+);
+
+const panel = {
+  overflow: 'hidden',
+  border: 'var(--athens-panel-edge) solid var(--athens-panel-edge-color)',
+  borderRadius: 'var(--athens-panel-corner)',
+};
+
+/** Athens at a quarter of its size: the menu with the open row, and a page. */
+const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
+  <Box aria-hidden height="7rem" overflow="hidden">
+    <Flex
+      style={style as React.CSSProperties}
+      width="400%"
+      height="400%"
+      transform="scale(0.25)"
+      transformOrigin="0 0"
+      padding="var(--athens-gap)"
+      gap="var(--athens-gap)"
+      color="var(--athens-text)"
+      userSelect="none"
+      css={{ background: 'var(--athens-backdrop-image), var(--athens-backdrop)' }}
+    >
+      <Flex
+        direction="column"
+        justifyContent="center"
+        gap="0.5rem"
+        flex="none"
+        width="38%"
+        paddingInline="1rem"
+        fontWeight="600"
+        fontSize="1.5rem"
+        fontFamily="var(--athens-font-menu)"
+        color="var(--athens-menu-text)"
+        css={{
+          ...panel,
+          borderImage: 'var(--athens-menu-frame)',
+          background: 'var(--athens-menu-image), var(--athens-menu)',
+          boxShadow: 'var(--athens-menu-edge), var(--athens-panel-shadow)',
+        }}
+      >
+        <Box paddingInline="0.75rem">Today</Box>
+        <Box
+          paddingInline="0.75rem"
+          paddingBlock="0.25rem"
+          color="var(--athens-current-text)"
+          marginInlineEnd="calc(var(--athens-current-end) - 1rem)"
+          css={{
+            background: 'var(--athens-current)',
+            boxShadow: 'var(--athens-current-shadow)',
+            borderRadius: 'var(--athens-current-corner)',
+          }}
+        >
+          Plan
+        </Box>
+        <Box paddingInline="0.75rem">Ideas</Box>
+      </Flex>
+      <Box
+        flex="1"
+        minWidth={0}
+        padding="1.5rem"
+        fontFamily="var(--athens-font)"
+        fontSize="calc(var(--athens-text-size) * 1.5)"
+        lineHeight="var(--athens-text-line)"
+        whiteSpace="nowrap"
+        css={{
+          ...panel,
+          borderImage: 'var(--athens-page-frame)',
+          background: 'var(--athens-page-image), var(--athens-page)',
+          boxShadow: 'var(--athens-panel-shadow)',
+        }}
+      >
+        <Box
+          fontSize="max(var(--athens-title-size), 2rem)"
+          lineHeight="1.3"
+          fontFamily="var(--athens-font-title)"
+          fontWeight="var(--athens-title-weight)"
+          fontStyle="var(--athens-title-style)"
+          letterSpacing="var(--athens-title-spacing)"
+          textTransform="var(--athens-title-case)"
+          textAlign="var(--athens-title-align)"
+          color="var(--athens-title-color)"
+          padding="var(--athens-title-padding)"
+          border="var(--athens-title-edge)"
+          css={{ background: 'var(--athens-title-fill)', fontVariationSettings: 'var(--athens-title-variation)' }}
+        >
+          Plan
+        </Box>
+        <Box height="var(--athens-title-rule-height)" css={{ background: 'var(--athens-title-rule)' }} />
+        <Bullet>Ask the team</Bullet>
+        <Bullet>
+          See{' '}
+          <Box
+            as="span"
+            color="var(--athens-link-text)"
+            fontWeight="var(--athens-link-weight)"
+            padding="var(--athens-link-padding)"
+            borderRadius="var(--athens-link-corner)"
+            textDecoration="var(--athens-link-line)"
+            css={{ background: 'var(--athens-link-fill)' }}
+          >
+            Ideas
+          </Box>
+        </Bullet>
+      </Box>
+    </Flex>
+  </Box>
 );
 
 /** Chooses how Athens looks, and takes themes from files. */

@@ -127,7 +127,7 @@
                                  ;; sidebars pad themselves.
                                  :pl "var(--safe-area-inset-left)"
                                  :pr "var(--safe-area-inset-right)"
-                                 :bg "background.floor"
+                                 :background "var(--backdrop)"
                                  :transitionDuration "fast"
                                  :transitionProperty "background"
                                  :transitionTimingFunction "ease-in-out"
@@ -137,7 +137,8 @@
                                                 :graph-switcher [graphs.view/switcher]}]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
-                                  :gap 0
+                                  :gap "var(--panel-gap)"
+                                  :p "var(--panel-gap)"
                                   :flex 1}
                        [left-sidebar/left-sidebar [notifications.view/button :menu]]
                        [:> MainContent {:rightSidebarWidth (right-sidebar/width)

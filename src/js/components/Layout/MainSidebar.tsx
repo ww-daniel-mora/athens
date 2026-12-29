@@ -52,13 +52,16 @@ export const MainSidebar = (props) => {
             userSelect="none"
             key="main sidebar"
             className="chakra-theme menu-letters menu-surface"
-            boxShadow="var(--athens-menu-edge)"
+            boxShadow="var(--athens-menu-edge), var(--panel-shadow)"
+            border="var(--panel-edge) solid var(--athens-panel-edge-color)"
+            borderImage="var(--menu-frame)"
+            borderRadius="var(--panel-corner)"
             transitionProperty="background"
             transitionTimingFunction="ease-in-out"
             transitionDuration="fast"
             pt={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
             pb="var(--safe-area-inset-bottom)"
-            height="var(--app-height)"
+            height="var(--panel-height)"
             position="sticky"
             overflow="hidden"
             overscrollBehavior="contain"
@@ -82,9 +85,7 @@ export const MainSidebar = (props) => {
             <Flex
               flexDirection="column"
               height="100%"
-              overflowY="auto"
-              overscrollBehavior="contain"
-              width={mainSidebarWidth + "px"}
+              width={`calc(${mainSidebarWidth}px - 2 * var(--panel-edge))`}
               pt={4}
             >
               {children}

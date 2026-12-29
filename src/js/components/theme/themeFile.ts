@@ -23,6 +23,17 @@ export const themeProperties = [
   // Letters and corners
   'font', 'font-title', 'font-code', 'title-weight', 'title-spacing', 'title-variation',
   'corner-small', 'corner', 'corner-large', 'icon-weight',
+  // Size and rhythm
+  'text-size', 'text-line', 'block-gap', 'page-width', 'page-margin', 'font-menu', 'menu-size',
+  'title-size', 'title-style', 'title-case', 'title-align', 'title-color', 'title-rule', 'title-rule-height',
+  'title-fill', 'title-edge', 'title-padding', 'label-case', 'label-spacing',
+  // Shape
+  'gap', 'backdrop', 'backdrop-image', 'panel-corner', 'panel-edge', 'panel-edge-color', 'panel-shadow',
+  'menu-frame', 'page-frame', 'card-edge', 'card-shadow', 'button-edge', 'icon-ends',
+  // Marks in the text
+  'bullet', 'bullet-closed', 'bullet-color', 'guide', 'guide-width', 'guide-rest',
+  'link-text', 'link-fill', 'link-line', 'link-weight', 'link-padding', 'link-corner', 'bracket', 'bracket-size',
+  'tag-text', 'tag-fill', 'tag-edge', 'tag-corner', 'tag-padding', 'tag-size', 'check-edge', 'check-corner',
 ].map(name => `--athens-${name}`);
 
 /** Of a file with its typefaces and pictures in it. */

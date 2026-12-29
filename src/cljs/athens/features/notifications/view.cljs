@@ -124,6 +124,7 @@
   [:> Button (merge {"aria-label"    (notifications/button-name unread)
                      :variant        "ghost"
                      :size           "sm"
+                     :fontSize       "var(--athens-menu-size)"
                      :justifyContent "flex-start"}
                     props)
    [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} [:> BellIcon]]

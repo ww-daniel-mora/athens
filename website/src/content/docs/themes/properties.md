@@ -50,7 +50,7 @@ The names say what a property is for, not what it looks like.
 |---|---|---|
 | `--athens-divider` | Lines between parts | Color |
 | `--athens-border` | The border of small windows, such as the dictation bar | Color |
-| `--athens-menu-edge` | The edge of the left menu | Shadow or `none` |
+| `--athens-menu-edge` | The edge of the left menu. For no edge, use `0 0 transparent`. | Shadow |
 | `--athens-popup-shadow` | The edge of popups | Shadow or `none` |
 | `--athens-dialog-shadow` | The edge of dialogs | Shadow or `none` |
 
@@ -103,6 +103,83 @@ Text on a filled button in the color of a link or a sign has the color of `--ath
 | `--athens-corner` | Corners of buttons, cards, and popups | Length |
 | `--athens-corner-large` | Corners of large parts, such as a board | Length |
 | `--athens-icon-weight` | The width of the lines in icons | Number, such as `2` |
+
+## Size and rhythm
+
+| Property | What it sets | Value |
+|---|---|---|
+| `--athens-text-size` | The size of the text of a page | Length, best in `rem` |
+| `--athens-text-line` | The height of a line of that text | Number, such as `1.5` |
+| `--athens-block-gap` | The space between blocks | Length |
+| `--athens-page-width` | The width at which a page stops growing | Length or `none` |
+| `--athens-page-margin` | Where a narrow page stands: `0` at the start, `auto` in the middle | `0` or `auto` |
+| `--athens-font-menu` | The typeface of the menus | List of typefaces |
+| `--athens-menu-size` | The size of the text in the left menu | Length, best in `rem` |
+| `--athens-title-size` | The size of page titles. A title gets smaller where it has no room. | Length, best in `rem` |
+| `--athens-title-style` | Upright or italic titles | `normal` or `italic` |
+| `--athens-title-case` | Titles in capitals. The text stays as you wrote it. | `none` or `uppercase` |
+| `--athens-title-align` | Where titles stand | `start` or `center` |
+| `--athens-title-color` | The color of page titles | Color |
+| `--athens-title-fill` | What is behind a title | Color |
+| `--athens-title-edge` | The line around a title | Border, such as `1px solid` |
+| `--athens-title-padding` | The space inside that line | One to four lengths |
+| `--athens-title-rule` | What is drawn under a title | Color, image, or `none` |
+| `--athens-title-rule-height` | The height of that drawing | Length with a unit |
+| `--athens-label-case` | Labels such as **Shortcuts** in capitals | `none` or `uppercase` |
+| `--athens-label-spacing` | The space between the letters of labels | Length or `normal` |
+
+## Shape
+
+On a screen that is at least 768 pixels wide, the menu, the page, and the right sidebar are panels. A phone has no room
+for space around them, so these properties do nothing there.
+
+| Property | What it sets | Value |
+|---|---|---|
+| `--athens-gap` | The space around the panels, at most `3rem` | Length with a unit |
+| `--athens-backdrop` | What shows in that space | Color |
+| `--athens-backdrop-image` | A texture in that space | Image or `none` |
+| `--athens-panel-corner` | The corners of the panels | Length with a unit |
+| `--athens-panel-edge` | The width of the line around the panels, at most `2rem` | Length with a unit |
+| `--athens-panel-edge-color` | The color of that line | Color |
+| `--athens-menu-frame` | A picture on the edge of the menu and the right sidebar | `border-image` value or `none` |
+| `--athens-page-frame` | A picture on the edge of the page | `border-image` value or `none` |
+| `--athens-panel-shadow` | The shadow of the panels. For no shadow, use `0 0 transparent`. | Shadow |
+
+These work on every screen:
+
+| Property | What it sets | Value |
+|---|---|---|
+| `--athens-card-edge` | The line around a page in the right sidebar | Border, such as `1px solid` |
+| `--athens-card-shadow` | The shadow of that page | Shadow or `none` |
+| `--athens-button-edge` | The line around the buttons at the top of the page | Border |
+| `--athens-icon-ends` | How the lines in icons end | `round` or `square` |
+
+## Marks in the text
+
+| Property | What it sets | Value |
+|---|---|---|
+| `--athens-bullet` | The shape of a bullet | Image, place, and size, as for `mask` |
+| `--athens-bullet-closed` | The shape of the bullet of a block with hidden blocks | The same |
+| `--athens-bullet-color` | The color of bullets | Color |
+| `--athens-guide` | The line beside the blocks inside a block | Color or image |
+| `--athens-guide-width` | The width of that line | Length |
+| `--athens-guide-rest` | How clear the line is while the pointer is elsewhere | `0` to `1` |
+| `--athens-link-text` | The words of a link in the text | Color |
+| `--athens-link-fill` | What is behind a link | Color |
+| `--athens-link-line` | A line under a link | Such as `underline 1px`, or `none` |
+| `--athens-link-weight` | The weight of links | `100` to `900`, or `inherit` |
+| `--athens-link-padding` | The space around the words of a link | One to four lengths |
+| `--athens-link-corner` | The corners of what is behind a link | Length |
+| `--athens-bracket` | The color of the brackets of a link | Color |
+| `--athens-bracket-size` | The size of the brackets. `0` hides them until you edit the block. | Length |
+| `--athens-tag-text` | The words of a tag | Color or `inherit` |
+| `--athens-tag-fill` | What is behind a tag | Color |
+| `--athens-tag-edge` | The line around a tag | Border |
+| `--athens-tag-corner` | The corners of a tag | Length |
+| `--athens-tag-padding` | The space inside a tag | One to four lengths |
+| `--athens-tag-size` | The size of the text of a tag | Length, best in `em`, or `inherit` |
+| `--athens-check-edge` | The width of the line of a checkbox | Length with a unit |
+| `--athens-check-corner` | The corners of a checkbox | Length |
 
 ## Properties that you can use
 

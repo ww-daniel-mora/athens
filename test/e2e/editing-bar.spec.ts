@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, exactBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, exactBlock, pageScroller, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { fakeKeyboard, KEYBOARD, waitForStableLayout } from './state-utils';
 
 // The editing bar gives a block's keyboard-only actions a touch path.
@@ -187,7 +187,7 @@ test.describe('by touch', () => {
         await menuClearOfTheBar();
         // Under a block at the top, where the long list of commands takes all
         // the height it is given.
-        await page.locator('#main-layout').evaluate(el => el.scrollTo(0, 0));
+        await pageScroller(page).evaluate(el => el.scrollTo(0, 0));
         await editBlock(page, 'one', 3);
         await menuClearOfTheBar();
 

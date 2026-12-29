@@ -35,7 +35,7 @@ export const Container = forwardRef((props, ref) => {
       data-childrenuids={childrenUids}
       css={{
         position: 'relative',
-        mt: 2,
+        mt: 'var(--athens-block-gap)',
         borderRadius: 'xs',
         transitionProperty: "common",
         transitionDuration: "fast",
@@ -46,14 +46,14 @@ export const Container = forwardRef((props, ref) => {
         "&.show-tree-indicator:before": {
           content: "''",
           position: "absolute",
-          width: "1px",
+          width: "var(--athens-guide-width)",
           left: "calc(1.375em + 1px)",
           top: "2em",
           bottom: "0",
-          opacity: "0",
+          opacity: "var(--athens-guide-rest)",
           transform: "translateX(50%)",
           transition: "background-color 0.2s ease-in-out, opacity 0.2s ease-in-out",
-          background: "separator.divider",
+          background: "var(--athens-guide)",
         },
         "&:hover.show-tree-indicator:before, &:focus-within.show-tree-indicator:before": { opacity: 1 },
         "&:after": {

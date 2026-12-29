@@ -316,3 +316,6 @@ export const openCurrentPageInSidebar = async (page: Page, title: string) => {
     await expect(page.locator('#right-sidebar').getByText(title).first()).toBeAttached();
     await waitForRemoteIdle(page);
 };
+
+/** What the page scrolls in: its own panel on a wide screen, all of the app on a phone. */
+export const pageScroller = (page: Page) => page.locator(isNarrow(page) ? '#main-layout' : 'main');

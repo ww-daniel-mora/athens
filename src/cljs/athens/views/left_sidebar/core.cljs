@@ -39,43 +39,42 @@
         is-open?          (left-sidebar-subs/get-sidebar-open?)]
     [:> MainSidebar {:isMainSidebarOpen is-open?}
 
-     [:> Flex {:flexDirection "column" :gap 6 :alignItems "stretch" :height "100%"}
+     [:<>
+      [:> Flex {:flexDirection "column" :gap 6 :alignItems "stretch" :flex "1 1 0" :minHeight 0
+                :overflowY "auto" :overscrollBehavior "contain"}
 
-      [:> VStack {:gap 0.5
-                  :role "navigation"
-                  :alignSelf "stretch"
-                  :as ButtonGroup
-                  :size "sm"
-                  :align "stretch"
-                  :px "var(--menu-gutter)"}
-       [:> Button {:onClick on-athena
-                   :variant "outline"
-                   :justifyContent "start"}
-        [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}}
-         [:> SearchIcon]]
-        "Find or Create a Page"]
-       [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarNowIcon]) (fn [_]
-                                                                                              (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))]
-       [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
-                                                                                          (router/navigate :pages))]
+       [:> VStack {:gap 0.5
+                   :role "navigation"
+                   :alignSelf "stretch"
+                   :as ButtonGroup
+                   :size "sm"
+                   :align "stretch"
+                   :px "var(--menu-gutter)"}
+        [:> Button {:onClick on-athena
+                    :variant "outline"
+                    :fontSize "var(--athens-menu-size)"
+                    :justifyContent "start"}
+         [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}}
+          [:> SearchIcon]]
+         "Find or Create a Page"]
+        [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarNowIcon]) (fn [_]
+                                                                                               (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))]
+        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
+                                                                                           (router/navigate :pages))]
 
-       [route-button (= route-name :graph) "Map" (r/as-element [:> GraphIcon]) (fn [_]
-                                                                                 (router/navigate :graph))]
-       notifications]
+        [route-button (= route-name :graph) "Map" (r/as-element [:> GraphIcon]) (fn [_]
+                                                                                  (router/navigate :graph))]
+        notifications]
 
-      [pinned-queries/pinned-queries]
+       [pinned-queries/pinned-queries]
 
-      [:f> shortcuts/global-shortcuts]
-
+       [:f> shortcuts/global-shortcuts]]
 
       [:> Flex {:as "footer"
                 :align "stretch"
-                :position "sticky"
-                :bottom 0
-                :bg "background.menu"
                 :flexDirection "column"
                 :flex "0 0 auto"
-                :mt "auto"
+                :pt 1
                 :px 2.5
                 :pb 2}
        [:> Separator {:mb 2}]

@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, deleteCurrentPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, deleteCurrentPage, isNarrow, openCurrentPageInSidebar, pageScroller, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, stamp } from './types-utils';
 import { centre, chooseOption, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
 
@@ -138,7 +138,7 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
   }
 
   // Dragging leaves the page where it is, whichever field was used last.
-  const pageScroll = () => page.locator('#main-layout').evaluate(el => el.scrollTop);
+  const pageScroll = () => pageScroller(page).evaluate(el => el.scrollTop);
   const before = await pageScroll();
   await drag(page, finger, await centre(header('alpha')), onScreen(await centre(header('beta'))), header('alpha'));
   await expect(headings).toHaveText(['beta', 'alpha']);

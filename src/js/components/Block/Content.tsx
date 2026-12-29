@@ -20,7 +20,7 @@ export const Content = ({ children, ...props }) => {
       overflow: "visible",
       fontWeight: "normal",
       letterSpacing: "normal",
-      lineHeight: "base",
+      lineHeight: "var(--athens-text-line)",
       zIndex: 2,
       flexGrow: 1,
       wordBreak: "break-word",
