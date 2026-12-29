@@ -1,4 +1,4 @@
-# 24. The encryption key stays outside the cluster
+# 25. The encryption key stays outside the cluster
 
 Date: 2026-12-29
 
