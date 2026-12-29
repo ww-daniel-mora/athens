@@ -2,7 +2,7 @@ import { expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
-import { openLeftSidebar } from './state-utils';
+import { openSettings } from './state-utils';
 
 // Automatic accessibility sweep over the app's shared chrome and every
 // top-level surface, in both themes. axe-core can only see a subset of real
@@ -51,9 +51,7 @@ const surfaces: Record<string, (page: Page) => Promise<void>> = {
     'settings': async page => {
         await page.goto('/#/pages');
         await page.locator('[data-athens-ready="true"]').waitFor();
-        // The button lives in the left sidebar, a closed drawer on a phone.
-        await openLeftSidebar(page);
-        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await openSettings(page);
         await page.getByRole('dialog').waitFor();
     },
     'search': async page => {

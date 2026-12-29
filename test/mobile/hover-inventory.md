@@ -29,7 +29,8 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/cljs/athens/features/pages/impl/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
-| `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | Text label of each icon-only secondary toolbar button | reveals information | hold the button; below 900px the overflow menu also shows icon and label |
+| `src/js/components/AccountMenu/PeopleOnPage.tsx` | `tooltip` | The name of a person who is on the page | reveals information | hold the button; the account menu lists everyone by name |
+| `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | The name of a toolbar button, with its keys | reveals information | hold the button; the word is beside the icon where the line has room |
 | `src/js/components/Block/Container.tsx` | `:hover` | Shows the vertical indent guide of an open block (also on focus within) | styling only | |
 | `src/js/components/Reactions/Reactions.tsx` | `tooltip` | Names who reacted; tapping the chip toggles your own reaction | reveals information | hold the chip |
 | `src/js/components/Block/Taskbox.tsx` | `:hover` | Previews the check icon on an unselected status menu item | styling only | |
@@ -44,10 +45,6 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/js/components/Notifications/NotificationItem.tsx` | `_hover` | Background highlight and pointer cursor | styling only | |
 | `src/js/components/Notifications/NotificationItem.tsx` | `revealOnHover` | A notification's Archive button | reveals action | under a coarse pointer they always show |
 | `src/js/components/PageHistory/HistoryPlayer.tsx` | `_hover` | Play button's background | styling only | |
-| `src/js/components/PresenceDetails/PresenceDetails.tsx` | `_hover` | Background highlight on the presence button | styling only | |
-| `src/js/components/PresenceDetails/PresenceDetails.tsx` | `onMouseEnter` | Opens the "N members online" tooltip | reveals information | tap the avatars; the menu lists the other members by name (no count) |
-| `src/js/components/PresenceDetails/PresenceDetails.tsx` | `onMouseLeave` | Closes that tooltip | styling only | |
-| `src/js/components/PresenceDetails/PresenceDetails.tsx` | `tooltip` | "N members online" | reveals information | tap the avatars; the menu lists the other members by name (no count) |
 | `src/js/components/Query/KanbanBoard.tsx` | `_hover` | Card background highlight | styling only | |
 | `src/js/components/utils/SimpleTooltip.tsx` | `tooltip` | The shared tooltip wrapper; what it shows depends on each call site, listed in the other rows | reveals information | hold the trigger, or tap one that is not a control |
 | `src/js/theme/theme.js` | `_hover` | Background colour in the button and accordion recipes | styling only | |

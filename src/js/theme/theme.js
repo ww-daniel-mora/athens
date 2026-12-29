@@ -361,6 +361,28 @@ const slotRecipes = {
         },
       },
     },
+    variants: {
+      size: {
+        sm: {
+          content: {
+            borderRadius: 'md',
+            padding: '1.5',
+          },
+          item: {
+            gap: '3',
+            px: '3',
+            py: '1.5',
+            minHeight: '9',
+            borderRadius: 'sm',
+            fontWeight: 'medium',
+          },
+          separator: {
+            my: '1.5',
+            mx: '0',
+          },
+        },
+      },
+    },
     defaultVariants: {
       size: 'sm',
     },

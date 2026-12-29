@@ -82,11 +82,11 @@
   :presence/same-page
   :<- [:presence/users-with-page-data]
   :<- [:current-route/name]
-  :<- [:current-route/uid]
+  :<- [:current-route/uid-compat]
   (fn [[users current-route-name current-route-uid] _]
     (case current-route-name
 
-      :page
+      (:page :page-by-title)
       (into {} (filterv (partial on-page-uid? current-route-uid)
                         users))
 
@@ -100,11 +100,11 @@
   :presence/diff-page
   :<- [:presence/users-with-page-data]
   :<- [:current-route/name]
-  :<- [:current-route/uid]
+  :<- [:current-route/uid-compat]
   (fn [[users current-route-name current-route-uid] _]
     (case current-route-name
 
-      :page
+      (:page :page-by-title)
       (into {} (filterv (complement (partial on-page-uid? current-route-uid))
                         users))
 
