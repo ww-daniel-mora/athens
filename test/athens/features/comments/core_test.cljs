@@ -13,11 +13,10 @@
     [athens.db                            :as db]
     [athens.effects]
     [athens.events]
-    [athens.events.auth]
-    [athens.events.users]
     [athens.features.comments.core        :as comments]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.router]
     [athens.screen                        :as screen]
     [athens.subs]
@@ -51,7 +50,7 @@
 (defn- apply!
   "Applies the event as the person who is signed in would send it."
   [event]
-  (let [me (get-in @rf-db/app-db [:auth/current-user :user/display-name] "Ada")]
+  (let [me (:user/display-name (session/me @rf-db/app-db) "Ada")]
     (atomic-resolver/resolve-transact! db/dsdb (assoc event
                                                       :event/presence-id me
                                                       :event/user-uid (user-of me)
@@ -81,19 +80,20 @@
 
 (defn- sign-in!
   [me]
-  (swap! rf-db/app-db assoc :auth/current-user {:user/uid (user-of me) :user/display-name me}))
+  (swap! rf-db/app-db session/account-changed {:user/uid (user-of me) :user/display-name me}))
 
 
 (defn- set-up!
   "Leaves Ada signed in to an Athens with comments, with a page of two blocks that
   Linus wrote."
   []
-  (reset! rf-db/app-db {:something              "else"
-                        :auth/instance-features {:comments true :notifications true}
-                        :selected-db            {:url "here"}
-                        :current-route          {:data {:name :page}}
-                        :users/directory        (vec (for [[name uid] user-of]
-                                                       {:user/uid uid :user/display-name name}))})
+  (reset! rf-db/app-db (session/parts-changed
+                         {:something       "else"
+                          :selected-db     {:url "here"}
+                          :current-route   {:data {:name :page}}
+                          :users/directory (vec (for [[name uid] user-of]
+                                                  {:user/uid uid :user/display-name name}))}
+                         {:comments true :notifications true}))
   (rf/clear-subscription-cache!)
   (graph/forget!)
   (d/reset-conn! db/dsdb @(common-db/create-conn))
@@ -306,7 +306,7 @@
         (let [seen (atom [])
               view (r/track! #(swap! seen conj (boolean (comments/enabled?))))]
           (doseq [features [{:comments false} {} {:comments true}]]
-            (swap! rf-db/app-db assoc :auth/instance-features features)
+            (swap! rf-db/app-db session/parts-changed features)
             (r/flush))
           (is (= [true false true] (dedupe @seen)))
           (r/dispose! view))))))
@@ -440,7 +440,7 @@
 (deftest the-reactions-of-a-comment
   (with-comments
     (fn []
-      (swap! rf-db/app-db assoc-in [:auth/instance-features :reactions] true)
+      (swap! rf-db/app-db #(session/parts-changed % (assoc (session/parts %) :reactions true)))
       (on-screen
         [panel-of note]
         (fn [container]
@@ -465,7 +465,7 @@
                container (.createElement js/document "div")
                _         (do (set! screen/matches? (constantly false))
                              (set-up!)
-                             (swap! rf-db/app-db assoc-in [:auth/instance-features :reactions] true)
+                             (swap! rf-db/app-db #(session/parts-changed % (assoc (session/parts %) :reactions true)))
                              (sign-in! "Linus"))
                _         (.appendChild js/document.body container)
                root      (rdom/create-root container)
@@ -739,7 +739,7 @@
             (testing "shows each person who takes part once, also one in two threads"
               (is (= 2 (count (all (chip) "[data-scope=avatar][data-part=root]")))))
             (testing "draws nothing when this Athens has no comments"
-              (act! #(swap! rf-db/app-db assoc :auth/instance-features {:comments false}))
+              (act! #(swap! rf-db/app-db session/parts-changed {:comments false}))
               (is (nil? (chip))))))))))
 
 
@@ -765,7 +765,7 @@
               (is (empty? (panels second-el))))
             (testing "draws nothing when this Athens has no comments, also with a box"
               (compose! other)
-              (act! #(swap! rf-db/app-db assoc :auth/instance-features {:comments false}))
+              (act! #(swap! rf-db/app-db session/parts-changed {:comments false}))
               (is (empty? (panels container))))))))))
 
 
@@ -784,9 +784,9 @@
         (is (= 0 (comments/rail-width)))
         (comments/toggle!))
       (testing "needs none when this Athens has no comments"
-        (swap! rf-db/app-db assoc :auth/instance-features {:comments false})
+        (swap! rf-db/app-db session/parts-changed {:comments false})
         (is (= 0 (comments/rail-width)))
-        (swap! rf-db/app-db assoc :auth/instance-features {:comments true}))
+        (swap! rf-db/app-db session/parts-changed {:comments true}))
       (testing "needs none on the list of all pages or the graph"
         (doseq [[page width] {:pages 0, :graph 0, :page 320, :home 320}]
           (swap! rf-db/app-db assoc :current-route {:data {:name page}})

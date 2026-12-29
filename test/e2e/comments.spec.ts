@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   //
   // The second boot is not belt-and-braces. Instance features reach the
   // client exactly once, on /auth/session at boot
-  // (athens.events.auth/:auth/session-checked); an out-of-band PATCH
+  // (athens.features.login.core/check); an out-of-band PATCH
   // does not push to a running client, and createPage below is an
   // in-app navigation, not a reload. So the original single-boot version
   // of this hook enabled the flag strictly after the app had already

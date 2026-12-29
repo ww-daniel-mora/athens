@@ -59,11 +59,15 @@ exists. For the others, the last column says where that code is.
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
 | `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the left sidebar | in place, the pinned section in `views/left_sidebar` |
-| `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
+| `features/session/` | what the server said about who is here: the account, the services of this Athens, the parts that are on | in place |
+| `features/login/` | asking who is signed in, the login page, the first account, an invite, your card in Settings, logging out | in place |
+| `features/members/` | the accounts and invites that an admin sees in Settings | in place |
+| `features/my_tokens/` | your API tokens in Settings | in place |
+| `features/server_settings/` | the switches for the parts of Athens and its status, in Settings | in place |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/graphs/` | the graphs that someone is in: making one, naming it, and going from one to another | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging`, `graph_address` (which graph an address is of) (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `settings_card` (the shape of a card in Settings), `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging`, `graph_address` (which graph an address is of) (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
 ## Shared and server
 

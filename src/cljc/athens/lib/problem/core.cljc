@@ -30,6 +30,13 @@
     :any]])
 
 
+(defn detail
+  "Returns the text for people of the answer `response`. When the answer has none, as
+  when the server does not answer at all, it returns `Something went wrong.`"
+  [response]
+  (or (:detail (:body response)) "Something went wrong."))
+
+
 (defn problem
   "Returns the answer for an error. `kind` is a keyword for programs, like
   `:conflict`. `detail` is a text for people."

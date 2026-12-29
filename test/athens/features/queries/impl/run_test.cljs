@@ -8,6 +8,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.queries.impl.run     :as run]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
     [datascript.core                      :as d]
     [re-frame.core                        :as rf]
@@ -127,7 +128,7 @@
   (comes! (map #(records/of server %) ["kind" "kind2"]))
   (let [before @rf-db/app-db]
     (try
-      (reset! rf-db/app-db {:auth/current-user {:user/display-name "Bob"}})
+      (reset! rf-db/app-db (session/account-changed {} {:user/display-name "Bob"}))
       (rf/clear-subscription-cache!)
       (is (= ["b"] (left [{:prop "Owner" :op "is" :value "me"}])))
       (finally

@@ -19,6 +19,15 @@
   (problem/problem 503 :unavailable long-detail))
 
 
+(deftest what-an-answer-says-went-wrong
+  (testing "is the detail for people"
+    (is (= "That account was removed." (problem/detail (conflict))))
+    (is (= long-detail (problem/detail unavailable))))
+  (testing "is a text of its own when the answer says nothing"
+    (doseq [response [{:status 500} {:status 502 :body "<html>"} {:status 404 :body {:title "Not found"}} nil]]
+      (is (= "Something went wrong." (problem/detail response))))))
+
+
 (deftest the-answer-for-an-error
   (testing "has the status in the response"
     (is (= 409 (:status (conflict))))

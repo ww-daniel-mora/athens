@@ -1,5 +1,6 @@
 (ns athens.subs
   (:require
+    [athens.features.session.core :as session]
     [day8.re-frame.tracing :refer-macros [fn-traced]]
     [re-frame.core         :as rf]))
 
@@ -85,31 +86,21 @@
 
 
 (defn feature-flags-value
-  "Plain equivalent of the :feature-flags sub, composed the same way
-  (settings' own :feature-flags merged under server-provided flags) but
-  taking db directly instead of re-frame's :<- input-signal machinery -
-  for imperative callers (DOM event handlers, onClick callbacks) that
-  only need a one-off read of the current value.
+  "Returns the feature flags: those of the settings, under the parts that the server has
+  switched on or off. The :feature-flags sub is the same for a view.
 
-  Calling rf/subscribe outside a Reagent render/reaction context (as
-  several call sites in athens.features.editor.impl.keydown used to)
-  creates a subscription re-frame has no way to safely dispose of - see
-  https://github.com/day8/re-frame/blob/master/docs/FAQs/UseASubscriptionInAnEventHandler.md.
-  The :feature-flags reg-sub below is left as-is (still :<--composed) so
-  its existing reactive callers elsewhere in the app keep proper
-  dependency-graph caching; this is a parallel, independently-correct
-  computation for the imperative case only."
+  Calling rf/subscribe outside a Reagent render/reaction context creates a subscription
+  re-frame has no way to safely dispose of, so code that is not a view calls this - see
+  https://github.com/day8/re-frame/blob/master/docs/FAQs/UseASubscriptionInAnEventHandler.md."
   [db]
   (merge (get (settings-value db) :feature-flags {})
-         (:auth/instance-features db)))
+         (session/parts db)))
 
 
 (rf/reg-sub
   :feature-flags
-  :<- [:settings]
-  :<- [:auth/instance-features]
-  (fn [[settings server-flags] _]
-    (merge (get settings :feature-flags {}) server-flags)))
+  (fn [db _]
+    (feature-flags-value db)))
 
 
 (defn feature-flag-enabled?

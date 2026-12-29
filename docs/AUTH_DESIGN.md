@@ -80,5 +80,13 @@ identity-shaped graph-operation arguments. `SECRET_SURFACE.edn` fails CI if an
 account- or credential-shaped field enters the graph schema or operation
 arguments without an explicit non-secret classification.
 
+## In the browser
+
+`athens.features.session` holds what the server said about who is here, and
+`athens.features.login` logs in and out and draws your card in Settings.
+`athens.features.members`, `athens.features.my-tokens` and
+`athens.features.server-settings` draw the other cards about accounts and this
+Athens. Each card shows its own failures.
+
 Operational configuration and backup details are in
 [`SECURE_STORE.md`](SECURE_STORE.md).

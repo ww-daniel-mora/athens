@@ -8,6 +8,7 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.features.link-offers.core     :as link-offers]
+    [athens.features.session.core                  :as session]
     [athens.lib.editor-elements.core               :as editor-elements]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [clojure.string                       :as str]
@@ -154,7 +155,7 @@
 (deftest new-pages
   (let [look!  (fn []
                  (outside!)
-                 (swap! rf-db/app-db assoc :auth/page-suggestions-enabled? true)
+                 (swap! rf-db/app-db session/signed-in {:page-suggestions-enabled true})
                  (link-offers/look-for! note 7 said))
         answer (fn [& mentions]
                  (rf/dispatch (conj (:on-success (first (:asked @world))) {:mentions (vec mentions)})))]
@@ -194,7 +195,7 @@
         (link-offers/pick! "box" true)
         (link-offers/link!)
         (is (= "Today: The [[box]] is hot, and [[Backup]] failed." (saved)))
-        (is (= {:something "else" :auth/page-suggestions-enabled? true} @rf-db/app-db))))
+        (is (= (session/signed-in {:something "else"} {:page-suggestions-enabled true}) @rf-db/app-db))))
     (testing "do not come after the offers were closed"
       (run-test-sync
         (look!)
@@ -207,7 +208,7 @@
         (look!)
         (answer)
         (rf/dispatch (conj (:on-failure (peek (:asked @world))) {:status 503}))
-        (is (= {:something "else" :auth/page-suggestions-enabled? true} @rf-db/app-db))))))
+        (is (= (session/signed-in {:something "else"} {:page-suggestions-enabled true}) @rf-db/app-db))))))
 
 
 (deftest picking

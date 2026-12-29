@@ -114,7 +114,7 @@ export const unindentLastBlock = async (page: Page) => {
 // The password-login feature (see docs/AUTH_DESIGN.md) means a fresh
 // self-hosted instance shows a login/bootstrap page instead of the app
 // until a session cookie exists - athens.boot dispatches
-// :auth/check-session-then-boot before it connects, so without this
+// the check of athens.features.login.core before it connects, so without this
 // the nav never appears and every spec times out on waitForBoot. This is
 // test setup, not the thing under test, so it goes through the API
 // (POST /api/v1/auth/bootstrap on a fresh backend, or /api/v1/auth/login
@@ -135,7 +135,7 @@ const e2eCredentials = {
 
 // components/web.clj's wrap-anti-forgery-except-bearer requires this
 // header on every session-cookie route (even unauthenticated ones like
-// login/bootstrap - see athens.events.auth's effects.cljs equivalent),
+// login/bootstrap - see athens.api for what the browser sends),
 // exempting only Authorization: Bearer requests. page.request has no
 // browser XHR to inherit this from, so it's set explicitly here.
 // Exported: notifications.spec.ts needs it too, for its own second-
@@ -211,8 +211,8 @@ export const pretendServices = (page: Page, services: { transcriptionEnabled?: t
  * Boot with an explicitly declared set of instance features.
  *
  * Boots twice on purpose. Instance features reach the client exactly
- * once, on /auth/session at boot (athens.events.auth's
- * :auth/session-checked); an out-of-band admin PATCH does not push to a
+ * once, on /auth/session at boot
+ * (athens.features.login.core/check); an out-of-band admin PATCH does not push to a
  * running client, and createPage is an in-app navigation rather than a
  * reload. Every suite that booted first and patched second was therefore
  * reading a value written strictly after the read, and only worked

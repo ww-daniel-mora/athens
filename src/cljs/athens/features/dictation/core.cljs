@@ -25,6 +25,7 @@
     [athens.features.dictation.impl.recorder :as recorder]
     [athens.features.dictation.impl.writer   :as writer]
     [athens.features.link-offers.core        :as link-offers]
+    [athens.features.session.core            :as session]
     [athens.lib.embeds.core                  :as embeds]
     [athens.util                             :as util]
     [clojure.string                          :as str]
@@ -191,7 +192,7 @@
   browser can record. A browser records only on a page that came over HTTPS or from
   localhost. Takes the app state."
   [db]
-  (boolean (and (:auth/transcription-enabled? db)
+  (boolean (and (session/can? db :dictation)
                 (recorder/possible?))))
 
 

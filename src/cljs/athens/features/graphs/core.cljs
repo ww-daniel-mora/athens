@@ -19,6 +19,7 @@
     ["/components/utils/overlayHistory" :refer [leavePage]]
     [athens.features.dictation.core :as dictation]
     [athens.features.graphs.impl.device :as device]
+    [athens.features.session.core   :as session]
     [athens.lib.graph-address.core  :as graph-address]
     [athens.lib.logging.core        :as log]
     [athens.lib.wire.core           :as wire]
@@ -66,7 +67,7 @@
 (rf/reg-event-fx
   ::load
   (fn [{:keys [db]} _]
-    (let [my-uid (get-in db [:auth/current-user :user/uid])]
+    (let [my-uid (:user/uid (session/me db))]
       {:api {:path       "/graphs"
              :all?       true
              :read       #(read-graph my-uid (here) %)
@@ -206,7 +207,7 @@
   (fn [{:keys [db]} [_ values]]
     (let [about (::form db)
           new?  (= :new about)
-          my-uid (get-in db [:auth/current-user :user/uid])]
+          my-uid (:user/uid (session/me db))]
       {:api {:method     (if new? :post :patch)
              :path       (if new? "/graphs" (str "/graphs/" about))
              :body       (select-keys values [:name :color])
