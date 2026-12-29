@@ -933,7 +933,9 @@
   (let [conn       (common-db/create-conn)
         config     (-> in-memory-config
                        (assoc-in [:config :oidc] {:issuer "https://idp.example.com"})
-                       (assoc-in [:config :assets] {:backend :disk}))
+                       (assoc-in [:config :assets] {:backend :disk})
+                       ;; Nothing listens on port 1.
+                       (assoc-in [:config :language-model] {:url "http://127.0.0.1:1/v1" :model "m"}))
         admin  (new-session! conn "admin-uid" :admin)
         member (new-session! conn "member-uid" :member)
         handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config
@@ -948,6 +950,8 @@
     (is (false? (get-in result [:body :metricsEnabled])))
     (is (= {:datascript true :opLog true :secureStore true}
            (get-in result [:body :health])))
+    (is (= {:languageModel "noAnswer" :transcription "off" :embeddings "off"}
+           (get-in result [:body :aiServices])))
     (testing "non-admin gets 403, not the facts"
       (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:session member})))))))
 

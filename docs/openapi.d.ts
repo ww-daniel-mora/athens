@@ -940,6 +940,18 @@ export interface components {
             uid: string;
         };
         Instance: {
+            /** @description How each service that runs a model meets a small request from this server: `answers`, `refusesKey` for its key or the lack of one, `noAnswer`, or `off` when none is set up. `answers` does not show that its model works. Without them the rest of Athens works. */
+            aiServices: {
+                /**
+                 * @description For the search by meaning.
+                 * @enum {string}
+                 */
+                embeddings: "answers" | "refusesKey" | "noAnswer" | "off";
+                /** @enum {string} */
+                languageModel: "answers" | "refusesKey" | "noAnswer" | "off";
+                /** @enum {string} */
+                transcription: "answers" | "refusesKey" | "noAnswer" | "off";
+            };
             /**
              * @description Where files are kept.
              * @enum {string}

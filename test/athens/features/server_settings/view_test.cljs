@@ -86,7 +86,8 @@
                                 (is (not (re-find #"Not for you" (stage/text el)))))
                               (-> (stage/answer! "/admin/instance"
                                                  {:version "9.8.7" :assets-backend "s3" :upload-limit-bytes (* 7 1024 1024)
-                                                  :oidc-enabled true :metrics-enabled true :health {:datascript true :secure-store true}})
+                                                  :oidc-enabled true :metrics-enabled true :health {:datascript true :secure-store true}
+                                                  :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}})
                                   (.then (fn []
                                            (testing "shows the version and the storage"
                                              (is (re-find #"9\.8\.7" (stage/text el)))
@@ -97,4 +98,16 @@
                                              (let [colors (mapv #(.-color (js/getComputedStyle (first (stage/named el "div" %)))) (pills el))]
                                                (is (= (colors 0) (colors 2) (colors 3) (colors 5)))
                                                (is (= (colors 1) (colors 4)))
-                                               (is (not= (colors 0) (colors 1)))))))))))))))))
+                                               (is (not= (colors 0) (colors 1)))))
+                                           (testing "says of each service that runs a model whether it answers"
+                                             (let [services (stage/all el ":scope > div > div:nth-child(3) > div")
+                                                   color    #(.-color (js/getComputedStyle %))
+                                                   colors   (mapv color services)
+                                                   off      (color (second (stage/all el ":scope > div > div:nth-child(2) > div")))]
+                                               (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
+                                                      (mapv stage/text services)))
+                                               (is (= (colors 0) (colors 2)))
+                                               (is (distinct? off (colors 0) (colors 1)) "one that fails does not look like one that is off")))
+                                           (stage/answer! "/admin/instance" {:ai-services {:language-model "off" :transcription "off" :embeddings "off"}})))
+                                  (.then #(testing "says which of them are off"
+                                            (is (re-find #"Language model off.*Dictation off.*Search by meaning off" (stage/text el)))))))))))))))

@@ -69,6 +69,9 @@ ever run that on a copy.
   the browser tests need. Set `FLUREE_URL` to use another one.
 - `npm run server:test` — backend tests.
 - `npm run clj:outdated` / `npm outdated` — dependency-currency checks.
+- `yarn website:pictures` — takes the pictures of the website again, from a made-up graph.
+  Run it after a change to how Athens looks. `PICTURES=board` takes only those with
+  "board" in the name.
 - `yarn lint` — the code checks. They report nothing on a clean tree. Two more
   run on their own: `yarn style` (format of Clojure files) and
   `yarn docs && yarn lint:docs` (docstrings).

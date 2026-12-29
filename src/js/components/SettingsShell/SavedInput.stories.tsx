@@ -85,3 +85,16 @@ export const EnterTriesAgain = meta.story({
     await expect(saved()).toEqual(['Grace', 'Grace']);
   },
 });
+
+export const LeavingTriesAgain = meta.story({
+  render: () => <Name />,
+  play: async ({ userEvent }) => {
+    const field = start();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Grace');
+    await userEvent.tab();
+    await userEvent.click(field);
+    await userEvent.tab();
+    await expect(saved()).toEqual(['Grace', 'Grace']);
+  },
+});

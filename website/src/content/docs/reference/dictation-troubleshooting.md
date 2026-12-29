@@ -6,6 +6,20 @@ description: Causes and solutions of common problems with dictation in Athens.
 Headings in quotation marks are messages that Athens shows. The *speech server* is whisper.cpp, which
 the Helm chart runs when `transcription.server.enabled` is `true`.
 
+## Check the connection
+
+The **Instance** card in **Settings** shows an administrator whether each service answers Athens:
+
+- **Dictation answers:** Athens reaches the speech service. The check sends no recording, so the service
+  can still fail to transcribe one.
+- **Dictation does not answer:** see
+  ["The speech service did not answer"](#the-speech-service-did-not-answer).
+- **Dictation refuses the key:** the API key is wrong or missing.
+- **Dictation off:** no speech service is configured.
+
+The card shows the same for the language model and the search by meaning. None of them affects
+`/health-check`, because the rest of Athens works without them.
+
 ## The microphone button is missing
 
 Check the following, in this order:

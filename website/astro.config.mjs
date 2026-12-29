@@ -20,7 +20,7 @@ export default defineConfig({
       plugins: [starlightLinksValidator({ exclude: ['/athens/library/', '/athens/storybook/', '/athens/api.html'] })],
       sidebar: [
         { label: 'Overview', slug: 'index' },
-        { label: 'Get started', items: ['get-started/kubernetes'] },
+        { label: 'Get started', items: ['get-started/tour', 'get-started/kubernetes'] },
         {
           label: 'Integration',
           items: [
