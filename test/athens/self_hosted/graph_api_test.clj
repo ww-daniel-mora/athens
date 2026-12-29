@@ -49,9 +49,9 @@
     (is (= [:page nil nil] (map #(graph-api/kind-of api %) ["p" "lost" "none"])))
     (testing "so a page that goes between two looks is no empty list"
       (is (= [nil nil nil]
-             [(graph-api/blocks-near api [:node/title "Gone"] {} {} nil 10)
-              (graph-api/list-pages api {:near "Gone"} nil 10)
-              (graph-api/list-links api {:near "Gone"} nil 10)])))))
+             [(graph-api/blocks-near api [[:node/title "Gone"]] {} {} nil 10)
+              (graph-api/list-pages api {:near ["Gone"]} nil 10)
+              (graph-api/list-links api {:near ["Gone"]} nil 10)])))))
 
 
 (deftest pages-and-blocks-are-read-flat

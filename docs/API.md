@@ -72,6 +72,7 @@ page, reads what is around that centre. It is a list like all others.
 | A page with all its blocks | `near=Athens` |
 | A block with all that is under it | `nearBlock=b1` |
 | The first two levels of a page | `near=Athens&depth=2` |
+| Several pages, one after the other | `near=Athens&near=Sparta`, up to 50 |
 | A page and the pages one link away | `near=Athens&distance=1` |
 | The highest blocks first | `near=Athens&order=nearest` |
 | Only the blocks on a page that have a word | `near=Athens&text=bus` |
@@ -82,6 +83,10 @@ page or a block with all that is under it, and `property` the name of the proper
 is the value of. So you can put the tree together again. When `childCount` is more than the
 blocks that you got, `depth` or a filter left them out: ask again with that block as the
 centre.
+
+Several pages come in the order in which you name them. When one of them is not there, the
+answer is a problem with the status 404 that names it. A page without blocks has nothing in
+the list: `GET /pages` with the same `near` and `distance=0` has its `childCount`.
 
 `GET /pages` and `GET /links` take `near` and `distance` as well.
 

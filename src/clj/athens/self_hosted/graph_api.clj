@@ -92,11 +92,11 @@
     "Those of `names` that could become pages. See `page-finder/new-pages-in`.")
 
   (blocks-near
-    [this centre question filters after n]
-    "Blocks around `centre`, which is `[:node/title ..]` or `[:block/uid ..]`, that fit the
-    filters of `find/blocks`. See `near/blocks` for the question. Each has its
-    `:block/depth` and `:block/distance`, and its `:place` as a delay. Nil when there is no
-    such centre.")
+    [this centres question filters after n]
+    "Blocks around `centres`, different ones, each `[:node/title ..]` or `[:block/uid ..]`,
+    that fit the filters of `find/blocks`. See `near/blocks` for the question. Each has its
+    `:block/depth` and `:block/distance`, and its `:place` as a delay. Nil when one of the
+    centres is not there.")
 
   (list-links
     [this filters after n]
@@ -106,8 +106,9 @@
     [this question after n]
     "Up to `n` pages in order of title, from the start or `after` a title. See
     `items/page`. With a `:text`, only those that have it in the title, in upper or lower
-    case. With the title of a page as `:near`, only that page and those at most
-    `:distance` links away from it, 1 when left out, each with its `:page/distance`.")
+    case. With the titles of pages as `:near`, only those pages and the ones at most
+    `:distance` links away from one of them, 1 when left out, each with its
+    `:page/distance`. Nil when one of these pages is not there.")
 
   (list-blocks-by-property
     [this prop-key prop-value after n]
@@ -136,9 +137,23 @@
           (graph-ops/extract-atomics op)))
 
 
+(defn- entities
+  "The entity ids of these lookup refs, or nil when one of them is not there."
+  [db refs]
+  (let [found (map #(:db/id (d/entity db %)) refs)]
+    (when (every? some? found)
+      found)))
+
+
+(defn- pages-titled
+  "The entity ids of the pages with these titles, or nil when one of them is not there."
+  [db titles]
+  (entities db (map #(vector :node/title %) titles)))
+
+
 (defn- around
-  "See `blocks-near`, for a centre with this entity id."
-  [db centre question filters after n]
+  "See `blocks-near`, for centres with these entity ids."
+  [db centres question filters after n]
   (let [question (cond-> question
                    (some some? (vals filters)) (assoc :fits? (set (find/matching db filters))))
         ;; The top of the first tree can be a block, deep in its page.
@@ -149,7 +164,7 @@
                    :block/distance distance
                    ;; Only that of the last one is needed.
                    :place          (delay (near/place db found))))
-          (near/blocks db centre question after n))))
+          (near/blocks db centres question after n))))
 
 
 (def ^:private versions-kept 8)
@@ -233,7 +248,7 @@
     (when-some [db (page-then versions (:connection op-log) uid seq going-on?)]
       (let [e (:db/id (d/entity db [:block/uid uid]))]
         {:page   (select-keys (items/page db e) [:page/uid :page/title :page/child-count])
-         :blocks #(around db e %1 {} %2 %3)})))
+         :blocks #(around db [e] %1 {} %2 %3)})))
 
 
   (read-block
@@ -278,28 +293,28 @@
 
 
   (blocks-near
-    [_ centre question filters after n]
+    [_ centres question filters after n]
     (let [db @(:conn datascript)]
-      (when-some [e (:db/id (d/entity db centre))]
-        (around db e question filters after n))))
+      (when-some [centres (entities db centres)]
+        (around db centres question filters after n))))
 
 
   (list-links
     [_ {:keys [near] :as filters} after n]
     (let [db @(:conn datascript)]
-      (when (or (nil? near) (d/entity db [:node/title near]))
+      (when (or (nil? near) (pages-titled db near))
         (links/links db filters after n))))
 
 
   (list-pages
     [_ {:keys [text near distance]} after n]
-    (let [db     @(:conn datascript)
-          text   (some-> text string/lower-case)
-          centre (when near (:db/id (d/entity db [:node/title near])))
-          away   (when centre
-                   (into {} (for [[distance pages] (map-indexed vector (links/near db centre (or distance 1))), page pages]
-                              [page distance])))]
-      (when (or centre (nil? near))
+    (let [db      @(:conn datascript)
+          text    (some-> text string/lower-case)
+          centres (when near (pages-titled db near))
+          away    (when centres
+                    (into {} (for [[distance pages] (map-indexed vector (links/near db centres (or distance 1))), page pages]
+                               [page distance])))]
+      (when (or centres (nil? near))
         (into []
               (comp (remove #(= after (:v %)))
                     (filter #(or (nil? text) (string/includes? (string/lower-case (:v %)) text)))

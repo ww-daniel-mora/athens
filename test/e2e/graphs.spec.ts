@@ -208,6 +208,8 @@ test('A new graph is closed to agents until you say otherwise', async ({ page })
     // The first graph is on the same list, and stays as it is.
     const before = await choice('Athens').inputValue();
     await choice(name).selectOption('Read');
+    // To leave the page before that could stop the request.
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
     await openSettings(page, 'AI agents');
     await expect(choice(name)).toHaveValue('read');

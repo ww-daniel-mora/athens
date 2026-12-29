@@ -70,8 +70,8 @@
 
 
 (defn- no-page
-  [title]
-  (problem/not-found (str "No page titled \"" title "\".")))
+  [& titles]
+  (problem/not-found (str "No page titled " (string/join ", " (map #(str "\"" % "\"") titles)) ".")))
 
 
 (defn- no-block
@@ -80,7 +80,15 @@
 
 
 (def ^:private near-page
-  [:near {:optional true :description "The title of a page: only what is around it."} :string])
+  [:near {:optional true :description "The title of a page: only what is around it. Send it again for each of several pages, at most 50."}
+   [:or :string [:vector {:min 1 :max 50} :string]]])
+
+
+(defn- with-titles
+  "The query with `:near` as a list, each title once."
+  [{:keys [near] :as query}]
+  (cond-> query
+    near (assoc :near (into [] (distinct) (if (string? near) [near] near)))))
 
 
 (defn- distance
@@ -89,17 +97,17 @@
 
 
 (defn- wrong-centre
-  "The problem with what a request says about the centre of a list, or nil."
+  "The problem with what a request says about the centres of a list, or nil."
   [api {:keys [near near-block] :as query}]
   (cond
     (and near near-block)
-    (problem/validation-failed "A list has one centre: `near` or `nearBlock`.")
+    (problem/validation-failed "A list has one kind of centre: `near` or `nearBlock`.")
 
     (and (not (or near near-block)) (some query [:distance :depth :order]))
     (problem/validation-failed "`distance`, `depth` and `order` need a centre: `near` or `nearBlock`.")
 
-    (and near (nil? (graph-api/page-uid api near)))
-    (no-page near)
+    (not-every? #(graph-api/page-uid api %) near)
+    (apply no-page (remove #(graph-api/page-uid api %) near))
 
     (and near-block (nil? (graph-api/kind-of api near-block)))
     (no-block near-block)))
@@ -109,13 +117,13 @@
   (into collection/query
         [[:text {:optional true :description "Text that is in the title, in upper or lower case."} [:string {:min 1 :max 1000}]]
          near-page
-         (distance "With `near`: how many links away, in any direction. 1 when you leave it out.")]))
+         (distance "With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out.")]))
 
 
 (defn- pages-list-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [question (select-keys query [:text :near :distance])]
+    (let [question (with-titles (select-keys query [:text :near :distance]))]
       (or (wrong-centre api question)
           (collection/answer query
                              {:list-name       ["pages" (into (sorted-map) question)]
@@ -187,13 +195,13 @@
         [[:like {:optional true :description "Blocks that mean something close to this text, also in other words, the closest first. Goes with the filters, not with a centre. What is not close enough is left out, and without a filter the list ends after 1000 blocks."} [:string {:min 1 :max 1000}]]
          near-page
          [:nearBlock {:optional true :description "The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title."} :string]
-         (distance "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.")
+         (distance "With a centre: how many links away from the nearest one, in any direction. 0, the centre with all that is under it, when you leave it out.")
          [:depth {:optional true :description "With a centre: how many levels to go down. All of them when you leave it out."} nat-int?]
          [:order {:optional    true
                   :description "With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first."}
           [:enum "reading" "nearest"]]
          [:at {:optional    true
-               :description "With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times."}
+               :description "With one page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times."}
           pos-int?]]))
 
 
@@ -222,7 +230,7 @@
 (defn- blocks-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [{:keys [like near near-block order at] :as query} query
+    (let [{:keys [like near near-block order at] :as query} (with-titles query)
           going-on? (some? (:cursor query))
           ms       #(some-> % Instant/parse .toEpochMilli)
           around   (select-keys query [:near :near-block :distance :depth :order])
@@ -230,7 +238,7 @@
                        (update :edited-from ms)
                        (update :edited-before ms))
           question (cond-> (select-keys around [:distance :depth]) order (assoc :order (keyword order)))
-          centre   (if near [:node/title near] [:block/uid near-block])
+          centres  (if near (map #(vector :node/title %) near) [[:block/uid near-block]])
           list     {:list-name ["blocks" (into (sorted-map) (remove (comp nil? val)) (merge filters around {:at at :like like}))]
                     :position  (comp force :place)}
           answer   (fn [position-schema fetch]
@@ -243,17 +251,17 @@
             (by-meaning api query
                         (fn [] (answer [:tuple :double :string] #(graph-api/blocks-like api like filters %1 %2))))
 
-            (and at (or (not (or near (= :page (some->> near-block (graph-api/kind-of api)))))
+            (and at (or (not (or (= 1 (count near)) (= :page (some->> near-block (graph-api/kind-of api)))))
                         (:distance query)
                         (some some? (vals filters))))
-            (problem/validation-failed "`at` needs a page as the centre, and goes with `depth` and `order` only.")
+            (problem/validation-failed "`at` needs one page as the centre, and goes with `depth` and `order` only.")
 
             at
-            (page-then api (or near-block (graph-api/page-uid api near)) at going-on?
+            (page-then api (or near-block (graph-api/page-uid api (first near))) at going-on?
                        (fn [{:keys [blocks]}] (answer near/place-schema #(blocks question %1 %2))))
 
             (or near near-block)
-            (answer near/place-schema #(graph-api/blocks-near api centre question filters %1 %2))
+            (answer near/place-schema #(graph-api/blocks-near api centres question filters %1 %2))
 
             :else
             (answer [:tuple nat-int? :string] #(graph-api/find-blocks api filters %1 %2)))))))
@@ -262,13 +270,13 @@
 (def ^:private links-query
   (into collection/query
         [near-page
-         (distance "With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out.")]))
+         (distance "With `near`: only links between pages that are so many links away from one of these, in any direction. 1 when you leave it out.")]))
 
 
 (defn- links-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [filters (select-keys query [:near :distance])]
+    (let [filters (with-titles (select-keys query [:near :distance]))]
       (or (wrong-centre api filters)
           (collection/answer query
                              {:list-name       ["links" (into (sorted-map) filters)]
@@ -396,7 +404,7 @@
           {:get {:access :read
                  :openapi     {:operationId "listBlocks"}
                  :summary     "Find blocks, or read those around a page or a block"
-                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
+                 :description "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. Several pages can be the centre: they come first, in the order in which you name them. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out."
                  :parameters  {:query blocks-query}
                  :responses   (merge {200 {:body (collection/of v1-schema/found-block)}} (v1-schema/problems 404 409))
                  :handler     (blocks-handler api)}}]

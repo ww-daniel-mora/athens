@@ -17,6 +17,9 @@ use, and tokens that can be limited to reading.
   whoever asks, so Athens alone decides what each may do.
 - It has few tools, made for what an agent does, and answers with an outline of text. It has
   none that deletes.
+- A tool that reads a graph answers with one list of the API, and has its `limit` and its
+  `cursor` ([14](0014-one-way-to-read-the-graph.md)). What needs two lists is two tools. The
+  code that shows a list also says how to go on, so no tool can leave that out.
 - An edit names the text that the agent read. The API refuses it when the block has another.
 - The Helm chart starts it only when asked to.
 
