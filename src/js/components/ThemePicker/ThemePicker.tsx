@@ -263,7 +263,7 @@ export const ThemePicker = ({ themes, chosen, onChoose, onAdd, onRemove, cssOf }
         <Button size="sm" variant="outline" onClick={() => file.current?.click()}>Add a theme…</Button>
         {current && (
           <Button size="sm" variant="ghost" onClick={() => save(current.name, cssOf(current.id))}>
-            Save a copy of {current.name}
+            Download {current.name}
           </Button>
         )}
         {current?.isOwn && (

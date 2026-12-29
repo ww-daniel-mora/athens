@@ -92,14 +92,23 @@ The website has a page on building a theme.
 
 `designs/menus/` has the drawings.
 
+## Changes
+
+- **One way to save.** What someone changes counts at once, everywhere. There is
+  no Save button, also not for a part of a window: people cannot know which of
+  their changes it is for. A text saves itself when someone leaves its field:
+  `SavedInput`. `yarn lint:save-buttons` looks for the others.
+- **A button makes, sends or removes something,** and says which: "Make graph",
+  "Add", "Delete page". Until then nothing has happened, and Cancel is beside it.
+- **A change that fails says so** where it was made, and shows the old value.
+
 ## Settings
 
 - **One page.** What is set and then stays is in Settings, in a section of its
   group: you, this device, the graph, the server. A menu or a page can open
   Settings at a section, and has no window of its own for settings.
 - **It says whom it affects.** The line below the title of a section does.
-- **It counts at once.** There is no Save. A text saves itself when someone
-  leaves its field: `SavedInput`.
+- **It counts at once,** as [every change](#changes) does.
 - **The search knows it.** A new setting adds its name to its section in
   `src/cljs/athens/views/pages/settings.cljs`.
 
