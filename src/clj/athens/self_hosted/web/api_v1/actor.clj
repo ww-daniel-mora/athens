@@ -70,6 +70,27 @@
             (problem/unauthorized "A valid session or Bearer token is required."))))))
 
 
+(def of-account
+  "Route data for what is about an account or about all of Athens. Every other route is
+  about a graph, and needs someone who is in it."
+  {:of-account true})
+
+
+(def wrap-graph
+  "Refuses whoever is not in the graph, and any token for another graph than the first:
+  nobody has said yet what an agent may do there. The answer is the one for a graph that
+  is not there."
+  {:name    ::wrap-graph
+   :compile (fn [{:keys [of-account]} _]
+              (when-not of-account
+                (fn [handler store graph]
+                  (fn [{:keys [actor] :as request}]
+                    (if (and (or (= secure-store/first-graph graph) (nil? (bearer-token request)))
+                             (secure-store/member? store graph (:user/uid actor)))
+                      (handler request)
+                      (problem/not-found "There is no such graph."))))))})
+
+
 (def session-only
   "Route data for what no token may do."
   {:access    :session

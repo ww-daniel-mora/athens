@@ -9,7 +9,7 @@
 
 
 ;; Internal state
-;; channel -> session info
+;; channel -> session info. `:graph` is the uid of the graph that the connection is to.
 (defonce clients (atom {}))
 
 
@@ -20,9 +20,16 @@
   (get @clients channel))
 
 
+(defn- in-graph
+  "The entries of the clients that have this graph open."
+  [graph]
+  (filter #(= graph (:graph (val %))) @clients))
+
+
 (defn get-client-sessions
-  []
-  (vals @clients))
+  "Of the clients that have this graph open."
+  [graph]
+  (map val (in-graph graph)))
 
 
 (defn get-client-username
@@ -85,12 +92,12 @@
 
 
 (defn broadcast!
-  "Broadcasts event to all connected clients"
-  [{:event/keys [id] :as event}]
+  "Sends the event to every client that has this graph open, and to nobody else."
+  [graph {:event/keys [id] :as event}]
   (log/debug "Broadcasting event-id:" id "type:" (common-events/find-event-or-atomic-op-type event))
-  (when (seq @clients)
+  (when-some [channels (seq (map key (in-graph graph)))]
     (when-let [serialized-event (serialize-valid event)]
-      (doseq [channel (keys @clients)]
+      (doseq [channel channels]
         (send-serialized! channel event serialized-event)))))
 
 

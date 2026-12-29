@@ -51,7 +51,8 @@
 (defn routes
   []
   ["/telemetry"
-   {:post {:access      :session
+   {:of-account true
+    :post {:access      :session
            :openapi     {:operationId "sendLog" :security [{:session []}]}
            :tags        ["Server"]
            :summary     "Put errors of a client in the log of the server"

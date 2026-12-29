@@ -60,8 +60,8 @@
        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
                                                                                           (router/navigate :pages))]
 
-       [route-button (= route-name :graph) "Graph" (r/as-element [:> GraphIcon]) (fn [_]
-                                                                                   (router/navigate :graph))]]
+       [route-button (= route-name :graph) "Map" (r/as-element [:> GraphIcon]) (fn [_]
+                                                                                 (router/navigate :graph))]]
 
       [pinned-queries/pinned-queries]
 

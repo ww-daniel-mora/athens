@@ -6,8 +6,7 @@
     [athens.self-hosted.auth     :as auth]
     [athens.self-hosted.changes  :as changes]
     [athens.self-hosted.clients  :as clients]
-    [athens.self-hosted.op-log   :as op-log]
-    [athens.self-hosted.web.datascript :as web.datascript]))
+    [athens.self-hosted.op-log   :as op-log]))
 
 
 (def supported-event-types
@@ -47,19 +46,19 @@
   away then closes its connections that were added, so it is asked after that, and before
   anything new is sent."
   [conn log channel session {:keys [position pages-only?] :as args} still-active?]
-  (let [snapshot (locking web.datascript/single-writer-guard
-                   (if-some [missed (when position (changes/since log position))]
-                     (do
-                       (clients/add-client! channel session)
-                       (if (still-active?)
-                         (do
-                           (log/debug "Sending" (count missed) "missed changes to authenticated client")
-                           (run! #(clients/send! channel %) missed)
-                           :added)
-                         (do
-                           (clients/remove-client! channel)
-                           nil)))
-                     {:db @conn :seq (op-log/position log)}))]
+  (let [snapshot (op-log/alone log (fn []
+                                     (if-some [missed (when position (changes/since log position))]
+                                       (do
+                                         (clients/add-client! channel session)
+                                         (if (still-active?)
+                                           (do
+                                             (log/debug "Sending" (count missed) "missed changes to authenticated client")
+                                             (run! #(clients/send! channel %) missed)
+                                             :added)
+                                           (do
+                                             (clients/remove-client! channel)
+                                             nil)))
+                                       {:db @conn :seq (op-log/position log)})))]
     (if-some [{:keys [db seq]} (when (map? snapshot) snapshot)]
       (let [records (if pages-only? (records/pages db) (records/all db))
             log-id  (op-log/id log)]
@@ -93,6 +92,7 @@
         session    (assoc (select-keys session-intro mutable-presence-fields)
                           :username   username
                           :session-id session-id
+                          :graph      (:graph log)
                           :user/uid   (:user/uid session-user))]
     ;; Presence sessions carry durable account UIDs. Keep them out of logs;
     ;; operational visibility is the connection counter, not identity data.
@@ -101,29 +101,25 @@
     (if (join! conn log channel session args still-active?)
       (do
         (clients/send! channel
-                       (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions))))
-        (clients/broadcast! (common-events/build-presence-online-event (public-session session)))
+                       (common-events/build-presence-all-online-event (map public-session (clients/get-client-sessions (:graph log)))))
+        (clients/broadcast! (:graph log) (common-events/build-presence-online-event (public-session session)))
 
         ;; confirm
         (common-events/build-event-accepted id))
       (do
         ;; Someone who joined at the same moment can have been told that it is here.
-        (clients/broadcast! (common-events/build-presence-offline-event (public-session session)))
+        (clients/broadcast! (:graph log) (common-events/build-presence-offline-event (public-session session)))
         (unauthenticated id)))))
 
 
 (defn hello-handler
   "Accounts are mandatory - a connecting client must already have proved
   its identity via /auth/login or the OIDC flow (see
-  athens.self-hosted.auth/active-session-user, the one function in this
-  codebase allowed to resolve a trusted identity from a session -
-  previously duplicated here as a private resolve-session-user, now
-  shared) before its :presence/hello is accepted. There is no
-  shared-password or anonymous fallback; a client with no resolvable,
-  active account is rejected outright. So is a client that would not understand
-  what it is sent."
+  athens.self-hosted.auth/active-member), and be in this graph, before its
+  :presence/hello is accepted. There is no shared-password or anonymous fallback. A
+  client that would not understand what it is sent is rejected too."
   [conn log secure-store channel http-session {:event/keys [id args]}]
-  (let [account #(auth/active-session-user secure-store http-session)]
+  (let [account #(auth/active-member secure-store (:graph log) http-session)]
     (if-let [session-user (account)]
       (if (= common-events/protocol (:protocol args))
         (valid-session conn log channel id args session-user account)
@@ -137,7 +133,7 @@
   ;; the registry for any other channel would create its entry, and every
   ;; entry receives every broadcast: an unauthenticated socket would then be
   ;; sent all live edits.
-  (if-let [{:keys [session-id]} (clients/get-client-session channel)]
+  (if-let [{:keys [session-id graph]} (clients/get-client-session channel)]
     (let [args                  (select-keys args mutable-presence-fields)
           ;; Always build a new event with the session-id for this channel.
           ;; If the client sends a incorrect/spoofed session-id, it will be ignored.
@@ -146,7 +142,7 @@
                                (if (contains? registry channel)
                                  (update registry channel merge args)
                                  registry)))
-      (clients/broadcast! presence-update-event)
+      (clients/broadcast! graph presence-update-event)
       (common-events/build-event-accepted id))
     (common-events/build-event-rejected id
                                         :introduce-yourself
@@ -156,7 +152,7 @@
 (defn goodbye-handler
   [session]
   (let [presence-offline-event (athens.common-events/build-presence-offline-event (public-session session))]
-    (clients/broadcast! presence-offline-event)))
+    (clients/broadcast! (:graph session) presence-offline-event)))
 
 
 (defn presence-handler

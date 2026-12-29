@@ -6,7 +6,8 @@
   uses the API."
   (:require
     [athens.common.telemetry-limits :as telemetry-limits]
-    [athens.lib.problem.core        :as problem])
+    [athens.lib.problem.core        :as problem]
+    [athens.self-hosted.secure-store :as secure-store])
   (:import
     (java.time
       Instant)
@@ -246,6 +247,35 @@
    [:kind [:enum "link" "email"]]
    [:role role]
    [:email {:optional true :description "Whom to send it to, for an invite by email."} [:maybe :string]]])
+
+
+;; Graphs
+
+(def ^:private graph-name
+  [:string {:min 1 :max 60}])
+
+
+(def ^:private graph-color
+  (into [:enum] (map name) secure-store/graph-colors))
+
+
+(def graph
+  (named "Graph"
+         [:map
+          [:uid :string]
+          [:name graph-name]
+          [:color graph-color]
+          [:role {:description "What you are in it. An `owner` can change its name and color."} [:enum "owner" "member"]]
+          [:address {:description "Where a browser opens it. The API of the graph is there too: `api/v1` after this address."} :string]
+          [:people {:description "Everyone who is in it, you too. All of them can read and change everything in it."} [:vector directory-entry]]]))
+
+
+(def graph-create-body
+  [:map [:name graph-name] [:color graph-color]])
+
+
+(def graph-update-body
+  [:map [:name {:optional true} graph-name] [:color {:optional true} graph-color]])
 
 
 ;; Tokens

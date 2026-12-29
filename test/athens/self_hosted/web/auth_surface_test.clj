@@ -55,10 +55,12 @@
   (let [conn   (common-db/create-conn)
         config {:config {:in-memory? true}}]
     (web/make-handler
-      {:conn conn} (op-log-helpers/new-op-log) config {:registry (test-registry)} {}
-      *secure-store* (mailer/map->SmtpInvitationMailer
-                       {:smtp-config {:enabled? false}})
-      nil)))
+      {:datascript        {:conn conn}
+       :op-log            (op-log-helpers/new-op-log)
+       :config            config
+       :metrics           {:registry (test-registry)}
+       :secure-store      *secure-store*
+       :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})})))
 
 
 (defn- unauthenticated-request
