@@ -52,17 +52,29 @@
      :tail      (subs value end)}))
 
 
+(defn writes-with-alt-gr?
+  "Checks whether a key event of the browser writes a character with AltGr. Windows
+  says that Ctrl and Alt are down then. On a Polish keyboard, AltGr+Z writes ż and is
+  not Ctrl+Z."
+  [event]
+  (boolean (and (.-ctrlKey event)
+                (.-altKey event)
+                (.getModifierState event "AltGraph"))))
+
+
 (defn key-down
   "Returns what a `keydown` event in a `textarea` says: `:key`, `:key-code`,
   `:target`, whether `:shift`, `:meta`, `:ctrl` and `:alt` are down, and what
-  `selected` returns for the `textarea`."
+  `selected` returns for the `textarea`. When AltGr writes a character, `:ctrl` and
+  `:alt` are false."
   [event]
-  (let [target (.-target event)]
+  (let [target  (.-target event)
+        letter? (writes-with-alt-gr? event)]
     (merge {:key      (.-key event)
             :key-code (.-keyCode event)
             :target   target
             :shift    (.-shiftKey event)
             :meta     (.-metaKey event)
-            :ctrl     (.-ctrlKey event)
-            :alt      (.-altKey event)}
+            :ctrl     (and (.-ctrlKey event) (not letter?))
+            :alt      (and (.-altKey event) (not letter?))}
            (selected target))))

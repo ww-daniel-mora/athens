@@ -381,7 +381,7 @@
                   ;; was not left.
                   save-fn           #(when (and (= composer-uid @compose-uid)
                                                 (not (seq @value-atom)))
-                                       (rf/dispatch [::events/hide-editor]))
+                                       (rf/dispatch [::events/hide-editor thread-uid]))
                   update-fn         #(reset! value-atom %)
                   send!             (fn []
                                       (when (not (str/blank? @value-atom))
