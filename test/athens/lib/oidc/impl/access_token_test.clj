@@ -1,6 +1,6 @@
-(ns athens.self-hosted.access-token-test
+(ns athens.lib.oidc.impl.access-token-test
   (:require
-    [athens.self-hosted.access-token :as sut]
+    [athens.lib.oidc.impl.access-token :as sut]
     [clojure.test :refer [deftest is testing]])
   (:import
     (com.nimbusds.jose

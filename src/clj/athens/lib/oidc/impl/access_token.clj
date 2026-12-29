@@ -1,4 +1,4 @@
-(ns athens.self-hosted.access-token
+(ns ^:no-doc athens.lib.oidc.impl.access-token
   "Checks the access tokens that an OIDC provider gives to programs for Athens: JWTs as
   RFC 9068 describes them. Athens gives out none of these."
   (:require

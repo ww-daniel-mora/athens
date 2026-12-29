@@ -19,13 +19,13 @@
             invite (secure-store/create-email-invite!
                      store (:user/uid admin) "oidc@example.com" :member)
             claim  {:email "oidc@example.com"
-                    :email_verified true
+                    :email-verified? true
                     :name "OIDC User"
-                    :sub "subject-123"}]
+                    :subject "subject-123"}]
         (is (thrown? clojure.lang.ExceptionInfo
               (#'web.oidc/complete-or-login!
                store issuer (:raw-token invite)
-               (assoc claim :email_verified false))))
+               (assoc claim :email-verified? false))))
         (let [user (#'web.oidc/complete-or-login!
                     store issuer (:raw-token invite) claim)]
           (is (= :oidc (:user/auth-method user)))
@@ -34,7 +34,7 @@
                              store issuer nil claim)))))
         (testing "email alone cannot select or take over an identity"
           (is (nil? (#'web.oidc/complete-or-login!
-                     store issuer nil (assoc claim :sub "attacker")))))))))
+                     store issuer nil (assoc claim :subject "attacker")))))))))
 
 
 (def ^:private handler
@@ -80,11 +80,12 @@
 (defn- return-from-provider
   "The answer to a browser that comes back signed in as the subject, with this session."
   [store session subject]
-  (with-redefs [web.oidc/fetch-userinfo (fn [_ _]
-                                          {:sub subject :email "other@example.com"
-                                           :email_verified true :name "Someone"})]
-    ((web.oidc/make-routes store {:config {:oidc {:issuer issuer}}} {:provider (constantly {:userinfo-endpoint "unused"})})
-     {:request-method :get :uri "/oidc/complete" :session session})))
+  (let [who-signed-in (fn [token]
+                        (when (= "token-of-this-sign-in" token)
+                          {:subject subject :email "other@example.com" :email-verified? true :name "Someone"}))]
+    ((web.oidc/make-routes store {:config {:oidc {:issuer issuer}}} {:provider (constantly {}) :who-signed-in who-signed-in})
+     {:request-method :get :uri "/oidc/complete" :session session
+      :oauth2/access-tokens {:oidc {:token "token-of-this-sign-in"}}})))
 
 
 (defn- outcome
@@ -172,3 +173,10 @@
                                             :headers {"host" "athens.example.com"}
                                             :session (assoc session ::oauth2/state "state")
                                             :query-params {"error" "access_denied" "state" "state"}})))))))
+
+
+(deftest nobody-is-signed-in-when-the-provider-does-not-say-who-it-was
+  (let [routes   (web.oidc/make-routes nil {:config {:oidc {:issuer issuer}}} {:provider (constantly {}) :who-signed-in (constantly nil)})
+        response (routes {:request-method :get :uri "/oidc/complete" :session {:user/uid "someone" :oidc/connect-until 1}})]
+    (is (= "unavailable" (outcome response)))
+    (is (= {:user/uid "someone"} (:session response)))))
