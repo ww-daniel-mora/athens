@@ -44,6 +44,12 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       as="main"
       // The comments rail finds what scrolls by this class.
       className="main-content"
+      height="var(--main-height)"
+      border="var(--panel-edge) solid var(--athens-panel-edge-color)"
+      borderImage="var(--page-frame)"
+      borderRadius="var(--panel-corner)"
+      boxShadow="var(--panel-shadow)"
+      background="var(--athens-page-image), var(--athens-page)"
       flex="1 1"
       position="relative"
       flexDir="column"
@@ -56,10 +62,10 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       // (views.cljs).
       pt="var(--safe-area-inset-top)"
       // A bottom bar already stands clear of the gesture bar.
-      pb="max(0px, var(--safe-area-inset-bottom) - var(--bottom-bar-height))"
+      pb="calc(max(0px, var(--safe-area-inset-bottom) - var(--bottom-bar-height)) + var(--link-offers-room))"
       // The right sidebar is fixed, so make way for it. A margin, so that the
       // comments rail at this element's right edge stays beside it.
-      mr={isRightSidebarOpen ? `${unsavedRightSidebarWidth}vw` : 0}
+      mr={isRightSidebarOpen ? `calc(${unsavedRightSidebarWidth}vw + var(--panel-gap))` : 0}
       // The comments rail is absolutely positioned inside this element, so
       // the padding is what stops it overlapping the prose. Reserved whenever
       // the rail is in use (`rail-width` of athens.features.comments.core), also on a

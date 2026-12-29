@@ -1,0 +1,134 @@
+/* Console: a terminal. One size of one typeface, and the title is a bar of light. Light is ink on teletype paper. Dark is amber on black. */
+
+:root {
+  /* Surfaces */
+  --athens-name: "Console";
+  --athens-page: #efebdf;
+  --athens-page-image: repeating-linear-gradient(0deg, rgb(0 0 0 / 3%) 0 1px, transparent 1px 3px);
+  --athens-menu: #efebdf;
+  --athens-card: #e6e1d2;
+  --athens-raised: #f8f5ec;
+  --athens-sunken: #ddd7c5;
+  --athens-popup: #efebdf;
+
+  /* Words */
+  --athens-text: #1b1813;
+  --athens-text-quiet: #5a5345;
+  --athens-text-faint: #b4ac98;
+  --athens-link: #000;
+  --athens-menu-text: #1b1813;
+  --athens-menu-text-quiet: #5a5345;
+  --athens-line-text: #1b1813;
+
+  /* Edges and shape */
+  --athens-divider: rgb(27 24 19 / 45%);
+  --athens-border: #5a5345;
+  --athens-menu-edge: inset -1px 0 rgb(27 24 19 / 45%);
+  --athens-popup-shadow: 0 0 0 1px #1b1813;
+  --athens-dialog-shadow: 0 0 0 1px #1b1813;
+  --athens-corner-small: 0;
+  --athens-corner: 0;
+  --athens-corner-large: 0;
+
+  /* Buttons and rows */
+  --athens-fill: transparent;
+  --athens-hover: rgb(27 24 19 / 10%);
+  --athens-press: rgb(27 24 19 / 20%);
+  --athens-current: #1b1813;
+  --athens-current-text: #efebdf;
+  --athens-current-corner: var(--athens-corner-small);
+  --athens-current-end: 0.625rem;
+  --athens-current-curve: 0px;
+  --athens-accent: #1b1813;
+  --athens-accent-text: #efebdf;
+  --athens-focus: #8a4b00;
+  --athens-icon-weight: 1.5;
+  --athens-icon-ends: square;
+
+  /* Signs */
+  --athens-badge: #1b1813;
+  --athens-badge-text: #efebdf;
+  --athens-highlight: #1b1813;
+  --athens-highlight-text: #efebdf;
+
+  /* Letters */
+  --athens-font: "JetBrains Mono", ui-monospace, monospace;
+  --athens-font-title: "JetBrains Mono", ui-monospace, monospace;
+  --athens-font-code: "JetBrains Mono", ui-monospace, monospace;
+  --athens-text-size: 0.9375rem;
+  --athens-text-line: 1.6;
+  --athens-menu-size: 0.8125rem;
+  --athens-block-gap: 0.25rem;
+  --athens-page-width: 56rem;
+  --athens-label-case: uppercase;
+  --athens-label-spacing: 0.08em;
+
+  /* Title */
+  --athens-title-size: 0.9375rem;
+  --athens-title-weight: 800;
+  --athens-title-spacing: 0.08em;
+  --athens-title-variation: normal;
+  --athens-title-case: uppercase;
+  --athens-title-color: #efebdf;
+  --athens-title-fill: #1b1813;
+  --athens-title-padding: 0.3125rem 0.75rem;
+
+  /* Marks in the text */
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M5 3.5 8.5 7 5 10.5' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 3v8M3 7h8' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: #5a5345;
+  --athens-guide: rgb(27 24 19 / 30%);
+  --athens-guide-rest: 1;
+  --athens-link-weight: 700;
+  --athens-bracket: #5a5345;
+  --athens-check-corner: 0;
+}
+
+.dark {
+  --athens-page: #0b0906;
+  --athens-page-image: repeating-linear-gradient(0deg, rgb(255 180 40 / 3.5%) 0 1px, transparent 1px 3px);
+  --athens-menu: #0b0906;
+  --athens-card: #16110a;
+  --athens-raised: #2a2010;
+  --athens-sunken: #1c160c;
+  --athens-popup: #0b0906;
+
+  --athens-text: #ffb52e;
+  --athens-text-quiet: #c98d26;
+  --athens-text-faint: #6b4a12;
+  --athens-link: #fff0c9;
+  --athens-menu-text: #ffb52e;
+  --athens-menu-text-quiet: #bd8320;
+  --athens-line-text: #ffb52e;
+
+  --athens-divider: rgb(255 181 46 / 38%);
+  --athens-border: #bd8320;
+  --athens-menu-edge: inset -1px 0 rgb(255 181 46 / 38%);
+  --athens-popup-shadow: 0 0 0 1px #ffb52e;
+  --athens-dialog-shadow: 0 0 0 1px #ffb52e;
+
+  --athens-hover: rgb(255 181 46 / 14%);
+  --athens-press: rgb(255 181 46 / 26%);
+  --athens-current: #ffb52e;
+  --athens-current-text: #0b0906;
+  --athens-accent: #ffb52e;
+  --athens-accent-text: #0b0906;
+  --athens-focus: #fff0c9;
+
+  --athens-badge: #ffb52e;
+  --athens-badge-text: #0b0906;
+  --athens-alert: #ff7a5c;
+  --athens-highlight: #ffb52e;
+  --athens-highlight-text: #0b0906;
+  --athens-error: #ff9a84;
+  --athens-warning: #ffd27a;
+  --athens-success: #9be36b;
+  --athens-info: #9fd0ff;
+
+  --athens-title-color: #0b0906;
+  --athens-title-fill: #ffb52e;
+
+  --athens-bullet-color: #c98d26;
+  --athens-guide: rgb(255 181 46 / 30%);
+  --athens-bracket: #c98d26;
+}

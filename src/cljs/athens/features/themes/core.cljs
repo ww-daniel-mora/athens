@@ -26,9 +26,11 @@
 
 (def ^:private shipped
   (for [[id css] [[default-id (resource/inline "athens/features/themes/impl/nameplate.css")]
-                  ["classic" (resource/inline "athens/features/themes/impl/classic.css")]
-                  ["index" (resource/inline "athens/features/themes/impl/index.css")]
-                  ["hi-fi" (resource/inline "athens/features/themes/impl/hi_fi.css")]]]
+                  ["folio" (resource/inline "athens/features/themes/impl/folio.css")]
+                  ["pebble" (resource/inline "athens/features/themes/impl/pebble.css")]
+                  ["hi-fi" (resource/inline "athens/features/themes/impl/hi_fi.css")]
+                  ["console" (resource/inline "athens/features/themes/impl/console.css")]
+                  ["index" (resource/inline "athens/features/themes/impl/index.css")]]]
     {:id id :css css :file (readTheme css) :own? false}))
 
 

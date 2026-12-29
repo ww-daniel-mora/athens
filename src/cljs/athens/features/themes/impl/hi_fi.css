@@ -1,65 +1,142 @@
-/* Hi-Fi: the metal, the bevels and the green display of a desktop music player from 1998.
-   It shows how far a theme can go: textures and edges, and letters of its own for the menus. */
+/* Hi-Fi: a piece of stereo equipment. A dark metal case with screws, and the page is its display. */
 
 :root {
+  /* Surfaces */
   --athens-name: "Hi-Fi";
+  --athens-backdrop: #121316;
+  --athens-page: #b4c29b;
+  --athens-page-image: repeating-linear-gradient(0deg, rgb(20 40 10 / 3%) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(20 40 10 / 3%) 0 1px, transparent 1px 3px);
+  --athens-menu: #2b2d33;
+  --athens-menu-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 4%) 0 1px, transparent 1px 3px), linear-gradient(180deg, #3d4048, #26282d 55%, #1c1d21);
+  --athens-line: #2b2d33;
+  --athens-line-at-top: #2b2d33;
+  --athens-line-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 4%) 0 1px, transparent 1px 3px), linear-gradient(180deg, #4a4d56, #2b2d33 50%, #1c1d21);
+  --athens-card: #a6b58c;
+  --athens-raised: #c2cfab;
+  --athens-sunken: #9fae86;
+  --athens-popup: #b4c29b;
 
-  --athens-page: #0b0f0b;
-  --athens-page-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 2.5%) 0 1px, transparent 1px 3px);
-  --athens-menu: #34374b;
-  --athens-menu-image: linear-gradient(90deg, #464a63, #34374b 30%, #292c3d);
-  --athens-line: #34374b;
-  --athens-line-at-top: #34374b;
-  --athens-line-image: linear-gradient(180deg, #4d516b, #34374b 45%, #292c3d);
-  --athens-card: #171c17;
-  --athens-raised: #202720;
-  --athens-sunken: #060906;
-  --athens-popup: #171c17;
+  /* Words */
+  --athens-text: #17210f;
+  --athens-text-quiet: #34432a;
+  --athens-text-faint: #7d8c68;
+  --athens-link: #17210f;
+  --athens-menu-text: #e9ebf0;
+  --athens-menu-text-quiet: #b3b7c2;
+  --athens-line-text: #e9ebf0;
+  --athens-line-text-quiet: #d3d6de;
 
-  --athens-text: #6bf06b;
-  --athens-text-quiet: #46b346;
-  --athens-text-faint: #28552a;
-  --athens-link: #ffc83d;
-  --athens-menu-text: #eceefa;
-  --athens-menu-text-quiet: #bdc2dc;
-  --athens-line-text: #eceefa;
-  --athens-line-text-quiet: #d3d6ea;
+  /* Edges and shape */
+  --athens-gap: 8px;
+  --athens-panel-corner: 0px;
+  --athens-panel-edge: 14px;
+  --athens-panel-edge-color: #34363d;
+  --athens-panel-shadow: 0 0 transparent;
+  --athens-menu-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48' fill='%2334363d'/%3E%3Cpath d='M1 48V1H48' stroke='%23878c97' stroke-width='2' fill='none'/%3E%3Cpath d='M47 0V47H0' stroke='%23060607' stroke-width='2' fill='none'/%3E%3Cpath d='M15.5 33V15.5H33' stroke='%23060607' fill='none'/%3E%3Cpath d='M32.5 15V32.5H15' stroke='%23767b86' fill='none'/%3E%3Cg fill='%2315161a' stroke='%239a9fab' stroke-width='.8'%3E%3Ccircle cx='8' cy='8' r='3.4'/%3E%3Ccircle cx='40' cy='8' r='3.4'/%3E%3Ccircle cx='8' cy='40' r='3.4'/%3E%3Ccircle cx='40' cy='40' r='3.4'/%3E%3C/g%3E%3Cpath d='M6 6l4 4M42 6l-4 4M6 42l4-4M42 42l-4-4' stroke='%239a9fab'/%3E%3C/svg%3E") 16 / 16px stretch;
+  --athens-page-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%2334363d'/%3E%3Cpath d='M1 36V1H36' stroke='%23878c97' stroke-width='2' fill='none'/%3E%3Cpath d='M35 0V35H0' stroke='%23060607' stroke-width='2' fill='none'/%3E%3Crect x='7' y='7' width='22' height='22' fill='%230a0b0c'/%3E%3Cpath d='M29.5 7V29.5H7' stroke='%23767b86' fill='none'/%3E%3C/svg%3E") 12 / 12px stretch;
+  --athens-divider: rgb(20 40 10 / 45%);
+  --athens-border: #0a0b0c;
+  --athens-menu-edge: 0 0 transparent;
+  --athens-popup-shadow: 0 0 0 1px #0a0b0c, 0 0 0 5px #34363d, 0 0 0 6px #0a0b0c;
+  --athens-dialog-shadow: 0 0 0 1px #0a0b0c, 0 0 0 5px #34363d, 0 0 0 6px #0a0b0c;
+  --athens-corner-small: 2px;
+  --athens-corner: 3px;
+  --athens-corner-large: 3px;
 
-  --athens-divider: rgb(130 200 130 / 25%);
-  --athens-border: rgb(130 200 130 / 40%);
-  --athens-menu-edge: inset 1px 1px #7b80a0, inset -2px 0 #171925;
-  --athens-popup-shadow: 0 0 0 1px #171925, 0 0 0 3px #4d516b, 0 0 0 4px #171925;
-  --athens-dialog-shadow: 0 0 0 1px #171925, 0 0 0 4px #4d516b, 0 0 0 5px #171925;
-
-  --athens-fill: rgb(170 180 220 / 10%);
-  --athens-hover: rgb(170 180 220 / 18%);
-  --athens-press: rgb(170 180 220 / 28%);
-  --athens-button-image: linear-gradient(180deg, rgb(255 255 255 / 16%), transparent 50%, rgb(0 0 0 / 18%));
-  --athens-button-shadow: inset 1px 1px rgb(255 255 255 / 35%), inset -1px -1px rgb(0 0 0 / 55%);
-  --athens-current: #0b0f0b;
-  --athens-current-text: #6bf06b;
-  --athens-current-shadow: inset 1px 1px #171925, inset -1px -1px #666b8a;
-  --athens-current-corner: 0;
+  /* Buttons and rows */
+  --athens-fill: rgb(0 0 0 / 30%);
+  --athens-hover: rgb(135 140 125 / 22%);
+  --athens-press: rgb(135 140 125 / 34%);
+  --athens-button-image: linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 48%, rgb(0 0 0 / 25%));
+  --athens-button-shadow: inset 1px 1px rgb(255 255 255 / 40%), inset -1px -1px rgb(0 0 0 / 60%);
+  --athens-current: #b4c29b;
+  --athens-current-text: #17210f;
+  --athens-current-shadow: inset 2px 2px 3px rgb(0 0 0 / 55%), 0 1px rgb(255 255 255 / 25%);
+  --athens-current-corner: var(--athens-corner-small);
   --athens-current-end: 0.625rem;
   --athens-current-curve: 0px;
-  --athens-accent: #7d5a10;
-  --athens-accent-text: #fff;
-  --athens-focus: #ffc83d;
+  --athens-accent: #ff8a1f;
+  --athens-accent-text: #1d0e00;
+  --athens-focus: #ff8a1f;
+  --athens-icon-weight: 2;
+  --athens-icon-ends: square;
 
-  --athens-badge: #ffc83d;
+  /* Signs */
+  --athens-badge: #ff4a3a;
+  --athens-badge-text: #fff;
+  --athens-alert: #8c1500;
+  --athens-highlight: #17210f;
+  --athens-highlight-text: #b4c29b;
+  --athens-error: #7a1200;
+  --athens-warning: #5a3b00;
+  --athens-success: #17450f;
+  --athens-info: #123c66;
+
+  /* Letters */
+  --athens-font: "Chakra Petch", system-ui, sans-serif;
+  --athens-font-menu: "Chakra Petch", system-ui, sans-serif;
+  --athens-font-title: "Doto", monospace;
+  --athens-text-size: 1rem;
+  --athens-text-line: 1.5;
+  --athens-menu-size: 0.875rem;
+  --athens-block-gap: 0.375rem;
+  --athens-page-width: 50rem;
+  --athens-label-case: uppercase;
+  --athens-label-spacing: 0.1em;
+
+  /* Title */
+  --athens-title-size: 3rem;
+  --athens-title-weight: 900;
+  --athens-title-spacing: -0.02em;
+  --athens-title-variation: "ROND" 0;
+  --athens-title-case: uppercase;
+  --athens-title-rule: linear-gradient(90deg, transparent 0 58%, rgb(180 194 155 / 82%) 58%), repeating-linear-gradient(90deg, #17210f 0 9px, transparent 9px 12px);
+  --athens-title-rule-height: 12px;
+
+  /* Marks in the text */
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4.5 4.5h5v5h-5z'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 3.5h7v7h-7z' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: #17210f;
+  --athens-guide: repeating-linear-gradient(0deg, rgb(20 40 10 / 55%) 0 1px, transparent 1px 3px);
+  --athens-guide-rest: 1;
+  --athens-link-weight: 700;
+  --athens-bracket: #4d5f3b;
+  --athens-tag-edge: 1px solid;
+  --athens-tag-padding: 0 0.5em;
+  --athens-tag-size: 0.875em;
+  --athens-check-corner: 0;
+}
+
+.dark {
+  --athens-page: #06110a;
+  --athens-page-image: repeating-linear-gradient(0deg, rgb(0 0 0 / 22%) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(0 0 0 / 22%) 0 1px, transparent 1px 3px);
+  --athens-card: #0c1f12;
+  --athens-raised: #143020;
+  --athens-sunken: #030a05;
+  --athens-popup: #0c1f12;
+
+  --athens-text: #62f08c;
+  --athens-text-quiet: #4cc274;
+  --athens-text-faint: #1d5a30;
+  --athens-link: #b6ffca;
+
+  --athens-divider: rgb(98 240 140 / 35%);
+  --athens-border: rgb(98 240 140 / 50%);
+
+  --athens-current: #06110a;
+  --athens-current-text: #62f08c;
+
   --athens-alert: #ff7a5c;
-  --athens-highlight: #ffc83d;
-  --athens-error: #ff8a6e;
+  --athens-highlight: #62f08c;
+  --athens-highlight-text: #06110a;
+  --athens-error: #ff9a84;
   --athens-warning: #ffc83d;
-  --athens-success: #6bf06b;
+  --athens-success: #62f08c;
   --athens-info: #8fc7ff;
 
-  --athens-font: Verdana, "DejaVu Sans", system-ui, sans-serif;
-  --athens-font-title: "Courier New", "Liberation Mono", ui-monospace, monospace;
-  --athens-title-weight: 700;
-  --athens-title-spacing: -0.03em;
-  --athens-title-variation: normal;
-  --athens-corner-small: 0;
-  --athens-corner: 0;
-  --athens-corner-large: 0;
+  --athens-title-rule: linear-gradient(90deg, transparent 0 58%, rgb(6 17 10 / 80%) 58%), repeating-linear-gradient(90deg, #62f08c 0 9px, transparent 9px 12px);
+
+  --athens-bullet-color: #62f08c;
+  --athens-guide: repeating-linear-gradient(0deg, rgb(98 240 140 / 45%) 0 1px, transparent 1px 3px);
+  --athens-bracket: #3fa562;
 }

@@ -49,7 +49,7 @@
                       :size         "sm"
                       :alignSelf    "center"
                       :fontSize     "xs"
-                      :color        "foreground.secondary"
+                      :color        "color-mix(in srgb, currentColor 72%, transparent)"
                       :variant      "ghost"
                       :borderRadius "full"
                       :css          {"span" {:display "contents"}}}

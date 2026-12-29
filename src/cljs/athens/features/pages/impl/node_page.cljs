@@ -416,7 +416,7 @@
                 :on-key-down (fn [e] (handle-key-down e uid state children))
                 :on-change   (fn [e] (handle-change e state))}])
 
-            [:> HStack {:width "fit-content" :gridArea "main"}
+            [:> HStack {:width "fit-content" :gridArea "main" :justifySelf "var(--athens-title-align)"}
              ;; empty word break to keep span on full height else it will collapse to 0 height (weird ui)
              (if (str/blank? (:title/local @state))
                [:wbr]

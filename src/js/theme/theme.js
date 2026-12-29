@@ -70,6 +70,7 @@ const layerStyles = {
   menuRow: {
     value: {
       position: 'relative',
+      fontSize: 'var(--athens-menu-size)',
       '&[data-active], &[data-active]:hover': {
         color: 'var(--athens-current-text)',
         background: 'var(--athens-current)',
@@ -742,10 +743,8 @@ const config = defineConfig({
     // LinkOffers writes its height. It is never there together with the bar.
     ':root:has(.link-offers)': {
       '--dictation-room': 'calc(var(--link-offers-height, 0px) + 0.75rem)',
-    },
-    // So that the last block of a page can be scrolled above the card.
-    ':root:has(.link-offers) #main-layout': {
-      paddingBottom: 'var(--dictation-room)',
+      // So that the last block of a page can be scrolled above the card.
+      '--link-offers-room': 'var(--dictation-room)',
     },
     '::highlight(link-offer-picked)': {
       textDecoration: 'underline 2px var(--link-offer-line)',
@@ -756,10 +755,13 @@ const config = defineConfig({
     // Icons take the weight of their lines from the theme.
     'svg.tabler-icon': {
       strokeWidth: 'var(--athens-icon-weight)',
+      strokeLinecap: 'var(--athens-icon-ends)',
     },
     // Chakra declares its tokens again on `.chakra-theme`, so inside these they follow the
     // properties set here. A menu, and the page's line, can have letters of their own.
     '.menu-letters': {
+      '--athens-font': 'var(--athens-font-menu)',
+      fontFamily: 'var(--athens-font-menu)',
       '--athens-text': 'var(--athens-menu-text)',
       '--athens-text-quiet': 'var(--athens-menu-text-quiet)',
       color: 'var(--athens-menu-text)',
@@ -777,6 +779,11 @@ const config = defineConfig({
     '.page-surface': {
       '--athens-text': 'var(--page-text)',
       '--athens-text-quiet': 'var(--page-text-quiet)',
+      '--athens-font': 'var(--page-font)',
+      '--athens-title-size': 'min(var(--page-title-size), 1.875rem)',
+      '--athens-title-rule-height': '0px',
+      '--athens-page-width': 'none',
+      fontFamily: 'var(--page-font)',
       color: 'var(--page-text)',
     },
     // Over the page, the menu has no page to reach.
@@ -789,6 +796,18 @@ const config = defineConfig({
     },
     ':root': {
       '--menu-gutter': '0.625rem',
+      // On a phone all of the app scrolls, on a wide screen the page scrolls in its panel.
+      '--main-height': 'auto',
+      '--panel-gap': '0px',
+      '--panel-edge': '0px',
+      '--panel-corner': '0px',
+      '--menu-frame': 'none',
+      '--page-frame': 'none',
+      '--panel-shadow': '0 0 transparent',
+      '--panel-height': 'calc(var(--app-height) - 2 * var(--panel-gap))',
+      '--backdrop': 'var(--athens-page-image), var(--athens-page)',
+      '--page-font': 'var(--athens-font)',
+      '--page-title-size': 'var(--athens-title-size)',
       '--page-text': 'var(--athens-text)',
       '--page-text-quiet': 'var(--athens-text-quiet)',
       '--navigation-bar-height': 'calc(48px + var(--safe-area-inset-bottom))',
@@ -804,10 +823,11 @@ const config = defineConfig({
       '--link-offer-line': 'var(--athens-badge)',
       // What the messages leave free over that for the dictation bar or the offered links.
       '--dictation-room': '0px',
+      '--link-offers-room': '0px',
       '--touch-target': '44px',
       // A line of a block's text, and the row that it and its controls are in
       // (components/Row).
-      '--row-line': '1.5rem',
+      '--row-line': 'calc(var(--athens-text-size) * var(--athens-text-line))',
       '--row-height': 'var(--row-line)',
       '@media (pointer: coarse)': {
         '--row-height': 'var(--touch-target)',
@@ -826,15 +846,27 @@ const config = defineConfig({
         '--screen-height': 'calc(100dvh - var(--keyboard-inset))',
       },
     },
+    // On a wide screen the menu, the page and the right sidebar can be panels with space
+    // around them. The line lies over the top of the first two.
+    '@media (min-width: 768px)': {
+      ':root': {
+        '--main-height': 'var(--panel-height)',
+        // Never so wide that the parts have no room.
+        '--panel-gap': 'clamp(0px, var(--athens-gap), 3rem)',
+        '--panel-edge': 'clamp(0px, var(--athens-panel-edge), 2rem)',
+        '--menu-frame': 'var(--athens-menu-frame)',
+        '--page-frame': 'var(--athens-page-frame)',
+        '--panel-corner': 'var(--athens-panel-corner)',
+        '--panel-shadow': 'var(--athens-panel-shadow)',
+        '--backdrop': 'var(--athens-backdrop-image), var(--athens-backdrop)',
+      },
+    },
     'html, body': {
       bg: 'background.floor',
       color: 'foreground.primary',
       lineHeight: '1.5',
       height: 'var(--app-height)',
       fontFamily: 'default',
-    },
-    '#main-layout': {
-      backgroundImage: 'var(--athens-page-image)',
     },
     // Design-language principle: motion honors reduced-motion preferences.
     // One rule here replaces per-component handling.

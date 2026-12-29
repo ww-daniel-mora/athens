@@ -47,8 +47,11 @@
   []
   (let [this (r/current-component)]
     (into [:> Box {:as "span"
-                   :css {"& .link" {:color "link"
-                                    :borderRadius "1px"
+                   :css {"& .link" {:color "var(--athens-link-text)"
+                                    :background "var(--athens-link-fill)"
+                                    :padding "var(--athens-link-padding)"
+                                    :boxDecorationBreak "clone"
+                                    :borderRadius "var(--athens-link-corner)"
                                     :cursor "pointer"
                                     :minWidth "0"
                                     :whiteSpace "inherit"
@@ -60,13 +63,14 @@
                                     :textAlign "inherit"
                                     :display "inline"
                                     :fontSize "inherit"
-                                    :fontWeight "inherit"
-                                    :textDecoration "none"}
+                                    :fontWeight "var(--athens-link-weight)"
+                                    :textDecoration "var(--athens-link-line)"
+                                    :textUnderlineOffset "0.18em"}
                          "& .fmt" (merge {:whiteSpace "nowrap"
                                           :display "inline"
-                                          :color "foreground.secondary"
-                                          :fontWeight "normal"
-                                          :opacity "0.3"})}}]
+                                          :color "var(--athens-bracket)"
+                                          :fontSize "var(--athens-bracket-size)"
+                                          :fontWeight "normal"})}}]
           (r/children this))))
 
 
@@ -174,8 +178,12 @@
                              [:> Button (merge link-props
                                                {:variant    "link"
                                                 :class      "hashtag"
-                                                :color      "inherit"
+                                                :color      "var(--athens-tag-text)"
                                                 :fontWeight "inherit"
+                                                :background "var(--athens-tag-fill)"
+                                                :border     "var(--athens-tag-edge)"
+                                                :borderRadius "var(--athens-tag-corner)"
+                                                :fontSize   "var(--athens-tag-size)"
                                                 ;; Chakra v3's default Button recipe (see
                                                 ;; node_modules/@chakra-ui/react's
                                                 ;; theme/recipes/button.js) applies a
@@ -206,7 +214,7 @@
                                                 ;; padding, against the plain-text line's normal
                                                 ;; height. Resetting padding/height to fit the
                                                 ;; inline content removes the mismatch.
-                                                :padding    0
+                                                :padding    "var(--athens-tag-padding)"
                                                 :height     "auto"
                                                 :minHeight  "auto"
                                                 :_hover     {:textDecoration "none"}

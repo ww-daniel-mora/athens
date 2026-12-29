@@ -1,0 +1,138 @@
+/* Pebble: soft and round. Smooth stones on coloured water, and no lines anywhere. */
+
+:root {
+  /* Surfaces */
+  --athens-name: "Pebble";
+  --athens-backdrop: #d9b6f7;
+  --athens-backdrop-image: linear-gradient(140deg, #ffc9b3 0%, #dcbcf8 42%, #b0c6ff 78%, #a8e2f1 100%);
+  --athens-page: #fff;
+  --athens-menu: #eadffb;
+  --athens-menu-image: linear-gradient(160deg, #ffe8de, #eadffb 45%, #dde6ff);
+  --athens-card: #f4f0ff;
+  --athens-raised: #fff;
+  --athens-sunken: #f1eefb;
+  --athens-popup: #fff;
+
+  /* Words */
+  --athens-text: #27223a;
+  --athens-text-quiet: #5d5778;
+  --athens-text-faint: #cbc6dd;
+  --athens-link: #5a36e0;
+  --athens-menu-text: #1d1733;
+  --athens-menu-text-quiet: #3b3160;
+
+  /* Edges and shape */
+  --athens-gap: 14px;
+  --athens-panel-corner: 28px;
+  --athens-panel-shadow: 0 10px 30px rgb(50 30 120 / 16%);
+  --athens-divider: rgb(60 40 140 / 10%);
+  --athens-border: rgb(60 40 140 / 22%);
+  --athens-menu-edge: 0 0 transparent;
+  --athens-popup-shadow: 0 14px 40px rgb(50 30 120 / 30%);
+  --athens-dialog-shadow: 0 14px 40px rgb(50 30 120 / 30%);
+  --athens-corner-small: 0.75rem;
+  --athens-corner: 1.25rem;
+  --athens-corner-large: 1.75rem;
+
+  /* Buttons and rows */
+  --athens-fill: rgb(255 255 255 / 55%);
+  --athens-hover: rgb(90 54 224 / 10%);
+  --athens-press: rgb(90 54 224 / 20%);
+  --athens-button-shadow: none;
+  --athens-current: #3a22b8;
+  --athens-current-text: #fff;
+  --athens-current-shadow: 0 3px 10px rgb(58 34 184 / 30%);
+  --athens-current-corner: 999px;
+  --athens-current-end: 0.625rem;
+  --athens-current-curve: 0px;
+  --athens-accent: #3a22b8;
+  --athens-accent-text: #fff;
+  --athens-focus: #5a36e0;
+  --athens-icon-weight: 2.4;
+
+  /* Signs */
+  --athens-badge: #ff7a59;
+  --athens-badge-text: #2b0d00;
+  --athens-highlight: #ffe3a3;
+  --athens-highlight-text: #27223a;
+
+  /* Letters */
+  --athens-font: "Nunito", system-ui, sans-serif;
+  --athens-font-title: "Nunito", system-ui, sans-serif;
+  --athens-text-size: 1rem;
+  --athens-text-line: 1.6;
+  --athens-menu-size: 0.9375rem;
+  --athens-block-gap: 0.625rem;
+  --athens-page-width: 48rem;
+
+  /* Title */
+  --athens-title-size: 2.5rem;
+  --athens-title-weight: 800;
+  --athens-title-spacing: -0.02em;
+  --athens-title-variation: normal;
+  --athens-title-color: #3a22b8;
+
+  /* Marks in the text */
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='2.8'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='3.4' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: #a873e0;
+  --athens-guide: transparent;
+  --athens-link-text: #4527b8;
+  --athens-link-fill: #eee8ff;
+  --athens-link-weight: 600;
+  --athens-link-padding: 0.05em 0.4em;
+  --athens-link-corner: 999px;
+  --athens-bracket-size: 0;
+  --athens-tag-text: #8a2d10;
+  --athens-tag-fill: #ffe1d6;
+  --athens-tag-corner: 999px;
+  --athens-tag-padding: 0 0.6em;
+  --athens-tag-size: 0.875em;
+  --athens-check-corner: 999px;
+}
+
+.dark {
+  --athens-backdrop: #3b2a78;
+  --athens-backdrop-image: linear-gradient(140deg, #5a2a3f 0%, #3b2a78 45%, #1c3a7a 80%, #12506a 100%);
+  --athens-page: #17142a;
+  --athens-menu: #241f45;
+  --athens-menu-image: linear-gradient(160deg, #3a2440, #241f45 45%, #1b2a55);
+  --athens-card: #221d3d;
+  --athens-raised: #322b57;
+  --athens-sunken: #100e1f;
+  --athens-popup: #221d3d;
+
+  --athens-text: #ece8ff;
+  --athens-text-quiet: #b3abd6;
+  --athens-text-faint: #4d466e;
+  --athens-link: #b9a6ff;
+  --athens-menu-text: #f3efff;
+  --athens-menu-text-quiet: #cfc6f2;
+
+  --athens-panel-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  --athens-divider: rgb(255 255 255 / 10%);
+  --athens-border: rgb(255 255 255 / 22%);
+  --athens-popup-shadow: 0 14px 40px rgb(0 0 0 / 55%);
+  --athens-dialog-shadow: 0 14px 40px rgb(0 0 0 / 55%);
+
+  --athens-fill: rgb(255 255 255 / 10%);
+  --athens-hover: rgb(185 166 255 / 14%);
+  --athens-press: rgb(185 166 255 / 26%);
+  --athens-current: #b9a6ff;
+  --athens-current-text: #17142a;
+  --athens-current-shadow: none;
+  --athens-accent: #b9a6ff;
+  --athens-accent-text: #17142a;
+  --athens-focus: #b9a6ff;
+
+  --athens-highlight: #6e5413;
+  --athens-highlight-text: #fff4d6;
+
+  --athens-title-color: #b9a6ff;
+
+  --athens-bullet-color: #b48aea;
+  --athens-link-text: #d3c8ff;
+  --athens-link-fill: #2f2759;
+  --athens-tag-text: #ffc2ad;
+  --athens-tag-fill: #4a2418;
+}

@@ -30,6 +30,9 @@ export const WidgetTitle = forwardRef(({ children, ...rest }, ref) => {
     ref={ref}
     color="foreground.secondary"
     size="xs"
+    fontFamily="body"
+    textTransform="var(--athens-label-case)"
+    letterSpacing="var(--athens-label-spacing)"
     flex={1}
     {...rest}
   >{children}</Heading>)

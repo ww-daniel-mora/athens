@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Box, Button, Center, Flex, IconButton, Text } from '@chakra-ui/react';
 import { CheckmarkIcon, XmarkIcon } from '@/Icons/Icons';
+import { scrollingAncestor } from '@/hooks/useVisualViewport';
 import { isTextField } from '@/utils/isTextField';
 import { blocksOf, markWords, MarkedWords } from './marks';
 
@@ -22,7 +23,7 @@ export interface LinkOffersProps {
 
 /** Scrolls until `card` covers nothing of `block`, or the block is at the top of the page. */
 const keepAbove = (block: Element, card: Element) => {
-  const page = block.closest('#main-layout');
+  const page = scrollingAncestor(block);
   const { top, bottom } = block.getBoundingClientRect();
   const hidden = bottom - card.getBoundingClientRect().top + 8;
   if (page && hidden > 0) page.scrollBy({ top: Math.min(hidden, top - page.getBoundingClientRect().top) });

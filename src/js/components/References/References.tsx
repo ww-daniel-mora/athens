@@ -126,6 +126,8 @@ export const PageReferences = withErrorBoundary(({ children, count, title, defau
           // the first place.
           fontSize="md"
           fontWeight="semibold"
+          textTransform="var(--athens-label-case)"
+          letterSpacing="var(--athens-label-spacing)"
         >
           <ChevronRightIcon
               transform={open ? "rotate(90deg)" : undefined}

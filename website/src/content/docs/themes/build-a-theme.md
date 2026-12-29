@@ -5,22 +5,24 @@ sidebar:
   label: Build a theme
 ---
 
-A theme changes how Athens looks: its colors, typefaces, corners, shadows, and textures. A theme is
+A theme changes how Athens looks: its colors, typefaces, sizes, shapes, and textures. A theme is
 one CSS file. It needs no build step and no access to the server.
 
-A theme cannot move or hide a part of Athens. Every button stays where it is, so you find your way
-in any theme.
+A theme sets properties that Athens knows, and nothing else. It cannot take a button away, so you find your
+way in any theme.
 
 ## Choose a theme
 
-Athens comes with four themes:
+Athens comes with six themes:
 
 | Theme | Look |
 |---|---|
 | **Nameplate** | The menus take the color of the graph, and the open row leads into the page. This is the default. |
-| **Classic** | Quiet grey, with the letters of your system. |
-| **Index** | Black on white with thin lines and no corners. |
-| **Hi-Fi** | The metal and the green display of a music player from 1998. |
+| **Folio** | A page of a book: one narrow column in the middle of warm paper. |
+| **Pebble** | Soft and round. The menu and the page float on a pale sky. |
+| **Hi-Fi** | A metal case with screws, and the page is its display. |
+| **Console** | One size of one typeface, and the title is a bar. In the dark mode, amber on black. |
+| **Index** | Black on white. Lines divide the page, and the title is heavy. |
 
 To choose one, open the menu at your name, select **Settings**, and go to **Browser preferences**.
 The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
@@ -91,8 +93,15 @@ A property can also use another one, such as `var(--athens-page)`.
 
 ## Add a typeface
 
-These typefaces come with Athens, and a theme can name them: `"Commissioner"` and `"Archivo"`. A theme can
-also name any typeface that is installed on the device.
+A theme can name any typeface that is installed on the device. These come with Athens:
+
+| Kind | Typefaces |
+|---|---|
+| Without serifs | `"Commissioner"`, `"Archivo"`, `"Nunito"`, `"Chakra Petch"` |
+| With serifs | `"Newsreader"`, `"EB Garamond"` |
+| All letters of one width | `"JetBrains Mono"`, `"Doto"` |
+
+A browser gets a typeface only when a theme uses it.
 
 To bring your own, put it in the file as a data URL:
 
@@ -115,10 +124,27 @@ base64 -w 0 my-typeface.woff2
 
 On macOS, use `base64 -i my-typeface.woff2`.
 
+## Change the shape
+
+On a computer, the menu and the page can be panels with space around them:
+
+```css
+:root {
+  --athens-gap: 20px;
+  --athens-backdrop: #ff5a36;
+  --athens-panel-corner: 22px;
+  --athens-panel-edge: 3px;
+  --athens-panel-edge-color: #111;
+  --athens-panel-shadow: 8px 8px 0 #111;
+  --athens-title-size: 4rem;
+}
+```
+
+For the lengths of the text, use `rem`. Then the text follows the size that people set in their browser.
+
 ## Add a texture
 
-`--athens-page-image`, `--athens-menu-image`, `--athens-line-image`, and `--athens-button-image` take a
-gradient or a picture. A gradient is small and stays sharp:
+The properties with a name that ends in `-image` take a gradient or a picture. A gradient is small and stays sharp:
 
 ```css
 :root {
@@ -128,6 +154,47 @@ gradient or a picture. A gradient is small and stays sharp:
 ```
 
 Like a typeface, a picture goes in the file as a data URL.
+
+## Draw your own bullets and frames
+
+A bullet is the shape of a picture, filled with `--athens-bullet-color`. After the picture, say where it is and how
+large. `--athens-bullet-closed` is for a block with hidden blocks inside:
+
+```css
+:root {
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 4h6v6H4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: #ff5a36;
+}
+```
+
+In an SVG picture, write `%3C` for `<`, `%3E` for `>`, and `%23` for `#`.
+
+A frame is a picture that the browser cuts in nine parts, so that the corners keep their shape. `16` is where it cuts,
+and `16px` is how wide the frame is. `--athens-panel-edge` makes room for it:
+
+```css
+:root {
+  --athens-panel-edge: 16px;
+  --athens-menu-frame: url("data:image/svg+xml,...") 16 / 16px stretch;
+}
+```
+
+[Hi-Fi](https://github.com/ww-daniel-mora/athens/blob/main/src/cljs/athens/features/themes/impl/hi_fi.css) has both.
+
+## Change links and tags
+
+```css
+:root {
+  /* A marker over the words, and no brackets */
+  --athens-link-fill: #ffe08a;
+  --athens-link-padding: 0 0.3em;
+  --athens-bracket-size: 0;
+
+  /* Tags in a box */
+  --athens-tag-edge: 1px solid;
+  --athens-tag-padding: 0 0.5em;
+}
+```
 
 ## Keep it easy to read
 

@@ -31,7 +31,8 @@ test('a theme from the settings stays, and leaves the buttons where they are', a
     await expect(choices.getByRole('radio', { name: 'Hi-Fi' })).toBeChecked();
     // The arrow keys go from one to the next.
     await choices.getByRole('radio', { name: 'Hi-Fi' }).press('ArrowLeft');
-    await expect(choices.getByRole('radio', { name: 'Index' })).toBeChecked();
+    await expect(choices.getByRole('radio', { name: 'Pebble' })).toBeChecked();
+    await choices.getByText('Index').click();
 
     await openAthens(page);
     expect(await property(page, '--athens-corner')).toBe('0');
@@ -67,12 +68,12 @@ test('?theme=default leaves a theme that nobody can read', async ({ page }) => {
     await bootWithFeatures(page);
     await page.evaluate(() => localStorage.setItem('athens/theme', 'hi-fi'));
     await openAthens(page);
-    expect(await property(page, '--athens-menu')).toBe('#34374b');
+    expect(await property(page, '--athens-menu')).toBe('#2b2d33');
     await openAthens(page, '/?theme=default');
     expect(await property(page, '--athens-page')).toBe('#fff');
 });
 
-for (const theme of ['classic', 'index', 'hi-fi']) {
+for (const theme of ['folio', 'pebble', 'hi-fi', 'console', 'index']) {
     test(`${theme} has no serious accessibility violations in both modes`, async ({ page }) => {
         await page.goto('/');
         await page.evaluate(theme => localStorage.setItem('athens/theme', theme), theme);
@@ -89,3 +90,29 @@ for (const theme of ['classic', 'index', 'hi-fi']) {
         }
     });
 }
+
+test('a theme can put space around the menu and the page, and make the title large', async ({ page }) => {
+    await bootWithFeatures(page);
+    await openSettings(page);
+    await addTheme(page, `:root { --athens-name: "Sheets"; --athens-gap: 20px; --athens-backdrop: rgb(1, 2, 3);
+        --athens-panel-edge: 3px; --athens-panel-corner: 12px; --athens-title-size: 4rem; --athens-page-width: 30rem; }`);
+    await expect(page.getByRole('radio', { name: 'Sheets' })).toBeChecked();
+    await openAthens(page);
+
+    const { width, height } = page.viewportSize()!;
+    const main = (await page.locator('main').boundingBox())!;
+    const line = (await page.locator('.toolbar').boundingBox())!;
+    if (width < 768) {
+        // No room for it on a phone.
+        expect([main.x, main.width, line.x, line.y]).toEqual([0, width, 0, 0]);
+    } else {
+        expect([main.y, main.x + main.width, main.y + main.height]).toEqual([20, width - 20, height - 20]);
+        // Inside the edge of the panels.
+        expect([line.x, line.y]).toEqual([23, 23]);
+        await expect(page.locator('#main-layout')).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+        await expect(page.locator('main')).toHaveCSS('border-radius', '12px');
+    }
+    expect((await page.locator('main article').first().boundingBox())!.width).toBeLessThanOrEqual(480);
+    // Nothing is wider than the screen.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+});

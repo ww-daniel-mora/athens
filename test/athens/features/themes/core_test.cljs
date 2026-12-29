@@ -47,9 +47,11 @@
 (deftest the-themes-of-athens
   (testing "are listed with the default one first"
     (is (= [{:id "nameplate" :name "Nameplate" :own? false}
-            {:id "classic" :name "Classic" :own? false}
-            {:id "index" :name "Index" :own? false}
-            {:id "hi-fi" :name "Hi-Fi" :own? false}]
+            {:id "folio" :name "Folio" :own? false}
+            {:id "pebble" :name "Pebble" :own? false}
+            {:id "hi-fi" :name "Hi-Fi" :own? false}
+            {:id "console" :name "Console" :own? false}
+            {:id "index" :name "Index" :own? false}]
            (themes/themes))))
 
   (testing "start with the default one"
@@ -64,16 +66,16 @@
 
 (deftest choosing
   (testing "shows the theme"
-    (themes/choose! "classic")
-    (is (= "classic" (themes/chosen)))
-    (is (= "#f6f6f6" (shown "--athens-page"))))
+    (themes/choose! "folio")
+    (is (= "folio" (themes/chosen)))
+    (is (= "#f3ead8" (shown "--athens-page"))))
 
   (testing "gives what the theme leaves out from the default one"
     (is (= "transparent" (shown "--athens-line-at-top"))))
 
   (testing "has another look in the dark mode"
     (.add js/document.documentElement.classList "dark")
-    (is (= "#222" (shown "--athens-menu")))
+    (is (= "#1d1812" (shown "--athens-menu")))
     (.remove js/document.documentElement.classList "dark"))
 
   (testing "gives the browser's bars the color of the menus, and its scrollbars the lightness of the page"
@@ -83,7 +85,9 @@
       (is (= "rgb(255, 255, 255)" (.getAttribute meta "content")))
       (is (= "light" js/document.documentElement.style.colorScheme))
       (themes/choose! "hi-fi")
-      (is (= "rgb(52, 55, 75)" (.getAttribute meta "content")))
+      (is (= "rgb(43, 45, 51)" (.getAttribute meta "content")))
+      (is (= "light" js/document.documentElement.style.colorScheme))
+      (themes/add! (named "Night" "--athens-page: #000;") "night.css")
       (is (= "dark" js/document.documentElement.style.colorScheme))
       (.remove meta)))
 
@@ -98,6 +102,12 @@
     (is (= "index" (themes/chosen)))
     (open-athens!)
     (is (= "index" (themes/chosen))))
+
+  (testing "shows the default theme when the chosen one does not come with Athens any more"
+    (.setItem js/localStorage "athens/theme" "classic")
+    (open-athens!)
+    (is (= "nameplate" (themes/chosen)))
+    (is (= "#fff" (shown "--athens-page"))))
 
   (testing "goes back to the default theme"
     (themes/reset-choice!)
@@ -119,17 +129,17 @@
     (is (= "Black" (last (names)))))
 
   (testing "is not any other word"
-    (themes/choose! "classic")
+    (themes/choose! "folio")
     (open-athens! "?theme=index")
-    (is (= "classic" (themes/chosen)))))
+    (is (= "folio" (themes/chosen)))))
 
 
 (deftest adding
   (testing "shows the theme, and lists it last"
     (is (nil? (themes/add! (named "Zinc" "--athens-page: #abcdef;") "a.css")))
     (is (nil? (themes/add! (named "Amber" "--athens-page: #fedcba;") "b.css")))
-    (is (= ["Nameplate" "Classic" "Index" "Hi-Fi" "Zinc" "Amber"] (names)))
-    (is (= [true true] (map :own? (drop 4 (themes/themes)))))
+    (is (= ["Nameplate" "Folio" "Pebble" "Hi-Fi" "Console" "Index" "Zinc" "Amber"] (names)))
+    (is (= [true true] (map :own? (drop 6 (themes/themes)))))
     (is (= (:id (last (themes/themes))) (themes/chosen)))
     (is (= "#fedcba" (shown "--athens-page"))))
 
@@ -138,20 +148,20 @@
 
   (testing "holds when Athens opens again"
     (open-athens!)
-    (is (= ["Zinc" "Amber"] (drop 4 (names))))
+    (is (= ["Zinc" "Amber"] (drop 6 (names))))
     (is (= "#fedcba" (shown "--athens-page"))))
 
   (testing "replaces an added theme with the same name, in its place"
     (is (nil? (themes/add! (named "Zinc" "--athens-page: #123456;") "other.css")))
-    (is (= ["Zinc" "Amber"] (drop 4 (names))))
+    (is (= ["Zinc" "Amber"] (drop 6 (names))))
     (is (= "#123456" (shown "--athens-page"))))
 
   (testing "leaves a theme of Athens alone when the name is the same"
-    (is (nil? (themes/add! (named "Classic" "--athens-page: #010203;") "classic.css")))
-    (is (= ["Classic" "Index" "Hi-Fi" "Zinc" "Amber" "Classic"] (rest (names))))
+    (is (nil? (themes/add! (named "Folio" "--athens-page: #010203;") "folio.css")))
+    (is (= ["Folio" "Pebble" "Hi-Fi" "Console" "Index" "Zinc" "Amber" "Folio"] (rest (names))))
     (is (= "#010203" (shown "--athens-page")))
-    (themes/choose! "classic")
-    (is (= "#f6f6f6" (shown "--athens-page"))))
+    (themes/choose! "folio")
+    (is (= "#f3ead8" (shown "--athens-page"))))
 
   (testing "takes the name of the file when the theme has none"
     (themes/add! ":root { --athens-page: #111111; }" "My look.css")
@@ -161,7 +171,7 @@
     (.setItem js/localStorage "athens/themes"
               (js/JSON.stringify (clj->js [{:name "Tab" :css (named "Tab" "--athens-page: #eee;")}])))
     (themes/add! (named "Here" "--athens-page: #ddd;") "here.css")
-    (is (= ["Tab" "Here"] (drop 4 (names))))))
+    (is (= ["Tab" "Here"] (drop 6 (names))))))
 
 
 (deftest what-is-not-a-theme
@@ -186,7 +196,7 @@
       (let [answer (themes/add! css "a.css")]
         (is (string? answer))
         (is (string/includes? (str answer) words)))
-      (is (= 4 (count (themes/themes))))
+      (is (= 6 (count (themes/themes))))
       (is (= "nameplate" (themes/chosen))))))
 
 
@@ -208,7 +218,7 @@
       (let [answer (themes/add! (named "Zinc" "--athens-page: #abcdef;") "a.css")]
         (js/Object.defineProperty js/Storage.prototype "setItem" own)
         (is (string/includes? (str answer) "no room"))
-        (is (= 4 (count (themes/themes))))
+        (is (= 6 (count (themes/themes))))
         (is (= "#fff" (shown "--athens-page")))))))
 
 
@@ -219,24 +229,24 @@
     (let [amber (themes/chosen)]
       (testing "leaves the chosen theme when it is another one"
         (themes/remove! zinc)
-        (is (= ["Amber"] (drop 4 (names))))
+        (is (= ["Amber"] (drop 6 (names))))
         (is (= amber (themes/chosen))))
 
       (testing "goes back to the default theme when it was the chosen one"
         (themes/remove! amber)
-        (is (= 4 (count (names))))
+        (is (= 6 (count (names))))
         (is (= "nameplate" (themes/chosen)))
         (is (= "#fff" (shown "--athens-page"))))
 
       (testing "holds when Athens opens again"
         (open-athens!)
-        (is (= 4 (count (names)))))
+        (is (= 6 (count (names)))))
 
       (testing "changes nothing for a theme of Athens, or one that is not there"
         (themes/choose! "index")
         (themes/remove! "index")
         (themes/remove! amber)
-        (is (= 4 (count (names))))
+        (is (= 6 (count (names))))
         (is (= "index" (themes/chosen)))))))
 
 
@@ -246,7 +256,7 @@
                          "[{\"name\":\"A\",\"css\":\"nothing\"},{\"name\":\"B\",\"css\":\":root{--athens-page:red}\"}]" ["B"]}]
       (.setItem js/localStorage "athens/themes" kept)
       (open-athens!)
-      (is (= left (drop 4 (names))) kept)))
+      (is (= left (drop 6 (names))) kept)))
 
   (testing "shows the default theme when the chosen one is gone"
     (.setItem js/localStorage "athens/theme" "own/Gone")
@@ -256,12 +266,12 @@
 
 (deftest the-style-of-one-element
   (testing "has the properties of the theme in one mode"
-    (is (= "#f6f6f6" (aget (themes/style "classic" false) "--athens-page")))
-    (is (= "#1a1a1a" (aget (themes/style "classic" true) "--athens-page"))))
+    (is (= "#f3ead8" (aget (themes/style "folio" false) "--athens-page")))
+    (is (= "#1d1812" (aget (themes/style "folio" true) "--athens-page"))))
 
   (testing "has those of the default theme for what is left out, in the same mode"
-    (is (= "transparent" (aget (themes/style "classic" false) "--athens-line-at-top")))
-    (is (= "#ff6961" (aget (themes/style "classic" true) "--athens-alert"))))
+    (is (= "transparent" (aget (themes/style "folio" false) "--athens-line-at-top")))
+    (is (= "#ff6961" (aget (themes/style "folio" true) "--athens-alert"))))
 
   (testing "is that of the default theme when there is no such theme"
     (is (= "#fff" (aget (themes/style "nothing" false) "--athens-page")))))
@@ -278,4 +288,4 @@
       (themes/remove! (themes/chosen))
       (r/flush)
       (r/dispose! view)
-      (is (= [[4 "nameplate"] [4 "index"] [5 "own/Zinc"] [4 "nameplate"]] @seen)))))
+      (is (= [[6 "nameplate"] [6 "index"] [7 "own/Zinc"] [6 "nameplate"]] @seen)))))
