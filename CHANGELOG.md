@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.33 (2026-12-29)
+
+### Fix
+
+- the page of a block shows its linked references
+
 ## v3.0.0-beta.32 (2026-12-28)
 
 ### Fix
