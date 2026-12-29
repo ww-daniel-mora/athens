@@ -84,7 +84,7 @@ export const EditingBar = (props: EditingBarProps) => {
     <Flex
       // The theme, useVisualViewport and athens.features.bottom-bar.core find the
       // bar by these.
-      className="bottom-bar editing-bar"
+      className="bottom-bar chakra-theme menu-letters menu-surface editing-bar"
       role="toolbar"
       aria-label="Editing"
       // Taking the press keeps focus, the caret and the keyboard in the editor.
@@ -99,7 +99,6 @@ export const EditingBar = (props: EditingBarProps) => {
       paddingLeft="var(--safe-area-inset-left)"
       paddingRight="var(--safe-area-inset-right)"
       alignItems="center"
-      bg="background.upper"
       borderTopWidth="1px"
       borderTopStyle="solid"
       borderTopColor="separator.divider"

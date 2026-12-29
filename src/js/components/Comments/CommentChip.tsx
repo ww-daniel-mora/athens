@@ -103,7 +103,7 @@ export const CommentChip = ({
               width="6px"
               height="6px"
               borderRadius="full"
-              bg="gold"
+              bg="badge"
             />
           )}
         </>

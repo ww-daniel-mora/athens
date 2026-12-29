@@ -14,12 +14,11 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#F6F6F6">
+<meta name="theme-color" content="#d4e4f4">
 <title>Athens</title>
 <style>
-  /* background.floor, foreground.primary and brand of the app's own theme. */
-  :root { color-scheme: light; --floor: #F6F6F6; --text: hsla(0, 0%, 0%, 0.87); --button: #0071DB; --on-button: #fff }
-  :root.dark { color-scheme: dark; --floor: #1A1A1A; --text: hsla(0, 0%, 100%, 0.83); --button: #498eda; --on-button: #000 }
+  /* Of Nameplate, until the script below knows the colors that Athens had. */
+  :root { color-scheme: light; --floor: #d4e4f4; --text: #1f1c1f; --button: #0062be; --on-button: #fff }
   body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
          background: var(--floor); color: var(--text); font: 1rem/1.5 system-ui, sans-serif }
   main { max-width: 24rem; padding: 2rem; text-align: center }
@@ -37,12 +36,11 @@ const page = `<!DOCTYPE html>
 <button type="button">Try again</button>
 </main>
 <script>
-  // The theme that was chosen in Athens, where athens.db keeps it.
+  // The colors that Athens had last, where components/theme/themeColor.ts keeps them.
   try {
-    if (JSON.parse(localStorage.getItem(':athens/persist'))['~:theme/dark']) {
-      document.documentElement.classList.add('dark');
-      document.querySelector('meta[name="theme-color"]').content = '#1A1A1A';
-    }
+    const colors = JSON.parse(localStorage.getItem('athens/colors'));
+    for (const name in colors) document.documentElement.style.setProperty(name, colors[name]);
+    if (colors) document.querySelector('meta[name="theme-color"]').content = colors['--floor'];
   } catch {}
 
   const open = () => location.reload();

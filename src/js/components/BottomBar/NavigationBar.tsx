@@ -42,7 +42,7 @@ interface ItemProps {
 const evenStrokes = {
   '@supports (color: rgb(from currentcolor r g b / 1))': {
     stroke: 'rgb(from currentcolor r g b / 1)',
-    opacity: 0.55,
+    opacity: 0.8,
   },
 };
 
@@ -110,8 +110,8 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
         minWidth="16px"
         paddingX="4px"
         borderRadius="sm"
-        bg="gold"
-        color="goldContrast"
+        bg="badge"
+        color="badgeContrast"
         fontSize="2xs"
         fontWeight="semibold"
         lineHeight="16px"
@@ -135,7 +135,7 @@ export const NavigationBar = (props: NavigationBarProps) => {
       {...handlers}
       as="nav"
       // The theme and useVisualViewport find the bar by these.
-      className={`bottom-bar navigation-bar${stay ? ' has-words' : ''}`}
+      className={`bottom-bar chakra-theme menu-letters menu-surface navigation-bar${stay ? ' has-words' : ''}`}
       aria-label="Main"
       position="fixed"
       left={0}
@@ -149,7 +149,6 @@ export const NavigationBar = (props: NavigationBarProps) => {
       paddingBottom="var(--safe-area-inset-bottom)"
       paddingLeft="var(--safe-area-inset-left)"
       paddingRight="var(--safe-area-inset-right)"
-      bg="background.upper"
       borderTopWidth="1px"
       borderTopStyle="solid"
       borderTopColor="separator.divider"

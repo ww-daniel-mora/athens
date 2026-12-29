@@ -168,23 +168,21 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     });
 });
 
-test('theme-color follows the in-app theme, whatever the OS scheme', async ({ page }) => {
+test('theme-color follows the mode of the app, whatever the OS scheme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await bootWithFeatures(page);
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
 
+    // The browser's bars get the color of the menus.
     const themeColor = page.locator('meta[name="theme-color"]');
-    // The meta tag holds the app's floor colour, which is what the body paints.
-    const matchesPage = async (hex: string, rgb: string) => {
-        await expect(themeColor).toHaveAttribute('content', hex);
-        await expect(page.locator('body')).toHaveCSS('background-color', rgb);
-    };
+    const light = 'rgb(212, 228, 244)';
+    const dark = 'rgb(19, 48, 76)';
 
-    await matchesPage('#F6F6F6', 'rgb(246, 246, 246)');
-    await chooseInAccountMenu(page, /^Dark theme/);
-    await matchesPage('#1A1A1A', 'rgb(26, 26, 26)');
+    await expect(themeColor).toHaveAttribute('content', light);
+    await chooseInAccountMenu(page, /^Dark mode/);
+    await expect(themeColor).toHaveAttribute('content', dark);
     // Kept across a reload.
     await page.reload();
     await page.locator('[data-athens-ready="true"]').waitFor();
-    await matchesPage('#1A1A1A', 'rgb(26, 26, 26)');
+    await expect(themeColor).toHaveAttribute('content', dark);
 });

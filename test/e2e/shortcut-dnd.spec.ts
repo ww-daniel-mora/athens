@@ -13,8 +13,9 @@ const openPageMenu = async (page) => {
 // lookup matches both it and the sidebar entry, and Playwright fails the
 // whole test on strict mode rather than picking one. aria-roledescription
 // is what actually distinguishes them: only the sortable shortcut has it.
+// What follows the pointer is a copy of it outside the sidebar, there until it has landed.
 const shortcut = (page, title: string) =>
-  page.locator('[aria-roledescription="sortable"]').filter({ hasText: title });
+  page.locator('.menu-surface [aria-roledescription="sortable"]').filter({ hasText: title });
 
 const addCurrentPageAsShortcut = async (page, title: string) => {
   await openPageMenu(page);

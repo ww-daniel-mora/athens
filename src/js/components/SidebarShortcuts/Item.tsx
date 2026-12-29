@@ -18,6 +18,7 @@ export const Item = (props) => {
 
   return (
     <Button
+      layerStyle="menuRow"
       size="sm"
       flexShrink={0}
       px={3}

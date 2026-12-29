@@ -5,6 +5,11 @@ import addonA11y from '@storybook/addon-a11y';
 import addonDocs from '@storybook/addon-docs';
 import addonThemes, { withThemeByClassName } from '@storybook/addon-themes';
 import { theme } from '../src/js/theme/theme';
+import { readTheme, showThemes } from '../src/js/components/theme/themeFile';
+import nameplate from '../src/cljs/athens/features/themes/impl/nameplate.css?raw';
+import '../resources/public/css/fonts.css';
+
+showThemes([readTheme(nameplate)]);
 
 export default definePreview({
   addons: [addonDocs(), addonA11y(), addonThemes()],

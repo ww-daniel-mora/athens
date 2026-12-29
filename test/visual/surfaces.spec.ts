@@ -385,7 +385,7 @@ test.beforeAll(async ({ browser }) => {
 const useDarkTheme = async (page: Page, phone: boolean) => {
     if (phone) await openDrawer(page);
     await page.getByTestId('account-menu').click();
-    await page.getByRole('menuitemcheckbox', { name: /^Dark theme/ }).click();
+    await page.getByRole('menuitemcheckbox', { name: /^Dark mode/ }).click();
     await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 

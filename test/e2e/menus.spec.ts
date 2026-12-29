@@ -14,9 +14,9 @@ test('the account menu has settings, the theme and help', async ({ page }) => {
     await expect(page.getByRole('menuitem', { name: /What is new/ })).toHaveAttribute('href', /CHANGELOG/);
     await page.keyboard.press('Escape');
 
-    await chooseInAccountMenu(page, /^Dark theme/);
+    await chooseInAccountMenu(page, /^Dark mode/);
     await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
-    await chooseInAccountMenu(page, /^Dark theme/);
+    await chooseInAccountMenu(page, /^Dark mode/);
     await expect(page.locator('body')).not.toHaveClass(/\bis-theme-dark\b/);
 
     await chooseInAccountMenu(page, /^Help/);
