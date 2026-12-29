@@ -96,6 +96,8 @@ test.describe('on a wide screen', () => {
         await page.setViewportSize({ width: 780, height: 700 });
         for (const [theme, place] of [['index', '.toolbar'], ['hi-fi', '.parts-bar']]) {
             await openWith(page, theme);
+            // At the top, the pinned query comes after the rest.
+            if (theme === 'index') await expect(page.locator(place).getByRole('button', { name: 'Tasks' })).toBeVisible();
             const boxes = await page.locator(`${place} button`).evaluateAll(all => all
                 .map(button => button.getBoundingClientRect())
                 .filter(({ width }) => width > 0)

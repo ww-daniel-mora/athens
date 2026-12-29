@@ -201,7 +201,7 @@
                         {:id :features :title "Features" :savesItself true :icon ToggleIcon :content (:parts cards)
                          :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
                         {:id :status :title "Status" :icon ActivityIcon :content (:status cards)
-                         :settings ["Version" "Storage of files" "Upload limit" "Health"]}]}))))
+                         :settings ["Version" "Storage of files" "Upload limit" "Health" "Language model" "Dictation" "Search by meaning"]}]}))))
 
 
 (defn page

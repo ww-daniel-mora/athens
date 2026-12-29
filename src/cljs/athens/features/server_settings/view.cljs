@@ -45,12 +45,26 @@
 
 
 (defn- status-pill
-  [{:keys [ok? label]}]
+  [{:keys [ok? failed? label]}]
   [:> Flex {:align "center" :gap "0.35rem" :fontSize "xs" :fontWeight "semibold"
-            :color (if ok? "success" "foreground.secondary")}
+            :color (cond ok? "success" failed? "error" :else "foreground.secondary")}
    [:> Box {:width "0.4rem" :height "0.4rem" :borderRadius "full"
-            :bg (if ok? "success" "foreground.tertiary")}]
+            :bg (cond ok? "success" failed? "error" :else "foreground.tertiary")}]
    label])
+
+
+(def ^:private state-words
+  {"answers"    "answers"
+   "refusesKey" "refuses the key"
+   "noAnswer"   "does not answer"
+   "off"        "off"})
+
+
+(defn- service-pill
+  [service-name state]
+  [status-pill {:ok?     (= "answers" state)
+                :failed? (contains? #{"noAnswer" "refusesKey"} state)
+                :label   (str service-name " " (state-words state))}])
 
 
 (defn- storage-text
@@ -67,7 +81,7 @@
   (dispatch [::events/fetch-status])
   (fn []
     (let [{:keys [version assets-backend upload-limit-bytes oidc-enabled
-                  smtp-enabled metrics-enabled health]}
+                  smtp-enabled metrics-enabled health ai-services]}
           @(subscribe [::events/status])
           error @(subscribe [::events/status-error])]
       [settings-card/card {}
@@ -86,4 +100,9 @@
         [status-pill {:ok? (:datascript health) :label "DataScript"}]
         [status-pill {:ok? (:op-log health) :label "Change log"}]
         [status-pill {:ok? (:secure-store health) :label "SecureStore"}]]
+       (when ai-services
+         [:> Flex {:wrap "wrap" :gap "0.5rem"}
+          [service-pill "Language model" (:language-model ai-services)]
+          [service-pill "Dictation" (:transcription ai-services)]
+          [service-pill "Search by meaning" (:embeddings ai-services)]])
        (when error [:> Text {:color "error"} error])])))

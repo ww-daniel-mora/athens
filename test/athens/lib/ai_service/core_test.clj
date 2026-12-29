@@ -186,3 +186,39 @@
       (doseq [{:keys [text]} failures
               secret         ["sesame" "my diary" "127.0.0.1"]]
         (is (not (string/includes? text secret)))))))
+
+
+(deftest the-state-of-a-service
+  (let [state     (fn [settings url] (ai-service/state (ai-service/service (merge {:url url :model "m"} settings))))
+        answering (fn [status] (with-server (constantly {:status status}) #(state {} %)))]
+    (testing "is off when there is none"
+      (is (= :off (ai-service/state nil))))
+
+    (testing "asks for the list of models only, with the key"
+      (let [asked (atom [])]
+        (is (= :answers (with-server (fn [request]
+                                       (swap! asked conj [(:request-method request) (:uri request) (get-in request [:headers "authorization"])])
+                                       {:status 200 :body "{}"})
+                          #(state {:key "sesame"} %))))
+        (is (= [[:get "/v1/models" "Bearer sesame"]] @asked))))
+
+    (testing "is an answer also without such a list, or when it cannot be read"
+      (doseq [status [200 302 400 404 405 429]]
+        (is (= :answers (answering status)) status)))
+
+    (testing "tells when the key is refused"
+      (doseq [status [401 403]]
+        (is (= :refuses-key (answering status)) status)))
+
+    (testing "is no answer from one that is broken or away"
+      (doseq [status [500 502 503 504]]
+        (is (= :no-answer (answering status)) status))
+      (is (= :no-answer (state {} (with-server (constantly nil) identity)))))
+
+    (testing "waits a few seconds at most, or less when the settings say so"
+      (doseq [[timeout-ms at-most] [[120000 5000] [200 1500]]]
+        (with-server #(http/as-channel % {})
+          (fn [url]
+            (let [started (System/nanoTime)]
+              (is (= :no-answer (state {:timeout-ms timeout-ms} url)))
+              (is (< (/ (- (System/nanoTime) started) 1e6) at-most)))))))))
