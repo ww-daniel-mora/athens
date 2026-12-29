@@ -61,12 +61,6 @@
           ((sut/reader athens (ImmutableJWKSet. (JWKSet. (.toPublicJWK ^RSAKey @provider-key)))))))
 
 
-(defn provider-keys
-  "What the provider has at its `jwks_uri`."
-  []
-  (str (JWKSet. (.toPublicJWK ^RSAKey @provider-key))))
-
-
 (deftest a-token-of-the-provider-says-who-and-what
   (is (= {:issuer "https://idp.example.com" :subject "ann" :access :read} (accessed (token {}))))
   (testing "however the provider writes the scopes"
