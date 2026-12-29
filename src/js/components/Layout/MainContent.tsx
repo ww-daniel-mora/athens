@@ -7,6 +7,7 @@ import { useInView } from 'react-intersection-observer';
 export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp, railWidth = 0 }) => {
   const {
     toolbarHeight,
+    pageLineHeight,
     mainContentRef,
     isScrolledPastTitle,
     setIsScrolledPastTitle,
@@ -60,7 +61,7 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       // Clears the toolbar's extra height at the top and the gesture bar
       // below the last block. Left and right are padded on #main-layout
       // (views.cljs).
-      pt="var(--safe-area-inset-top)"
+      pt={`calc(var(--safe-area-inset-top) + ${pageLineHeight} - ${toolbarHeight})`}
       // A bottom bar already stands clear of the gesture bar.
       pb="calc(max(0px, var(--safe-area-inset-bottom) - var(--bottom-bar-height)) + var(--link-offers-room))"
       // The right sidebar is fixed, so make way for it. A margin, so that the
@@ -75,6 +76,8 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       pr={`${railWidth}px`}
       css={{
         "--app-header-height": toolbarHeight,
+        // With the second line that a theme can have.
+        "--app-lines-height": pageLineHeight,
       }}
     >
       <Box

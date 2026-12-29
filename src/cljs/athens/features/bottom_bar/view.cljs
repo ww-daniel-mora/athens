@@ -2,6 +2,7 @@
   "The bottom bar on screen. Only the page frame uses this."
   (:require
     ["/components/BottomBar/NavigationBar" :refer [LayoutNavigationBar]]
+    ["/components/MenuParts/PartsBar" :refer [PartsBar]]
     ["/components/utils/isTextField" :refer [isTextField]]
     [athens.features.bottom-bar.core     :as bottom-bar]
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
@@ -42,11 +43,22 @@
        (not (editor-elements/block-editor? element))))
 
 
+(defn- parts-bar
+  [parts]
+  (let [{:keys [start middle end]} (parts)]
+    [:> PartsBar {:start (some-> start r/as-element) :end (some-> end r/as-element)}
+     middle]))
+
+
 (defn bottom-bar
-  "Puts the bar that `bottom-bar/bar` names on screen. 'Being edited' is app
+  "Puts the bar that `bottom-bar/bar` names on screen. `parts` returns what the theme has
+  at the bottom of a wide screen as a map with `:start`, `:middle`, and `:end`. It is nil
+  when that is nothing.
+
+  'Being edited' is app
   state, not DOM focus, so that the editing bar stays put while an editor
   remounts; another field taking focus ends it."
-  []
+  [_parts]
   (let [elsewhere? (r/atom false)
         on-focus   #(reset! elsewhere? (other-field? (.-target %)))]
     (r/create-class
@@ -54,16 +66,18 @@
        :component-did-mount    #(.addEventListener js/document "focusin" on-focus)
        :component-will-unmount #(.removeEventListener js/document "focusin" on-focus)
        :reagent-render
-       (fn []
+       (fn [parts]
          (let [editing-uid @(rf/subscribe [:editing/uid])
                textarea    (when editing-uid
                              @(r/track editor-elements/editor editing-uid))]
            (case (bottom-bar/bar
                    {:coarse?        (screen/coarse-pointer?)
                     :narrow?        (screen/narrow?)
+                    :parts?         (some? parts)
                     :editing-block? (boolean (and textarea
                                                   (not @elsewhere?)
                                                   (editor-elements/block-editor? textarea)))})
              :editing    [editing-bar editing-uid textarea]
              :navigation [navigation]
+             :parts      [parts-bar parts]
              nil)))})))

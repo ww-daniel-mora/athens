@@ -15,9 +15,11 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.shortcuts.core     :as shortcuts]
     [athens.features.sync.core          :as sync]
+    [athens.features.themes.core        :as themes]
     [athens.lib.editor-elements.core    :as editor-elements]
     [athens.lib.embeds.core             :as embeds]
     [athens.router                      :as router]
+    [athens.screen                      :as screen]
     [athens.subs                        :as subs]
     [athens.util                        :as util]
     [goog.events                        :as events]
@@ -213,7 +215,8 @@
                                                               second)]
                                      (router/navigate-uid parent-uid e))))
         :right-sidebar         (right-sidebar/toggle!)
-        :left-sidebar          (dispatch [:left-sidebar/toggle])
+        :left-sidebar          (when (or (screen/narrow?) (some #{:left} (vals (themes/layout))))
+                                 (dispatch [:left-sidebar/toggle]))
         :settings              (router/navigate :settings)
         :developer-tools       (util/toggle-10x)
         :daily-notes           (do

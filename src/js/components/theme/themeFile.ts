@@ -1,7 +1,32 @@
+const anywhere = ['left', 'top', 'second', 'bottom', 'menu'];
+const inSight = ['top', 'second', 'bottom'];
+
+/**
+ * The parts of the menus, and the places that each can have on a wide screen: the left menu,
+ * the line at the top, the line under it, the bar at the bottom, or the menu behind a button.
+ */
+const partPlaces = {
+  graph: anywhere,
+  find: anywhere,
+  days: anywhere,
+  pages: anywhere,
+  map: anywhere,
+  notifications: anywhere,
+  shortcuts: anywhere,
+  tasks: anywhere,
+  account: anywhere,
+  tools: inSight,
+  // Nobody has to look for the microphone.
+  dictate: inSight,
+};
+
+export type Part = keyof typeof partPlaces;
+export type Place = 'left' | 'top' | 'second' | 'bottom' | 'menu';
+
 /**
  * A theme is a CSS file. It sets the properties below, in `:root` for both modes and in
  * `.dark` for the dark one, and may bring its own typefaces. It can set nothing else,
- * so that a theme cannot move, hide or read anything, and keeps working when the app
+ * so that a theme cannot hide or read anything, and keeps working when the app
  * changes. What it leaves out comes from the default theme.
  *
  * The page about themes on the website has the same list; scripts/check-theme-docs.mjs
@@ -34,6 +59,8 @@ export const themeProperties = [
   'bullet', 'bullet-closed', 'bullet-color', 'guide', 'guide-width', 'guide-rest',
   'link-text', 'link-fill', 'link-line', 'link-weight', 'link-padding', 'link-corner', 'bracket', 'bracket-size',
   'tag-text', 'tag-fill', 'tag-edge', 'tag-corner', 'tag-padding', 'tag-size', 'check-edge', 'check-corner',
+  // Where the parts of the menus are
+  ...Object.keys(partPlaces).map(part => `place-${part}`), 'bar-width', 'bar-gap', 'bar-corner',
 ].map(name => `--athens-${name}`);
 
 /** Of a file with its typefaces and pictures in it. */
@@ -72,6 +99,13 @@ const check = (property: string, value: string) => {
   }
 };
 
+const checkPlace = (property: string, value: string, isDark: boolean) => {
+  const places = partPlaces[property.replace('--athens-place-', '') as Part];
+  if (!property.startsWith('--athens-place-') || !places) return;
+  if (isDark) throw new Error(`${property} belongs in :root. A part has the same place in both modes.`);
+  if (!places.includes(value)) throw new Error(`${property} can be ${places.join(', ')}, and not ${value}.`);
+};
+
 const unquote = (value: string) => value.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
 
 /** Reads a theme file. Throws an error with words for the person when it is not one. */
@@ -100,6 +134,7 @@ export const readTheme = (css: string, fileName = 'theme.css'): Theme => {
       if (rule.style.getPropertyPriority(property)) throw new Error(`${property} has !important, which a theme cannot use.`);
       const value = rule.style.getPropertyValue(property).trim();
       check(property, value);
+      checkPlace(property, value, place === theme.dark);
       place[property] = value;
     }
   }
@@ -131,4 +166,18 @@ export const showThemes = (themes: Theme[]) => {
     document.head.append(style);
   }
   style.textContent = graphColor + themeCss(themes);
+};
+
+/** Where each part is on a wide screen when `themes` show. The later theme wins. */
+export const themeLayout = (themes: Theme[]): Record<Part, Place> => {
+  const style = themeStyle(themes, false);
+  const parts = Object.keys(partPlaces) as Part[];
+  const layout = Object.fromEntries(parts.map(part => [part, style[`--athens-place-${part}`]])) as Record<Part, Place>;
+  // The name of the graph alone makes no left menu.
+  const hasLeftMenu = parts.some(part => part !== 'graph' && layout[part] === 'left');
+  for (const part of parts) {
+    if (hasLeftMenu && layout[part] === 'menu') layout[part] = 'left';
+    if (!hasLeftMenu && layout[part] === 'left') layout[part] = 'top';
+  }
+  return layout;
 };

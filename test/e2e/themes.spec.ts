@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures } from './utils';
-import { openSettings } from './state-utils';
+import { openAccountMenu, openSettings } from './state-utils';
 import { blockingViolations } from './accessibility';
 
 const property = (page: Page, name: string) => page.evaluate(name =>
@@ -17,13 +17,8 @@ const sea = ':root { --athens-name: "Sea"; --athens-page: #cfe6ea; }';
 const addTheme = (page: Page, css: string) =>
     page.getByLabel('Theme file').setInputFiles({ name: 'sea.css', mimeType: 'text/css', buffer: Buffer.from(css) });
 
-test('a theme from the settings stays, and leaves the buttons where they are', async ({ page }) => {
+test('a theme from the settings stays', async ({ page }) => {
     await bootWithFeatures(page);
-    const places = () => page.locator('.toolbar button').evaluateAll(all =>
-        all.map(button => Math.round(button.getBoundingClientRect().y)));
-    const before = await places();
-    expect(before.length).toBeGreaterThan(0);
-
     await openSettings(page);
     const choices = page.getByRole('radiogroup', { name: 'Theme' });
     await expect(choices.getByRole('radio', { name: 'Nameplate' })).toBeChecked();
@@ -37,7 +32,6 @@ test('a theme from the settings stays, and leaves the buttons where they are', a
     await openAthens(page);
     expect(await property(page, '--athens-corner')).toBe('0');
     await expect(page.locator('body')).toHaveCSS('font-family', /^"?Archivo/);
-    await expect.poll(places).toEqual(before);
 });
 
 test('a theme can be added, saved and removed', async ({ page }) => {
@@ -83,7 +77,10 @@ for (const theme of ['folio', 'pebble', 'hi-fi', 'console', 'index']) {
             await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${mode}\\b`));
             await openAthens(page, '/#/page-t/Welcome');
             expect.soft(await blockingViolations(page), `${mode}, a page`).toEqual([]);
-            await openSettings(page);
+            await openAccountMenu(page);
+            expect.soft(await blockingViolations(page), `${mode}, the menus`).toEqual([]);
+            await page.getByRole('menuitem', { name: /^Settings/ }).click();
+            await expect(page.getByRole('dialog').getByRole('radio', { name: 'Nameplate' })).toBeVisible();
             expect.soft(await blockingViolations(page), `${mode}, the settings`).toEqual([]);
             await page.keyboard.press('Escape');
             await expect(page.getByRole('dialog')).toHaveCount(0);

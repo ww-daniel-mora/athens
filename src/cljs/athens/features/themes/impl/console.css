@@ -82,6 +82,19 @@
   --athens-link-weight: 700;
   --athens-bracket: #5a5345;
   --athens-check-corner: 0;
+
+  --athens-page-margin: auto;
+
+  /* No menu at the side: words at the top, and the shortcuts as tabs under them. */
+  --athens-place-graph: top;
+  --athens-place-find: top;
+  --athens-place-days: top;
+  --athens-place-pages: top;
+  --athens-place-map: top;
+  --athens-place-notifications: top;
+  --athens-place-shortcuts: second;
+  --athens-place-tasks: second;
+  --athens-place-account: top;
 }
 
 .dark {

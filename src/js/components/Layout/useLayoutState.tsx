@@ -37,7 +37,7 @@ export const layoutAnimationProps = (openWidth) => ({
  * Instantiate state for an app layout
  */
 export const useLayoutState = (props) => {
-  const { rightSidebarWidth, currentRouteKey, isRightSidebarPersistedOpen, rightSidebarItemCount, isGraphLoading } = props;
+  const { rightSidebarWidth, currentRouteKey, isRightSidebarPersistedOpen, rightSidebarItemCount, isGraphLoading, hasLeftMenu, hasSecondLine } = props;
 
   const mainContentRef = React.useRef();
   const toolbarRef = React.useRef();
@@ -53,6 +53,9 @@ export const useLayoutState = (props) => {
   // the same question asked from ClojureScript. Same breakpoint tokens
   // SettingsShell.tsx already uses for its own responsive dialog chrome.
   const isNarrowViewport = useBreakpointValue({ base: true, md: false }) ?? false;
+
+  // On a wide screen the theme can have a second line under the toolbar.
+  const pageLineHeight = hasSecondLine && !isNarrowViewport ? "5.5rem" : toolbarHeight;
 
   // Deliberately NOT persisted, unlike :left-sidebar/open and
   // the right sidebar's open state (real graph properties on the user's own page,
@@ -113,6 +116,9 @@ export const useLayoutState = (props) => {
     isScrolledPastTitle,
     setIsScrolledPastTitle,
     toolbarHeight,
+    pageLineHeight,
+    hasLeftMenu: hasLeftMenu || isNarrowViewport,
+    currentRouteKey,
     mainContentRef,
     toolbarRef,
     isNarrowViewport,

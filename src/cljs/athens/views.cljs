@@ -26,17 +26,25 @@
     [athens.features.right-sidebar.view :as right-sidebar.view]
     [athens.features.server-settings.view :as server-settings.view]
     [athens.features.session.core       :as session]
+    [athens.features.themes.core        :as themes]
     [athens.features.types.view         :as types.view]
     [athens.subs]
     [athens.util                        :refer [ToastContainer]]
     [athens.views.app-toolbar           :as app-toolbar]
     [athens.views.athena                :refer [athena-component]]
     [athens.views.left-sidebar.core     :as left-sidebar]
+    [athens.views.menu-parts            :as menu-parts]
     [athens.views.pages.settings        :as settings]
     [re-frame.core                      :as rf]))
 
 
 ;; Components
+
+(def ^:private handed-parts
+  "The parts of the menus that are views of features, for `menu-parts`."
+  {:graph         (fn [_shape] [graphs.view/switcher])
+   :notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
+
 
 (defn main
   []
@@ -85,6 +93,8 @@
                                ;; of the screen.
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
                                :rightSidebarItemCount (right-sidebar/saved-count)
+                               :hasLeftMenu (boolean (some #(= :left (val %)) (themes/layout)))
+                               :hasSecondLine (boolean (some #(= :second (val %)) (themes/layout)))
                                ;; What was saved before is not opened now.
                                :isGraphLoading (or (boolean @loading) (right-sidebar/loading?))}
             [help.view/popup]
@@ -122,7 +132,7 @@
                                  :id "main-layout"
                                  :gap 0
                                  :overflowY "auto"
-                                 :height "var(--app-height)"
+                                 :height "var(--layout-height)"
                                  ;; Landscape cutouts. The fixed toolbar and
                                  ;; sidebars pad themselves.
                                  :pl "var(--safe-area-inset-left)"
@@ -133,14 +143,13 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar {:notifications  [notifications.view/button :toolbar]
-                                                :graph-switcher [graphs.view/switcher]}]
+                      [app-toolbar/app-toolbar handed-parts]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap "var(--panel-gap)"
                                   :p "var(--panel-gap)"
                                   :flex 1}
-                       [left-sidebar/left-sidebar [notifications.view/button :menu]]
+                       [left-sidebar/left-sidebar handed-parts]
                        [:> MainContent {:rightSidebarWidth (right-sidebar/width)
                                         :isRightSidebarOpen (right-sidebar/open?)
                                         ;; Reserves the gutter the rail
@@ -153,7 +162,7 @@
                         [comments.view/rail]]
                        [right-sidebar.view/right-sidebar pages/panel]]]
                      [notifications.view/panel]
-                     [bottom-bar.view/bottom-bar]
+                     [bottom-bar.view/bottom-bar (when (menu-parts/bar?) #(menu-parts/bar-parts handed-parts))]
                      [dictation.view/bar]
                      [link-offers.view/card]
                      (when @settings-open?

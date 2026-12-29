@@ -67,7 +67,7 @@ export const HistoryLine = ({ uid, depth, label, cursor, children }: HistoryLine
       borderRadius="sm"
       bg={active ? 'interaction.surface.hover' : undefined}
       // Clear of the toolbar above and the player below.
-      scrollMarginTop="calc(var(--app-header-height, 3rem) + 2rem)"
+      scrollMarginTop="calc(var(--app-lines-height, 3rem) + 2rem)"
       scrollMarginBottom="12rem"
     >
       <Box as="span" aria-hidden flexShrink={0} height="1.5em" display="flex" alignItems="center" color="foreground.secondary">

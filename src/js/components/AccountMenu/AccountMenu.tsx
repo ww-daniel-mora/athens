@@ -17,6 +17,8 @@ export interface PersonHere {
 export interface AccountMenuProps {
   name: string;
   color?: string;
+  /** Shows the picture alone, for where a name has no room. */
+  isCompact?: boolean;
   /** The other windows that have the graph open. */
   others?: PersonHere[];
   /** Whether the connection with the server is lost. */
@@ -46,27 +48,29 @@ export const whoIsHere = (name: string, others: PersonHere[] = []) => {
 
 /** The name of the person at the bottom of the left menu, with the menu of what is theirs. */
 export const AccountMenu = (props: AccountMenuProps) => {
-  const { name, color, others = [], isOffline = false, isThemeDark = false, settingsKeys, version } = props;
+  const { name, color, isCompact = false, others = [], isOffline = false, isThemeDark = false, settingsKeys, version } = props;
   const isTouch = usePointerCoarse();
+  const note = isOffline ? 'No connection' : whoIsHere(name, others);
+  const picture = <SimpleAvatar name={name} bg={color} size="xs" className="account-avatar" />;
   return (
-    <Menu.Root positioning={{ placement: 'top-start', sameWidth: true }}>
+    <Menu.Root positioning={isCompact ? { placement: 'bottom-end' } : { placement: 'top-start', sameWidth: true }}>
       <Menu.Trigger asChild>
         <Button
           variant="ghost"
-          width="100%"
+          width={isCompact ? 'auto' : '100%'}
+          minWidth={0}
+          flexShrink={0}
           height="auto"
           py={1}
           px={2}
+          {...(isCompact && { 'aria-label': `${name}, ${note}`, title: `${name}\n${note}` })}
           justifyContent="flex-start"
           textAlign="start"
           data-testid="account-menu"
         >
-          <MenuRow
-            lead={<SimpleAvatar name={name} bg={color} size="xs" className="account-avatar" />}
-            name={name}
-            note={isOffline ? 'No connection' : whoIsHere(name, others)}
-            end={<ChevronUpIcon color="foreground.secondary" />}
-          />
+          {isCompact ? picture : (
+            <MenuRow lead={picture} name={name} note={note} end={<ChevronUpIcon color="foreground.secondary" />} />
+          )}
         </Button>
       </Menu.Trigger>
       <Portal>

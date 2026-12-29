@@ -116,6 +116,54 @@
     (is (= "nameplate" (themes/chosen)))))
 
 
+(def ^:private side-menu
+  {:graph :left :find :left :days :left :pages :left :map :left :notifications :left
+   :shortcuts :left :tasks :left :account :left :tools :top :dictate :top})
+
+
+(deftest where-the-parts-are
+  (testing "is at the left, with the page's own at the top, in the default theme"
+    (is (= side-menu (themes/layout))))
+
+  (testing "is what the chosen theme says, and else what the default theme says"
+    (is (nil? (themes/add! (named "Mine" "--athens-place-shortcuts: top;" "--athens-place-dictate: bottom;") "mine.css")))
+    (is (= (assoc side-menu :shortcuts :top :dictate :bottom) (themes/layout))))
+
+  (testing "is the left menu for what a theme puts behind the button, while there is a left menu"
+    (is (nil? (themes/add! (named "Mine" "--athens-place-map: menu;" "--athens-place-tasks: second;") "mine.css")))
+    (is (= (assoc side-menu :tasks :second) (themes/layout))))
+
+  (testing "has no left menu for the graph alone"
+    (themes/choose! "index")
+    (is (= {:graph :top :find :top :days :top :pages :top :map :top :notifications :top
+            :shortcuts :second :tasks :second :account :top :tools :top :dictate :top}
+           (themes/layout)))
+    (let [away (for [part ["find" "days" "pages" "map" "notifications" "shortcuts" "tasks" "account"]]
+                 (str "--athens-place-" part ": menu;"))]
+      (is (nil? (themes/add! (apply named "Mine" away) "mine.css")))
+      (is (= {:graph :top :find :menu :days :menu :pages :menu :map :menu :notifications :menu
+              :shortcuts :menu :tasks :menu :account :menu :tools :top :dictate :top}
+             (themes/layout)))))
+
+  (testing "is refused when a place does not exist, when it would hide the microphone, and in the dark mode only"
+    (let [before (themes/layout)]
+      (is (string/includes? (themes/add! (named "Bad" "--athens-place-map: right;") "bad.css") "--athens-place-map"))
+      (is (string/includes? (themes/add! (named "Bad" "--athens-place-dictate: menu;") "bad.css") "top, second, bottom"))
+      (is (string/includes? (themes/add! (str (named "Bad" "--athens-page: #fff;") ".dark { --athens-place-map: top; }") "bad.css")
+                            ":root"))
+      (is (= before (themes/layout)))))
+
+  (testing "is followed by a view"
+    (let [seen (atom [])
+          track (r/track! #(swap! seen conj (:shortcuts (themes/layout))))]
+      (themes/choose! "nameplate")
+      (r/flush)
+      (themes/choose! "console")
+      (r/flush)
+      (r/dispose! track)
+      (is (= [:menu :left :second] @seen)))))
+
+
 (deftest a-way-out
   (testing "is ?theme=default in the address"
     (themes/add! (named "Black" "--athens-page: #000;" "--athens-text: #000;") "black.css")

@@ -1,14 +1,13 @@
 (ns athens.views.app-toolbar
   (:require
     ["/components/AppToolbar/AppToolbar" :refer [AppToolbar]]
-    [athens.features.comments.core       :as comments]
-    [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
     [athens.features.pages.core          :as pages]
     [athens.features.right-sidebar.core  :as right-sidebar]
-    [athens.self-hosted.presence.views   :as presence]
+    [athens.features.themes.core         :as themes]
+    [athens.screen                       :as screen]
     [athens.subs]
-    [athens.util                         :as util]
+    [athens.views.menu-parts             :as menu-parts]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
 
@@ -21,27 +20,32 @@
 
 
 (defn app-toolbar
-  "`notifications` is the bell, for while the left menu is hidden. `graph-switcher` shows
-  which graph is open. The page frame hands both in."
-  [{:keys [notifications graph-switcher]}]
+  "The line at the top, and the one under it where the theme has one. `handed` is described
+  in `menu-parts`."
+  [handed]
   (let [;; An address names a page by its title, or by its uid.
-        title (or @(rf/subscribe [:current-route/page-title])
-                  (graph/page-title @(rf/subscribe [:current-route/uid])))]
+        title   (or @(rf/subscribe [:current-route/page-title])
+                    (graph/page-title @(rf/subscribe [:current-route/uid])))
+        narrow? (screen/narrow?)
+        layout  (themes/layout)
+        element #(some-> % r/as-element)]
     [:> AppToolbar
-     (merge
-       {:pageName                  (or title (place-name @(rf/subscribe [:current-route/name])))
-        :pageMenu                  (when title (r/as-element [pages/page-menu title]))
-        :isLeftSidebarOpen         @(rf/subscribe [:left-sidebar/open])
-        :isRightSidebarOpen        (right-sidebar/open?)
-        :onPressLeftSidebarToggle  #(rf/dispatch [:left-sidebar/toggle])
-        :onPressRightSidebarToggle right-sidebar/toggle!
-        :onPressSearch             #(rf/dispatch [:athena/toggle])
-        :notifications             (r/as-element notifications)
-        :graphSwitcher             (r/as-element graph-switcher)
-        :people                    (r/as-element [presence/people-on-page])
-        :dictation                 (some-> (dictation/button) name)
-        :dictationKeys             (if (util/is-mac?) "⌥M" "Alt+M")
-        :onDictate                 dictation/press!}
-       (when (comments/enabled?)
-         {:isShowComments  (comments/shown?)
-          :onClickComments comments/toggle!}))]))
+     {:pageName                 (or title (place-name @(rf/subscribe [:current-route/name])))
+      :pageMenu                 (when title (r/as-element [pages/page-menu title]))
+      :isLeftSidebarOpen        @(rf/subscribe [:left-sidebar/open])
+      :isRightSidebarOpen       (right-sidebar/open?)
+      :onPressLeftSidebarToggle #(rf/dispatch [:left-sidebar/toggle])
+      :onPressSearch            #(rf/dispatch [:athena/toggle])
+      :notifications            (r/as-element ((handed :notifications) :toolbar))
+      :graphSwitcher            (when (or narrow? (#{:left :top} (:graph layout)))
+                                  (r/as-element [menu-parts/part handed :graph :line]))
+      :first                    (when-not narrow? (element (menu-parts/first-line handed)))
+      :last                     (when-not narrow? (element (menu-parts/last-of-first-line handed)))
+      :second                   (when-not narrow? (element (menu-parts/second-line handed)))
+      :tools                    (some->> [(when (or narrow? (= :top (:tools layout))) :tools)
+                                          ;; A narrow screen has it in the navigation bar.
+                                          (when (and (not narrow?) (= :top (:dictate layout))) :dictate)]
+                                         (remove nil?)
+                                         seq
+                                         (into [:<>] (map #(vector menu-parts/part handed % :line)))
+                                         r/as-element)}]))

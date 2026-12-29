@@ -24,7 +24,14 @@
   (testing "is nothing on any other wide screen"
     (is (nil? (bar true false false)))
     (is (nil? (bar false false true)))
-    (is (nil? (bar false false false)))))
+    (is (nil? (bar false false false))))
+  (testing "is that of the theme on a wide screen, unless a block is edited with a coarse pointer"
+    (let [with-parts #(bottom-bar/bar {:coarse? %1 :narrow? %2 :editing-block? %3 :parts? true})]
+      (is (= :parts (with-parts false false false)))
+      (is (= :parts (with-parts false false true)))
+      (is (= :parts (with-parts true false false)))
+      (is (= :editing (with-parts true false true)))
+      (is (= :navigation (with-parts false true false))))))
 
 
 (deftest showing-today

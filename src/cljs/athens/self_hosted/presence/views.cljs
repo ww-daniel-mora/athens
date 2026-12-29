@@ -80,12 +80,14 @@
 
 
 (defn account-menu
-  "The signed in person, with who else is here and what is not about one page."
-  []
+  "The signed in person, with who else is here and what is not about one page. With
+  `:compact` it is their picture only."
+  [{:keys [compact]}]
   (let [{:keys [username color]} @(rf/subscribe [:presence/current-user])
         url                      (:url @(rf/subscribe [:db-picker/selected-db]))]
     [:> AccountMenu {:name          (or username (people/me) "You")
                      :color         color
+                     :isCompact     compact
                      :others        (concat (map #(assoc % :isOnThisPage true) (others [:presence/same-page]))
                                             (others [:presence/diff-page]))
                      :isOffline     (not= :connected @(rf/subscribe [::connection]))
