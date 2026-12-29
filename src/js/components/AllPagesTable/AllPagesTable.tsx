@@ -19,14 +19,16 @@ const COLUMNS = ['title', 'links-count', 'modified', 'created'];
 
 // Widths of the header's and the rows' cells. The date columns are there only
 // when the table itself has room for them: a sidebar can leave it narrow in a
-// wide window. The keys need the `&`, or Chakra takes them for property names.
+// wide window. A cell never grows with its content, or the header and the rows
+// would part. The keys need the `&`, or Chakra takes them for property names.
 const COLUMN_CSS = {
-  "& [role=row] > *:nth-of-type(1)": { flex: "1 1 0", minWidth: 0 },
+  "& [role=row] > *": { minWidth: 0 },
+  "& [role=row] > *:nth-of-type(1)": { flex: "1 1 0" },
   "& [role=row] > *:nth-of-type(2)": { flex: "0 0 7rem" },
   "& [role=row] > *:nth-of-type(n+3)": { flex: "0 0 16rem" },
   "& [role=row] > [role=cell]:nth-of-type(n+2)": { color: "foreground.secondary", fontSize: "sm" },
   "@container (max-width: 52rem)": {
-    "& [role=row] > *:nth-of-type(2)": { flex: "0 0 4rem" },
+    "& [role=row] > *:nth-of-type(2)": { flex: "0 0 5.5rem" },
     "& [role=row] > *:nth-of-type(n+3)": { display: "none" },
   },
 };
@@ -46,7 +48,7 @@ const filterStyle = (style) => Object.keys(style).reduce((acc, key) => {
 
 const RowTd = ({ children, ...props }: { children?: React.ReactNode; [key: string]: any }) => {
   return (
-    <Td as="div" role="cell" {...props}
+    <Td as="div" role="cell" display="flex" alignItems="center" {...props}
       transitionProperty="background"
       transitionTimingFunction="ease-out"
       fontVariantNumeric="tabular-nums"
@@ -89,19 +91,19 @@ const Row = ({ index, rows, style }: RowComponentProps<VirtualRowProps>) => {
     >
       <RowTd
         overflow="hidden"
+        paddingBlock="0"
       >
         <Button
           onClick={item.onClick}
           variant="link"
           color="link"
           width="100%"
+          height="100%"
           display="block"
-          justifyContent="flex-start"
           whiteSpace="nowrap"
           textOverflow="ellipsis"
           overflow="hidden"
           textAlign="left"
-          padding="0"
         >
           {item.title}
         </Button>
@@ -177,7 +179,6 @@ export const AllPagesTable = ({ sortedPages, onClickItem, sortedBy, sortDirectio
                 variant="link"
                 height="1em"
                 marginTop="calc(var(--thead-height) - 3em)"
-                justifyContent="flex-start"
                 display="flex"
               >
                 {DISPLAY_TITLES[column] || column}

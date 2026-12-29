@@ -195,7 +195,6 @@
                   :color             "unset"
                   :whiteSpace        "unset"
                   :textAlign         "unset"
-                  :minWidth          "0"
                   :fontSize          "inherit"
                   :fontWeight        "inherit"
                   :lineHeight        "inherit"
