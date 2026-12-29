@@ -141,7 +141,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await insideSafeArea(page, 'last sidebar row', drawer.locator('.block-container:visible').last());
         // Below the last row come the item's own margins, which could hide a
         // missing padding: check where the sidebar's content ends, too.
-        const scroller = drawer.locator('xpath=./div[div[@aria-hidden="true"]]');
+        const scroller = drawer.locator('.right-sidebar-content');
         expect.soft(await endOfContent(scroller), 'end of sidebar content')
             .toBeLessThanOrEqual(480 - INSET.bottom + 0.5);
 

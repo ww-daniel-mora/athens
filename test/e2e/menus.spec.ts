@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, isNarrow, saveLastBlock, saveLastBlockAndEnter } from './utils';
+import { bootWithFeatures, createPage, isNarrow, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { chooseInAccountMenu, openAccountMenu, openLeftSidebar } from './state-utils';
 
 // The left menu has the ways around the graph, the line at the top has what is about the page.
@@ -36,9 +36,13 @@ test('the line at the top has the name and the menu of a page whose title is scr
     await page.locator('#main-layout').evaluate(e => e.scrollTo(0, e.scrollHeight));
     await expect(toolbar.getByText(title)).toBeVisible();
     await toolbar.getByRole('button', { name: 'Page menu' }).click();
-    await page.getByRole('menuitem', { name: 'Add Shortcut' }).click();
-    await openLeftSidebar(page);
-    await expect(page.getByRole('button', { name: title })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+    const sidebar = page.locator('#right-sidebar');
+    await expect(sidebar.getByRole('button', { name: title, exact: true })).toBeVisible();
+    // Saved on the user's page, so take it out again.
+    await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
+    await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
+    await waitForRemoteIdle(page);
 });
 
 test('a page can be linked to from outside', async ({ page, context, browserName }) => {

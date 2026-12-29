@@ -71,8 +71,7 @@
                 :align "stretch"
                 :position "sticky"
                 :bottom 0
-                :bg "background.vibrancy"
-                :backdropFilter "blur(20px)"
+                :bg "background.upper"
                 :flexDirection "column"
                 :flex "0 0 auto"
                 :mt "auto"
