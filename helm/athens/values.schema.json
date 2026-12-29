@@ -470,6 +470,19 @@
         }
       }
     },
+    "encryption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        },
+        "keyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "fluree": {
       "type": "object",
       "additionalProperties": false,

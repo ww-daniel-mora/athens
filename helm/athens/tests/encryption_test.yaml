@@ -1,0 +1,37 @@
+suite: encryption
+templates:
+  - templates/deployment.yaml
+  - templates/fluree-statefulset.yaml
+set:
+  encryption.existingSecret: mine
+tests:
+  - it: gives Athens the key
+    template: templates/deployment.yaml
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: key}}}}
+      - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {medium: Memory}}}
+  - it: encrypts the graph before Fluree starts
+    template: templates/fluree-statefulset.yaml
+    asserts:
+      - equal: {path: 'spec.template.spec.initContainers[0].args', value: [encrypt]}
+      - contains: {path: 'spec.template.spec.initContainers[0].env', content: &key {name: FLUREE_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: key}}}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: *key}
+      - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {medium: Memory}}}
+  - it: takes the key from another entry of the secret
+    template: templates/deployment.yaml
+    set: {encryption.keyKey: other}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: other}}}}
+  - it: is off by itself
+    template: templates/deployment.yaml
+    set: {encryption.existingSecret: ''}
+    asserts:
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY}, any: true}
+      - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {}}}
+  - it: tells Fluree when there is no key, so that it does not open an empty graph beside an encrypted one
+    template: templates/fluree-statefulset.yaml
+    set: {encryption.existingSecret: ''}
+    asserts:
+      - isNull: {path: spec.template.spec.initContainers}
+      - equal: {path: 'spec.template.spec.containers[0].args', value: [serve]}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_ENCRYPTION_KEY, value: ''}}

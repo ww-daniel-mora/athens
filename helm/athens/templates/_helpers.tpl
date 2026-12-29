@@ -177,6 +177,55 @@ The secret with the private key that Fluree trusts. Athens signs its token with 
 {{- .Values.fluree.server.existingSecret | default (include "athens.flureeServer" .) }}
 {{- end }}
 
+{{/*
+What the containers of Fluree have in common. The script is after `command`, so that `args`
+are its arguments.
+*/}}
+{{- define "athens.flureeContainer" -}}
+{{- with .Values.fluree.server -}}
+image: "{{ .image.repository }}:{{ .image.tag }}"
+imagePullPolicy: {{ .image.pullPolicy }}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+{{- end }}
+command:
+  - sh
+  - -ec
+  - |
+    {{- .Files.Get "files/fluree-start.sh" | nindent 4 }}
+  - fluree-start.sh
+{{- end }}
+
+{{/*
+Without a key, too: the script then refuses to open an empty graph beside an encrypted one.
+*/}}
+{{- define "athens.flureeEncryptionKey" -}}
+- name: FLUREE_ENCRYPTION_KEY
+{{- if .Values.encryption.existingSecret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.encryption.existingSecret }}
+      key: {{ .Values.encryption.keyKey }}
+{{- else }}
+  value: ""
+{{- end }}
+{{- end }}
+
+{{/*
+Uploads and index files pass through /tmp as they are. With encryption they stay in memory.
+*/}}
+{{- define "athens.tmpVolume" -}}
+emptyDir:
+{{- if .Values.encryption.existingSecret }}
+  medium: Memory
+{{- else }} {}
+{{- end }}
+{{- end }}
+
 {{- define "athens.flureeUrl" -}}
 {{- if include "athens.flureeServer" . }}
 {{- printf "http://%s:8090" (include "athens.flureeServer" .) }}

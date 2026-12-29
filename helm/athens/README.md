@@ -55,6 +55,21 @@ what, and Fluree applies its own rules to a named user.
 A release that uses your own server cannot change to the one of the chart, which would be
 empty. Install a second release, and copy the graph as in [Back up](#back-up).
 
+## Encryption
+
+`encryption.existingSecret` encrypts the graph, the vectors of the search by meaning, uploaded
+files and accounts on their volumes. Make the key yourself, and keep a copy of it outside
+the cluster. Without the key, nobody can read the notes again:
+
+```sh
+openssl rand -base64 32 > athens-key
+kubectl --namespace athens create secret generic athens-encryption --from-file=key=athens-key
+```
+
+The setting covers the Fluree server of the chart. A server of your own and an S3 service
+have their own encryption. What the setting protects, how an existing installation is encrypted, and
+how to go back is in [Encrypt the data](https://ww-daniel-mora.github.io/athens/operate/encryption/).
+
 Fluree is not part of Athens and has its own license, the
 [Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You may use it
 for your own Athens. You may not sell it as a hosted database.
@@ -254,6 +269,8 @@ Kubernetes: `>=1.29.0-0`
 | embeddings.server.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | requests and limits |
 | embeddings.textPrefix | string | `""` | what the model wants before a text of the graph |
 | embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search |
+| encryption.existingSecret | string | `""` | secret that holds the key, 32 bytes in Base64 that you make with `openssl rand -base64 32`; nothing is encrypted when empty. What is there already is encrypted at the next start. Without the key nobody can read the notes again, so keep a copy of it outside the cluster. See https://ww-daniel-mora.github.io/athens/operate/encryption/ |
+| encryption.keyKey | string | `"key"` | key of the key in the secret |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
 | fluree.existingSecret | string | `""` | secret that holds the token for the server at `url`; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |

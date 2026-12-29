@@ -11,7 +11,7 @@
 (def ^:private settings
   "The keys of the configuration. What it is read from also has every environment
   variable of this process."
-  [:http :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
+  [:http :encryption :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
    :in-memory? :bootstrap-token :athens-debug])
 
 
@@ -46,6 +46,8 @@
                                     #(or %
                                          (not-empty (:fluree-token config))
                                          (some-> (not-empty (:fluree-token-file config)) slurp not-empty)))
+          merged-config  (update-in merged-config [:encryption :key]
+                                    #(or % (not-empty (:athens-encryption-key config))))
           merged-config  (update-in merged-config [:transcription :key]
                                     #(or % (not-empty (:transcription-api-key config))))
           merged-config  (update-in merged-config [:embeddings :key]

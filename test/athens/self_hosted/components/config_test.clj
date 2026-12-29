@@ -116,6 +116,12 @@
     (is (nil? (:bootstrap-token (started-config {:athens-bootstrap-token ""}))))))
 
 
+(deftest encryption-key
+  (testing "comes from the environment, and there is none by itself"
+    (is (= "from-env" (get-in (started-config {:athens-encryption-key "from-env"}) [:encryption :key])))
+    (is (nil? (get-in (started-config {:athens-encryption-key ""}) [:encryption :key])))))
+
+
 (deftest the-environment-is-not-part-of-the-configuration
   (is (not (str/includes? (pr-str (started-config {:athens-smtp-password "hush" :home "/hush"})) "hush"))))
 

@@ -31,3 +31,11 @@ The graph is in the volume claim data-{{ . }}-0, which is kept, too.
 WARNING: fluree.server.persistence.enabled is false. The graph is lost when the Fluree pod stops.
 {{- end }}
 {{- end }}
+{{- if .Values.encryption.existingSecret }}
+
+What Athens keeps is encrypted with the key in the secret {{ .Values.encryption.existingSecret }}.
+Keep a copy of that key outside the cluster: without it nobody can read the notes again.
+{{- if not (include "athens.flureeServer" .) }}
+The graph itself is in a Fluree server that this chart does not run, and which has its own encryption.
+{{- end }}
+{{- end }}

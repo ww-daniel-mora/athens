@@ -5,6 +5,11 @@
  :fluree     {:url    "http://fluree:8090"
               :ledger "athens"
               :token  nil}
+ ;; Encrypts what Athens itself keeps on the disk: accounts, uploaded files and the copy of
+ ;; the graph. 32 bytes in Base64, which ATHENS_ENCRYPTION_KEY can have instead. What is
+ ;; there without encryption is encrypted at the next start. Nothing can be read without
+ ;; the key. Fluree and S3 encrypt with their own settings.
+ :encryption {:key nil}
  ;; The service that the search by meaning asks for vectors, in the form of OpenAI's
  ;; /v1/embeddings. Off without a :url, like "http://embeddings:8080/v1". The text of
  ;; every block and every search goes to it. The key comes from EMBEDDINGS_API_KEY when

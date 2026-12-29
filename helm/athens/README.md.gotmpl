@@ -55,6 +55,21 @@ what, and Fluree applies its own rules to a named user.
 A release that uses your own server cannot change to the one of the chart, which would be
 empty. Install a second release, and copy the graph as in [Back up](#back-up).
 
+## Encryption
+
+`encryption.existingSecret` encrypts the graph, the vectors of the search by meaning, uploaded
+files and accounts on their volumes. Make the key yourself, and keep a copy of it outside
+the cluster. Without the key, nobody can read the notes again:
+
+```sh
+openssl rand -base64 32 > athens-key
+kubectl --namespace athens create secret generic athens-encryption --from-file=key=athens-key
+```
+
+The setting covers the Fluree server of the chart. A server of your own and an S3 service
+have their own encryption. What the setting protects, how an existing installation is encrypted, and
+how to go back is in [Encrypt the data](https://ww-daniel-mora.github.io/athens/operate/encryption/).
+
 Fluree is not part of Athens and has its own license, the
 [Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You may use it
 for your own Athens. You may not sell it as a hosted database.

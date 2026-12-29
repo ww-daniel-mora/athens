@@ -120,6 +120,13 @@ persistence:
   # -- annotations for the claim
   annotations: {}
 
+# encryption: encrypts what Athens and the Fluree server of this chart keep on their volumes
+encryption:
+  # -- secret that holds the key, 32 bytes in Base64 that you make with `openssl rand -base64 32`; nothing is encrypted when empty. What is there already is encrypted at the next start. Without the key nobody can read the notes again, so keep a copy of it outside the cluster. See https://ww-daniel-mora.github.io/athens/operate/encryption/
+  existingSecret: ""
+  # -- key of the key in the secret
+  keyKey: key
+
 # fluree: the Fluree server that keeps the graph
 fluree:
   # -- address of a Fluree 5 server of your own, for example `http://fluree:8090`; the chart runs one when this is empty. Not used with `configEdn`

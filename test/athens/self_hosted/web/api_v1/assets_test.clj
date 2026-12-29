@@ -11,6 +11,7 @@
     [athens.self-hosted.secure-store-test-helpers    :as helpers]
     [athens.self-hosted.web.api-v1                   :as api-v1]
     [athens.self-hosted.web.assets                   :as web.assets]
+    [clojure.java.io                                 :as io]
     [clojure.test                                     :as t :refer [deftest is testing]]
     [datascript.core                                 :as d])
   (:import
@@ -29,7 +30,8 @@
   []
   (web.assets/make-store
     {:backend :disk
-     :disk    {:base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")}}))
+     :disk    {:base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")}}
+    nil))
 
 
 (defn- in-memory-config
@@ -228,3 +230,29 @@
         (is (= "<script>alert(1)</script>" (slurp body)) "the bytes read to detect the type are still served"))
       (testing "a real image claimed to be a page is an image"
         (is (= "image/png" (get-in (served png-signature-bytes "text/html" "x.html") [:headers "Content-Type"])))))))
+
+
+(deftest files-on-the-disk-are-encrypted
+  (let [base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")
+        key-of    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        store     #(web.assets/make-store {:backend :disk :disk {:base-path base-path}} %)
+        served    (fn [store hash]
+                    (let [{:keys [stream size]} (web.assets/fetch store hash)
+                          text (slurp stream)]
+                      (is (= size (count text)))
+                      text))
+        on-disk   #(mapv slurp (filter (fn [file] (.isFile ^java.io.File file)) (file-seq (io/file base-path))))
+        old       (web.assets/store! (store nil) (.getBytes "an old secret"))
+        encrypted (store key-of)
+        new       (web.assets/store! encrypted (.getBytes "a new secret"))]
+    (testing "also those from before there was a key"
+      (is (= 2 (count (on-disk))))
+      (is (not-any? #(re-find #"secret" %) (on-disk))))
+    (testing "and served as they were, after another start too"
+      (doseq [store [encrypted (store key-of)]]
+        (is (= "an old secret" (served store old)))
+        (is (= "a new secret" (served store new)))))
+    (testing "one cannot take the place of another"
+      (let [file #(io/file base-path (subs % 0 2) (subs % 2 4) %)]
+        (io/copy (file old) (file new))
+        (is (thrown? java.security.GeneralSecurityException (web.assets/fetch encrypted new)))))))
