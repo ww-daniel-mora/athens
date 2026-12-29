@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.36 (2026-12-29)
+
+### Fix
+
+- replies in threads of other programs, connections after logging out, and AltGr letters
+
 ## v3.0.0-beta.35 (2026-12-29)
 
 ### Feat
