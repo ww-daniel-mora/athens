@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.43 (2026-12-29)
+
+### Feat
+
+- **themes**: six themes that also have a shape of their own
+
 ## v3.0.0-beta.42 (2026-12-29)
 
 ### Feat
