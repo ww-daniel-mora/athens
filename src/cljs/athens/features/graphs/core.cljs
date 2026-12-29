@@ -16,6 +16,7 @@
   This device keeps which graph was open last, and for each graph the uid of the page that
   was open. It keeps no titles and no names."
   (:require
+    ["/components/utils/overlayHistory" :refer [leavePage]]
     [athens.features.dictation.core :as dictation]
     [athens.features.graphs.impl.device :as device]
     [athens.lib.graph-address.core  :as graph-address]
@@ -75,7 +76,19 @@
 
 (rf/reg-fx ::remember! device/remember!)
 (rf/reg-fx ::show-color! device/show-color!)
-(rf/reg-fx ::go! (fn [address] (.assign js/location address)))
+
+
+(rf/reg-fx
+  ::go!
+  (fn [address]
+    ;; In a task of its own. What listens to the end of the page dispatches, which an
+    ;; event cannot do, and on a phone the menu that closes first takes a step back in the
+    ;; history, which would undo a page load that has begun.
+    (js/setTimeout
+      #(leavePage (fn [on-overlay?]
+                    (if on-overlay?
+                      (.replace js/location address)
+                      (.assign js/location address)))))))
 
 
 (rf/reg-event-fx
