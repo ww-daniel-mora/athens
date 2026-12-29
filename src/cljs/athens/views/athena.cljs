@@ -63,6 +63,17 @@
   (into (:results state) (related state)))
 
 
+(defn listed
+  "The rows that are there at once for `query`, of which Enter opens the first. nil is the
+  row that creates the page. It is below the pages that match, so that a name typed by half
+  opens the page and does not make another, and it is missing when the page exists."
+  [query uid pages graphs]
+  (-> (if uid [{:block/uid uid :node/title query}] [])
+      (into pages)
+      (into (when-not uid [nil]))
+      (into graphs)))
+
+
 (defn create-search-handler
   [state]
   (fn [query]
@@ -76,10 +87,10 @@
       ;; that is chosen already stays where it is.
       (do (reset! state {:index   0
                          :query   query
-                         :results (into [(when-let [uid (graph/page-uid query)]
-                                           {:block/uid uid :node/title query})]
-                                        (concat (graph/pages-matching query query)
-                                                (graphs/matching query)))})
+                         :results (listed query
+                                          (graph/page-uid query)
+                                          (graph/pages-matching query query)
+                                          (graphs/matching query))})
           (find/blocks! ::search {:text query}
                         {:limit    word-limit
                          :on-found #(swap! state (fn [now] (-> now (update :results into %) (assoc :words-found? true))))})
@@ -103,7 +114,7 @@
                                nil
 
                                ;; if page doesn't exist, create and open
-                               (and (zero? index) (nil? item))
+                               (nil? item)
                                (do (dispatch [:athena/close])
                                    (log/debug "athena key down" (pr-str {:title query}))
                                    (pages/create! query shift?))

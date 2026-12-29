@@ -788,6 +788,9 @@
   (testing "leave out the page with exactly the given title"
     (is (= #{"Zoo map" "A (map)?"} (set (titled "map" "Maps"))))
     (is (= #{"Maps" "Zoo map" "A (map)?"} (set (titled "map" "maps")))))
+  (testing "come with the closest first"
+    (page! 4150 "Roadmap" "road00001")
+    (is (= ["Maps" "Zoo map" "A (map)?" "Roadmap"] (titled "map"))))
   (testing "are none for a blank text"
     (page! 4200 "Two  spaces" "twos00001")
     (is (vector? (graph/pages-matching "  ")))
