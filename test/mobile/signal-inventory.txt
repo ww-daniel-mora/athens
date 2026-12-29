@@ -23,6 +23,7 @@ src/cljs/athens/views/athena.cljs | pointer:coarse | input-mode | the shift + en
 src/cljs/athens/features/comments/impl/panel.cljs | pointer:coarse | input-mode | 44px thread header, with its actions on a row of their own
 src/js/components/AccountMenu/AccountMenu.tsx | usePointerCoarse | input-mode | the keys of Settings need a keyboard
 src/js/components/SettingsShell/SettingsShell.tsx | usePointerCoarse | input-mode | the search of the settings starts focused where that opens no keyboard
+src/js/components/SettingsShell/SettingsShell.tsx | pointer:coarse | input-mode | 44px rows in the list of sections
 src/js/components/Row/Row.tsx | pointer:coarse | input-mode | 44px hit area for the glyph buttons of a row
 src/js/components/Block/Container.tsx | pointer:coarse | input-mode | 44px block rows and bullet column
 src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px property name
